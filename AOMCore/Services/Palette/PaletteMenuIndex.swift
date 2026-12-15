@@ -154,13 +154,11 @@ public enum PaletteMenuSearch {
     /// path, unavailable items sink, ties keep menu order.
     public static func results(_ items: [PaletteMenuItem], query: String, limit: Int = 30) -> [PaletteMenuItem] {
         guard let prepared = PaletteFuzzy.Query(query) else { return [] }
-        let scored: [(item: PaletteMenuItem, score: Int, order: Int)] = items.enumerated().compactMap { order, item in
-            guard var score = PaletteFuzzy.bestScore(prepared, fields: [(item.title, 0), (item.fullPath, 60)]) else { return nil }
-            if !item.isEnabled { score -= 400 }
-            return (item, score, order)
+        return PaletteFuzzy.ranked(items, matching: prepared, limit: limit) { item, match in
+            let unavailable = item.isEnabled ? 0 : 400
+            match.consider(item.title, penalty: unavailable)
+            match.consider(item.fullPath, penalty: unavailable + 60)
         }
-        return scored.sorted { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
-            .prefix(limit).map(\.item)
     }
 
     /// The items that have a key equivalent, grouped by top-level menu in

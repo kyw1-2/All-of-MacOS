@@ -278,18 +278,16 @@ enum PaletteMetrics {
     /// 7.2 (report 05 §4): ⌘- and ⌘= pick 36, 44 or 52 (Settings too).
     static var rowBadge: CGFloat { AOMLauncherDensity.current.badge }
     static var rowHeight: CGFloat { AOMLauncherDensity.current.rowHeight }
-    static let actionPanelWidth: CGFloat = 280
     static let actionBarHeight: CGFloat = 38
     static let launcherSearchHeight: CGFloat = 56
     static let launcherQueryFont = AOMFont.hero.weight(.regular)
-    /// 6.8: Raycast's rounder panel and rows (was 16 and 9).
-    static let panelRadius: CGFloat = 26
-    static let rowRadius: CGFloat = 12
+    static let panelRadius = AOMCraftRadius.floatingPanel
+    static let rowRadius = AOMCraftRadius.control
 }
 
 /// A result row's button with its own hover state, so the pointer moving
-/// over the list redraws only the rows it crosses. The selected row is the
-/// accent with a faint top light (Raycast's raised selection).
+/// over the list redraws only the rows it crosses. Selection keeps the
+/// active theme; only Increase Contrast draws a border.
 struct PaletteRowButton<Label: View>: View {
     let selected: Bool
     /// The selection colour when not neutral (a destructive answer).
@@ -307,15 +305,13 @@ struct PaletteRowButton<Label: View>: View {
         let shape = RoundedRectangle(cornerRadius: PaletteMetrics.rowRadius, style: .continuous)
         Button(action: action) {
             label()
-                .padding(.horizontal, AOMSpace.x2 + 2)
+                .padding(.horizontal, AOMSpace.x2)
                 .background {
                     if plain {
                         EmptyView()
                     } else if selected {
-                        // Raycast v2: a quiet neutral fill and a hairline, never the accent.
                         shape.fill(tint.map { $0.opacity(0.14) } ?? launcherSelection)
-                            .overlay(shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMCraftColor.selectionEdge,
-                                                        lineWidth: contrast == .increased ? 1 : 0.5))
+                        if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
                     } else if hovering {
                         shape.fill(AOMCraftColor.rowHover)
                     }

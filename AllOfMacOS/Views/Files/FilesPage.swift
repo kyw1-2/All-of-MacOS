@@ -42,6 +42,7 @@ struct FilesPage: View {
     /// 7.38 (review): the inspector shows what was selected and folds while
     /// nothing is; Esc or Close Inspector clears the selection.
     @State private var selection: FilesLocationSelection? = FilesPageSamples.preselected
+    @State private var recentScope: FilesRecentScope = .downloads
     @State private var arrangement: AOMWorkbenchArrangement = .listDetail
     @State private var available: CGFloat = 0
     @State private var illustrationExpanded: Bool?
@@ -64,9 +65,25 @@ struct FilesPage: View {
 
     private var favorites: [String] { FilesPageSamples.enabled ? FilesPageSamples.favorites : settings.favorites }
 
-    /// The recent downloads the list shows (eight); the samples never change.
+    /// The same bounded snapshot drives selection and rendering. Do not
+    /// query Finder or parse a second directory when switching the list.
+    private var recentFiles: [FilesRecentFile] {
+        switch recentScope {
+        case .downloads: FilesPageSamples.enabled ? FilesPageSamples.downloads : recent.downloads
+        case .screenshots: FilesPageSamples.enabled ? FilesPageSamples.screenshots : recent.screenshots
+        }
+    }
+
     private var recentShown: [URL] {
-        FilesPageSamples.enabled ? [] : recent.downloads.prefix(8).map(\.url)
+        recentFiles.prefix(FilesRecentList.limit).map(\.url)
+    }
+
+    private var recentBinding: Binding<FilesRecentScope> {
+        Binding(get: { recentScope }, set: { scope in
+            guard scope != recentScope else { return }
+            selection = scope.reconcile(selection, visible: [])
+            recentScope = scope
+        })
     }
 
     private var illustrationBinding: Binding<Bool> {
@@ -79,7 +96,7 @@ struct FilesPage: View {
                                      shelfGestures: settings.shakeOpensShelf || settings.shiftOpensShelf || settings.edgeOpensShelf)
         let status = moduleOn ? AOMStatus("On", tone: .success) : AOMStatus("Off", tone: .neutral)
         return AOMPage {
-            AOMPageHeader("Shelf & Places", subtitle: state.subtitle, status: status,
+            AOMPageHeader("Shelf and Places", subtitle: state.subtitle, status: status,
                           help: "Files puts folders one click away in every Open and Save dialog, holds dragged files on a shelf while you switch apps, and lists the newest downloads and screenshots.",
                           active: moduleOn) {
                 Button {
@@ -90,7 +107,12 @@ struct FilesPage: View {
                 .aomPrimaryButton()
                 .help(shortcutHelp)
                 .disabled(!moduleOn)
-                // 7.67 (redesign P1): Two-Pane and the recent screenshots are in Tools.
+                Button("Two-Pane", systemImage: "rectangle.split.2x1") {
+                    guard !PresetManager.isUIPreview else { return }
+                    tools.run(.dualPane)
+                }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help("Browse two folders side by side and transfer files")
                 FilesToolsMenu(model: tools,
                                screenshots: FilesPageSamples.enabled ? FilesPageSamples.screenshots : recent.screenshots,
                                screenshotFolder: FilesPageSamples.enabled ? FilesPageSamples.screenshotFolder : recent.screenshotFolder)
@@ -102,17 +124,12 @@ struct FilesPage: View {
                     Button("Open Settings") { _ = AOMPermission.accessibility.openSettings() }
                 }
             }
-            // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §11): the drop shelf
-            // itself first, the favorite folders and the newest files (name,
-            // folder, time) under it; the Open and Save helper, exclusions
-            // and disk images fold below.
+            // Stage a file, or open the folder where the work already is.
             FilesShelfSection(settings: settings, shelf: shelf, toast: toast, openShortcutSettings: openShortcutSettings,
                               quickLook: quickLook)
-            // 7.67 (redesign P1): the newest downloads at the left, right
-            // under the shelf; the favorites and the tools, one quiet line
-            // each, beside them.
             FilesAdaptiveColumns(minimumColumnWidth: 316) {
-                FilesRecentSection(recent: recent, toast: toast, quickLook: quickLook,
+                FilesRecentSection(recent: recent, scope: recentBinding, files: recentFiles,
+                                   toast: toast, quickLook: quickLook,
                                    selection: selection, onSelect: { selection = $0 })
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     favoritesSection
@@ -170,10 +187,7 @@ struct FilesPage: View {
         // A recent file that left its list (moved, trashed, or past the
         // eight shown) is no longer selected; the inspector folds.
         .onChange(of: recentShown) { _, shown in
-            switch selection {
-            case .download(let url): if !shown.contains(url) { selection = nil }
-            case .favorite, nil: break
-            }
+            selection = recentScope.reconcile(selection, visible: shown)
         }
         .aomPage("Files")
         .aomPageToolbar {
@@ -222,8 +236,16 @@ struct FilesPage: View {
     }
 
     private func inspector(_ url: URL) -> some View {
-        FilesInfoInspector(url: url, sampleInfo: FilesPageSamples.info(for: url),
-                           quickLook: { quickLook([url], 0) }, close: { selection = nil })
+        let destination = shelf.activeID
+        let source = selection
+        return FilesInfoInspector(url: url, sampleInfo: FilesPageSamples.info(for: url),
+                           quickLook: { quickLook([url], 0) }, addToShelf: {
+                               guard !PresetManager.isUIPreview, !FilesPageSamples.enabled, pageActivity.isActive,
+                                     selection == source, source?.url == url, destination == shelf.activeID,
+                                     recentScope.reconcile(source, visible: recentShown) == source else { return }
+                               let added = shelf.add([url], to: destination)
+                               if !added.isEmpty { toast.show("“\(url.lastPathComponent)” is on the shelf") }
+                           }, close: { selection = nil })
             .id(url)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Selected Path Inspector")

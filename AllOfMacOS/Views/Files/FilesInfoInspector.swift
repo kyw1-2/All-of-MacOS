@@ -58,6 +58,7 @@ struct FilesInfoInspector: View {
     let url: URL
     var sampleInfo: FilesItemInfo? = nil
     let quickLook: () -> Void
+    let addToShelf: () -> Void
     let close: () -> Void
     @State private var info: FilesItemInfo?
 
@@ -89,10 +90,12 @@ struct FilesInfoInspector: View {
                 AOMIconButton("xmark", label: "Close Inspector", action: close)
             }
             .padding(AOMSpace.x3)
-            HStack(spacing: AOMSpace.x2) {
+            AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
                 Button("Open") { FilesFileActions.open([url]) }
                     .buttonStyle(AOMSoftButtonStyle())
                 Button("Quick Look", action: quickLook)
+                Button("Add to Shelf", action: addToShelf)
+                    .help("Keep a reference on the current shelf without moving the original")
             }
             .disabled(!canOpen)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -125,7 +128,7 @@ struct FilesInfoInspector: View {
                 .accessibilityLabel("Path")
             }
             AOMInspectorSection("Actions") {
-                HStack(spacing: AOMSpace.x2) {
+                AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                         .disabled(!canOpen)
                     Button("Copy Path") {
@@ -135,7 +138,7 @@ struct FilesInfoInspector: View {
                 }
             }
         }
-        .task(id: url) {
+        .aomVisibleTask(id: url) {
             guard sampleInfo == nil else { return }
             self.info = nil
             let target = url

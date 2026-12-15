@@ -52,17 +52,19 @@ struct StatisticsView: View {
         var unmatched: Int { max(0, detected - fired) }
     }
 
-    private func figures(now: Date) -> Figures {
+    private func figures(now: Date, includesBreakdown: Bool) -> Figures {
         guard let interval = period.interval else {
             return Figures(detected: stats.totalGestures, fired: stats.totalFired,
-                           distinct: stats.uniqueGesturesCount, entries: stats.sortedEntries)
+                           distinct: stats.uniqueGesturesCount, entries: includesBreakdown ? stats.sortedEntries : [])
         }
         let since = now.addingTimeInterval(-interval)
         var byGesture: [String: GestureStatEntry] = [:]
         var detected = 0, fired = 0
         for event in stats.events where (since...now).contains(event.timestamp) {
+            if event.fired { fired += 1 } else { detected += 1 }
+            guard includesBreakdown else { continue }
             var entry = byGesture[event.gesture] ?? GestureStatEntry(gesture: event.gesture, totalCount: 0, firedCount: 0)
-            if event.fired { fired += 1; entry.firedCount += 1 } else { detected += 1; entry.totalCount += 1 }
+            if event.fired { entry.firedCount += 1 } else { entry.totalCount += 1 }
             entry.lastDetected = max(entry.lastDetected ?? .distantPast, event.timestamp)
             byGesture[event.gesture] = entry
         }
@@ -135,7 +137,7 @@ struct StatisticsView: View {
         GeometryReader { geometry in
             let layout = Layout(width: geometry.size.width)
             let now = Date()
-            let figures = figures(now: now)
+            let figures = figures(now: now, includesBreakdown: showsTotals)
             let series = Self.activitySeries(events: stats.events, period: period, now: now)
             AOMPage {
                 header(figures, now: now)
@@ -152,36 +154,38 @@ struct StatisticsView: View {
                     eventLogSection(series, now: now)
                 }
                 DisclosureGroup(isExpanded: $showsTotals) {
-                    VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                        AOMSection("Overview", detail: periodIsTruncated(now: now) ? "Partial history" : nil, padding: AOMSpace.x1) {
-                            if periodIsTruncated(now: now) {
-                                AOMInfoButton("The log kept only the latest \(GestureStatistics.recentEventLimit.formatted()) events. All Time uses the full totals.", topic: "Partial history")
-                            }
-                            Button("Reset Statistics…") { confirmingReset = true }
-                                .controlSize(.small)
-                                .disabled(stats.totalGestures == 0)
-                                .help("Start counting again from zero")
-                        } content: {
-                            overviewStrip(figures)
-                        }
-                        switch layout {
-                        case .threeColumns, .twoColumns:
-                            HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
-                                mostUsedSection(figures)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                                    inputsSection
-                                    configurationSection
+                    if showsTotals {
+                        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                            AOMSection("Overview", detail: periodIsTruncated(now: now) ? "Partial history" : nil, padding: AOMSpace.x1) {
+                                if periodIsTruncated(now: now) {
+                                    AOMInfoButton("The log kept only the latest \(GestureStatistics.recentEventLimit.formatted()) events. All Time uses the full totals.", topic: "Partial history")
                                 }
-                                .frame(width: layout == .threeColumns ? AOMSize.tileMax : AOMSize.drawerWidth.lowerBound)
+                                Button("Reset Statistics…") { confirmingReset = true }
+                                    .controlSize(.small)
+                                    .disabled(stats.totalGestures == 0)
+                                    .help("Start counting again from zero")
+                            } content: {
+                                overviewStrip(figures)
                             }
-                        case .stacked:
-                            mostUsedSection(figures)
-                            inputsSection
-                            configurationSection
+                            switch layout {
+                            case .threeColumns, .twoColumns:
+                                HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
+                                    mostUsedSection(figures)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                                        inputsSection
+                                        configurationSection
+                                    }
+                                    .frame(width: layout == .threeColumns ? AOMSize.tileMax : AOMSize.drawerWidth.lowerBound)
+                                }
+                            case .stacked:
+                                mostUsedSection(figures)
+                                inputsSection
+                                configurationSection
+                            }
                         }
+                        .padding(.top, AOMSpace.x2)
                     }
-                    .padding(.top, AOMSpace.x2)
                 } label: {
                     Text("Totals and Most-Used Inputs")
                         .aomText(AOMFont.section, AOMColor.text)
@@ -203,7 +207,7 @@ struct StatisticsView: View {
             let from = start.formatted(date: .abbreviated, time: .shortened)
             let to = now.formatted(date: .abbreviated, time: .shortened)
             let limited = stats.sessionStart > start || (stats.events.count >= GestureStatistics.recentEventLimit
-                && (stats.events.map(\.timestamp).min() ?? start) > start)
+                && (stats.events.lazy.map(\.timestamp).min() ?? start) > start)
             range = "\(from) – \(to)" + (limited ? " · Partial history" : "")
         } else {
             range = "Counting since " + stats.sessionStart.formatted(date: .abbreviated, time: .omitted)
@@ -262,8 +266,8 @@ struct StatisticsView: View {
     /// All Time uses the available event history, not a mislabeled 7-day chart.
     nonisolated static func activitySeries(events: [GestureEvent], period: Period, now: Date,
                                            calendar: Calendar = .current) -> ActivitySeries {
-        let earliestLogged = events.lazy.map(\.timestamp).filter { $0 <= now }.min() ?? now
-        let since = period.interval.map { now.addingTimeInterval(-$0) } ?? earliestLogged
+        let since = period.interval.map { now.addingTimeInterval(-$0) }
+            ?? events.lazy.map(\.timestamp).filter { $0 <= now }.min() ?? now
         let days = now.timeIntervalSince(since) / 86_400
         let unit: Calendar.Component = switch period {
         case .day: .hour
@@ -337,7 +341,7 @@ struct StatisticsView: View {
             .font(AOMFont.callout)
         }
         .padding(AOMSpace.x4)
-        .aomObjectCard()
+        .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.card))
         .onGeometryChange(for: Bool.self) { $0.size.width >= 644 } action: { wideChart = $0 }
     }
 
@@ -416,9 +420,13 @@ struct StatisticsView: View {
         let days = AOMActivityLog.days(shown)
         return AOMSection("Event Log", detail: shown.isEmpty ? scope : "\(scope) · \(shown.count == AOMActivityLog.limit ? "Latest " : "")\(shown.count.formatted()) \(shown.count == 1 ? "event" : "events")",
                           help: "The latest \(AOMActivityLog.limit) recorded events in the selected period or bar.") {
-            HStack(spacing: AOMSpace.x2) {
-                Toggle("Runs only", isOn: $logRunsOnly).toggleStyle(.checkbox).font(AOMFont.callout)
+            Picker("Event type", selection: $logRunsOnly) {
+                Text("Runs").tag(true)
+                Text("All Inputs").tag(false)
             }
+            .aomSegmented()
+            .labelsHidden()
+            .help("Show automation runs or all recognized inputs")
         } content: {
             if shown.isEmpty {
                 AOMInlineEmpty(symbol: "list.bullet.rectangle",

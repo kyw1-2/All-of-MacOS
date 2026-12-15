@@ -1,0 +1,88 @@
+import SwiftUI
+
+extension QuickCommandPalette {
+    /// Share the results buffer with SwiftUI. Materialising Array(enumerated())
+    /// used to copy every item, including its action closures, on every arrow.
+    /// Identity is the result ID, never its current position in the ranking.
+    struct IndexedResults: RandomAccessCollection {
+        struct Row: Identifiable {
+            let index: Int
+            let item: PaletteItem
+            var id: String { item.id }
+        }
+
+        let items: [PaletteItem]
+        var startIndex: Int { items.startIndex }
+        var endIndex: Int { items.endIndex }
+        subscript(index: Int) -> Row { Row(index: index, item: items[index]) }
+    }
+
+    /// One inspector slot. At narrow widths the actions replace the list
+    /// rather than covering the target or pushing the search out of view.
+    enum Inspector: Equatable {
+        case none, details, actions
+
+        static func resolve(actions: Bool, details: Bool) -> Inspector {
+            actions ? .actions : details ? .details : .none
+        }
+
+        func width(in panel: CGFloat) -> CGFloat {
+            switch self {
+            case .none: return 0
+            case .details: return panel >= 600 ? (panel * 0.54).rounded() : 0
+            case .actions: return panel >= 600 ? min(panel * 0.46, 312).rounded() : panel
+            }
+        }
+    }
+
+    /// Stamping the commands, not just the row, matters for e.g. an AI
+    /// response finishing while Stop is highlighted. Never let the old
+    /// index silently point at a new (possibly destructive) command.
+    struct ActionTarget: Equatable {
+        struct Choice: Equatable {
+            let title: String
+            let effect: PaletteAction.Effect
+            let destructive: Bool
+        }
+        let id: String
+        let title: String
+        let choices: [Choice]
+
+        init(item: PaletteItem, actions: [PaletteAction]) {
+            id = item.id
+            title = item.title
+            choices = actions.map { Choice(title: $0.title, effect: $0.effect, destructive: $0.isDestructive) }
+        }
+
+        func matches(_ item: PaletteItem, actions: [PaletteAction]) -> Bool {
+            guard !item.isDimmed, item.id == id, item.title == title,
+                  actions.count == choices.count else { return false }
+            return zip(choices, actions).allSatisfy { key, action in
+                key.title == action.title && key.destructive == action.isDestructive && key.effect == action.effect
+            }
+        }
+    }
+
+    func selection(in items: [PaletteItem]) -> PaletteItem? {
+        // The common implicit selection is already the first result.
+        guard let selectedID else { return items.first }
+        return items.first { $0.id == selectedID }
+            ?? screens.neighbor(of: selectedID).flatMap { id in items.first { $0.id == id } }
+            ?? items.first
+    }
+
+    func presentedActions(for item: PaletteItem?) -> [PaletteAction] {
+        guard let actionTarget, let item, navigation.current != .killProcess else { return [] }
+        let actions = panelActions(item)
+        return actionTarget.matches(item, actions: actions) ? actions : []
+    }
+
+    /// Row click, the footer and unmodified Return all pass this same gate.
+    func chooseAction(at index: Int, target: ActionTarget?) {
+        guard let target, target == actionTarget, let item = selection(in: results) else { return }
+        let actions = presentedActions(for: item)
+        actionTarget = nil
+        guard actions.indices.contains(index) else { return }
+        perform(actions[index], of: item)
+    }
+}

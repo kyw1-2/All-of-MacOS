@@ -89,8 +89,8 @@ struct MenuBarSetupGuide: View {
         ("cursorarrow.click", "Click ❮", "Or empty space in the menu bar, to show the hidden icons. Click again to hide them; they also hide by themselves after 15 seconds."),
         ("option", "⌥-click ❮", "Shows the Always Hidden icons too."),
         ("cursorarrow.click.2", "Right-click ❮", "Options: the Bar, hover, Search and Settings."),
-        ("hand.draw", "Drag to arrange", "In Menu Bar › Menu Bar Items, drag icons between Shown, Hidden and Always Hidden."),
-        ("keyboard", "Use a key", "Menu Bar › Hotkeys gives keys to show icons, search them or open one directly.")
+        ("hand.draw", "Drag to arrange", "In Menu Bar › Layout, drag icons between Shown, Hidden and Always Hidden."),
+        ("keyboard", "Use a key", "Menu Bar › Settings › Hotkeys lets you show icons, search them or open one directly.")
     ]
 
     private func finish(enable: Bool) {

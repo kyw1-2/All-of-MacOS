@@ -1,8 +1,6 @@
 import SwiftUI
 
-// MARK: - 1. 검색창 + 뒤로가기 토큰 + 인라인 스코프 드롭다운 (Raycast Accessory)
-
-// MARK: - 2. 계산기 & 단위 변환 카드
+// MARK: - Calculator and unit conversion
 
 struct AOMCalculatorSplitCard: View {
     let expression: String
@@ -52,34 +50,7 @@ struct AOMCalculatorSplitCard: View {
     }
 }
 
-// MARK: - 3. 42:58 우측 Split Detail Preview 레이아웃
-
-struct AOMLauncherSplitView<ListPane: View, DetailPane: View>: View {
-    let list: () -> ListPane
-    let detail: () -> DetailPane
-
-    var body: some View {
-        GeometryReader { proxy in
-            if proxy.size.width < 520 {
-                VStack(spacing: 0) {
-                    list().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Divider()
-                    detail().frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            } else {
-                HStack(spacing: 0) {
-                    list()
-                        .frame(width: max(250, proxy.size.width * 0.42))
-                    Rectangle()
-                        .fill(AOMCraftColor.hairline)
-                        .frame(width: 1)
-                    detail()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-        }
-    }
-}
+// MARK: - Window placement
 
 /// Window Management 하위 화면용 실시간 16:10 미니 모니터 프리뷰
 struct AOMWindowLayoutMiniPreview: View {
@@ -144,114 +115,78 @@ struct AOMWindowLayoutMiniPreview: View {
     }
 }
 
-// MARK: - 4. 3구역 푸터 액션 바 (38pt)
+// MARK: - Current context and keyboard actions
 
-/// 7.0: the launcher's footer — where you are on the left, the primary
-/// action with its key and Actions ⌘K on the right. The launcher handles ↩
-/// and ⌘K itself, so the buttons register no shortcut (7.60, line audit W15).
+/// The launcher owns Return and ⌘K. These buttons display the actual
+/// commands, without installing competing shortcuts on the search field.
 struct AOMLauncherFooterBar: View {
     let breadcrumbSymbol: String
     let breadcrumbPath: String
-    /// 7.36 (§15): what Return does, in words, in place of the path; the
-    /// primary button is then its key alone.
     var subject: (verb: String, target: String)? = nil
-    /// At root the highlighted row already names the target. Keep it in the
-    /// button's accessibility label, but show the action beside its key.
-    var compactSubject = false
     let primaryTitle: String?
     var primaryDestructive = false
-    var primaryKeys = "↩"
-    /// Said instead of the primary action (a protected row, a pending answer).
     var status: String? = nil
-    var showsActions = true
+    var offersActions = true
+    var actionsOpen = false
     let onPrimary: () -> Void
     let onActionsPanel: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: breadcrumbSymbol)
-                    .aomText(AOMFont.badge.weight(.semibold), AOMCraftColor.inkSecondary)
-                    .accessibilityHidden(true)
-                if compactSubject {
-                    // 7.67 (redesign P1): where the row is from; its name is
-                    // already highlighted above, so the footer doesn't repeat it.
-                    Text(breadcrumbPath)
-                        .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                } else if let subject, status == nil {
-                    Text(subject.verb)
-                        .aomText(AOMFont.callout.weight(.semibold), AOMCraftColor.ink)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    if !subject.target.isEmpty {
-                        Text(subject.target)
-                            .aomText(AOMFont.callout, AOMCraftColor.inkSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                } else {
-                    Text(breadcrumbPath)
-                        .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.inkSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                }
-            }
-
-            Spacer(minLength: 8)
-
+        HStack(spacing: AOMSpace.x2) {
+            Image(systemName: breadcrumbSymbol)
+                .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.inkSecondary)
+                .frame(width: PaletteMetrics.rowBadge)
+                .accessibilityHidden(true)
+            Text(breadcrumbPath)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(breadcrumbPath)
+            Spacer(minLength: 0)
             if let status {
                 Text(status)
-                    .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.inkSecondary)
-                    .lineLimit(1)
+                    .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
+                    .lineLimit(1).layoutPriority(1)
             } else if let primaryTitle {
                 Button(role: primaryDestructive ? .destructive : nil, action: onPrimary) {
-                    HStack(spacing: 6) {
-                        if compactSubject || subject == nil || primaryDestructive {
-                            Text(primaryTitle)
-                                .aomText(AOMFont.callout.weight(.semibold), primaryDestructive ? Color(nsColor: .systemRed) : AOMCraftColor.ink)
-                                .lineLimit(1)
-                        }
-                        AOMCraftKeycap(text: primaryKeys)
+                    HStack(spacing: AOMSpace.x2) {
+                        Text(primaryTitle)
+                            .aomText(AOMFont.callout.weight(.semibold), primaryDestructive ? AOMColor.dangerText : AOMCraftColor.ink)
+                            .lineLimit(1)
+                        AOMCraftKeycap(text: "↩").fixedSize()
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, AOMSpace.x2)
+                    .frame(minHeight: AOMSize.tokenHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .background(compactSubject ? AOMColor.groupHover : Color.clear,
-                            in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                .aomCalmHover(radius: 6)
-                .accessibilityLabel(subject.map { "\($0.verb) \($0.target), \(primaryKeys)" } ?? "\(primaryTitle), \(primaryKeys)")
+                .aomCalmHover(radius: AOMRadius.well)
+                .layoutPriority(1)
+                .help(primaryTitle)
+                .accessibilityLabel(subject.map { "\($0.verb) \($0.target), Return" } ?? "\(primaryTitle), Return")
             }
-
-            if showsActions {
-                Rectangle()
-                    .fill(AOMCraftColor.hairline)
-                    .frame(width: 1, height: 14)
-
+            if offersActions {
+                Divider().frame(height: AOMSpace.x4)
                 Button(action: onActionsPanel) {
-                    HStack(spacing: 6) {
-                        Text("Actions")
-                            .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.inkSecondary)
+                    HStack(spacing: AOMSpace.x1) {
+                        Text(actionsOpen ? "Back" : "Actions")
+                            .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                         AOMCraftKeycap(text: "⌘K")
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .fixedSize()
+                    .padding(.horizontal, AOMSpace.x1)
+                    .frame(minHeight: AOMSize.tokenHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .aomCalmHover(radius: 6)
-                .accessibilityLabel("Actions, command K")
+                .aomCalmHover(radius: AOMRadius.well)
+                .help(actionsOpen ? "Close actions (esc or ⌘K)" : "Show actions (⌘K)")
+                .accessibilityLabel(actionsOpen ? "Close actions, command K" : "Actions, command K")
             }
         }
-        .padding(.horizontal, 14)
-        .frame(height: 38)
+        .padding(.horizontal, AOMSpace.x4)
+        .frame(height: PaletteMetrics.actionBarHeight)
         .background(AOMCraftColor.well)
-        .overlay(alignment: .top) {
-            Rectangle().fill(AOMCraftColor.hairline).frame(height: 0.5)
-        }
+        .overlay(alignment: .top) { AOMDivider() }
     }
 }
-

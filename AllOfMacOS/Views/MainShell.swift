@@ -183,12 +183,9 @@ final class AOMToolbarSubtitles: ObservableObject {
     }
 }
 
-/// Navigation only, the way Finder, Mail and Notes draw it: the search field
-/// at the top (the visible way into ⌘K), then outline symbols the system
-/// tints with the accent. Badges are plain trailing text and appear only for
-/// states that aren't normal ("Paused", "Rec", "Off", a count to fix). No
-/// footer: Pause lives in the Workspace header, the menu-bar extra and
-/// Controls › Pause AOM; the drawers in the Window menu; Settings at ⌘,.
+/// Native page selection with one launcher button, one route per page
+/// and a persistent utility footer. A keyboard hint is shown in context,
+/// but never takes space from a badge or obscures a tool's name.
 ///
 /// It takes the few values it draws instead of observing AppState, and
 /// `==` compares them, so selecting an automation, typing a search or any
@@ -229,7 +226,6 @@ struct AOMSidebar: View, Equatable {
     @AppStorage("AOMSidebarShowsActivity") private var showsActivity = true
     /// 7.14: the pinned pages, in order (route raw values, comma-separated).
     @AppStorage(AOMSidebarFavorites.key) private var favoritesRaw = ""
-    private var favorites: [AOMMainTab] { AOMSidebarFavorites.decode(favoritesRaw) }
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openSettings) private var openSettings
 
@@ -249,15 +245,13 @@ struct AOMSidebar: View, Equatable {
     }
 
     private func sidebar(short: Bool) -> some View {
-        List(selection: selection) {
-            navigationItem(.home)
-            // 7.14 (mock-up M02, Linear/Things): up to six pinned pages under
-            // Workspace. A pinned page leaves its group, so no page is listed
-            // (or selected) twice; ⌘1–9 and the route ids don't change.
-            let pinned = favorites
+        let routes = AOMSidebarRoutes(raw: favoritesRaw, showsActivity: showsActivity, selected: selected)
+        let pinned = routes.favorites
+        return List(selection: selection) {
+            navigationItem(.home, pinned: pinned)
             if !pinned.isEmpty {
                 Section {
-                    ForEach(pinned) { tab in navigationItem(tab) }
+                    ForEach(pinned) { tab in navigationItem(tab, pinned: pinned) }
                         .onMove { source, destination in
                             var ordered = pinned
                             ordered.move(fromOffsets: source, toOffset: destination)
@@ -265,13 +259,10 @@ struct AOMSidebar: View, Equatable {
                         }
                 } header: { sectionHeader("Favorites") }
             }
-            ForEach(AOMFeatureGroup.allCases) { group in
-                let tabs = group.tabs.filter { ($0 != .insights || showsActivity || selected == .insights) && !pinned.contains($0) }
-                if !tabs.isEmpty {
-                    Section {
-                        ForEach(tabs) { tab in navigationItem(tab) }
-                    } header: { sectionHeader(group.rawValue) }
-                }
+            ForEach(routes.sections) { section in
+                Section {
+                    ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned) }
+                } header: { sectionHeader(section.id.rawValue) }
             }
         }
         .listStyle(.sidebar)
@@ -279,30 +270,29 @@ struct AOMSidebar: View, Equatable {
         // room for a larger pointer target without hiding the last tool.
         .environment(\.defaultMinListRowHeight, short ? AOMSize.rowSingle : AOMSpace.x8)
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if short {
-                    HStack(spacing: AOMSpace.x2) {
-                        AOMSidebarSearchButton(keys: paletteKeys, compact: true)
-                        Toggle("AOM", isOn: Binding(get: { engineOn }, set: { on in
-                            if on != engineOn { appState.toggleGlobalEnabled() }
-                        }))
-                        .toggleStyle(.switch).controlSize(.mini).fixedSize()
-                        .accessibilityLabel("AOM running")
-                        .help(engineOn ? "Pause gestures, shortcuts and automations" : "Resume AOM")
-                    }
-                    .padding(.horizontal, AOMSpace.rowInset)
-                    .padding(.vertical, AOMSpace.x1)
-                } else {
-                    AOMSidebarHeader(engineOn: engineOn) { appState.toggleGlobalEnabled() }
-                    AOMSidebarSearchButton(keys: paletteKeys)
-                        .padding(.horizontal, AOMSpace.rowInset)
-                        .padding(.vertical, AOMSpace.x2)
-                }
+            HStack(spacing: AOMSpace.x1) {
+                AOMSidebarLauncher(keys: paletteKeys)
+                if short { engineSwitch }
             }
+            .padding(.horizontal, AOMSpace.rowInset)
+            .padding(.vertical, AOMSpace.x1)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: AOMSpace.x1) {
                 Divider()
+                if !short {
+                    HStack(spacing: AOMSpace.x2) {
+                        Image(systemName: engineOn ? "play.circle" : "pause.circle")
+                            .frame(width: AOMIcon.sidebarGlyph)
+                            .accessibilityHidden(true)
+                        Text(engineOn ? "Running" : "Paused")
+                            .aomText(AOMFont.body, AOMColor.textGuide)
+                        Spacer(minLength: AOMSpace.x1)
+                        engineSwitch
+                    }
+                    .padding(.horizontal, AOMSpace.x2)
+                    .frame(minHeight: AOMSize.rowStandard)
+                }
                 HStack(spacing: AOMSpace.x1) {
                     Button { openSettings() } label: {
                         HStack(spacing: AOMSpace.x2) {
@@ -317,7 +307,7 @@ struct AOMSidebar: View, Equatable {
                     }
                     .buttonStyle(AOMRowButtonStyle())
                     .help("Settings (⌘,)")
-                    favoritesEditor
+                    favoritesEditor(pinned)
                     Button { AOMGuideRequest.shared.show() } label: {
                         Image(systemName: "questionmark.circle")
                             .font(AOMFont.section)
@@ -335,9 +325,18 @@ struct AOMSidebar: View, Equatable {
         .accessibilityElement(children: .contain)
     }
 
+    private var engineSwitch: some View {
+        Toggle("AOM", isOn: Binding(get: { engineOn }, set: { on in
+            if on != appState.globalEnabled { appState.toggleGlobalEnabled() }
+        }))
+        .toggleStyle(.switch).controlSize(.mini).fixedSize()
+        .accessibilityLabel("AOM running")
+        .help(engineOn ? "Pause gestures, shortcuts and automations" : "Resume AOM")
+    }
+
     /// Every page has the same way into Favorites. It used to require
     /// discovering a secondary click on the right page first.
-    private var favoritesEditor: some View {
+    private func favoritesEditor(_ favorites: [AOMMainTab]) -> some View {
         Menu {
             Text("Favorites · \(favorites.count) of \(AOMSidebarFavorites.limit)")
             ForEach(AOMFeatureGroup.allCases) { group in
@@ -386,7 +385,7 @@ struct AOMSidebar: View, Equatable {
     /// The row's context menu (design-3.4.0 b.4): open, the module's own
     /// switch as a checked item, and whether Workspace shows its tile.
     @ViewBuilder
-    private func rowMenu(_ tab: AOMMainTab) -> some View {
+    private func rowMenu(_ tab: AOMMainTab, pinned: [AOMMainTab]) -> some View {
         Button("Open \(tab.title)") { appState.selectedMainTab = tab }
         switch tab {
         case .gestures:
@@ -416,7 +415,6 @@ struct AOMSidebar: View, Equatable {
         }
         if tab != .home {
             Divider()
-            let pinned = favorites
             if let index = pinned.firstIndex(of: tab) {
                 Button("Remove from Favorites") { favoritesRaw = AOMSidebarFavorites.encode(pinned.filter { $0 != tab }) }
                 if index > 0 {
@@ -444,25 +442,81 @@ struct AOMSidebar: View, Equatable {
         }
     }
 
-    /// A system sidebar row: the outline symbol (accent-tinted by the list),
-    /// the page title and, only when something is off-normal, a trailing
-    /// status word.
-    private func navigationItem(_ tab: AOMMainTab) -> some View {
-        Label {
-            HStack(spacing: AOMSpace.x2) {
-                Text(tab.title)
-                    .fontWeight(selected == tab ? .semibold : .regular)
-                    .lineLimit(1)
-                Spacer(minLength: AOMSpace.x1)
+    private func navigationItem(_ tab: AOMMainTab, pinned: [AOMMainTab]) -> some View {
+        let shortcut = AOMSidebarRoutes.shortcuts[tab]
+        let hint = shortcut.map { "\(tab.subtitle) (\($0))" } ?? tab.subtitle
+        return Label {
+            AOMSidebarRowTitle(title: tab.title, selected: selected == tab, shortcut: shortcut) {
                 statusBadge(for: tab)
             }
         } icon: {
             AOMToolGlyph(tab, active: tab == .gestures ? engineOn : true)
         }
         .tag(tab)
-        .help(tab.pageShortcutLabel.map { "\(tab.subtitle) (\($0))" } ?? tab.subtitle)
-        .accessibilityHint(Text(tab.subtitle))
-        .contextMenu { rowMenu(tab) }
+        .help(hint)
+        .accessibilityHint(Text(hint))
+        .contextMenu { rowMenu(tab, pinned: pinned) }
+    }
+}
+
+/// Decode the user's routes once for rows, context menus and the editor.
+/// A favorite leaves its original section. Hiding Activity never masks an
+/// active selection, nor does reordering change the View menu's shortcuts.
+struct AOMSidebarRoutes {
+    struct Group: Identifiable {
+        let id: AOMFeatureGroup
+        let tabs: [AOMMainTab]
+    }
+
+    static let shortcuts: [AOMMainTab: String] = {
+        var result: [AOMMainTab: String] = [:]
+        for tab in AOMMainTab.allCases { result[tab] = tab.pageShortcutLabel }
+        return result
+    }()
+
+    let favorites: [AOMMainTab]
+    let sections: [Group]
+
+    init(raw: String, showsActivity: Bool, selected: AOMMainTab) {
+        let pinned = AOMSidebarFavorites.decode(raw)
+        favorites = pinned
+        sections = AOMFeatureGroup.allCases.compactMap { group in
+            let tabs = group.tabs.filter {
+                !pinned.contains($0) && ($0 != .insights || showsActivity || selected == .insights)
+            }
+            return tabs.isEmpty ? nil : Group(id: group, tabs: tabs)
+        }
+    }
+}
+
+private struct AOMSidebarRowTitle<Badge: View>: View {
+    let title: String
+    let selected: Bool
+    let shortcut: String?
+    @ViewBuilder var badge: Badge
+    @State private var hovering = false
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x1) {
+            Text(title)
+                .fontWeight(selected ? .semibold : .regular)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            badge
+            if let shortcut, selected || hovering {
+                ViewThatFits(in: .horizontal) {
+                    Text(shortcut)
+                        .aomText(AOMFont.callout, prominence == .increased ? .white : AOMColor.textGuide)
+                        .fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .layoutPriority(-1)
+                .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
     }
 }
 
@@ -634,78 +688,30 @@ struct AOMHistoryMenuItems: View {
     }
 }
 
-/// The top of the sidebar (5.0): the app's brand mark, its name, whether AOM
-/// is running, and the master switch — the control-centre header of
-/// Bartender, Ice and CleanShot's menus, so Pause is one click from every page.
-private struct AOMSidebarHeader: View {
-    let engineOn: Bool
-    let toggle: () -> Void
-
-    var body: some View {
-        HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
-            // The app's own icon, the way Bartender and Ice head their menus.
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: AOMSpace.x8, height: AOMSpace.x8)
-                .opacity(engineOn ? 1 : 0.6)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("All of MacOS")
-                    .aomText(AOMFont.section, AOMColor.text)
-                    .lineLimit(1)
-                HStack(spacing: AOMSpace.x1) {
-                    Circle()
-                        .fill(engineOn ? AOMColor.success : AOMColor.paused)
-                        .frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                    Text(engineOn ? "Running" : "Paused")
-                        .aomText(AOMFont.caption, AOMColor.textSecondary)
-                }
-            }
-            Spacer(minLength: AOMSpace.x1)
-            Toggle("AOM", isOn: Binding(get: { engineOn }, set: { if $0 != engineOn { toggle() } }))
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .labelsHidden()
-                .help(engineOn ? "Pause AOM — gestures, shortcuts and automations stop" : "Resume AOM")
-                .accessibilityLabel("AOM running")
-        }
-        .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5 + AOMSpace.x1)
-        .padding(.vertical, AOMSpace.x1)
-        .accessibilityElement(children: .contain)
-    }
-}
-
-/// One Launcher target in either sidebar density. In the short header
-/// the keycap gives way to its label, never to the master switch.
-private struct AOMSidebarSearchButton: View {
+/// A command, not a second imitation search field. The registered launcher
+/// shortcut is shown whenever it fits; help includes it at every width.
+private struct AOMSidebarLauncher: View {
     let keys: String
-    var compact = false
-    @Environment(\.colorSchemeContrast) private var contrast
-    @State private var hovering = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.well + AOMSpace.x0_5, style: .continuous)
         Button { AOMLauncherController.shared.show() } label: {
-            HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                Image(systemName: "magnifyingglass").imageScale(.medium)
-                Text(compact ? "Launcher" : "Open Launcher")
-                    .font(AOMFont.headline).lineLimit(1).layoutPriority(1)
-                Spacer(minLength: AOMSpace.x1)
-                if !compact { AOMKeycap(text: keys) }
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: "command")
+                    .frame(width: AOMIcon.sidebarGlyph)
+                    .accessibilityHidden(true)
+                Text("Launcher").font(AOMFont.headline).lineLimit(1)
+                Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
+                    AOMKeycap(text: keys).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .layoutPriority(-1)
             }
-            .foregroundStyle(hovering ? AOMColor.text : AOMColor.textGuide)
-            .padding(.horizontal, AOMSpace.rowInset)
-            .frame(height: AOMSize.rowStandard)
-            .background(Color.primary.opacity(hovering ? 0.10 : 0.06), in: shape)
-            .overlay {
-                if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
-            }
-            .contentShape(shape)
+            .padding(.horizontal, AOMSpace.x2)
+            .frame(minHeight: AOMSize.rowStandard)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .aomAnimation(.hover, value: hovering)
+        .buttonStyle(AOMRowButtonStyle())
         .help("Search apps, commands and settings (\(keys))")
         .accessibilityLabel("Open the launcher")
         .accessibilityHint("Shortcut \(keys)")

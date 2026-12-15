@@ -3,6 +3,51 @@ import AppKit
 import CoreAudio
 import SwiftUI
 
+/// A single partition per refresh for the rows, channel bank, selection and
+/// inspector. In particular, a search can surface hidden apps but never twice.
+struct AudioMixerListing {
+    private(set) var favorites: [AppAudioState] = []
+    private(set) var active: [AppAudioState] = []
+    private(set) var other: [AppAudioState] = []
+    private(set) var hidden: [AppAudioState] = []
+
+    var count: Int { favorites.count + active.count + other.count + hidden.count }
+    var all: [AppAudioState] { favorites + active + other + hidden }
+
+    init() {}
+
+    init(apps: [AppAudioState], favorites order: [String], hidden excluded: Set<String>,
+         showAll: Bool, query: String, isActive: (AppAudioState) -> Bool) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pool = AppAudioMixerService.partitionHidden(apps, hidden: excluded, query: trimmed)
+        let includeSilent = showAll || !trimmed.isEmpty
+        if showAll { hidden = pool.hidden }
+        var picked = Set<String>()
+        if !order.isEmpty {
+            // Preserve first process per favorite and the user's order.
+            var first: [String: Int] = [:]
+            for (index, app) in pool.shown.enumerated() where first[app.bundleID] == nil {
+                first[app.bundleID] = index
+            }
+            for key in order {
+                guard let index = first[key] else { continue }
+                let app = pool.shown[index]
+                if picked.insert(app.id).inserted { favorites.append(app) }
+            }
+        }
+        for app in pool.shown where !picked.contains(app.id) && isActive(app) {
+            active.append(app)
+        }
+        if includeSilent {
+            // During a transition two observations can share a process.
+            // Don't show an active process again as a silent one.
+            picked.formUnion(active.lazy.map(\.id))
+            other = pool.shown.filter { !picked.contains($0.id) }
+        }
+        active.sort { ($0.isPlaying ? 0 : 1, $0.name) < ($1.isPlaying ? 0 : 1, $1.name) }
+    }
+}
+
 /// Per-app audio mixer (SoundSource-lite): a floating panel listing every app
 /// producing audio, with gain and mute per app. Backed by AppAudioEngine's
 /// process taps on macOS 14.2+; older systems see an explanatory empty state.
@@ -224,23 +269,22 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         UserDefaults.standard.set(hiddenApps, forKey: "AOMAudioHiddenApps")
     }
 
-    /// Running hidden apps, listed only with Show All (or a search).
-    func hiddenListed(matching query: String = "") -> [AppAudioState] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard showAllApps || !trimmed.isEmpty else { return [] }
-        return Self.partitionHidden(apps, hidden: Set(hiddenApps), query: trimmed).hidden
-    }
-
     /// Splits apps into the shown pool and the hidden ones. A search shows
     /// matching hidden apps in the pool too, so nothing is unreachable.
     nonisolated static func partitionHidden(_ apps: [AppAudioState], hidden: Set<String>, query: String)
         -> (shown: [AppAudioState], hidden: [AppAudioState]) {
-        let matching = query.isEmpty ? apps : apps.filter {
-            $0.name.localizedCaseInsensitiveContains(query) || $0.bundleID.localizedCaseInsensitiveContains(query)
+        if !query.isEmpty {
+            return (apps.filter {
+                $0.name.localizedCaseInsensitiveContains(query) || $0.bundleID.localizedCaseInsensitiveContains(query)
+            }, [])
         }
-        let hiddenRows = matching.filter { hidden.contains($0.bundleID) }
-        let shown = query.isEmpty ? matching.filter { !hidden.contains($0.bundleID) } : matching
-        return (shown, query.isEmpty ? hiddenRows : [])
+        guard !hidden.isEmpty else { return (apps, []) }
+        var shown: [AppAudioState] = [], hiddenRows: [AppAudioState] = []
+        for app in apps {
+            if hidden.contains(app.bundleID) { hiddenRows.append(app) }
+            else { shown.append(app) }
+        }
+        return (shown, hiddenRows)
     }
 
     /// Recently played within 60 s, still playing, or carrying settings.
@@ -275,21 +319,12 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         ]
     }
 
-    func listedApps(matching query: String = "") -> (favorites: [AppAudioState], active: [AppAudioState], other: [AppAudioState]) {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let pool = Self.partitionHidden(apps, hidden: Set(hiddenApps), query: trimmed).shown
-        var seen = Set<String>()
-        var favoriteRows: [AppAudioState] = []
-        for bundleID in favorites {
-            if let app = pool.first(where: { $0.bundleID == bundleID }), seen.insert(app.id).inserted { favoriteRows.append(app) }
-        }
-        let rest = pool.filter { !seen.contains($0.id) }
+    func listedApps(matching query: String = "") -> AudioMixerListing {
         let now = Date()
-        let active = rest.filter { isActive($0, now: now) || hasCustomSettings($0) }
-            .sorted { ($0.isPlaying ? 0 : 1, $0.name) < ($1.isPlaying ? 0 : 1, $1.name) }
-        let activeIDs = Set(active.map(\.id))
-        let other = (showAllApps || !trimmed.isEmpty) ? rest.filter { !activeIDs.contains($0.id) } : []
-        return (favoriteRows, active, other)
+        return AudioMixerListing(apps: apps, favorites: favorites, hidden: Set(hiddenApps),
+                                 showAll: showAllApps, query: query) {
+            isActive($0, now: now) || hasCustomSettings($0)
+        }
     }
 
     // MARK: Volume Overdrive and Timed Mute
@@ -801,8 +836,7 @@ private struct AppAudioMixerView: View {
             }
             .padding(.horizontal, AOMSpace.x3)
             .padding(.vertical, AOMSpace.x2)
-            if service.apps.isEmpty || (lists.favorites.isEmpty && lists.active.isEmpty && lists.other.isEmpty
-                                            && service.hiddenListed(matching: filter).isEmpty) {
+            if lists.count == 0 {
                 AOMEmptyState(!service.isSupported ? "Per-app audio isn't available"
                                 : filter.isEmpty ? "No app is playing audio" : "No app matches “\(filter)”",
                               systemImage: "waveform",
@@ -814,7 +848,7 @@ private struct AppAudioMixerView: View {
                         group("Favorites", lists.favorites)
                         group(lists.favorites.isEmpty ? nil : "Recently Active", lists.active)
                         group("Other Apps", lists.other)
-                        group("Hidden", service.hiddenListed(matching: filter))
+                        group("Hidden", lists.hidden)
                     }
                 }
             }

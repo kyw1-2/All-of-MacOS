@@ -38,10 +38,8 @@ extension QuickCommandPalette {
 
     @ViewBuilder var body: some View {
         let items = results
-        // A row that went away (an app that quit) hands the selection to its neighbour.
-        let selected = items.first { $0.id == selectedID }
-            ?? screens.neighbor(of: selectedID).flatMap { id in items.first { $0.id == id } }
-            ?? items.first
+        let selected = selection(in: items)
+        let actions = presentedActions(for: selected)
         let size = host == .launcher ? AOMLauncherController.shared.panelSize
             : CGSize(width: AOMSize.paletteWidth, height: AOMFeatureSize.paletteHeight)
         // 7.36 (§15): the empty launcher is a small window of recent rows;
@@ -56,17 +54,8 @@ extension QuickCommandPalette {
                     .accessibilityHidden(true)
             }
 
-            paletteContents(items: items, selected: selected, header: header)
+            paletteContents(items: items, selected: selected, header: header, width: size.width, actions: actions)
             .frame(width: size.width, height: shownHeight)
-            .overlay(alignment: .bottomTrailing) {
-                if showsActions, let selected {
-                    actionPanel(selected, availableHeight: shownHeight)
-                        .padding(.trailing, AOMSpace.x3)
-                        .padding(.bottom, PaletteMetrics.actionBarHeight + AOMSpace.x1)
-                        // Fades in over the Actions key it belongs to; no scaling (7.0).
-                        .transition(.opacity.combined(with: .offset(y: 4)))
-                }
-            }
             // 7.0: frosted — glass at the rim, a mostly opaque base under the
             // text, so nothing behind the launcher makes it hard to read.
             .aomLauncherSurface(radius: PaletteMetrics.panelRadius, inWindow: host == .window)
@@ -85,7 +74,11 @@ extension QuickCommandPalette {
         }, flagsChanged: { flags in
             commandFlagsChanged(flags)
         }))
-        .aomAnimation(.quick, value: showsActions)
+        // A split view changes width in a single layout pass, without
+        // animating every row (or reflowing the answer over many frames).
+        .onChange(of: showsActions && actions.isEmpty) { _, invalid in
+            if invalid { actionTarget = nil }
+        }
         .onChange(of: shownHeight, initial: true) { _, height in
             if host == .launcher { AOMLauncherController.shared.fitContent(height) }
         }
@@ -147,7 +140,7 @@ extension QuickCommandPalette {
             // When it is no longer the one asked about (a refresh reordered
             // the list under an implicit first-row selection, the row left,
             // another was picked), the question is withdrawn.
-            if showsActions, id != actionTargetID { showsActions = false }
+            if let actionTarget, id != actionTarget.id { self.actionTarget = nil }
             if let armed = screens.killConfirmation.armed, armed != id { screens.cancelForceQuit() }
         }
         .onChange(of: query) { _, _ in
@@ -160,7 +153,7 @@ extension QuickCommandPalette {
             } else {
                 selectedID = nil
             }
-            showsActions = false
+            actionTarget = nil
             if navigation.isRoot && !isSearching { rootPreviewVisible = false }
             // A confirmation is answered, not searched.
             if navigation.current?.isSearchable == false, !query.isEmpty { query = "" }
@@ -176,7 +169,7 @@ extension QuickCommandPalette {
         .onExitCommand {
             // Esc goes back one level: the Actions panel, the screen (6.7),
             // the query, then the palette.
-            if showsActions { showsActions = false; return }
+            if showsActions { actionTarget = nil; return }
             // 7.53.2: first, a pending Kill Process question.
             if screens.killConfirmation.armed != nil { screens.cancelForceQuit(); return }
             if navigation.isRoot && !isSearching && searchScope != .all { selectScope(.all); return }
@@ -210,8 +203,8 @@ extension QuickCommandPalette {
                 return .handled
             }
             guard let item = selected else { return .handled }
-            guard !showsActions || actionTargetID == item.id else {
-                showsActions = false
+            guard !showsActions || !presentedActions(for: item).isEmpty else {
+                actionTarget = nil
                 return .handled
             }
             // The keycaps in the Actions panel keep their meaning while
@@ -225,13 +218,13 @@ extension QuickCommandPalette {
             } else if !modifiers.isEmpty {
                 return .ignored
             } else if showsActions {
-                let actions = panelActions(item)
-                action = actions.indices.contains(actionIndex) ? actions[actionIndex] : nil
+                chooseAction(at: actionIndex, target: actionTarget)
+                return .handled
             } else {
                 action = item.primary
             }
             if let action {
-                showsActions = false
+                actionTarget = nil
                 perform(action, of: item)
             }
             return .handled
@@ -254,26 +247,19 @@ extension QuickCommandPalette {
         "\(chat.messages.count)|\(chat.isRunning)|\(chat.lastAnswer == nil)|\(chat.model.key)|\(chat.chatID)|\(chat.pendingScope.summary)|\(chat.historyStart)|\(chat.recentFolders.count)"
     }
 
-    /// Dedicated screens keep their inspector. Root results use the full width
-    /// until the user asks for the selected item's details (⌘I).
-    var showsDetailPane: Bool {
-        host == .launcher && AOMLauncherController.shared.panelSize.width >= 600
+    /// Compute this once per visible list. Rows must not look up the
+    /// cached results, or construct a route cache key, to lay themselves out.
+    private func showsDetails(width: CGFloat, previewAvailable: Bool) -> Bool {
+        host == .launcher && width >= 600
             && (navigation.current == .clipboard || navigation.current == .windowLayouts || showsInfoDetail
-                || (rootPreviewVisible && canShowRootPreview))
-    }
-
-    var canShowRootPreview: Bool {
-        guard navigation.isRoot, host == .launcher, isSearching else { return false }
-        return Self.supportsRootPreview(width: AOMLauncherController.shared.panelSize.width,
-                                        first: results.first?.section)
+                || (rootPreviewVisible && previewAvailable))
     }
 
     static func supportsRootPreview(width: CGFloat, first: Section?) -> Bool {
         width >= 600 && first != nil && first != .calculator
     }
 
-    /// The actions popover fits the available height; opening it shouldn't
-    /// move the footer away from the pointer.
+    /// Actions fit the height already in use. The footer never moves.
     var isCompact: Bool {
         host == .launcher && navigation.isRoot && !isSearching && searchScope == .all
     }
@@ -286,30 +272,27 @@ extension QuickCommandPalette {
         return min(full, small.rounded())
     }
 
-    @ViewBuilder
-    private func paletteContents(items: [PaletteItem], selected: PaletteItem?, header: RouteHeader?) -> some View {
-        VStack(spacing: 0) {
-            searchField(count: items.count)
+    private func paletteContents(items: [PaletteItem], selected: PaletteItem?, header: RouteHeader?,
+                                 width: CGFloat, actions: [PaletteAction]) -> some View {
+        let preview = navigation.isRoot && host == .launcher && isSearching
+            && Self.supportsRootPreview(width: width, first: items.first?.section)
+        let details = showsDetails(width: width, previewAvailable: preview)
+        let inspector = Inspector.resolve(actions: !actions.isEmpty, details: details)
+        return VStack(spacing: 0) {
+            searchField(count: items.count, width: width, previewAvailable: preview)
             AOMDivider()
             if navigation.current == .ai {
-                // 7.0: Raycast's Quick AI — the model on top, then the
-                // transcript (or, before a question, the AI rows).
                 if ai.messages.isEmpty {
                     AOMAIHomeHeader(chat: ai, frontApp: frontAppForAI?.localizedName)
                     if let notice = screens.notice { noticeLine(notice) }
-                    AOMDivider()
-                    resultList(items, selected: selected)
                 } else {
                     if let notice = screens.notice { noticeLine(notice) }
-                    // 7.3: what the next question reads, and earlier turns held
-                    // back, stay in view during a conversation.
                     aiScopeBar
-                    AOMDivider()
-                    AOMAITranscriptView(chat: ai) { copyToClipboard($0, announce: "Answer") }
                 }
+                AOMDivider()
             } else {
                 if navigation.current == .clipboard {
-                    clipboardFilterBar
+                    clipboardFilterBar(width: width)
                     AOMDivider()
                 }
                 if let header {
@@ -322,20 +305,43 @@ extension QuickCommandPalette {
                     scriptOutputView(run)
                     AOMDivider()
                 }
-                if !items.isEmpty {
-                    if showsDetailPane {
-                        // 7.0: Raycast's list with a detail on the right.
-                        AOMLauncherSplitView(list: { resultList(items, selected: selected) },
-                                             detail: { detailPane(selected) })
-                    } else {
-                        resultList(items, selected: selected)
-                    }
-                } else if header == nil {
-                    emptyState
+            }
+            if !items.isEmpty || navigation.current == .ai {
+                workbench(items: items, selected: selected, inspector: inspector, width: width, actions: actions)
+            } else if header == nil {
+                emptyState
+            }
+            actionBar(selected, actions: actions)
+        }
+    }
+
+    /// A single uninterrupted left column keeps its identity and scroll
+    /// position as the inspector opens. Actions borrow the preview's place.
+    private func workbench(items: [PaletteItem], selected: PaletteItem?, inspector: Inspector,
+                           width: CGFloat, actions: [PaletteAction]) -> some View {
+        let side = inspector.width(in: width)
+        return HStack(spacing: 0) {
+            if side < width {
+                if navigation.current == .ai, !ai.messages.isEmpty {
+                    AOMAITranscriptView(chat: ai) { copyToClipboard($0, announce: "Answer") }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    resultList(items, selected: selected, companion: side > 0)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            actionBar(selected)
+            if side > 0 {
+                if side < width { Divider() }
+                if inspector == .actions, let selected {
+                    actionPanel(selected, actions: actions)
+                        .frame(width: side)
+                } else {
+                    detailPane(selected)
+                        .frame(width: side)
+                }
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder
@@ -344,10 +350,16 @@ extension QuickCommandPalette {
            let id = UUID(uuidString: String(item.id.dropFirst("cliphistory.".count))),
            let entry = clipboardStore.entries.first(where: { $0.id == id }) {
             AOMLauncherClipDetail(entry: entry)
+                .id(entry.contentVersion)
         } else if navigation.current == .windowLayouts, let item {
             AOMLauncherWindowDetail(layoutID: item.id, title: item.title, shortcut: item.shortcut)
-        } else if let info = item.flatMap(detailInfo) {
+        } else if let item, let path = item.sendText, item.id.hasPrefix("file.") || item.id.hasPrefix("ruleitem.") {
+            LauncherFileDetail(url: URL(fileURLWithPath: path), image: item.image,
+                               proposedChange: item.id.hasPrefix("ruleitem.") ? item.subtitle : nil)
+                .id(path)
+        } else if let item, let info = detailInfo(item) {
             AOMLauncherInfoDetail(info: info)
+                .id(item.id)
         } else if navigation.isRoot, let item {
             if !item.isDimmed, item.primary.effect == .push(.windowLayouts) {
                 let choices = LauncherLayoutChooser.choices(from: routeItems(.windowLayouts))
@@ -363,7 +375,7 @@ extension QuickCommandPalette {
             } else if let target = Self.rootWindowTarget(item) {
                 AOMWindowLayoutMiniPreview(normalizedTarget: target, title: item.title, shortcut: item.shortcut)
             } else {
-                AOMLauncherSummaryDetail(info: Self.rootSummary(item, kind: sectionTitle(item.section), query: trimmed))
+                AOMLauncherInfoDetail(info: Self.rootSummary(item, kind: sectionTitle(item.section), query: trimmed))
                     .id(item.id)
             }
         } else {
@@ -458,7 +470,9 @@ extension QuickCommandPalette {
             clipboardFilter = ClipboardEntry.Kind(rawValue: arguments[index + 1])
         }
         if arguments.contains("--aom-preview-palette-actions") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showsActions = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                if !showsActions { toggleActions(selection(in: results)) }
+            }
         }
         if arguments.contains("--aom-preview-quicklinks") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { editingQuicklinks = true }
@@ -482,20 +496,23 @@ extension QuickCommandPalette {
 
     func hasAdditionalActions(_ item: PaletteItem?) -> Bool {
         guard let item, !item.isDimmed, navigation.current != .killProcess else { return false }
-        return panelActions(item).count > 1
+        if !item.secondaries.isEmpty || (navigation.isRoot && item.hotkeyable) { return true }
+        if case .sendTo? = navigation.current { return false }
+        return item.sendText?.isEmpty == false
     }
 
     func toggleActions(_ item: PaletteItem?) {
-        if showsActions { showsActions = false; return }
+        if showsActions { actionTarget = nil; return }
         guard let item, hasAdditionalActions(item) else { return }
-        actionTargetID = item.id
         actionIndex = 0
-        showsActions = true
+        actionTarget = ActionTarget(item: item, actions: panelActions(item))
     }
 
     func moveSelection(_ offset: Int, in items: [PaletteItem], selected: PaletteItem?) {
-        if showsActions, let selected {
-            actionIndex = min(panelActions(selected).count - 1, max(0, actionIndex + offset))
+        if showsActions {
+            let actions = presentedActions(for: selected)
+            guard !actions.isEmpty else { actionTarget = nil; return }
+            actionIndex = min(actions.count - 1, max(0, actionIndex + offset))
             return
         }
         guard !items.isEmpty else { return }

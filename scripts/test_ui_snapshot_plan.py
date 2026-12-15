@@ -88,7 +88,8 @@ class SnapshotPlanTests(unittest.TestCase):
         query = " --aom-preview-palette-query window"
         global_reopen = " --aom-preview-launcher-global --aom-preview-launcher-reopen"
         states = [("launcher", ""), ("launcher-results", query + global_reopen),
-                  ("launcher-detail", query + " --aom-preview-palette-detail")]
+                  ("launcher-detail", query + " --aom-preview-palette-detail"),
+                  ("launcher-actions", query + " --aom-preview-palette-actions")]
         self.assertEqual(self.enumerate(plan),
                          [f"{state}-{mode} 2 --aom-preview-launcher{flags} --aom-preview-activate"
                           for mode in ("light", "dark") for state, flags in states])
@@ -96,7 +97,7 @@ class SnapshotPlanTests(unittest.TestCase):
         self.assertEqual(self.enumerate(detail), [self.enumerate(plan)[2]])
         mixed = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: [
             "AllOfMacOS/Views/MainShell.swift", "AllOfMacOS/Views/Launcher/QuickCommandPalette.swift"])
-        self.assertEqual((mixed["scope"], len(self.enumerate(mixed))), ("full-fallback", 80))
+        self.assertEqual((mixed["scope"], len(self.enumerate(mixed))), ("full-fallback", 82))
 
     def test_change_union_and_inspectors(self):
         plan = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: [

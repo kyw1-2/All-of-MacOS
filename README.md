@@ -11,6 +11,12 @@
 
 ---
 
+## Workbench 8.0
+
+Open tools from Workspace, continue from recent work, and use the command and selection surfaces without losing your place. The workspace keeps the native macOS controls, saved shortcuts and verified action targets.
+
+[Design rules](DESIGN.md) · [93-app UX benchmark (Korean)](docs/design-8.0-benchmark-ko.md)
+
 ## Feature Map
 
 | Module | What It Does | Shortcut / Entry |

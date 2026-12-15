@@ -1,8 +1,20 @@
-# AOM design — Quiet tools (since 7.39)
+# AOM design — Workbench (8.0)
 
 The durable visual decisions for All of MacOS. Read this before changing any UI; agents load it through
 `AGENTS.md`. Ledgers with the reasoning behind each pass live in `docs/design-7.*.md`; this file is the
 current rulebook. Where an older ledger disagrees, this file wins.
+
+## 8.0 — Workbench
+
+**Start with a task.** Workspace is an instrument panel for starting or continuing work, not a landing page for the app. The search entry has one purpose. Recent items, pinned tools and exceptions have different roles and appear in that order of intent; don't use cards to make equal things out of unlike things.
+
+**One track, three views.** A surface has (1) a short context strip, (2) the instrument or collection and (3) a selected item or advanced inspector when needed. Keep navigation in the system sidebar, scope and search next to the collection, and a selection's real verb near the selected item. The same item and selection semantics survive shrinking a window and opening an inspector. Move secondary controls to overflow or disclosure; never silently remove them.
+
+**Bench, not brochure.** Paper neutral by day, graphite by night; content surfaces and deliberate separators form the structure. One accent is reserved for focus/selection/primary action. A status communicates by words, not hue. Keep the tool's shape: a mixer is not a capture gallery, and a launcher is not an app directory. Use system type, SF Symbols, keycaps and native menus; glass belongs to actual chrome, never nested list rows. No extra decoration, continuous animation, or polling for layout.
+
+**Fast by default.** Evaluate work only for the active surface or selected item, except background services the user already enabled. Cache shallow indexes, not live sensor output or private payloads; preserve identity and tie order as queries narrow. Publish target/action changes atomically. Measure specific workloads against the previous implementation instead of using snapshot success as a speed claim.
+
+**Safety and access.** Keep tab identity, route and hotkey preferences, Cancel, VoiceOver labels, permission prompts, shortcut conflicts, input method composition, and exact reviewed targets. A draft cannot become execution by moving or resizing a control. The prior sections below remain the compatibility rules where they don't conflict with these decisions.
 
 ## The world
 

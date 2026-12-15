@@ -3,7 +3,7 @@
 # so no Screen Recording permission is needed. Used by .github/workflows/ui-snapshots.yml.
 # usage: scripts/ui-snapshot-matrix.sh <AllOfMacOS binary> <output dir> [sizes] [tabs]
 # SNAPSHOT_EXTRAS defaults to all (baseline). Request launcher-results and
-# launcher-detail explicitly for search fixtures. "none" suppresses previews;
+# launcher-detail and launcher-actions explicitly for search fixtures. "none" suppresses previews;
 # use "none" for tabs to capture only auxiliary windows. The Linux plan check
 # sets SNAPSHOT_LIST_ONLY=1 to exercise this same selection without writes.
 #
@@ -222,6 +222,9 @@ for path in reports:
         print(sys.argv[2], "replay:", info["launcherReplayStage"])
     if not path.with_suffix(".png").is_file() or info.get("title") != "All of MacOS Launcher":
         continue
+    if sys.argv[2].startswith("launcher-actions-"):
+        facts = info.get("layout", {}).get("Launcher Actions", {})
+        sys.exit(0 if facts.get("visible") is True else 1)
     if not sys.argv[2].startswith("launcher-results-"):
         sys.exit(0)
     # An isolated callback test, not a claim that a physical hotkey fired.
@@ -336,11 +339,12 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     if [ "$LIST_ONLY" != 1 ]; then check_launcher_inactive "launcher-inactive-${mode}"; fi
   fi
   if [ "$EXTRAS" != all ]; then
-    for state in launcher-results launcher-detail; do
+    for state in launcher-results launcher-detail launcher-actions; do
       wants "$state" || continue
       args=(--aom-preview-launcher --aom-preview-palette-query window)
       if [ "$state" = launcher-results ]; then args+=(--aom-preview-launcher-global --aom-preview-launcher-reopen); fi
       if [ "$state" = launcher-detail ]; then args+=(--aom-preview-palette-detail); fi
+      if [ "$state" = launcher-actions ]; then args+=(--aom-preview-palette-actions); fi
       MIN_WINDOWS=2 shot "${state}-${mode}" "${args[@]}" --aom-preview-activate
       if [ "$LIST_ONLY" != 1 ]; then check_launcher "${state}-${mode}"; fi
     done
@@ -395,4 +399,25 @@ if [ -s "$OUT/failures.txt" ]; then echo "Missing windows:"; cat "$OUT/failures.
 if [ -s "$OUT/runtime-issues.txt" ]; then echo "SwiftUI runtime issues:"; cat "$OUT/runtime-issues.txt"; status=1; fi
 if [ -s "$OUT/unverified.txt" ]; then echo "Sizes not verified (window smaller than asked):"; cat "$OUT/unverified.txt"; fi
 if [ -s "$OUT/sizes.txt" ]; then echo "Pictures named for the frame drawn, not the one asked:"; cat "$OUT/sizes.txt"; fi
+# Workbench 8.0 release gate: after the light matrix passes, reuse its
+# debug binary and compare with 7.69 on this same CI runner. No release
+# signing secrets or production app data are used. Run only on the
+# integration branch, not on every snapshot or on a developer's Mac.
+if [ "$status" = 0 ] && [ "${GITHUB_ACTIONS:-}" = true ] &&
+   [ "${GITHUB_REF_NAME:-}" = dot/aom-8-workbench ] && [ "${SNAPSHOT_MODES:-}" = light ] &&
+   [[ "${SNAPSHOT_SCOPE:-}" = changed || "${SNAPSHOT_SCOPE:-}" = full-fallback ]]; then
+  (
+    set -euo pipefail
+    base_sha=906b9cde5fdba163bbcdb1fcd7bfdba60e95ec31
+    git merge-base --is-ancestor "$base_sha" HEAD
+    base="$RUNNER_TEMP/aom-workbench-base"
+    git worktree add --detach "$base" "$base_sha"
+    (cd "$base" && swift build -j "$(sysctl -n hw.ncpu)" > "$RUNNER_TEMP/aom-base-build.log" 2>&1) ||
+      { tail -100 "$RUNNER_TEMP/aom-base-build.log"; exit 1; }
+    base_bin="$(cd "$base" && swift build --show-bin-path)/AllOfMacOS"
+    defaults write "$DOMAIN" AOMAppearance light
+    trap 'defaults delete "$DOMAIN" AOMAppearance 2>/dev/null || true' EXIT
+    python3 -I "$(dirname "$0")/bench-workbench-preview.py" "$base_bin" "$BIN" "$OUT/workbench-preview-ab.json"
+  ) || status=1
+fi
 exit "$status"

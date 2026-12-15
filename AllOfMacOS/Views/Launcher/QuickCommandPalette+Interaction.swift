@@ -81,7 +81,7 @@ extension QuickCommandPalette {
         // cursor — the Back gesture (and mouse button) sends ⌘[ (user report).
         if event.keyCode == 33, mods == .command, navigation.current != .hotkeyFinder, navigation.depth > 0 {
             if !event.isARepeat {
-                if showsActions { showsActions = false }
+                if showsActions { actionTarget = nil }
                 // 7.12 (Codex UX-1): in a snippet's questions ⌘[ goes to the previous one first.
                 else if case .snippetArguments = navigation.current, snippetFormBack() {}
                 else { pop() }
@@ -106,7 +106,7 @@ extension QuickCommandPalette {
         if event.keyCode == 53, mods.isEmpty, !navigation.isRoot || showsActions {
             // 7.53.2: Esc first withdraws a pending Kill Process question; the screen stays.
             if !event.isARepeat {
-                if showsActions { showsActions = false }
+                if showsActions { actionTarget = nil }
                 else if screens.killConfirmation.armed != nil { screens.cancelForceQuit() }
                 else { pop() }
             }
@@ -138,9 +138,9 @@ extension QuickCommandPalette {
         }
         // ⌥↩: Send To (LaunchBar's Instant Send).
         if [36, 76].contains(event.keyCode), mods == .option, let selected, selected.sendText != nil {
-            guard !showsActions || selected.id == actionTargetID else { showsActions = false; return true }
+            guard !showsActions || !presentedActions(for: selected).isEmpty else { actionTarget = nil; return true }
             if !event.isARepeat, let payload = sendPayload(for: selected) {
-                showsActions = false
+                actionTarget = nil
                 push(.sendTo(payload))
             }
             return true
@@ -506,9 +506,15 @@ extension QuickCommandPalette {
     func cycleClipboardFilter(backwards: Bool) {
         let filters = Self.clipboardFilters
         let index = filters.firstIndex(of: clipboardFilter) ?? 0
-        clipboardFilter = filters[(index + (backwards ? filters.count - 1 : 1)) % filters.count]
+        setClipboardFilter(filters[(index + (backwards ? filters.count - 1 : 1)) % filters.count])
+    }
+
+    func setClipboardFilter(_ kind: ClipboardEntry.Kind?) {
+        actionTarget = nil
+        clipboardFilter = kind
         selectedID = nil
         generation &+= 1
+        isFieldFocused = true
     }
 
     static func filterTitle(_ kind: ClipboardEntry.Kind?) -> String {
@@ -522,32 +528,48 @@ extension QuickCommandPalette {
         }
     }
 
-    var clipboardFilterBar: some View {
-        HStack(spacing: AOMSpace.x1 + 2) {
-            ForEach(Array(Self.clipboardFilters.enumerated()), id: \.offset) { _, kind in
-                let on = kind == clipboardFilter
-                Button {
-                    clipboardFilter = kind
-                    selectedID = nil
-                    generation &+= 1
-                    isFieldFocused = true
-                } label: {
-                    HStack(spacing: 4) {
-                        if let kind { Image(systemName: kind.symbol).font(AOMFont.badge.weight(.semibold)) }
-                        Text(Self.filterTitle(kind)).font(AOMFont.callout.weight(on ? .semibold : .regular))
+    /// Preserve the same filter and Tab behaviour on smaller displays.
+    /// Six fixed-width capsules used to squeeze the last actions out.
+    func clipboardFilterBar(width: CGFloat) -> some View {
+        HStack(spacing: AOMSpace.x1) {
+            if width < 600 {
+                Menu {
+                    ForEach(Self.clipboardFilters.indices, id: \.self) { index in
+                        let kind = Self.clipboardFilters[index]
+                        Button {
+                            setClipboardFilter(kind)
+                        } label: {
+                            if kind == clipboardFilter {
+                                Label(Self.filterTitle(kind), systemImage: "checkmark")
+                            } else { Text(Self.filterTitle(kind)) }
+                        }
                     }
-                    .foregroundStyle(on ? AOMColor.accent : AOMCraftColor.inkSecondary)
-                    .padding(.horizontal, AOMSpace.x2 + 2)
-                    .frame(height: 24)
-                    .background(on ? AOMColor.accent.opacity(contrast == .increased ? 0.22 : 0.13) : AOMCraftColor.rowHover, in: Capsule())
-                    .contentShape(Capsule())
+                } label: {
+                    Label(Self.filterTitle(clipboardFilter), systemImage: "line.3.horizontal.decrease.circle")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Show \(Self.filterTitle(kind))")
-                .accessibilityAddTraits(.aomSelected(on))
+                .fixedSize()
+                .accessibilityLabel("Clipboard filter")
+                .accessibilityValue(Self.filterTitle(clipboardFilter))
+            } else {
+                ForEach(Self.clipboardFilters.indices, id: \.self) { index in
+                    let kind = Self.clipboardFilters[index]
+                    let on = kind == clipboardFilter
+                    Button { setClipboardFilter(kind) } label: {
+                        Text(Self.filterTitle(kind))
+                            .aomText(AOMFont.callout.weight(on ? .semibold : .regular), on ? AOMCraftColor.ink : AOMColor.textGuide)
+                            .padding(.horizontal, AOMSpace.x2)
+                            .frame(height: AOMSpace.x6)
+                            .background(on ? launcherSelection : .clear,
+                                        in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Show \(Self.filterTitle(kind))")
+                    .accessibilityAddTraits(.aomSelected(on))
+                }
             }
             Spacer(minLength: 0)
-            Text("⇥ next filter").font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkTertiary)
+            Text("⇥ next filter").aomText(AOMFont.caption, AOMColor.textGuide)
         }
         .padding(.horizontal, AOMSpace.x4)
         .frame(height: 36)

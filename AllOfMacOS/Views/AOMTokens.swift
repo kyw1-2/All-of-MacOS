@@ -329,12 +329,12 @@ enum AOMColor {
                                             highContrastDark: AOMGuideInk.highContrastDark)
 
     // Surfaces (opaque; glass is reserved for chrome)
-    /// Every page background. 7.0: a warm neutral (#F7F6F3 light, #18181A
-    /// dark, Linear and Things) instead of 6.x's cool grey.
-    /// 7.46: a brighter neutral (#FBFBFB light, #1E1E20 dark) so groups and
-    /// objects separate by a step of fill, not by an outline.
-    static let canvas = Color.aomDynamic(light: NSColor(srgbRed: 0.984, green: 0.984, blue: 0.984, alpha: 1),
-                                         dark: NSColor(srgbRed: 0.118, green: 0.118, blue: 0.125, alpha: 1))
+    /// Workbench ground: quiet paper and graphite. Color stays in the
+    /// selected or live object, not in background bands or page templates.
+    static let canvas = Color.aomDynamic(light: NSColor(srgbRed: 0.969, green: 0.969, blue: 0.957, alpha: 1),
+                                         dark: NSColor(srgbRed: 0.102, green: 0.110, blue: 0.125, alpha: 1),
+                                         highContrastLight: .white,
+                                         highContrastDark: .black)
     /// Groups of rows and content blocks: opaque white (#FFFFFF) in light
     /// mode, #2A2A2A in dark — one clear step above the canvas, never tinted.
     static let surface = Color.aomDynamic(light: .white,

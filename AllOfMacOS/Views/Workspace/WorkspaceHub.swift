@@ -15,42 +15,28 @@ struct WorkspaceStatusLine<Action: View>: View {
     var body: some View {
         AOMPageTimeline(every: 30) { context in
             let detail = state.detail(now: context.date)
-            if case let .running(on, total, automations, _) = state {
-                HStack(spacing: AOMSpace.x3) {
+            if case let .running(on, total, _, _) = state {
+                HStack(spacing: AOMSpace.x2) {
                     ZStack {
-                        Circle().stroke(AOMColor.sunken, lineWidth: AOMSpace.x1)
+                        Circle().stroke(AOMColor.sunken, lineWidth: AOMSpace.x0_5)
                         Circle()
                             .trim(from: 0, to: WorkspaceHubLayout.activeFraction(on: on, total: total))
-                            .stroke(AOMColor.success, style: StrokeStyle(lineWidth: AOMSpace.x1, lineCap: .round))
+                            .stroke(AOMColor.textGuide, style: StrokeStyle(lineWidth: AOMSpace.x0_5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
-                        Text(on.formatted())
-                            .monospacedDigit()
-                            .font(AOMFont.headline)
                     }
-                    .frame(width: AOMSpace.x8, height: AOMSpace.x8)
+                    .frame(width: AOMIcon.row, height: AOMIcon.row)
                     .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-                            Text("Running").font(AOMFont.pageStatus)
-                            Text("\(on)/\(total) modules")
-                                .font(AOMFont.callout)
-                                .monospacedDigit()
-                                .foregroundStyle(AOMColor.textGuide)
-                        }
-                        Text("\(automations) automation\(automations == 1 ? "" : "s") enabled")
-                            .font(AOMFont.callout)
-                            .monospacedDigit()
-                            .foregroundStyle(AOMColor.textGuide)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(state.sentence)
-                    .accessibilityValue(detail)
+                    Text("Running").font(AOMFont.headline)
+                        .accessibilityLabel(state.sentence)
+                        .accessibilityHint(detail)
+                    Text("\(on) of \(total) modules")
+                        .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                     Spacer(minLength: 0)
                     action.fixedSize()
                 }
                 .padding(.leading, AOMSpace.x2)
-                .frame(minHeight: AOMSize.commandField)
+                .frame(minHeight: AOMSize.rowDetail)
+                .accessibilityElement(children: .contain)
                 .help(detail)
             } else {
                 HStack(spacing: AOMSpace.x2) {
@@ -129,15 +115,15 @@ struct WorkspaceLiveRows: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            AOMDivider()
             ForEach(items) { item in
-                AOMSettingRow(item.title, detail: item.detail, symbol: item.symbol, showsDivider: false) {
+                AOMSettingRow(item.title, detail: item.detail, symbol: item.symbol, showsDivider: item.id != items.first?.id) {
                     Button(item.button, action: item.run)
                         .accessibilityLabel("\(item.button): \(item.title)")
                         .buttonStyle(AOMSoftButtonStyle())
                 }
             }
         }
-        .aomCard(padding: 0)
     }
 }
 
@@ -189,6 +175,28 @@ struct WorkspaceLinkGrid: View {
     }
 }
 
+// MARK: - Start
+
+/// Compact Start is a list of four. The full-width alternative shows whole
+/// rows. Pins and built-ins share one budget, without moving hidden actions.
+struct WorkspaceStartPlan {
+    let columns: Int
+    let total: Int
+    let canExpand: Bool
+    let visiblePins: Int
+    let visibleActions: Int
+
+    init(pinCount: Int, actionCount: Int, width: CGFloat, expanded: Bool) {
+        total = pinCount + actionCount
+        columns = WorkspaceHubLayout.commandColumns(width: width, count: total)
+        let limit = columns == 3 ? 6 : 4
+        canExpand = total > limit
+        let visible = expanded ? total : min(total, limit)
+        visiblePins = min(pinCount, visible)
+        visibleActions = visible - visiblePins
+    }
+}
+
 // MARK: - Tool grid
 
 extension WorkspaceHubLayout {
@@ -200,13 +208,8 @@ extension WorkspaceHubLayout {
         return CGFloat(min(total, max(0, on))) / CGFloat(total)
     }
 
-    static func visibleCommands(total: Int, columns: Int, expanded: Bool) -> Int {
-        max(0, expanded ? total : min(total, max(1, columns)))
-    }
-
     /// Keep space for a live verb, symbol and a multi-modifier shortcut.
-    /// 7.67 (redesign P1): three columns at most — three tasks of one width
-    /// under the search line; the rest are rows.
+    /// Three columns at most in All Tools, one in the Workbench rail.
     /// 7.56: typed steps — the closure over mixed Int and CGFloat sums took
     /// 3 s of the compiler's type checking on every build.
     static func commandColumns(width: CGFloat, count: Int) -> Int {

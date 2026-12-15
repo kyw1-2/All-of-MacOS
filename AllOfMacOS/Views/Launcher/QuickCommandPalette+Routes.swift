@@ -27,7 +27,7 @@ extension QuickCommandPalette {
             let current = Self.themeRowPrefix + AOMLauncherAppearance.shared.theme.id
             if hadQuery { pendingSelection = current } else { selectedID = current }
         }
-        showsActions = false
+        actionTarget = nil
         route.runScreenEffect { enter($0) }
         isFieldFocused = true
         generation &+= 1
@@ -36,7 +36,7 @@ extension QuickCommandPalette {
     func pop() {
         guard let frame = navigation.pop() else { return }
         frame.route.runScreenEffect { leave($0) }
-        showsActions = false
+        actionTarget = nil
         if frame.returnQuery == query {
             selectedID = frame.returnSelection
         } else {

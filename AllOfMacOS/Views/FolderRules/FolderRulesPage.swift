@@ -568,14 +568,26 @@ struct FolderRulesDetail: View {
     }
 }
 
-/// Short sentences for rules, conditions and actions.
-enum FolderRulesText {
-    /// "Would act on 2 of 7 items · 1 unfinished download left alone".
-    static func previewSummary(_ preview: FolderRulePreview) -> String {
-        let ready = preview.willRun.count
-        let waiting = preview.items.filter { $0.state == .waiting }.count
-        let handled = preview.items.filter { $0.state == .handled }.count
-        let earlier = preview.items.filter { if case .earlierRule = $0.state { return true } else { return false } }.count
+/// Summarize the dry run and populate its action bar in one pass. Never
+/// allocate several full result arrays just to display the counts.
+struct FolderPreviewTally {
+    let ready: Int
+    let summary: String
+
+    init(_ preview: FolderRulePreview) {
+        var runnable = 0, waiting = 0, handled = 0, earlier = 0, review = 0, cloud = 0
+        for item in preview.items {
+            switch item.state {
+            case .willRun: runnable += 1
+            case .waiting: waiting += 1
+            case .handled: handled += 1
+            case .earlierRule: earlier += 1
+            case .needsReview: review += 1
+            case .cloudOnly: cloud += 1
+            case .noMatch: break
+            }
+        }
+        ready = runnable
         var parts: [String] = []
         if ready > 0 {
             parts.append("Would act on \(ready) of \(preview.scanned) \(preview.scanned == 1 ? "item" : "items")")
@@ -584,13 +596,22 @@ enum FolderRulesText {
         } else {
             parts.append("Nothing to do now")
         }
+        if review > 0 { parts.append("\(review) for review") }
+        if cloud > 0 { parts.append("\(cloud) cloud-only") }
         if waiting > 0 { parts.append("\(waiting) still changing") }
         if handled > 0 { parts.append("\(handled) already handled") }
         if earlier > 0 { parts.append("\(earlier) taken by an earlier rule") }
         if preview.inProgress > 0 {
             parts.append("\(preview.inProgress) unfinished \(preview.inProgress == 1 ? "download" : "downloads") left alone")
         }
-        return parts.joined(separator: ", ")
+        summary = parts.joined(separator: ", ")
+    }
+}
+
+/// Short sentences for rules, conditions and actions.
+enum FolderRulesText {
+    static func previewSummary(_ preview: FolderRulePreview) -> String {
+        FolderPreviewTally(preview).summary
     }
 
     /// "3 files" or "2 files · 1 failed" for a group of activity lines.

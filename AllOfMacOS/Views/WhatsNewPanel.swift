@@ -29,6 +29,19 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.0.0
+        Item(version: "8.0.0", symbol: "rectangle.split.2x1", title: "A Workbench for Everyday Tasks",
+             detail: "Start a tool or continue recent work without searching through a dashboard. Selection actions stay next to their target and fold away as a window narrows.",
+             note: "Redesigned"),
+        Item(version: "8.0.0", symbol: "magnifyingglass", title: "Search and Actions, Side by Side",
+             detail: "Open Actions without losing your search. The selected action and Return do the same thing; Tab still opens an unsent AI draft.",
+             note: "Redesigned"),
+        Item(version: "8.0.0", symbol: "waveform", title: "Controls Where You Need Them",
+             detail: "See the current output first in Audio and keep the important menu bar controls in easy reach.",
+             module: .audio, note: "Changed"),
+        Item(version: "8.0.0", symbol: "viewfinder", title: "More Room for What You Captured",
+             detail: "Capture and Clipboard keep the content in sight, with fewer controls competing with the preview.",
+             module: .capture, note: "Changed"),
         // 7.69.0
         Item(version: "7.69.0", symbol: "zzz", title: "Keep Awake From Search",
              detail: "Type a duration such as awake 45m or 깨우기 30분 to start a timer from the launcher.",

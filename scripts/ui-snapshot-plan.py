@@ -20,7 +20,7 @@ EXTRAS = ("settings", "launcher", "menubarpanel", "automation-inspector",
           "tool-compare", "tool-pdf-empty", "tool-cheat-empty", "tool-twofactor")
 SETUP_STATES = ("setup-guide", "system-stats", "menu-settings")
 MENU_STATES = ("menu-live", "menu-selection", "menu-customize")
-LAUNCHER_STATES = ("launcher-results", "launcher-detail")
+LAUNCHER_STATES = ("launcher-results", "launcher-detail", "launcher-actions")
 # 7.53: asked for by name only (it changes the input source while it runs).
 LAUNCHER_PROBES = ("launcher-inactive",)
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"

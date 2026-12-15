@@ -3,11 +3,11 @@ import AppKit
 import ApplicationServices
 import SwiftUI
 
-/// The Menu Bar page's panes, in Bartender 7's sidebar order.
+/// Four work areas. Less frequent preferences stay in one named menu.
 enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
     case general, layout, items, bar, hotkeys, advanced, weather, aomMenu, stats, scripts
     static let key = "AOMMenuBarSettingsTab"
-    static let quickPanes: [Self] = [.layout, .aomMenu, .items, .stats, .weather, .hotkeys, .general]
+    static let quickPanes: [Self] = [.layout, .items, .aomMenu, .stats]
     static let otherPanes = allCases.filter { !quickPanes.contains($0) }
 
     var shortTitle: String {
@@ -51,20 +51,15 @@ enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
     var symbol: String { aomTitleMetadata.symbol }
 }
 
-/// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §13, Bartender, Ice): the Menu Bar
-/// page is the menu bar's map — the real order across the full width, the
-/// three sections under it, and the selected icon's moves beside them. The
-/// other panes (General, Item Settings, Bar, Hotkeys, Advanced, Weather, AOM
-/// Menu) open from the Settings menu and return with ‹ Menu Bar Layout.
+/// The map and the editable lanes describe different things. The layout
+/// page keeps them together; editing the click panel has its own entry.
 struct MenuBarControlPage: View {
     @ObservedObject private var modules = AOMModuleSwitches.shared
     @ObservedObject private var layout = MenuBarLayoutModel.shared
     @ObservedObject private var native = MenuBarNativeHiding.shared
     @AppStorage(MenuBarSettingsTab.key) private var tabRaw = MenuBarSettingsTab.layout.rawValue
     @State private var setup = false
-    /// 7.18: the first visit shows a banner, not a sheet over the page.
     @AppStorage(MenuBarPrefs.setupKey) private var setupDone = false
-    @State private var bannerDismissed = false
 
     private var tab: MenuBarSettingsTab { MenuBarSettingsTab(rawValue: tabRaw) ?? .layout }
 
@@ -103,12 +98,21 @@ struct MenuBarControlPage: View {
 
     @ViewBuilder private var pageHeader: some View {
         if usesIconLayout {
-            AOMPageHeader(tab == .layout ? "Arrange Icons" : tab.shortTitle, subtitle: summary,
+            AOMPageHeader(tab == .layout ? "Menu Bar Layout" : tab.shortTitle, subtitle: summary,
                           status: headline.map { AOMStatus($0, tone: headerTone) },
                           active: modules.isOn(.menuBarHider) || layout.isSample) {
                 if showsReadAgain { readAgainButton }
-                Button { setup = true } label: { Label("Icon Guide", systemImage: "questionmark.circle") }
-                    .controlSize(.small)
+                if tab == .layout, !layout.isSample, !modules.isOn(.menuBarHider), AXIsProcessTrusted() {
+                    Button("Turn On Hiding") { _ = modules.set(.menuBarHider, on: true) }
+                        .controlSize(.small)
+                        .help("Apply Hidden and Always Hidden placements")
+                }
+                Button { setup = true } label: {
+                    Label(setupDone || PresetManager.isUIPreview ? "Icon Guide" : "Set Up Icons…",
+                          systemImage: "questionmark.circle")
+                }
+                .controlSize(.small)
+                .help("Learn how to place and reveal menu bar icons")
             }
         } else {
             AOMPageHeader(tab.shortTitle, subtitle: tab.instructions)
@@ -144,12 +148,6 @@ struct MenuBarControlPage: View {
         AOMPage(spacing: AOMSpace.x2) {
             pageHeader
             moveFailure
-            if tab == .layout && !setupDone && !bannerDismissed && !PresetManager.isUIPreview {
-                AOMNotice(.info, "Set up the menu bar", detail: "A short guide shows Shown, Hidden and Always Hidden and how to move icons.") {
-                    Button("Set Up…") { setup = true }.controlSize(.small)
-                    AOMIconButton("xmark", label: "Not Now") { bannerDismissed = true }
-                }
-            }
             HStack(spacing: AOMSpace.x2) {
                 AOMScopeBar(items: MenuBarSettingsTab.quickPanes.map {
                     AOMScopeItem(id: $0.rawValue, title: $0.shortTitle, symbol: $0.symbol)
@@ -231,7 +229,7 @@ struct MenuBarControlPage: View {
         }
         .fixedSize()
         .controlSize(.small)
-        .help("Floating Bar and advanced settings")
+        .help("General, Bar, Hotkeys, Advanced, Weather and Scripts")
     }
 
     /// One line under the title: is hiding on, and how many apps are where.
@@ -255,7 +253,9 @@ struct MenuBarControlPage: View {
     }
 
     private var summary: String {
-        guard modules.isOn(.menuBarHider) || layout.isSample else { return "Turn on hiding in General, or open the Icon Guide." }
+        guard modules.isOn(.menuBarHider) || layout.isSample else {
+            return "Turn on hiding to apply the Hidden and Always Hidden placements. Panel controls and status readings work independently."
+        }
         guard layout.isSample || AXIsProcessTrusted() else { return "Allow Accessibility to read menu bar items." }
         if layout.busy && !layout.isSample {
             return layout.lastRefresh == nil ? "Finding icons on this Mac." : "Your layout stays in view until the update finishes."

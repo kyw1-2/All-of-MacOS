@@ -404,6 +404,7 @@ struct ModernGesturesWorkspace: View {
             .accessibilityLabel("Filter by app or group")
             .help(scopeTitle)
             inputFilter
+            Spacer(minLength: AOMSpace.x1)
             Picker("Layout", selection: $viewMode) {
                 Label("List", systemImage: "list.bullet").tag(ViewMode.list)
                 Label("Table", systemImage: "tablecells").tag(ViewMode.table)
@@ -415,7 +416,9 @@ struct ModernGesturesWorkspace: View {
             .accessibilityLabel("Automation layout")
         }
         .padding(.horizontal, AOMSpace.x3)
-        .padding(.top, AOMSpace.x3)
+        .padding(.vertical, AOMSpace.x2)
+        .background(AOMColor.surface)
+        .overlay(alignment: .bottom) { AOMDivider() }
     }
 
     /// A step inspector can borrow unused list width when opened. Keep
@@ -1638,42 +1641,41 @@ struct ModernGesturesWorkspace: View {
 
     // MARK: - Onboarding (no automations in this scope)
 
-    /// Nothing in this scope yet (5.0): the page's mark, one sentence and the
-    /// five input kinds as cards — BetterTouchTool's trigger categories made
-    /// visible, so the first automation starts from "what do I press?".
+    /// Start from the input the user has in mind, not an introduction or
+    /// five equally decorated cards. The toolbar's New command stays where
+    /// it will be after the first automation is created.
     private var onboardingView: some View {
         ScrollView {
-            VStack(spacing: AOMSpace.x5) {
-                AOMEmptyState("Make your first automation",
-                              systemImage: "bolt.fill",
-                              message: "Pick what you press, swipe or draw. Then choose what it runs — an app, a shortcut, a window move or a script.") {
-                    Button("New Automation") { presentAddTrigger(.trackpad) }
-                        .aomShortcut("n")
+            VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    Text("Start with an Input").font(AOMFont.pageTitle)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Choose what starts the automation. Add what it should do next.")
+                        .aomText(AOMFont.body, AOMColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxHeight: 220)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: AOMSpace.x3)], spacing: AOMSpace.x3) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(TriggerCategory.inputCategories) { category in
-                        AutomationInputCard(category: category, title: Self.shortTitle(category)) {
+                        AutomationInputRow(category: category, title: Self.shortTitle(category)) {
                             presentAddTrigger(category)
                         }
+                        if category != TriggerCategory.inputCategories.last { AOMDivider() }
                     }
                 }
-                .frame(maxWidth: AOMSize.readableWidth)
             }
+            .frame(maxWidth: AOMSize.readableWidth, alignment: .leading)
             .padding(AOMSpace.pageMargin)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
 
-/// One input kind on the empty Automation page: its mark, its name and
-/// what it listens to.
-private struct AutomationInputCard: View {
+/// One choice for the first automation. Its explanation is short enough to
+/// scan as a list and still reads as part of the named action.
+private struct AutomationInputRow: View {
     let category: TriggerCategory
     let title: String
     let action: () -> Void
-    @State private var hovering = false
-    @Environment(\.colorSchemeContrast) private var contrast
 
     private var detail: String {
         switch category {
@@ -1689,31 +1691,26 @@ private struct AutomationInputCard: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: AOMSpace.x3) {
-                // 7.14: each input kind as a tinted squircle (BTT's input tabs, Shortcuts' gallery).
-                // 7.61 (Oracle function review E046): the Add Trigger rail's mark for the same kind.
-                AOMAppIcon(AOMIdentity(symbol: AddTriggerSheet.railSymbol(category), color: AOMModule.automation.hue), size: AOMIcon.tileMark + 4)
+                Image(systemName: AddTriggerSheet.railSymbol(category))
+                    .aomText(AOMFont.body, AOMColor.textSecondary)
+                    .frame(width: AOMIcon.identityRow)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                    Text(detail).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(AOMFont.headline)
+                    Text(detail).aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "plus")
-                    .aomText(AOMFont.caption.weight(.semibold), hovering ? AOMColor.accent : AOMColor.textTertiary)
+                Spacer(minLength: AOMSpace.x2)
+                Image(systemName: "chevron.right")
+                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .accessibilityHidden(true)
             }
-            .padding(AOMSpace.x3)
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background(hovering ? AOMColor.surfaceHover : AOMColor.surface,
-                        in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-                    .strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: 0.5)
-            }
+            .padding(.horizontal, AOMSpace.x2)
+            .padding(.vertical, AOMSpace.x2)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .aomAnimation(.quick, value: hovering)
+        .buttonStyle(AOMRowButtonStyle())
         .help("New \(title) automation")
         .accessibilityLabel("New \(title) automation")
         .accessibilityHint(detail)

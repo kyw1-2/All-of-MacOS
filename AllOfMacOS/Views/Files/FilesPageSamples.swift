@@ -1,15 +1,33 @@
 import AOMCore
 import Foundation
 
-/// One selection across the two lists; the same path can appear in both.
+/// Source belongs to the selection: a screenshot may be in Downloads, too.
+enum FilesRecentScope: String, Hashable {
+    case downloads = "Downloads", screenshots = "Screenshots"
+
+    func selection(for url: URL) -> FilesLocationSelection {
+        self == .downloads ? .download(url) : .screenshot(url)
+    }
+
+    /// Scope switches never silently retarget an open inspector. Favorites
+    /// belong to the other column and survive either switch.
+    func reconcile(_ selection: FilesLocationSelection?, visible: [URL]) -> FilesLocationSelection? {
+        guard let selection else { return nil }
+        if case .favorite = selection { return selection }
+        return self.selection(for: selection.url) == selection && visible.contains(selection.url) ? selection : nil
+    }
+}
+
+/// One selection across the lists; the same path can appear in several.
 enum FilesLocationSelection: Equatable {
     case favorite(String)
     case download(URL)
+    case screenshot(URL)
 
     var url: URL {
         switch self {
         case .favorite(let path): URL(fileURLWithPath: path, isDirectory: true)
-        case .download(let url): url
+        case .download(let url), .screenshot(let url): url
         }
     }
 }

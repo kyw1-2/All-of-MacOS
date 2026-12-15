@@ -212,50 +212,53 @@ struct FilesShelfSection: View {
         let shelves = shelf.shelves
         let items = shelf.items
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            AOMSectionTitle(shelves.count > 1 ? "Drop Shelf" : "On the Shelf",
-                            detail: items.isEmpty ? nil : items.count.formatted(),
-                            help: "Drop files here, switch apps or desktops, then drag them out. Adding a file leaves the original in place.") {
-                if shelves.count > 1 {
-                    Picker("Shelf", selection: Binding(get: { shelf.activeID }, set: { id in
-                        guard !PresetManager.isUIPreview, shelf.shelf(id) != nil else { return }
-                        FilesShelfPanelController.shared.switchTo(id)
-                    })) {
-                        ForEach(shelves) { list in Text(list.name).tag(list.id) }
+            if !items.isEmpty || shelves.count > 1 {
+                AOMSectionTitle(shelves.count > 1 ? "Drop Shelf" : "On the Shelf",
+                                detail: items.isEmpty ? nil : items.count.formatted(),
+                                help: "Drop files here, switch apps or desktops, then drag them out. Adding a file leaves the original in place.") {
+                    if shelves.count > 1 {
+                        Picker("Shelf", selection: Binding(get: { shelf.activeID }, set: { id in
+                            guard !PresetManager.isUIPreview, shelf.shelf(id) != nil else { return }
+                            FilesShelfPanelController.shared.switchTo(id)
+                        })) {
+                            ForEach(shelves) { list in Text(list.name).tag(list.id) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 120)
+                        .help(shelf.activeShelf.name)
                     }
-                    .labelsHidden()
-                    .frame(width: 120)
-                    .help(shelf.activeShelf.name)
-                }
-                if !items.isEmpty {
-                    Button("Add Files…", action: chooseFiles)
-                        .controlSize(.small)
-                }
-                Menu {
-                    Toggle("How the Shelf Opens", isOn: $openingShown)
                     if !items.isEmpty {
-                        Divider()
-                        let ids = Set(items.filter { !$0.isPinned }.map(\.id))
-                        let title = ids.count == items.count ? "Clear Shelf" : "Clear Unpinned Items"
-                        Button(FilesShelfPanelController.shared.removalTitle(title, ids: ids), role: .destructive) {
-                            guard !PresetManager.isUIPreview else { return }
-                            FilesShelfPanelController.shared.clearUnpinned(ids, page: toast)
-                        }.disabled(ids.isEmpty)
+                        Button("Add Files…", action: chooseFiles)
+                            .controlSize(.small)
                     }
-                } label: {
-                    Image(systemName: openingShown ? "gearshape.fill" : "gearshape")
+                    Menu {
+                        Toggle("How the Shelf Opens", isOn: $openingShown)
+                        if !items.isEmpty {
+                            Divider()
+                            let ids = Set(items.filter { !$0.isPinned }.map(\.id))
+                            let title = ids.count == items.count ? "Clear Shelf" : "Clear Unpinned Items"
+                            Button(FilesShelfPanelController.shared.removalTitle(title, ids: ids), role: .destructive) {
+                                guard !PresetManager.isUIPreview else { return }
+                                FilesShelfPanelController.shared.clearUnpinned(ids, page: toast)
+                            }.disabled(ids.isEmpty)
+                        }
+                    } label: {
+                        Image(systemName: openingShown ? "gearshape.fill" : "gearshape")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel("Shelf options")
+                    .help("How the shelf opens: \(openingSummary)")
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .accessibilityLabel("Shelf options")
-                .help("How the shelf opens: \(openingSummary)")
             }
             if items.isEmpty {
                 FilesShelfDropZone(targeted: targeted,
                                    hint: Self.emptyMessage(shake: settings.shakeOpensShelf,
                                                            shift: settings.shiftOpensShelf,
                                                            edge: settings.edgeOpensShelf),
-                                   actionTitle: "Add Files…", action: chooseFiles)
+                                   actionTitle: "Add Files…", action: chooseFiles,
+                                   opening: shelves.count > 1 ? nil : $openingShown)
             } else {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: AOMSpace.x3) {
@@ -340,6 +343,7 @@ private struct FilesShelfDropZone: View {
     let hint: String
     let actionTitle: String
     let action: () -> Void
+    let opening: Binding<Bool>?
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous)
@@ -359,6 +363,13 @@ private struct FilesShelfDropZone: View {
             Button(actionTitle, action: action)
                 .controlSize(.regular)
                 .fixedSize()
+            if let opening {
+                AOMIconButton(opening.wrappedValue ? "gearshape.fill" : "gearshape",
+                              label: opening.wrappedValue ? "Hide Shelf Options" : "Show Shelf Options") {
+                    opening.wrappedValue.toggle()
+                }
+                .help("How the shelf opens")
+            }
         }
         .padding(.horizontal, AOMSpace.x5)
         .padding(.vertical, AOMSpace.x3)
@@ -450,32 +461,65 @@ struct FilesShelfItemRow: View {
 
 struct FilesRecentSection: View {
     @ObservedObject var recent: FilesRecentModel
+    @Binding var scope: FilesRecentScope
+    let files: [FilesRecentFile]
     let toast: AOMToastModel
     let quickLook: ([URL], Int) -> Void
     let selection: FilesLocationSelection?
     let onSelect: (FilesLocationSelection) -> Void
 
-    private var selectedDownload: URL? {
-        if case .download(let url) = selection { return url }
-        return nil
-    }
-
-    var body: some View {
-        AOMSection("Recent Downloads", detail: FilesPath.abbreviated((FilesPageSamples.enabled ? FilesPageSamples.downloadsFolder : recent.downloadsFolder).path),
-                   help: "The newest items in Downloads by the date they arrived. Drag one out, press Space for Quick Look, double-click to open.") {
-            refreshButton
-        } content: {
-            FilesRecentList(files: FilesPageSamples.enabled ? FilesPageSamples.downloads : recent.downloads,
-                            loaded: FilesPageSamples.enabled || recent.loaded, readable: FilesPageSamples.enabled || recent.downloadsReadable,
-                            emptyMessage: "No downloads yet.", emptySymbol: "arrow.down.circle",
-                            toast: toast, quickLook: quickLook, refresh: { recent.refresh() },
-                            selection: selectedDownload, onSelect: { onSelect(.download($0)) })
+    private var folder: URL {
+        switch scope {
+        case .downloads: FilesPageSamples.enabled ? FilesPageSamples.downloadsFolder : recent.downloadsFolder
+        case .screenshots: FilesPageSamples.enabled ? FilesPageSamples.screenshotFolder : recent.screenshotFolder
         }
     }
 
-    private var refreshButton: some View {
-        AOMIconButton("arrow.clockwise", label: "Refresh") { recent.refresh() }
-            .disabled(FilesPageSamples.enabled)
+    private var selectedFile: URL? {
+        guard let selection, scope.selection(for: selection.url) == selection else { return nil }
+        return selection.url
+    }
+
+    var body: some View {
+        let downloads = scope == .downloads
+        let shownScope = scope
+        return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+            HStack(spacing: AOMSpace.x1) {
+                Picker("Recent files", selection: $scope) {
+                    Text("Downloads").tag(FilesRecentScope.downloads)
+                    Text("Screenshots").tag(FilesRecentScope.screenshots)
+                }
+                .aomSegmented().labelsHidden().fixedSize()
+                .help("Choose a recent folder. Space previews a file; Return opens it.")
+                .accessibilityIdentifier("FilesRecentScope")
+                Spacer(minLength: 0)
+                AOMIconButton("folder", label: "Open \(scope.rawValue) Folder") {
+                    guard !PresetManager.isUIPreview, !FilesPageSamples.enabled, scope == shownScope else { return }
+                    NSWorkspace.shared.open(folder)
+                }
+                .help(FilesPath.abbreviated(folder.path))
+                AOMIconButton("arrow.clockwise", label: "Refresh") { recent.refresh() }
+                    .disabled(FilesPageSamples.enabled)
+            }
+            .padding(.horizontal, AOMSpace.x1)
+            // Only Downloads reports read permission. An empty Spotlight
+            // result is not evidence that the screenshot folder is empty.
+            FilesRecentList(files: files, loaded: FilesPageSamples.enabled || recent.loaded,
+                            readable: FilesPageSamples.enabled || !downloads || recent.downloadsReadable,
+                            emptyMessage: downloads ? "No downloads yet." : "No recent screenshots found.",
+                            emptySymbol: downloads ? "arrow.down.circle" : "photo",
+                            canTrash: downloads, stillCurrent: { file in
+                                scope == .downloads && recent.downloadsReadable &&
+                                recent.downloads.prefix(FilesRecentList.limit).contains(file)
+                            },
+                            toast: toast, quickLook: quickLook, refresh: { recent.refresh() },
+                            selection: selectedFile, onSelect: { url in
+                                guard scope == shownScope else { return }
+                                onSelect(shownScope.selection(for: url))
+                            })
+                .id(shownScope)
+                .aomCard(padding: 0)
+        }
     }
 }
 
@@ -487,6 +531,9 @@ struct FilesRecentList: View {
     let readable: Bool
     let emptyMessage: String
     let emptySymbol: String
+    let canTrash: Bool
+    let stillCurrent: (FilesRecentFile) -> Bool
+    @Environment(\.aomPageActivity) private var pageActivity
     let toast: AOMToastModel
     let quickLook: ([URL], Int) -> Void
     let refresh: () -> Void
@@ -494,7 +541,8 @@ struct FilesRecentList: View {
     let onSelect: (URL) -> Void
     @FocusState private var focused: Bool
 
-    private var shown: [FilesRecentFile] { Array(files.prefix(8)) }
+    static let limit = 8
+    private var shown: ArraySlice<FilesRecentFile> { files.prefix(Self.limit) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -509,16 +557,16 @@ struct FilesRecentList: View {
             } else if files.isEmpty {
                 AOMInlineEmpty(symbol: emptySymbol, message: emptyMessage)
             } else {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { index, file in
-                    FilesRecentRow(file: file, selected: selection == file.url, showsDivider: index > 0,
+                ForEach(shown) { file in
+                    FilesRecentRow(file: file, selected: selection == file.url, showsDivider: file.id != shown.first?.id,
                                    select: { onSelect(file.url); focused = true },
                                    open: { if !FilesPageSamples.enabled { FilesFileActions.open([file.url]) } },
                                    quickLook: { lookAt(file) },
-                                   trash: { trash(file) })
+                                   trash: canTrash ? { trash(file) } : nil)
                 }
             }
         }
-        .focusable(loaded && !files.isEmpty)
+        .focusable(loaded && readable && !files.isEmpty)
         .focused($focused)
         .focusEffectDisabled()
         // 7.46: no ring around the list; the selected row carries the selection.
@@ -536,10 +584,13 @@ struct FilesRecentList: View {
         .onKeyPress(.upArrow) { step(-1) }
     }
 
-    private var selected: FilesRecentFile? { shown.first { $0.url == selection } }
+    private var selected: FilesRecentFile? {
+        guard loaded, readable else { return nil }
+        return shown.first { $0.url == selection }
+    }
 
     private func step(_ delta: Int) -> KeyPress.Result {
-        guard !shown.isEmpty else { return .ignored }
+        guard loaded, readable, !shown.isEmpty else { return .ignored }
         let index = shown.firstIndex { $0.url == selection } ?? (delta > 0 ? -1 : shown.count)
         let next = min(max(index + delta, 0), shown.count - 1)
         onSelect(shown[next].url)
@@ -557,8 +608,9 @@ struct FilesRecentList: View {
     }
 
     private func trash(_ file: FilesRecentFile) {
-        guard !PresetManager.isUIPreview else { return }
+        guard canTrash, !PresetManager.isUIPreview, !FilesPageSamples.enabled, loaded, readable else { return }
         Task {
+            guard pageActivity.isActive, stillCurrent(file) else { return }
             let result = await FilesFileActions.trash([file.url])
             if let failure = result.failures.first {
                 toast.show("Couldn't move “\(file.name)” to the Trash because \(failure.reason)", tone: .danger)
@@ -590,7 +642,7 @@ struct FilesRecentRow: View {
     let select: () -> Void
     let open: () -> Void
     let quickLook: () -> Void
-    let trash: () -> Void
+    let trash: (() -> Void)?
 
     /// 7.36 (spec §11): where it is, then when — two files of one name in
     /// different folders read apart.
@@ -618,7 +670,9 @@ struct FilesRecentRow: View {
             .accessibilityAction(named: "Open", open)
             .accessibilityAction(named: "Quick Look", quickLook)
             .accessibilityAction(named: "Show in Finder") { FilesFileActions.reveal([file.url]) }
-            .accessibilityAction(named: "Move to Trash", trash)
+            .accessibilityActions {
+                if let trash { Button("Move to Trash", role: .destructive, action: trash) }
+            }
     }
 
     /// The row with its selection, divider, hover, drag source, clicks and menu.
@@ -650,7 +704,7 @@ struct FilesRecentRow: View {
                     .frame(width: AOMIcon.row + AOMSpace.x2)
                     .accessibilityHidden(true)
             } else {
-                FilesThumbnail(url: file.url, size: AOMIcon.row + AOMSpace.x2)
+                FilesThumbnail(url: file.url, size: AOMIcon.row + AOMSpace.x2, recent: file)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(file.name)
@@ -677,8 +731,10 @@ struct FilesRecentRow: View {
         Button("Copy") { FilesFileActions.copyFiles([file.url]) }
         Button("Copy Path") { FilesFileActions.copyPaths([file.url]) }
         LinkedItemsRow.menu(for: file.url)
-        Divider()
-        Button("Move to Trash", role: .destructive, action: trash)
+        if let trash {
+            Divider()
+            Button("Move to Trash", role: .destructive, action: trash)
+        }
     }
 }
 
@@ -687,11 +743,20 @@ struct FilesRecentRow: View {
 struct FilesThumbnail: View {
     let url: URL
     let size: CGFloat
-    @State private var image: NSImage?
+    var recent: FilesRecentFile? = nil
+    private struct Request: Equatable {
+        let url: URL
+        let size: CGFloat
+        let scale: CGFloat
+        let recent: FilesRecentFile?
+    }
+    @State private var loaded: (request: Request, image: NSImage)?
     @Environment(\.displayScale) private var scale
 
     var body: some View {
-        Group {
+        let request = Request(url: url, size: size, scale: scale, recent: recent)
+        let image = loaded?.request == request ? loaded?.image : nil
+        return Group {
             if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
             } else {
@@ -701,7 +766,11 @@ struct FilesThumbnail: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: image == nil ? 0 : AOMRadius.keycap, style: .continuous))
         .accessibilityHidden(true)
-        .task(id: url) { image = await FilesThumbnails.thumbnail(for: url, size: size, scale: scale) }
+        .aomVisibleTask(id: request) {
+            let result = await FilesThumbnails.thumbnail(for: url, size: size, scale: scale)
+            guard !Task.isCancelled else { return }
+            loaded = result.map { (request, $0) }
+        }
     }
 }
 
@@ -713,12 +782,18 @@ enum FilesThumbnails {
         guard imageTypes.contains(url.pathExtension.lowercased()) else { return nil }
         // 7.60 (line audit W15): the file's revision and the display scale are
         // part of the key, so a file saved again under its name shows its new pixels.
-        let revision = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-        let key = "\(url.path)#\(Int(size))@\(scale)#\(revision?.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0)-\(revision?.fileSize ?? 0)"
+        guard !Task.isCancelled else { return nil }
+        let revision = await Task.detached(priority: .utility) {
+            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            return "\(values?.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0)-\(values?.fileSize ?? 0)"
+        }.value
+        guard !Task.isCancelled else { return nil }
+        let key = "\(url.path)#\(Int(size))@\(scale)#\(revision)"
         if let cached = AOMIconCache.thumbnail(forKey: key) { return cached }
         let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size),
                                                    scale: max(1, scale), representationTypes: .thumbnail)
-        guard let representation = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) else { return nil }
+        guard let representation = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request),
+              !Task.isCancelled else { return nil }
         let image = representation.nsImage
         AOMIconCache.setThumbnail(image, forKey: key)
         return image

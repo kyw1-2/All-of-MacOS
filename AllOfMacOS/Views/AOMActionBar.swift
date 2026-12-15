@@ -61,9 +61,16 @@ struct AOMBarContext {
 @MainActor
 final class AOMBarContexts: ObservableObject {
     static let shared = AOMBarContexts()
-    @Published private(set) var contexts: [AOMMainTab: AOMBarContext] = [:]
-    /// Bumped on every write, so the bar re-renders though contexts hold closures.
-    @Published private(set) var revision = 0
+    private struct Snapshot {
+        var contexts: [AOMMainTab: AOMBarContext] = [:]
+        var revision = 0
+    }
+
+    // Publish the selected target and its generation together, once per
+    // change. An old button still checks the latest revision on execution.
+    @Published private var snapshot = Snapshot()
+    var contexts: [AOMMainTab: AOMBarContext] { snapshot.contexts }
+    var revision: Int { snapshot.revision }
 
     /// 7.16 (GPT V04): which writer owns each page's context. A page torn
     /// down and rebuilt quickly (LRU eviction, reopen) must not have its new
@@ -72,16 +79,18 @@ final class AOMBarContexts: ObservableObject {
 
     func set(_ context: AOMBarContext?, for tab: AOMMainTab, writer: UUID? = nil) {
         if let writer { owners[tab] = writer }
-        contexts[tab] = context
-        revision &+= 1
+        guard context != nil || snapshot.contexts[tab] != nil else { return }
+        var next = snapshot
+        next.contexts[tab] = context
+        next.revision &+= 1
+        snapshot = next
     }
 
     /// Clears the page's context only if `writer` still owns it.
     func clear(_ tab: AOMMainTab, writer: UUID) {
         guard owners[tab] == writer else { return }
         owners[tab] = nil
-        contexts[tab] = nil
-        revision &+= 1
+        set(nil, for: tab)
     }
 }
 
@@ -132,9 +141,17 @@ struct AOMBarActionSection: Identifiable {
 
 enum AOMActionBarModel {
     /// Preserve the relative order within each group.
-    static func overflowActions(_ actions: [AOMBarAction]) -> [AOMBarAction] {
-        let remaining = actions.dropFirst(3)
+    static func overflowActions(_ actions: [AOMBarAction], directLimit: Int = 3) -> [AOMBarAction] {
+        let remaining = actions.dropFirst(directLimit)
         return remaining.filter { $0.buttonRole != .destructive } + remaining.filter { $0.buttonRole == .destructive }
+    }
+
+    /// Keep the selected item's name and primary action readable as the
+    /// diagnostics drawer/window width changes. Reflow only at these widths.
+    nonisolated static func directLimit(width: CGFloat) -> Int {
+        if width < 475 { return 1 }
+        if width < 630 { return 2 }
+        return 3
     }
 
     /// The quick actions that belong to a page, in their Workspace order.
@@ -182,17 +199,19 @@ enum AOMActionBarModel {
     }
 }
 
-/// The selected item's actions: three direct buttons with shortcuts, then More.
+/// The selected item's action dock. The target stays identified when the
+/// secondary actions move into More.
 struct AOMActionBar: View {
     @ObservedObject private var navigation = AOMNavigation.shared
     @ObservedObject private var contexts = AOMBarContexts.shared
+    @State private var directLimit = 3
 
     var body: some View {
         let tab = navigation.selected
         if let context = contexts.contexts[tab], !context.actions.isEmpty {
             HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(AOMColor.accent)
+                Image(systemName: "checkmark.circle")
+                    .foregroundStyle(AOMColor.textSecondary)
                     .accessibilityHidden(true)
                 Text(context.title ?? "Selection")
                     .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
@@ -200,7 +219,7 @@ struct AOMActionBar: View {
                     .truncationMode(.middle)
                 Spacer(minLength: AOMSpace.x3)
                 let revision = contexts.revision
-                ForEach(Array(context.actions.prefix(3).enumerated()), id: \.element.id) { index, action in
+                ForEach(Array(context.actions.prefix(directLimit).enumerated()), id: \.element.id) { index, action in
                     AOMBarButton(title: action.title, keys: action.keysText,
                                  primary: index == 0 && action.buttonRole != .destructive,
                                  key: action.key, role: action.buttonRole) {
@@ -216,7 +235,7 @@ struct AOMActionBar: View {
                     }
 #endif
                 }
-                let overflow = AOMActionBarModel.overflowActions(context.actions)
+                let overflow = AOMActionBarModel.overflowActions(context.actions, directLimit: directLimit)
                 if !overflow.isEmpty {
                     Menu {
                         ForEach(overflow) { action in
@@ -238,8 +257,11 @@ struct AOMActionBar: View {
             }
             .padding(.horizontal, AOMSpace.x3)
             .frame(height: AOMSize.actionBarHeight)
-            .background(.bar)
+            .background(AOMColor.surface)
             .overlay(alignment: .top) { AOMDivider() }
+            .onGeometryChange(for: Int.self, of: { AOMActionBarModel.directLimit(width: $0.size.width) }) {
+                directLimit = $0
+            }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("\(context.title ?? tab.title) actions")
         }
@@ -334,6 +356,7 @@ private struct AOMBarButton: View {
         Button(role: role, action: run) {
             HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
                 Text(title)
+                    .lineLimit(1)
                     .font(AOMFont.callout.weight(primary ? .semibold : .medium))
                     .foregroundStyle(role == .destructive ? AOMColor.dangerText
                                      : primary ? AOMColor.accent : (hovering ? AOMColor.text : AOMColor.textSecondary))
@@ -341,7 +364,7 @@ private struct AOMBarButton: View {
             }
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: 24)
-            .background(hovering ? AOMColor.rowHover : Color.clear,
+            .background(hovering ? AOMColor.rowHover : (primary ? AOMColor.accent.opacity(0.09) : Color.clear),
                         in: RoundedRectangle(cornerRadius: AOMRadius.control + 1, style: .continuous))
             .contentShape(Rectangle())
         }

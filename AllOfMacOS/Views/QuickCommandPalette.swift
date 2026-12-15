@@ -34,20 +34,17 @@ struct QuickCommandPalette: View {
     @StateObject var session = PaletteSession()
     @StateObject var recentFiles = PaletteRecentFiles()
     @Environment(\.openSettings) var openSettings
-    @Environment(\.colorSchemeContrast) var contrast
-    /// 7.8: the launcher theme (the Actions panel sits inside the surface
-    /// but is built here, so it reads the theme itself).
+    /// Resolve the user's selected theme once for each active surface.
     @ObservedObject var launcherLook = AOMLauncherAppearance.shared
     var launcherSelection: Color { launcherLook.shown.selection }
-    var launcherOpaqueBase: Color { launcherLook.shown.base(opacity: 1) }
 
     @State var query = ""
     @State var searchScope: SearchScope = .all
     @State var selectedID: String?
-    @State var showsActions = false
+    @State var actionTarget: ActionTarget?
+    var showsActions: Bool { actionTarget != nil }
     @State var rootPreviewVisible = false
     @State var actionIndex = 0
-    @State var actionTargetID: String?
     @State var editingQuicklinks = false
     @State var editingLinkRouter = false
     /// Bumped when a suggestion is forgotten, so the list redraws.

@@ -877,6 +877,11 @@ enum FolderRulesPreviewPage {
         let lower = min(max(page, 0), (count - 1) / size) * size
         return lower..<(lower + min(count - lower, size))
     }
+
+    static func offPageCount(_ picked: Set<String>, visible: [FolderRulePreviewItem]) -> Int {
+        let here = Set(visible.lazy.filter { $0.state == .willRun }.map(\.id))
+        return picked.count - here.lazy.filter { picked.contains($0) }.count
+    }
 }
 
 struct FolderRulesResultTable: View {
@@ -887,7 +892,12 @@ struct FolderRulesResultTable: View {
     @State private var confirmation: FolderRulesPageModel.RunReview?
 
     var body: some View {
-        AOMSection("Preview", detail: model.preview.map(FolderRulesText.previewSummary)) {
+        let stale = model.isPreviewStale
+        let current = model.previewLoading || stale ? nil : model.preview
+        let tally: FolderPreviewTally? = current.flatMap { preview in
+            preview.folderState.problem == nil ? FolderPreviewTally(preview) : nil
+        }
+        return AOMSection("Preview", detail: tally?.summary) {
             Button("Refresh", systemImage: "arrow.clockwise") { model.refreshPreview() }
                 .help("Checks the folder without changing its contents")
                 .disabled(model.previewLoading)
@@ -896,10 +906,10 @@ struct FolderRulesResultTable: View {
                 ProgressView("Checking the folder…")
                     .controlSize(.small)
                     .padding(AOMSpace.rowInset)
-            } else if model.isPreviewStale {
+            } else if stale {
                 AOMInlineEmpty(symbol: "clock.arrow.circlepath", message: "The rule changed. Refresh to see the new results.")
-            } else if let preview = model.preview {
-                results(preview)
+            } else if let preview = current {
+                results(preview, readyCount: tally?.ready ?? 0)
             } else {
                 AOMInlineEmpty(symbol: "eye", message: "Refresh to check the folder without changing any files.")
             }
@@ -910,7 +920,7 @@ struct FolderRulesResultTable: View {
         .onChange(of: rule) { _, _ in confirmation = nil }
     }
 
-    @ViewBuilder private func results(_ preview: FolderRulePreview) -> some View {
+    @ViewBuilder private func results(_ preview: FolderRulePreview, readyCount: Int) -> some View {
         if let problem = preview.folderState.problem {
             AOMInlineEmpty(symbol: "exclamationmark.triangle", message: problem)
         } else if preview.items.isEmpty {
@@ -918,8 +928,16 @@ struct FolderRulesResultTable: View {
         } else {
             let range = FolderRulesPreviewPage.range(page: page, count: preview.items.count)
             let items = Array(preview.items[range])
-            let readyCount = preview.willRun.count
-            if readyCount > 0 { selectionBar(readyCount) }
+            if readyCount > 0 {
+                selectionBar(readyCount)
+                let other = FolderRulesPreviewPage.offPageCount(model.pickedPreviewItems, visible: items)
+                if other > 0 {
+                    Label("\(other) selected on other pages", systemImage: "checklist")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                        .padding(.horizontal, AOMSpace.rowInset)
+                        .padding(.bottom, AOMSpace.x2)
+                }
+            }
             ViewThatFits(in: .horizontal) {
                 table(items)
                 VStack(spacing: 0) {
@@ -954,11 +972,11 @@ struct FolderRulesResultTable: View {
             Spacer(minLength: 0)
             // 7.67 (redesign P1): the preview is the review; running is its
             // own step, with a last look that gives the counts and the clashes.
-            Button(count == 0 ? "Run Selected…" : "Run on \(count) Selected…", systemImage: "play") {
+            Button(count == 0 ? "Review Selection…" : "Review \(count) Selected…", systemImage: "checklist") {
                 confirmation = model.reviewPicked()
             }
             .disabled(!available)
-            .help("Shows what will happen to the checked items, then runs the rule on them")
+            .help("Review the checked items. Nothing changes until you choose Run.")
             .confirmationDialog(count == 1 ? "Run “\(rule.name)” on 1 item?" : "Run “\(rule.name)” on \(count) items?",
                                 isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
                                 titleVisibility: .visible, presenting: confirmation) { review in
@@ -1005,7 +1023,7 @@ struct FolderRulesResultTable: View {
                                 .toggleStyle(.checkbox)
                                 .labelsHidden()
                         }
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: item.info.url.path))
+                        Image(nsImage: AppMetadataCache.shared.fileIcon(for: item.info.url))
                             .resizable().frame(width: AOMIcon.row, height: AOMIcon.row)
                             .accessibilityHidden(true)
                         Text(item.info.name).font(AOMFont.body).lineLimit(2).truncationMode(.middle)

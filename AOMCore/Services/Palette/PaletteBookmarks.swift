@@ -149,17 +149,13 @@ public enum PaletteBookmarkSearch {
     public static func results(_ bookmarks: [PaletteBookmark], query: String, limit: Int = 20) -> [PaletteBookmark] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2, let prepared = PaletteFuzzy.Query(trimmed) else { return [] }
-        var seen = Set<String>()
-        let scored: [(PaletteBookmark, Int, Int)] = bookmarks.enumerated().compactMap { order, bookmark in
-            guard let score = PaletteFuzzy.bestScore(prepared, fields: [
-                (bookmark.title, 0), (bookmark.url.host ?? "", 40), (bookmark.folderPath, 120),
-            ]), score >= PaletteFuzzy.subsequenceFloor + 40 else { return nil }
-            return (bookmark, score, order)
+        return PaletteFuzzy.ranked(bookmarks, matching: prepared, limit: limit,
+                                   minimum: PaletteFuzzy.subsequenceFloor + 40,
+                                   uniqueBy: { "\($0.url.absoluteString)|\($0.browser.bundleID)|\($0.profileDirectory ?? "")" }) { bookmark, match in
+            match.consider(bookmark.title)
+            match.consider(bookmark.url.host ?? "", penalty: 40)
+            match.consider(bookmark.folderPath, penalty: 120)
         }
-        return scored.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.2 < $1.2 }
-            .map(\.0)
-            .filter { seen.insert("\($0.url.absoluteString)|\($0.browser.bundleID)|\($0.profileDirectory ?? "")").inserted }
-            .prefix(limit).map { $0 }
     }
 }
 

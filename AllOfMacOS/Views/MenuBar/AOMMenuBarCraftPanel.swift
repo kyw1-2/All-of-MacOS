@@ -618,11 +618,10 @@ struct AOMMenuBarCraftPanel: View {
         VStack(spacing: AOMMenuBarPanelStyle.sectionGap) {
             if !liveSessions.isEmpty { liveSection }
             if !isEngineRunning { pausedLine }
-            // 7.67 (redesign P1): the one-tap actions first, one row; then
-            // the switches as rows; then the sound.
+            // Keep the output device within reach above a long switch list.
             commandDeck
-            if !toggles.isEmpty || shelf != nil { toolsGroup }
             if sound != nil { nowGroup }
+            if !toggles.isEmpty || shelf != nil { toolsGroup }
             if !recentClips.isEmpty { clipStrip }
             if let accessory { accessory }
         }
@@ -834,13 +833,14 @@ struct AOMMenuBarCraftPanel: View {
     static func quickVisible(count: Int, columns: Int) -> Int { min(max(0, count), columns) }
 
     private var commandDeck: some View {
-        VStack(spacing: AOMSpace.x1) {
+        let items = quickItems
+        return VStack(spacing: AOMSpace.x1) {
             HStack {
                 Text("Quick Actions")
                     .font(AOMFont.callout.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Edit…", action: onEditMenu)
+                Button("Edit Panel…", action: onEditMenu)
                     .foregroundStyle(AOMColor.textGuide)
                     .buttonStyle(.borderless)
                     .controlSize(.small)
@@ -849,12 +849,11 @@ struct AOMMenuBarCraftPanel: View {
             }
             .padding(.horizontal, AOMSpace.x1)
             .frame(minHeight: AOMIcon.hitArea)
-            if !quickItems.isEmpty { quickGrid }
+            if !items.isEmpty { quickGrid(items) }
         }
     }
 
-    private var quickGrid: some View {
-        let items = quickItems
+    private func quickGrid(_ items: [QuickItem]) -> some View {
         let columns = Self.quickColumns(quickPerRow)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: columns), spacing: AOMSpace.x2) {
             ForEach(items.prefix(Self.quickVisible(count: items.count, columns: columns))) { item in
@@ -898,23 +897,23 @@ struct AOMMenuBarCraftPanel: View {
                     if sound.appAudioAvailable {
                         Divider()
                         Toggle("Per-App Volume", isOn: Binding(get: { sound.appAudioOn }, set: { _ in sound.onToggleAppAudio() }))
-                        Button("Open Mixer…", action: sound.onOpenMixer)
                     }
                 } label: {
                     Text(sound.deviceName)
-                        .font(AOMFont.caption.weight(.medium))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                        .font(AOMFont.callout.weight(.medium))
+                        .lineLimit(2)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize(horizontal: false, vertical: true)
-                .help("\(sound.deviceName) · Sound output and mixer")
+                .help("\(sound.deviceName) · Sound output")
                 .accessibilityLabel("Sound output, \(sound.deviceName)")
                 if sound.appAudioAvailable {
                     Button(action: sound.onOpenMixer) {
-                        Image(systemName: "slider.horizontal.3")
-                            .aomText(AOMFont.callout.weight(.semibold), sound.appAudioOn ? AOMColor.accent : AOMCraftColor.ink)
-                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                        Text("Mixer…")
+                            .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
+                            .fixedSize()
+                            .padding(.horizontal, AOMSpace.x1)
+                            .frame(minHeight: AOMIcon.hitArea)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -945,11 +944,13 @@ struct AOMMenuBarCraftPanel: View {
                     Slider(value: Binding(get: { volume }, set: { sound.onVolume($0) }), in: 0...1,
                            onEditingChanged: { editing in if !editing { sound.onVolumeEnded() } })
                         .tint(sound.muted ? AOMColor.textGuide : AOMColor.accent)
-                        .accessibilityLabel("Volume")
+                        .accessibilityLabel("Volume for \(sound.deviceName)")
+                        .accessibilityValue("\(Int((volume * 100).rounded())) percent")
                         .help(sound.volumeIssue ?? "Output volume")
                     Text("\(Int((volume * 100).rounded()))%")
-                        .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textGuide)
-                        .frame(width: 36, alignment: .trailing)
+                        .aomText(AOMFont.metric, AOMColor.textGuide)
+                        .frame(minWidth: 40, alignment: .trailing)
+                        .accessibilityHidden(true)
                 } else {
                     Text("This output sets its own volume")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)

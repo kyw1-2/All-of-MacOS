@@ -5,45 +5,54 @@ import SwiftUI
 extension QuickCommandPalette {
     // MARK: Pieces
 
-    func searchField(count: Int) -> some View {
-        // One alignment line for the whole palette: the search glyph,
-        // section titles, row icons and the action bar start 16 pt in,
-        // and the query lines up with the row titles.
-        HStack(spacing: AOMSpace.x2) {
-            Image(systemName: navigation.isRoot ? searchScope.symbol : "magnifyingglass")
-                .aomText(AOMFont.command.weight(.medium), AOMCraftColor.inkSecondary)
-                .frame(width: PaletteMetrics.rowBadge)
-                .accessibilityHidden(true)
+    func searchField(count: Int, width: CGFloat, previewAvailable: Bool) -> some View {
+        // Field, row and footer symbols share the 16 pt inset. Keep a
+        // single field/anchor alive across narrowing, scopes and Actions.
+        let compact = width < 560
+        return HStack(spacing: AOMSpace.x2) {
             if let route = navigation.current {
-                // 6.7: where you are, as Raycast's navigation title; click to go back.
-                Button { pop() } label: {
-                    HStack(spacing: AOMSpace.x1) {
-                        Image(systemName: "chevron.left").font(AOMFont.caption.weight(.bold))
-                        Text(navigation.breadcrumb.last ?? route.title).font(AOMFont.callout.weight(.semibold)).lineLimit(1)
+                Button {
+                    if showsActions { actionTarget = nil } else { pop() }
+                } label: {
+                    HStack(spacing: AOMSpace.x2) {
+                        Image(systemName: "chevron.left")
+                            .font(AOMFont.body.weight(.semibold))
+                            .frame(width: PaletteMetrics.rowBadge)
+                        Text(navigation.breadcrumb.last ?? route.title)
+                            .font(AOMFont.callout.weight(.semibold))
+                            .lineLimit(1).truncationMode(.middle)
                     }
-                    .foregroundStyle(route == .confirm ? AOMColor.dangerText : AOMColor.accent)
-                    .padding(.horizontal, AOMSpace.x2)
+                    .foregroundStyle(route == .confirm ? AOMColor.dangerText : AOMCraftColor.ink)
                     .frame(minHeight: AOMSize.tokenHeight)
-                    .background((route == .confirm ? AOMColor.danger : AOMColor.accent).opacity(contrast == .increased ? 0.22 : 0.12),
-                                in: Capsule())
-                    .contentShape(Capsule())
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .frame(maxWidth: width * 0.32, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
                 .help("Back (esc)")
-                .accessibilityLabel("Back from \(route.title)")
-            } else if searchScope == .all, let match = PaletteQuicklinks.match(query, in: quicklinks.links),
-                      !(match.link.keyword == "brew" && match.link.template == "https://formulae.brew.sh/formula/{query}") {
-                // The matched quicklink reads as a token before the search.
-                Text(match.link.name)
-                    .aomText(AOMFont.callout.weight(.medium), AOMColor.accent)
-                    .padding(.horizontal, AOMSpace.x2)
-                    .frame(minHeight: AOMSize.tokenHeight)
-                    .background(AOMColor.accent.opacity(contrast == .increased ? 0.22 : 0.12), in: Capsule())
-                    .accessibilityLabel("Quicklink \(match.link.name)")
+                .accessibilityLabel(showsActions ? "Close actions" : "Back from \(route.title)")
+                Divider().frame(height: AOMSize.tokenHeight)
+            } else {
+                Image(systemName: "magnifyingglass")
+                    .aomText(AOMFont.command.weight(.medium), AOMCraftColor.inkSecondary)
+                    .frame(width: PaletteMetrics.rowBadge)
+                    .accessibilityHidden(true)
+                if searchScope == .all, let match = PaletteQuicklinks.match(query, in: quicklinks.links),
+                   !(match.link.keyword == "brew" && match.link.template == "https://formulae.brew.sh/formula/{query}") {
+                    Text(match.link.name)
+                        .aomText(AOMFont.callout.weight(.semibold), AOMCraftColor.ink)
+                        .lineLimit(1).truncationMode(.tail)
+                        .padding(.horizontal, AOMSpace.x2)
+                        .frame(maxWidth: compact ? 72 : 144, minHeight: AOMSize.tokenHeight)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .background(launcherSelection, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                        .accessibilityLabel("Quicklink \(match.link.name)")
+                }
             }
             // 7.0: the prompt in launcher ink (the system placeholder is too faint over glass).
+            let rootPrompt = compact ? "Search…" : searchScope.prompt
             let prompt = Text(navigation.current == .ai && !ai.messages.isEmpty ? "Ask a follow-up…"
-                              : navigation.current?.placeholder ?? searchScope.prompt)
+                              : navigation.current?.placeholder ?? rootPrompt)
                 .foregroundStyle(AOMColor.textGuide)
             Group {
                 // 7.2.2 (audit B11): a script's password argument is typed
@@ -57,7 +66,7 @@ extension QuickCommandPalette {
                 .textFieldStyle(.plain).focusEffectDisabled()
                 .foregroundStyle(AOMCraftColor.ink)
                 // Raycast's search line is the largest type in the panel.
-                .font(host == .launcher ? PaletteMetrics.launcherQueryFont : AOMFont.pageStatus.weight(.regular))
+                .font(host == .launcher ? (compact ? AOMFont.command : PaletteMetrics.launcherQueryFont) : AOMFont.body)
                 .focused($isFieldFocused)
                 .background {
                     if host == .launcher {
@@ -83,10 +92,10 @@ extension QuickCommandPalette {
                 // Raycast's model dropdown at the end of the field.
                 AOMAIModelMenu(chat: ai)
             } else if navigation.isRoot {
-                rootSearchControls
+                rootSearchControls(compact: compact, previewAvailable: previewAvailable)
             } else if isSearching {
                 Text("\(count) result\(count == 1 ? "" : "s")")
-                    .aomText(AOMFont.caption.monospacedDigit(), AOMCraftColor.inkTertiary)
+                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
             }
         }
         .padding(.horizontal, AOMSpace.x4)
@@ -94,7 +103,7 @@ extension QuickCommandPalette {
     }
 
     @ViewBuilder
-    private var rootSearchControls: some View {
+    private func rootSearchControls(compact: Bool, previewAvailable: Bool) -> some View {
         if isSearching {
             Button { query = ""; isFieldFocused = true } label: {
                 Image(systemName: "xmark.circle.fill")
@@ -106,28 +115,34 @@ extension QuickCommandPalette {
             .accessibilityLabel("Clear search")
             .help("Clear search (esc)")
         }
-        if canShowRootPreview {
+        if previewAvailable {
+            let showing = rootPreviewVisible && !showsActions
             Button {
-                rootPreviewVisible.toggle()
-                showsActions = false
+                rootPreviewVisible = !showing
+                actionTarget = nil
                 isFieldFocused = true
             } label: {
                 Image(systemName: "sidebar.right")
-                    .foregroundStyle(rootPreviewVisible ? AOMColor.accent : AOMCraftColor.inkSecondary)
+                    .foregroundStyle(showing ? AOMColor.accent : AOMCraftColor.inkSecondary)
                     .frame(width: AOMSize.tokenHeight, height: AOMSize.tokenHeight)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .keyboardShortcut("i", modifiers: .command)
-            .accessibilityLabel(rootPreviewVisible ? "Hide details" : "Show details")
-            .help(rootPreviewVisible ? "Hide details (⌘I)" : "Show details (⌘I)")
+            .accessibilityLabel(showing ? "Hide details" : "Show details")
+            .help(showing ? "Hide details (⌘I)" : "Show details (⌘I)")
         }
         let tabDraft = rootTabAction() == .draft
         Button { draftAI() } label: {
             HStack(spacing: AOMSpace.x1) {
-                Label("Ask AI", systemImage: "sparkles")
-                    .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.inkSecondary)
-                if tabDraft { AOMCraftKeycap(text: "⇥").accessibilityHidden(true) }
+                if compact {
+                    Image(systemName: "sparkles")
+                        .aomText(AOMFont.body, AOMCraftColor.inkSecondary)
+                        .frame(width: AOMSize.tokenHeight)
+                } else {
+                    Text("Ask AI").aomText(AOMFont.callout.weight(.medium), AOMCraftColor.inkSecondary)
+                    if tabDraft { AOMCraftKeycap(text: "⇥").accessibilityHidden(true) }
+                }
             }
             .fixedSize()
             .frame(minHeight: AOMSize.tokenHeight)
@@ -136,13 +151,16 @@ extension QuickCommandPalette {
         .buttonStyle(.plain)
         .help(tabDraft ? "Tab opens a draft with \(ai.model.title). Return sends it."
                        : "Draft a question for \(ai.model.title). Choose model with ⌘P.")
+        .accessibilityLabel("Ask AI")
         .accessibilityHint("Opens a draft with \(ai.model.title) without sending")
-        scopeMenu
+        Divider().frame(height: AOMSpace.x4)
+        scopeMenu(compact: compact)
     }
 
     /// 6.7: "No search results" and "nothing to list" read differently,
     /// and a screen never falls back to a web search.
     private var emptyTitle: String {
+        if secureEntry { return "Enter a password" }
         switch navigation.current {
         case nil: return isSearching ? "No results for “\(query)”" : searchScope.emptyTitle
         case .killApps?: return isSearching ? "No running app matches “\(query)”" : "No app AOM can quit is running"
@@ -178,6 +196,7 @@ extension QuickCommandPalette {
                 .padding(.bottom, AOMSpace.x1)
                 .accessibilityHidden(true)
             Text(emptyTitle).font(AOMFont.headline).foregroundStyle(AOMCraftColor.ink)
+                .multilineTextAlignment(.center).lineLimit(2).truncationMode(.middle)
             Text(emptyDetail)
                 .font(AOMFont.callout).foregroundStyle(AOMCraftColor.inkSecondary)
                 .multilineTextAlignment(.center)
@@ -196,7 +215,7 @@ extension QuickCommandPalette {
                 .buttonStyle(.borderless)
                 .padding(.top, AOMSpace.x2)
             } else if navigation.current == .clipboard, clipboardFilter != nil {
-                Button("Show Everything") { clipboardFilter = nil; isFieldFocused = true }
+                Button("Show Everything") { setClipboardFilter(nil) }
                     .buttonStyle(.borderless)
                     .padding(.top, AOMSpace.x2)
             } else if navigation.depth > 0 {
@@ -209,62 +228,71 @@ extension QuickCommandPalette {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    func resultList(_ items: [PaletteItem], selected: PaletteItem?) -> some View {
-        ScrollViewReader { proxy in
+    struct ResultStyle {
+        let searching: Bool
+        let companion: Bool
+        let twoLines: Bool
+        let height: CGFloat
+    }
+
+    func resultList(_ items: [PaletteItem], selected: PaletteItem?, companion: Bool) -> some View {
+        let searching = isSearching
+        let browsing = host == .launcher && navigation.isRoot && !searching
+        let height = PaletteMetrics.rowHeight
+        let style = ResultStyle(
+            searching: searching, companion: companion,
+            twoLines: Self.stacksResult(isRoot: navigation.isRoot, searching: searching, detail: companion, height: height),
+            height: Self.resultHeight(rowHeight: height, browsing: browsing)
+        )
+        return ScrollViewReader { proxy in
             ScrollView { AOMOverlayScrollers {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        if showsHeader(at: index, in: items) {
-                            Text(headerTitle(item, index: index))
-                                .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
-                                .padding(.horizontal, AOMSpace.x2)
-                                .padding(.top, index == 0 ? 0 : (browsingRoot ? AOMSpace.x1 : AOMSpace.x3))
-                                .padding(.bottom, browsingRoot ? AOMSpace.x0_5 : AOMSpace.x1)
-                                .accessibilityAddTraits(.isHeader)
+                    ForEach(IndexedResults(items: items)) { result in
+                        VStack(alignment: .leading, spacing: 0) {
+                            if showsHeader(at: result.index, in: items, searching: searching) {
+                                Text(headerTitle(result.item, index: result.index, searching: searching))
+                                    .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
+                                    .padding(.horizontal, AOMSpace.x2)
+                                    .padding(.top, result.index == 0 ? 0 : browsing ? AOMSpace.x1 : AOMSpace.x3)
+                                    .padding(.bottom, AOMSpace.x1)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            row(result.item, selected: result.id == selected?.id, index: result.index, style: style)
                         }
-                        row(item, selected: item.id == selected?.id, index: index)
-                            .id(item.id)
+                        .id(result.id)
                     }
                 }
                 .padding(AOMSpace.x2)
             }}
-            // 7.2 (report 05 §4): rows fade under the field and the footer
-            // instead of being cut by a hard edge.
-            .mask {
-                VStack(spacing: 0) {
-                    LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom).frame(height: 8)
-                    Color.black
-                    LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 10)
-                }
-            }
             .onAppear {
-                // Toggling details rebuilds the list; keep the highlighted row on screen.
-                if let id = selected?.id, id != items.first?.id { proxy.scrollTo(id, anchor: nil) }
+                if let id = selected?.id, id != items.first?.id { proxy.scrollTo(id) }
             }
             .onChange(of: searchScope) { _, _ in
                 if let id = items.first?.id { proxy.scrollTo(id, anchor: .top) }
             }
-            .onChange(of: selectedID) { _, id in
-                if let id { proxy.scrollTo(id, anchor: nil) }
-                previewTheme(forSelection: id)
+            .onChange(of: selected?.id) { _, id in
+                // Includes the implicit first result after editing a query
+                // and the live neighbour of an app that closed.
+                if let id { proxy.scrollTo(id, anchor: id == items.first?.id ? .top : nil) }
             }
+            .onChange(of: selectedID) { _, id in previewTheme(forSelection: id) }
         }
     }
 
     /// Section titles while browsing; while searching only where the pinned
     /// rows and the fallbacks start, since the middle is one ranked list.
-    private func headerTitle(_ item: PaletteItem, index: Int) -> String {
+    private func headerTitle(_ item: PaletteItem, index: Int, searching: Bool) -> String {
         if !navigation.isRoot { return item.group ?? "" }
         if item.placement == .fallback {
             // 7.41 (UI/UX review L1): the fallbacks lead only when nothing on
             // this Mac matched; the header says so before offering them.
-            return Self.fallbackHeader(leadsResults: index == 0 && isSearching, standard: sectionTitle(.fallback))
+            return Self.fallbackHeader(leadsResults: index == 0 && searching, standard: sectionTitle(.fallback))
         }
-        if !isSearching, searchScope == .apps, !item.isSuggestion { return "Running Apps" }
+        if !searching, searchScope == .apps, !item.isSuggestion { return "Running Apps" }
         return item.isSuggestion ? "Suggestions" : sectionTitle(item.section)
     }
 
-    private func showsHeader(at index: Int, in items: [PaletteItem]) -> Bool {
+    private func showsHeader(at index: Int, in items: [PaletteItem], searching: Bool) -> Bool {
         let item = items[index]
         let previous = index > 0 ? items[index - 1] : nil
         // A screen groups its rows by `group`, searching or not.
@@ -272,7 +300,7 @@ extension QuickCommandPalette {
             guard let group = item.group, !group.isEmpty, navigation.current != .confirm else { return false }
             return previous?.group != group
         }
-        if !isSearching {
+        if !searching {
             guard let previous else { return true }
             return previous.isSuggestion != item.isSuggestion || (!item.isSuggestion && previous.section != item.section)
         }
@@ -280,15 +308,16 @@ extension QuickCommandPalette {
         return false
     }
 
-    func row(_ item: PaletteItem, selected: Bool, index: Int) -> some View {
+    func row(_ item: PaletteItem, selected: Bool, index: Int, style: ResultStyle) -> some View {
         // The hover lives in the row (6.5): moving the pointer redraws one
         // row, not the palette and its search. 6.7: a destructive answer is
         // selected in red.
-        PaletteRowButton(selected: selected,
-                         tint: item.isDimmed ? Color.gray.opacity(0.55)
+        let subtitle = item.visibleSubtitle(for: query)
+        return PaletteRowButton(selected: selected,
+                         tint: item.isDimmed ? AOMCraftColor.inkSecondary
                              : item.primary.isDestructive && navigation.current == .confirm ? AOMColor.danger : nil,
                          plain: item.section == .calculator) {
-            if showsActions { showsActions = false; return }
+            if showsActions { actionTarget = nil; return }
             // 6.8 (Codex review K1): inside a screen a click selects and a
             // second click (or ↩) acts — one click never quits or trashes.
             if !navigation.isRoot, !selected {
@@ -301,12 +330,17 @@ extension QuickCommandPalette {
             if item.section == .calculator {
                 calculatorRow(item, selected: selected)
             } else {
-                standardRow(item, selected: selected, quickRun: showsQuickRunHints && index < 9 && quickRunAllowed ? index + 1 : nil)
+                standardRow(item, subtitle: subtitle, selected: selected, style: style,
+                            quickRun: showsQuickRunHints && index < 9 && quickRunAllowed ? index + 1 : nil)
             }
         }
         .contextMenu {
             ForEach(Array(panelActions(item).enumerated()), id: \.offset) { _, action in
-                Button(action.title) { perform(action, of: item) }
+                Button(action.title, role: action.isDestructive ? .destructive : nil) {
+                    actionTarget = nil
+                    perform(action, of: item)
+                }
+                .disabled(item.isDimmed)
             }
             if PaletteKnowledgeStore.shared.knowledge.decayedScore(item.id, now: Date()) > 0 {
                 Divider()
@@ -314,99 +348,43 @@ extension QuickCommandPalette {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel(item))
+        .accessibilityLabel(accessibilityLabel(item, subtitle: subtitle))
         .accessibilityValue(item.checked.map { $0 ? "ticked" : "not ticked" } ?? "")
-        .accessibilityHint(item.primary.title)
+        .accessibilityHint(item.isDimmed ? item.disabledLabel : item.primary.title)
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
 
-    func accessibilityLabel(_ item: PaletteItem) -> String {
-        var parts = [item.title, item.visibleSubtitle(for: query)]
+    func accessibilityLabel(_ item: PaletteItem, subtitle: String) -> String {
+        var parts = [item.title, subtitle]
         if let accessory = item.accessory { parts.append(accessory) }
         if let keys = item.shortcut { parts.append(keys) }
-        if item.isDimmed { parts.append("unavailable") }
+        if item.isDimmed, item.accessory != item.disabledLabel { parts.append(item.disabledLabel) }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     @ViewBuilder
-    func badge(_ item: PaletteItem, selected: Bool) -> some View {
-        if item.section == .recent {
-            Image(systemName: item.icon)
-                .aomText(AOMFont.body.weight(.medium), AOMCraftColor.inkSecondary)
-                .frame(width: PaletteMetrics.rowBadge)
-                .accessibilityHidden(true)
-        } else if let glyph = item.glyph {
-            // 7.2: an emoji is its own badge, drawn large (report 05 §4).
-            Text(glyph)
-                .font(.system(size: PaletteMetrics.rowBadge * 0.86))
-                .frame(width: PaletteMetrics.rowBadge + 4, height: PaletteMetrics.rowBadge)
-                .accessibilityHidden(true)
-        } else if let image = item.image {
-            Image(nsImage: image)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: PaletteMetrics.rowBadge, height: PaletteMetrics.rowBadge)
-                .accessibilityHidden(true)
-        } else {
-            // Let file and application artwork stand out. Only a known
-            // destination carries the same identity colour as its sidebar.
-            AOMAppIcon(item.identity ?? AOMIdentity(symbol: item.icon,
-                                                    color: Self.commandColor(id: item.id) ?? Self.sectionColor(item.section)),
-                       size: PaletteMetrics.rowBadge, active: !item.isDimmed,
-                       style: .glyph, colored: item.section == .navigation && item.identity != nil)
+    private func badge(_ item: PaletteItem, selected: Bool) -> some View {
+        // Keep genuine app/file artwork. Generic symbols use ink, with one
+        // accent for the active result, not a different hue per feature.
+        let side = PaletteMetrics.rowBadge
+        Group {
+            if let glyph = item.glyph {
+                Text(glyph).font(AOMFont.command)
+            } else if let image = item.image {
+                Image(nsImage: image).resizable().interpolation(.high)
+            } else if let target = Self.rootWindowTarget(item) {
+                LauncherPlacementMark(target: target)
+                    .fill(selected ? AOMColor.accent : AOMCraftColor.inkSecondary, style: FillStyle(eoFill: true))
+                    .frame(width: side - 4, height: (side - 4) / 1.6)
+            } else {
+                Image(systemName: item.identity?.outlineSymbol ?? item.icon)
+                    .symbolRenderingMode(.monochrome)
+                    .aomText(AOMFont.title, selected && !item.isDimmed ? AOMColor.accent : AOMCraftColor.inkSecondary)
+            }
         }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
     }
-
-    /// The tool a command row belongs to, from its id's prefix.
-    static func commandColor(id: String) -> Color? {
-        let prefix = id.split(separator: ".").first.map(String.init) ?? ""
-        switch prefix {
-        case "capture": return AOMModule.capture.hue
-        case "clipboard": return AOMModule.clipboard.hue
-        case "window": return AOMModule.tiling.hue
-        case "audio": return AOMModule.audio.hue
-        case "system": return AOMModule.systemTools.hue
-        case "files": return AOMModule.files.hue
-        // 6.7: the launcher screens' rows.
-        case "kill", "uninstall", "review": return AOMModule.systemTools.hue
-        case "sound": return AOMModule.audio.hue
-        case "cliphistory": return AOMModule.clipboard.hue
-        case "ai": return AOMColor.accent
-        case "awake": return AOMModule.focus.hue
-        case "battery": return AOMColor.success
-        // 7.2
-        case "brew", "go": return id == "go.homebrew" || id.hasPrefix("brew") ? Color(red: 0.85, green: 0.6, blue: 0.2) : nil
-        case "network", "vpn": return AOMModule.systemTools.hue
-        case "snippet", "snippets": return AOMModule.textActions.hue
-        case "event", "schedule": return AOMColor.danger
-        case "contact", "contacts": return AOMModule.tiling.hue
-        case "send": return AOMColor.accent
-        case "script", "scripts": return AOMBrand.graphite
-        case "confirm": return id == "confirm.accept" ? AOMColor.danger : AOMBrand.graphite
-        default: return nil
-        }
-    }
-
-    /// The hue of a section's rows: the module that owns them, graphite for
-    /// system-wide rows.
-    static func sectionColor(_ section: Section) -> Color {
-        switch section {
-        case .commands: return AOMColor.accent
-        case .automations: return AOMModule.automation.hue
-        case .clipboard: return AOMModule.clipboard.hue
-        case .captures: return AOMModule.capture.hue
-        case .recentFiles, .files: return AOMModule.files.hue
-        case .quicklinks, .bookmarks: return AOMModule.tiling.hue
-        case .calculator, .navigation, .applications, .menuItems, .fallback, .recent: return AOMBrand.graphite
-        case .emoji: return AOMColor.warning
-        case .snippets: return AOMModule.textActions.hue
-        case .scripts: return AOMBrand.graphite
-        case .events: return AOMColor.danger
-        case .contacts: return AOMModule.tiling.hue
-        }
-    }
-
-    private var browsingRoot: Bool { host == .launcher && navigation.isRoot && !isSearching }
 
     /// Allow for section headers without shrinking the text or flattening density preferences.
     static func resultHeight(rowHeight: CGFloat, browsing: Bool) -> CGFloat {
@@ -419,11 +397,14 @@ extension QuickCommandPalette {
         isRoot && searching && !detail && height >= 44
     }
 
-    private func standardRow(_ item: PaletteItem, selected: Bool, quickRun: Int? = nil) -> some View {
-        // 7.0: Raycast's neutral selection — the row's colours stay, so the
-        // subtitle and keys read the same selected or not.
+    private func standardRow(_ item: PaletteItem, subtitle: String, selected: Bool,
+                             style: ResultStyle, quickRun: Int?) -> some View {
         let destructive = item.primary.isDestructive && navigation.current == .confirm
-        return HStack(spacing: AOMSpace.x2 + 2) {
+        let ink = destructive ? AOMColor.dangerText : item.isDimmed ? AOMColor.textGuide : AOMCraftColor.ink
+        let layout = style.twoLines
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x0_5))
+            : AnyLayout(HStackLayout(spacing: AOMSpace.x2))
+        return HStack(spacing: AOMSpace.x2) {
             if let checked = item.checked {
                 Image(systemName: checked ? "checkmark.square.fill" : "square")
                     .aomText(AOMFont.title, checked ? AOMColor.accent : AOMCraftColor.inkSecondary)
@@ -431,61 +412,58 @@ extension QuickCommandPalette {
                     .accessibilityHidden(true)
             }
             badge(item, selected: selected)
-            let twoLines = Self.stacksResult(isRoot: navigation.isRoot, searching: isSearching,
-                                             detail: showsDetailPane, height: PaletteMetrics.rowHeight)
-            let layout = twoLines
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x0_5))
-                : AnyLayout(HStackLayout(spacing: AOMSpace.x2))
             layout {
                 Text(item.title)
-                    .aomText(AOMFont.body.weight(selected ? .semibold : .medium), destructive ? AOMColor.dangerText : AOMCraftColor.ink)
+                    .aomText(AOMFont.body.weight(selected ? .semibold : .regular), ink)
                     .lineLimit(1)
                     .layoutPriority(1)
-                if !showsDetailPane, item.section != .recent, !item.subtitle.isEmpty {
-                    Text(item.visibleSubtitle(for: query))
-                        .aomText(twoLines ? AOMFont.caption : AOMFont.callout, AOMColor.textGuide)
+                if !style.companion, item.section != .recent, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .aomText(style.twoLines ? AOMFont.caption : AOMFont.callout, AOMColor.textGuide)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
             }
             .layoutPriority(1)
-            Spacer(minLength: AOMSpace.x2)
-            if let accessory = item.accessory {
-                // State such as Off or Protected is more important than a category.
-                Text(accessory)
-                    .aomText(AOMFont.caption, AOMCraftColor.inkSecondary)
-                    .lineLimit(1)
-                    .layoutPriority(1)
-            } else if item.section == .recent, quickRun == nil {
-                Text(item.subtitle)
-                    .aomText(AOMFont.caption.monospacedDigit(), AOMCraftColor.inkSecondary)
-                    .lineLimit(1)
-            } else if isSearching, navigation.isRoot, !showsDetailPane,
-                      item.placement == .ranked, !item.pushes, item.shortcut == nil, quickRun == nil {
-                Text(sectionTitle(item.section))
-                    .aomText(AOMFont.caption, AOMColor.textGuide)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            if let quickRun {
-                // 7.2: ⌘ held — ⌘1…⌘9 run these rows (Alfred, Raycast).
-                AOMCraftKeycap(text: "⌘\(quickRun)")
-            } else if let keys = item.shortcut {
-                HStack(spacing: AOMSpace.x0_5 + 1) {
-                    ForEach(Array(AOMShortcutKeys.parts(keys).enumerated()), id: \.offset) { _, part in
-                        AOMCraftKeycap(text: part)
-                    }
-                }
-            }
-            if item.pushes, quickRun == nil, item.shortcut == nil, item.accessory == nil {
-                // Raycast: a command that opens a screen.
-                Image(systemName: "chevron.right")
-                    .aomText(AOMFont.caption.weight(.semibold), AOMCraftColor.inkTertiary)
-                    .accessibilityHidden(true)
-            }
+            Spacer(minLength: 0)
+            rowMetadata(item, style: style, quickRun: quickRun)
         }
-        .opacity(item.isDimmed ? 0.55 : 1)
-        .frame(height: Self.resultHeight(rowHeight: PaletteMetrics.rowHeight, browsing: browsingRoot))
+        .frame(height: style.height)
+    }
+
+    @ViewBuilder
+    private func rowMetadata(_ item: PaletteItem, style: ResultStyle, quickRun: Int?) -> some View {
+        if let accessory = item.accessory {
+            // Unavailable / protected and other state keep full contrast.
+            Text(accessory)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+                .lineLimit(1)
+                .layoutPriority(1)
+        } else if item.section == .recent, quickRun == nil {
+            Text(item.subtitle)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+                .lineLimit(1)
+        } else if style.searching, navigation.isRoot, !style.companion, item.section != .commands,
+                  item.placement == .ranked, !item.pushes, item.shortcut == nil, quickRun == nil {
+            // Specific origins help disambiguate a result. A generic
+            // “Commands” label on every row only competes with shortcuts.
+            Text(sectionTitle(item.section))
+                .aomText(AOMFont.caption, AOMColor.textGuide)
+                .lineLimit(1)
+        }
+        if let quickRun {
+            AOMCraftKeycap(text: "⌘\(quickRun)")
+        } else if let keys = item.shortcut {
+            // Read a chord as one unit. Avoid allocating modifier arrays
+            // and drawing a separate plate and border around each key.
+            Text(keys)
+                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                .lineLimit(1)
+        } else if item.pushes, item.accessory == nil {
+            Image(systemName: "chevron.right")
+                .aomText(AOMFont.caption.weight(.semibold), AOMCraftColor.inkSecondary)
+                .accessibilityHidden(true)
+        }
     }
 
     /// Raycast's calculator: the question and the answer side by side, large.
@@ -499,40 +477,56 @@ extension QuickCommandPalette {
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .allowsHitTesting(false)
             }
-            .padding(.horizontal, -(AOMSpace.x2 + 2))
+            .padding(.horizontal, -AOMSpace.x2)
             .textSelection(.enabled)
     }
 
-    /// 7.0: the three-zone footer — where you are, the primary action with
-    /// ↩, Actions ⌘K (⌘↩ and every other action are in the panel).
-    func actionBar(_ item: PaletteItem?) -> some View {
-        // A follow-up draft may sit over an earlier answer. Return asks the
-        // typed question; the footer must not advertise Paste Answer instead.
+    /// Exactly the action Return will perform, also while browsing the
+    /// inspector. An invalidated inspector must not expose the row default.
+    func actionBar(_ item: PaletteItem?, actions: [PaletteAction]) -> some View {
         if navigation.current == .ai, isSearching, !showsActions {
             return AOMLauncherFooterBar(
                 breadcrumbSymbol: "sparkles", breadcrumbPath: "Ask AI",
                 primaryTitle: "Ask \(ai.model.title)", status: ai.isRunning ? "Still answering" : nil,
-                showsActions: hasAdditionalActions(item),
+                offersActions: hasAdditionalActions(item),
                 onPrimary: { askAI(trimmed) },
                 onActionsPanel: { toggleActions(item) })
         }
+        let target = actionTarget
+        let index = actionIndex
+        let action = Self.footerAction(for: item, presented: target, index: index, actions: actions)
+        let subject = action.flatMap { command in
+            item.map { Self.footerSubject(verb: command.title, target: $0.title) }
+        }
         let path = navigation.current.map { _ in navigation.breadcrumb.joined(separator: " › ") }
             ?? item.map { sectionTitle($0.section) } ?? "All of MacOS"
-        let status: String? = item == nil ? (isSearching ? "No match" : nil)
-            : item!.isDimmed ? item!.disabledLabel : nil
-        // 7.36 (§15): the verb and what it acts on at the left, the keys at the right.
-        let subject = item.flatMap { $0.isDimmed ? nil : Self.footerSubject(verb: $0.primary.title, target: $0.title) }
+        let label = action?.isDestructive == true ? (item?.title ?? path) : path
+        let status = item?.isDimmed == true ? item?.disabledLabel : nil
         return AOMLauncherFooterBar(
-            breadcrumbSymbol: navigation.current?.symbol ?? "command",
-            breadcrumbPath: path,
+            breadcrumbSymbol: target == nil ? (navigation.current?.symbol ?? "command") : "list.bullet",
+            breadcrumbPath: label,
             subject: subject,
-            compactSubject: navigation.isRoot && status == nil && item?.primary.isDestructive == false,
-            primaryTitle: item?.primary.title,
-            primaryDestructive: item?.primary.isDestructive ?? false,
+            primaryTitle: action?.title,
+            primaryDestructive: action?.isDestructive == true,
             status: status,
-            showsActions: hasAdditionalActions(item),
-            onPrimary: { if let item { perform(item.primary, of: item) } },
+            offersActions: target != nil || hasAdditionalActions(item),
+            actionsOpen: target != nil,
+            onPrimary: {
+                if let target {
+                    chooseAction(at: index, target: target)
+                } else if let item, !showsActions {
+                    perform(item.primary, of: item)
+                }
+            },
             onActionsPanel: { toggleActions(item) })
+    }
+
+    static func footerAction(for item: PaletteItem?, presented: ActionTarget?, index: Int,
+                             actions: [PaletteAction]) -> PaletteAction? {
+        guard let item, !item.isDimmed else { return nil }
+        guard let presented else { return item.primary }
+        guard presented.matches(item, actions: actions), actions.indices.contains(index) else { return nil }
+        return actions[index]
     }
 
     /// Pure: the footer's "Open" and "Safari" — the verb without its "…",
@@ -548,81 +542,86 @@ extension QuickCommandPalette {
         return (action, object)
     }
 
-    /// Every action of the selected row (⌘K): ↑↓ to move, ↩ to run, esc to close.
-    func actionPanel(_ item: PaletteItem, availableHeight: CGFloat) -> some View {
-        let actions = panelActions(item)
-        let maxHeight = max(AOMSpace.x8, availableHeight - PaletteMetrics.actionBarHeight - AOMSpace.x12)
-        let listHeight = CGFloat(actions.count) * (AOMSpace.x8 + AOMSpace.x0_5)
-        return VStack(alignment: .leading, spacing: 0) {
+    /// Nothing floats over the result or blocks its shortcut. Keep the
+    /// original action order (⌘↩, ⇧↩); group without re-sorting by title.
+    func actionPanel(_ item: PaletteItem, actions: [PaletteAction]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             Text(item.title)
-                .aomText(AOMFont.caption.weight(.semibold), AOMCraftColor.inkSecondary)
+                .aomText(AOMFont.body.weight(.semibold), AOMCraftColor.ink)
                 .lineLimit(1)
-                .padding(.horizontal, AOMSpace.x3)
-                .padding(.top, AOMSpace.x2 + 2)
-                .padding(.bottom, AOMSpace.x1)
+                .truncationMode(.middle)
+                .padding(.horizontal, AOMSpace.x4)
+                .frame(height: AOMSize.rowDetail)
+                .accessibilityAddTraits(.isHeader)
+            AOMDivider()
             ScrollViewReader { proxy in
                 ScrollView { AOMOverlayScrollers {
                     VStack(spacing: AOMSpace.x0_5) {
-                        ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
-                            actionPanelRow(action, index: index, of: item)
-                                .overlay(alignment: .top) {
-                                    if index > 0, actions[index - 1].isDestructive != action.isDestructive {
-                                        AOMDivider().padding(.horizontal, AOMSpace.x3)
-                                    }
+                        ForEach(actions.indices, id: \.self) { index in
+                            VStack(spacing: AOMSpace.x1) {
+                                if index > 0, index == item.secondaries.count + 1
+                                    || actions[index - 1].isDestructive != actions[index].isDestructive {
+                                    AOMDivider().padding(.horizontal, AOMSpace.x2)
                                 }
-                                .id(index)
+                                actionPanelRow(actions[index], index: index, of: item)
+                            }
+                            .id(index)
                         }
                     }
+                    .padding(AOMSpace.x2)
                 }}
                 .scrollBounceBehavior(.basedOnSize)
-                .onChange(of: actionIndex) { _, index in proxy.scrollTo(index, anchor: nil) }
+                .onChange(of: actionIndex) { _, index in proxy.scrollTo(index) }
             }
-            .frame(height: min(listHeight, maxHeight))
         }
-        .padding(.bottom, AOMSpace.x1 + 2)
-        .frame(width: PaletteMetrics.actionPanelWidth, alignment: .leading)
-        .background(launcherOpaqueBase, in: RoundedRectangle(cornerRadius: AOMCraftRadius.actionPopover, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: AOMCraftRadius.actionPopover, style: .continuous)
-                .strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMCraftColor.hairline,
-                              lineWidth: contrast == .increased ? 1 : 0.5)
-        }
-        .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(AOMCraftColor.well)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Actions for \(item.title)")
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+            guard PresetManager.isUIPreview, CommandLine.arguments.contains("--aom-preview-palette-actions") else { return }
+            AOMPreviewLayoutReport.note("Launcher Actions", [
+                "visible": size.width > 0 && size.height > 0 && actions.count > 1,
+                "width": Double(size.width), "height": Double(size.height), "count": actions.count
+            ])
+        }
+        .onDisappear {
+            if PresetManager.isUIPreview, CommandLine.arguments.contains("--aom-preview-palette-actions") {
+                AOMPreviewLayoutReport.note("Launcher Actions", ["visible": false])
+            }
+        }
+        #endif
     }
 
-    // 7.38: one action row is a method of its own; inside the panel it made
-    // the panel take 0.29 s to type-check.
     private func actionPanelRow(_ action: PaletteAction, index: Int, of item: PaletteItem) -> some View {
         let isCurrent = index == actionIndex
-        return Button {
-            guard showsActions, actionTargetID == item.id else { showsActions = false; return }
-            showsActions = false
-            perform(action, of: item)
+        let target = actionTarget
+        return Button(role: action.isDestructive ? .destructive : nil) {
+            chooseAction(at: index, target: target)
         } label: {
-            HStack(spacing: AOMSpace.x2 + 2) {
+            HStack(spacing: AOMSpace.x2) {
                 Image(systemName: action.symbol ?? (index == 0 ? "return" : "bolt"))
                     .aomText(AOMFont.callout.weight(.medium), action.isDestructive ? AOMColor.dangerText : AOMCraftColor.inkSecondary)
                     .frame(width: AOMIcon.row)
                     .accessibilityHidden(true)
                 Text(action.title)
-                    .aomText(AOMFont.body, action.isDestructive ? AOMColor.dangerText : AOMCraftColor.ink)
-                    .lineLimit(1)
-                Spacer(minLength: AOMSpace.x3)
-                if index == 0 { AOMCraftKeycap(text: "↩") }
+                    .aomText(AOMFont.body.weight(isCurrent ? .semibold : .regular), action.isDestructive ? AOMColor.dangerText : AOMCraftColor.ink)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: AOMSpace.x1)
                 if index == 1, !item.secondaries.isEmpty { AOMCraftKeycap(text: "⌘↩") }
                 if index == 2, item.shiftReturnAction != nil { AOMCraftKeycap(text: "⇧↩") }
                 if action.title == "Send To…" { AOMCraftKeycap(text: "⌥↩") }
             }
-            .padding(.horizontal, AOMSpace.x2 + 2)
-            .frame(height: AOMSpace.x8)
+            .padding(.horizontal, AOMSpace.x2)
+            .padding(.vertical, AOMSpace.x1)
+            .frame(minHeight: AOMSpace.x8)
             .background(isCurrent ? launcherSelection : .clear,
                         in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, AOMSpace.x1 + 2)
         .accessibilityAddTraits(.aomSelected(isCurrent, base: .isButton))
     }
 }

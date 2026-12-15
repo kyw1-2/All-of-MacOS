@@ -157,17 +157,11 @@ struct WorkspaceRecordingClock: View {
 
 struct WorkspaceRecordingGlyph: View {
     let paused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let image = Image(systemName: paused ? "pause.circle.fill" : "record.circle")
+        Image(systemName: paused ? "pause.circle.fill" : "record.circle")
             .foregroundStyle(AOMColor.recording)
             .accessibilityHidden(true)
-        if #available(macOS 15.0, *) {
-            image.symbolEffect(.breathe, options: .repeating, isActive: !paused && !reduceMotion)
-        } else {
-            image.symbolEffect(.pulse, options: .repeating, isActive: !paused && !reduceMotion)
-        }
     }
 }
 
@@ -238,71 +232,110 @@ enum WorkspaceRunAttribution {
     }
 }
 
+/// One render-local index for the status and Continue. Most logs use IDs
+/// exclusively; resolving a shortcut display name is only needed for old
+/// entries. A deleted ID never falls back to a similarly named trigger.
+struct WorkspaceRunIndex {
+    private let byID: [UUID: Trigger]
+    private let byInput: [String: [Trigger]]
+    let latest: Date?
+
+    init(triggers: [Trigger], events: [GestureEvent]) {
+        guard !events.isEmpty, !triggers.isEmpty else {
+            byID = [:]
+            byInput = [:]
+            latest = nil
+            return
+        }
+        let ids = Dictionary(triggers.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var inputs: [String: [Trigger]]?
+        var newest: Date?
+        // The log is usually chronological but restored timestamps can be
+        // out of order. Older entries need no lookup once a newer one matches.
+        for event in events.reversed() where event.fired {
+            if event.triggerID == nil && inputs == nil {
+                inputs = Dictionary(grouping: triggers, by: \.input.displayName)
+            }
+            if let newest, newest >= event.timestamp { continue }
+            if let id = event.triggerID {
+                guard ids[id] != nil else { continue }
+            } else {
+                guard inputs?[event.gesture]?.count == 1 else { continue }
+            }
+            newest = event.timestamp
+        }
+        byID = ids
+        byInput = inputs ?? [:]
+        latest = newest
+    }
+
+    func resolve(_ event: GestureEvent) -> (trigger: Trigger?, groupKey: String) {
+        WorkspaceRunAttribution.resolve(event, byID: byID, byInput: byInput)
+    }
+}
+
 struct WorkspaceActivityRow: View {
     let event: WorkspaceActivity
     var showsDivider = true
-    @State private var hovering = false
-    /// 7.36: a grouped line lists each of its times on request.
     @State private var expanded = false
 
+    /// The user's work is the label. Time and source are secondary, and the
+    /// verb is visible before the click: a clip copies; a capture edits.
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: AOMSpace.x2) {
-                Button(action: event.open) {
-                    HStack(spacing: AOMSpace.x2) {
-                        Image(systemName: event.module.symbol)
-                            .font(AOMFont.section)
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(event.module.hue)
-                            .frame(width: AOMIcon.identityRow)
-                            .accessibilityHidden(true)
-                        Text(event.title)
-                            .aomText(AOMFont.headline, AOMColor.text)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: AOMSpace.x1)
-                        if hovering {
-                            Image(systemName: event.openLabel == "Copy" ? "doc.on.doc" : "arrow.up.forward")
-                                .foregroundStyle(AOMColor.textGuide)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(event.openLabel) · \(event.title)")
+            HStack(spacing: 0) {
                 if event.count > 1 {
-                    Button { withAnimation(AOMMotion.quick) { expanded.toggle() } } label: {
-                        HStack(spacing: AOMSpace.x0_5) {
-                            Text("\(event.count) times").monospacedDigit()
-                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                                .imageScale(.small)
-                                .accessibilityHidden(true)
-                        }
-                        .aomText(AOMFont.caption.weight(.medium), AOMColor.textSecondary)
-                        .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
-                        .padding(.vertical, AOMSpace.x0_5)
-                        .background(AOMColor.sunken, in: Capsule())
-                        .contentShape(Capsule())
+                    Button { expanded.toggle() } label: {
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
+                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(AOMRowButtonStyle())
                     .help(expanded ? "Hide the times" : "Show each time")
                     .accessibilityLabel(expanded ? "Hide the \(event.count) times" : "Show the \(event.count) times")
+                } else {
+                    Image(systemName: event.module.symbol)
+                        .aomText(AOMFont.section, AOMColor.textGuide)
+                        .frame(width: AOMIcon.hitArea)
+                        .accessibilityHidden(true)
                 }
-                AOMPageTimeline(every: 30) { context in
-                    Text(AOMRelativeTime.string(event.date, now: context.date))
-                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
-                        .lineLimit(1)
-                        .fixedSize()
+                Button(action: event.open) {
+                    HStack(spacing: AOMSpace.x2) {
+                        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                            Text(event.title)
+                                .aomText(AOMFont.headline, AOMColor.text)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            HStack(spacing: AOMSpace.x2) {
+                                Text(event.module.title)
+                                if event.count > 1 { Text("\(event.count) times") }
+                                AOMPageTimeline(every: 30) { context in
+                                    Text(AOMRelativeTime.string(event.date, now: context.date))
+                                }
+                            }
+                            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+                            .lineLimit(1)
+                        }
+                        Spacer(minLength: AOMSpace.x1)
+                        Text(event.openLabel)
+                            .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
+                            .fixedSize()
+                    }
+                    .padding(.horizontal, AOMSpace.x2)
+                    .padding(.vertical, AOMSpace.x1)
+                    .frame(minHeight: AOMSize.rowDouble)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(AOMRowButtonStyle())
+                .accessibilityLabel("\(event.openLabel): \(event.title)")
             }
-            .padding(.horizontal, AOMSpace.rowInset)
-            .frame(minHeight: AOMSize.rowDetail)
+            .padding(.horizontal, AOMSpace.x1)
             if expanded, event.count > 1 {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     ForEach(Array(event.dates.enumerated()), id: \.offset) { _, date in
                         Text(date.formatted(date: .abbreviated, time: .standard))
-                            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
+                            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -313,8 +346,6 @@ struct WorkspaceActivityRow: View {
                 .accessibilityLabel("Times: \(event.dates.map { $0.formatted(date: .omitted, time: .standard) }.joined(separator: ", "))")
             }
         }
-        .background(hovering ? AOMColor.sunken.opacity(0.6) : .clear)
-        .onHover { hovering = $0 }
         .overlay(alignment: .top) {
             if showsDivider { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
         }
@@ -346,14 +377,6 @@ struct WorkspaceDay: Identifiable, Equatable {
             case .copies: return "Copies"
             }
         }
-        var module: AOMModule {
-            switch self {
-            case .actions: return .automation
-            case .captures: return .capture
-            case .copies: return .clipboard
-            }
-        }
-        var hue: Color { module.hue }
     }
 
     let date: Date
@@ -372,11 +395,10 @@ struct WorkspaceDay: Identifiable, Equatable {
     }
 }
 
-/// A big figure over its label with the hue dot that keys the chart.
+/// Quiet counts need no colour key; the chart itself is in Activity.
 struct WorkspaceFigure: View {
     let value: Int
     let label: String
-    let hue: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
@@ -385,12 +407,9 @@ struct WorkspaceFigure: View {
                 .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            HStack(spacing: AOMSpace.x1) {
-                Circle().fill(hue).frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                Text(label)
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
-                    .lineLimit(1)
-            }
+            Text(label)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
@@ -400,46 +419,43 @@ struct WorkspaceFigure: View {
 
 // MARK: - This Mac
 
-/// Keep two-second monitor publications inside this card. Observing the
+/// Keep two-second monitor publications inside this section. Observing the
 /// monitor at Workspace root also rebuilt every tile and seven-day chart,
 /// even when the user had hidden the This Mac card.
 struct WorkspaceSystemCard: View {
-    let openTools: () -> Void
     @StateObject private var system = SystemStatusMonitor()
+
     var body: some View {
-        AOMSection("This Mac", fillsHeight: true, accessory: {
-            AOMCardLink("System Tools", action: openTools)
-        }) {
-            VStack(spacing: 0) {
-                let cpu = system.cpuPercent
-                WorkspaceGaugeRow(symbol: "cpu", title: "CPU",
-                                  value: cpu.map { "\(Int($0.rounded()))%" } ?? "…",
-                                  fraction: cpu.map { $0 / 100 },
-                                  tone: (cpu ?? 0) > 85 ? .warning : nil, showsDivider: false)
-                if let memory = system.memory {
-                    WorkspaceGaugeRow(symbol: "memorychip", title: "Memory",
-                                      value: "\(SystemStatus.memorySize(memory.used)) of \(SystemStatus.memorySize(memory.total))",
-                                      fraction: memory.total > 0 ? Double(memory.used) / Double(memory.total) : nil,
-                                      tone: (memory.pressureLevel ?? 1) > 1 ? .warning : nil)
-                }
-                if let disk = system.disk {
-                    WorkspaceGaugeRow(symbol: "internaldrive", title: "Disk",
-                                      value: "\(SystemStatus.size(disk.available)) free of \(SystemStatus.size(disk.total))",
-                                      fraction: disk.total > 0 ? Double(disk.total - disk.available) / Double(disk.total) : nil,
-                                      tone: disk.total > 0 && Double(disk.available) / Double(disk.total) < 0.1 ? .warning : nil)
-                }
-                if let battery = system.battery {
-                    WorkspaceGaugeRow(symbol: battery.isCharging ? "battery.100percent.bolt" : "battery.75percent",
-                                      title: "Battery",
-                                      value: "\(battery.percent)%" + (battery.isCharging ? ", charging" : (battery.onPower ? ", on power" : "")),
-                                      fraction: Double(battery.percent) / 100,
-                                      tone: !battery.onPower && battery.percent <= 15 ? .warning : .success)
-                } else if !system.hasBattery {
-                    WorkspaceGaugeRow(symbol: "powerplug", title: "Power", value: "Power adapter", fraction: nil, tone: nil)
-                }
+        VStack(spacing: 0) {
+            let cpu = system.cpuPercent
+            WorkspaceGaugeRow(symbol: "cpu", title: "CPU",
+                              value: cpu.map { "\(Int($0.rounded()))%" } ?? "…",
+                              fraction: cpu.map { $0 / 100 },
+                              tone: (cpu ?? 0) > 85 ? .warning : nil, showsDivider: false)
+            if let memory = system.memory {
+                WorkspaceGaugeRow(symbol: "memorychip", title: "Memory",
+                                  value: "\(SystemStatus.memorySize(memory.used)) of \(SystemStatus.memorySize(memory.total))",
+                                  fraction: memory.total > 0 ? Double(memory.used) / Double(memory.total) : nil,
+                                  tone: (memory.pressureLevel ?? 1) > 1 ? .warning : nil)
             }
-            .padding(.vertical, AOMSpace.x1)
+            if let disk = system.disk {
+                WorkspaceGaugeRow(symbol: "internaldrive", title: "Disk",
+                                  value: "\(SystemStatus.size(disk.available)) free of \(SystemStatus.size(disk.total))",
+                                  fraction: disk.total > 0 ? Double(disk.total - disk.available) / Double(disk.total) : nil,
+                                  tone: disk.total > 0 && Double(disk.available) / Double(disk.total) < 0.1 ? .warning : nil)
+            }
+            if let battery = system.battery {
+                WorkspaceGaugeRow(symbol: battery.isCharging ? "battery.100percent.bolt" : "battery.75percent",
+                                  title: "Battery",
+                                  value: "\(battery.percent)%" + (battery.isCharging ? ", charging" : (battery.onPower ? ", on power" : "")),
+                                  fraction: Double(battery.percent) / 100,
+                                  tone: !battery.onPower && battery.percent <= 15 ? .warning : .success)
+            } else if !system.hasBattery {
+                WorkspaceGaugeRow(symbol: "powerplug", title: "Power", value: "Power adapter", fraction: nil, tone: nil)
+            }
         }
+        .padding(.vertical, AOMSpace.x1)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("This Mac")
         .aomOnPageVisibilityChange { visible in
             if visible { system.start() } else { system.stop() }

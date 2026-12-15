@@ -14,8 +14,9 @@ struct FolderRulesInspector: View {
 
     var body: some View {
         if inline {
+            // The drop target already has a well. Keep inline testing and
+            // recent results on the page instead of nesting another card.
             VStack(alignment: .leading, spacing: 0) { sections }
-                .aomCard(padding: 0)
         } else {
             AOMInspector { sections }
         }
@@ -103,7 +104,7 @@ struct FolderRulesInspector: View {
     }
 
     @ViewBuilder private func history(_ rule: FolderRule) -> some View {
-        let entries = Array(engine.activity.filter { $0.ruleID == rule.id }.prefix(8))
+        let entries = Array(engine.activity.lazy.filter { $0.ruleID == rule.id }.prefix(8))
         if entries.isEmpty {
             Text("This rule hasn't acted on anything yet.")
                 .aomText(AOMFont.callout, AOMColor.textSecondary)

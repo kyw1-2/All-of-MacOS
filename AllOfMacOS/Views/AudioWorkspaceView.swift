@@ -4,14 +4,41 @@ import AppKit
 import CoreAudio
 import UniformTypeIdentifiers
 
-/// The Mac's default output, the per-app mixer, then optional device
-/// effects. Both channel and row layouts can change an app's saved output
-/// without changing the Mac's default. The inspector holds the full effects.
+/// Device controls are searched independently of applications. Match every
+/// word in the same group; never load a plug-in list just to search its name.
+enum AudioDeviceGroup: CaseIterable, Hashable {
+    case output, input, alerts, mic, headphones, effects
+
+    private var keywords: String {
+        switch self {
+        case .output: "output tone equalizer eq balance airplay homepod magic boost preset processing effects 출력 음질 이퀄라이저 밸런스 에어플레이 홈팟 부스트 효과"
+        case .input: "input device microphone mic volume level 입력 장치 마이크 음량 볼륨"
+        case .alerts: "sound effects alerts system volume 소리 효과음 알림 시스템 음량"
+        case .mic: "input microphone mute mic meetings shortcut push to talk auto mute hud menu bar 입력 마이크 음소거 단축키 회의 메뉴 막대"
+        case .headphones: "output headphone eq equalizer curve autoeq preset import parametric file 헤드폰 이어폰 이퀄라이저 출력 프리셋 가져오기"
+        case .effects: "output audio unit effects au plugin plug-in master chain 출력 오디오 유닛 효과 플러그인"
+        }
+    }
+
+    static func matching(_ query: String) -> [Self] {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !terms.isEmpty else { return allCases }
+        return allCases.filter { group in
+            let names = group.keywords
+            return terms.allSatisfy { names.localizedStandardContains($0) }
+        }
+    }
+}
+
+/// The master is always the Mac's default output. The mixer and the device
+/// settings share that instrument, not a single long scroll position.
 struct AudioWorkspaceView: View {
     @ObservedObject private var service = AppAudioMixerService.shared
     @State private var searchText = ""
-    /// 7.34 (review): the devices' equalizer, balance and effects fold under
-    /// the master line's Devices button; closed, the channels come next.
+    @State private var deviceSearch = ""
+    @State private var pageVisible = false
+    @State private var metering = false
+    /// Reuse the existing preference; each pane retains its own filter.
     @AppStorage("AOMAudioDevicesShown") private var devicesShown = false
     /// Confirmations for the page and its rows (design-3.4.0 b.5).
     @StateObject private var toast = AOMToastModel()
@@ -30,72 +57,34 @@ struct AudioWorkspaceView: View {
     @AppStorage("AOMAudioChannels") private var prefersChannels = false
     @State private var availableWidth: CGFloat = 0
 
-    /// Measure the viewport, not a table already forced wider by its columns.
-    private var mixerWidth: CGFloat {
-        let inspector = inspectorShown ? AOMSize.inspectorIdeal + AOMWorkbenchPolicy.dividerAllowance : 0
-        return max(0, availableWidth - inspector - 2 * AOMSpace.pageMargin)
-    }
-
-    private var compactRows: Bool { mixerWidth < AudioRowMetrics.tableMinimum }
-
-    /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
     @State private var findRequest = false
 
-    private var showsChannels: Bool {
-        prefersChannels && (mixerWidth == 0 || mixerWidth >= AudioChannelStrip.minimumBankWidth)
-    }
-
-    /// 7.40.2: folds while no app is selected (as Files does since 7.38):
-    /// empty, it only repeated the list's "No app is playing audio".
-    private var inspectorShown: Bool { showsInspector && inspectorFits && service.isSupported && selectedApp != nil }
-
-    /// Every app the list shows, in its order (favorites, active, other, hidden).
-    private var listedApps: [AppAudioState] {
-        let lists = service.listedApps(matching: searchText)
-        return lists.favorites + lists.active + lists.other + service.hiddenListed(matching: searchText)
-    }
-
-    private var selectedApp: AppAudioState? {
-        guard let id = selectedBundleID else { return nil }
-        return listedApps.first { $0.bundleID == id }
-    }
-
     var body: some View {
+        // One immutable listing feeds all three presentations. No application
+        // filtering or sorting while working on device settings.
+        let listing = devicesShown ? AudioMixerListing() : service.listedApps(matching: searchText)
+        let visible = listing.all
+        let ids = visible.map(\.bundleID)
+        let needsLevels = service.soundEnabled && service.isSupported && visible.contains(where: \.tapped)
+        let selected = selectedBundleID.flatMap { id in visible.first { $0.bundleID == id } }
+        let inspecting = showsInspector && inspectorFits && service.isSupported && selected != nil
+        let reserve = inspecting ? AOMSize.inspectorIdeal + AOMWorkbenchPolicy.dividerAllowance : 0
+        let width = max(0, availableWidth - reserve - 2 * AOMSpace.pageMargin)
         HStack(spacing: 0) {
-            ScrollViewReader { scroller in
-                AOMPage {
-                    header
-                    // 7.34 (DESIGN.md, instrument pages; review): the master
-                    // line is the output's control and the apps' channels
-                    // follow at once, so a window opened at its smallest
-                    // still shows every fader and Mute button.
-                    AudioMasterLine(service: service, devicesShown: $devicesShown)
-                    notices
-                    // 7.41 (UI/UX review A1): the apps come before the device
-                    // cards even with Devices open. Open, the apps' title
-                    // started 1101 pt down a 652 pt window.
-                    applicationsCard
-                    if devicesShown {
-                        devicesCard
-                            .id(Self.devicesAnchor)
-                        // The microphone mute section sits under the input
-                        // device it mutes (drawn by its module).
-                        MicMuteSection()
-                        HeadphoneEQCard()
-                        AudioUnitEffectCard()
-                    }
-                }
-                // Devices opens below the apps, so the page goes to it.
-                .onChange(of: devicesShown) { _, shown in
-                    guard shown else { return }
-                    DispatchQueue.main.async {
-                        withAnimation(AOMMotion.panel) { scroller.scrollTo(Self.devicesAnchor, anchor: .top) }
-                    }
+            AOMPage(spacing: AOMSpace.x3) {
+                header
+                AudioMasterLine(service: service)
+                notices
+                deskBar(count: listing.count)
+                if devicesShown {
+                    devicesContent
+                } else {
+                    applicationsContent(listing, visible: visible, inspecting: inspecting, width: width)
                 }
             }
-            if inspectorShown {
+            if inspecting, let selected {
                 AOMDivider(axis: .vertical)
-                audioInspector
+                audioInspector(selected)
                     .frame(width: AOMSize.inspectorIdeal)
                     .frame(maxHeight: .infinity)
                     .accessibilityElement(children: .contain)
@@ -109,22 +98,27 @@ struct AudioWorkspaceView: View {
                     .onChange(of: proxy.size.width) { _, width in updateInspectorFits(width) }
             }
         }
-        .onChange(of: listedApps.map(\.bundleID)) { _, ids in reconcileSelection(ids) }
-        .onAppear { reconcileSelection(listedApps.map(\.bundleID)) }
+        .onChange(of: ids, initial: true) { _, ids in
+            if !devicesShown { reconcileSelection(ids) }
+        }
+        .onChange(of: devicesShown) { _, shown in
+            if !shown { reconcileSelection(ids) }
+        }
+        .onChange(of: needsLevels) { _, needed in updateMeter(pageVisible && needed) }
         .aomPage("Audio")
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
             toolbarContent
-            AOMToolbarSearchItem(text: $searchText, prompt: "Filter Apps", focusRequest: $findRequest)
+            AOMToolbarSearchItem(text: devicesShown ? $deviceSearch : $searchText,
+                                 prompt: devicesShown ? "Find Audio Settings" : "Filter Apps", focusRequest: $findRequest)
         }
         .environmentObject(toast)
         .environmentObject(outputs)
         .aomToast(toast)
-        // Levels are metered while Audio is the selected page and on screen.
-        // The apps are re-read too, unless that happened in the last few seconds.
         .aomOnPageVisibilityChange { visible in
-            guard visible else { service.endMetering(); return }
-            service.beginMetering()
+            pageVisible = visible
+            updateMeter(visible && needsLevels)
+            guard visible else { return }
             if refreshClock.remaining(of: Self.refreshInterval) == 0 {
                 refreshClock.mark()
                 service.refresh()
@@ -132,8 +126,13 @@ struct AudioWorkspaceView: View {
         }
     }
 
-    /// Where Devices scrolls the page when it opens (7.41).
-    private static let devicesAnchor = "audio.devices"
+    /// The floating mixer owns its own lease. Release only the page's one
+    /// when there are no channel meters on screen.
+    private func updateMeter(_ needed: Bool) {
+        guard needed != metering else { return }
+        metering = needed
+        if needed { service.beginMetering() } else { service.endMetering() }
+    }
 
     // MARK: Inspector (D18)
 
@@ -156,29 +155,21 @@ struct AudioWorkspaceView: View {
         if next != selectedBundleID { selectedBundleID = next }
     }
 
-    private var audioInspector: some View {
+    private func audioInspector(_ app: AppAudioState) -> some View {
         AOMInspector {
-            if let app = selectedApp {
-                AOMInspectorSection(app.name, showsDivider: false) {
-                    AOMInspectorRow("Status", text: outputs.status(for: app, enabled: service.soundEnabled).rawValue)
-                    AOMInspectorRow("Volume", text: "\(Int((min(max(app.gain, 0), 1) * app.overdrive * 100).rounded()))%")
-                    AOMInspectorRow("Magic Boost", text: app.magicBoost ? "On" : "Off")
-                    AOMInspectorRow("Output preference", text: outputs.route(for: app).detail)
-                    if let ends = service.timedMuteEnds[app.bundleID] {
-                        AOMInspectorRow("Muted until", text: ends.formatted(date: .omitted, time: .shortened))
-                    }
+            AOMInspectorSection(app.name, showsDivider: false) {
+                AOMInspectorRow("Status", text: outputs.status(for: app, enabled: service.soundEnabled).rawValue)
+                AOMInspectorRow(service.soundEnabled ? "Volume" : "Saved volume",
+                                text: "\(Int((min(max(app.gain, 0), 1) * app.overdrive * 100).rounded()))%")
+                AOMInspectorRow("Magic Boost", text: app.magicBoost ? "On" : "Off")
+                AOMInspectorRow("Output preference", text: outputs.route(for: app).detail)
+                if let ends = service.timedMuteEnds[app.bundleID] {
+                    AOMInspectorRow("Muted until", text: ends.formatted(date: .omitted, time: .shortened))
                 }
-                AOMInspectorSection("Effects") {
-                    ApplicationAudioEffects(app: app, stacked: true)
-                        .id(app.bundleID)
-                }
-            } else {
-                AOMInspectorSection("Effects", showsDivider: false) {
-                    Text(listedApps.isEmpty ? "Apps appear here while they play."
-                                            : "Select an app to adjust its effects and output.")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            }
+            AOMInspectorSection("Effects") {
+                ApplicationAudioEffects(app: app, stacked: true)
+                    .id(app.bundleID)
             }
         }
     }
@@ -202,7 +193,7 @@ struct AudioWorkspaceView: View {
 
     private var mixerStatus: AOMStatus {
         guard service.isSupported else { return AOMStatus("Unavailable", tone: .warning) }
-        guard service.soundEnabled else { return AOMStatus("Saved mix only", tone: .neutral) }
+        guard service.soundEnabled else { return AOMStatus("Off · Mix saved", tone: .neutral) }
         let playing = service.apps.filter(\.isPlaying).count
         return AOMStatus(playing == 1 ? "1 app playing" : "\(playing) apps playing", tone: .success)
     }
@@ -233,18 +224,17 @@ struct AudioWorkspaceView: View {
                 Label("Floating Mixer", systemImage: "slider.vertical.3")
             }
             .help("Open the floating per-app audio mixer panel")
-            Button {
-                withAnimation(AOMMotion.panel) { showsInspector.toggle() }
-            } label: {
-                Label(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
+            if !devicesShown {
+                Button {
+                    withAnimation(AOMMotion.panel) { showsInspector.toggle() }
+                } label: {
+                    Label(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .help(showsInspector ? "Hide the selected app's effects (⌥⌘I)"
+                                     : "Show the selected app's effects beside the mixer when the window has room (⌥⌘I)")
             }
-            .keyboardShortcut("i", modifiers: [.command, .option])
-            .help(showsInspector ? "Hide the selected app's effects (⌥⌘I)"
-                                 : "Show the selected app's effects beside the mixer when the window has room (⌥⌘I)")
             Menu {
-                Button("Add Application…", systemImage: "plus") { pickAndAddApplication() }
-                Toggle("Show All Running Apps", isOn: $service.showAllApps)
-                Divider()
                 Button("Reconnect Audio", systemImage: "arrow.clockwise") {
                     service.reconnectAll()
                     toast.show("Reconnecting audio", tone: .info)
@@ -254,12 +244,10 @@ struct AudioWorkspaceView: View {
                         NSWorkspace.shared.open(url)
                     }
                 }
-                Divider()
-                Button("Open Mixer Panel", systemImage: "slider.vertical.3") { service.showPanel() }
             } label: {
                 Label("Audio Options", systemImage: "slider.horizontal.3")
             }
-            .help("Applications, recovery and permissions")
+            .help("Recovery and permissions")
         }
     }
 
@@ -274,91 +262,108 @@ struct AudioWorkspaceView: View {
         }
     }
 
-    // MARK: System devices
+    // MARK: Work areas
 
-    /// The output's device, mute and volume live on the master line; this
-    /// card keeps what tunes it (Magic Boost, equalizer, balance, HomePod
-    /// effects), then the input and the system's sound effects.
-    private var devicesCard: some View {
-        AOMSection("Devices") {
-            VStack(spacing: 0) {
-                OutputBoostRow(service: service)
-                OutputEffectsPanel(service: service)
-                AOMRowDivider(inset: AOMSpace.rowSymbolInset)
-                InputDeviceRow()
-                AOMRowDivider(inset: AOMSpace.rowSymbolInset)
-                SoundEffectsRow()
+    private func deskBar(count: Int) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            Picker("Audio controls", selection: $devicesShown) {
+                Text("Mixer").tag(false)
+                Text("Devices & Effects").tag(true)
             }
-        }
-    }
-
-    // MARK: Applications
-
-    /// 7.46: the applications sit on the canvas, not in a card of their own:
-    /// a title line with its controls, then each app as an object (a strip,
-    /// or a row in the table on its soft group).
-    private var applicationsCard: some View {
-        let lists = service.listedApps(matching: searchText)
-        let total = lists.favorites.count + lists.active.count + lists.other.count + service.hiddenListed(matching: searchText).count
-        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack(spacing: AOMSpace.x2) {
-                Text("Applications")
-                    .font(AOMFont.section)
-                    .accessibilityAddTraits(.isHeader)
-                if total > 0 {
-                    Text("\(total)")
-                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
+            .aomSegmented()
+            .labelsHidden()
+            .fixedSize()
+            .help("Switch between app volumes and your audio devices without losing either search")
+            Spacer(minLength: AOMSpace.x1)
+            if !devicesShown && service.isSupported {
+                if count > 0 {
+                    Text(count == 1 ? "1 app" : "\(count) apps")
+                        .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                        .lineLimit(1)
                 }
-                Spacer(minLength: AOMSpace.x2)
-                Picker("Mixer", selection: $prefersChannels) {
-                    Text("Rows").tag(false)
-                    Text("Channels").tag(true)
+                Picker("Mixer layout", selection: $prefersChannels) {
+                    Label("Rows", systemImage: "list.bullet").tag(false)
+                    Label("Channels", systemImage: "slider.vertical.3").tag(true)
                 }
                 .aomSegmented()
+                .labelStyle(.iconOnly)
                 .labelsHidden()
                 .fixedSize()
-                .help("Rows: a table. Channels: a strip per app")
-                Toggle("Show All Apps", isOn: $service.showAllApps)
+                .help("Rows or channel strips. Narrow windows always show rows.")
+                Toggle("Show All", isOn: $service.showAllApps)
                     .toggleStyle(.checkbox)
-                    .font(AOMFont.callout)
-                    .help("Show all running applications even when silent")
-                Button { pickAndAddApplication() } label: { Label("Add…", systemImage: "plus") }
-                    .help("Choose an application to add to your favorites")
+                    .help("Show all running applications, including silent and hidden apps")
+                Button { pickAndAddApplication() } label: { Label("Add App…", systemImage: "plus") }
+                    .labelStyle(.iconOnly)
+                    .help("Add an application to Favorites")
             }
-            applicationsContent(total: total)
+        }
+        .padding(.horizontal, AOMSpace.x1)
+    }
+
+    /// Advanced controls are only instantiated on demand. In particular,
+    /// opening the mixer or looking up a mic shortcut never enumerates AUs.
+    @ViewBuilder private var devicesContent: some View {
+        let matches = AudioDeviceGroup.matching(deviceSearch)
+        if matches.isEmpty {
+            AOMInlineEmpty(symbol: "magnifyingglass", message: "No audio setting matches “\(deviceSearch)”.",
+                           actionTitle: "Clear Filter") { deviceSearch = "" }
+        } else {
+            if matches.contains(.output) {
+                AOMSection("Output Effects") {
+                    OutputBoostRow(service: service)
+                    OutputEffectsPanel(service: service)
+                }
+            }
+            if matches.contains(.input) || matches.contains(.alerts) {
+                AOMSection("System Devices") {
+                    if matches.contains(.input) { InputDeviceRow() }
+                    if matches.contains(.input) && matches.contains(.alerts) {
+                        AOMRowDivider(inset: AOMSpace.rowSymbolInset)
+                    }
+                    if matches.contains(.alerts) { SoundEffectsRow() }
+                }
+            }
+            if matches.contains(.mic) { MicMuteSection() }
+            if matches.contains(.headphones) { HeadphoneEQCard() }
+            if matches.contains(.effects) { AudioUnitEffectCard() }
         }
     }
 
-    /// In-card empty states became inline ones (7.46): one sentence, one action.
     @ViewBuilder
-    private func applicationsContent(total: Int) -> some View {
-        let lists = service.listedApps(matching: searchText)
+    private func applicationsContent(_ lists: AudioMixerListing, visible: [AppAudioState],
+                                     inspecting: Bool, width: CGFloat) -> some View {
+        let compact = width < AudioRowMetrics.tableMinimum
+        let channelsFit = width == 0 || width >= AudioChannelStrip.minimumBankWidth
         if !service.isSupported {
             AOMInlineEmpty(symbol: "exclamationmark.triangle",
                            message: "Per-app volume and effects need macOS 14.2 or newer. The system devices above work on this Mac.")
-        } else if total == 0 {
-            if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+        } else if lists.count == 0 {
+            if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 AOMInlineEmpty(symbol: "magnifyingglass", message: "No application matches “\(searchText)”.",
                                actionTitle: "Clear Filter") { searchText = "" }
+            } else if service.showAllApps {
+                AOMInlineEmpty(symbol: "waveform", message: "No running apps to mix. Add an app to set it up before it plays.",
+                               actionTitle: "Add App…") { pickAndAddApplication() }
             } else {
                 AOMInlineEmpty(symbol: "waveform",
                                message: "No app is playing audio. Apps appear here while they play and for a minute afterwards.",
                                actionTitle: "Show All Running Apps") { service.showAllApps = true }
             }
-        } else if showsChannels {
-            channelBank(lists.favorites + lists.active + lists.other)
+        } else if prefersChannels && channelsFit {
+            channelBank(visible, inspecting: inspecting)
         } else {
             VStack(spacing: 0) {
                 // 7.19 (D17): the mixer reads as a table — every column
                 // is titled once, above rows that share its widths.
-                if !compactRows {
+                if !compact {
                     AudioMixerHeader()
                     AOMRowDivider()
                 }
-                section("Favorites", lists.favorites)
-                section(lists.favorites.isEmpty ? nil : "Playing & adjusted", lists.active)
-                section("Other running apps", lists.other)
-                section("Hidden", service.hiddenListed(matching: searchText))
+                section("Favorites", lists.favorites, inspecting: inspecting, compact: compact)
+                section(lists.favorites.isEmpty ? nil : "Playing & adjusted", lists.active, inspecting: inspecting, compact: compact)
+                section("Other running apps", lists.other, inspecting: inspecting, compact: compact)
+                section("Hidden", lists.hidden, inspecting: inspecting, compact: compact)
             }
             .background {
                 RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(AOMColor.group)
@@ -369,11 +374,7 @@ struct AudioWorkspaceView: View {
     /// The channel bank: one strip per app, side by side, scrolling sideways
     /// when there are more than fit. Only the strips on screen exist, so only
     /// their meters update.
-    private func channelBank(_ apps: [AppAudioState]) -> some View {
-        // Show All includes a separate hidden pool. Search already merges
-        // hidden matches into the main list, so none is shown twice.
-        let visible = apps + service.hiddenListed(matching: searchText)
-        let inspecting = inspectorShown
+    private func channelBank(_ visible: [AppAudioState], inspecting: Bool) -> some View {
         return ScrollView(.horizontal) {
             // 7.46: each app is an object of its own, so the strips sit apart
             // with room for the selection ring around their edges.
@@ -391,7 +392,7 @@ struct AudioWorkspaceView: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String?, _ rows: [AppAudioState]) -> some View {
+    private func section(_ title: String?, _ rows: [AppAudioState], inspecting: Bool, compact: Bool) -> some View {
         if !rows.isEmpty {
             if let title {
                 Text(title)
@@ -402,8 +403,6 @@ struct AudioWorkspaceView: View {
                     .padding(.bottom, AOMSpace.x1)
                     .accessibilityAddTraits(.isHeader)
             }
-            let inspecting = inspectorShown
-            let compact = compactRows
             ForEach(rows) { app in
                 ApplicationAudioRow(app: app, isSelected: selectedBundleID == app.bundleID, inspectorShown: inspecting,
                                     compact: compact, onSelect: { selectedBundleID = app.bundleID })
@@ -584,9 +583,15 @@ struct AudioWorkspaceDirectory: Equatable {
 
     func name(_ device: AudioOutputDevice) -> String {
         let title = device.name.isEmpty ? "Output device" : device.name
-        let matches = devices.filter { $0.name == device.name }.map(\.uid).sorted()
-        guard matches.count > 1, let index = matches.firstIndex(of: device.uid) else { return title }
-        return "\(index + 1). \(title)"
+        // The same UID rank as a sorted list, without allocating and sorting
+        // a temporary array for every label in the mixer and its menus.
+        var peers = 0, ordinal = 1, present = false
+        for peer in devices where peer.name == device.name {
+            peers += 1
+            if peer.uid == device.uid { present = true }
+            else if peer.uid < device.uid { ordinal += 1 }
+        }
+        return peers > 1 && present ? "\(ordinal). \(title)" : title
     }
 
     enum Choice: Equatable { case available, disconnected, needsEffects, unknownTransport }
@@ -784,7 +789,6 @@ private struct AudioMasterLine: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var outputs: AudioWorkspaceOutputs
     @ObservedObject var service: AppAudioMixerService
-    @Binding var devicesShown: Bool
     @State private var switching: AudioOutputDevice?
     @State private var muting = false
     @State private var level = AudioOutputReadback()
@@ -800,15 +804,6 @@ private struct AudioMasterLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            AOMSectionTitle("System Output", help: "Apps with no saved output follow this device.") {
-                Button {
-                    withAnimation(AOMMotion.panel) { devicesShown.toggle() }
-                } label: {
-                    Label("Devices", systemImage: "slider.horizontal.3")
-                }
-                .help(devicesShown ? "Hide the equalizer, balance, effects and input" : "Show the equalizer, balance, effects and input under the apps")
-                .accessibilityValue(devicesShown ? "Expanded" : "Collapsed")
-            }
             if !loaded {
                 ProgressView().controlSize(.small).accessibilityLabel("Reading outputs")
             } else if directory.devices.isEmpty {
@@ -885,9 +880,9 @@ private struct AudioMasterLine: View {
                 .accessibilityValue("\(Int(volume.rounded())) percent")
                 .onDisappear { interaction.endDrag() }
                 Text("\(Int(volume.rounded()))%")
-                    .aomText(AOMFont.headline.monospacedDigit(), isMuted ? AOMColor.textGuide : AOMColor.text)
+                    .aomText(AOMFont.metricLarge, isMuted ? AOMColor.textGuide : AOMColor.text)
                     .contentTransition(.numericText())
-                    .frame(minWidth: AOMRowControlMetrics.valueWidth, alignment: .trailing)
+                    .frame(minWidth: 60, alignment: .trailing)
                     .accessibilityHidden(true)
             } else {
                 Text(directory.current == nil ? "No current output" :
@@ -899,9 +894,9 @@ private struct AudioMasterLine: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, AOMSpace.x2)
-        .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        .padding(.horizontal, AOMSpace.x4)
+        .padding(.vertical, AOMSpace.x3)
+        .aomObjectCard()
     }
 
     /// The current output, with the others to switch the Mac's default to.
@@ -910,6 +905,8 @@ private struct AudioMasterLine: View {
         let current = directory.current
         let status = AudioRouteState.system(uid: current?.uid, issue: issue != nil || (level.writable && level.percent == nil),
                                             switching: switching != nil, apps: service.soundEnabled ? service.apps : [])
+        let state = isMuted ? "\(status.rawValue) · Muted" : status.rawValue
+        let title = current.map(directory.name) ?? "No output"
         return Menu {
             ForEach(directory.devices) { device in
                 Toggle(isOn: Binding(get: { device == directory.current }, set: { if $0 { choose(device) } })) {
@@ -928,15 +925,16 @@ private struct AudioMasterLine: View {
                     .frame(width: AOMIcon.identityCard)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: AOMSpace.x1) {
-                        Text(current.map(directory.name) ?? "No output")
-                            .aomText(AOMFont.headline, AOMColor.text)
-                            .lineLimit(1)
+                        Text(title)
+                            .aomText(AOMFont.section, AOMColor.text)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         Image(systemName: "chevron.down")
                             .aomText(AOMFont.badge, AOMColor.textSecondary)
                     }
-                    Text(status.rawValue)
-                        .aomText(AOMFont.caption, status.color)
-                        .lineLimit(1)
+                    Text("System Output · \(state)")
+                        .aomText(AOMFont.callout, status.color)
+                        .lineLimit(2)
                 }
             }
             .contentShape(Rectangle())
@@ -946,9 +944,9 @@ private struct AudioMasterLine: View {
         .menuIndicator(.hidden)
         .disabled(switching != nil || muting || interaction.busy)
         .accessibilityLabel("System output")
-        .accessibilityValue("\(current.map(directory.name) ?? "None"), \(status.rawValue)")
+        .accessibilityValue("\(title), \(state)")
         .help(switching.map { "Switching to \(directory.name($0))" }
-              ?? "The Mac's default output. Apps with a saved output keep it.")
+              ?? "\(title). Apps with a saved output keep it.")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("audio.outputs", [
             "count": directory.devices.count,
@@ -1660,7 +1658,7 @@ private struct AudioAppRouteMenu: View {
                     .disabled(directory.airPlay.contains(device.uid) && !service.airPlayProcessingEnabled)
             }
             if !directory.airPlay.isEmpty && !service.airPlayProcessingEnabled {
-                Text("AirPlay needs HomePod effects under Devices.")
+                Text("AirPlay needs HomePod effects in Devices & Effects.")
             }
             if hidden {
                 Divider()
@@ -1673,7 +1671,7 @@ private struct AudioAppRouteMenu: View {
             HStack(spacing: AOMSpace.x1) {
                 if hidden { Image(systemName: "eye.slash") }
                 else if route.missing { Image(systemName: "exclamationmark.triangle") }
-                Text(compact ? (route.missing ? "Saved output" : route.label) : route.detail)
+                Text(compact ? route.label : route.detail)
                     .lineLimit(1).truncationMode(.middle)
                 Image(systemName: "chevron.down")
             }
@@ -1709,7 +1707,7 @@ private struct AudioAppRouteMenu: View {
                     toast.show("Output disconnected. Reconnect it or choose System Default.", tone: .info)
                     return
                 case .needsEffects:
-                    toast.show("Turn on HomePod effects under Devices first.", tone: .info)
+                    toast.show("Turn on HomePod effects in Devices & Effects first.", tone: .info)
                     return
                 case .unknownTransport:
                     toast.show("Couldn’t identify this output. Reconnect it and try again.", tone: .info)

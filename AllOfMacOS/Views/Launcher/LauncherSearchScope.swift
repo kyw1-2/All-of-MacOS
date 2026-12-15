@@ -50,7 +50,7 @@ extension QuickCommandPalette {
         searchScope = scope
         selectedID = nil
         pendingSelection = nil
-        showsActions = false
+        actionTarget = nil
         isFieldFocused = true
         if scope == .all { queryChanged72() }
     }
@@ -58,7 +58,7 @@ extension QuickCommandPalette {
     /// 7.67 (redesign P1): the scope is a menu at the search line's end, so
     /// the results start right under the search. The query stays when the
     /// scope changes; ⌃⇥ and ⌃⇧⇥ still step through the scopes.
-    var scopeMenu: some View {
+    func scopeMenu(compact: Bool) -> some View {
         Menu {
             ForEach(SearchScope.allCases, id: \.self) { scope in
                 Toggle(isOn: Binding(get: { searchScope == scope }, set: { if $0 { selectScope(scope) } })) {
@@ -67,8 +67,14 @@ extension QuickCommandPalette {
             }
         } label: {
             HStack(spacing: AOMSpace.x1) {
-                Text(searchScope.rawValue)
-                    .aomText(AOMFont.callout.weight(.medium), searchScope == .all ? AOMCraftColor.inkSecondary : AOMCraftColor.ink)
+                if searchScope != .all {
+                    Image(systemName: searchScope.symbol)
+                        .aomText(AOMFont.callout, AOMCraftColor.ink)
+                }
+                if !compact || searchScope == .all {
+                    Text(searchScope.rawValue)
+                        .aomText(AOMFont.callout.weight(.medium), searchScope == .all ? AOMCraftColor.inkSecondary : AOMCraftColor.ink)
+                }
                 Image(systemName: "chevron.down")
                     .aomText(AOMFont.badge.weight(.semibold), AOMCraftColor.inkSecondary)
             }

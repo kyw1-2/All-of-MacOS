@@ -117,7 +117,7 @@ public enum PaletteFuzzy {
     /// pass over its scalars, before its folded copy and word starts are built.
     public static func score(_ query: Query, text: String) -> Int? {
         guard inOrder(query.needle, inText: text) else { return nil }
-        return score(query, Candidate(text))
+        return scoreInOrder(query, Candidate(text))
     }
 
     public static func bestScore(_ query: Query, fields: [(String, Int)]) -> Int? {
@@ -130,8 +130,13 @@ public enum PaletteFuzzy {
     }
 
     public static func score(_ query: Query, _ text: Candidate) -> Int? {
+        guard !text.scalars.isEmpty, inOrder(query.needle, in: text.scalars) else { return nil }
+        return scoreInOrder(query, text)
+    }
+
+    /// Both entry points have already checked the same folded sequence.
+    private static func scoreInOrder(_ query: Query, _ text: Candidate) -> Int? {
         let haystack = text.scalars
-        guard !haystack.isEmpty, inOrder(query.needle, in: haystack) else { return nil }
         let spaced = query.spaced
         if haystack == spaced { return exactScore }
         if haystack.starts(with: spaced) { return prefixScore - min(99, haystack.count - spaced.count) }
@@ -145,6 +150,69 @@ public enum PaletteFuzzy {
             if let index = firstIndex(of: query.needle, in: initials) { return containsScore - min(99, index) }
         }
         return subsequence(query.needle, in: text)
+    }
+
+    /// A path or URL host needn't even be assembled if a perfect match
+    /// there would lose after its penalty. These fields never award bonuses.
+    struct FieldScores {
+        fileprivate let query: Query
+        fileprivate var best: Int
+
+        mutating func consider(_ field: @autoclosure () -> String, penalty: Int = 0) {
+            guard best < PaletteFuzzy.exactScore - penalty else { return }
+            // Nothing but an exact match can beat a prefix at this point.
+            // Compare folded scalars only until the first difference.
+            if best >= PaletteFuzzy.prefixScore - penalty {
+                if query.spaced.elementsEqual(field().unicodeScalars.lazy.compactMap(PaletteFuzzy.fold)) {
+                    best = PaletteFuzzy.exactScore - penalty
+                }
+            } else if let value = PaletteFuzzy.score(query, text: field()) {
+                best = max(best, value - penalty)
+            }
+        }
+    }
+
+    /// Keep at most two pages of indices, not an array of every matching
+    /// menu item or bookmark. A full page of *distinct* winners sets a
+    /// lower bound: later ties lose by source order. A better duplicate can
+    /// still displace its earlier copy on the next merge.
+    static func ranked<Item>(_ items: [Item], matching query: Query, limit: Int,
+                             minimum: Int = .min, uniqueBy: ((Item) -> String)? = nil,
+                             fields: (Item, inout FieldScores) -> Void) -> [Item] {
+        guard limit > 0, !items.isEmpty else { return [] }
+        var page: [(index: Int, score: Int)] = []
+        var cutoff = Int.min
+
+        func retainBest() {
+            page.sort { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
+            if let uniqueBy {
+                var seen = Set<String>()
+                var kept: [(index: Int, score: Int)] = []
+                for match in page where seen.insert(uniqueBy(items[match.index])).inserted {
+                    kept.append(match)
+                    if kept.count == limit { break }
+                }
+                page = kept
+            } else if page.count > limit {
+                page.removeSubrange(limit...)
+            }
+            if page.count == limit { cutoff = page[limit - 1].score }
+        }
+
+        var match = FieldScores(query: query, best: cutoff)
+        for index in items.indices {
+            match.best = cutoff
+            fields(items[index], &match)
+            guard match.best > cutoff, match.best >= minimum else { continue }
+            page.append((index, match.best))
+            if page.count / 2 >= limit {
+                retainBest()
+                if cutoff == exactScore { break }
+            }
+        }
+        if page.isEmpty { return [] }
+        if page.count != limit || cutoff == .min { retainBest() }
+        return page.map { items[$0.index] }
     }
 
     // MARK: Pieces

@@ -2,15 +2,9 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-/// The Capture page (7.48, CleanShot X's capture bar over its history): the
-/// capture modes in one bar at the top — each with its shortcut, Record
-/// Screen the one filled tile, the Self-Timer and the rarer tools quiet at
-/// its end — and every capture as an object card in a gallery that fills the
-/// rest of the page. Hover a card for Copy, Save, Annotate and Pin; its menu
-/// mirrors them. ⌘- and ⇧-click choose several (⌘A all), and a selection
-/// strip below the gallery acts on them. Arrows move, Return annotates, ⌘C copies, Delete
-/// removes from history, and Space shows the capture large on the dark mat
-/// (the stage, with the filmstrip under it) until Esc or Space again.
+/// Capture tools above a chronological contact sheet. Selecting a capture
+/// opens its actions; Space enters the full-resolution studio. The same
+/// order drives the gallery, list, range selection and filmstrip.
 struct CaptureStudioView: View {
     /// Observed through `observation`, so a hidden Capture page does not
     /// re-render every second of a recording.
@@ -47,7 +41,8 @@ struct CaptureStudioView: View {
     /// has the page's width and a click never reflows it.
     @AppStorage("AOMCaptureInspector") private var showsInspector = false
     @State private var inspectorFits = false
-    @State private var selectedFileBytes: Int64?
+    @State private var fileReading: (key: CaptureReadingKey, bytes: Int64?)?
+    @Environment(\.layoutDirection) private var layoutDirection
     /// 7.48: the stage — the capture large on the dark mat, the filmstrip under
     /// it — is a look at one capture from the gallery (Space), not a second
     /// view of the page to switch to; Esc or Space brings the gallery back.
@@ -55,7 +50,7 @@ struct CaptureStudioView: View {
     /// The stage's full-size pixels, tied to the capture they belong to, so a
     /// late load for an earlier selection is dropped.
     @State private var stageImage: CaptureStageImage?
-    @State private var stageFileMissing = false
+    @State private var missingStageFile: CaptureReadingKey?
     /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
     @State private var findRequest = false
     /// The Self-Timer's countdown, the key Capture Settings sets too.
@@ -69,6 +64,16 @@ struct CaptureStudioView: View {
         case unsaved = "Unsaved"
         /// Kept in history: never removed by the count or age limits.
         case kept = "Kept"
+
+        var symbol: String {
+            switch self {
+            case .all: "rectangle.stack"
+            case .screenshots: "photo"
+            case .recordings: "video"
+            case .unsaved: "tray"
+            case .kept: "bookmark"
+            }
+        }
     }
 
     private var searchResults: CaptureGallerySearch.Results {
@@ -108,10 +113,20 @@ struct CaptureStudioView: View {
     /// The chosen captures in the gallery's order.
     private var chosenEntries: [CaptureHistoryEntry] {
         let ids = chosenIDs
+        guard !ids.isEmpty else { return [] }
         return filteredEntries.filter { ids.contains($0.id) }
     }
 
     private var inspectorShown: Bool { showsInspector && inspectorFits && !history.entries.isEmpty }
+
+    private var stageKey: CaptureReadingKey? {
+        studioView ? stageEntry.map(CaptureReadingKey.init) : nil
+    }
+
+    private var fileKey: CaptureReadingKey? {
+        guard inspectorShown, selection.isEmpty, let entry = currentEntry, entry.fileURL != nil else { return nil }
+        return CaptureReadingKey(entry)
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -157,33 +172,8 @@ struct CaptureStudioView: View {
                 if !filteredEntries.isEmpty { galleryFocused = true }
             }
         }
-        .task(id: studioView ? stageEntry?.id : nil) {
-            // Full-size pixels for the stage, decoded off the main thread
-            // (CaptureHistoryEntry.loadImage) and dropped if the selection
-            // moved on before they arrived.
-            guard studioView, let entry = stageEntry else { stageImage = nil; stageFileMissing = false; return }
-            stageFileMissing = false
-            let id = entry.id
-            if let url = entry.fileURL {
-                let missing = await Task.detached(priority: .userInitiated) {
-                    !FileManager.default.fileExists(atPath: url.path)
-                }.value
-                guard !Task.isCancelled, stageEntry?.id == id else { return }
-                stageFileMissing = missing
-            }
-            let pixels = await entry.loadImage()
-            guard !Task.isCancelled, stageEntry?.id == id else { return }
-            stageImage = CaptureStageImage(id: id, image: pixels)
-        }
-        .task(id: currentEntry?.fileURL) {
-            // The file's size for the inspector, read off the main thread once per selection.
-            guard let url = currentEntry?.fileURL else { selectedFileBytes = nil; return }
-            let bytes = await Task.detached(priority: .utility) {
-                (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
-            }.value
-            guard !Task.isCancelled else { return }
-            selectedFileBytes = bytes
-        }
+        .aomVisibleTask(id: stageKey) { await loadStage() }
+        .aomVisibleTask(id: fileKey) { await readInspectorSize() }
         .aomPage("Capture")
         .aomObserving(observation)
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
@@ -202,6 +192,34 @@ struct CaptureStudioView: View {
                   secondaryButton: .destructive(Text(review.action)) { confirmRemoval(review) })
         }
         .aomToast(toast)
+    }
+
+    /// A hidden gallery, an inspector without a selection and a multi-item
+    /// summary need neither a full bitmap nor a file-size lookup.
+    private func loadStage() async {
+        guard studioView, let entry = stageEntry else { stageImage = nil; missingStageFile = nil; return }
+        let key = CaptureReadingKey(entry)
+        missingStageFile = nil
+        if let url = key.file {
+            let missing = await Task.detached(priority: .userInitiated) {
+                !FileManager.default.fileExists(atPath: url.path)
+            }.value
+            guard !Task.isCancelled, stageKey == key else { return }
+            if missing { missingStageFile = key }
+        }
+        guard stageImage?.key != key else { return }
+        let pixels = await entry.loadImage()
+        guard !Task.isCancelled, stageKey == key else { return }
+        stageImage = CaptureStageImage(key: key, image: pixels)
+    }
+
+    private func readInspectorSize() async {
+        guard let key = fileKey, let url = key.file else { fileReading = nil; return }
+        let bytes = await Task.detached(priority: .utility) {
+            (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
+        }.value
+        guard !Task.isCancelled, fileKey == key else { return }
+        fileReading = (key, bytes)
     }
 
     @ViewBuilder
@@ -225,9 +243,10 @@ struct CaptureStudioView: View {
                 activeRecordingBanner
             }
             if let entry = stageEntry {
+                let key = CaptureReadingKey(entry)
                 CaptureStage(entry: entry,
-                             image: stageImage?.id == entry.id ? stageImage?.image : nil,
-                             fileMissing: stageFileMissing,
+                             image: stageImage?.key == key ? stageImage?.image : nil,
+                             fileMissing: missingStageFile == key,
                              onEdit: { CapturePreviewActions.edit(entry) },
                              onCopy: { copy(entry) },
                              onShowFolder: entry.fileURL.map { url -> () -> Void in
@@ -340,7 +359,16 @@ struct CaptureStudioView: View {
 
     private var captureInspector: some View {
         AOMInspector {
-            if let entry = currentEntry {
+            if !studioView, !selection.isEmpty {
+                let chosen = chosenEntries
+                let recordings = chosen.lazy.filter { $0.kind == .videoRecording }.count
+                AOMInspectorSection("Selection", showsDivider: false) {
+                    AOMInspectorRow("Captures", text: chosen.count.formatted())
+                    AOMInspectorRow("Images", text: (chosen.count - recordings).formatted())
+                    AOMInspectorRow("Recordings", text: recordings.formatted())
+                    AOMInspectorRow("Kept", text: chosen.lazy.filter(\.isPinned).count.formatted())
+                }
+            } else if let entry = currentEntry {
                 AOMInspectorSection(entry.displayName, showsDivider: false) {
                     AOMInspectorRow("Kind", text: entry.kind.displayName)
                     AOMInspectorRow("Pixels", text: "\(Int(entry.pixelSize.width)) × \(Int(entry.pixelSize.height))")
@@ -352,7 +380,13 @@ struct CaptureStudioView: View {
                     if let url = entry.fileURL {
                         AOMInspectorRow("Name") { Text(url.lastPathComponent).textSelection(.enabled) }
                         AOMInspectorRow("Format", text: url.pathExtension.uppercased())
-                        AOMInspectorRow("Size", text: selectedFileBytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "…")
+                        AOMInspectorRow("Size") {
+                            if let fileReading, fileReading.key == CaptureReadingKey(entry) {
+                                Text(fileReading.bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "Unavailable")
+                            } else {
+                                ProgressView().controlSize(.mini).accessibilityLabel("Reading file size")
+                            }
+                        }
                         AOMInspectorRow("Where") {
                             Text((url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath)
                                 .textSelection(.enabled)
@@ -564,34 +598,33 @@ struct CaptureStudioView: View {
         ]
     }
 
-    /// 7.66 (redesign P0): Capture Area — the bar's one filled button —
-    /// Window and Full Screen, then More with the other modes. Record Screen
-    /// is plain at the bar's end until it records; the red banner above then
-    /// holds the time and Stop.
+    /// Text capture isn't buried on a roomy screen. At smaller widths
+    /// secondary modes go back into More before primary labels disappear.
     static let toolbarIDs: Set<String> = ["area", "window", "fullScreen"]
+    private static let extendedIDs = toolbarIDs.union(["scrolling", "text"])
 
-    /// Names when they fit, symbols only otherwise (the names stay in the
-    /// help tags and for VoiceOver) — never truncated.
     private var captureToolbar: some View {
-        ViewThatFits(in: .horizontal) {
-            captureToolbar(titled: true)
-            captureToolbar(titled: false)
+        let all = tools
+        return ViewThatFits(in: .horizontal) {
+            captureToolbar(all, visible: Self.extendedIDs, titled: true)
+            captureToolbar(all, visible: Self.toolbarIDs, titled: true)
+            captureToolbar(all, visible: Self.toolbarIDs, titled: false)
         }
         .controlSize(.regular)
     }
 
-    private func captureToolbar(titled: Bool) -> some View {
-        let all = tools
-        return HStack(spacing: AOMSpace.x2) {
-            ForEach(all.filter { Self.toolbarIDs.contains($0.id) }) { tool in
-                toolbarButton(tool, titled: titled)
-            }
-            moreMenu(all, titled: titled)
-            Spacer(minLength: AOMSpace.x2)
-            ForEach(all.filter { $0.id == "record" }) { tool in
-                toolbarButton(tool, titled: titled)
+    private func captureToolbar(_ all: [Tool], visible: Set<String>, titled: Bool) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            ForEach(all.filter { visible.contains($0.id) }) { tool in
+                toolbarButton(tool, titled: titled || tool.id == "area")
             }
             selfTimerMenu
+            moreMenu(all, visible: visible, titled: titled)
+            Spacer(minLength: AOMSpace.x2)
+            if !recordingService.isRecording, let record = all.first(where: { $0.id == "record" }) {
+                AOMDivider(axis: .vertical).frame(height: AOMIcon.row)
+                toolbarButton(record, titled: titled)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -639,9 +672,9 @@ struct CaptureStudioView: View {
         .accessibilityValue("\(selfTimerInterval) seconds")
     }
 
-    private func moreMenu(_ all: [Tool], titled: Bool) -> some View {
+    private func moreMenu(_ all: [Tool], visible: Set<String>, titled: Bool) -> some View {
         Menu {
-            ForEach(all.filter { !Self.toolbarIDs.contains($0.id) && $0.id != "record" }) { tool in
+            ForEach(all.filter { !visible.contains($0.id) && $0.id != "record" }) { tool in
                 Button { tool.action() } label: { Label(tool.title + (tool.shortcut.map { "  \($0)" } ?? ""), systemImage: tool.symbol) }
             }
             Divider()
@@ -658,7 +691,8 @@ struct CaptureStudioView: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("All-In-One, Scrolling, Text, QR Code, Measure Screen and more")
+        .help(visible.contains("text") ? "All-In-One, QR Code, Measure Screen and more"
+              : "All-In-One, Scrolling, Text, QR Code, Measure Screen and more")
     }
 
     /// Keep filters and density in place. Selecting captures must not push
@@ -667,7 +701,7 @@ struct CaptureStudioView: View {
         let results = searchResults
         return HStack(spacing: AOMSpace.x3) {
             AOMScopeBar(items: CaptureFilter.allCases.map { filter in
-                AOMScopeItem(id: filter, title: filter.rawValue, count: results.count(filter))
+                AOMScopeItem(id: filter, title: filter.rawValue, symbol: filter.symbol, count: results.count(filter))
             }, selection: $selectedFilter, accessibilityLabel: "Show")
             Button {
                 guard pageActivity.isActive, let current = stageEntry else { return }
@@ -677,7 +711,7 @@ struct CaptureStudioView: View {
             }
             .buttonStyle(AOMSoftButtonStyle())
             .fixedSize()
-            .disabled(filteredEntries.isEmpty || !selection.isEmpty)
+            .disabled(results.count(selectedFilter) == 0 || !selection.isEmpty)
             .help("Open the selected or first capture above the filmstrip")
             Picker("Thumbnail size", selection: $density) {
                 Image(systemName: "square.grid.3x3").tag(0).help("Small thumbnails")
@@ -887,45 +921,70 @@ struct CaptureStudioView: View {
         return max(1, Int((galleryWidth + CaptureGalleryMetrics.gap) / (gridMinimum + CaptureGalleryMetrics.gap)))
     }
 
+    private func periodHeading(_ group: CaptureLibraryTimeline.Group) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            Text(group.period.rawValue)
+                .aomText(AOMFont.section, AOMColor.text)
+            Text(group.range.count.formatted())
+                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+            Spacer(minLength: 0)
+        }
+        .padding(.top, group.range.lowerBound == 0 ? 0 : AOMSpace.x2)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
     @ViewBuilder
     private var gallerySection: some View {
-        let entries = filteredEntries
+        let library = gallerySearch.library(in: history.entries, query: query, scope: selectedFilter)
+        let entries = library.entries
         let focus = libraryFocus
         if entries.isEmpty {
             emptyGallery
         } else {
+            let timeline = library.timeline
+            let chosen = chosenIDs
             Group {
                 if showsList {
                     LazyVStack(spacing: 0) {
-                        ForEach(entries) { entry in
-                            VStack(spacing: 0) {
-                                listRow(entry)
-                                    .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.well)
-                                if entry.id != entries.last?.id { AOMRowDivider(inset: AOMSpace.rowInset + 64 + AOMSpace.x3) }
+                        ForEach(timeline.groups) { group in
+                            Section {
+                                ForEach(entries[group.range]) { entry in
+                                    VStack(spacing: 0) {
+                                        listRow(entry, selected: chosen.contains(entry.id))
+                                            .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.well)
+                                        if entry.id != entries[group.range.upperBound - 1].id {
+                                            AOMRowDivider(inset: AOMSpace.rowInset + 64 + AOMSpace.x3)
+                                        }
+                                    }
+                                    .id(entry.id)
+                                }
+                            } header: {
+                                periodHeading(group).padding(.vertical, AOMSpace.x2)
                             }
-                            .id(entry.id)
                         }
                     }
-                    .aomCard(padding: 0)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: gridMinimum,
                                                            maximum: gridMinimum * CaptureGalleryMetrics.columnStretch),
                                                  spacing: CaptureGalleryMetrics.gap)],
                               spacing: CaptureGalleryMetrics.gap) {
-                        ForEach(entries) { entry in
-                            card(entry)
-                                .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.object)
-                                .id(entry.id)
+                        ForEach(timeline.groups) { group in
+                            Section {
+                                ForEach(entries[group.range]) { entry in
+                                    card(entry, chosen: chosen)
+                                        .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.object)
+                                        .id(entry.id)
+                                }
+                            } header: {
+                                periodHeading(group)
+                            }
                         }
                     }
                 }
             }
-            .background {
-                GeometryReader { proxy in
-                    Color.clear
-                        .onAppear { galleryWidth = proxy.size.width }
-                        .onChange(of: proxy.size.width) { _, width in galleryWidth = width }
-                }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                galleryWidth = width
             }
             // 7.46: no ring around the grid; the selected object shows the selection.
             .focusable()
@@ -933,7 +992,7 @@ struct CaptureStudioView: View {
             .focused($galleryFocused)
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .delete, "c", "a", .escape],
                         phases: .down) { press in
-                handleKey(press, entries: entries)
+                handleKey(press, entries: entries, timeline: timeline)
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Captures")
@@ -976,10 +1035,10 @@ struct CaptureStudioView: View {
         } else if history.entries.isEmpty || selectedFilter == .all {
             // 7.48: an invitation under the bar — the key that captures from
             // any app, the one click that does it here, and an image to open.
-            AOMEmptyState("Capture an Area to Start", systemImage: "camera.viewfinder",
+            AOMEmptyState("Your captures appear here", systemImage: "camera.viewfinder",
                           message: emptyInvitation) {
                 Button("Capture Area") { CaptureCoordinator.shared.captureArea() }
-                    .aomPrimaryButton()
+                    .buttonStyle(AOMSoftButtonStyle())
                     .focusable()
                     .focusEffectDisabled()
                     .focused($emptyActionFocused)
@@ -1011,9 +1070,8 @@ struct CaptureStudioView: View {
     }
 
     /// 7.19 (D19): one capture as a list row.
-    private func listRow(_ entry: CaptureHistoryEntry) -> some View {
-        let selected = chosenIDs.contains(entry.id)
-        return HStack(spacing: AOMSpace.x3) {
+    private func listRow(_ entry: CaptureHistoryEntry, selected: Bool) -> some View {
+        HStack(spacing: AOMSpace.x3) {
             Image(nsImage: entry.thumbnail)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -1075,9 +1133,8 @@ struct CaptureStudioView: View {
         .accessibilityActions { saveHistoryImage(entry) }
     }
 
-    private func card(_ entry: CaptureHistoryEntry) -> some View {
-        let chosen = chosenIDs
-        return CaptureCard(
+    private func card(_ entry: CaptureHistoryEntry, chosen: Set<UUID>) -> some View {
+        CaptureCard(
             entry: entry,
             isSelected: chosen.contains(entry.id),
             isFocused: galleryFocused,
@@ -1264,7 +1321,8 @@ struct CaptureStudioView: View {
                                          : "Removed “\(entry.displayName)” from history")
     }
 
-    private func handleKey(_ press: KeyPress, entries: [CaptureHistoryEntry]) -> KeyPress.Result {
+    private func handleKey(_ press: KeyPress, entries: [CaptureHistoryEntry],
+                           timeline: CaptureLibraryTimeline? = nil) -> KeyPress.Result {
         // 7.34: the stage keeps this handler while a search or filter shows no
         // capture; with nothing listed every key falls through.
         guard !entries.isEmpty else { return .ignored }
@@ -1300,14 +1358,20 @@ struct CaptureStudioView: View {
         switch press.key {
         case .leftArrow, .rightArrow, .upArrow, .downArrow:
             guard modifiers.isEmpty else { return .ignored }
-            let step: Int
-            switch press.key {
-            case .leftArrow: step = -1
-            case .rightArrow: step = 1
-            case .upArrow: step = -columnCount
-            default: step = columnCount
+            let target: Int
+            if let index, let timeline, press.key == .upArrow || press.key == .downArrow {
+                target = timeline.verticalTarget(from: index, columns: columnCount, down: press.key == .downArrow)
+            } else {
+                let rtl = layoutDirection == .rightToLeft
+                let step: Int
+                switch press.key {
+                case .leftArrow: step = rtl ? 1 : -1
+                case .rightArrow: step = rtl ? -1 : 1
+                case .upArrow: step = -1
+                default: step = 1
+                }
+                target = index.map { min(entries.count - 1, max(0, $0 + step)) } ?? 0
             }
-            let target = index.map { min(entries.count - 1, max(0, $0 + step)) } ?? 0
             selectedEntryID = entries[target].id
             selection = []
             return .handled
@@ -1338,6 +1402,60 @@ struct CaptureStudioView: View {
             if chosen.count > 1 { copy(chosen) } else { copy(selected) }
             return .handled
         }
+    }
+}
+
+/// Consecutive ranges over the filtered history, not new copies or a
+/// second sort. Even a backwards clock change cannot reorder a range
+/// selection. Use local day boundaries (including DST), not 24-hour spans.
+struct CaptureLibraryTimeline {
+    enum Period: String { case today = "Today", yesterday = "Yesterday", recent = "Earlier This Week", older = "Earlier" }
+
+    struct Group: Identifiable {
+        let period: Period
+        let range: Range<Int>
+        var id: Int { range.lowerBound }
+    }
+    let groups: [Group]
+
+    init<Item>(_ items: [Item], date: KeyPath<Item, Date>, now: Date = Date(), calendar: Calendar = .current) {
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        let week = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? yesterday
+        var sections: [Group] = []
+        var previous: Period?
+        var start = 0
+        for index in items.indices {
+            let time = items[index][keyPath: date]
+            let period: Period = time >= today ? .today : time >= yesterday ? .yesterday : time >= week ? .recent : .older
+            if period != previous {
+                if let previous { sections.append(Group(period: previous, range: start..<index)) }
+                start = index
+                previous = period
+            }
+        }
+        if let previous { sections.append(Group(period: previous, range: start..<items.count)) }
+        groups = sections
+    }
+
+    /// Start each section on a fresh row. At a short row, clamp to its
+    /// last tile rather than skipping a day or selecting the wrong object.
+    func verticalTarget(from index: Int, columns: Int, down: Bool) -> Int {
+        guard columns > 0, let section = groups.firstIndex(where: { $0.range.contains(index) }) else { return index }
+        let range = groups[section].range
+        let column = (index - range.lowerBound) % columns
+        if down {
+            let next = index - column + columns
+            if next < range.upperBound { return min(next + column, range.upperBound - 1) }
+            guard groups.indices.contains(section + 1) else { return index }
+            let following = groups[section + 1].range
+            return min(following.lowerBound + column, following.upperBound - 1)
+        }
+        if index - columns >= range.lowerBound { return index - columns }
+        guard section > 0 else { return index }
+        let prior = groups[section - 1].range
+        let lastRow = prior.lowerBound + (prior.count - 1) / columns * columns
+        return min(lastRow + column, prior.upperBound - 1)
     }
 }
 
@@ -1388,6 +1506,22 @@ final class CaptureGallerySearch {
     private var needle = ""
     private var indices: [Scope: [Int]] = [:]
     private(set) var scans = 0
+    // Cache boundaries only. A selection change doesn't recalculate every
+    // date, and changing query, scope, locale, or day can't reuse old ranges.
+    private var periods: (scan: Int, scope: Scope, calendar: Calendar, day: Date, timeline: CaptureLibraryTimeline)?
+
+    func library(in entries: [CaptureHistoryEntry], query: String, scope: Scope,
+                 now: Date = Date(), calendar: Calendar = .current)
+        -> (entries: [CaptureHistoryEntry], timeline: CaptureLibraryTimeline) {
+        let shown = results(in: entries, query: query).entries(in: scope)
+        let day = calendar.startOfDay(for: now)
+        if let periods, periods.scan == scans, periods.scope == scope, periods.calendar == calendar, periods.day == day {
+            return (shown, periods.timeline)
+        }
+        let timeline = CaptureLibraryTimeline(shown, date: \.capturedAt, now: now, calendar: calendar)
+        periods = (scans, scope, calendar, day, timeline)
+        return (shown, timeline)
+    }
 
     func results(in entries: [CaptureHistoryEntry], query: String) -> Results {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1727,7 +1861,7 @@ private struct CaptureCard: View {
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
-                .padding(AOMSpace.x2)
+                .padding(AOMSpace.x1)
         }
         .aspectRatio(CaptureGalleryMetrics.thumbnailAspect, contentMode: .fit)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.object, topTrailingRadius: AOMRadius.object,
@@ -1910,7 +2044,7 @@ private enum CaptureGalleryMetrics {
     /// How far a column may grow past its minimum before another one fits.
     static let columnStretch: CGFloat = 1.6
     /// 7.48: between the cards, so their shadows and rings have room.
-    static let gap: CGFloat = AOMSpace.x4
+    static let gap: CGFloat = AOMSpace.x3
     /// The picture well's shape: a screen's, roughly.
     static let thumbnailAspect: CGFloat = 16 / 10
     /// The empty gallery holds the page's middle under the bar.
@@ -1974,9 +2108,24 @@ private func saveHistoryImage(_ entry: CaptureHistoryEntry) -> some View {
     }
 }
 
-/// The stage's full-size pixels and the capture they were decoded for.
-struct CaptureStageImage {
+/// An in-place edit, a Save As or a replacement using the same UUID must
+/// not reuse a loaded image or size. No image data is held by the key.
+struct CaptureReadingKey: Equatable {
     let id: UUID
+    let object: ObjectIdentifier
+    let revision: Int
+    let file: URL?
+
+    init(_ entry: CaptureHistoryEntry) {
+        id = entry.id
+        object = ObjectIdentifier(entry)
+        revision = entry.imageRevision
+        file = entry.fileURL
+    }
+}
+
+struct CaptureStageImage {
+    let key: CaptureReadingKey
     let image: CGImage
 }
 

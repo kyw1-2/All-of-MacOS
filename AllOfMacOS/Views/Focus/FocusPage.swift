@@ -62,14 +62,20 @@ struct FocusPage: View {
 struct FocusNextBreak: View {
     @ObservedObject var settings: FocusSettingsStore
     let reminders: FocusReminderController
+    @State private var isVisible = false
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            content(now: context.date)
-                .padding(AOMSpace.x4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .aomObjectCard()
+        Group {
+            if isVisible && (settings.settings.eyeBreaksEnabled || settings.settings.standBreaksEnabled) {
+                TimelineView(.everyMinute) { content(now: $0.date) }
+            } else {
+                content(now: .now)
+            }
         }
+        .padding(.vertical, AOMSpace.x3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { AOMDivider() }
+        .aomOnPageVisibilityChange { isVisible = $0 }
     }
 
     @ViewBuilder private func content(now: Date) -> some View {
@@ -84,17 +90,18 @@ struct FocusNextBreak: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text(next.kind == .eyes ? "Next eye break" : "Next stand-up")
                         .aomText(AOMFont.callout, AOMColor.textGuide)
-                    Text(reminders.isPaused ? "Waiting while AOM is paused" : Self.remaining(next.date, now: now))
-                        .font(reminders.isPaused ? AOMFont.section : AOMFont.focusNumber)
-                        .monospacedDigit()
                     if let later = due.dropFirst().first, !reminders.isPaused {
                         Text("\(later.kind == .eyes ? "Eye break" : "Stand-up") \(Self.remaining(later.date, now: now))")
                             .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                     }
                 }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
+                Spacer(minLength: AOMSpace.x3)
+                Text(reminders.isPaused ? "Paused with AOM" : Self.remaining(next.date, now: now))
+                    .font(reminders.isPaused ? AOMFont.section : AOMFont.focusNumber)
+                    .monospacedDigit()
+                    .multilineTextAlignment(.trailing)
             }
+            .accessibilityElement(children: .combine)
         } else {
             HStack(spacing: AOMSpace.x3) {
                 Image(systemName: "eye")

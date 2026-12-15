@@ -1,3 +1,13 @@
+## [8.0.0] - 2026-12-15 — Workbench
+
+- Workspace is arranged around starting an action and continuing recent work. Commands, tools and items to reopen have different jobs, and the same regions stack in a smaller window.
+- The launcher's Actions view shares the selection with its result list and Return key. The search stays put while another action is chosen.
+- Capture and Clipboard give the preview most of the space. Think of the controls beside it as tools for the current item, not more pages to search.
+- Audio starts with the Mac's current output and separates the app mixer from device details. Menu Bar keeps its current lanes and behind-the-scenes movement checks separate from configuration.
+- Automation starts with a named input, Focus presents the next break without scheduling a view refresh while hidden, and Activity makes the event filter explicit. Selected actions share one dock that moves secondary commands into More at narrower widths.
+- Menu and bookmark search keep a bounded page of ranked results and preserve source-order ties and browser profiles. Hidden Activity details don't build a ranking until opened.
+- Design evidence: [93 official app sources and UI observations](docs/design-8.0-benchmark-ko.md). The [design rules](DESIGN.md) describe how the pieces fit.
+
 ## [7.69.0] - 2026-12-15 — Clearer controls and safer follow-through
 
 - Launcher: keyboard movement respects active text entry, reserved actions don't repeat, and typed Keep Awake durations work in English and Korean.

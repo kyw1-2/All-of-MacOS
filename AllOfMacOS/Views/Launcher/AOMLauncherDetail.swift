@@ -10,29 +10,67 @@ import SwiftUI
 /// The selected clip, large, with its facts under it.
 struct AOMLauncherClipDetail: View {
     let entry: ClipboardEntry
-    @State private var image: NSImage?
+    @State private var thumbnail: ClipboardThumbnailCache.Preview?
+    @State private var characterCount: Int?
+    @State private var imageUnavailable = false
 
     var body: some View {
-        VStack(alignment: .center, spacing: 14) {
-            AOMPasteCraftCard(model: model, isSelected: false, showsQuickBadge: false)
-                .padding(.top, 16)
-            VStack(spacing: 0) {
-                fact("Type", entry.kind.displayName)
-                fact("From", entry.sourceName ?? "Unknown app")
-                fact("Copied", AOMRelativeTime.string(entry.lastCopiedAt))
-                if let text = entry.text, entry.kind == .text || entry.kind == .link {
-                    fact(entry.kind == .link ? "Address" : "Length",
-                         entry.kind == .link ? (URL(string: text)?.host ?? text) : "\(text.count.formatted()) characters")
+        let concealed = ClipboardSecretDisplay.conceals(entry)
+        return ScrollView { AOMOverlayScrollers {
+            VStack(spacing: AOMSpace.x3) {
+                if concealed {
+                    Label(ClipboardSecretDisplay.rowLabel, systemImage: "lock.fill")
+                        .aomText(AOMFont.headline, AOMCraftColor.ink)
+                } else if let image = thumbnail?.image {
+                    Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: 210)
+                    if let ocr = entry.recognizedText, !ocr.isEmpty {
+                        Text(String(ocr.prefix(100))).aomText(AOMFont.caption, AOMColor.textGuide)
+                    }
+                } else if imageUnavailable {
+                    Label("Preview unavailable", systemImage: "photo")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                } else if let content = cardContent {
+                    AOMPasteCraftCard(model: model(content), isSelected: false, showsQuickBadge: false)
+                } else {
+                    ProgressView().controlSize(.small).accessibilityLabel("Loading preview")
                 }
-                if entry.kind == .file { fact("Items", "\(entry.fileURLs.count)") }
+                VStack(spacing: 0) {
+                    fact("Type", entry.kind.displayName)
+                    fact("From", entry.sourceName ?? "Unknown app")
+                    fact("Copied", AOMRelativeTime.string(entry.lastCopiedAt))
+                    if !concealed {
+                        if let thumbnail, thumbnail.image != nil { fact("Dimensions", thumbnail.dimensions) }
+                        if let characterCount { fact("Length", "\(characterCount.formatted()) characters") }
+                        if entry.kind == .link, let text = entry.text { fact("Address", URL(string: text)?.host ?? text) }
+                        if entry.kind == .file { fact("Items", "\(entry.fileURLs.count)") }
+                    }
+                }
             }
-            .padding(.horizontal, 18)
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: entry.contentVersion) {
-            guard let data = entry.imageData else { image = nil; return }
-            image = await Task.detached(priority: .userInitiated) { NSImage(data: data) }.value
+            .padding(AOMSpace.x4)
+            .frame(maxWidth: .infinity)
+        }}
+        .scrollBounceBehavior(.basedOnSize)
+        .task(id: concealed ? nil : entry.contentVersion) {
+            imageUnavailable = false
+            guard !concealed else { thumbnail = nil; characterCount = nil; return }
+            let snapshot = entry
+            if snapshot.kind == .text, snapshot.text != nil {
+                if let count = ClipboardCardSnippet.immediateCount(snapshot.text) {
+                    characterCount = count
+                    return
+                }
+                let count = await Task.detached(priority: .utility) { snapshot.text?.count }.value
+                if !Task.isCancelled { characterCount = count }
+            } else if snapshot.kind == .image {
+                let data = await Task.detached(priority: .userInitiated) { snapshot.imageData }.value
+                guard !Task.isCancelled else { return }
+                guard let data else { imageUnavailable = true; return }
+                let result = await ClipboardThumbnailCache.shared.cancellablePreview(
+                    id: snapshot.id, revision: snapshot.contentVersion, data: data
+                )
+                if !Task.isCancelled { thumbnail = result; imageUnavailable = result?.image == nil }
+            }
         }
     }
 
@@ -47,7 +85,7 @@ struct AOMLauncherClipDetail: View {
         .overlay(alignment: .bottom) { Rectangle().fill(AOMCraftColor.hairline).frame(height: 0.5) }
     }
 
-    private var model: AOMPasteCardModel {
+    private func model(_ content: AOMPasteCardModel.ContentKind) -> AOMPasteCardModel {
         let metadata = AppMetadataCache.shared
         return AOMPasteCardModel(id: entry.id,
                                  headerTitle: entry.kind == .text || entry.kind == .link ? entry.kind.displayName : entry.title,
@@ -57,24 +95,17 @@ struct AOMLauncherClipDetail: View {
                                  content: content, quickIndex: nil)
     }
 
-    private var content: AOMPasteCardModel.ContentKind {
-        // 7.22: a credential shows as a lock in the launcher too.
-        if ClipboardSecretDisplay.conceals(entry) {
-            return .text(body: ClipboardSecretDisplay.rowText(entry), charCount: entry.text?.count ?? 0)
-        }
+    private var cardContent: AOMPasteCardModel.ContentKind? {
         switch entry.kind {
         case .text:
             let text = entry.previewText
             if Self.looksLikeCode(text) { return .code(snippet: text, language: "Code") }
-            return .text(body: text, charCount: entry.text?.count ?? text.count)
+            if entry.text != nil, characterCount == nil, text.utf8.prefix(4_000).count == 4_000 { return nil }
+            return .text(body: text, charCount: characterCount ?? text.count)
         case .link:
             let address = entry.text ?? entry.title
             return .link(title: entry.title, host: URL(string: address)?.host ?? "Link", urlString: address)
-        case .image:
-            let picture = image ?? NSImage(size: NSSize(width: 1, height: 1))
-            let size = image?.representations.first.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) } ?? .zero
-            return .image(nsImage: picture, width: Int(size.width), height: Int(size.height), format: "Image",
-                          ocrSnippet: entry.recognizedText.map { String($0.prefix(60)) })
+        case .image: return nil // The bounded image uses the full inspector width.
         case .color:
             let hex = entry.text ?? entry.title
             return .color(hex: hex, nsColor: ClipboardColorEditor.color(hex) ?? .gray)
@@ -82,7 +113,7 @@ struct AOMLauncherClipDetail: View {
             let urls = entry.fileURLs
             let folder = urls.first.map { ($0.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath } ?? ""
             return .files(names: urls.map(\.lastPathComponent), folderPath: folder,
-                          icon: urls.first.map { NSWorkspace.shared.icon(forFile: $0.path) })
+                          icon: urls.first.map { AppMetadataCache.shared.fileIcon(for: $0) })
         }
     }
 
@@ -222,137 +253,124 @@ struct LauncherLayoutChooser: View {
     }
 
     private func miniature(_ target: CGRect) -> some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                    .fill(AOMColor.sunken)
-                    .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                        .strokeBorder(AOMColor.textGuide.opacity(0.6), lineWidth: 1))
-                RoundedRectangle(cornerRadius: AOMSpace.x1, style: .continuous)
-                    .fill(AOMColor.textGuide)
-                    .frame(width: max(1, (size.width - 8) * target.width),
-                           height: max(1, (size.height - 8) * target.height))
-                    .offset(x: 4 + (size.width - 8) * target.minX,
-                            y: 4 + (size.height - 8) * target.minY)
-            }
-        }
-        .aspectRatio(1.6, contentMode: .fit)
-        .frame(maxWidth: 84)
-        .accessibilityHidden(true)
+        LauncherPlacementMark(target: target)
+            .fill(AOMColor.textGuide, style: FillStyle(eoFill: true))
+            .aspectRatio(1.6, contentMode: .fit)
+            .frame(maxWidth: 84)
+            .accessibilityHidden(true)
     }
 }
 
-/// Root search is a glance, not a document. A short description sizes to
-/// its text; a long title, path or action still has a full, scrollable view.
-struct AOMLauncherSummaryDetail: View {
-    let info: AOMLauncherInfo
+/// One path for both the result glyph and the chooser's larger miniature.
+/// The cut-out is the usable screen; the inner fill is the exact destination.
+struct LauncherPlacementMark: Shape {
+    let target: CGRect
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard rect.width > 6, rect.height > 6 else { return path }
+        let radius = max(1, min(AOMRadius.control, rect.width / 9))
+        let inside = rect.insetBy(dx: 1, dy: 1)
+        let inset = max(1, min(AOMSpace.x1, rect.width / 9))
+        let area = rect.insetBy(dx: inset, dy: inset)
+        let zone = CGRect(x: area.minX + area.width * target.minX, y: area.minY + area.height * target.minY,
+                          width: area.width * target.width, height: area.height * target.height)
+        path.addRoundedRect(in: rect, cornerSize: CGSize(width: radius, height: radius))
+        path.addRoundedRect(in: inside, cornerSize: CGSize(width: radius - 1, height: radius - 1))
+        path.addRoundedRect(in: zone, cornerSize: CGSize(width: radius / 2, height: radius / 2))
+        return path
+    }
+}
+
+/// The path and any proposed rule are already known. File metadata can
+/// hit a slow volume; never fetch it in a SwiftUI body or for undisplayed
+/// rows. A newer selection cancels the write back to this inspector.
+struct LauncherFileDetail: View {
+    let url: URL
+    let image: NSImage?
+    let proposedChange: String?
+    @State private var facts: [(String, String)] = []
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            content.fixedSize(horizontal: false, vertical: true)
-            ScrollView { AOMOverlayScrollers { content }}
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        let parent = (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+        var fields = [("Where", parent)]
+        if let proposedChange { fields.append(("Would", proposedChange)) }
+        let info = AOMLauncherInfo(title: url.lastPathComponent, image: image, fields: fields + facts)
+        return AOMLauncherInfoDetail(info: info)
+            .task(id: url) {
+                try? await Task.sleep(nanoseconds: 65_000_000)
+                guard !Task.isCancelled else { return }
+                let selected = url
+                let result = await Task.detached(priority: .utility) { Self.metadata(for: selected) }.value
+                guard !Task.isCancelled else { return }
+                facts = result
+            }
     }
 
-    private var content: some View {
-        VStack(spacing: AOMSpace.x4) {
-            Group {
-                if let glyph = info.glyph {
-                    Text(glyph).font(.system(size: AOMDisplaySize.glyphLarge))
-                } else if let image = info.image {
-                    Image(nsImage: image).resizable().interpolation(.high)
-                        .frame(width: AOMSpace.x12, height: AOMSpace.x12)
-                } else if let symbol = info.symbol {
-                    Image(systemName: symbol)
-                        .aomText(.system(size: AOMDisplaySize.glyphLarge, weight: .regular), AOMCraftColor.inkSecondary)
-                }
-            }
-            .accessibilityHidden(true)
-
-            VStack(spacing: AOMSpace.x1) {
-                Text(info.title).font(AOMFont.pageTitle).foregroundStyle(AOMCraftColor.ink)
-                if let body = info.body, !body.isEmpty {
-                    Text(body).font(AOMFont.body).foregroundStyle(AOMCraftColor.inkSecondary)
-                        .textSelection(.enabled)
-                }
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-
-            VStack(spacing: AOMSpace.x2) {
-                AOMDivider()
-                ForEach(Array(info.fields.enumerated()), id: \.offset) { _, field in
-                    HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
-                        Text(field.0).foregroundStyle(AOMCraftColor.inkSecondary).fixedSize()
-                        Spacer(minLength: 0)
-                        Text(field.1).foregroundStyle(AOMCraftColor.ink)
-                            .multilineTextAlignment(.trailing)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .textSelection(.enabled)
-                    }
-                    .font(AOMFont.callout)
-                }
-            }
-        }
-        .padding(AOMSpace.x6)
-        .accessibilityElement(children: .combine)
+    nonisolated private static func metadata(for url: URL) -> [(String, String)] {
+        guard let values = try? url.resourceValues(forKeys: [
+            .fileSizeKey, .contentModificationDateKey, .localizedTypeDescriptionKey, .creationDateKey
+        ]) else { return [("Details", "Unavailable")] }
+        var result: [(String, String)] = []
+        if let kind = values.localizedTypeDescription { result.append(("Kind", kind)) }
+        if let size = values.fileSize { result.append(("Size", ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))) }
+        if let date = values.contentModificationDate { result.append(("Modified", date.formatted(date: .abbreviated, time: .shortened))) }
+        if let date = values.creationDate { result.append(("Created", date.formatted(date: .abbreviated, time: .shortened))) }
+        return result
     }
 }
 
+/// The root summary and tool details share one readable, scrolling
+/// inspector. Long paths wrap and are selectable instead of being clipped.
 struct AOMLauncherInfoDetail: View {
     let info: AOMLauncherInfo
 
     var body: some View {
-        VStack(alignment: .center, spacing: 12) {
-            Group {
-                if let glyph = info.glyph {
-                    Text(glyph).font(.system(size: AOMDisplaySize.emoji)).frame(height: 120)
-                } else if let image = info.image {
-                    Image(nsImage: image).resizable().interpolation(.high).frame(width: 84, height: 84)
-                } else if let symbol = info.symbol {
-                    Image(systemName: symbol)
-                        .aomText(.system(size: AOMDisplaySize.glyphLarge, weight: .regular), AOMCraftColor.inkSecondary)
-                        .frame(width: 84, height: 84)
-                        .background(AOMCraftColor.rowHover, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                }
-            }
-            .padding(.top, 18)
-            .accessibilityHidden(true)
-            Text(info.title)
-                .aomText(AOMFont.section, AOMCraftColor.ink)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .padding(.horizontal, 18)
-            if let body = info.body, !body.isEmpty {
-                ScrollView { AOMOverlayScrollers {
-                    Text(body)
-                        .aomText(AOMFont.callout, AOMCraftColor.inkSecondary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }}
-                .frame(maxHeight: 120)
-                .padding(10)
-                .background(AOMCraftColor.rowHover, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .padding(.horizontal, 18)
-            }
-            VStack(spacing: 0) {
-                ForEach(Array(info.fields.enumerated()), id: \.offset) { _, field in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(field.0).foregroundStyle(AOMCraftColor.inkSecondary)
-                        Spacer(minLength: 12)
-                        Text(field.1).foregroundStyle(AOMCraftColor.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+        ScrollView { AOMOverlayScrollers {
+            VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                HStack(spacing: AOMSpace.x3) {
+                    Group {
+                        if let glyph = info.glyph {
+                            Text(glyph).font(AOMFont.pageDisplay)
+                        } else if let image = info.image {
+                            Image(nsImage: image).resizable().interpolation(.high)
+                                .frame(width: AOMSpace.x10, height: AOMSpace.x10)
+                        } else if let symbol = info.symbol {
+                            Image(systemName: symbol).aomText(AOMFont.hero, AOMCraftColor.inkSecondary)
+                        }
                     }
-                    .font(AOMFont.callout)
-                    .frame(minHeight: 26)
-                    .overlay(alignment: .bottom) { Rectangle().fill(AOMCraftColor.hairline).frame(height: 0.5) }
+                    .accessibilityHidden(true)
+                    Text(info.title)
+                        .aomText(AOMFont.pageTitle, AOMCraftColor.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                if let body = info.body, !body.isEmpty {
+                    Text(body)
+                        .aomText(AOMFont.body, AOMCraftColor.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+                if !info.fields.isEmpty {
+                    AOMDivider()
+                    ForEach(info.fields.indices, id: \.self) { index in
+                        let field = info.fields[index]
+                        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
+                            Text(field.0).foregroundStyle(AOMColor.textGuide)
+                            Spacer(minLength: 0)
+                            Text(field.1).foregroundStyle(AOMCraftColor.ink)
+                                .multilineTextAlignment(.trailing)
+                                .textSelection(.enabled)
+                        }
+                        .font(AOMFont.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .combine)
+                    }
                 }
             }
-            .padding(.horizontal, 18)
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .combine)
+            .padding(AOMSpace.x5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }}
+        .scrollBounceBehavior(.basedOnSize)
     }
 }

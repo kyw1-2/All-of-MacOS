@@ -184,18 +184,6 @@ extension QuickCommandPalette {
                                    fields: [("English", emoji.name), ("Code point", emoji.codePoints)]
                                        + (emoji.localizedName.map { [(PaletteEmojiIndex.localLanguageTitle, $0)] } ?? []))
         }
-        if id.hasPrefix("file.") || id.hasPrefix("ruleitem.") {
-            guard let path = item.sendText else { return nil }
-            let url = URL(fileURLWithPath: path)
-            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .localizedTypeDescriptionKey, .creationDateKey])
-            var fields: [(String, String)] = [("Where", (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath)]
-            if let kind = values?.localizedTypeDescription { fields.append(("Kind", kind)) }
-            if let size = values?.fileSize { fields.append(("Size", SystemStatus.size(Int64(size)))) }
-            if let date = values?.contentModificationDate { fields.append(("Modified", date.formatted(date: .abbreviated, time: .shortened))) }
-            if let date = values?.creationDate { fields.append(("Created", date.formatted(date: .abbreviated, time: .shortened))) }
-            if id.hasPrefix("ruleitem.") { fields.append(("Would", item.subtitle)) }
-            return AOMLauncherInfo(title: url.lastPathComponent, image: session.icon(forPath: path), fields: fields)
-        }
         if id.hasPrefix("contact.") {
             guard let person = contacts.people?.first(where: { "contact.\($0.id)" == id }) else { return nil }
             var fields: [(String, String)] = []

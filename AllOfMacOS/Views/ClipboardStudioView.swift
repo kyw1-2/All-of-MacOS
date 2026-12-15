@@ -70,6 +70,14 @@ enum ClipboardEmptyContent: Equatable {
     }
 }
 
+/// Images already have dimensions from the thumbnail. Never decode another
+/// 1,200-pixel copy just to build a label. Hidden content is not summarized.
+enum ClipboardReadingPlan {
+    static func requestsSummary(kind: ClipboardEntry.Kind, concealed: Bool, detailsVisible: Bool) -> Bool {
+        !concealed && kind != .image && (kind == .text || detailsVisible)
+    }
+}
+
 /// Clipboard library: the full, searchable history and pinboards in the main
 /// window (the ⇧⌘V shelf is the quick-paste surface). One search field,
 /// pinboard tabs, filter menus and an adaptive card grid whose
@@ -90,6 +98,8 @@ struct ClipboardStudioView: View {
     @State private var sources: [ClipboardStore.AppSource] = []
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var showingSettings = false
+    /// Start compact, but never hide a restored type filter on a fresh visit.
+    @State private var filterDisclosure: Bool?
     @State private var showingNewBoardSheet = false
     @State private var pendingHistoryErase: ClipboardStore.HistoryEraseReview?
     @State private var showingRecoverConfirmation = false
@@ -200,41 +210,43 @@ struct ClipboardStudioView: View {
         "\(subtitle).\n\nAOM keeps what you copy, encrypted on this Mac, so you can search it and paste it again. Pinboards keep items past the history limit. Open the shelf with \(ClipboardShortcuts.shared.shortcut(for: .history)?.displayString ?? "its shortcut") to paste without leaving your app."
     }
 
-    /// 7.48: one line — the history's state with its switch, the search bar
-    /// filling the middle, and the shelf with its keys at the end. The
-    /// explanation and the counts are behind ⓘ.
+    /// Search is the first stop, not a caption in between two toolbars.
+    /// The Library controls keep their own width as the matches change.
     private func header(count: Int?) -> some View {
         let status = historyStatus
-        return HStack(spacing: AOMSpace.x4) {
+        return HStack(spacing: AOMSpace.x3) {
+            searchBar(count: count)
+                .frame(minWidth: 200, maxWidth: .infinity)
             HStack(spacing: AOMSpace.x2) {
-                Text("History")
-                    .aomText(AOMFont.pageTitle, store.paused ? AOMColor.textSecondary : AOMColor.text)
-                    .accessibilityAddTraits(.isHeader)
-                AOMStatusPill(status.text, tone: status.tone, symbol: status.symbol)
-                Toggle("Save clipboard history", isOn: Binding(get: { !store.paused },
-                                                               set: { $0 ? store.resume() : store.pause() }))
-                    .labelsHidden()
+                Toggle("History", isOn: Binding(get: { !store.paused },
+                                                set: { $0 ? store.resume() : store.pause() }))
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .help(store.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
                     .accessibilityLabel("Save clipboard history")
+                if store.paused || store.storageStatus != .ok || store.isLoading {
+                    AOMStatusPill(status.text, tone: status.tone, symbol: status.symbol)
+                }
                 AOMInfoButton(headerHelp, topic: "Clipboard History")
             }
             .fixedSize()
-            searchBar(count: count)
-                .frame(minWidth: 200, maxWidth: .infinity)
+            AOMDivider(axis: .vertical).frame(height: AOMIcon.row)
             Button {
                 ClipboardPanelController.shared.show()
             } label: {
-                HStack(spacing: AOMSpace.x2) {
-                    Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled")
-                    if let shortcut = ClipboardShortcuts.shared.shortcut(for: .history) {
-                        AOMShortcutKeys(shortcut: shortcut)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AOMSpace.x2) {
+                        Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled")
+                        if let shortcut = ClipboardShortcuts.shared.shortcut(for: .history) {
+                            AOMShortcutKeys(shortcut: shortcut)
+                        }
+                    }.fixedSize()
+                    Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled").fixedSize()
+                    Image(systemName: "rectangle.bottomthird.inset.filled")
                 }
             }
             .buttonStyle(AOMSoftButtonStyle())
-            .fixedSize()
+            .accessibilityLabel("Open Shelf")
             .help("Browse and paste recent copies without leaving your app")
         }
         .frame(minHeight: ClipboardSearchBar.height)
@@ -609,6 +621,9 @@ struct ClipboardStudioView: View {
                 gallery(entries)
             } else {
                 let previewID = target.preview(in: search.displayedIDs, autoHighlight: !isNarrowed)
+                // One lookup for both readers. Looking at the first row is
+                // deliberately not the same as selecting it for a command.
+                let preview = previewID.flatMap { id in entries.first { $0.id == id } }
                 let terms = ClipboardCardTitle.highlightTerms(search.query)
                 // The list + detail template (b.2). Workbench 2: `AOMListDetail`
                 // draws plain columns now (no `.inspector` inset under the
@@ -655,8 +670,8 @@ struct ClipboardStudioView: View {
                     })
                 } detail: {
                     Group {
-                        if let entry = entries.first(where: { $0.id == previewID }) {
-                            detailPane(entry)
+                        if let preview {
+                            detailPane(preview)
                         } else {
                             Label("Select an item to preview it.", systemImage: "doc.on.clipboard")
                                 .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
@@ -664,7 +679,7 @@ struct ClipboardStudioView: View {
                         }
                     }
                 } inspector: {
-                    inspector(entries.first(where: { $0.id == previewID }))
+                    inspector(preview)
                 }
                 .aomListDetailSelection(target.selected)
             }
@@ -838,53 +853,75 @@ struct ClipboardStudioView: View {
         NSWorkspace.shared.activateFileViewerSelecting(entry.fileURLs)
     }
 
-    /// The selected item, readable (design-3.4.0 b.2 detail): its title
-    /// (click to rename), what it is and where it came from, the actions, the
-    /// content made for its kind, then the details.
+    /// Like a document reader, actions stay with the item's name while
+    /// long copied text scrolls. Media get a well, prose gets the page.
     private func detailPane(_ entry: ClipboardEntry) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                detailHeader(entry)
-                ClipboardStudioCard.Preview(entry: entry, large: true, onOpenLink: { openLink(liveEntry(expecting: entry.id)) })
-                    .frame(maxWidth: .infinity,
-                           minHeight: entry.kind == .text || entry.kind == .link ? AOMSize.textPreviewMinHeight : AOMSize.tileMin,
-                           alignment: .topLeading)
-                    .padding(entry.kind == .image || entry.kind == .color ? 0 : AOMSpace.x4)
-                    .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-                    .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-                    .onDrag { liveEntry(expecting: entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
-                if !ClipboardSecretDisplay.conceals(entry) {
-                    if !entry.fileURLs.isEmpty {
+        let beside = showsInspector && inspectorBeside
+        let hidden = ClipboardSecretDisplay.conceals(entry)
+        let wantsSummary = ClipboardReadingPlan.requestsSummary(kind: entry.kind, concealed: hidden,
+                                                                detailsVisible: beside || expandedDetails)
+        return VStack(spacing: 0) {
+            detailHeader(entry)
+                .padding(.horizontal, AOMSpace.x4)
+                .padding(.vertical, AOMSpace.x3)
+            AOMDivider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                    readingSurface(entry, hidden: hidden)
+                    if !hidden, !entry.fileURLs.isEmpty {
                         Button("Show in Finder", systemImage: "folder") {
                             revealFiles(liveEntry(addressedTo: entry.id), version: entry.contentVersion)
                         }
                         .buttonStyle(AOMSoftButtonStyle())
-                    } else if entry.kind == .text, detailContent?.version == entry.contentVersion,
-                              let count = detailContent?.count {
-                        Text(count == 1 ? "1 character" : "\(count.formatted()) characters")
-                            .aomText(AOMFont.callout, AOMColor.textSecondary)
-                            .monospacedDigit()
+                    }
+                    if !beside {
+                        DisclosureGroup(isExpanded: $expandedDetails) {
+                            ForEach(details(entry)) { row in detailRow(row.label, row.value) }
+                        } label: {
+                            HStack(spacing: AOMSpace.x2) {
+                                Text("Details")
+                                if !hidden, !expandedDetails, detailContent?.version == entry.contentVersion,
+                                   let count = detailContent?.count, entry.kind == .text {
+                                    Text(ClipboardPreviewCache.counted(count, "character"))
+                                        .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                                }
+                            }
+                        }
                     }
                 }
-                // In the inspector when it is beside the preview (D15).
-                if !(showsInspector && inspectorBeside) {
-                    DisclosureGroup("Details", isExpanded: $expandedDetails) {
-                        ForEach(details(entry)) { row in detailRow(row.label, row.value) }
-                    }
-                }
+                .padding(AOMSpace.pageMargin)
+                .frame(maxWidth: AOMSize.readableWidth, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
-            .padding(AOMSpace.pageMargin)
-            .frame(maxWidth: AOMSize.readableWidth, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .aomScrollEdge()
         }
         .background(AOMPageTint())
         .id(entry.id)
-        .task(id: entry.contentVersion) {
-            guard !ClipboardSecretDisplay.conceals(entry) else { return }
+        .aomVisibleTask(id: wantsSummary ? entry.contentVersion : nil) {
+            guard wantsSummary, detailContent?.version != entry.contentVersion else { return }
             let content = await ClipboardPreviewCache.shared.content(for: entry)
             guard !Task.isCancelled, liveEntry(addressedTo: entry.id)?.contentVersion == entry.contentVersion else { return }
             detailContent = (entry.contentVersion, content.summary, content.characterCount)
         }
+    }
+
+    private func readingSurface(_ entry: ClipboardEntry, hidden: Bool) -> some View {
+        let media = entry.kind == .image || entry.kind == .color
+        let well = media || entry.kind == .file || hidden
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
+        return ClipboardStudioCard.Preview(entry: entry, large: true, onOpenLink: {
+            openLink(liveEntry(expecting: entry.id))
+        }, onImageSummary: { size in
+            guard !hidden, liveEntry(addressedTo: entry.id)?.contentVersion == entry.contentVersion else { return }
+            detailContent = (entry.contentVersion, size, nil)
+        })
+        .frame(maxWidth: .infinity, minHeight: media ? AOMSize.tileMin : AOMSize.textPreviewMinHeight,
+               alignment: well ? .center : .topLeading)
+        .padding(hidden ? AOMSpace.x4 : 0)
+        .background(well ? AOMColor.group : Color.clear, in: shape)
+        .clipShape(shape)
+        .onDrag { liveEntry(expecting: entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
     }
 
     /// The fixed metadata of an item, in one order for the detail and the
@@ -916,9 +953,8 @@ struct ClipboardStudioView: View {
                         }
                     }
                 }
-                AOMInspectorSection("Source") {
-                    AOMInspectorRow("App", text: entry.sourceName ?? "Unknown app")
-                    if let bundle = entry.sourceBundleID, !bundle.isEmpty {
+                if let bundle = entry.sourceBundleID, !bundle.isEmpty {
+                    AOMInspectorSection("Source") {
                         AOMInspectorRow("Bundle ID") { Text(bundle).textSelection(.enabled) }
                     }
                 }
@@ -948,7 +984,9 @@ struct ClipboardStudioView: View {
     }
 
     private func detailHeader(_ entry: ClipboardEntry) -> some View {
-        HStack(alignment: .center, spacing: AOMSpace.x3) {
+        let title = ClipboardCardTitle.header(entry, concealed: ClipboardSecretDisplay.conceals(entry))
+        let kind = title == entry.kind.displayName ? nil : entry.kind.displayName
+        return HStack(alignment: .center, spacing: AOMSpace.x3) {
             Group {
                 if let icon = AppMetadataCache.shared.icon(for: entry.sourceBundleID) {
                     Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit)
@@ -975,17 +1013,17 @@ struct ClipboardStudioView: View {
                         .onChange(of: renameFocused) { _, focused in if !focused { commitRename(entry.id) } }
                         .accessibilityLabel("Title")
                 } else {
-                    Text(ClipboardSecretDisplay.title(entry))
-                        .aomText(AOMFont.title, AOMColor.text)
+                    Text(title)
+                        .aomText(AOMFont.section, AOMColor.text)
                         .lineLimit(2)
                         .contentShape(Rectangle())
                         .onTapGesture { beginRename(entry) }
                         .help("Click to rename")
-                        .accessibilityLabel("Title, \(ClipboardSecretDisplay.title(entry))")
+                        .accessibilityLabel("Title, \(title)")
                         .accessibilityAddTraits(.isButton)
                         .accessibilityAction { beginRename(entry) }
                 }
-                Text([entry.kind.displayName, entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)]
+                Text([kind, entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)]
                         .compactMap { $0 }.aomMetaLine())
                     .aomText(AOMFont.callout, AOMColor.textSecondary)
                     .lineLimit(1)
@@ -996,21 +1034,21 @@ struct ClipboardStudioView: View {
             // 7.19: pressing Copy on the item you are looking at is an explicit
             // choice of that item, so it works on an auto-highlighted preview too
             // (it still resolves the live, visible row by id).
-            Button { copy(addressedTo: entry.id) } label: { Label("Copy", systemImage: "doc.on.doc") }
-                .aomPrimaryButton()
-                .disabled(liveEntry(addressedTo: entry.id) == nil)
-                .aomShortcut("c", modifiers: [.command, .shift])
-                .help("Copy this item (⇧⌘C, or press Return in the list)")
-            Button {
-                queueForLater(entry, current: liveEntry(addressedTo: entry.id))
-            } label: {
-                Image(systemName: "square.stack")
-                    .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                    .contentShape(Rectangle())
+            Button { copy(addressedTo: entry.id, version: entry.contentVersion) } label: {
+                Label("Copy", systemImage: "doc.on.doc")
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Add to Paste Stack")
-            .help("Add to Paste Stack without starting collection")
+            .buttonStyle(AOMSoftButtonStyle())
+            .fixedSize()
+            .disabled(liveEntry(addressedTo: entry.id) == nil)
+            .aomShortcut("c", modifiers: [.command, .shift])
+            .help("Copy this item (⇧⌘C, or press Return in the list)")
+            // A selected row already has Add to Paste Stack in the action bar.
+            if target.selected != entry.id {
+                AOMIconButton("square.stack", label: "Add to Paste Stack") {
+                    queueForLater(entry, current: liveEntry(addressedTo: entry.id))
+                }
+                .help("Add to Paste Stack without starting collection")
+            }
             Menu {
                 entryMenu(entry, fromRow: true)
             } label: {
@@ -1204,29 +1242,58 @@ struct ClipboardStudioView: View {
     /// Places have the full width for drag-and-drop. Filters are a separate
     /// scope, so choosing a type never moves the pinboard under the pointer.
     private var filterBar: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            ClipboardPinboardTabs(boards: store.boards, counts: boardCounts, historyCount: store.entries.count,
-                                  selection: search.board, paused: store.paused,
-                                  onSelect: { search.board = $0 },
-                                  onNew: presentNewBoard,
-                                  onRename: { board in
-                                      boardNameDraft = board.name
-                                      boardBeingRenamed = board
-                                  },
-                                  onRecolor: { board, color in store.setBoardColor(id: board.id, color: color) },
-                                  onDelete: { boardPendingDeletion = store.reviewBoardDeletion(id: $0.id) },
-                                  onPin: { id, board in
-                                      guard let entry = liveEntry(addressedTo: id),
-                                            ClipboardStudioDrag.canPin(entry, to: board.id) else { return }
-                                      togglePin(entry, boardID: board.id)
-                                  })
-                .frame(maxWidth: .infinity, alignment: .leading)
-            ClipboardFilterMenus(kind: $search.kind, source: $search.source, recentDays: $search.recentDays,
-                                 sources: sources, narrowed: search.hasFacetFilters,
-                                 onClear: { search.clear(.filters) })
+        let expanded = filterDisclosure ?? search.hasFacetFilters
+        let active = (search.kind == nil ? 0 : 1) + (search.source == nil ? 0 : 1) + (search.recentDays == 0 ? 0 : 1)
+        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            HStack(spacing: AOMSpace.x3) {
+                boardTabs
+                AOMDivider(axis: .vertical).frame(height: AOMIcon.row)
+                Button {
+                    filterDisclosure = !expanded
+                } label: {
+                    HStack(spacing: AOMSpace.x1) {
+                        Image(systemName: active > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                        Text(active == 0 ? "Filters" : "Filters (\(active))").monospacedDigit()
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down").font(AOMFont.caption)
+                    }
+                }
+                .buttonStyle(AOMSoftButtonStyle())
+                .fixedSize()
+                .accessibilityLabel(expanded ? "Hide Filters" : "Show Filters")
+                .accessibilityValue("\(active) active")
+                .help("Filter by type, app or date")
+                if !expanded && active > 0 {
+                    AOMIconButton("xmark.circle.fill", label: "Clear Filters") { search.clear(.filters) }
+                        .help("Keep the search and pinboard")
+                }
+            }
+            if expanded {
+                ClipboardFilterMenus(kind: $search.kind, source: $search.source, recentDays: $search.recentDays,
+                                     sources: sources, narrowed: search.hasFacetFilters,
+                                     onClear: { search.clear(.filters) })
+            }
         }
         .padding(.horizontal, AOMSpace.pageMargin)
         .padding(.bottom, AOMSpace.x2)
+    }
+
+    private var boardTabs: some View {
+        ClipboardPinboardTabs(boards: store.boards, counts: boardCounts, historyCount: store.entries.count,
+                              selection: search.board, paused: store.paused,
+                              onSelect: { search.board = $0 },
+                              onNew: presentNewBoard,
+                              onRename: { board in
+                                  boardNameDraft = board.name
+                                  boardBeingRenamed = board
+                              },
+                              onRecolor: { board, color in store.setBoardColor(id: board.id, color: color) },
+                              onDelete: { boardPendingDeletion = store.reviewBoardDeletion(id: $0.id) },
+                              onPin: { id, board in
+                                  guard let entry = liveEntry(addressedTo: id),
+                                        ClipboardStudioDrag.canPin(entry, to: board.id) else { return }
+                                  togglePin(entry, boardID: board.id)
+                              })
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func commitBoardRename() {
@@ -1753,6 +1820,7 @@ extension ClipboardStudioCard {
         let entry: ClipboardEntry
         var large = false
         var onOpenLink: (() -> Void)? = nil
+        var onImageSummary: ((String) -> Void)? = nil
         var concealed: Bool? = nil
         var query = ""
         @Environment(\.aomPageActivity) private var pageActivity
@@ -1763,16 +1831,19 @@ extension ClipboardStudioCard {
 
         var body: some View {
             if entry.kind == .image {
-                content.aomVisibleTask(id: entry.contentVersion) {
-                    guard thumbnail == nil else { return }
+                let blocked = (concealed ?? ClipboardSecretDisplay.conceals(entry)) && revealedVersion != entry.contentVersion
+                content.aomVisibleTask(id: blocked ? nil : entry.contentVersion) {
+                    guard thumbnail == nil, !blocked else { return }
                     // Resolving the data can include reading an encrypted blob.
                     let snapshot = entry
                     let data = await Task.detached(priority: .userInitiated) { snapshot.imageData }.value
-                    guard let data, !Task.isCancelled,
-                          let result = await ClipboardThumbnailCache.shared.cancellablePreview(
+                    guard !Task.isCancelled else { return }
+                    guard let data else { onImageSummary?("Image unavailable"); return }
+                    guard let result = await ClipboardThumbnailCache.shared.cancellablePreview(
                               id: snapshot.id, revision: snapshot.contentVersion, data: data),
                           !Task.isCancelled, pageActivity.isActive else { return }
                     decoded = (snapshot.contentVersion, result)
+                    onImageSummary?(result.dimensions == "Image" ? "Image" : "\(result.dimensions) pixels")
                 }
             } else {
                 content
