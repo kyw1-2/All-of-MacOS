@@ -1451,7 +1451,7 @@ struct WorkspaceAttention: Identifiable {
     let action: () -> Void
 }
 
-private struct WorkspaceAttentionRow: View {
+struct WorkspaceAttentionRow: View {
     let item: WorkspaceAttention
     let showsDivider: Bool
     let dismiss: () -> Void
