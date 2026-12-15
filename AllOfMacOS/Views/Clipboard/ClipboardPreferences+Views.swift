@@ -3,40 +3,61 @@ import AppKit
 import SwiftUI
 import WebKit
 
-/// Every URL becomes its own native dragging item. A single NSItemProvider
-/// cannot represent several public.file-url values without dropping files.
-struct ClipboardNativeDragView: NSViewRepresentable {
-    let entry: ClipboardEntry
-    static func fileWriters(for entry: ClipboardEntry) -> [NSPasteboardItem] {
-        entry.fileURLs.map { url in
-            let writer = NSPasteboardItem()
-            writer.setString(url.absoluteString, forType: .fileURL)
-            writer.setString(entry.id.uuidString, forType: NSPasteboard.PasteboardType(PasteClipboardDrag.entryType))
-            return writer
-        }
+/// One ordered, filtered URL snapshot per card update. Mouse events and
+/// individual icons must never reparse the entire pasteboard representation.
+struct ClipboardFileDrag: Equatable {
+    let id: UUID
+    let version: UUID
+    let expiresAt: Date?
+    let urls: [URL]
+
+    init?(_ entry: ClipboardEntry, resolve: (ClipboardEntry) -> [URL] = { $0.fileURLs }) {
+        let urls = resolve(entry)
+        guard !urls.isEmpty else { return nil }
+        id = entry.id
+        version = entry.contentVersion
+        expiresAt = entry.expiresAt
+        self.urls = urls
     }
-    func makeNSView(context: Context) -> DragView { let view = DragView(); view.entry = entry; return view }
-    func updateNSView(_ view: DragView, context: Context) { view.entry = entry }
+
+    func isValid(at date: Date) -> Bool { expiresAt.map { date < $0 } ?? true }
+
+    /// A single NSItemProvider would drop all but one public.file-url value.
+    @MainActor func writer(for url: URL) -> NSPasteboardItem {
+        let writer = NSPasteboardItem()
+        writer.setString(url.absoluteString, forType: .fileURL)
+        writer.setString(id.uuidString, forType: NSPasteboard.PasteboardType(PasteClipboardDrag.entryType))
+        return writer
+    }
+}
+
+struct ClipboardNativeDragView: NSViewRepresentable {
+    let files: ClipboardFileDrag
+    func makeNSView(context: Context) -> DragView { let view = DragView(); view.files = files; return view }
+    func updateNSView(_ view: DragView, context: Context) { view.files = files }
     final class DragView: NSView, NSDraggingSource {
-        var entry: ClipboardEntry?
+        var files: ClipboardFileDrag? {
+            didSet { if start != nil, oldValue != files { start = nil } }
+        }
         private var monitor: Any?
         private var start: NSPoint?
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil
+            start = nil
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
-                guard let self, event.window === self.window, let entry = self.entry, !entry.fileURLs.isEmpty else { return event }
+                guard let self, event.window === self.window else { return event }
                 let point = self.convert(event.locationInWindow, from: nil)
                 if event.type == .leftMouseDown { self.start = self.bounds.contains(point) ? point : nil }
                 if event.type == .leftMouseUp { self.start = nil }
                 guard event.type == .leftMouseDragged, let start = self.start,
                       hypot(point.x - start.x, point.y - start.y) > 5 else { return event }
                 self.start = nil
-                let items = ClipboardNativeDragView.fileWriters(for: entry).enumerated().map { index, writer in
-                    let url = entry.fileURLs[index]
-                    let item = NSDraggingItem(pasteboardWriter: writer)
+                guard let files = self.files, files.isValid(at: Date()) else { return event }
+                let items = files.urls.enumerated().map { index, url in
+                    let item = NSDraggingItem(pasteboardWriter: files.writer(for: url))
                     item.setDraggingFrame(NSRect(x: point.x + CGFloat(index % 4) * 4, y: point.y, width: 40, height: 40), contents: NSWorkspace.shared.icon(forFile: url.path))
                     return item
                 }
@@ -81,9 +102,9 @@ struct ClipboardCardDrag: ViewModifier {
     let concealed: Bool
     let provider: () -> NSItemProvider
     @ViewBuilder func body(content: Content) -> some View {
-        if concealed { content }
-        else if entry.fileURLs.isEmpty { content.onDrag(provider) }
-        else { content.background(ClipboardNativeDragView(entry: entry)) }
+        if concealed || (entry.expiresAt != nil && entry.hasExpired(at: Date())) { content }
+        else if let files = ClipboardFileDrag(entry) { content.background(ClipboardNativeDragView(files: files)) }
+        else { content.onDrag(provider) }
     }
 }
 
