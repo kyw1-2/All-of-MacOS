@@ -263,6 +263,41 @@ class SnapshotPlanTests(unittest.TestCase):
         report["system"] = off
         self.assertEqual(PLAN.check_accessibility(sample, "standard", "light"), ("system", off, off))
 
+    def test_native_comparison_does_not_pair_baseline_with_simulated_standard(self):
+        off = dict(zip(PLAN.AX_KEYS, (False, False, False)))
+        ambient = dict(off, reduceMotion=True, reduceTransparency=True)
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            def capture(case, mode, tab, source=None, system=ambient):
+                dest = out / case
+                dest.mkdir(exist_ok=True)
+                path = dest / f"tab{int(tab):02d}-980x652-{mode}-w0.json"
+                info = dict(title="Tool " + tab, frame=[980, 652], requested=[980, 652], reached=True,
+                            contentLayoutRect=[980, 600], png=[980, 652], backingScaleFactor=1)
+                if source:
+                    info["accessibility"] = dict(requested=case, source=source, system=system)
+                    info["sections"] = {"accessibility": dict(appearance=mode, **(off if case == "standard" else system))}
+                path.write_text(json.dumps(info))
+                path.with_suffix(".png").write_bytes(b"paired image")
+            for mode in ("light", "dark"):
+                for tab in PLAN.TABS:
+                    capture("standard", mode, tab, "app-fixture")
+                    capture(PLAN.RUNNER_NATIVE, mode, tab, "system")
+                    capture("baseline", mode, tab)
+            self.assertEqual(PLAN.comparison_case(out / "standard"), PLAN.RUNNER_NATIVE)
+            PLAN.compare_design(out, "a" * 40, "b" * 40)
+            receipt = json.loads((out / "comparison.json").read_text())
+            self.assertEqual(receipt["candidateOS"], ambient)
+            self.assertEqual(receipt["baselineOSReceipts"], 0)
+            self.assertEqual(len(receipt["pairs"]), 26)
+            self.assertTrue(all(row["candidate"].startswith(PLAN.RUNNER_NATIVE + "/") for row in receipt["pairs"]))
+            capture(PLAN.RUNNER_NATIVE, "dark", "1", "app-fixture")
+            with self.assertRaises(ValueError):
+                PLAN.compare_design(out, "a" * 40, "b" * 40)
+            capture(PLAN.RUNNER_NATIVE, "dark", "1", "system", off)
+            with self.assertRaises(ValueError):
+                PLAN.compare_design(out, "a" * 40, "b" * 40)
+
     def test_draft_marker_rejects_clipping_and_inherited_viewport_size(self):
         self.assertTrue(PLAN.full_marker(dict(size=[68, 20], visible=[68, 20])))
         self.assertFalse(PLAN.full_marker(dict(size=[68, 20], visible=[68, 12])))

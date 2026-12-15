@@ -81,14 +81,17 @@ enum AOMPreviewAccessibility {
     enum Mode: String {
         case standard, reduceTransparency = "reduce-transparency", increaseContrast = "increase-contrast"
         case reduceMotion = "reduce-motion", combined
+        /// Comparison only: never override the same OS flags the baseline sees.
+        case runnerNative = "runner-native"
 
-        fileprivate var flags: AOMAccessibilityFixture {
+        fileprivate var flags: AOMAccessibilityFixture? {
             switch self {
             case .standard: .init()
             case .reduceTransparency: .init(reduceTransparency: true)
             case .increaseContrast: .init(increaseContrast: true)
             case .reduceMotion: .init(reduceMotion: true)
             case .combined: .init(reduceTransparency: true, increaseContrast: true, reduceMotion: true)
+            case .runnerNative: nil
             }
         }
     }
@@ -101,8 +104,8 @@ enum AOMPreviewAccessibility {
     }()
 
     fileprivate static let fixture: AOMAccessibilityFixture? = {
-        guard let mode, !AOMAccessibilityFixture.system.matches(mode.flags) else { return nil }
-        return mode.flags
+        guard let flags = mode?.flags, !AOMAccessibilityFixture.system.matches(flags) else { return nil }
+        return flags
     }()
 
     static var report: [String: Any] {

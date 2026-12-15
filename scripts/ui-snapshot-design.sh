@@ -73,29 +73,40 @@ try_native() {
 }
 modes="light dark"
 status=0
-if [[ -n "$baseline_bin" ]]; then
-  SNAPSHOT_MODES="$modes" SNAPSHOT_EXTRAS=none \
-    bash "$script/ui-snapshot-matrix.sh" "$baseline_bin" "$out/baseline" "${scope[@]}" || status=1
-fi
 for study in ${SNAPSHOT_CASES:?}; do
   extras=none
   case "$study" in
-    standard) extras="${SNAPSHOT_EXTRAS:-none}";;
+    standard) request=(0 0 0); extras="${SNAPSHOT_EXTRAS:-none}";;
     reduce-transparency) request=(1 0 0);;
     increase-contrast) request=(0 1 0);;
     reduce-motion) request=(0 0 1);;
     combined) request=(1 1 1);;
     *) echo "Unknown accessibility case" >&2; exit 1;;
   esac
-  if [[ "$study" != standard ]] && ! try_native "${request[@]}"; then
+  if ! try_native "${request[@]}"; then
     restore_accessibility
     echo "$study: runner preference unavailable; will check app fixture unless OS already matches."
   fi
   SNAPSHOT_MODES="$modes" SNAPSHOT_DESIGN_CASE="$study" SNAPSHOT_EXTRAS="$extras" \
     bash "$script/ui-snapshot-matrix.sh" "$bin" "$out/$study" "${scope[@]}" || status=1
-  restore_accessibility
   python3 -I "$script/ui-snapshot-plan.py" --check-design "$out/$study" "$study" 2>&1 |
     tee "$out/$study/verification.txt" || status=1
+  if [[ "$study" = standard && -n "$baseline_bin" ]]; then
+    # Both sides see the same native OS flags. If the standard case had to
+    # simulate any flag within AOM, render today's app once without overrides.
+    if comparison="$(python3 -I "$script/ui-snapshot-plan.py" --comparison-case "$out/standard")"; then
+      if [[ "$comparison" = runner-native ]]; then
+        echo "Standard used app fixtures; adding 26 native-context comparison frames."
+        SNAPSHOT_MODES="$modes" SNAPSHOT_DESIGN_CASE="$comparison" SNAPSHOT_EXTRAS=none \
+          bash "$script/ui-snapshot-matrix.sh" "$bin" "$out/$comparison" "${scope[@]}" || status=1
+      fi
+      SNAPSHOT_MODES="$modes" SNAPSHOT_DESIGN_CASE= SNAPSHOT_EXTRAS=none \
+        bash "$script/ui-snapshot-matrix.sh" "$baseline_bin" "$out/baseline" "${scope[@]}" || status=1
+    else
+      status=1
+    fi
+  fi
+  restore_accessibility
 done
 if [[ -n "$baseline_bin" ]]; then
   python3 -I "$script/ui-snapshot-plan.py" --compare-design "$out" "${SNAPSHOT_COMPARE:?}" "${GITHUB_SHA:?}" || status=1
