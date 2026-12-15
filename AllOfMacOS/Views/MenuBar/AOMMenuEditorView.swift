@@ -85,6 +85,31 @@ enum AOMMenuDraftOps {
     }
 }
 
+/// Changes only the panel draft, never a live module or the workspace.
+enum AOMPanelDraftOps {
+    static func including(_ id: String, _ included: Bool, in draft: [String]?, restoring index: Int? = nil) -> [String]? {
+        guard var draft else { return nil }
+        if included, !draft.contains(id) {
+            draft.insert(id, at: min(draft.count, max(0, index ?? draft.count)))
+        } else if !included {
+            draft.removeAll { $0 == id }
+        }
+        return draft
+    }
+
+    static func dragValue(_ id: String, editor: UUID) -> String { "aom-panel:\(editor.uuidString):\(id)" }
+
+    static func reorder(_ payload: [String], editor: UUID, onto target: String, in draft: [String]?) -> (id: String, order: [String])? {
+        guard var draft, payload.count == 1, let value = payload.first,
+              let source = draft.first(where: { dragValue($0, editor: editor) == value }),
+              source != target, let from = draft.firstIndex(of: source), let to = draft.firstIndex(of: target),
+              from == draft.lastIndex(of: source), to == draft.lastIndex(of: target) else { return nil }
+        draft.remove(at: from)
+        draft.insert(source, at: to)
+        return (source, draft)
+    }
+}
+
 /// Opens the editor in a window of its own (from the icon's menu or panel).
 @MainActor
 enum AOMMenuEditorNavigation {
@@ -139,6 +164,9 @@ struct AOMMenuEditorView: View {
     @State private var restoringDefaults = false
     @State private var selection: UUID?
     @State private var panelSelection: String?
+    @State private var panelEditorID = UUID()
+    @State private var panelDropTarget: String?
+    @State private var hiddenPanelPositions: [String: Int] = [:]
     @State private var search = ""
     @State private var message: String?
     /// The first menu (ME-03), made once per load so its rows keep their ids.
@@ -342,6 +370,8 @@ struct AOMMenuEditorView: View {
                 let columns = draft.effectivePanelColumns
                 draft.panel = on ? nil : ids
                 if !on { draft.panelPerRow = columns }
+                resetPanelDrag()
+                hiddenPanelPositions = [:]
                 panelSelection = nil
             }))
             HStack {
@@ -367,7 +397,6 @@ struct AOMMenuEditorView: View {
                 Text("Turn off Follow Workspace to edit this order.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
-            panelEditControls
         }
     }
 
@@ -391,21 +420,6 @@ struct AOMMenuEditorView: View {
             }
         }
         .padding(4)
-    }
-
-    private var panelEditControls: some View {
-        HStack(spacing: 6) {
-            Spacer()
-            Button { movePanel(-1) } label: { Image(systemName: "arrow.up") }.help("Move up")
-                .accessibilityLabel("Move up").disabled(panelSelection == panelIDs.first)
-            Button { movePanel(1) } label: { Image(systemName: "arrow.down") }.help("Move down")
-                .accessibilityLabel("Move down").disabled(panelSelection == panelIDs.last)
-            Button(role: .destructive) {
-                if let id = panelSelection { draft.panel?.removeAll { $0 == id }; panelSelection = nil }
-            } label: { Image(systemName: "trash") }.help("Remove")
-        }
-        .controlSize(.small)
-        .disabled(followsWorkspace || panelSelection == nil)
     }
 
     private var inspector: some View {
@@ -508,13 +522,7 @@ struct AOMMenuEditorView: View {
                                          count: plan.columns), spacing: AOMSpace.x1) {
                     ForEach(plan.ids.prefix(plan.visibleCount), id: \.self) { id in
                         if let command = index[id] {
-                            Button { panelSelection = id } label: {
-                                previewCell(AOMMenuBarPanel.shortTitle(command), symbol: command.symbol, selected: id == panelSelection)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Select \(command.title)")
-                            .accessibilityAddTraits(id == panelSelection ? .isSelected : [])
-                            .help(command.title)
+                            panelDraftCard(command)
                         } else if id == AOMPanelPreviewPlan.awake {
                             previewCell("Awake 1 h", symbol: "cup.and.saucer")
                         }
@@ -523,9 +531,81 @@ struct AOMMenuEditorView: View {
             }
             .padding(AOMSpace.x2)
             .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-            Text("Click a quick action to select it, not run it.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            if let id = panelSelection, let command = index[id] {
+                panelDraftControls(command)
+            } else {
+                Text("Select an action to edit its placement in this draft.")
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+    }
+
+    private func panelDraftCard(_ command: AOMMenuCommand) -> some View {
+        let id = command.id
+        return VStack(spacing: 0) {
+            Button { panelSelection = id } label: {
+                previewCell(AOMMenuBarPanel.shortTitle(command), symbol: command.symbol, selected: id == panelSelection)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Select \(command.title)")
+            .accessibilityAddTraits(id == panelSelection ? .isSelected : [])
+            .help(command.title)
+            if !followsWorkspace {
+                Image(systemName: "line.3.horizontal")
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
+                    .frame(maxWidth: .infinity, minHeight: AOMSpace.x5)
+                    .contentShape(Rectangle())
+                    .draggable(AOMPanelDraftOps.dragValue(id, editor: panelEditorID))
+                    .help("Drag to reorder \(command.title)")
+                    .accessibilityHidden(true) // The selected action has Move buttons.
+            }
+        }
+        .aomDropTarget(panelDropTarget == id && !followsWorkspace, radius: AOMRadius.control)
+        .dropDestination(for: String.self) { items, _ in
+            guard let change = AOMPanelDraftOps.reorder(items, editor: panelEditorID, onto: id, in: draft.panel) else { return false }
+            draft.panel = change.order
+            panelSelection = change.id
+            return true
+        } isTargeted: { inside in
+            panelDropTarget = inside ? id : (panelDropTarget == id ? nil : panelDropTarget)
+        }
+    }
+
+    /// This changes the draft's list, not whether the feature runs. Keep an
+    /// unpinned selection here so the same switch can put it back.
+    private func panelDraftControls(_ command: AOMMenuCommand) -> some View {
+        let id = command.id
+        let list = panelIDs
+        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            Text(command.title).font(AOMFont.callout.weight(.semibold))
+                .lineLimit(2).accessibilityAddTraits(.isHeader)
+            Toggle("Include in quick actions", isOn: Binding(get: { panelIDs.contains(id) },
+                                                              set: { setPanelInclusion(id, included: $0) }))
+                .toggleStyle(.switch)
+                .help("Applies only to the panel layout after Apply")
+            HStack(spacing: AOMSpace.x1) {
+                Button { movePanel(-1) } label: { Label("Move earlier", systemImage: "arrow.up").labelStyle(.iconOnly) }
+                    .help("Move earlier").disabled(!list.contains(id) || id == list.first)
+                Button { movePanel(1) } label: { Label("Move later", systemImage: "arrow.down").labelStyle(.iconOnly) }
+                    .help("Move later").disabled(!list.contains(id) || id == list.last)
+            }
+        }
+        .controlSize(.small)
+        .disabled(followsWorkspace)
+    }
+
+    private func resetPanelDrag() {
+        panelEditorID = UUID()
+        panelDropTarget = nil
+    }
+
+    private func setPanelInclusion(_ id: String, included: Bool) {
+        guard let current = draft.panel,
+              let next = AOMPanelDraftOps.including(id, included, in: current, restoring: hiddenPanelPositions[id]) else { return }
+        if !included, let position = current.firstIndex(of: id) { hiddenPanelPositions[id] = position }
+        if included { hiddenPanelPositions[id] = nil }
+        draft.panel = next
     }
 
     private func previewCell(_ title: String, symbol: String, selected: Bool = false) -> some View {
@@ -539,6 +619,8 @@ struct AOMMenuEditorView: View {
                 restoringDefaults = true
                 selection = nil
                 panelSelection = nil
+                resetPanelDrag()
+                hiddenPanelPositions = [:]
                 message = isDirty ? "Apply to restore both menus, or Cancel to keep your changes." : nil
             }
             if let message { Text(message).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1) }
@@ -566,6 +648,8 @@ struct AOMMenuEditorView: View {
         baseRevision = store.layout.revision
         selection = nil
         panelSelection = nil
+        resetPanelDrag()
+        hiddenPanelPositions = [:]
     }
 
     private func edit(_ change: ([AOMStatusMenuLayout.Entry]) -> [AOMStatusMenuLayout.Entry]) {
@@ -578,7 +662,7 @@ struct AOMMenuEditorView: View {
             edit { AOMMenuDraftOps.insert(entry, after: selection, in: $0) }
             selection = entry.id
         } else if !followsWorkspace, !(draft.panel ?? []).contains(command.id) {
-            draft.panel = (draft.panel ?? []) + [command.id]
+            setPanelInclusion(command.id, included: true)
             panelSelection = command.id
         }
     }

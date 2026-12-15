@@ -3,9 +3,9 @@ import AppKit
 
 /// 7.42.2 (7.42.1 menu bar report, decision 2): beside AOM's icon, at most
 /// one thing that is running now and one value the person chose to keep
-/// there. Idle, the icon stands alone; Focus adds "18m", a recording
-/// "REC 04m". A state that already has its own menu bar item (Focus's
-/// countdown, the meeting countdown, the muted-mic icon) isn't repeated.
+/// there. Idle, the icon stands alone; a timed Keep Awake session adds
+/// "Awake 18m", a recording "REC 04m". A state with its own menu bar item
+/// (the meeting countdown or muted-mic icon) isn't repeated.
 enum AOMMenuBarStatus {
     /// What is running, as the app knows it now.
     struct Inputs: Equatable {
@@ -16,6 +16,7 @@ enum AOMMenuBarStatus {
         var triggersPaused = false
         var meetingMinutes: Int?
         var meetingShownElsewhere = false
+        var keepAwakeMinutesLeft: Int?
     }
 
     /// The running states, in the order they win the one place.
@@ -24,6 +25,7 @@ enum AOMMenuBarStatus {
         case micMuted
         case triggersPaused
         case meeting(minutes: Int)
+        case keepAwake(minutes: Int)
 
         /// The words in the menu bar.
         var text: String {
@@ -33,6 +35,7 @@ enum AOMMenuBarStatus {
             case .micMuted: return "Mic Off"
             case .triggersPaused: return "Paused"
             case .meeting(let minutes): return MenuBarMeetingCountdown.token(minutes)
+            case .keepAwake(let minutes): return "Awake \(minutes)m"
             }
         }
 
@@ -45,11 +48,13 @@ enum AOMMenuBarStatus {
             case .triggersPaused: return "Gestures and shortcuts paused"
             case .meeting(let minutes):
                 return minutes > 0 ? "Next meeting in \(MenuBarMeetingCountdown.minuteLabel(minutes))" : "Meeting in progress"
+            case .keepAwake(let minutes):
+                return "Keep Awake, \(MenuBarMeetingCountdown.minuteLabel(minutes)) remaining"
             }
         }
     }
 
-    /// Recording → muted mic → paused triggers → the next meeting.
+    /// Recording → muted mic → paused triggers → next meeting → Keep Awake.
     /// When the one on top ends, the next that still holds shows again.
     static func live(_ inputs: Inputs) -> Live? {
         if let seconds = inputs.recordingSeconds {
@@ -58,6 +63,7 @@ enum AOMMenuBarStatus {
         if inputs.micMuted, !inputs.micShownElsewhere { return .micMuted }
         if inputs.triggersPaused { return .triggersPaused }
         if let minutes = inputs.meetingMinutes, !inputs.meetingShownElsewhere { return .meeting(minutes: max(0, minutes)) }
+        if let minutes = inputs.keepAwakeMinutesLeft, minutes > 0 { return .keepAwake(minutes: minutes) }
         return nil
     }
 
@@ -141,6 +147,7 @@ enum AOMMenuBarStatus {
         inputs.triggersPaused = TriggerSuppression.shared.isPaused
         inputs.meetingMinutes = MeetingAlerts.shared.minutesToNext
         inputs.meetingShownElsewhere = MeetingAlerts.shared.showsCountdownItem
+        inputs.keepAwakeMinutesLeft = KeepAwakeService.remainingMinutes(until: KeepAwakeService.shared.endsAt, now: Date())
         return inputs
     }
 
@@ -167,7 +174,7 @@ enum AOMMenuBarStatus {
     /// posts its own changes).
     static func needsTimer(live: Live?, pinned: Pinned) -> Bool {
         switch live {
-        case .recording, .meeting: return true
+        case .recording, .meeting, .keepAwake: return true
         default: return pinned.isStat || pinned == .volume || pinned == .battery || pinned == .shelf
         }
     }
