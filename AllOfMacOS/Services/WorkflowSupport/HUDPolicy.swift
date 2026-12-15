@@ -132,6 +132,15 @@ enum HUDPolicy {
         }
     }
 
+    /// Audio deadline notices belong in the Audio status and diagnostics,
+    /// not in an on-screen panel, including with All Feedback selected.
+    static func isAudioOverload(title: String, detail: String?) -> Bool {
+        let text = (title + " " + (detail ?? "")).lowercased()
+        return text.contains("crackle") || text.contains("audio overload") ||
+            (text.contains("overload") && (text.contains("airplay") || text.contains("homepod"))) ||
+            (text.contains("과부하") && (text.contains("오디오") || text.contains("홈팟")))
+    }
+
     /// Compatibility for old notices that were plain strings. New callers
     /// send a typed outcome instead; this is not an execution/permission gate.
     static func classifyLegacy(title: String, detail: String?) -> HUDFeedbackKind {
