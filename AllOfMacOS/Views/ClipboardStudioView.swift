@@ -316,13 +316,24 @@ struct ClipboardStudioView: View {
         let entries = filteredEntries
         let pending = search.isSearchPending
         let state = ClipboardEmptyContent.resolve(isLoading: store.isLoading, storage: store.storageStatus, paused: store.paused)
-        pageColumn(entries, pending: pending, state: state)
+        let page = clipboardPage(entries, pending: pending, state: state)
+        let active = clipboardLifecycle(page, pending: pending)
+        let sheets = clipboardSheets(active)
+        return clipboardDialogs(sheets)
+            .aomToast(toast)
+            // 6.0: the selected item and what can be done to it, in the action bar.
+            .aomBarContext(id: clipboardBarKey) { clipboardBarContext() }
+    }
+
+    private func clipboardPage(_ entries: [ClipboardEntry], pending: Bool, state: ClipboardEmptyContent) -> some View {
+        let base = pageColumn(entries, pending: pending, state: state)
         .aomPane()
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
             toolbarContent
             ToolbarItem(placement: .primaryAction) { meaningSwitch }
         }
+        return base
         .onChange(of: findRequest) { _, requested in
             guard requested else { return }
             findRequest = false
@@ -346,9 +357,12 @@ struct ClipboardStudioView: View {
                 .disabled(boardNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) { boardBeingRenamed = nil }
         }
+    }
+
+    private func clipboardLifecycle<Content: View>(_ content: Content, pending: Bool) -> some View {
         // Pinboard counts follow the history while the page is selected and on
         // screen, and catch up on return if the history changed meanwhile.
-        .aomVisibleTask(id: store.revision) {
+        let counted = content.aomVisibleTask(id: store.revision) {
             let revision = store.revision
             guard revision != boardCountsRevision else { return }
             let entries = store.entries
@@ -364,6 +378,7 @@ struct ClipboardStudioView: View {
                 ClipboardSettingsView()
             }
         }
+        let selectionAware = counted
         .onChange(of: search.displayedIDs) { _, ids in reconcileSelection(ids, pending: pending) }
         .onChange(of: pending) { _, pending in reconcileSelection(search.displayedIDs, pending: pending) }
         .onChange(of: target.selected) { _, id in
@@ -374,56 +389,72 @@ struct ClipboardStudioView: View {
         .onChange(of: store.boards.map(\.id)) { _, ids in
             if let board = search.board, !ids.contains(board) { search.board = nil; target.selected = nil }
         }
-        .aomPageLifecycle(onActivate: {
+        let active = selectionAware.aomPageLifecycle(onActivate: {
             calendarDay = Date()
             store.retryLockedStorage()
             _ = filteredEntries
             reconcileSelection(search.displayedIDs, pending: search.isSearchPending)
         }, onDeactivate: { cancelRename(); previewID = nil })
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-        .task {
-            guard AOMWorkbenchPreviewData.enabled else { return }
-            await store.ready()
-            guard !Task.isCancelled, store.entries.isEmpty else { return }
-            var samples = AOMWorkbenchPreviewData.clipboard()
-            if CommandLine.arguments.contains("--aom-preview-clipboard-age-sections") {
-                // Keep all three native section headers visible at the window
-                // minimum, independent of when or where the CI runner starts.
-                historyGrouping = .oneDay
-                let now = Date()
-                let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now.addingTimeInterval(-86_400)
-                let pinned = samples.entries.filter { !$0.pinboardIDs.isEmpty }.prefix(2)
-                let others = samples.entries.filter { $0.pinboardIDs.isEmpty }.prefix(4).enumerated().map { index, entry in
-                    var item = entry
-                    item.createdAt = index < 2 ? now : yesterday
-                    item.lastCopiedAt = item.createdAt
-                    return item
-                }
-                samples.entries = (Array(pinned) + others).sorted { $0.lastCopiedAt > $1.lastCopiedAt }
-            }
-            store.seedWorkbenchPreview(entries: samples.entries, boards: samples.boards)
-            if CommandLine.arguments.contains("--aom-preview-clipboard-selection"),
-               let sample = samples.entries.dropFirst().first, store.entries.contains(where: { $0.id == sample.id }) {
-                target.selected = sample.id
-            }
-        }
+        return active.task { await seedClipboardPreview() }
+#else
+        return active
 #endif
+    }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    private func seedClipboardPreview() async {
+        guard AOMWorkbenchPreviewData.enabled else { return }
+        await store.ready()
+        guard !Task.isCancelled, store.entries.isEmpty else { return }
+        var samples = AOMWorkbenchPreviewData.clipboard()
+        if CommandLine.arguments.contains("--aom-preview-clipboard-age-sections") {
+            // Keep all three native section headers visible at the window
+            // minimum, independent of when or where the CI runner starts.
+            historyGrouping = .oneDay
+            let now = Date()
+            let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now.addingTimeInterval(-86_400)
+            let pinned = samples.entries.filter { !$0.pinboardIDs.isEmpty }.prefix(2)
+            let others = samples.entries.filter { $0.pinboardIDs.isEmpty }.prefix(4).enumerated().map { index, entry in
+                var item = entry
+                item.createdAt = index < 2 ? now : yesterday
+                item.lastCopiedAt = item.createdAt
+                return item
+            }
+            samples.entries = (Array(pinned) + others).sorted { $0.lastCopiedAt > $1.lastCopiedAt }
+        }
+        store.seedWorkbenchPreview(entries: samples.entries, boards: samples.boards)
+        if CommandLine.arguments.contains("--aom-preview-clipboard-selection"),
+           let sample = samples.entries.dropFirst().first, store.entries.contains(where: { $0.id == sample.id }) {
+            target.selected = sample.id
+        }
+    }
+#endif
+
+    private func clipboardSheets<Content: View>(_ content: Content) -> some View {
+        content
         .sheet(isPresented: $showingNewBoardSheet) { newBoardSheet }
         .onChange(of: search.board) { _, board in savedBoard = board?.uuidString ?? "" }
         .onChange(of: search.kind) { _, kind in savedKind = kind?.rawValue ?? "" }
         .sheet(isPresented: $showingNewTextSheet) { newTextSheet }
-        .onAppear {
-            // D16: back to the pinboard and type last shown, if they still exist.
-            let restored = ClipboardLibraryFilterMemory.restore(board: savedBoard, kind: savedKind,
-                                                               boards: store.boards.map(\.id))
-            if search.board == nil { search.board = restored.board }
-            if search.kind == nil { search.kind = restored.kind }
-            // Isolated previews can open the settings sheet for review
-            // (`--aom-preview-clipboard-settings`).
-            if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-clipboard-settings") {
-                showingSettings = true
-            }
+        .onAppear(perform: restoreClipboardFilters)
+    }
+
+    private func restoreClipboardFilters() {
+        // D16: back to the pinboard and type last shown, if they still exist.
+        let restored = ClipboardLibraryFilterMemory.restore(board: savedBoard, kind: savedKind,
+                                                           boards: store.boards.map(\.id))
+        if search.board == nil { search.board = restored.board }
+        if search.kind == nil { search.kind = restored.kind }
+        // Isolated previews can open the settings sheet for review
+        // (`--aom-preview-clipboard-settings`).
+        if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-clipboard-settings") {
+            showingSettings = true
         }
+    }
+
+    private func clipboardDialogs<Content: View>(_ content: Content) -> some View {
+        let board = content
         .confirmationDialog("Delete “\(boardPendingDeletion?.name ?? "")”?", isPresented: Binding(
             get: { boardPendingDeletion != nil }, set: { if !$0 { boardPendingDeletion = nil } }), presenting: boardPendingDeletion) { review in
             let only = review.onlyHere
@@ -437,6 +468,7 @@ struct ClipboardStudioView: View {
         } message: { review in
             Text(ClipboardBoardDeletionCopy.message(onlyHere: review.onlyHere))
         }
+        let erase = board
         .confirmationDialog("Erase clipboard history?", isPresented: Binding(
             get: { pendingHistoryErase != nil }, set: { if !$0 { pendingHistoryErase = nil } }
         ), presenting: pendingHistoryErase) { review in
@@ -452,13 +484,11 @@ struct ClipboardStudioView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { review in Text(ClipboardEraseCopy.message(unpinned: review.count)) }
+        return erase
         .confirmationDialog("Recover clipboard storage?", isPresented: $showingRecoverConfirmation) {
             Button("Archive Unreadable File and Resume", role: .destructive) { Task { await store.recoverStorage() } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("The unreadable file is renamed and kept; AOM then starts a new history file.") }
-        .aomToast(toast)
-        // 6.0: the selected item and what can be done to it, in the action bar.
-        .aomBarContext(id: clipboardBarKey) { clipboardBarContext() }
     }
 
     /// What the bar's clipboard context depends on: the item and its pins.
@@ -645,107 +675,142 @@ struct ClipboardStudioView: View {
 
     private func library(_ entries: [ClipboardEntry]) -> some View {
         Group {
-            if gridLayout {
-                gallery(entries)
+            if gridLayout { gallery(entries) } else { listLayout(entries) }
+        }
+    }
+
+    private func listLayout(_ entries: [ClipboardEntry]) -> some View {
+        let sections = ageSections(entries)
+        let previewID = sections.isEmpty
+            ? target.preview(in: search.displayedIDs, autoHighlight: !isNarrowed)
+            : (target.preview(in: search.displayedIDs, autoHighlight: false) ?? sections.first?.rows.first?.id)
+        // One lookup for both readers. Looking at the first row is
+        // deliberately not the same as selecting it for a command.
+        let preview = previewID.flatMap { id in entries.first { $0.id == id } }
+        let concealed = preview.map { ClipboardSecretDisplay.conceals($0) } ?? false
+        let terms = ClipboardCardTitle.highlightTerms(search.query)
+        // AOMListDetail draws plain columns and protects the detail's
+        // minimum width by temporarily narrowing the list.
+        return AOMListDetail(listWidth: $listWidth, showsInspector: $showsInspector, narrowInspector: .inDetail,
+                             onArrangementChange: { inspectorBeside = $0.showsInspectorBeside }) {
+            clipboardListColumn(entries, sections: sections, terms: terms, previewID: previewID)
+        } detail: {
+            clipboardListDetail(preview, concealed: concealed)
+        } inspector: {
+            if showsInspector && inspectorBeside { inspector(preview, hidden: concealed) }
+        }
+        .aomListDetailSelection(target.selected)
+    }
+
+    private func clipboardListDetail(_ preview: ClipboardEntry?, concealed: Bool) -> some View {
+        Group {
+            if let preview {
+                detailPane(preview, hidden: concealed)
             } else {
-                let sections = ageSections(entries)
-                let previewID = sections.isEmpty
-                    ? target.preview(in: search.displayedIDs, autoHighlight: !isNarrowed)
-                    : (target.preview(in: search.displayedIDs, autoHighlight: false) ?? sections.first?.rows.first?.id)
-                // One lookup for both readers. Looking at the first row is
-                // deliberately not the same as selecting it for a command.
-                let preview = previewID.flatMap { id in entries.first { $0.id == id } }
-                let concealed = preview.map { ClipboardSecretDisplay.conceals($0) } ?? false
-                let terms = ClipboardCardTitle.highlightTerms(search.query)
-                // The list + detail template (b.2). Workbench 2: `AOMListDetail`
-                // draws plain columns now (no `.inspector` inset under the
-                // header), and keeps the detail at its minimum in a narrow
-                // window by drawing the list narrower than its stored width.
-                AOMListDetail(listWidth: $listWidth, showsInspector: $showsInspector, narrowInspector: .inDetail,
-                              onArrangementChange: { inspectorBeside = $0.showsInspectorBeside }) {
-                    AOMListColumn(rows: {
-                        ScrollViewReader { proxy in
-                            List(selection: $target.selected) {
-                                if sections.isEmpty {
-                                    ForEach(entries) { entry in
-                                        presentedRow(entry, matching: terms, previewID: previewID)
-                                    }
-                                } else {
-                                    ForEach(sections) { section in
-                                        Section {
-                                            ForEach(section.rows) { row in
-                                                presentedRow(entries[row.offset], matching: terms, previewID: previewID)
-                                            }
-                                        } header: {
-                                            Text(section.id.rawValue)
-                                                .accessibilityHint(section.id == .archive ? "Older copies, still saved in history" : "")
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-                                                .aomPreviewSection("clipboard.age.\(section.id.rawValue.lowercased())", [
-                                                    "count": section.rows.count
-                                                ])
-#endif
-                                        }
-                                    }
-                                }
-                            }
-                            // 7.66: switching from the gallery keeps the same item in view.
-                            .task { if let id = target.selected { proxy.scrollTo(id, anchor: .center) } }
-                            // Plain rows with hairlines: alternating fills also striped
-                            // the empty space under a short history.
-                            .listStyle(.inset(alternatesRowBackgrounds: false))
-                            .focused($listFocused)
-                            .scrollContentBackground(.hidden)
-                            // Two-line rows (title over source and time), as Mail.
-                            .environment(\.defaultMinListRowHeight, AOMSize.listRowDouble)
-                            .onKeyPress(.return) { copyFromSelection() }
-                            .onKeyPress(characters: .init(charactersIn: "c")) { press in copyFromSelection(press) }
-                            .onKeyPress(phases: .down) { press in filterFromList(press) }
-                            .onChange(of: historyGrouping) { _, _ in
-                                if let id = target.selected { proxy.scrollTo(id, anchor: .center) }
-                            }
-                            .aomPageDeleteCommand { if let entry = liveEntry() { delete(entry) } }
-                            .accessibilityLabel("Clipboard items")
-                            .accessibilityHint("Type to filter, or press Command F to focus search.")
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-                            .aomPreviewSection("clipboard.ages", [
-                                "pinned": sections.first(where: { $0.id == .pinned })?.rows.count ?? 0,
-                                "today": sections.first(where: { $0.id == .today })?.rows.count ?? 0,
-                                "archive": sections.first(where: { $0.id == .archive })?.rows.count ?? 0
-                            ])
-#endif
-                        }
-                    }, footer: {
-                        AOMAddRemoveBar(addLabel: "New Text Item", add: {
-                            newText = ""
-                            showingNewTextSheet = true
-                        }, removeLabel: "Delete Item", remove: liveEntry().map { entry in
-                            { if let now = liveEntry(expecting: entry.id) { delete(now) } }
-                        }) {
-                            Button("New Pinboard…") { presentNewBoard() }
-                            Button("Open Shelf") { ClipboardPanelController.shared.show() }
-                            Divider()
-                            Button("Erase History…", role: .destructive) { pendingHistoryErase = store.reviewHistoryErase() }
-                                .disabled(!store.entries.contains { $0.pinboardIDs.isEmpty })
-                        }
-                    })
-                } detail: {
-                    Group {
-                        if let preview {
-                            detailPane(preview, hidden: concealed)
-                        } else {
-                            Label("Select an item to preview it.", systemImage: "doc.on.clipboard")
-                                .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
-                                .padding(AOMSpace.pageMargin)
-                        }
-                    }
-                } inspector: {
-                    if showsInspector && inspectorBeside {
-                        inspector(preview, hidden: concealed)
-                    }
-                }
-                .aomListDetailSelection(target.selected)
+                Label("Select an item to preview it.", systemImage: "doc.on.clipboard")
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    .padding(AOMSpace.pageMargin)
             }
         }
+    }
+
+    private func clipboardListColumn(_ entries: [ClipboardEntry], sections: [ClipboardLibraryAge.Section],
+                                     terms: [String], previewID: UUID?) -> some View {
+        AOMListColumn(rows: {
+            ScrollViewReader { proxy in
+                clipboardNativeList(entries, sections: sections, terms: terms, previewID: previewID, proxy: proxy)
+            }
+        }, footer: { clipboardListFooter })
+    }
+
+    private var clipboardListFooter: some View {
+        let remove: (() -> Void)? = liveEntry().map { entry in
+            { if let now = liveEntry(expecting: entry.id) { delete(now) } }
+        }
+        return AOMAddRemoveBar(addLabel: "New Text Item", add: {
+            newText = ""
+            showingNewTextSheet = true
+        }, removeLabel: "Delete Item", remove: remove) {
+            Button("New Pinboard…") { presentNewBoard() }
+            Button("Open Shelf") { ClipboardPanelController.shared.show() }
+            Divider()
+            Button("Erase History…", role: .destructive) { pendingHistoryErase = store.reviewHistoryErase() }
+                .disabled(!store.entries.contains { $0.pinboardIDs.isEmpty })
+        }
+    }
+
+    private func clipboardNativeList(_ entries: [ClipboardEntry], sections: [ClipboardLibraryAge.Section],
+                                     terms: [String], previewID: UUID?, proxy: ScrollViewProxy) -> some View {
+        let rows = List(selection: $target.selected) {
+            clipboardListRows(entries, sections: sections, terms: terms, previewID: previewID)
+        }
+        let styled = rows
+            // 7.66: switching from the gallery keeps the same item in view.
+            .task { if let id = target.selected { proxy.scrollTo(id, anchor: .center) } }
+            // Plain rows with hairlines; no striped fills below the history.
+            .listStyle(.inset(alternatesRowBackgrounds: false))
+            .focused($listFocused)
+            .scrollContentBackground(.hidden)
+            // Two-line rows (title over source and time), as Mail.
+            .environment(\.defaultMinListRowHeight, AOMSize.listRowDouble)
+        let interactive = styled
+            .onKeyPress(.return) { copyFromSelection() }
+            .onKeyPress(characters: .init(charactersIn: "c")) { press in copyFromSelection(press) }
+            .onKeyPress(phases: .down) { press in filterFromList(press) }
+            .onChange(of: historyGrouping) { _, _ in
+                if let id = target.selected { proxy.scrollTo(id, anchor: .center) }
+            }
+            .aomPageDeleteCommand(perform: deleteSelectedLibraryItem)
+            .accessibilityLabel("Clipboard items")
+            .accessibilityHint("Type to filter, or press Command F to focus search.")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        return interactive.aomPreviewSection("clipboard.ages", clipboardAgePreviewFacts(sections))
+#else
+        return interactive
+#endif
+    }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    private func clipboardAgePreviewFacts(_ sections: [ClipboardLibraryAge.Section]) -> [String: Any] {
+        [
+            "pinned": sections.first(where: { $0.id == .pinned })?.rows.count ?? 0,
+            "today": sections.first(where: { $0.id == .today })?.rows.count ?? 0,
+            "archive": sections.first(where: { $0.id == .archive })?.rows.count ?? 0
+        ]
+    }
+#endif
+
+    @ViewBuilder
+    private func clipboardListRows(_ entries: [ClipboardEntry], sections: [ClipboardLibraryAge.Section],
+                                   terms: [String], previewID: UUID?) -> some View {
+        if sections.isEmpty {
+            ForEach(entries) { entry in
+                presentedRow(entry, matching: terms, previewID: previewID)
+            }
+        } else {
+            ForEach(sections) { section in
+                clipboardAgeSection(section, entries: entries, terms: terms, previewID: previewID)
+            }
+        }
+    }
+
+    private func clipboardAgeSection(_ section: ClipboardLibraryAge.Section, entries: [ClipboardEntry],
+                                     terms: [String], previewID: UUID?) -> some View {
+        Section {
+            ForEach(section.rows) { row in
+                presentedRow(entries[row.offset], matching: terms, previewID: previewID)
+            }
+        } header: {
+            Text(section.id.rawValue)
+                .accessibilityHint(section.id == .archive ? "Older copies, still saved in history" : "")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                .aomPreviewSection("clipboard.age.\(section.id.rawValue.lowercased())", ["count": section.rows.count])
+#endif
+        }
+    }
+
+    private func deleteSelectedLibraryItem() {
+        if let entry = liveEntry() { delete(entry) }
     }
 
     private func ageSections(_ entries: [ClipboardEntry]) -> [ClipboardLibraryAge.Section] {
