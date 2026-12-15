@@ -277,16 +277,21 @@ final class AOM802GhidraTests: XCTestCase {
 
     // MARK: N4 streamable menu bar scripts (SwiftBar StreamablePlugin)
 
-    func testStreamSeparatorStartsANewMenu() {
+    func testStreamSeparatorPublishesAWholeMenuAndSupportsAnEmptyFrame() {
+        let inbox = MenuBarStreamInbox(onWarning: { _ in })
+        for line in ["CPU 10%", "---", "Details"] { XCTAssertFalse(inbox.receive(line)) }
+        XCTAssertNil(inbox.drain())
+        XCTAssertTrue(inbox.receive(" ~~~ "))
+        XCTAssertEqual(inbox.drain()?.content, "CPU 10%\n---\nDetails")
+        XCTAssertFalse(inbox.receive("CPU 12%"))
+        XCTAssertTrue(inbox.receive("~~~"))
+        XCTAssertEqual(inbox.drain().flatMap { MenuBarScriptOutput.parse($0.content).title?.text }, "CPU 12%")
+        XCTAssertTrue(inbox.receive("~~~"))
+        XCTAssertEqual(inbox.drain()?.content, "", "A complete empty frame can hide the item")
+
         var buffer = MenuBarStreamBuffer()
-        for line in ["CPU 10%", "---", "Details"] { buffer.append(line) }
-        XCTAssertEqual(buffer.content, "CPU 10%\n---\nDetails")
-        buffer.append(" ~~~ ")
-        XCTAssertEqual(buffer.content, "")
-        XCTAssertEqual(buffer.resets, 1)
-        buffer.append("CPU 12%")
-        XCTAssertEqual(MenuBarScriptOutput.parse(buffer.content).title?.text, "CPU 12%")
-        for index in 0..<(MenuBarStreamBuffer.lineLimit + 10) { buffer.append("line \(index)") }
+        for index in 0..<MenuBarStreamBuffer.lineLimit { XCTAssertTrue(buffer.append("line \(index)")) }
+        XCTAssertFalse(buffer.append("over the line cap"))
         XCTAssertEqual(buffer.lines.count, MenuBarStreamBuffer.lineLimit)
     }
 
