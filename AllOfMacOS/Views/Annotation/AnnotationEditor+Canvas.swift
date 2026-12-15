@@ -5,6 +5,59 @@ import Vision
 import ImageIO
 import UniformTypeIdentifiers
 
+/// Only the live gesture is append-only. Replacing or clearing its draft
+/// (including Undo and a tool change) discards the extrema with it. The
+/// persisted object, selection handles and rendering code still use rect.
+struct AnnotationCanvasDraft {
+    private(set) var object: AnnotationObject?
+    private var extrema: Extrema?
+
+    init(_ object: AnnotationObject? = nil) { self.object = object }
+
+    // Keep the original extrema, not rect.maxX / maxY: reconstructing a
+    // maximum from an origin and a rounded width can lose a fractional point.
+    private struct Extrema {
+        var low: CGPoint
+        var high: CGPoint
+
+        mutating func include(_ point: CGPoint) {
+            low.x = min(low.x, point.x)
+            low.y = min(low.y, point.y)
+            high.x = max(high.x, point.x)
+            high.y = max(high.y, point.y)
+        }
+    }
+
+    mutating func append(_ point: CGPoint, tool: AnnotationKind, style: AnnotationStyle) {
+        guard tool.isFreehand, point.x.isFinite, point.y.isFinite else { return }
+        let startsStroke = object?.kind != tool
+        var next = Extrema(low: point, high: point)
+        if !startsStroke {
+            if let extrema {
+                next = extrema
+                next.include(point)
+            } else if let object {
+                // A replaced draft may already have moved or edited points.
+                // Rebuild once from those points, never a stale bounding box.
+                for old in object.points {
+                    guard old.x.isFinite, old.y.isFinite else { return }
+                    next.include(old)
+                }
+            }
+        }
+        let size = CGSize(width: next.high.x - next.low.x, height: next.high.y - next.low.y)
+        guard size.width.isFinite, size.height.isFinite else { return }
+        let rect = CGRect(origin: next.low, size: size)
+        if startsStroke {
+            object = AnnotationObject(kind: tool, rect: rect, style: style, points: [point])
+        } else {
+            object?.points.append(point)
+            object?.rect = rect
+        }
+        extrema = next
+    }
+}
+
 extension AnnotationEditorView {
     // MARK: - Canvas
 
@@ -312,18 +365,7 @@ extension AnnotationEditorView {
                 }
 
                 if tool.isFreehand {
-                    if draft == nil {
-                        draft = AnnotationObject(kind: tool, rect: .zero, style: style, points: [])
-                    }
-                    draft?.points.append(current)
-                    // The bounding rect is recomputed each time so the freehand
-                    // stroke stays selectable and movable like any other object.
-                    if let points = draft?.points, !points.isEmpty {
-                        draft?.rect = CGRect(x: points.map(\.x).min() ?? 0,
-                                             y: points.map(\.y).min() ?? 0,
-                                             width: (points.map(\.x).max() ?? 0) - (points.map(\.x).min() ?? 0),
-                                             height: (points.map(\.y).max() ?? 0) - (points.map(\.y).min() ?? 0))
-                    }
+                    canvasDraft.append(current, tool: tool, style: style)
                     return
                 }
 
