@@ -68,6 +68,15 @@ struct StatisticsView: View {
             }
         }
 
+        private struct LogKey: Hashable {
+            let date: Date?
+            let runsOnly: Bool
+        }
+
+        // Only offsets for the visible chart bins, never the events or titles.
+        // Built lazily: the opening chart doesn't scan or index the entire
+        // history just because the user might browse an empty day.
+        private var visited: [LogKey: [Int]] = [:]
         private weak var source: GestureStatistics?
         private var last: (revision: UInt64, calendar: Calendar, period: Period, valid: Range<Date>, snapshot: Snapshot)?
 
@@ -77,6 +86,7 @@ struct StatisticsView: View {
                last.revision == stats.eventRevision, last.period == period, last.calendar == calendar,
                last.valid.contains(now) { return last.snapshot }
             last = nil
+            visited.removeAll(keepingCapacity: true)
             let events = stats.events
             let series = StatisticsView.activitySeries(events: events, period: period, now: now, calendar: calendar)
             guard let interval = period.interval else {
@@ -120,6 +130,25 @@ struct StatisticsView: View {
                 }
             }
             return snapshot
+        }
+
+        func log(_ stats: GestureStatistics, snapshot: Snapshot, period: Period, now: Date, bucketStart: Date?,
+                 runsOnly: Bool, calendar: Calendar = .current) -> [GestureEvent] {
+            let events = stats.events
+            let unit = snapshot.series.unit
+            guard let last, source === stats, last.snapshot === snapshot,
+                  last.revision == stats.eventRevision, last.period == period,
+                  last.calendar == calendar, last.valid.contains(now),
+                  bucketStart == nil || snapshot.series.buckets.contains(where: { $0.start == bucketStart }) else {
+                return AOMActivityLog.events(events, now: now, within: period.interval, bucketStart: bucketStart,
+                                             hourly: unit == .hour, runsOnly: runsOnly, calendar: calendar, bucketUnit: unit)
+            }
+            let key = LogKey(date: bucketStart, runsOnly: runsOnly)
+            if let offsets = visited[key] { return offsets.map { events[$0] } }
+            let offsets = AOMActivityLog.recent(events, now: now, within: period.interval, bucketStart: bucketStart,
+                                                 unit: unit, runsOnly: runsOnly, calendar: calendar) { $0 }
+            visited[key] = offsets
+            return offsets.map { events[$0] }
         }
     }
 
@@ -167,6 +196,7 @@ struct StatisticsView: View {
         }
         .confirmationDialog("Reset gesture statistics?", isPresented: $confirmingReset) {
             Button("Reset Statistics", role: .destructive) {
+                selectedBucket = nil
                 stats.reset()
                 toast.show("Statistics reset; counting starts again now")
             }
@@ -183,18 +213,21 @@ struct StatisticsView: View {
             let snapshot = projection.read(stats, period: period, now: now, includesBreakdown: showsTotals)
             let figures = snapshot.figures
             let series = snapshot.series
+            let hasInputs = period == .all && series.buckets.isEmpty
+                ? stats.events.contains(where: { !$0.fired && $0.timestamp <= now })
+                : figures.detected > 0
             AOMPage {
                 // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §08, UX-06): the time
                 // axis across the full width first, the events of the chosen
                 // span right under it (Timing); the totals and the most-used
                 // inputs fold below, as the record's captions.
                 if series.buckets.isEmpty {
-                    if logRunsOnly || figures.detected == 0 || stats.events.isEmpty { noRuns(figures) }
+                    if logRunsOnly || !hasInputs { noRuns(figures, hasInputs: hasInputs) }
                 } else {
                     activitySection(snapshot, now: now, wide: geometry.size.width >= AOMSize.readableText + AOMSpace.pageMargin * 2)
                 }
-                if !series.buckets.isEmpty || (figures.detected > 0 && !logRunsOnly && !stats.events.isEmpty) {
-                    eventLogSection(series, now: now)
+                if !series.buckets.isEmpty || (hasInputs && !logRunsOnly) {
+                    eventLogSection(snapshot, now: now)
                 }
                 DisclosureGroup(isExpanded: $showsTotals) {
                     if showsTotals {
@@ -344,19 +377,28 @@ struct StatisticsView: View {
         return anySelected ? line.opacity(0.35) : line
     }
 
-    private func noRuns(_ figures: Figures) -> some View {
-        let hasInputs = figures.detected > 0 && !stats.events.isEmpty
+    enum EmptyRoute {
+        case inputs, totals, automation
+        init(hasInputs: Bool, olderRuns: Bool) {
+            // Lifetime totals may survive past the last run in the retained
+            // log. Keep the remaining inputs reachable in that state.
+            self = hasInputs ? .inputs : olderRuns ? .totals : .automation
+        }
+    }
+
+    private func noRuns(_ figures: Figures, hasInputs: Bool) -> some View {
         let olderRuns = period == .all && figures.fired > 0
         let message = olderRuns ? "The recent log has no runs. Open Totals for all \(figures.fired.formatted()) runs."
             : hasInputs ? "Review the inputs AOM detected in this period."
             : "Run a shortcut or gesture to see it on the chart."
         return AOMEmptyState(olderRuns ? "No Recent Runs" : hasInputs ? "Inputs Detected" : "Try an Automation",
                              systemImage: "bolt.horizontal.circle", message: message) {
-            if olderRuns {
-                Button("Show Totals") { showsTotals = true }.aomPrimaryButton()
-            } else if hasInputs && logRunsOnly {
+            switch EmptyRoute(hasInputs: hasInputs, olderRuns: olderRuns) {
+            case .inputs:
                 Button("Show Inputs") { logRunsOnly = false }.aomPrimaryButton()
-            } else {
+            case .totals:
+                Button("Show Totals") { showsTotals = true }.aomPrimaryButton()
+            case .automation:
                 Button("Open Automation") { AOMSetupRoute.automation.open() }
                     .aomPrimaryButton()
                     .disabled(PresetManager.isUIPreview)
@@ -480,13 +522,13 @@ struct StatisticsView: View {
     }
 #endif
 
-    private func eventLogSection(_ series: ActivitySeries, now: Date) -> some View {
+    private func eventLogSection(_ snapshot: ActivityProjection.Snapshot, now: Date) -> some View {
+        let series = snapshot.series
         let filter = eventFilter
         let runsOnly = filter.wrappedValue
         let bucketStart = bucket(at: selectedBucket, in: series)?.start
-        let shown = AOMActivityLog.events(stats.events, now: now, within: period.interval,
-                                          bucketStart: bucketStart, hourly: series.unit == .hour, runsOnly: runsOnly,
-                                          bucketUnit: series.unit)
+        let shown = projection.log(stats, snapshot: snapshot, period: period, now: now,
+                                    bucketStart: bucketStart, runsOnly: runsOnly)
         let scope = bucketStart.map(series.detailLabel(for:)) ?? period.rawValue
         // 7.36 (frontend-design: structure is information; Web Interface
         // Guidelines: content handling): the log sits under its days, and a
@@ -737,10 +779,30 @@ struct StatisticsView: View {
         }
     }
 
+    /// Lifetime summaries are by input name, not by automation. Never
+    /// substitute an arbitrary first assignment when several share it.
+    static func uniqueOwner(of input: String, among candidates: [Trigger]) -> Trigger? {
+        var owner: Trigger?
+        for candidate in candidates where candidate.input.displayName == input {
+            guard owner == nil else { return nil }
+            owner = candidate
+        }
+        return owner
+    }
+
     /// Flat, unavailable items hidden (b.4).
     @ViewBuilder private func mostUsedMenu(_ entry: GestureStatEntry) -> some View {
-        if let trigger = triggers.first(where: { $0.input.displayName == entry.gesture }) {
-            Button("Show in Automation") { show(trigger) }
+        if let trigger = Self.uniqueOwner(of: entry.gesture, among: triggers) {
+            let preset = appState.currentPreset.id
+            Button("Show in Automation") {
+                guard !PresetManager.isUIPreview, preset == appState.currentPreset.id,
+                      let current = Self.uniqueOwner(of: entry.gesture, among: triggers),
+                      current.id == trigger.id else {
+                    toast.show("The automation changed. Choose the input again.")
+                    return
+                }
+                show(current)
+            }
         }
         Button("Copy Input Name") {
             AOMPlainText.write(entry.gesture)
@@ -882,16 +944,22 @@ enum AOMActivityLog {
     static func events(_ events: [GestureEvent], now: Date, within interval: TimeInterval?, bucketStart: Date?,
                        hourly: Bool, runsOnly: Bool, calendar: Calendar = .current,
                        bucketUnit: Calendar.Component? = nil) -> [GestureEvent] {
+        recent(events, now: now, within: interval, bucketStart: bucketStart,
+               unit: bucketUnit ?? (hourly ? .hour : .day), runsOnly: runsOnly, calendar: calendar) { events[$0] }
+    }
+
+    fileprivate static func recent<T>(_ events: [GestureEvent], now: Date, within interval: TimeInterval?, bucketStart: Date?,
+                                      unit: Calendar.Component, runsOnly: Bool, calendar: Calendar, collect: (Int) -> T) -> [T] {
         let earliest = interval.map { now.addingTimeInterval(-$0) }
-        let unit = bucketUnit ?? (hourly ? .hour : .day)
         let bin = bucketStart.flatMap { calendar.dateInterval(of: unit, for: $0) }
-        var result: [GestureEvent] = []
-        for event in events.reversed() {
+        var result: [T] = []
+        for i in events.indices.reversed() {
+            let event = events[i]
             if let earliest, event.timestamp < earliest { continue }
             guard event.timestamp <= now else { continue }
             if runsOnly && !event.fired { continue }
             if let bin, !(bin.start..<bin.end).contains(event.timestamp) { continue }
-            result.append(event)
+            result.append(collect(i))
             if result.count == limit { break }
         }
         return result
