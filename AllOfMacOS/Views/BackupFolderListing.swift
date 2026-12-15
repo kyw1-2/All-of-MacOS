@@ -32,7 +32,14 @@ struct BackupFolderListing {
             phase = .unavailable
             return
         }
-        rows = result
+        // Foundation may enumerate /var/... as /private/var/... on macOS.
+        // Only after validating each direct parent, express its row using
+        // the same directory spelling as the user's current visit. Keep the
+        // exact URL check in allows; never resolve a symlink at the leaf.
+        rows = result.map { row in
+            (date: row.date, size: row.size,
+             url: current.appendingPathComponent(row.url.lastPathComponent, isDirectory: false))
+        }
         phase = .ready
     }
 
