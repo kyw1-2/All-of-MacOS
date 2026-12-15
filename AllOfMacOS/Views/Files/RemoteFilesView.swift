@@ -485,6 +485,9 @@ final class RemoteFilesModel: ObservableObject {
         if plan.nameAliasCount > 0 {
             reasons.append("\(plan.nameAliasCount) · names collide on this volume. Rename one copy and preview again.")
         }
+        if plan.unverifiedVersionCount > 0 {
+            reasons.append("\(plan.unverifiedVersionCount) · file versions couldn't be verified. Check modification dates on both sides before syncing.")
+        }
         return reasons
     }
 
