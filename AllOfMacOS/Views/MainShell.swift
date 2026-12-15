@@ -629,17 +629,21 @@ struct AOMAccentRoot<Content: View>: View {
 /// the resolved shortcut, so the menu is rebuilt when that changes and not on
 /// every AppState change.
 struct AOMSearchMenuItem: View {
-    let appState: AppState
-    let showMainWindow: () -> Void
+    let showLauncher: () -> Void
+    let showPreview: () -> Void
     @ObservedObject private var palette = AOMPaletteShortcutModel.shared
+
+    /// Search is a panel command, not a page visit. Never order the main
+    /// window forward behind it, even when Settings is the only window left.
+    /// Only isolated snapshots use MainWindow's in-place palette.
+    func open(isPreview: Bool = PresetManager.isUIPreview) {
+        if isPreview { showPreview() } else { showLauncher() }
+    }
 
     var body: some View {
         let keys = AOMPaletteShortcut.keyEquivalent(palette.shortcut)
-        Button("Search…") {
-            showMainWindow()
-            appState.showingCommandPalette = true
-        }
-        .keyboardShortcut(keys.0, modifiers: keys.1)
+        Button("Search…") { open() }
+            .keyboardShortcut(keys.0, modifiers: keys.1)
     }
 }
 
