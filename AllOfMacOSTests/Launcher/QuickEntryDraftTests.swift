@@ -73,6 +73,10 @@ final class QuickEntryDraftTests: XCTestCase {
                            code == 53 ? .close : .save)
         }
         XCTAssertNil(QuickEntryController.action(keyCode: 36, modifiers: [], composing: false))
+        XCTAssertNil(QuickEntryController.action(keyCode: 36, modifiers: [.command, .shift], composing: false))
+        XCTAssertNil(QuickEntryController.action(keyCode: 76, modifiers: [.command, .option], composing: false))
+        XCTAssertNil(QuickEntryController.action(keyCode: 53, modifiers: .control, composing: false))
+        XCTAssertEqual(QuickEntryController.action(keyCode: 76, modifiers: [.command, .numericPad], composing: false), .save)
         let permission = "Allow it in System Settings › Privacy & Security › Reminders"
         XCTAssertTrue(QuickEntryController.opensPrivacy(permission, destination: .reminder))
         XCTAssertFalse(QuickEntryController.opensPrivacy(permission, destination: .note))

@@ -54,8 +54,9 @@ final class QuickEntryController: ObservableObject {
     enum KeyAction { case save, close }
     static func action(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, composing: Bool) -> KeyAction? {
         guard !composing else { return nil }
-        if keyCode == 53 { return .close }
-        if (keyCode == 36 || keyCode == 76), modifiers.contains(.command) { return .save }
+        let chord = modifiers.intersection([.command, .option, .control, .shift])
+        if keyCode == 53, chord.isEmpty { return .close }
+        if (keyCode == 36 || keyCode == 76), chord == .command { return .save }
         return nil
     }
 
@@ -75,6 +76,7 @@ final class QuickEntryController: ObservableObject {
         panel.makeKey()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let panel = self.panel, event.window === panel,
+                  panel.attachedSheet == nil, NSApp.modalWindow == nil,
                   let action = Self.action(keyCode: event.keyCode, modifiers: event.modifierFlags,
                                            composing: self.composing) else { return event }
             if !event.isARepeat {
