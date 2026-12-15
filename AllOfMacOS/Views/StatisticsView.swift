@@ -196,6 +196,7 @@ struct StatisticsView: View {
         }
         .confirmationDialog("Reset gesture statistics?", isPresented: $confirmingReset) {
             Button("Reset Statistics", role: .destructive) {
+                selectedBucket = nil
                 stats.reset()
                 toast.show("Statistics reset; counting starts again now")
             }
@@ -212,17 +213,20 @@ struct StatisticsView: View {
             let snapshot = projection.read(stats, period: period, now: now, includesBreakdown: showsTotals)
             let figures = snapshot.figures
             let series = snapshot.series
+            let hasInputs = period == .all && series.buckets.isEmpty
+                ? stats.events.contains(where: { !$0.fired && $0.timestamp <= now })
+                : figures.detected > 0
             AOMPage {
                 // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §08, UX-06): the time
                 // axis across the full width first, the events of the chosen
                 // span right under it (Timing); the totals and the most-used
                 // inputs fold below, as the record's captions.
                 if series.buckets.isEmpty {
-                    if logRunsOnly || figures.detected == 0 || stats.events.isEmpty { noRuns(figures) }
+                    if logRunsOnly || !hasInputs { noRuns(figures, hasInputs: hasInputs) }
                 } else {
                     activitySection(snapshot, now: now, wide: geometry.size.width >= AOMSize.readableText + AOMSpace.pageMargin * 2)
                 }
-                if !series.buckets.isEmpty || (figures.detected > 0 && !logRunsOnly && !stats.events.isEmpty) {
+                if !series.buckets.isEmpty || (hasInputs && !logRunsOnly) {
                     eventLogSection(snapshot, now: now)
                 }
                 DisclosureGroup(isExpanded: $showsTotals) {
@@ -373,19 +377,28 @@ struct StatisticsView: View {
         return anySelected ? line.opacity(0.35) : line
     }
 
-    private func noRuns(_ figures: Figures) -> some View {
-        let hasInputs = figures.detected > 0 && !stats.events.isEmpty
+    enum EmptyRoute {
+        case inputs, totals, automation
+        init(hasInputs: Bool, olderRuns: Bool) {
+            // Lifetime totals may survive past the last run in the retained
+            // log. Keep the remaining inputs reachable in that state.
+            self = hasInputs ? .inputs : olderRuns ? .totals : .automation
+        }
+    }
+
+    private func noRuns(_ figures: Figures, hasInputs: Bool) -> some View {
         let olderRuns = period == .all && figures.fired > 0
         let message = olderRuns ? "The recent log has no runs. Open Totals for all \(figures.fired.formatted()) runs."
             : hasInputs ? "Review the inputs AOM detected in this period."
             : "Run a shortcut or gesture to see it on the chart."
         return AOMEmptyState(olderRuns ? "No Recent Runs" : hasInputs ? "Inputs Detected" : "Try an Automation",
                              systemImage: "bolt.horizontal.circle", message: message) {
-            if olderRuns {
-                Button("Show Totals") { showsTotals = true }.aomPrimaryButton()
-            } else if hasInputs && logRunsOnly {
+            switch EmptyRoute(hasInputs: hasInputs, olderRuns: olderRuns) {
+            case .inputs:
                 Button("Show Inputs") { logRunsOnly = false }.aomPrimaryButton()
-            } else {
+            case .totals:
+                Button("Show Totals") { showsTotals = true }.aomPrimaryButton()
+            case .automation:
                 Button("Open Automation") { AOMSetupRoute.automation.open() }
                     .aomPrimaryButton()
                     .disabled(PresetManager.isUIPreview)
@@ -766,10 +779,30 @@ struct StatisticsView: View {
         }
     }
 
+    /// Lifetime summaries are by input name, not by automation. Never
+    /// substitute an arbitrary first assignment when several share it.
+    static func uniqueOwner(of input: String, among candidates: [Trigger]) -> Trigger? {
+        var owner: Trigger?
+        for candidate in candidates where candidate.input.displayName == input {
+            guard owner == nil else { return nil }
+            owner = candidate
+        }
+        return owner
+    }
+
     /// Flat, unavailable items hidden (b.4).
     @ViewBuilder private func mostUsedMenu(_ entry: GestureStatEntry) -> some View {
-        if let trigger = triggers.first(where: { $0.input.displayName == entry.gesture }) {
-            Button("Show in Automation") { show(trigger) }
+        if let trigger = Self.uniqueOwner(of: entry.gesture, among: triggers) {
+            let preset = appState.currentPreset.id
+            Button("Show in Automation") {
+                guard !PresetManager.isUIPreview, preset == appState.currentPreset.id,
+                      let current = Self.uniqueOwner(of: entry.gesture, among: triggers),
+                      current.id == trigger.id else {
+                    toast.show("The automation changed. Choose the input again.")
+                    return
+                }
+                show(current)
+            }
         }
         Button("Copy Input Name") {
             AOMPlainText.write(entry.gesture)

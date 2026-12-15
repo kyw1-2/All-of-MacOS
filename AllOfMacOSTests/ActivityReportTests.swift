@@ -1,3 +1,4 @@
+import AOMCore
 import XCTest
 @testable import AllOfMacOS
 
@@ -26,6 +27,24 @@ final class ActivityReportTests: XCTestCase {
         XCTAssertEqual(lines.map(\.title), ["Search", "Search", "Lookup", "⌘K", "⌘K"])
         XCTAssertEqual(lines.map(\.detail), ["⌘K", "⌘K", "⌘K", nil, nil])
         XCTAssertEqual(lines.map(\.status), ["Ran", "Ran", "Ran", "Detected", "Ran"])
+    }
+
+    @MainActor func testNoRecentRunsCanStillRevealDetectedInputsOrLifetimeTotals() {
+        typealias Route = StatisticsView.EmptyRoute
+        XCTAssertEqual(Route(hasInputs: true, olderRuns: true), .inputs)
+        XCTAssertEqual(Route(hasInputs: true, olderRuns: false), .inputs)
+        XCTAssertEqual(Route(hasInputs: false, olderRuns: true), .totals)
+        XCTAssertEqual(Route(hasInputs: false, olderRuns: false), .automation)
+    }
+
+    @MainActor func testMostUsedInputNeverPicksAnArbitraryAutomation() {
+        let input = TriggerInput.keyboardShortcut(KeyboardShortcut(keyCode: 17, modifiers: .option))
+        let one = Trigger(name: "One", input: input)
+        let two = Trigger(name: "Two", input: input)
+        let name = input.displayName
+        XCTAssertEqual(StatisticsView.uniqueOwner(of: name, among: [one])?.id, one.id)
+        XCTAssertNil(StatisticsView.uniqueOwner(of: name, among: [one, two]))
+        XCTAssertNil(StatisticsView.uniqueOwner(of: name, among: []))
     }
 
     func testAxisIncludesLatestDayForAnyNumberOfBars() {
