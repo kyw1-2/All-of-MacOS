@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import SwiftUI
 
 /// Capture tools above a chronological contact sheet. Selecting a capture
@@ -13,6 +14,11 @@ struct CaptureStudioView: View {
     private let textCapture = TextCaptureSettings.shared
     @StateObject private var observation = AOMPageObservation([
         CaptureHistory.shared.aomChanges, ScreenRecordingService.shared.aomChanges, TextCaptureSettings.shared.aomChanges,
+        // Refresh Today/Yesterday even when the library stays untouched.
+        // The page gate coalesces a missed day or time-zone change while hidden.
+        NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .merge(with: NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange))
+            .map { _ in () }.eraseToAnyPublisher(),
     ])
     @Environment(\.aomPageActivity) private var pageActivity
     @Environment(\.aomReduceMotion) private var reduceMotion
@@ -130,8 +136,13 @@ struct CaptureStudioView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            pageContent
+        // Reconcile exactly the list we rendered. The stage doesn't need a
+        // timeline; command handlers always fetch a fresh live list.
+        let frame = studioView && !history.entries.isEmpty ? nil :
+            gallerySearch.library(in: history.entries, query: query, scope: selectedFilter)
+        let order = (frame?.entries ?? filteredEntries).map(\.id)
+        return HStack(spacing: 0) {
+            pageContent(frame)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 .task {
                     if let id = CapturePreviewSamples.seedIfRequested(into: history) {
@@ -162,7 +173,7 @@ struct CaptureStudioView: View {
         }
         // D05: a search or filter that hides the selected capture leaves
         // nothing selected; Return, Space, ⌫ and ⌘C then do nothing.
-        .onChange(of: filteredEntries.map(\.id)) { _, ids in
+        .onChange(of: order) { _, ids in
             // The stage always shows a capture; the gallery may show none selected.
             let next = CaptureGallerySelection.reconcile(anchor: selectedEntryID, others: selection,
                                                           order: ids, stage: studioView)
@@ -227,8 +238,8 @@ struct CaptureStudioView: View {
     }
 
     @ViewBuilder
-    private var pageContent: some View {
-        if studioView && !history.entries.isEmpty { studio } else { library }
+    private func pageContent(_ frame: CaptureGallerySearch.Library?) -> some View {
+        if let frame { library(frame) } else { studio }
     }
 
     // MARK: - Stage (Space: one capture large)
@@ -465,11 +476,7 @@ struct CaptureStudioView: View {
 
     /// Follow keyboard navigation in both gallery layouts. Mere focus (Tab
     /// or Esc) must not arm Return, Copy or Delete on an unselected capture.
-    private var library: some View {
-        // The factory checks every mutable history source. Do that once for
-        // this rendering pass, not again for the scope, focus, and strip.
-        // Commands deliberately still resolve the live history at execution.
-        let frame = gallerySearch.library(in: history.entries, query: query, scope: selectedFilter)
+    private func library(_ frame: CaptureGallerySearch.Library) -> some View {
         let focus = galleryFocused ? frame.focus(selectedEntryID) : nil
         let chosen = chosenIDs
         return ScrollViewReader { proxy in
@@ -1143,17 +1150,22 @@ struct CaptureStudioView: View {
         let kept = entry.isPinned
         // A menu can outlive an edit, an eviction or a query change. Resolve
         // this card, never "the selected one", against the live filtered list.
-        let current: () -> Bool = {
-            pageActivity.isActive && !studioView && CaptureReadingKey(entry) == key &&
-                filteredEntries.contains { $0 === entry }
+        let liveList: () -> [CaptureHistoryEntry]? = {
+            guard pageActivity.isActive, !studioView, CaptureReadingKey(entry) == key else { return nil }
+            let entries = filteredEntries
+            return entries.contains(where: { $0 === entry }) ? entries : nil
         }
+        let current = { liveList() != nil }
         return CaptureCard(
             entry: entry,
             asRow: asRow,
             isSelected: chosen.contains(entry.id),
             isFocused: galleryFocused,
             showsCheck: chosen.count > 1 && chosen.contains(entry.id),
-            onSelect: { modifiers in if current() { select(entry, modifiers: modifiers) } },
+            onSelect: { modifiers in
+                if let live = liveList() { select(entry, modifiers: modifiers, in: live) }
+            },
+            onDrag: { current() ? CaptureItemActions.dragProvider(entry) : NSItemProvider() },
             onEdit: { if current(), entry.studioMediaAvailable { CapturePreviewActions.edit(entry) } },
             onView: { if current() { view(entry) } },
             onPreview: { if current() { QuickAccessExpandedPreview.shared.open(entry: entry) } },
@@ -1177,11 +1189,11 @@ struct CaptureStudioView: View {
 
     // MARK: - Selection (7.48)
 
-    private func select(_ entry: CaptureHistoryEntry, modifiers: NSEvent.ModifierFlags) {
+    private func select(_ entry: CaptureHistoryEntry, modifiers: NSEvent.ModifierFlags, in live: [CaptureHistoryEntry]) {
         let next = CaptureGallerySelection.click(entry.id, command: modifiers.contains(.command),
                                                  shift: modifiers.contains(.shift),
                                                  anchor: selectedEntryID, others: selection,
-                                                 order: filteredEntries.map(\.id))
+                                                 order: live.map(\.id))
         selectedEntryID = next.anchor
         selection = next.others
         galleryFocused = true
@@ -1891,6 +1903,7 @@ private struct CaptureCard: View {
     /// A check on each chosen card while several are chosen.
     var showsCheck = false
     let onSelect: (NSEvent.ModifierFlags) -> Void
+    let onDrag: () -> NSItemProvider
     let onEdit: () -> Void
     let onView: () -> Void
     let onPreview: () -> Void
@@ -1957,7 +1970,7 @@ private struct CaptureCard: View {
         }
         .onHover { isHovered = $0 }
         .aomAnimation(.hover, value: isHovered)
-        .onDrag { CaptureItemActions.dragProvider(entry) }
+        .onDrag(onDrag)
         .help(details)
         .contextMenu { menuItems }
     }

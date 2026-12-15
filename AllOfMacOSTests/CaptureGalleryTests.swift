@@ -5,12 +5,12 @@ import XCTest
 /// No screen capture, shared history, or system pasteboard access.
 @MainActor
 final class CaptureGalleryTests: XCTestCase {
-    private func sample(_ kind: CaptureKind = .area, title: String? = nil) throws -> CaptureHistoryEntry {
+    private func sample(_ kind: CaptureKind = .area, title: String? = nil, capturedAt: Date = Date()) throws -> CaptureHistoryEntry {
         let context = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
                                              space: CGColorSpaceCreateDeviceRGB(),
                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         return CaptureHistoryEntry(image: try XCTUnwrap(context.makeImage()), kind: kind,
-                                   capturedAt: Date(), windowTitle: title, fileURL: nil)
+                                   capturedAt: capturedAt, windowTitle: title, fileURL: nil)
     }
 
     func testOneLibraryFrameKeepsCountsFocusAndActionTargetsInDisplayOrder() throws {
@@ -45,6 +45,24 @@ final class CaptureGalleryTests: XCTestCase {
         kept.isPinned = false
         XCTAssertFalse(review.matches([kept, note]), "An open command must recheck the live history")
         XCTAssertTrue(search.library(in: history, query: "", scope: .kept).entries.isEmpty)
+    }
+
+    func testUnchangedCaptureOrderRebasesAcrossMidnightAndZoneWithoutReindexing() throws {
+        let search = CaptureGallerySearch()
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let day = Date(timeIntervalSince1970: 86_400 * 20_000)
+        let entry = try sample(capturedAt: day.addingTimeInterval(23 * 3600))
+        let midnight = day.addingTimeInterval(86_400)
+        let first = search.library(in: [entry], query: "", scope: .all, now: entry.capturedAt, calendar: cal)
+        let next = search.library(in: [entry], query: "", scope: .all, now: midnight, calendar: cal)
+        XCTAssertEqual(first.timeline.groups.first?.period, .today)
+        XCTAssertEqual(next.timeline.groups.first?.period, .yesterday)
+        cal.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 9 * 3600))
+        let east = search.library(in: [entry], query: "", scope: .all, now: midnight, calendar: cal)
+        XCTAssertEqual(east.timeline.groups.first?.period, .today)
+        XCTAssertTrue(east.entries.first === entry)
+        XCTAssertEqual(search.scans, 1)
     }
 
     func testHeaderAndSpaceNeverTurnAnInvisibleAnchorOrMultiSelectionIntoTheFirstRow() throws {
