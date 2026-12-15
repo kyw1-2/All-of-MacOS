@@ -218,10 +218,12 @@ struct AOMActionBar: View {
                     .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .help(context.title ?? "Selection")
+                    .frame(minWidth: AOMSpace.x10, alignment: .leading)
                 Spacer(minLength: AOMSpace.x3)
                 let revision = contexts.revision
                 ForEach(Array(context.actions.prefix(directLimit).enumerated()), id: \.element.id) { index, action in
-                    AOMBarButton(title: action.title, keys: action.keysText,
+                    AOMBarButton(title: action.title, symbol: action.identity.symbol, keys: action.keysText,
                                  primary: index == 0 && action.buttonRole != .destructive,
                                  key: action.key, role: action.buttonRole) {
                         run(action, tab: tab, revision: revision)
@@ -320,6 +322,11 @@ struct AOMToolbarActions: View {
             .help("Every action for \(tab.title)")
             // Changing page closes the panel instead of showing another page's actions (V01/V04).
             .onChange(of: tab) { _, _ in showsActions = false }
+            // Even identical titles can represent different selected items.
+            // Never carry a highlighted command over to a new target.
+            .onChange(of: contexts.revision) { _, _ in
+                if showsActions { showsActions = false }
+            }
             .popover(isPresented: $showsActions, arrowEdge: .bottom) {
                 AOMActionPanel(title: context?.title ?? tab.title,
                                sections: panelSections(tab: tab, context: context),
@@ -346,7 +353,9 @@ struct AOMToolbarActions: View {
                                                   openPalette: { AOMLauncherController.shared.show() },
                                                   openSettings: { openSettings() })
         if let context, !context.actions.isEmpty {
-            sections.insert(AOMBarActionSection(title: context.title ?? "Selection", actions: context.actions), at: 0)
+            // The header already names the target. A selected clip titled
+            // "Run" or "Go to" must not collide with a section's identity.
+            sections.insert(AOMBarActionSection(title: "Selection", actions: context.actions), at: 0)
         }
         return sections
     }
@@ -355,6 +364,7 @@ struct AOMToolbarActions: View {
 /// A button in the bar: a word and its keys, the primary one tinted.
 private struct AOMBarButton: View {
     let title: String
+    let symbol: String
     let keys: String?
     let primary: Bool
     var key: SwiftUI.KeyboardShortcut? = nil
@@ -362,24 +372,48 @@ private struct AOMBarButton: View {
     let run: () -> Void
     @State private var hovering = false
 
+    private var ink: Color {
+        if role == .destructive { return AOMColor.dangerText }
+        return primary || hovering ? AOMColor.text : AOMColor.textGuide
+    }
+
+    private var label: some View {
+        Text(title)
+            .font(AOMFont.callout.weight(primary ? .semibold : .medium))
+            .foregroundStyle(ink)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
     var body: some View {
+        // Fit the translated label itself, not a guessed character count.
+        // Only the label changes: a single Button owns the shortcut and
+        // selected-item generation even while the drawer is resizing.
         Button(role: role, action: run) {
-            HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                Text(title)
-                    .lineLimit(1)
-                    .font(AOMFont.callout.weight(primary ? .semibold : .medium))
-                    .foregroundStyle(role == .destructive ? AOMColor.dangerText
-                                     : primary ? AOMColor.accent : (hovering ? AOMColor.text : AOMColor.textSecondary))
-                if let keys, !keys.isEmpty { AOMKeycap(text: keys) }
+            ViewThatFits(in: .horizontal) {
+                if let keys, !keys.isEmpty {
+                    HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                        label
+                        AOMKeycap(text: keys)
+                    }
+                    .fixedSize()
+                }
+                label
+                Image(systemName: symbol)
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(ink)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, AOMSpace.x2)
-            .frame(height: 24)
-            .background(hovering ? AOMColor.rowHover : (primary ? AOMColor.accent.opacity(0.09) : Color.clear),
-                        in: RoundedRectangle(cornerRadius: AOMRadius.control + 1, style: .continuous))
+            .frame(height: AOMIcon.hitArea)
+            .background(hovering ? AOMColor.rowHover : (primary ? AOMColor.accent.opacity(0.12) : Color.clear),
+                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .keyboardShortcut(key)
+        .accessibilityLabel(title)
+        .help(keys.map { "\(title)  \($0)" } ?? title)
         .onHover { hovering = $0 }
         .aomAnimation(.quick, value: hovering)
     }
@@ -397,6 +431,7 @@ struct AOMActionPanel: View {
     /// or index past the end.
     @State private var selectedID: String?
     @State private var hovered: String?
+    @Environment(\.controlActiveState) private var controlActiveState
     @FocusState private var focused: Bool
 
     /// The panel's actions in order, built once per render (V08: rows no
@@ -408,9 +443,20 @@ struct AOMActionPanel: View {
         let current = AOMActionPanelSelection.resolve(selectedID, in: actions.map(\.id))
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
             Text("Actions for \(title)")
-                .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
+                .aomText(AOMFont.headline, AOMColor.text)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .help(title)
+                .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, AOMSpace.x2)
                 .padding(.top, AOMSpace.x1)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                .aomPreviewSection("selection.panel", [
+                    "copy": current == "clip.copy",
+                    "deleteIsDestructive": actions.contains { $0.id == "clip.delete" && $0.buttonRole == .destructive },
+                    "unique": Set(actions.map(\.id)).count == actions.count
+                ])
+#endif
             // V08: a long list scrolls inside a bounded panel, and the
             // keyboard selection is scrolled into view.
             ScrollViewReader { proxy in
@@ -419,7 +465,8 @@ struct AOMActionPanel: View {
                         ForEach(sections) { section in
                             if section.id != sections.first?.id { Divider().padding(.vertical, AOMSpace.x1) }
                             Text(section.title)
-                                .aomText(AOMFont.caption, AOMColor.textTertiary)
+                                .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
+                                .accessibilityAddTraits(.isHeader)
                                 .padding(.horizontal, AOMSpace.x2)
                             ForEach(section.actions) { action in
                                 row(action, isSelected: action.id == current).id(action.id)
@@ -446,8 +493,9 @@ struct AOMActionPanel: View {
         .onKeyPress(.upArrow) { step(-1, in: actions, from: current); return .handled }
         .onKeyPress(.return) {
             // Resolved again at the moment of the key, by id.
-            guard let id = AOMActionPanelSelection.resolve(selectedID, in: flat.map(\.id)),
-                  let action = flat.first(where: { $0.id == id }) else { return .ignored }
+            let live = flat
+            guard let id = AOMActionPanelSelection.resolve(selectedID, in: live.map(\.id)),
+                  let action = live.first(where: { $0.id == id }) else { return .ignored }
             run(action)
             return .handled
         }
@@ -461,25 +509,32 @@ struct AOMActionPanel: View {
     }
 
     private func row(_ action: AOMBarAction, isSelected: Bool) -> some View {
-        Button { run(action) } label: {
+        let active = controlActiveState != .inactive
+        let label = action.buttonRole == .destructive ? AOMColor.dangerText : AOMColor.text
+        let ink = isSelected ? AOMColor.selectionInk(active: active) : label
+        let fill = isSelected ? AOMColor.selectionFill(active: active) : (hovered == action.id ? AOMColor.rowHover : .clear)
+        return Button(role: action.buttonRole) { run(action) } label: {
             HStack(spacing: AOMSpace.x2) {
-                AOMAppIcon(action.identity, size: AOMIcon.identityRow)
+                Image(systemName: action.identity.symbol)
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(ink)
+                    .frame(width: AOMIcon.identityRow)
+                    .accessibilityHidden(true)
                 Text(action.title)
-                    .aomText(AOMFont.body, isSelected ? Color.white : AOMColor.text)
+                    .aomText(AOMFont.body, ink)
                     .lineLimit(1)
                 Spacer(minLength: AOMSpace.x2)
                 if let keys = action.keysText, !keys.isEmpty {
-                    Text(keys)
-                        .aomText(AOMFont.caption.monospacedDigit(), isSelected ? Color.white.opacity(0.85) : AOMColor.textSecondary)
+                    AOMKeycap(text: keys, onSelection: isSelected && active).fixedSize()
                 }
             }
             .padding(.horizontal, AOMSpace.x2)
-            .frame(height: AOMSize.rowStandard - 4)
-            .background(isSelected ? AOMColor.selection : (hovered == action.id ? AOMColor.rowHover : .clear),
-                        in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+            .frame(height: AOMSize.rowStandard)
+            .background(fill, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(action.title)
         .accessibilityAddTraits(.aomSelected(isSelected))
         .onHover { inside in
             hovered = inside ? action.id : (hovered == action.id ? nil : hovered)
@@ -500,15 +555,20 @@ struct AOMActionPanel: View {
 enum AOMActionPanelSelection {
     /// A vanished explicit selection must never silently become another action.
     static func resolve(_ id: String?, in ids: [String]) -> String? {
-        guard let id else { return ids.first }
-        return ids.contains(id) ? id : nil
+        guard let target = id ?? ids.first, let first = ids.firstIndex(of: target),
+              first == ids.lastIndex(of: target) else { return nil }
+        return target
     }
 
     /// One step up or down, clamped at the ends.
     static func step(_ id: String?, by offset: Int, in ids: [String]) -> String? {
-        guard !ids.isEmpty else { return nil }
-        guard let index = resolve(id, in: ids).flatMap({ ids.firstIndex(of: $0) }) else { return ids.first }
-        return ids[min(max(index + offset, 0), ids.count - 1)]
+        // A duplicated ID must neither execute nor trap keyboard navigation
+        // on the same ambiguous entry. There are normally no duplicates.
+        var seen = Set<String>(), ambiguous = Set<String>()
+        for value in ids where !seen.insert(value).inserted { ambiguous.insert(value) }
+        let choices = ambiguous.isEmpty ? ids : ids.filter { !ambiguous.contains($0) }
+        guard let id, let index = choices.firstIndex(of: id) else { return choices.first }
+        return choices[min(max(index + offset, 0), choices.count - 1)]
     }
 }
 
