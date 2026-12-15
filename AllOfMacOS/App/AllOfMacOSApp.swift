@@ -220,9 +220,9 @@ struct SettingsView: View {
 struct BackupSettingsView: View {
     @EnvironmentObject var appState: AppState
     @State private var backupsEnabled = PresetManager.backupsEnabled
-    @State private var customPath = UserDefaults.standard.string(forKey: "AOMBackupPath") ?? ""
+    @AppStorage("AOMBackupPath") private var customPath: String?
     @State private var maxBackups = Double(PresetManager.maxBackups)
-    @State private var backups: [(date: Date, size: Int64, url: URL)] = []
+    @State private var listing = BackupFolderListing()
 
     /// Built once, not on every render of the sheet.
     private static let dateFormatter: DateFormatter = {
@@ -248,21 +248,17 @@ struct BackupSettingsView: View {
                         AOMRowSlider("Backups to keep", value: $maxBackups, in: 1...20, step: 1,
                                      format: { "\(Int($0))" })
                     }
-                    AOMSettingRow("Backup folder", detail: customPath.isEmpty ? "Default (~/.allofmacos_backups)" : customPath,
+                    AOMSettingRow("Backup folder", detail: folderLabel,
                                   symbol: "folder") {
                         HStack(spacing: AOMSpace.x2) {
                             Button("Choose…") {
                                 let panel = AOMFilePicker.open(files: false, folders: true, createsFolders: true)
                                 if panel.runModal() == .OK, let url = panel.url {
-                                    customPath = url.path
-                                    UserDefaults.standard.set(url.path, forKey: "AOMBackupPath")
+                                    setFolder(url)
                                 }
                             }
-                            if !customPath.isEmpty {
-                                Button("Reset") {
-                                    customPath = ""
-                                    UserDefaults.standard.removeObject(forKey: "AOMBackupPath")
-                                }
+                            if customPath?.isEmpty == false {
+                                Button("Reset") { setFolder(nil) }
                             }
                         }
                     }
@@ -278,7 +274,7 @@ struct BackupSettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, AOMSpace.x0_5)
 
-                AOMSection("Existing Backups", detail: backups.isEmpty ? nil : "\(backups.count)") {
+                AOMSection("Existing Backups", detail: listing.rows.isEmpty ? nil : "\(listing.rows.count)") {
                     // The section-title link of the other sheets ("Restore
                     // Capture Defaults"), not a bordered button.
                     AOMCardLink("Show in Finder", symbol: nil) {
@@ -286,30 +282,84 @@ struct BackupSettingsView: View {
                     }
                     .help("Open the backup folder in Finder")
                 } content: {
-                    if backups.isEmpty {
-                        AOMInlineEmpty(symbol: "doc.badge.clock", message: "No backups found yet.")
-                    } else {
-                        ForEach(Array(backups.enumerated()), id: \.offset) { _, backup in
-                            AOMSettingRow(Self.dateFormatter.string(from: backup.date), detail: backupSubtitle(backup),
-                                          symbol: "doc.badge.clock") {
-                                HStack(spacing: AOMSpace.x2) {
-                                    Button("Restore…") { confirmRestore(backup.url, date: backup.date) }
-                                        .accessibilityLabel("Restore the backup from \(Self.dateFormatter.string(from: backup.date))")
-                                    Button("Reveal") {
-                                        NSWorkspace.shared.selectFile(backup.url.path, inFileViewerRootedAtPath: "")
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    backupRows
                 }
             }
             .aomSettingsSheetContent()
         }.scrollIndicators(.aomQuiet)
-        .onAppear { backups = PresetManager.listBackups() }
+        .onAppear { refresh() }
+        .onChange(of: customPath) { _, _ in
+            if listing.request?.directory != PresetManager.configuredBackupDirectory { refresh() }
+        }
+        .task(id: listing.request) { [request = listing.request] in
+            guard let request, !Task.isCancelled else { return }
+            let rows = await Task.detached(priority: .utility) {
+                try? PresetManager.readBackups(in: request.directory)
+            }.value
+            guard !Task.isCancelled else { return }
+            listing.finish(rows, for: request, current: PresetManager.configuredBackupDirectory)
+        }
     }
 
-    private func backupSubtitle(_ backup: (date: Date, size: Int64, url: URL)) -> String {
+    private var folderLabel: String {
+        if let customPath, !customPath.isEmpty { return customPath }
+        return "Default (~/.allofmacos_backups)"
+    }
+
+    private func setFolder(_ url: URL?) {
+        customPath = url?.path
+        refresh()
+    }
+
+    private func refresh() {
+        listing.begin(in: PresetManager.configuredBackupDirectory)
+    }
+
+    @ViewBuilder
+    private var backupRows: some View {
+        switch listing.phase {
+        case .loading:
+            ProgressView("Reading backups")
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
+        case .unavailable:
+            AOMSettingRow("Can’t read this backup folder", detail: "Check access or choose another folder.",
+                          symbol: "exclamationmark.triangle") {
+                Button("Retry") { refresh() }
+            }
+        case .ready:
+            if listing.rows.isEmpty {
+                AOMInlineEmpty(symbol: "doc.badge.clock", message: "No backups found yet.")
+            } else if let visit = listing.request {
+                ForEach(listing.rows, id: \.url) { backup in
+                    let date = Self.dateFormatter.string(from: backup.date)
+                    AOMSettingRow(date, detail: backupSubtitle(backup), symbol: "doc.badge.clock") {
+                        HStack(spacing: AOMSpace.x2) {
+                            Button("Restore…") { confirmRestore(backup.url, date: backup.date, from: visit) }
+                                .accessibilityLabel("Restore the backup from \(date)")
+                            Button("Reveal") {
+                                guard check(backup.url, from: visit) else { return }
+                                NSWorkspace.shared.selectFile(backup.url.path, inFileViewerRootedAtPath: "")
+                            }
+                            .accessibilityLabel("Reveal the backup from \(date) in Finder")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func check(_ url: URL, from visit: BackupFolderListing.Request) -> Bool {
+        guard listing.allows(url, from: visit, current: PresetManager.configuredBackupDirectory) else {
+            refresh()
+            appState.presetOperationReporter("Backup Unavailable",
+                                             "The backup or folder changed. Choose a backup again.", .failure)
+            return false
+        }
+        return true
+    }
+
+    private func backupSubtitle(_ backup: PresetManager.BackupInfo) -> String {
         let size = ByteCountFormatter.string(fromByteCount: backup.size, countStyle: .file)
         let name = backup.url.deletingPathExtension().lastPathComponent
         if name.contains("-before-import") { return "\(size) · kept before an import" }
@@ -319,7 +369,8 @@ struct BackupSettingsView: View {
 
     /// One backup restores the automations, and — when it was saved with
     /// them — the settings of the same moment (e.g. on a new Mac).
-    private func confirmRestore(_ url: URL, date: Date) {
+    private func confirmRestore(_ url: URL, date: Date, from visit: BackupFolderListing.Request) {
+        guard check(url, from: visit) else { return }
         // What would change, before anything does.
         guard let preview = PresetManager.restorePreview(of: url, current: appState.currentPreset) else {
             appState.presetOperationReporter("Could Not Read the Backup",
@@ -338,11 +389,10 @@ struct BackupSettingsView: View {
         if hasSettings { alert.addButton(withTitle: "Restore Automations and Settings") }
         alert.addButton(withTitle: "Cancel")
         let response = alert.runModal()
-        switch response {
-        case .alertFirstButtonReturn: appState.restorePresetBackup(url)
-        case .alertSecondButtonReturn where hasSettings: appState.restorePresetBackup(url, includeSettings: true)
-        default: return
-        }
-        backups = PresetManager.listBackups()
+        let includeSettings = hasSettings && response == .alertSecondButtonReturn
+        guard response == .alertFirstButtonReturn || includeSettings,
+              check(url, from: visit) else { return }
+        appState.restorePresetBackup(url, includeSettings: includeSettings)
+        refresh()
     }
 }

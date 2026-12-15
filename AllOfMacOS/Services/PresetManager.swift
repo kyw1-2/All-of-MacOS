@@ -47,7 +47,9 @@ class PresetManager {
         return dir
     }()
 
-    static var backupDirectory: URL {
+    /// Read the selected location without creating a folder. The Settings
+    /// browser also uses this for its final check after the Restore alert.
+    static var configuredBackupDirectory: URL {
         // A test host must not write into the user's real backup folder; a run
         // of the suite would otherwise bury the genuine backups in noise and
         // push them out through the rolling limit.
@@ -56,13 +58,19 @@ class PresetManager {
         }
         if let custom = UserDefaults.standard.string(forKey: "AOMBackupPath"),
            !custom.isEmpty {
-            let url = URL(fileURLWithPath: custom, isDirectory: true)
-            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-            return url
+            return URL(fileURLWithPath: custom, isDirectory: true)
         }
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let dir = home.appendingPathComponent(".allofmacos_backups", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return defaultBackupDirectory
+    }
+
+    private static let defaultBackupDirectory = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".allofmacos_backups", isDirectory: true)
+
+    static var backupDirectory: URL {
+        let dir = configuredBackupDirectory
+        if isolatedDirectory == nil {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
         return dir
     }
 
@@ -106,12 +114,25 @@ class PresetManager {
             .map { $0.0 }
     }
 
-    /// Returns info about existing backups (date and file size), newest first.
-    static func listBackups(in directory: URL = backupDirectory) -> [(date: Date, size: Int64, url: URL)] {
-        ((try? backupFiles(in: directory)) ?? []).map { url in
+    typealias BackupInfo = (date: Date, size: Int64, url: URL)
+
+    /// Settings must distinguish an unreadable folder from an empty one.
+    static func readBackups(in directory: URL) throws -> [BackupInfo] {
+        let files: [URL]
+        do { files = try backupFiles(in: directory) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile && directory == defaultBackupDirectory {
+            // The first automatic backup creates this directory; opening
+            // Settings alone need not create anything on disk.
+            return []
+        }
+        return files.map { url in
             let vals = try? url.resourceValues(forKeys: [.creationDateKey, .fileSizeKey])
             return (date: vals?.creationDate ?? .distantPast, size: Int64(vals?.fileSize ?? 0), url: url)
         }
+    }
+
+    static func listBackups(in directory: URL = backupDirectory) -> [BackupInfo] {
+        (try? readBackups(in: directory)) ?? []
     }
 
     private let persistenceQueue = DispatchQueue(label: "com.kyw.allofmacos.preset-io", qos: .utility)
@@ -559,7 +580,7 @@ class PresetManager {
     }
 
     static func restorePreview(of backup: URL, current: Preset, defaults: UserDefaults = .standard) -> RestorePreview? {
-        guard let data = try? Data(contentsOf: backup), let saved = try? PresetCodec.decode(data) else { return nil }
+        guard let saved = try? decodePresetFile(backup) else { return nil }
         var preview = RestorePreview()
         preview.currentAutomations = current.triggers.count
         preview.backupAutomations = saved.triggers.count
@@ -831,6 +852,11 @@ class PresetManager {
     }
 
     func importPreset(from url: URL) throws -> Preset {
+        try Self.decodePresetFile(url)
+    }
+
+    /// The confirmation must not accept a larger file than Restore can open.
+    private static func decodePresetFile(_ url: URL) throws -> Preset {
         // 7.27: bounded read; a huge file is refused instead of loaded whole.
         let data = try BoundedFileData.read(from: url, maximumBytes: 8 << 20)
         return try PresetCodec.decode(data)
