@@ -29,6 +29,16 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 7.66.0
+        Item(version: "7.66.0", symbol: "list.bullet.rectangle", title: "Clipboard Opens as a List",
+             detail: "Each item shows its app's icon, its title and when you copied it, with the item beside the list. Gallery still shows cards, without the coloured header.",
+             module: .clipboard, note: "New default"),
+        Item(version: "7.66.0", symbol: "viewfinder", title: "Capture Area First",
+             detail: "Capture's bar starts with Capture Area, Window and Full Screen; the other modes are under More. Selected captures keep Copy, Save As… and Annotate at the bottom.",
+             module: .capture, note: "Changed"),
+        Item(version: "7.66.0", symbol: "slider.horizontal.3", title: "Audio as a Table",
+             detail: "The system output is one line with a device menu. Apps show their output, volume and options in columns; Channels is still a choice.",
+             module: .audio, note: "New default"),
         // 7.65.1
         Item(version: "7.65.1", symbol: "clock.arrow.circlepath", title: "Capture History in Its Own Window",
              detail: "⇧⌘6 opens recent captures in a window of their own and leaves the main window as it was. Press it again to close it.",

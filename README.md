@@ -84,7 +84,7 @@
 
 ## 4. Screen Capture, Recording Studio & Annotation (`⌘4`)
 
-- **Capture Modes**: Slim adaptive toolbar for **All-In-One**, **Area** (`⇧⌘4`), **Window** (`⇧⌘5`), **Full Screen** (`⇧⌘3`), **Scrolling Capture** (`⌥⇧⌘S`), **Record Screen** (`⌥⇧⌘R`), plus Self-Timer, **OCR Text Capture (`⇧⌘2`)**, QR recognition, **Screen Ruler (`⇧⌘7`)**, Pin Last Capture (`⌥⇧⌘P`), Toggle Desktop Icons (`⌥⇧⌘D`), and Capture History (`⇧⌘6`), which opens the capture gallery in a window of its own.
+- **Capture Modes**: Slim adaptive toolbar led by **Capture Area** (`⇧⌘4`), **Window** (`⇧⌘5`) and **Full Screen** (`⇧⌘3`), with **All-In-One**, **Scrolling Capture** (`⌥⇧⌘S`), **OCR Text Capture (`⇧⌘2`)**, QR recognition and **Screen Ruler (`⇧⌘7`)** under More and **Record Screen** (`⌥⇧⌘R`) at its end, plus Self-Timer, Pin Last Capture (`⌥⇧⌘P`), Toggle Desktop Icons (`⌥⇧⌘D`), and Capture History (`⇧⌘6`), which opens the capture gallery in a window of its own.
 - **Recording Studio & Export**: Records screen MP4/GIF with 60 Hz pointer tracking, One-Euro cursor smoothing, zoom follow & manual zoom ranges, click rings, keystroke overlay, camera bubble (auto-fading during pauses), custom canvas/backgrounds, and non-destructive pause removal (**Cut Silences**).
 - **Annotation Editor**: Layered vector editor with arrows, shapes, callouts, numbered steps, blur/pixelate/secure redaction, crop presets, image overlays, plus macOS Preview/Thumbnail/Share extensions.
 
@@ -95,6 +95,7 @@
 ## 5. Encrypted Clipboard (`⇧⌘V`) & Text Actions (`⌘5`)
 
 - **Encrypted Clipboard History (`⇧⌘V`)**:
+  - **Library**: Opens as a list with the selected item beside it, each row led by its source app's icon; Gallery shows the same items as cards.
   - AES-GCM + Keychain encrypted storage in Application Support, colored **Pinboards**, `Paste Stack` (`⇧⌘C`) sequential pasting, and Smart Paste Delivery (relinquishes focus → activates destination → checks `changeCount` → `⌘V`).
   - **Secret Protection & Expiry**: Detects API keys, tokens, private keys, and passwords (hidden behind a lock icon and skipped in free-text search; `⌥`-click or Show reveals temporarily). Items can auto-expire (`1 Hour`, `Tomorrow`, `In a Week`, or `After Pasting Once`).
   - **Search, OCR & Diff**: Full image OCR indexing, **Compare With…** side-by-side text diff, local semantic `~` search, and structured operators (`type:`, `from:`, `board:`, `is:pinned|secret`, `after:|before:|on:`, `"phrase"`, `-exclude`).
@@ -138,6 +139,7 @@
 - **Per-App Audio (`⌘6`, macOS 14.2+)**:
   - Core Audio process taps with **0–400% Volume Overdrive**, per-app Mute & Stereo Balance, Magic Boost dynamics, **10-band Headphone Equalizer** with **AutoEQ** import, **Audio Unit v2** plugin hosting, and per-app output routing.
   - **HomePod / AirPlay Streaming**: Direct AirPlay stream continuity and the page residency guard (`AOMAudioWireCode`).
+  - **Mixer**: The system output on one line (device menu, mute, volume) over the apps as a table — app, output, volume, options — or, if you choose, a channel strip per app.
 
 | Menu Bar Layout & Hider | Per-App Audio & Equalizer |
 | :---: | :---: |
