@@ -195,6 +195,8 @@ FIXTURES = {
                                         dict(mode=0, optionTitles=["Same as vertical", "Don't reverse", "Always reverse"])),
     "audio-alert-unavailable": page(6, "Audio", SIZES[0], "audio.alerts",
         dict(unavailable=True, muteAvailable=False, applying=False), "--aom-preview-alert-unavailable"),
+    "launcher-quick-copy": Fixture(("--aom-preview-launcher", "--aom-preview-palette-query", "2+2"),
+        "All of MacOS Launcher", (), "launcher.quick", dict(kind="copy", key="⌘↩")),
     "launcher-toggle-hidden": page(1, "Workspace", SIZES[0], "Launcher Toggle",
         dict(initiallyHidden=True, coldKeptMainHidden=True, rapidReopenKeptMainHidden=True, closedWithMainHidden=True,
              transientReopenBlocked=True, warmReopenKeptMainHidden=True, settledWithMainHidden=True,
@@ -295,7 +297,8 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: wrong appearance, empty or horizontally clipped section: {facts}")
         if item.section.startswith("settings.") and "settings.window" not in info["sections"]:
             raise ValueError(f"{prefix}: not the actual Settings window")
-    if key in ("workspace-customize", "workspace-paused", "settings-search-scope-800", "clipboard-facets") and not full_marker(facts):
+    if key in ("workspace-customize", "workspace-paused", "settings-search-scope-800",
+               "clipboard-facets", "launcher-quick-copy") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
     if key == "workspace-customize":
         if info.get("sheetParent") != {"title": "Workspace", "frame": [1320, 860]}:

@@ -240,6 +240,23 @@ class SnapshotPlanTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, key, "light")
 
+    def test_quick_copy_exposes_only_the_expected_non_destructive_target(self):
+        with tempfile.TemporaryDirectory() as folder:
+            key = "launcher-quick-copy"
+            path = Path(folder) / f"{key}-light-w0.json"
+            path.with_suffix(".png").write_bytes(b"paired image")
+            def write(title="All of MacOS Launcher", **changes):
+                facts = dict(visible=[120, 24], size=[120, 24], appearance="light", kind="copy", key="⌘↩")
+                facts.update(changes)
+                path.write_text(json.dumps(dict(title=title, frame=[760, 380], png=[760, 380],
+                                backingScaleFactor=1, sections={"launcher.quick": facts})))
+            write()
+            PLAN.check_fixture(path.parent, key, "light")
+            for change in (dict(visible=[120, 12]), dict(kind="remove"), dict(key="↩"), dict(title="Workspace")):
+                write(**change)
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(path.parent, key, "light")
+
     def test_clipboard_filters_need_visible_controls_and_matching_selection(self):
         with tempfile.TemporaryDirectory() as folder:
             key = "clipboard-facets"
