@@ -1,6 +1,5 @@
 import AOMCore
 import AppKit
-import Darwin
 import XCTest
 @testable import AllOfMacOS
 
@@ -111,68 +110,22 @@ final class AnnotationCanvasDraftTests: XCTestCase {
         XCTAssertEqual(live.object, preexisting)
     }
 
-    /// Synthetic drag, not a frame-rate measurement. Compare every prefix and
-    /// the entire final editable stroke outside the measured intervals. Keep
-    /// both implementations warm; alternate their order without a timing gate.
-    func testLiveStrokeBoundsInterleavedBaseline() {
-        let n = 768
-        var points: [CGPoint] = []
-        for i in 0..<n {
+    func testLongStrokeKeepsTheFullEditablePathAtCheckpoints() {
+        let count = 4_096
+        let seed = AnnotationObject(kind: .draw, rect: .zero, style: style)
+        var live = AnnotationCanvasDraft(seed)
+        var expected = seed
+        for i in 1...count {
             let x = CGFloat((i * 23) % 307 - 179) / 7
             let y = CGFloat((i * 13) % 83 - 24) / 11
-            points.append(CGPoint(x: x, y: y))
-        }
-        let seed = AnnotationObject(kind: .draw, rect: .zero, style: style)
-        typealias Result = (stroke: AnnotationObject?, rects: [CGRect])
-        func old() -> Result {
-            var stroke = seed
-            var rects: [CGRect] = []
-            rects.reserveCapacity(n)
-            for point in points {
-                stroke.points.append(point)
-                stroke.rect = previousBounds(stroke.points)
-                rects.append(stroke.rect)
+            let point = CGPoint(x: x, y: y)
+            expected.points.append(point)
+            live.append(point, tool: .draw, style: style)
+            // Geometric checkpoints keep the independent reference linear.
+            if i.nonzeroBitCount == 1 || i == 768 || i == count {
+                expected.rect = previousBounds(expected.points)
+                XCTAssertEqual(live.object, expected)
             }
-            return (stroke, rects)
-        }
-        func current() -> Result {
-            var live = AnnotationCanvasDraft(seed)
-            var rects: [CGRect] = []
-            rects.reserveCapacity(n)
-            for point in points {
-                live.append(point, tool: .draw, style: style)
-                if let rect = live.object?.rect { rects.append(rect) }
-            }
-            return (live.object, rects)
-        }
-        let reference = old()
-        func check(_ measured: Result) {
-            XCTAssertEqual(measured.stroke, reference.stroke)
-            XCTAssertEqual(measured.rects, reference.rects)
-        }
-        check(current())
-
-        typealias Timing = (wall: UInt64, cpu: UInt64)
-        func time(_ operation: () -> Result) -> Timing {
-            let start = DispatchTime.now().uptimeNanoseconds
-            let thread = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            let measured = operation()
-            let cpu = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - thread
-            let wall = DispatchTime.now().uptimeNanoseconds - start
-            check(measured)
-            return (wall, cpu)
-        }
-        for order in ["AB", "BA", "AB", "BA"] {
-            let a, b: Timing
-            if order == "AB" {
-                a = time(old)
-                b = time(current)
-            } else {
-                b = time(current)
-                a = time(old)
-            }
-            print("AOM-STROKE-AB n=\(n) old_mapped_coordinates=\(3 * n * (n + 1)) new_appends=\(n) " +
-                  "old_wall_ns=\(a.wall) new_wall_ns=\(b.wall) old_thread_ns=\(a.cpu) new_thread_ns=\(b.cpu) order=\(order)")
         }
     }
 }
