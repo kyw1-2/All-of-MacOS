@@ -373,15 +373,22 @@ struct AOMPageTint: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
+    @ViewBuilder
     var body: some View {
-        let dark = colorScheme == .dark
-        let base = dark ? NSColor(srgbRed: 0.094, green: 0.094, blue: 0.102, alpha: 1)
-                        : NSColor(srgbRed: 0.969, green: 0.965, blue: 0.953, alpha: 1)
-        let alpha = AOMTranslucency.pageAlpha(enabled: translucent, reduceTransparency: reduceTransparency,
-                                              increaseContrast: contrast == .increased, dark: dark,
-                                              level: AOMTranslucency.Level(rawValue: levelName) ?? .balanced)
-        Color(nsColor: base.withAlphaComponent(alpha))
-            .accessibilityHidden(true)
+        if #available(macOS 26.0, *) {
+            // Content never introduces a second Liquid Glass layer.
+            if translucent && !reduceTransparency && contrast != .increased {
+                Rectangle().fill(.regularMaterial).accessibilityHidden(true)
+            } else {
+                AOMColor.canvas.accessibilityHidden(true)
+            }
+        } else {
+            let dark = colorScheme == .dark
+            let alpha = AOMTranslucency.pageAlpha(enabled: translucent, reduceTransparency: reduceTransparency,
+                                                  increaseContrast: contrast == .increased, dark: dark,
+                                                  level: AOMTranslucency.Level(rawValue: levelName) ?? .balanced)
+            AOMColor.canvas.opacity(Double(alpha)).accessibilityHidden(true)
+        }
     }
 }
 
@@ -556,10 +563,8 @@ private struct AOMStatCell: View {
 
 // MARK: - Empty state
 
-/// An empty state centred in the space it is given (e.5), laid out like
-/// `ContentUnavailableView` at the page's scale: a 28 pt hierarchical symbol,
-/// the title in Body medium, one sentence in Callout secondary and at most
-/// one action at regular size, about 130 pt tall in all.
+/// The shared native empty state. Give a reason in one sentence and one
+/// main action; keep any existing secondary command accessible.
 struct AOMEmptyState<Actions: View>: View {
     let title: String
     let systemImage: String
@@ -573,42 +578,24 @@ struct AOMEmptyState<Actions: View>: View {
         self.actions = actions()
     }
 
-    @Environment(\.aomPageTab) private var pageTab
-
     var body: some View {
-        VStack(spacing: AOMSpace.x2) {
-            // 7.30 (design spec v2, colour): the page's hue stays in its
-            // header; an empty state is a neutral glyph.
-            Image(systemName: systemImage)
-                .font(.system(size: AOMIcon.empty, weight: .regular))
+        ContentUnavailableView {
+            Label(title, systemImage: systemImage)
+                .font(AOMFont.headline)
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(AOMColor.textSecondary)
-                .frame(height: AOMIcon.empty)
-                .accessibilityHidden(true)
-            VStack(spacing: AOMSpace.x1) {
-                Text(title)
-                    .aomText(pageTab == nil ? AOMFont.headline : AOMFont.title, AOMColor.text)
-                    .accessibilityAddTraits(.isHeader)
-                Text(message)
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: AOMSize.readableText)
-            // Narrow columns (the Automation list) must stack the actions
-            // instead of clipping them: try one row first, fall back to a
-            // leading-aligned column.
+        } description: {
+            Text(message)
+                .font(AOMFont.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: AOMSize.readableText)
+        } actions: {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AOMSpace.x2) { actions }
                 VStack(alignment: .leading, spacing: AOMSpace.x2) { actions }
             }
             .controlSize(.regular)
-            .padding(.top, AOMSpace.x1)
         }
-        .padding(.horizontal, AOMSpace.pageMargin)
-        .padding(.vertical, AOMSpace.x4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
     }
 }
 

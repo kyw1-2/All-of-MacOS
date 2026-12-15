@@ -285,6 +285,9 @@ enum AOMRadius {
     static let card: CGFloat = 12
     /// ⌘K palette, the Workspace header, large HUDs, floating panels.
     static let panel: CGFloat = 14
+    static let floatingPanel: CGFloat = 18
+    static let launcherFrame: CGFloat = 26
+    static let floatingPopover: CGFloat = 16
     /// 7.23: dashed drop zones, a little inside a card's 12.
     static let dropZone: CGFloat = 10
     /// 7.46: object cards (a clip, a capture, a tile) — Paste's card corner.
@@ -329,12 +332,13 @@ enum AOMColor {
                                             highContrastDark: AOMGuideInk.highContrastDark)
 
     // Surfaces (opaque; glass is reserved for chrome)
-    /// Workbench ground: quiet paper and graphite. Color stays in the
-    /// selected or live object, not in background bands or page templates.
-    static let canvas = Color.aomDynamic(light: NSColor(srgbRed: 0.969, green: 0.969, blue: 0.957, alpha: 1),
-                                         dark: NSColor(srgbRed: 0.102, green: 0.110, blue: 0.125, alpha: 1),
-                                         highContrastLight: .white,
-                                         highContrastDark: .black)
+    /// Use the same system ground across the native shell and its content.
+    static let canvas = Color(nsColor: .windowBackgroundColor)
+    static let chromeWell = Color(nsColor: .quaternarySystemFill)
+    static let chromeHover = Color.primary.opacity(0.06)
+    static let chromeSelection = Color.primary.opacity(0.10)
+    static let chromeRim = Color(nsColor: .separatorColor)
+    static let lighterEdge = Color(nsColor: .controlHighlightColor)
     /// Groups of rows and content blocks: opaque white (#FFFFFF) in light
     /// mode, #2A2A2A in dark — one clear step above the canvas, never tinted.
     static let surface = Color.aomDynamic(light: .white,
@@ -592,6 +596,9 @@ enum AOMMotion {
     /// 7.46: hover and press fills (rows, buttons, chips): 0.12 s ease-out, no bounce.
     static let hoverCurve = Animation.easeOut(duration: 0.12)
     static let standardCurve = Animation.smooth(duration: 0.3)
+    static let inlineFold = Animation.smooth(duration: 0.18)
+    static let stackPush = Animation.snappy(duration: 0.18, extraBounce: 0)
+    static func rowChange(_ animation: Animation, reduceMotion: Bool) -> Animation? { reduceMotion ? nil : animation }
     static let panelCurve = Animation.smooth(duration: 0.35)
     /// What every token becomes under Reduce Motion (pair with `.transition(.opacity)`).
     static let crossfade = Animation.easeInOut(duration: 0.15)
@@ -635,7 +642,7 @@ private struct AOMAnimationModifier<V: Equatable>: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.animation(AOMMotion.resolve(token.curve, reduceMotion: reduceMotion), value: value)
+        content.animation(AOMMotion.rowChange(token.curve, reduceMotion: reduceMotion), value: value)
     }
 }
 

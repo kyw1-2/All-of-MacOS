@@ -1,10 +1,40 @@
-# AOM design — Workbench (8.0)
+# AOM design — Native Workbench
 
 The durable visual decisions for All of MacOS. Read this before changing any UI; agents load it through
 `AGENTS.md`. Ledgers with the reasoning behind each pass live in `docs/design-7.*.md`; this file is the
 current rulebook. Where an older ledger disagrees, this file wins.
 
-## 8.0 — Workbench
+## Current rules — Apple system chrome, AOM work surfaces
+
+- **Keep the two layers separate.** Sidebar, toolbar and a few floating controls are the functional layer.
+  Let standard SwiftUI and AppKit draw their chrome first. Reserve custom Liquid Glass for at most three
+  primary control surfaces; combine adjacent custom glass controls with `GlassEffectContainer` when needed.
+  Cards, lists, inspectors, canvas and empty states use standard surface colors/materials, never `glassEffect`.
+- **Let the system draw the edge.** On macOS 26+, no replacement blur, dark overlay or custom titlebar
+  background behind the native sidebar/toolbar. Extend the content backdrop below the system chrome with
+  `backgroundExtensionEffect`. Prefer `.inspector(isPresented:)` and place custom bars in `safeAreaBar`
+  on supported systems; on older macOS keep the functional fallback. Don't put two layers of chrome in one place.
+- **Build with roles.** Start with system base, system/user accent and system contrast. Neutral SF Symbols in
+  navigation inherit the system accent where appropriate; an app icon remains source evidence, not a band.
+  Status has words and, when helpful, a symbol. Group toolbar commands by task with fixed spacers; keep
+  text and icon groups legible, hide the whole toolbar item and provide names for icon-only controls.
+- **Read at the smallest supported window.** Respect content and window safe areas; use concentric native
+  shapes where the platform exposes them and named AOM radii otherwise. At narrow widths the sidebar may
+  collapse automatically, but the View command and native controls let the user reopen it. Collapse does
+  not change their wider-layout preference. Keep sections at two levels and primary controls near the top.
+- **Prefer boring defaults.** System text styles, leading-aligned titles, tabular digits for measurements,
+  one shared keycap, one empty-state pattern with one sentence and one primary next action. Keep secondary
+  actions discoverable rather than deleting them. Use motion only for a short state transition; no decorative
+  pulse in Reduce Motion. Test Light and Dark at minimum size with Reduce Transparency, Increase Contrast
+  and Reduce Motion, and keep captured frames and before/after evidence.
+
+Sources: [Materials](https://developer.apple.com/design/human-interface-guidelines/materials),
+[Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars),
+[Adopting Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass),
+[Applying Liquid Glass to custom views](https://developer.apple.com/documentation/SwiftUI/Applying-Liquid-Glass-to-custom-views),
+[Build a SwiftUI app with the new design](https://developer.apple.com/videos/play/wwdc2025/323/).
+
+## Workbench behavior
 
 **Start with a task.** Workspace is an instrument panel for starting or continuing work, not a landing page for the app. The search entry has one purpose. Recent items, pinned tools and exceptions have different roles and appear in that order of intent; don't use cards to make equal things out of unlike things.
 
@@ -14,7 +44,7 @@ current rulebook. Where an older ledger disagrees, this file wins.
 
 **Fast by default.** Evaluate work only for the active surface or selected item, except background services the user already enabled. Cache shallow indexes, not live sensor output or private payloads; preserve identity and tie order as queries narrow. Publish target/action changes atomically. Measure specific workloads against the previous implementation instead of using snapshot success as a speed claim.
 
-**Safety and access.** Keep tab identity, route and hotkey preferences, Cancel, VoiceOver labels, permission prompts, shortcut conflicts, input method composition, and exact reviewed targets. A draft cannot become execution by moving or resizing a control. The prior sections below remain the compatibility rules where they don't conflict with these decisions.
+**Safety and access.** Keep tab identity, route and hotkey preferences, Cancel, VoiceOver labels, permission prompts, shortcut conflicts, input method composition, and exact reviewed targets. A draft cannot become execution by moving or resizing a control. The compatibility details below apply within the current visual rules above.
 
 ## The world
 
@@ -32,7 +62,7 @@ stations beside the sections, a mark and Large Title on every page, a black plat
 found it "too unpretty again", and the reports name exactly that — identity colour used as decoration, every page
 opening like an introduction.
 
-## 7.46 — Calm canvas, real objects (wins where older text disagrees)
+## Calm canvas, real objects
 
 **Why.** The owner: "a blue border on everything I click, and the whole app reads as AI slop" — the bar is Paste and
 CleanShot X. The Oracle reports name the same tells: every page the same card rhythm (모든 페이지가 같은 카드 리듬),
@@ -51,9 +81,8 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
    deepens on hover, radius `AOMRadius.object` (14). A group never holds a card that holds a group.
 3. *Rhythm varies.* A page has one dominant region (a board, a gallery, a mixer, an editor) and secondary groups
    that are visibly lighter. Never three equal cards in a row as decoration.
-4. *Colour means one thing.* Identity hue: the sidebar glyph and the object's own source (a pinboard dot; since
-   7.66 a clip's source is its app's icon, never a band of the app's colour — the shelf keeps its coloured headers). Accent: the one primary action and the selection. Status: pills with words. Nothing else is
-   coloured — no tinted section backgrounds, no coloured icon tiles in content.
+4. *Color means one thing.* Device/app identity remains in the source's actual icon or in meaningful data series.
+   Accent belongs to primary action and selection. Use written statuses; never add a decorative color band or tool-colored tile.
 5. *Selection is a highlight, focus is the keyboard's.* A selected object gets a 2 pt accent ring just outside its edge
    (grey when the window is inactive or the search field has the keyboard); a selected row a full-row fill. The
    focus ring shows only after a navigation key (`AOMFocusVisibility`); a click never draws one. Text fields keep
@@ -62,14 +91,14 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
    (shadow) on hover. Panels open in 0.2 s, no bounce. Reduce Motion crossfades.
 7. *Copy is short.* Titles are nouns ("Clipboard"), state is words in a pill ("On · 1,204 clips"), buttons are
    verbs. No "is on" sentences as titles, no helper line under every row.
-8. *Sidebar like the system's.* `List(.sidebar)` rows with an SF Symbol in the tool's hue (no tile behind it),
-   white on the selected row; the window's own translucency; no custom fill.
+8. *Sidebar like the system's.* Use `List(.sidebar)` with neutral SF Symbols and native selection.
+   Active and inactive selection follow the window; no custom tint layer or colored tile.
 
 ## Palette
 
 | Role | Token | Use |
 |---|---|---|
-| Identity | `AOMModule.<tool>.hue`, `AOMMainTab.identity.color` (`Color.aomInk`) | the tool's sidebar mark, Workspace's hero, and the tool's own data series — nothing else. Since 7.57 one family: the same OKLCH lightness and chroma in each appearance (orchid, coral, gold, blue, emerald, rose, periwinkle, cyan, fuchsia, teal; Menu Bar lavender and Activity slate quieter), 3:1 or more on the sidebar, neighbours apart, never a status colour |
+| Source | Actual app icon or named semantic data series | Never use source colors as navigation decoration |
 | Ground | `AOMColor.canvas` (#FBFBFB light, #1E1E20 dark); groups `AOMColor.group` (black 3.5 % in Light, white 5.5 % in Dark, no edge); objects `AOMColor.object` with a 0.5 pt hairline | pages, grouped content and objects |
 | Accent | `AOMColor.accent` (the person's) | primary actions, selection, switches |
 | Status | `AOMColor.success/warning/danger`, text in `successText/warningText/dangerText` | state, always with a glyph or words; small text uses the `*Text` variants (4.5:1) |
@@ -80,9 +109,8 @@ Controls and page chrome never take an identity colour.
 
 - System fonts. SF Pro for text, SF Pro Rounded for figures (`AOMFont.metric`, `metricLarge`, `focusNumber`,
   `gaugeValue`).
-- One large title per window: Workspace's hero (`AOMFont.pageDisplay`, Large Title, bold, beside its mark).
-  A tool page starts with its state at `AOMFont.pageTitle` (Title 2, semibold), no mark; the page's name is in the
-  toolbar.
+- One window title, in native toolbar chrome. Workspace can lead with the task and current context without a
+  duplicate oversized title. A tool starts with its state or working control and no decorative mark.
 - Rows and sentences: Body 13 regular or medium; section titles semibold; metadata 11–12.
 - Text styles, not fixed sizes: no numeric `.system(size:)`; sizes above Large Title live in `AOMDisplaySize`.
 - Nothing in a sentence is below 11 pt (`AOMFont.caption`).
@@ -104,18 +132,16 @@ Controls and page chrome never take an identity colour.
   scope chips draw no edge unless Increase Contrast or Differentiate Without Color is on.
 - An instrument's master strip (`AOMDisplayPlate`, Audio's output line) is a card like any other, in both
   appearances.
-- No page-wide tints, bands or rails. The canvas is `AOMPageTint` (the window's glass level) and nothing on top.
+- No page-wide tints, bands or rails. `AOMPageTint` is a content background, not a sidebar or toolbar backdrop.
 - Hover and press are one curve, `AOMMotion.hoverCurve` (0.12 s ease-out): rows 5 % and 10 % of the label colour,
   buttons a soft fill one step deeper. Nothing scales.
 
-## Header and sidebar (7.46)
+## Header and sidebar
 
-- A tool page's header is one line: the page's name (`AOMFont.pageTitle`), its state as a pill, and the
-  explanation (subtitle and help together) behind ⓘ. Nothing sits under the title. At most three controls trail
-  it. The Workspace keeps its one large title (`pageDisplay`) and the launcher field under it.
-- The sidebar's mark is the tool's outline SF Symbol in the tool's hue, hierarchical, with no tile behind it
-  (`AOMSidebarGlyph`); white on the selected row while the window is active, grey when it is not. The header
-  shows the app icon and name, and the search button is a soft field (⌘K, the launcher).
+- A tool header contains its state and the actions that matter on that surface; secondary help belongs behind ⓘ.
+- Navigation and keyboard equivalents have the same names and order as the View menu. The sidebar is native,
+  subdued relative to content and accent-aware, without a custom dimming overlay. Keep the last row reachable
+  at minimum size when the sidebar is open. The title and important controls do not move to the footer.
 
 ## Page structures (archetypes)
 
@@ -123,7 +149,7 @@ Pages share the rules, not a template. `AOMMainTab.archetype` names each page's 
 
 | Archetype | Pages | Structure |
 |---|---|---|
-| Hub | Workspace | the launcher field first (Raycast, Linear) with the status beside it — its menu holds Pause, All Tools and Insights — then what needs you and what runs, then three quick actions of one width in the user's order (one accent, one keycap style; the tool's colour stays in the sidebar) with the rest as rows, then recent work beside today's counts (repeated runs are one line with a count and their times; the week's chart is Insights'); Now lists no tool grids unless View › Show Tool Groups is on — View All Tools opens All Tools |
+| Hub | Workspace | the launcher field first (Raycast, Linear) with the status beside it — its menu holds Pause, All Tools and Insights — then what needs you and what runs, then three quick actions of one width in the user's order (one accent and one keycap style) with the rest as rows, then recent work beside today's counts (repeated runs are one line with a count and their times; the week's chart is Insights'); Now lists no tool grids unless View › Show Tool Groups is on — View All Tools opens All Tools |
 | Board | Clipboard, Activity | content first: Clipboard is a list with the item beside it (Notes, Mail; 7.66) — the source app's icon, the title over the kind and the source, the time at the end — and a saved Gallery choice keeps the board of cards, whose header is one neutral line with the app's icon at 16 pt. Activity opens on its chart with the period and its total beside it (the busiest bar a line under the total) and the event log under it, listing the same span; picking an hour (or ←/→ on the chart) narrows both, Esc returns; no failure filter, since a run's failure isn't recorded; totals fold away |
 | Studio | Capture, Menu Bar | Capture's bar: Capture Area (the one filled button), Window, Full Screen and More, Record Screen plain at its end until it records (7.66); the gallery's pictures fit on a light well, and a selection pins Copy (filled), Save As… and Annotate at the bottom. The studio: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted, so the page header counts nothing while all is well — over three short lanes (picture and name side by side at every width), the selected icon's moves and settings under them; on the map ⌥← and ⌥→ move the icon into the section beside it; the other panes sit behind a Settings menu (Bartender, Ice) |
 | Instrument | Audio, System Tools | the live state first: Audio's master line on one row (the output as a menu, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over the apps as a table — app, output, volume, options (7.66) — or, chosen, a channel strip per app (SoundSource); System Tools' categories as a short list beside the tools, the quick toggles first and the Mac's figures in one line under them, the live meter (processor, memory, disk) behind Show Chart; a search looks through every category |
@@ -166,7 +192,8 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   in a narrow one); the menu bar map takes the keyboard and the selected icon's panel hands it back; a Compare row
   carries − or + and reads its line numbers, kind and both sides; every overlay panel releases its showing when it
   closes; Workspace groups activity by what it opens.
-- since 7.57 (colours resolved as macOS draws them): every sidebar mark keeps 3:1 on the sidebar in Light and Dark; the tools' hues share one lightness (within 0.06 in OKLab); sidebar neighbours sit more than 0.1 apart; no tool's hue is within 0.07 of the success, warning or danger colour (7.56's Clipboard was the warning orange itself).
+- Sidebar symbols must be discernible in Light and Dark. Selection must remain distinguishable with system
+  contrast and when inactive. Legacy hue contrast coverage remains relevant only to semantic data series.
 - since 7.56: a closing window leaves at once — `AOMHUDWindow.dismiss` orders it out and the system
   fades it as a utility window, so clicks and keys go back the moment it starts to go (7.55 faded it while it still
   took them); clean-up waits for the fade and skips a window shown again. The menu bar panel opens on its icon's
@@ -216,8 +243,6 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
 
 - **"Never bold"** (7.30–7.33): it flattened every page into one weight. A page title is bold at Large Title size,
   as Music and the App Store set theirs, and macOS sets sheet titles bold.
-- **Neutral sidebar glyphs** (7.30): the sidebar was the one place the tools' colours could guide the eye. System
-  Settings draws its panes as coloured marks; AOM's line colours start there.
 - **Line colours** (7.34–7.38): a band and rule in the tool's colour on top of every page, a rail with stations
   beside its sections, a mark and Large Title on every page, a black display plate on Audio. Retired in 7.39: the
   Oracle design report (§5.2) names identity colour as decoration and every page opening like an introduction as
@@ -256,7 +281,7 @@ the detail moves under the title and wraps (`AOMSectionTitleText.detailLines`).
 - **Long** text that carries a reason wraps before it truncates (row descriptions, an audio strip's route error, a
   folder rule's sentence in its list: `AOMListRow(detailLines: 2)`); "…" and curly quotes, never "..." or straight
   quotes around a value in a sentence.
-- **Data** wears the page's line colour (Activity's bars); the accent marks the chosen bar. A reading
+- **Data** uses named series with text/shape distinctions; the accent marks the chosen bar. A reading
   sits at the time it was measured, and a line breaks where nothing was measured (System Tools' processor line
   across a hidden page or sleep) instead of joining old readings to "now".
 - The same choice is offered once: the starter zone sets show on the map's empty display while there are no zones, as chips after;

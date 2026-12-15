@@ -438,87 +438,40 @@ private struct AOMMediaBadge: ViewModifier {
 
 // MARK: - Dynamic Color & Warm Neutral Palette
 
-/// The launcher, menu bar and paste "craft" surfaces: ink and fills tuned to
-/// stay readable over glass. 7.32.2 (design-system audit): the canvas and
-/// card surface were copies of `AOMColor.canvas` / `.surface` and are gone
-/// (the card now also takes the Increase Contrast surface); colours are made
-/// with the one dynamic-colour helper, `Color.aomDynamic`.
+// Compatibility names for existing launcher/menu views. The design values
+// live in AOMTokens, including the colors that respond to system appearance.
 enum AOMCraftColor {
-    private static func dynamic(light: NSColor, dark: NSColor) -> Color {
-        Color.aomDynamic(light: light, dark: dark)
-    }
-
-    /// 80ms 호버 필 전환용 (확대/이동 금지)
-    static let rowHover = dynamic(
-        light: NSColor.black.withAlphaComponent(0.045),
-        dark:  NSColor.white.withAlphaComponent(0.065)
-    )
-
-    static let hairline = dynamic(
-        light: NSColor.black.withAlphaComponent(0.08),
-        dark:  NSColor.white.withAlphaComponent(0.09)
-    )
-
-    /// 7.54: a floating panel's rim, now that it has no window shadow — a
-    /// little firmer than a hairline so the edge holds on any wallpaper.
-    static let panelRim = dynamic(
-        light: NSColor.black.withAlphaComponent(0.16),
-        dark:  NSColor.white.withAlphaComponent(0.14)
-    )
-
-    static let specularEdge = dynamic(
-        light: NSColor.white.withAlphaComponent(0.55),
-        dark:  NSColor.white.withAlphaComponent(0.14)
-    )
-
-    // 7.0 launcher ink: text over the frosted launcher stays readable on any
-    // wallpaper. The system's tertiary label is ~26 % black in light mode,
-    // too faint over glass; these hold ≥ 4.5:1 (primary, secondary) and
-    // ≥ 3:1 (tertiary) on the launcher base below.
-    static let ink = dynamic(light: NSColor.black.withAlphaComponent(0.88), dark: NSColor.white.withAlphaComponent(0.94))
-    static let inkSecondary = dynamic(light: NSColor.black.withAlphaComponent(0.64), dark: NSColor.white.withAlphaComponent(0.68))
-    static let inkTertiary = dynamic(light: NSColor.black.withAlphaComponent(0.50), dark: NSColor.white.withAlphaComponent(0.50))
-
-    /// The launcher's own surface under its content, fully opaque.
-    static let launcherBaseOpaque = dynamic(
-        light: NSColor(srgbRed: 0.984, green: 0.980, blue: 0.973, alpha: 1),
-        dark:  NSColor(srgbRed: 0.110, green: 0.110, blue: 0.122, alpha: 1)
-    )
-    /// Raycast's neutral selection: a quiet fill, the text keeps its colours.
-    static let selection = dynamic(light: NSColor.black.withAlphaComponent(0.075), dark: NSColor.white.withAlphaComponent(0.11))
-    static let selectionEdge = dynamic(light: NSColor.black.withAlphaComponent(0.06), dark: NSColor.white.withAlphaComponent(0.08))
-    /// Wells inside the launcher: the footer, code blocks, the question chip.
-    static let well = dynamic(light: NSColor.black.withAlphaComponent(0.035), dark: NSColor.white.withAlphaComponent(0.05))
-    static let codeWell = dynamic(
-        light: NSColor(srgbRed: 0.949, green: 0.945, blue: 0.937, alpha: 1),
-        dark:  NSColor(srgbRed: 0.078, green: 0.078, blue: 0.086, alpha: 1)
-    )
-
-    static let overdriveAmber = Color(nsColor: NSColor(srgbRed: 0.961, green: 0.620, blue: 0.043, alpha: 1))  // #F59E0B
-    static let overdriveHot   = Color(nsColor: NSColor(srgbRed: 0.937, green: 0.267, blue: 0.267, alpha: 1))  // #EF4444
+    static let rowHover = AOMColor.chromeHover
+    static let hairline = AOMColor.hairline
+    static let panelRim = AOMColor.chromeRim
+    static let specularEdge = AOMColor.lighterEdge
+    static let ink = AOMColor.text
+    static let inkSecondary = AOMColor.textGuide
+    static let inkTertiary = AOMColor.textSecondary
+    static let launcherBaseOpaque = AOMColor.canvas
+    static let selection = AOMColor.chromeSelection
+    static let selectionEdge = AOMColor.hairline
+    static let well = AOMColor.chromeWell
+    static let codeWell = AOMColor.sunken
 }
-
-// MARK: - AOM Corner Radii
 
 enum AOMCraftRadius {
-    static let launcherPanel: CGFloat = 26
-    static let floatingPanel: CGFloat = 18
-    static let actionPopover: CGFloat = 16
-    static let row: CGFloat = 10
-    static let control: CGFloat = 8
-    static let keycap: CGFloat = 5
+    static let launcherPanel = AOMRadius.launcherFrame
+    static let floatingPanel = AOMRadius.floatingPanel
+    static let actionPopover = AOMRadius.floatingPopover
+    static let row = AOMRadius.dropZone
+    static let control = AOMRadius.well
+    static let keycap = AOMRadius.keycap
 }
 
-// MARK: - Event-Based Motion (Reduce Motion Aware)
-
 enum AOMCraftMotion {
-    static let hoverFill  = Animation.easeOut(duration: 0.08)
-    static let stackPush  = Animation.snappy(duration: 0.18, extraBounce: 0)
-    static let inlineFold = Animation.smooth(duration: 0.22)
-    static let crossfade  = Animation.easeOut(duration: 0.10)
+    static let hoverFill = AOMMotion.hoverCurve
+    static let stackPush = AOMMotion.stackPush
+    static let inlineFold = AOMMotion.inlineFold
+    static let crossfade = AOMMotion.crossfade
 
     static func resolve(_ curve: Animation, reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : curve
+        AOMMotion.rowChange(curve, reduceMotion: reduceMotion)
     }
 }
 
@@ -671,25 +624,10 @@ struct AOMPageSkeleton: View {
     }
 }
 
-/// 통일된 키캡 컴포넌트 (⌃⌥⇧⌘ 순서)
+/// A legacy launcher name for the shared, accessible keycap.
 struct AOMCraftKeycap: View {
     let text: String
-    var body: some View {
-        Text(text)
-            .font(.system(.subheadline, design: .rounded).weight(.medium))
-            .monospacedDigit()
-            .foregroundStyle(AOMCraftColor.inkSecondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(
-                RoundedRectangle(cornerRadius: AOMCraftRadius.keycap, style: .continuous)
-                    .fill(Color.primary.opacity(0.07))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: AOMCraftRadius.keycap, style: .continuous)
-                    .strokeBorder(AOMCraftColor.hairline, lineWidth: 0.5)
-            )
-    }
+    var body: some View { AOMKeycap(text: text) }
 }
 
 /// Configure only the enclosing scroll surface. Reapply when SwiftUI changes
