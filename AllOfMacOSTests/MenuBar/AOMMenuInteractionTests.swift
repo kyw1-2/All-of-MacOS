@@ -31,6 +31,24 @@ final class AOMMenuInteractionTests: XCTestCase {
         XCTAssertEqual(calls, ["clipboard.pause", "clipboard.resume"])
     }
 
+    func testGroupPickerUsesStableInspectionAndRejectsDisappearedDestinations() throws {
+        typealias Draft = AOMMenuDraftOps
+        let child = Draft.Entry.command("clip.stack")
+        let group = Draft.Entry.group("Clipboard", [child, .command("clip.pause")])
+        let retired = Draft.Entry.group("Removed")
+        let entries: [Draft.Entry] = [.separator, group]
+        let before = try XCTUnwrap(Draft.inspect(child.id, in: entries))
+        XCTAssertEqual(before.parentID, group.id)
+        XCTAssertNil(Draft.inspect(child.id, in: []), "Cancel retires the position")
+        XCTAssertEqual(before.entry, child)
+        XCTAssertEqual(Draft.regroup(child.id, into: retired.id, in: entries), entries)
+        XCTAssertEqual(Draft.regroup(child.id, into: group.id, in: entries), entries, "Do not move an unchanged item to the end")
+        let out = Draft.regroup(child.id, into: nil, in: entries)
+        XCTAssertNil(Draft.inspect(child.id, in: out)?.parentID)
+        XCTAssertEqual(out.last?.id, child.id)
+        XCTAssertEqual(Draft.regroup(child.id, into: nil, in: out), out)
+    }
+
     func testPreviewTracksTheRealGridAndDoesNotCountTheShelfTwice() {
         let ids = ["a", "b", "qa.dropShelf", "c", "d", "e", "f", "g", "h"]
         let idle = AOMPanelPreviewPlan(ids: ids, columns: 4, running: false)
