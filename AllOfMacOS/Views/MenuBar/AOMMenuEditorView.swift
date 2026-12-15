@@ -209,12 +209,21 @@ struct AOMMenuEditorView: View {
 
     init(inWindow: Bool, target: Target = .menu) {
         self.inWindow = inWindow
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        _target = State(initialValue: inWindow && Self.showsContextDraftFixture ? .menu : target)
+#else
         _target = State(initialValue: target)
+#endif
     }
 
 #if DEBUG || AOM_INTERNAL_PREVIEWS
     static var showsPanelDraftFixture: Bool {
         PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-menu-editor")
+    }
+
+    /// Reuse the isolated, non-saving editor window and all its controls.
+    private static var showsContextDraftFixture: Bool {
+        showsPanelDraftFixture && ProcessInfo.processInfo.arguments.contains("--aom-preview-menu-context-draft")
     }
 #endif
 
@@ -406,22 +415,43 @@ struct AOMMenuEditorView: View {
             .frame(maxHeight: .infinity)
             .background(AOMColor.sunken.opacity(0.5), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            HStack(spacing: 6) {
-                Button { insert(.group("New Group")) } label: { Label("Group", systemImage: "folder.badge.plus") }
-                Button { insert(.separator) } label: { Label("Separator", systemImage: "minus") }
-                Spacer()
-                Button { move(-1) } label: { Label("Move up", systemImage: "arrow.up").labelStyle(.iconOnly) }
-                    .disabled(!AOMMenuDraftOps.canMove(selection, by: -1, in: menuEntries)).help("Move up")
-                Button { move(1) } label: { Label("Move down", systemImage: "arrow.down").labelStyle(.iconOnly) }
-                    .disabled(!AOMMenuDraftOps.canMove(selection, by: 1, in: menuEntries)).help("Move down")
-                Button(role: .destructive) { removeSelected() } label: {
-                    Label("Remove from menu", systemImage: "trash").labelStyle(.iconOnly)
-                }
-                .disabled(selection == nil).help("Remove from menu")
-            }
-            .controlSize(.small)
+            menuDraftControls(position)
         }
     }
+
+    private func menuDraftControls(_ position: AOMMenuDraftOps.Position?) -> some View {
+        let earlier = AOMMenuDraftOps.canMove(selection, by: -1, in: menuEntries)
+        let later = AOMMenuDraftOps.canMove(selection, by: 1, in: menuEntries)
+        return HStack(spacing: AOMSpace.x2) {
+            Button { insert(.group("New Group")) } label: { Label("Group", systemImage: "folder.badge.plus") }
+            Button { insert(.separator) } label: { Label("Separator", systemImage: "minus") }
+            Spacer()
+            Button { move(-1) } label: { Label("Move up", systemImage: "arrow.up").labelStyle(.iconOnly) }
+                .disabled(!earlier).help("Move up")
+            Button { move(1) } label: { Label("Move down", systemImage: "arrow.down").labelStyle(.iconOnly) }
+                .disabled(!later).help("Move down")
+            Button(role: .destructive) { removeSelected() } label: {
+                Label("Remove from menu", systemImage: "trash").labelStyle(.iconOnly)
+            }
+            .disabled(position == nil).help("Remove from menu")
+        }
+        .controlSize(.small)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("menu.editor.context.selection", [
+            "selected": previewCommand(position), "inGroup": position?.child != nil,
+            "canMoveUp": earlier, "canMoveDown": later, "draftOnly": store.layout.menu != draft.menu
+        ])
+#endif
+    }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    private func previewCommand(_ position: AOMMenuDraftOps.Position?) -> String {
+        guard Self.showsContextDraftFixture, let position else { return "" }
+        let top = menuEntries[position.top]
+        if let child = position.child { return top.children?[child].command ?? "" }
+        return top.command ?? ""
+    }
+#endif
 
     private func orderRow(_ entry: AOMStatusMenuLayout.Entry, indent: Bool) -> some View {
         let selected = selection == entry.id
@@ -773,7 +803,12 @@ struct AOMMenuEditorView: View {
         resetPanelDrag()
         hiddenPanelPositions = [:]
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-        if inWindow && target == .panel && Self.showsPanelDraftFixture {
+        if inWindow && Self.showsContextDraftFixture {
+            let item = AOMStatusMenuLayout.Entry.command("clip.stack", title: "Research Stack")
+            draft.menu = [.command("aom.launcher"), .group("Clipboard", [item, .command("clip.pause")]),
+                          .separator, .command("focus.awake")]
+            selection = item.id
+        } else if inWindow && target == .panel && Self.showsPanelDraftFixture {
             draft.panel = ["aom.launcher", "clip.stack", "focus.awake"]
             panelSelection = "clip.stack"
         }

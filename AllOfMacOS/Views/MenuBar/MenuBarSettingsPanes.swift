@@ -589,8 +589,9 @@ struct MenuBarAOMMenuPane: View {
         // value beside AOM's icon; idle, the icon alone.
         AOMSection("Beside AOM's Icon") {
             AOMToggleRow("Show live status", detail: "One active item at a time. Separate icons aren't repeated.",
-                         symbol: "dot.radiowaves.left.and.right", isOn: liveStatus.binding,
-                         help: "Priority: recording, muted microphone, paused gestures, next meeting, then timed Keep Awake.")
+                         symbol: "dot.radiowaves.left.and.right",
+                         help: "Priority: recording, muted microphone, paused gestures, next meeting, then timed Keep Awake.",
+                         isOn: liveStatus.binding)
             AOMSettingRow("Pinned value", detail: "Stays beside the icon even when nothing is running.",
                           symbol: "pin", help: "Choosing Weather also turns on Inside AOM's Icon in Weather.") {
                 AOMPicker("Pinned value", selection: pinned.binding, AOMMenuBarStatus.Pinned.allCases) { Text($0.title).tag($0) }
