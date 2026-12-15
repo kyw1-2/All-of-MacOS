@@ -635,14 +635,7 @@ final class ClipboardStore: ObservableObject {
             sourceName: AOMApp.displayName, sourceBundleID: AOMApp.bundleID,
             at: now())
         entries.insert(entry, at: 0)
-        let task = Task { [weak self] in
-            guard let self else { return }
-            let digest = await onQueue { entry.payloadDigest }
-            if entries.contains(where: { $0.id == entry.id }) {
-                digests[entry.id] = digest
-            }
-        }
-        track(task)
+        scheduleDigests(for: [entry])
         trim()
         scheduleSave()
         return entries.first { $0.id == entry.id }
@@ -887,12 +880,7 @@ final class ClipboardStore: ObservableObject {
         edited.duplicatedFrom = old.duplicatedFrom
         entries[index] = edited
         digests[edited.id] = nil
-        let task = Task { [weak self] in
-            guard let self else { return }
-            let digest = await onQueue { edited.payloadDigest }
-            if entries.first(where: { $0.id == edited.id })?.items == edited.items { digests[edited.id] = digest }
-        }
-        track(task)
+        scheduleDigests(for: [edited])
         trim()
         scheduleSave()
     }
@@ -910,16 +898,38 @@ final class ClipboardStore: ObservableObject {
         // digest blindly: recompute it for the new entry. De-duplication also
         // prefers a non-duplicate match, so a later copy of the original is
         // credited to the original rather than to this "Copy".
-        let duplicated = entry
-        let task = Task { [weak self] in
-            guard let self else { return }
-            let digest = await onQueue { duplicated.payloadDigest }
-            if entries.contains(where: { $0.id == duplicated.id }) { digests[duplicated.id] = digest }
-        }
-        track(task)
+        scheduleDigests(for: [entry])
         trim()
         scheduleSave()
         return entries.first { $0.id == entry.id }
+    }
+
+    /// Capture the revision with its digest off the main actor. One bulk
+    /// Undo must not search the whole history once for every restored item.
+    private func scheduleDigests(for snapshots: [ClipboardEntry]) {
+        guard !snapshots.isEmpty else { return }
+        let task = Task { [weak self] in
+            guard let self else { return }
+            let values = await onQueue {
+                snapshots.map { (id: $0.id, version: $0.contentVersion, digest: $0.payloadDigest) }
+            }
+            Self.mergeDigests(values, live: entries, into: &digests)
+        }
+        track(task)
+    }
+
+    nonisolated static func mergeDigests(_ computed: [(id: UUID, version: UUID, digest: String)],
+                                          live: [ClipboardEntry], into cache: inout [UUID: String]) {
+        guard let first = computed.first else { return }
+        if computed.count == 1 {
+            // New and edited clips are usually near the front. No index needed.
+            if live.first(where: { $0.id == first.id })?.contentVersion == first.version {
+                cache[first.id] = first.digest
+            }
+            return
+        }
+        let versions = Dictionary(live.lazy.map { ($0.id, $0.contentVersion) }, uniquingKeysWith: { first, _ in first })
+        for value in computed where versions[value.id] == value.version { cache[value.id] = value.digest }
     }
 
     /// The entry a fresh copy should be credited to. Among existing entries
@@ -1046,12 +1056,7 @@ final class ClipboardStore: ObservableObject {
         }
         entries = updated
         canUndoDeletion = !deletionHistory.isEmpty
-        let task = Task { [weak self] in
-            guard let self else { return }
-            let values = await onQueue { restored.map { ($0.id, $0.payloadDigest) } }
-            for (id, digest) in values where entries.contains(where: { $0.id == id }) { digests[id] = digest }
-        }
-        track(task)
+        scheduleDigests(for: restored)
         scheduleSave()
         scheduleImageIndexing()
         return UndoResult(entryIDs: restored.map(\.id), boardCount: restoredBoards)
@@ -1493,13 +1498,7 @@ final class ClipboardStore: ObservableObject {
                                             sourceName: AOMApp.displayName, sourceBundleID: AOMApp.bundleID, at: now())
         entry.pinboardIDs = source?.pinboardIDs ?? []
         entries.insert(entry, at: 0)
-        let inserted = entry
-        let task = Task { [weak self] in
-            guard let self else { return }
-            let digest = await onQueue { inserted.payloadDigest }
-            if entries.contains(where: { $0.id == inserted.id }) { digests[inserted.id] = digest }
-        }
-        track(task)
+        scheduleDigests(for: [entry])
         trim()
         scheduleSave()
         scheduleImageIndexing()
@@ -1519,13 +1518,7 @@ final class ClipboardStore: ObservableObject {
         pendingLayouts[entryID] = nil
         imageWork[entryID] = nil
         digests[entryID] = nil
-        let edited = entries[index]
-        let task = Task { [weak self] in
-            guard let self else { return }
-            let digest = await onQueue { edited.payloadDigest }
-            if entries.first(where: { $0.id == edited.id })?.items == edited.items { digests[edited.id] = digest }
-        }
-        track(task)
+        scheduleDigests(for: [entries[index]])
         scheduleSave()
         scheduleImageIndexing()
     }
