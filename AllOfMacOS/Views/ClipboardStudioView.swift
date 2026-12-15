@@ -115,6 +115,27 @@ struct ClipboardLibraryIntent: Equatable {
               !matchingBoards || current.pinboardIDs == boards else { return nil }
         return current
     }
+
+    /// The caller owns visibility, selection and page generation. Ask for its
+    /// current target both on task entry and after background preparation.
+    /// A successful write can then reorder the list; the store's subsequent
+    /// Paste Once hook belongs to that write, not to a new selection.
+    @MainActor
+    func write(to store: ClipboardStore, plainText: Bool = false, playSound: Bool = true,
+               current: @MainActor () -> ClipboardEntry?) async throws -> String {
+        try Task.checkCancellation()
+        guard !PresetManager.isUIPreview, resolve(current()) != nil else { throw CancellationError() }
+        var copiedTitle: String?
+        _ = try await store.writeAsync(entryIDs: [id], plainText: plainText, playSound: playSound,
+            shouldCommit: {
+                if copiedTitle != nil { return true }
+                guard let live = resolve(current()) else { return false }
+                copiedTitle = String(ClipboardSecretDisplay.title(live).prefix(40))
+                return true
+            })
+        guard let copiedTitle else { throw CancellationError() }
+        return copiedTitle
+    }
 }
 
 /// Clipboard library: the full, searchable history and pinboards in the main
@@ -1714,22 +1735,11 @@ struct ClipboardStudioView: View {
         guard !PresetManager.isUIPreview, item.resolve(liveEntry(expecting: id, addressedTo: row)) != nil else { return }
         let pageGeneration = pageActivity.generation
         Task {
-            guard pageGeneration == pageActivity.generation,
-                  item.resolve(liveEntry(expecting: id, addressedTo: row)) != nil else { return }
-            var admitted = false
-            var copiedTitle = ""
             do {
-                _ = try await store.writeAsync(entryIDs: [item.id], plainText: plainText, playSound: true,
-                    shouldCommit: {
-                        // The store asks again after its own sort for Paste Once.
-                        // Once admitted, a successful copy's own mutation is not a cancellation.
-                        if admitted { return true }
-                        guard pageGeneration == pageActivity.generation,
-                              let current = item.resolve(liveEntry(expecting: id, addressedTo: row)) else { return false }
-                        copiedTitle = String(ClipboardSecretDisplay.title(current).prefix(40))
-                        admitted = true
-                        return true
-                    })
+                let copiedTitle = try await item.write(to: store, plainText: plainText) {
+                    guard pageGeneration == pageActivity.generation else { return nil }
+                    return liveEntry(expecting: id, addressedTo: row)
+                }
                 toast.show("Copied “\(copiedTitle)”")
             } catch is CancellationError {
                 return
