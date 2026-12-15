@@ -188,15 +188,25 @@ struct ModernGesturesWorkspace: View {
         }
     }
 
-    private var listHeader: some View {
+    /// 7.67 (redesign P1): the input is a filter of the list, a menu
+    /// beside the scope — not a row of large buttons that reads like tabs.
+    private var inputFilter: some View {
         let scoped = scopedTriggers
         var counts: [TriggerCategory: Int] = [.all: scoped.count]
         for trigger in scoped { counts[trigger.input.category, default: 0] += 1 }
-        let inputs = TriggerCategory.allCases.map { category in
-            AutomationInputChoice(category: category, title: Self.shortTitle(category),
-                                  count: counts[category, default: 0])
+        return Picker("Input", selection: $selectedDeviceCategory) {
+            ForEach(TriggerCategory.allCases) { category in
+                Label(category == .all ? "All Inputs (\(scoped.count))" : "\(Self.shortTitle(category)) (\(counts[category, default: 0]))",
+                      systemImage: category.iconName)
+                    .tag(category)
+                if category == .all { Divider() }
+            }
         }
-        return AutomationListHeader(inputs: inputs, input: $selectedDeviceCategory)
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
+        .accessibilityLabel("Filter by input")
+        .help("Show the automations of one input")
     }
 
 
@@ -393,7 +403,7 @@ struct ModernGesturesWorkspace: View {
             .pickerStyle(.menu)
             .accessibilityLabel("Filter by app or group")
             .help(scopeTitle)
-            Spacer(minLength: 0)
+            inputFilter
             Picker("Layout", selection: $viewMode) {
                 Label("List", systemImage: "list.bullet").tag(ViewMode.list)
                 Label("Table", systemImage: "tablecells").tag(ViewMode.table)
@@ -509,6 +519,24 @@ struct ModernGesturesWorkspace: View {
         }
     }
 
+    /// 7.67 (redesign P1): where a nested step sits, outermost first —
+    /// "If / Else › Else › Repeat › Then". Rows are in tree order, so a
+    /// step's container is the nearest row above it one level out. Pure.
+    static func stepPath(_ rows: [ActionTree.Row], at position: Int) -> String {
+        var parts: [String] = []
+        var child = rows[position]
+        var index = position
+        while child.depth > 0, index > 0 {
+            index -= 1
+            guard rows[index].depth == child.depth - 1 else { continue }
+            if let branch = child.branch { parts.insert(branch == .then ? "Then" : "Else", at: 0) }
+            else if child.isElse { parts.insert("Else", at: 0) }
+            parts.insert(rows[index].action.displayName, at: 0)
+            child = rows[index]
+        }
+        return parts.joined(separator: " › ")
+    }
+
     /// D12: the selected step's options, the same `ActionConfigView` the
     /// card expands to, with what the step is and whether it can run above.
     @ViewBuilder private func stepInspector(_ trigger: Trigger) -> some View {
@@ -529,7 +557,7 @@ struct ModernGesturesWorkspace: View {
                             .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     }
                     if rows[position].depth > 0 {
-                        AOMInspectorRow("In", text: rows[position].isElse ? "Otherwise branch" : "Branch or group")
+                        AOMInspectorRow("In", text: Self.stepPath(rows, at: position))
                     }
                     if let problem = ActionTree.problem([action]) {
                         Label(problem, systemImage: "exclamationmark.triangle")
@@ -593,7 +621,7 @@ struct ModernGesturesWorkspace: View {
         return VStack(spacing: 0) {
             AutomationStatusNotice()
             listControls
-            listHeader
+                .padding(.bottom, AOMSpace.x2)
             AOMDivider()
             if current.isEmpty {
                 if scopedTriggers.isEmpty {
@@ -646,9 +674,6 @@ struct ModernGesturesWorkspace: View {
         }
     }
 
-    /// The input filter as labelled chips. All categories stay visible so
-    /// users can discover Trackpad, Keyboard, Mouse, Drawing and Other
-    /// triggers at a glance; the chips carry no counts.
     /// 6.1 (status first): how many are on and how many ran today, above
     /// the rows — DeepSeek's alternative C, so the list answers "is it
     /// working?" without a trip to Insights.
@@ -1299,15 +1324,23 @@ struct ModernGesturesWorkspace: View {
                     canRun: canRun && !trigger.actions.isEmpty,
                     runSummary: Self.recipeRunSummary(runState))
             } else {
-                VStack(spacing: AOMSpace.x2) {
+                VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         AutomationStepDropTarget(payload: stepPayload(id, step: row.id), onDrop: { payload, after in
                             dropStep(payload, onto: row.id, after: after, in: id)
                         }) {
                             actionCard(row: row, index: index, total: rows.count, trigger: trigger)
+                                .overlay(alignment: .top) {
+                                    if index > 0 {
+                                        AOMRowDivider(inset: AOMSpace.x2 + CGFloat(min(row.depth, 5)) * AOMSpace.x5,
+                                                      trailingInset: AOMSpace.x2)
+                                    }
+                                }
                         }
                     }
                 }
+                .padding(AOMSpace.x1)
+                .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                 HStack(spacing: AOMSpace.x2) {
                     Button { addAction(for: id) } label: {
                         Label("Add Action", systemImage: "plus")

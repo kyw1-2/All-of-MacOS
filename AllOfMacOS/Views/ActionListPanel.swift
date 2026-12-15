@@ -42,13 +42,25 @@ struct ActionCardView: View {
             }
         }
         .background {
-            let active = activeState != .inactive
-            let selected = AOMColor.selectionFill(active: active).opacity(active ? 0.16 : 0.7)
-            RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-                .fill(isInspected ? selected : AOMColor.group)
+            if isInspected {
+                let active = activeState != .inactive
+                RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+                    .fill(AOMColor.selectionFill(active: active).opacity(active ? 0.16 : 0.7))
+            }
         }
         .accessibilityAddTraits(.aomSelected(isInspected))
-        .padding(.leading, CGFloat(min(depth, 5)) * AOMSpace.x4)
+        // 7.67 (redesign P1): one list of steps, no box inside a box. A step
+        // in an If or a group sits 20 pt in per level with a guide line for
+        // each level; Then and Else are words, so no colour tells them apart.
+        .padding(.leading, CGFloat(min(depth, 5)) * AOMSpace.x5)
+        .overlay(alignment: .leading) {
+            HStack(spacing: 0) {
+                ForEach(0..<min(depth, 5), id: \.self) { _ in
+                    AOMColor.hairline.frame(width: 1).frame(width: AOMSpace.x5)
+                }
+            }
+            .accessibilityHidden(true)
+        }
         .animation(AOMMotion.panel, value: isExpanded)
     }
 
