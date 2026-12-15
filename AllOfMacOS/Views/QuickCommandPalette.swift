@@ -40,6 +40,10 @@ struct QuickCommandPalette: View {
 
     @State var query = ""
     @State var searchScope: SearchScope = .all
+    @State var launcherVisible = false
+    /// Counts from one visit to Apps, keyed by the observed process lifetime.
+    @State var runningWindowCounts: [String: Int] = [:]
+    @State var runningWindowsRevision = 0
     @State var selectedID: String?
     @State var actionTarget: ActionTarget?
     var showsActions: Bool { actionTarget != nil }
@@ -115,6 +119,10 @@ struct QuickCommandPalette: View {
         let id: String
         let title: String
         let subtitle: String
+        /// A running instance has an ephemeral row ID, but the same learned
+        /// launch history as the installed copy's ordinary search result.
+        var learnedAppID: String? = nil
+        var knowledgeID: String { learnedAppID ?? id }
         /// Only AOM's own catalog copy can end in an alternate search name.
         /// User content (clips, files, accounts, etc.) is never parsed as copy.
         var usesCatalogCaption = false

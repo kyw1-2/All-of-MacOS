@@ -92,7 +92,7 @@ struct AOMHomeView: View {
                 if storeStatus.value.recording { recordingStrip }
                 if showsOverview {
                     if !snapshot.attention.isEmpty { notices(snapshot.attention, suggestions: false) }
-                    runningNow
+                    activeSessions(hero: snapshot.hero)
                     if snapshot.showsSetup { setupCard(snapshot) }
                     workbench(snapshot)
                     if !snapshot.suggestions.isEmpty { notices(snapshot.suggestions, suggestions: true) }
@@ -231,12 +231,12 @@ struct AOMHomeView: View {
         if mic != micMuted { micMuted = mic }
     }
 
-    // MARK: Running now
+    // MARK: Active sessions
 
     /// One row per session, including its remaining time and stop action.
     @ViewBuilder
-    private var runningNow: some View {
-        let rows = runningRows
+    private func activeSessions(hero: WorkspaceHeroState) -> some View {
+        let rows = activeSessionRows(hero: hero)
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
                 AOMSectionTitle("Active Sessions", detail: String(rows.count))
@@ -341,7 +341,7 @@ struct AOMHomeView: View {
         .help("Show or hide parts of Workspace")
     }
 
-    private var runningRows: [WorkspaceLiveItem] {
+    private func activeSessionRows(hero: WorkspaceHeroState) -> [WorkspaceLiveItem] {
         var rows: [WorkspaceLiveItem] = []
         // The recording strip already owns the timer, Pause and Stop.
         if keepAwake.isActive {
@@ -365,7 +365,8 @@ struct AOMHomeView: View {
                 clipboard.resume()
             })
         }
-        if suppressionPaused {
+        // When the header already offers Resume, don't repeat that action.
+        if suppressionPaused && !hero.offersResume {
             rows.append(.init(id: "suppression", symbol: "pause.circle.fill", title: "Automations paused",
                               detail: suppressionDescription ?? "Triggers don't run", button: "Resume") {
                 TriggerSuppression.shared.resume(); suppressionPaused = false
@@ -662,7 +663,7 @@ struct AOMHomeView: View {
                                retry: { Task { await clipboard.retrySavingNow() } })
             }, at: 0)
         }
-        if !setup && triggers.isEmpty {
+        if WorkspaceAutomationOnboarding.showsSuggestion(hasAutomation: hasAutomationEvidence, setupShown: setup) {
             items.append(WorkspaceAttention(id: "suggest.automation", kind: .suggestion, tone: .info,
                                             text: "No automations yet. Connect a gesture, key or mouse button to an action.",
                                             actionTitle: "New Automation", action: newAutomation))
@@ -1233,8 +1234,13 @@ struct AOMHomeView: View {
     fileprivate var permissionStatuses: [(AOMPermission, AOMPermissionStatus)] { permissions }
     fileprivate var isPaused: Bool { !appState.globalEnabled || suppressionPaused }
     fileprivate var pauseDetail: String? { suppressionDescription }
+    private var hasAutomationEvidence: Bool {
+        WorkspaceAutomationOnboarding.hasAutomation(triggerCount: triggers.count,
+                                                     hasRecordedRun: !activity.value.isEmpty,
+                                                     hasHistoricalRun: hasFired)
+    }
     fileprivate var isFreshSetup: Bool {
-        !setupSkipped && triggers.isEmpty && captureSummary.value.count == 0 && !hasFired
+        !setupSkipped && !hasAutomationEvidence && captureSummary.value.count == 0
     }
     fileprivate var moduleOnCount: Int {
         toolsOnCount + AOMModuleStatusBoard.all.filter { $0.isOn == true }.count
@@ -1317,6 +1323,11 @@ enum WorkspaceHeroState: Equatable {
         return false
     }
 
+    var offersResume: Bool {
+        if case .paused = self { return true }
+        return false
+    }
+
     var tone: AOMTone {
         switch self {
         case .running: return .success
@@ -1327,7 +1338,7 @@ enum WorkspaceHeroState: Equatable {
 
     var sentence: String {
         switch self {
-        case .running: return "AOM is running"
+        case .running(let on, let total, _, _): return "\(on) of \(total) tools on"
         case .paused: return "AOM is paused"
         case .blocked(_, let count): return count == 1 ? "AOM needs 1 permission" : "AOM needs \(count) permissions"
         }
@@ -1335,9 +1346,9 @@ enum WorkspaceHeroState: Equatable {
 
     func detail(now: Date = Date()) -> String {
         switch self {
-        case .running(let on, let total, let automations, let last):
-            let counts = "\(on) of \(total) modules and \(automations) automation\(automations == 1 ? "" : "s") on"
-            return last.map { "\(counts) · last action \(AOMRelativeTime.string($0, now: now).lowercased())" } ?? counts
+        case .running(_, _, let automations, let last):
+            let enabled = "\(automations) automation\(automations == 1 ? "" : "s") enabled"
+            return last.map { "\(enabled) · last action \(AOMRelativeTime.string($0, now: now).lowercased())" } ?? enabled
         case .paused(let detail):
             return detail ?? "Gestures, shortcuts and snapping are off until you resume."
         case .blocked(let permission, let count):

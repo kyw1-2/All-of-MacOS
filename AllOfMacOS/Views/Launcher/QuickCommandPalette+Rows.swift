@@ -342,9 +342,9 @@ extension QuickCommandPalette {
                 }
                 .disabled(item.isDimmed)
             }
-            if PaletteKnowledgeStore.shared.knowledge.decayedScore(item.id, now: Date()) > 0 {
+            if PaletteKnowledgeStore.shared.knowledge.decayedScore(item.knowledgeID, now: Date()) > 0 {
                 Divider()
-                Button("Forget This Suggestion") { PaletteKnowledgeStore.shared.forget(item.id); refreshToken += 1 }
+                Button("Forget This Suggestion") { PaletteKnowledgeStore.shared.forget(item.knowledgeID); refreshToken += 1 }
             }
         }
         .accessibilityElement(children: .ignore)
@@ -439,6 +439,8 @@ extension QuickCommandPalette {
                 .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 .lineLimit(1)
                 .layoutPriority(1)
+                .help(item.learnedAppID == nil || accessory == "Running" ? accessory
+                    : "Visible windows when you opened the Apps list")
         } else if item.section == .recent, quickRun == nil {
             Text(item.subtitle)
                 .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)

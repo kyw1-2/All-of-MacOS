@@ -175,6 +175,13 @@ enum PaletteApplications {
         return key ?? url.standardizedFileURL.path
     }
 
+    /// Idle recommendations never need to open an Info.plist.
+    static func knownBundleID(for url: URL) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return snapshot?.bundleIDs[url.path] ?? (bundleIDCache[url.path] ?? nil)
+    }
+
     /// From the snapshot; otherwise read once per path (the Info.plist), never a Library scan.
     static func bundleID(for url: URL) -> String? {
         lock.lock()
@@ -360,7 +367,7 @@ enum PaletteLauncherRouting {
         if section == .navigation { return false }
         if id.hasPrefix("action.") { return false }
         if id.hasPrefix("trigger."), action == "Open in Editor" { return false }
-        if id.hasPrefix("app."), ["Uninstall…", "Force Quit…", "Open"].contains(action) { return false }
+        if id.hasPrefix("app."), ["Uninstall…", "Force Quit…", "Open", "Activate"].contains(action) { return false }
         if ["audio.restartCoreAudio", "menus.edit"].contains(id) { return false }
         return true
     }

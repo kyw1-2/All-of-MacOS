@@ -175,7 +175,7 @@ extension QuickCommandPalette {
         // closures, loading icons or scoring the launcher catalog.
         switch searchScope {
         case .apps:
-            return applicationItems().map(withHotkey)
+            return isSearching ? applicationItems().map(withHotkey) : runningApplicationItems()
         case .commands:
             let related = isSearching ? menuItems() + scriptRootItems() : []
             let commands = keepAwakeDurationItems() + commandItems()
@@ -782,36 +782,93 @@ extension QuickCommandPalette {
         NSWorkspace.shared.runningApplications.compactMap { $0.activationPolicy == .regular && !$0.isTerminated ? $0.bundleURL : nil }
     }
 
-    /// 7.37 (F3): the last complete snapshot plus running apps — no disk
-    /// access while typing; installed apps join when the first scan lands.
+    /// The explicit Apps scope browses process identities on an empty query.
+    /// Typed search keeps the installed-copy semantics, including running apps.
     private func applicationItems() -> [PaletteItem] {
-        let runningKeys = PaletteAppControl.runningKeys()
-        let apps = PaletteApplications.listed(running: runningAppURLs)
-        let visible = Self.visibleApps(query: trimmed, apps: apps, runningKeys: runningKeys)
-        return visible.map { applicationItem($0, runningKeys: runningKeys) }
+        let running = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
+        let keys = Set(running.compactMap(PaletteAppControl.runningKey))
+        let urls = running.compactMap { $0.activationPolicy == .regular ? $0.bundleURL : nil }
+        let apps = PaletteApplications.listed(running: urls)
+        return PaletteApplications.matching(trimmed, in: apps).map { applicationItem($0, runningKeys: keys) }
     }
 
-    /// An explicit click on Apps can browse running apps without a query.
-    /// Use snapshot keys and allocate icons and commands only for visible rows.
-    static func visibleApps(query: String, apps: [PaletteApplications.App], runningKeys: Set<String>) -> [PaletteApplications.App] {
-        if !PaletteSearch.trimmedQuery(query).isEmpty { return PaletteApplications.matching(query, in: apps) }
-        return apps.filter { runningKeys.contains(PaletteApplications.key(for: $0.url)) }
+    var hasLearnedAppPicks: Bool {
+        let now = Date()
+        return PaletteKnowledgeStore.shared.knowledge.uses.contains { id, use in
+            id.hasPrefix("app.") && use.count >= PaletteKnowledge.suggestionMinimumUses
+                && now.timeIntervalSince(use.last) <= PaletteKnowledge.suggestionWindow
+        }
     }
 
-    /// 6.7 (report L3): apps picked from a search come back under
-    /// Suggestions in the empty launcher, as the commands always did.
+    /// Only idle recommendations omit an already-running copy.
     private func suggestedApplicationItems() -> [PaletteItem] {
-        let apps = PaletteApplications.listed(running: runningAppURLs)
-        let byID = Dictionary(apps.map { ("app.\($0.url.path)", $0) }, uniquingKeysWith: { first, _ in first })
-        let picked = PaletteKnowledgeStore.shared.knowledge.suggestions(among: Array(byID.keys), limit: 5, now: Date())
-        guard !picked.isEmpty else { return [] }
-        let runningKeys = PaletteAppControl.runningKeys()
-        return picked.compactMap { byID[$0] }.map { applicationItem($0, runningKeys: runningKeys) }
+        guard hasLearnedAppPicks else { return [] }
+        let apps = PaletteApplications.listed(running: [])
+        return PaletteRunningApps.suggestions(in: apps, runningCopies: PaletteRunningApps.runningCopyIDs(),
+                                              knowledge: PaletteKnowledgeStore.shared.knowledge,
+                                              key: { PaletteApplications.key(for: $0) },
+                                              bundleID: { PaletteApplications.knownBundleID(for: $0) })
+            .map { applicationItem($0, runningKeys: []) }
+    }
+
+    private func runningApplicationItems() -> [PaletteItem] {
+        let apps = PaletteRunningApps.read().instances
+        let copies = Dictionary(grouping: apps, by: \.path)
+        return apps.enumerated().sorted { lhs, rhs in
+            let order = lhs.element.name.localizedStandardCompare(rhs.element.name)
+            return order == .orderedSame ? lhs.offset < rhs.offset : order == .orderedAscending
+        }.map { _, app in
+            let folder = app.url.deletingLastPathComponent().path
+            let location = (copies[app.path]?.count ?? 0) > 1 ? "\(folder) · PID \(app.id.pid)" : folder
+            // Uninstall manages the installed copy, not this running PID.
+            let actions = PaletteAppControl.commands(isRunning: true, bundleID: app.id.bundleID, path: app.path)
+                .compactMap { runningAppCommand($0, app: app) }
+            var item = PaletteItem(
+                id: app.rowID, title: app.name, subtitle: location, icon: "app", section: .applications,
+                primary: PaletteAction(title: "Activate", symbol: "arrow.up.forward.app") {
+                    if host == .window { close() }
+                    guard let target = app.resolve(), target.activate(options: []) else {
+                        GestureHUD.shared.show(title: "\(app.name) Wasn't Activated", detail: "Select its current instance in Apps.")
+                        return
+                    }
+                },
+                secondaries: actions, accessory: PaletteRunningApps.windowLabel(runningWindowCounts[app.rowID]),
+                image: session.icon(forPath: app.url.path), secondaryLimit: .max)
+            item.learnedAppID = app.learningID
+            return item
+        }
+    }
+
+    private func runningAppCommand(_ command: PaletteAppControl.Command, app: PaletteRunningApps.Instance) -> PaletteAction? {
+        let installed = PaletteApplications.App(name: app.name, url: app.url)
+        switch command {
+        case .showInFinder:
+            return appCommandAction(command, app: installed)
+        case .uninstall:
+            return nil
+        case .forceQuit:
+            return PaletteAction(title: command.title, symbol: command.symbol, effect: .stay, isDestructive: true) {
+                confirmForceQuit(app.resolve().map { [$0] } ?? [], name: app.name, path: app.path, expected: app)
+            }
+        case .hide, .quit:
+            return PaletteAction(title: command.title, symbol: command.symbol) {
+                if host == .window { close() }
+                guard let target = app.resolve() else {
+                    GestureHUD.shared.show(title: "\(app.name) Isn't Running", detail: nil)
+                    return
+                }
+                if command == .hide, !PaletteAppControl.isOwn(target.bundleIdentifier) { target.hide() }
+                if command == .quit, !PaletteAppControl.isProtected(target.bundleIdentifier), target.terminate() {
+                    GestureHUD.shared.show(title: "Quitting \(app.name)", detail: "It can still ask to save your work.")
+                }
+            }
+        }
     }
 
     private func applicationItem(_ app: PaletteApplications.App, runningKeys: Set<String>) -> PaletteItem {
         let key = PaletteApplications.key(for: app.url)
-        let bundleID = PaletteApplications.bundleID(for: app.url)
+        let bundleID = isSearching ? PaletteApplications.bundleID(for: app.url)
+            : PaletteApplications.knownBundleID(for: app.url)
         let isRunning = runningKeys.contains(key)
         let secondaries = PaletteAppControl.commands(isRunning: isRunning, bundleID: bundleID, path: key).map { command in
             appCommandAction(command, app: app)
@@ -852,7 +909,8 @@ extension QuickCommandPalette {
 
     /// Force Quit inside the panel: the app's name and copy in the question,
     /// Cancel selected, and the same instances checked again on confirm.
-    func confirmForceQuit(_ instances: [NSRunningApplication], name: String, path: String?) {
+    func confirmForceQuit(_ instances: [NSRunningApplication], name: String, path: String?,
+                          expected: PaletteRunningApps.Instance? = nil) {
         let targets = instances.filter { !$0.isTerminated && !PaletteAppControl.isProtected($0.bundleIdentifier) }
         guard !targets.isEmpty else {
             screens.show("\(name) isn't running")
@@ -864,8 +922,10 @@ extension QuickCommandPalette {
             title: "Force Quit “\(name)”\(count)?",
             message: "\(name)\(place.map { " from \($0)" } ?? "") closes at once. Unsaved changes in it are lost.",
             confirmTitle: "Force Quit \(name)", symbol: "exclamationmark.octagon.fill") {
-            let sent = targets.filter { target in
-                !target.isTerminated && target.bundleURL?.standardizedFileURL.path == path && target.forceTerminate()
+            let current = expected.map { $0.resolve().map { [$0] } ?? [] } ?? targets
+            let sent = current.filter { target in
+                !target.isTerminated && !PaletteAppControl.isProtected(target.bundleIdentifier)
+                    && target.bundleURL?.standardizedFileURL.path == path && target.forceTerminate()
             }
             GestureLog.shared.logFromAnyThread("Force quit \(name) from the launcher (\(sent.count) of \(targets.count))", level: .action)
             guard !sent.isEmpty else { announce("\(name) had already quit or changed; nothing was force quit"); return }
@@ -1029,7 +1089,7 @@ extension QuickCommandPalette {
         if host == .launcher, case .close = action.effect { AOMLauncherController.shared.resetOnNextOpen() }
         // ⌘K learns root picks only: a row inside a screen (an app to kill,
         // a confirmation) never becomes the default for a similar search.
-        if navigation.isRoot, item.section != .recent { PaletteKnowledgeStore.shared.record(itemID: item.id, query: query) }
+        if navigation.isRoot, item.section != .recent { PaletteKnowledgeStore.shared.record(itemID: item.knowledgeID, query: query) }
         // 7.2 (report 05 §3-D): the search comes back under Recent searches.
         if navigation.isRoot, isSearching, item.section != .recent, item.section != .calculator {
             PaletteRecentQueryStore.shared.record(trimmed)

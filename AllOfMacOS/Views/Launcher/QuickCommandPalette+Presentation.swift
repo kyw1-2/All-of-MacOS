@@ -105,6 +105,7 @@ extension QuickCommandPalette {
         .onReceive(appState.objectWillChange) { _ in sourcesChanged() }
         .onReceive(screens.objectWillChange) { _ in sourcesChanged() }
         .onReceive(PaletteUninstallFlow.recentDidChange) { _ in sourcesChanged() }
+        .modifier(AppBrowseLifecycle(palette: self))
         // 7.37 (F3): installed apps join the rows when a scan lands.
         .onReceive(NotificationCenter.default.publisher(for: PaletteApplications.didRefresh)) { _ in sourcesChanged() }
         // 7.11: kept while hidden — Kill Process stops reading processes, and
@@ -390,6 +391,7 @@ extension QuickCommandPalette {
         guard host == .launcher else { return }
         let visible = note.userInfo?["visible"] as? Bool ?? false
         let kept = note.userInfo?["kept"] as? Bool ?? false
+        launcherVisible = visible
         if (!visible || kept) && navigation.current == .killProcess {
             screens.watchProcesses(visible, keepingRows: true)
         }

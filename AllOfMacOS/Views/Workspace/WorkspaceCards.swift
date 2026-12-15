@@ -232,6 +232,17 @@ enum WorkspaceRunAttribution {
     }
 }
 
+/// A deleted automation (or history before IDs were stored) still ran.
+enum WorkspaceAutomationOnboarding {
+    static func hasAutomation(triggerCount: Int, hasRecordedRun: Bool, hasHistoricalRun: Bool) -> Bool {
+        triggerCount > 0 || hasRecordedRun || hasHistoricalRun
+    }
+
+    static func showsSuggestion(hasAutomation: Bool, setupShown: Bool) -> Bool {
+        !hasAutomation && !setupShown
+    }
+}
+
 /// One render-local index for the status and Continue. Most logs use IDs
 /// exclusively; resolving a shortcut display name is only needed for old
 /// entries. A deleted ID never falls back to a similarly named trigger.

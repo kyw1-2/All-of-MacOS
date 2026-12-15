@@ -15,22 +15,12 @@ struct WorkspaceStatusLine<Action: View>: View {
     var body: some View {
         AOMPageTimeline(every: 30) { context in
             let detail = state.detail(now: context.date)
-            if case let .running(on, total, _, _) = state {
+            if case .running = state {
                 HStack(spacing: AOMSpace.x2) {
-                    ZStack {
-                        Circle().stroke(AOMColor.sunken, lineWidth: AOMSpace.x0_5)
-                        Circle()
-                            .trim(from: 0, to: WorkspaceHubLayout.activeFraction(on: on, total: total))
-                            .stroke(AOMColor.textGuide, style: StrokeStyle(lineWidth: AOMSpace.x0_5, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                    }
-                    .frame(width: AOMIcon.row, height: AOMIcon.row)
-                    .accessibilityHidden(true)
-                    Text("Running").font(AOMFont.headline)
-                        .accessibilityLabel(state.sentence)
+                    Text(state.sentence)
+                        .aomText(AOMFont.headline.monospacedDigit(), AOMColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityHint(detail)
-                    Text("\(on) of \(total) modules")
-                        .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                     Spacer(minLength: 0)
                     action.fixedSize()
                 }
@@ -202,11 +192,6 @@ struct WorkspaceStartPlan {
 extension WorkspaceHubLayout {
     /// Keep at least 420 points for the editor, clear control and Launcher.
     static func inlineStatusWidth(rail: CGFloat) -> CGFloat { 420 + rail + AOMSpace.x4 }
-
-    static func activeFraction(on: Int, total: Int) -> CGFloat {
-        guard total > 0 else { return 0 }
-        return CGFloat(min(total, max(0, on))) / CGFloat(total)
-    }
 
     /// Keep space for a live verb, symbol and a multi-modifier shortcut.
     /// Three columns at most in All Tools, one in the Workbench rail.

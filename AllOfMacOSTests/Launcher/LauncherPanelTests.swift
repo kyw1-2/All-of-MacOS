@@ -18,6 +18,8 @@ final class LauncherRoutingTests: XCTestCase {
                                                             action: "Uninstall…"))
         XCTAssertTrue(PaletteLauncherRouting.restoresFocus(id: "app./Applications/Tool.app", section: .applications,
                                                            action: "Hide"))
+        XCTAssertFalse(PaletteLauncherRouting.restoresFocus(id: "app.live.42", section: .applications,
+                                                            action: "Activate"))
         XCTAssertTrue(PaletteLauncherRouting.restoresFocus(id: "window.left", section: .commands, action: "Run"),
                       "tiling acts on the app that was in front")
         XCTAssertTrue(PaletteLauncherRouting.restoresFocus(id: "menu.12", section: .menuItems, action: "Choose in Safari"))
@@ -74,14 +76,16 @@ final class LauncherRoutingTests: XCTestCase {
         }
     }
 
-    func testChooseAppsBeforeTypingShowsRunningCopiesAndThenSearchesInstalledApps() {
-        let here = PaletteApplications.App(name: "RunningExample", url: URL(fileURLWithPath: "/Sample/RunningExample.app"))
+    func testChooseAppsBeforeTypingShowsRunningProcessesAndThenSearchesInstalledCopies() {
+        let url = URL(fileURLWithPath: "/Sample/RunningExample.app")
         let installed = PaletteApplications.App(name: "InactiveExample", url: URL(fileURLWithPath: "/Sample/InactiveExample.app"))
-        let apps = [here, installed]
-        let running = Set([here.url.path])
-        XCTAssertEqual(QuickCommandPalette.visibleApps(query: "  ", apps: apps, runningKeys: running), [here])
-        XCTAssertEqual(QuickCommandPalette.visibleApps(query: "Inactive", apps: apps, runningKeys: running), [installed])
-        XCTAssertTrue(QuickCommandPalette.visibleApps(query: "", apps: apps, runningKeys: []).isEmpty)
+        let first = PaletteRunningApps.Instance(id: .init(bundleID: "com.sample.app", pid: 41),
+                                                 name: "RunningExample", url: url, launchDate: nil)
+        let second = PaletteRunningApps.Instance(id: .init(bundleID: "com.sample.app", pid: 42),
+                                                  name: "RunningExample", url: url, launchDate: nil)
+        XCTAssertEqual(PaletteRunningApps([first, first, second]).instances, [first, second])
+        XCTAssertEqual(PaletteApplications.matching("Inactive", in: [installed]), [installed])
+        XCTAssertTrue(PaletteRunningApps([]).instances.isEmpty)
     }
 
     func testResultSubtitleNeverCompetesWithThePreviewOrCompactRows() {

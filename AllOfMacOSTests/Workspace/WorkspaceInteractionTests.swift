@@ -39,9 +39,12 @@ final class WorkspaceInteractionTests: XCTestCase {
         XCTAssertFalse(WorkspaceHeroState.paused(detail: nil).canUseInlineSummary)
         XCTAssertFalse(WorkspaceHeroState.blocked(.accessibility, count: 2).canUseInlineSummary)
         XCTAssertTrue(WorkspaceHeroState.running(on: 4, total: 10, automations: 5, last: nil).canUseInlineSummary)
-        XCTAssertEqual(WorkspaceHubLayout.activeFraction(on: 4, total: 10), 0.4, accuracy: 0.0001)
-        XCTAssertEqual(WorkspaceHubLayout.activeFraction(on: 4, total: 0), 0)
-        XCTAssertEqual(WorkspaceHubLayout.activeFraction(on: 12, total: 10), 1)
+        let status = WorkspaceHeroState.running(on: 4, total: 10, automations: 5, last: nil)
+        XCTAssertEqual(status.sentence, "4 of 10 tools on")
+        XCTAssertEqual(status.detail(), "5 automations enabled")
+        XCTAssertFalse(status.offersResume)
+        XCTAssertTrue(WorkspaceHeroState.paused(detail: nil).offersResume)
+        XCTAssertFalse(WorkspaceHeroState.blocked(.accessibility, count: 1).offersResume)
     }
 
     func testFavoritesRespectLimitAndKeepCustomOrder() {
