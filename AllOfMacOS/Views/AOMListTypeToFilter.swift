@@ -15,7 +15,7 @@ enum AOMListTypeToFilter {
         return candidate
     }
 
-    nonisolated static func seed(_ characters: String, modifiers: EventModifiers) -> String? {
+    nonisolated static func seed(_ characters: String, modifiers: SwiftUI.EventModifiers) -> String? {
         guard modifiers.intersection([.command, .control, .option]).isEmpty,
               characters.count == 1,
               characters.unicodeScalars.contains(where: {
