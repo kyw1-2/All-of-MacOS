@@ -624,7 +624,7 @@ struct AOMTokenPill: View {
     var symbol: String?
     var tint: Color?
     var onRemove: (() -> Void)?
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @State private var hoveringRemove = false
 
     init(_ text: String, symbol: String? = nil, tint: Color? = nil, onRemove: (() -> Void)? = nil) {
@@ -688,7 +688,7 @@ struct AOMTokenField: View {
     var normalize: ((String) -> String?)?
     @State private var draft = ""
     @FocusState private var focused: Bool
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     init(tokens: Binding<[String]>, placeholder: String, suggestions: [String] = [],
          symbol: ((String) -> String?)? = nil, normalize: ((String) -> String?)? = nil) {
@@ -797,7 +797,7 @@ struct AOMStatusHeader<Actions: View>: View {
     var status: AOMStatus?
     var progress: Double?
     @ViewBuilder var actions: Actions
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.aomReduceMotion) private var reduceMotion
 
     init(_ module: AOMModule, active: Bool = true, title: String, figure: String, unit: String? = nil,
          detail: String? = nil, status: AOMStatus? = nil, progress: Double? = nil,
@@ -973,7 +973,7 @@ struct AOMLogSection<Trailing: View>: View {
     var clear: (() -> Void)?
     let trailing: (AOMLogEntry) -> Trailing
     @State private var showsAll = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.aomReduceMotion) private var reduceMotion
 
     init(_ title: String, entries: [AOMLogEntry], limit: Int = 6, emptySymbol: String = "list.bullet.rectangle",
          emptyMessage: String = "Nothing has happened yet.", clear: (() -> Void)? = nil,

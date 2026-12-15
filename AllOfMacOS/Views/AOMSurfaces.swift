@@ -58,7 +58,7 @@ struct AOMCardSurface: ViewModifier {
     var radius: CGFloat = AOMRadius.card
     var padding: CGFloat? = AOMSpace.cardPadding
     var hovering = false
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.aomInSectionCard) private var inCard
     @Environment(\.accessibilityShowBorders) private var showBorders
 
@@ -125,7 +125,7 @@ extension View {
 /// the line through and added a brighter band (with square ends past the
 /// rounded corners) at the top of every pane.
 struct AOMDivider: View {
-    @Environment(\.colorSchemeContrast) private var dividerContrast
+    @Environment(\.aomContrast) private var dividerContrast
     var axis: Axis = .horizontal
     @Environment(\.displayScale) private var scale
     @Environment(\.aomInSectionCard) private var inSectionCard
@@ -283,7 +283,7 @@ struct AOMKeycap: View {
     var onSelection = false
     /// 7.48: the larger cap at the end of Workspace's command field.
     var prominent = false
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     // 7.38: the colours and the border as typed values; as one chain the
     // body took 0.24 s to type-check.
@@ -334,8 +334,8 @@ extension EnvironmentValues {
 /// the toolbar glass and scroll-edge effect over it. Glass belongs to the
 /// functional layer only (HIG Materials; WWDC25 219 "avoid glass on glass").
 struct AOMWorkspaceBackground: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomReduceTransparency) private var reduceTransparency
+    @Environment(\.aomContrast) private var contrast
     @AppStorage(AOMTranslucency.defaultsKey) private var translucent = AOMTranslucency.defaultOn
     @AppStorage(AOMTranslucency.levelKey) private var levelName = AOMTranslucency.Level.balanced.rawValue
 
@@ -370,8 +370,8 @@ struct AOMPageTint: View {
     @AppStorage(AOMTranslucency.defaultsKey) private var translucent = AOMTranslucency.defaultOn
     @AppStorage(AOMTranslucency.levelKey) private var levelName = AOMTranslucency.Level.balanced.rawValue
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomReduceTransparency) private var reduceTransparency
+    @Environment(\.aomContrast) private var contrast
 
     @ViewBuilder
     var body: some View {
@@ -406,7 +406,7 @@ extension View {
 
 private struct AOMToastModelPresenter: ViewModifier {
     @ObservedObject var model: AOMToastModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.aomReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
