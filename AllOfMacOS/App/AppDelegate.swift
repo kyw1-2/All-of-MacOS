@@ -608,6 +608,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             AudioOutputRestore.rememberLocalDefault()
             WindowPinningService.shared.unpinAll()
             ClipboardMCPServer.shared.stopForTermination()
+            MenuBarScripts.shared.stopForTermination()
             // macOS 27's menu bar restriction is AOM's to give back: no icon
             // stays hidden after AOM quits.
             MenuBarNativeHiding.shared.release()

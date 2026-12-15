@@ -679,13 +679,13 @@ struct MenuBarAOMMenuPane: View {
 /// and again after an edit, before it runs.
 struct MenuBarScriptsPane: View {
     @ObservedObject private var scripts = MenuBarScripts.shared
-    @State private var approving: MenuBarScripts.Script?
+    @State private var approving: MenuBarScripts.Approval?
     @State private var problem: String?
 
     var body: some View {
-        AOMSection("Menu Bar Scripts", detail: "SwiftBar and xbar plugins work as they are",
+        AOMSection("Menu Bar Scripts", detail: "Approved SwiftBar and xbar-style scripts",
                    footer: "“cpu.10s.sh” runs every ten seconds (ms, s, m, h or d); a name without one runs when it loads and on Refresh. "
-                       + "The first line it prints is the title; the lines after --- are the menu.") {
+                       + "Streamable plugins print ~~~ to replace their menu. The first line is the title; the lines after --- are the menu.") {
             AOMToggleRow("Run scripts in the menu bar", detail: "Each approved script in the folder becomes an item", symbol: "terminal",
                          isOn: Binding(get: { scripts.isEnabled }, set: { scripts.setEnabled($0) }))
             AOMSettingRow("Folder", detail: problem ?? (scripts.isEnabled && scripts.scripts.isEmpty ? "No scripts yet · " : "")
@@ -704,36 +704,41 @@ struct MenuBarScriptsPane: View {
             ForEach(scripts.scripts) { script in
                 AOMSettingRow(script.name, detail: detail(script), symbol: "doc.text") {
                     switch scripts.statuses[script.id] ?? .needsApproval {
-                    case .needsApproval: Button("Approve…") { approving = script }
-                    case .changed: Button("Approve Again…") { approving = script }
+                    case .needsApproval: Button("Approve…") { approving = scripts.approval(for: script) }
+                    case .changed: Button("Approve Again…") { approving = scripts.approval(for: script) }
+                    case .finished, .failed:
+                        Button("Refresh") { scripts.run(script) }
+                        Button("Revoke") { scripts.revoke(script) }
                     default: Button("Stop") { scripts.revoke(script) }
                     }
                 }
             }
         }
-        .confirmationDialog(approving.map { "Run “\($0.name)” in the menu bar?" } ?? "",
+        .confirmationDialog(approving.map { "Run “\($0.script.name)” in the menu bar?" } ?? "",
                             isPresented: Binding(get: { approving != nil }, set: { if !$0 { approving = nil } }),
-                            titleVisibility: .visible, presenting: approving) { script in
-            Button("Run in Menu Bar") { scripts.approve(script) }
+                            titleVisibility: .visible, presenting: approving) { review in
+            Button("Run in Menu Bar") { scripts.approve(review) }
             Button("Cancel", role: .cancel) {}
-        } message: { script in
-            Text("\((script.url.path as NSString).abbreviatingWithTildeInPath) runs as you, with access to your files and the network, "
-                 + "and so do the commands in its menu. AOM asks again if the script changes.")
+        } message: { review in
+            Text("\((review.script.url.path as NSString).abbreviatingWithTildeInPath) runs as you, with access to your files and the network, "
+                 + "and so do the commands in its menu. AOM asks again if the script changes."
+                 + (review.script.isStreamable ? " This script can keep running in the background for up to seven days." : ""))
         }
     }
 
     private func detail(_ script: MenuBarScripts.Script) -> String {
-        let cadence = script.interval.map { interval -> String in
+        let cadence = script.isStreamable ? "Streams until stopped" : (script.interval.map { interval -> String in
             let formatter = DateComponentsFormatter()
             formatter.unitsStyle = .full
             formatter.maximumUnitCount = 1
             return "Every " + (formatter.string(from: interval) ?? "\(Int(interval)) seconds")
-        } ?? "On load and on Refresh"
+        } ?? "On load and on Refresh")
         switch scripts.statuses[script.id] ?? .needsApproval {
         case .needsApproval: return "Not approved · \(cadence)"
         case .changed: return "Changed since it was approved · \(cadence)"
         case .running: return "Running… · \(cadence)"
         case .shown: return "In the menu bar · \(cadence)"
+        case .finished: return "Finished · Refresh to run again"
         case .failed(let reason): return "Failed: \(reason)"
         }
     }
