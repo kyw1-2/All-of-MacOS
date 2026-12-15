@@ -39,7 +39,12 @@ public final class MonitorControls {
         let target: UInt16
         let completion: ((WriteResult) -> Void)?
 
-        init(target: UInt16, completion: ((WriteResult) -> Void)?) {
+        let verifyOutput: (() -> Bool)?
+        let outputRevision: UInt64
+
+        init(target: UInt16, verifyOutput: (() -> Bool)?, outputRevision: UInt64, completion: ((WriteResult) -> Void)?) {
+            self.verifyOutput = verifyOutput
+            self.outputRevision = outputRevision
             self.target = target
             self.completion = completion
         }
@@ -63,17 +68,24 @@ public final class MonitorControls {
     /// Write-only monitors cannot confirm a switch. Keep the last requested
     /// input for a clearly *unverified* menu hint, not as a readback.
     private var requestedInputs: [CGDirectDisplayID: UInt16] = [:]
-    private var output: (device: UInt32, display: CGDirectDisplayID)?
+    private var output: (device: UInt32, uid: String, display: CGDirectDisplayID)?
 
-    public func bindOutput(device: UInt32, display: CGDirectDisplayID?) {
+    private var outputRevision: UInt64 = 0
+
+    public func bindOutput(device: UInt32, uid: String, display: CGDirectDisplayID?) {
         lock.lock(); defer { lock.unlock() }
-        output = display.map { (device, $0) }
+        if output?.device != device || output?.uid != uid || output?.display != display { outputRevision &+= 1 }
+        output = display.map { (device, uid, $0) }
     }
 
-    public func outputLevel(device: UInt32) -> Float? {
+    public func outputLevel(device: UInt32, uid: String, softwareGain: Float = 1) -> Float? {
         lock.lock(); defer { lock.unlock() }
-        guard let output, output.device == device else { return nil }
-        return cachedLevel(output.display, .volume)
+        guard let output, !uid.isEmpty, output.device == device, output.uid == uid,
+              let level = cachedLevel(output.display, .volume) else { return nil }
+        // A queued system-fader value is already the target after removing
+        // attenuation. A second keypress must step from it, not scale it twice.
+        if controls[Key(id: output.display, feature: .volume)]?.pending?.verifyOutput != nil { return level }
+        return level * softwareGain
     }
 
     public func reset(displays: [CGDirectDisplayID], ready: @escaping () -> Void) {
@@ -191,23 +203,33 @@ public final class MonitorControls {
     @discardableResult
     public func request(_ id: CGDirectDisplayID, _ feature: MonitorVCP, _ level: Float,
                  completion: ((WriteResult) -> Void)? = nil) -> Bool {
-        guard level.isFinite, feature != .inputSource, feature != .mute else { return false }
+        request(id, feature, level, verifyOutput: nil, completion: completion)
+    }
+
+    /// Only an audio-route request supplies a validity check. Plain display
+    /// controls (including a monitor's own slider) do not follow the default.
+    @discardableResult
+    public func request(_ id: CGDirectDisplayID, _ feature: MonitorVCP, _ level: Float,
+                        verifyOutput: (() -> Bool)?, completion: ((WriteResult) -> Void)?) -> Bool {
+        guard level.isFinite, feature != .inputSource, feature != .mute,
+              verifyOutput == nil || feature == .volume else { return false }
         lock.lock()
         let target = controls[Key(id: id, feature: feature)]?.reading.scaled(level)
         lock.unlock()
         guard let target else { return false }
-        return requestTarget(id, feature, target, completion: completion)
+        return requestTarget(id, feature, target, verifyOutput: verifyOutput, completion: completion)
     }
 
     @discardableResult
     private func requestTarget(_ id: CGDirectDisplayID, _ feature: MonitorVCP, _ target: UInt16,
-                               completion: ((WriteResult) -> Void)?) -> Bool {
+                               verifyOutput: (() -> Bool)? = nil, completion: ((WriteResult) -> Void)?) -> Bool {
         let key = Key(id: id, feature: feature)
         lock.lock(); defer { lock.unlock() }
         guard var control = controls[key] else { return false }
         let schedule = control.pending == nil
         control.pending?.cancel()
-        control.pending = Pending(target: target, completion: completion)
+        control.pending = Pending(target: target, verifyOutput: verifyOutput, outputRevision: outputRevision,
+                                  completion: completion)
         controls[key] = control
         if schedule { enqueue(key, generation, control.queue) }
         return true
@@ -237,6 +259,21 @@ public final class MonitorControls {
             }
         }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .milliseconds(250), execute: timeout)
+        if let verify = pending.verifyOutput {
+            // HAL may block. Never hold the monitor lock or run it in a key tap.
+            let valid = verify()
+            lock.lock()
+            guard generation == revision, let latest = controls[key]?.pending else {
+                lock.unlock(); timeout.cancel(); return
+            }
+            if latest !== pending || !valid || outputRevision != pending.outputRevision || output?.display != key.id {
+                controls[key]?.inFlight = nil
+                if latest === pending { controls[key]?.pending = nil; pending.cancel() }
+                else { enqueue(key, revision, control.queue) }
+                lock.unlock(); timeout.cancel(); return
+            }
+            lock.unlock()
+        }
         let ok = bus?.send(key.feature.request(value: pending.target), to: control.port) == true
         timeout.cancel()
         lock.lock()

@@ -22,25 +22,27 @@ enum AudioOutputRestore {
     }
 
     static var hasPendingChange: Bool {
-        !(UserDefaults.standard.string(forKey: appliedKey) ?? "").isEmpty
+        isEnabled && !(UserDefaults.standard.string(forKey: appliedKey) ?? "").isEmpty
     }
 
     /// Called after a successful output switch. `previousUID` is the device that
     /// was default before we touched it.
-    static func record(previousUID: String?, appliedUID: String) {
-        guard isEnabled, !appliedUID.isEmpty, appliedUID != (previousUID ?? "") else { return }
-        let defaults = UserDefaults.standard
-        let lastApplied = defaults.string(forKey: appliedKey)
-        // Consecutive AOM switches still restore the original user device.
-        if lastApplied != previousUID || defaults.object(forKey: previousKey) == nil {
-            defaults.set(previousUID ?? "", forKey: previousKey)
-        }
+    static func record(previousUID: String?, appliedUID: String, defaults: UserDefaults = .standard) {
+        guard defaults.bool(forKey: enabledKey) else { clear(defaults: defaults); return }
+        guard !appliedUID.isEmpty, appliedUID != previousUID else { return }
+        // Consecutive AOM switches retain the original local device. A manual
+        // switch in between starts a new chain. Going back ends the chain.
+        let continues = previousUID != nil && defaults.string(forKey: appliedKey) == previousUID
+        let original = continues ? defaults.string(forKey: previousKey) : previousUID
+        guard let original, !original.isEmpty, !original.hasPrefix(AOMApp.tapAggregatePrefix),
+              original != appliedUID else { clear(defaults: defaults); return }
+        defaults.set(original, forKey: previousKey)
         defaults.set(appliedUID, forKey: appliedKey)
         defaults.set(Date(), forKey: stampKey)
     }
 
-    static func clear() {
-        let defaults = UserDefaults.standard
+    static func clear(defaults: UserDefaults = .standard) {
+        guard defaults.object(forKey: appliedKey) != nil || defaults.object(forKey: previousKey) != nil else { return }
         defaults.removeObject(forKey: previousKey)
         defaults.removeObject(forKey: appliedKey)
         defaults.removeObject(forKey: stampKey)
@@ -51,20 +53,27 @@ enum AudioOutputRestore {
     /// overridden.
     @discardableResult
     static func restoreIfNeeded(reason: String) -> Bool {
-        guard isEnabled else { return false }
+        guard isEnabled else { clear(); return false }
         guard let applied = UserDefaults.standard.string(forKey: appliedKey), !applied.isEmpty else { return false }
-        guard let current = defaultOutputUID() else { return false }
-        guard current == applied else { clear(); return false }
+        guard let current = AudioOutputTarget.current else { return false }
+        guard current.uid == applied else { clear(); return false }
         let previous = UserDefaults.standard.string(forKey: previousKey) ?? ""
-        guard !previous.isEmpty, let target = deviceID(forUID: previous) else {
+        guard previous != applied, let target = availableOutput(previous) else {
             // Nothing to go back to: leave the device alone but stop tracking it.
             clear()
             return false
         }
-        guard setDefaultOutput(target) else { return false }
+        guard apply(target, replacing: current) else { return false }
+        guard target.isCurrent else {
+            // HAL accepted the request, not necessarily the change. Never
+            // report success or discard recovery history before readback.
+            GestureLog.shared.logFromAnyThread("Requested output restoration after \(reason); not yet confirmed",
+                                                level: .action)
+            return false
+        }
         clear()
         GestureLog.shared.logFromAnyThread(
-            "Restored system audio output after \(reason): \(name(of: target))",
+            "Restored system audio output after \(reason): \(name(of: target.id))",
             level: .action)
         return true
     }
@@ -77,48 +86,29 @@ enum AudioOutputRestore {
                                    mElement: kAudioObjectPropertyElementMain)
     }
 
-    private static func stringProperty(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String {
-        var address = propertyAddress(selector)
-        guard AudioObjectHasProperty(object, &address) else { return "" }
-        var value: CFString? = nil
-        var size = UInt32(MemoryLayout<CFString?>.size)
-        let status = withUnsafeMutablePointer(to: &value) { pointer in
-            AudioObjectGetPropertyData(object, &address, 0, nil, &size, pointer)
-        }
-        guard status == noErr, let value else { return "" }
-        return value as String
-    }
-
     private static func deviceIDs() -> [AudioDeviceID] {
-        var address = propertyAddress(kAudioHardwarePropertyDevices)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr,
-              size > 0 else { return [] }
-        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids) == noErr else { return [] }
-        return ids
+        AOMCoreAudio.list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices)
     }
 
     static func name(of id: AudioDeviceID) -> String {
-        stringProperty(id, kAudioObjectPropertyName)
+        AudioOutputService.string(id, kAudioObjectPropertyName)
     }
 
     static func uid(of id: AudioDeviceID) -> String {
-        stringProperty(id, kAudioDevicePropertyDeviceUID)
+        AudioOutputService.string(id, kAudioDevicePropertyDeviceUID)
     }
 
-    static func defaultOutputUID() -> String? {
-        var address = propertyAddress(kAudioHardwarePropertyDefaultOutputDevice)
-        var id: AudioDeviceID = 0
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id) == noErr,
-              id != 0 else { return nil }
-        let value = uid(of: id)
-        return value.isEmpty ? nil : value
+    static func defaultOutputUID() -> String? { AudioOutputTarget.current?.uid }
+
+    private static func availableOutput(_ uid: String) -> AudioOutputTarget? {
+        guard !uid.isEmpty, let id = deviceIDs().first(where: { AudioOutputService.deviceUID($0) == uid }),
+              hasOutput(id) else { return nil }
+        return AudioOutputTarget(id: id, uid: uid)
     }
 
-    static func deviceID(forUID uid: String) -> AudioDeviceID? {
-        deviceIDs().first { self.uid(of: $0) == uid }
+    private static func apply(_ target: AudioOutputTarget, replacing current: AudioOutputTarget) -> Bool {
+        target.apply(from: .selected(current), current: { AudioOutputOrigin.current }, lookup: AudioOutputService.deviceUID,
+                     write: setDefaultOutput)
     }
 
     @discardableResult
@@ -148,7 +138,7 @@ extension AudioOutputRestore {
     /// Keep the legacy preference stored, but suspend it while this mode is on.
     private static var shouldForceLocalOutput: Bool {
         if #available(macOS 14.2, *), AppAudioEngine.airPlayProcessingEnabled { return false }
-        return protectsMediaPlayback
+        return protectsMediaPlayback && !AudioOutputService.shared.isSelectingOutput
     }
 
     static func transportType(of id: AudioDeviceID) -> UInt32 {
@@ -169,17 +159,32 @@ extension AudioOutputRestore {
     /// Remembers the device to come back to when a later AirPlay route has to be
     /// undone.
     static func rememberLocalDefault() {
-        guard let uid = defaultOutputUID(), let id = deviceID(forUID: uid) else { return }
-        guard transportType(of: id) != kAudioDeviceTransportTypeAirPlay else { return }
-        UserDefaults.standard.set(uid, forKey: lastLocalKey)
+        guard let target = AudioOutputTarget.current, isLocal(target), target.isCurrent else { return }
+        UserDefaults.standard.set(target.uid, forKey: lastLocalKey)
     }
 
-    private static func localFallback() -> AudioDeviceID? {
+    private static func isLocal(_ target: AudioOutputTarget) -> Bool {
+        let kind = transportType(of: target.id)
+        return kind != 0 && kind != kAudioDeviceTransportTypeAirPlay
+    }
+
+    private static func localFallback() -> AudioOutputTarget? {
         let saved = UserDefaults.standard.string(forKey: lastLocalKey) ?? ""
-        if !saved.isEmpty, let id = deviceID(forUID: saved),
-           transportType(of: id) != kAudioDeviceTransportTypeAirPlay { return id }
-        if let builtIn = deviceID(forUID: "BuiltInSpeakerDevice") { return builtIn }
-        return deviceIDs().first { transportType(of: $0) == kAudioDeviceTransportTypeBuiltIn && hasOutput($0) }
+        if let target = availableOutput(saved), isLocal(target) { return target }
+        if let target = availableOutput("BuiltInSpeakerDevice"), isLocal(target) { return target }
+        for id in deviceIDs() where transportType(of: id) == kAudioDeviceTransportTypeBuiltIn && hasOutput(id) {
+            if let uid = AudioOutputService.deviceUID(id) { return AudioOutputTarget(id: id, uid: uid) }
+        }
+        return nil
+    }
+
+    /// Protection and exit restoration are independent opt-ins. An intentional
+    /// AOM switch must survive even when there is no exit-restore record.
+    private static func unexpectedAirPlay() -> AudioOutputTarget? {
+        guard shouldForceLocalOutput, !hasPendingChange, let current = AudioOutputTarget.current,
+              current.uid != AudioOutputService.shared.selectedOutputUID,
+              transportType(of: current.id) == kAudioDeviceTransportTypeAirPlay else { return nil }
+        return current
     }
 
     /// macOS keeps moving the default output onto an AirPlay route while a media
@@ -196,12 +201,10 @@ extension AudioOutputRestore {
             // Give the change a moment to settle, then only act on a route that is
             // still AirPlay and was not a change the user made inside AOM.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                guard shouldForceLocalOutput, !hasPendingChange else { return }
-                guard let uid = defaultOutputUID(), let current = deviceID(forUID: uid),
-                      transportType(of: current) == kAudioDeviceTransportTypeAirPlay else { return }
-                guard let target = localFallback(), setDefaultOutput(target) else { return }
+                guard let current = unexpectedAirPlay(), let target = localFallback(),
+                      apply(target, replacing: current) else { return }
                 GestureLog.shared.logFromAnyThread(
-                    "Kept media audio on \(name(of: target)) — macOS had moved it to AirPlay",
+                    "Requested media audio on \(name(of: target.id)) — macOS had moved it to AirPlay",
                     level: .action)
             }
         }
@@ -218,21 +221,17 @@ extension AudioOutputRestore {
         // Only run when explicitly enabled. By default, users intentionally choose
         // HomePod / AirPlay and AOM must never revert or fight their choice.
         guard shouldForceLocalOutput, !hasPendingChange else { return }
-        guard let baselineUID = defaultOutputUID(), let baselineID = deviceID(forUID: baselineUID),
-              transportType(of: baselineID) != kAudioDeviceTransportTypeAirPlay else { return }
-        let name = self.name(of: baselineID)
+        guard let baseline = AudioOutputTarget.current, isLocal(baseline) else { return }
+        let name = self.name(of: baseline.id)
         for delay in [2.0, 5.0, 9.0, 14.0, 20.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                guard shouldForceLocalOutput, !hasPendingChange else { return }
-                guard let currentUID = defaultOutputUID(), let currentID = deviceID(forUID: currentUID),
-                      transportType(of: currentID) == kAudioDeviceTransportTypeAirPlay else { return }
+                guard let current = unexpectedAirPlay() else { return }
                 // Re-resolve a UID: a disconnected device's numeric ID can be
                 // reused by an unrelated output before this delayed task fires.
-                guard let target = deviceID(forUID: baselineUID),
-                      transportType(of: target) != kAudioDeviceTransportTypeAirPlay,
-                      setDefaultOutput(target) else { return }
+                guard let target = availableOutput(baseline.uid), isLocal(target),
+                      apply(target, replacing: current) else { return }
                 GestureLog.shared.logFromAnyThread(
-                    "AOM's audio engine woke AirPlay and macOS moved the default output; returned audio to \(name)",
+                    "AirPlay became the default; requested a return to \(name)",
                     level: .action)
             }
         }
@@ -244,14 +243,13 @@ extension AudioOutputRestore {
     @discardableResult
     static func repairAirPlayDefaultAtLaunch() -> Bool {
         guard shouldForceLocalOutput, !hasPendingChange else { return false }
-        guard let uid = defaultOutputUID(), let current = deviceID(forUID: uid),
-              transportType(of: current) == kAudioDeviceTransportTypeAirPlay else {
+        guard let current = unexpectedAirPlay() else {
             rememberLocalDefault()
             return false
         }
-        guard let target = localFallback(), setDefaultOutput(target) else { return false }
+        guard let target = localFallback(), apply(target, replacing: current) else { return false }
         GestureLog.shared.logFromAnyThread(
-            "Returned system audio to \(name(of: target)) — an AirPlay default stalls video playback",
+            "Requested a return of system audio to \(name(of: target.id)) — an AirPlay default stalls video playback",
             level: .action)
         return true
     }

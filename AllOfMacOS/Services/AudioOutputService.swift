@@ -20,7 +20,8 @@ enum AudioOutputSelection {
 
 final class AudioOutputService {
     static let shared = AudioOutputService()
-    private var busy = false
+    private(set) var isSelectingOutput = false
+    private(set) var selectedOutputUID: String?
     // 7.27: through AOMCoreAudio.
     static func address(_ selector: AudioObjectPropertySelector,
                         scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
@@ -33,6 +34,8 @@ final class AudioOutputService {
     private static let deviceCacheLock = NSLock()
     private nonisolated(unsafe) static var snapshots: [Direction: (at: TimeInterval, devices: [AudioOutputDevice])] = [:]
     private nonisolated(unsafe) static var generation: UInt64 = 0
+
+    static var deviceCacheGeneration: UInt64 { deviceCacheLock.withLock { generation } }
 
     static func invalidateDeviceCache() {
         deviceCacheLock.withLock {
@@ -56,26 +59,33 @@ final class AudioOutputService {
     static func devices() -> [AudioOutputDevice] { cached(.output, read: readDevices) }
 
     private static func readDevices() -> [AudioOutputDevice] {
-        var property = address(kAudioHardwarePropertyDevices); var size: UInt32 = 0
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        guard AudioObjectGetPropertyDataSize(system, &property, 0, nil, &size) == noErr else { return [] }
-        guard size > 0 else { return [] }
-        var devices = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
-        let status = devices.withUnsafeMutableBytes { AudioObjectGetPropertyData(system, &property, 0, nil, &size, $0.baseAddress!) }
-        guard status == noErr else { return [] }
+        let devices: [AudioDeviceID] = AOMCoreAudio.list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices)
         return devices.compactMap { id in
             var output = address(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeOutput)
             var bytes: UInt32 = 0
             guard AudioObjectGetPropertyDataSize(id, &output, 0, nil, &bytes) == noErr, bytes > 0 else { return nil }
-            let uid = string(id, kAudioDevicePropertyDeviceUID)
-            guard !uid.isEmpty, !uid.hasPrefix(AOMApp.tapAggregatePrefix) else { return nil }
+            guard let uid = deviceUID(id) else { return nil }
             return AudioOutputDevice(id: id, uid: uid, name: string(id, kAudioObjectPropertyName))
         }
     }
+    /// Fresh identity, not the discovery cache. Private tap aggregates are
+    /// never valid destinations for a system route or a saved volume.
+    static func deviceUID(_ id: AudioDeviceID) -> String? {
+        guard id != 0 else { return nil }
+        return AudioOutputTarget(id: id, uid: string(id, kAudioDevicePropertyDeviceUID))?.uid
+    }
+
     static func currentDeviceID() -> AudioDeviceID? {
+        guard let id = rawDefaultOutputID(), id != 0 else { return nil }
+        return id
+    }
+
+    static func rawDefaultOutputID() -> AudioDeviceID? {
         var property = address(kAudioHardwarePropertyDefaultOutputDevice)
         var id: AudioDeviceID = 0; var size = UInt32(MemoryLayout.size(ofValue: id))
-        return AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property, 0, nil, &size, &id) == noErr ? id : nil
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property, 0, nil, &size, &id) == noErr,
+              size == MemoryLayout<AudioDeviceID>.size else { return nil }
+        return id
     }
     static func steppedVolume(_ current: Float32, percentagePoints: Double) -> Float32 {
         min(1, max(0, current + Float32(percentagePoints / 100)))
@@ -89,6 +99,17 @@ final class AudioOutputService {
         }
         return nil
     }
+    private static func muteValues(_ device: AudioDeviceID, _ properties: [AudioObjectPropertyAddress]) -> [Bool]? {
+        guard !properties.isEmpty else { return nil }
+        var values: [Bool] = []
+        for var p in properties {
+            var value: UInt32 = 0, size: UInt32 = 4
+            guard AudioObjectGetPropertyData(device, &p, 0, nil, &size, &value) == noErr, size == 4 else { return nil }
+            values.append(value != 0)
+        }
+        return values
+    }
+
     private static func outputMuteProperties(_ device: AudioDeviceID) -> [AudioObjectPropertyAddress] {
         var result: [AudioObjectPropertyAddress] = []
         for element: AudioObjectPropertyElement in [kAudioObjectPropertyElementMain, 1, 2] {
@@ -102,36 +123,18 @@ final class AudioOutputService {
         return result
     }
 
-    private static func clearMuteForVolumeIncrease(device: AudioDeviceID, delta: Double) -> Bool {
-        guard delta > 0 else { return true }
-        for var p in outputMuteProperties(device) {
-            var value: UInt32 = 0, size: UInt32 = 4
-            guard AudioObjectGetPropertyData(device, &p, 0, nil, &size, &value) == noErr else { return false }
-            if value != 0 {
-                value = 0
-                guard AudioObjectSetPropertyData(device, &p, 0, nil, 4, &value) == noErr else { return false }
-            }
-        }
-        return true
-    }
     static func currentMuteState(_ device: AudioDeviceID) -> Bool? {
-        let properties = outputMuteProperties(device)
-        guard !properties.isEmpty else { return nil }
-        var allMuted = true
-        for var p in properties {
-            var value: UInt32 = 0, size: UInt32 = 4
-            guard AudioObjectGetPropertyData(device, &p, 0, nil, &size, &value) == noErr else { return nil }
-            allMuted = allMuted && value != 0
-        }
-        return allMuted
+        muteValues(device, outputMuteProperties(device))?.allSatisfy { $0 }
     }
     static func canAdjustOutputVolume() -> Bool {
-        guard let device = currentDeviceID() else { return false }
-        if volumeProperty(device) != nil || MonitorControls.shared.outputLevel(device: device) != nil { return true }
-        return supportsSoftwareVolume(device)
+        guard let target = AudioOutputTarget.current else { return false }
+        if volumeProperty(target.id) != nil ||
+            MonitorControls.shared.outputLevel(device: target.id, uid: target.uid) != nil { return true }
+        return supportsSoftwareVolume(target.id)
     }
-    static func canAdjustBalance() -> Bool {
-        guard let device = currentDeviceID() else { return false }
+    static func canAdjustBalance(expected: AudioOutputDevice? = nil) -> Bool {
+        guard let target = AudioOutputTarget.current, target.matches(expected) else { return false }
+        let device = target.id
         return [1, 2].allSatisfy { channel in
             var p = address(kAudioDevicePropertyVolumeScalar, scope: kAudioDevicePropertyScopeOutput)
             p.mElement = AudioObjectPropertyElement(channel)
@@ -140,39 +143,88 @@ final class AudioOutputService {
         }
     }
 
-    static func currentVolume() -> Float32? {
-        guard let device = currentDeviceID() else { return nil }
-        guard var property = volumeProperty(device) else {
-            if let level = MonitorControls.shared.outputLevel(device: device) { return level }
-            if supportsSoftwareVolume(device) { return softwareGain(uid: string(device, kAudioDevicePropertyDeviceUID)) }
-            return nil
+    /// A single capability lookup and read of the device on screen. Discard
+    /// the whole result if an unplug or default change raced those reads.
+    static func readback(for device: AudioOutputDevice) -> (level: Float?, mute: Bool?, writable: Bool)? {
+        guard let target = AudioOutputTarget(id: device.id, uid: device.uid) else { return nil }
+        let level: Float?
+        let writable: Bool
+        if let property = volumeProperty(target.id) {
+            level = hardwareVolume(target.id, property)
+            writable = true
+        } else if let monitor = monitorVolume(target) {
+            level = monitor
+            writable = true
+        } else {
+            writable = supportsSoftwareVolume(target.id)
+            level = writable ? configuredGain(target.uid) : nil
         }
-        var value: Float32 = 0; var size: UInt32 = 4
-        guard AudioObjectGetPropertyData(device, &property, 0, nil, &size, &value) == noErr, value.isFinite else { return nil }
+        let mute = currentMuteState(target.id)
+        guard target.isCurrent else { return nil }
+        return (level, mute, writable)
+    }
+
+    static func currentVolume() -> Float32? {
+        guard let target = AudioOutputTarget.current else { return nil }
+        return volume(of: target)
+    }
+
+    private static func hardwareVolume(_ device: AudioDeviceID, _ property: AudioObjectPropertyAddress) -> Float32? {
+        var address = property
+        var value: Float32 = 0, size: UInt32 = 4
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr,
+              size == 4, value.isFinite, (0...1).contains(value) else { return nil }
         return value
     }
+
+    private static func volume(of target: AudioOutputTarget) -> Float32? {
+        if let property = volumeProperty(target.id) { return hardwareVolume(target.id, property) }
+        if let level = monitorVolume(target) { return level }
+        guard supportsSoftwareVolume(target.id) else { return nil }
+        return configuredGain(target.uid)
+    }
+
     private static func supportsSoftwareVolume(_ device: AudioDeviceID) -> Bool {
-        guard AudioOutputRestore.transportType(of: device) != kAudioDeviceTransportTypeAirPlay else { return false }
-        if #available(macOS 14.2, *) { return AppAudioEngine.shared.isEnabled }
-        return false
+        guard #available(macOS 14.2, *), AppAudioEngine.shared.isEnabled else { return false }
+        let type = AudioOutputRestore.transportType(of: device)
+        return type != 0 && type != kAudioDeviceTransportTypeAirPlay
     }
 
-    static func softwareGain(uid: String) -> Float {
-        let value = UserDefaults.standard.object(forKey: "AOMAudioDeviceGain_\(uid)") as? Double ?? 1
-        return resolvedSoftwareGain(value) {
-            guard let device = devices().first(where: { $0.uid == uid }) else { return false }
-            return supportsSoftwareVolume(device.id) && volumeProperty(device.id) == nil
-        }
+    private static func configuredGain(_ uid: String) -> Float {
+        let saved = UserDefaults.standard.object(forKey: "AOMAudioDeviceGain_\(uid)") as? Double ?? 1
+        return resolvedSoftwareGain(saved) { true }
     }
 
-    /// `softwareGain(uid:)` for the audio control gather queue: the device
+    /// DDC discovery can finish after a software fader has already been used.
+    /// Discovery alone must never remove attenuation or unmute the monitor.
+    static func monitorVolume(_ target: AudioOutputTarget) -> Float? {
+        // The DDC binding is only produced for HDMI/DisplayPort. No HAL
+        // call on the synchronous media-key callback.
+        var gain: Float = 1
+        if #available(macOS 14.2, *), AppAudioEngine.shared.isEnabled { gain = configuredGain(target.uid) }
+        return MonitorControls.shared.outputLevel(device: target.id, uid: target.uid, softwareGain: gain)
+    }
+
+    /// Only a successful manual hardware write replaces the old software
+    /// factor. Otherwise the displayed level and the mixer's gain diverge.
+    static func monitorVolumeApplied(_ target: AudioOutputTarget) {
+        guard #available(macOS 14.2, *), configuredGain(target.uid) != 1,
+              supportsSoftwareVolume(target.id), target.isCurrent else { return }
+        UserDefaults.standard.removeObject(forKey: "AOMAudioDeviceGain_\(target.uid)")
+        AppAudioEngine.shared.syncActiveProcesses()
+    }
+
+    /// For the audio control gather queue: the device
     /// list and the App Audio switch come from the caller, not from main state.
     static func softwareGain(uid: String, in devices: [AudioOutputDevice], appAudioEnabled: Bool) -> Float {
         let value = UserDefaults.standard.object(forKey: "AOMAudioDeviceGain_\(uid)") as? Double ?? 1
         return resolvedSoftwareGain(value) {
             guard appAudioEnabled, let device = devices.first(where: { $0.uid == uid }) else { return false }
-            return AudioOutputRestore.transportType(of: device.id) != kAudioDeviceTransportTypeAirPlay &&
-                volumeProperty(device.id) == nil
+            let type = AudioOutputRestore.transportType(of: device.id)
+            // An unavailable transport read must not turn a saved 0% into
+            // unity. The gather separately validates topology before apply.
+            if type == 0 { return true }
+            return type != kAudioDeviceTransportTypeAirPlay && volumeProperty(device.id) == nil
         }
     }
 
@@ -185,85 +237,141 @@ final class AudioOutputService {
     }
 
     private var changingVolume = false
-    private struct VolumeRequest {
-        let value: Double
-        let absolute: Bool
-        let device: AudioDeviceID?
-        let completion: (Bool) -> Void
-    }
-    private var volumeRequests: [VolumeRequest] = []
+    private var volumeRequests: [AudioVolumeRequest] = []
+
     func adjustVolume(percentagePoints: Double, completion: @escaping (Bool) -> Void) {
         guard percentagePoints.isFinite, abs(percentagePoints) <= 100 else { completion(false); return }
-        // 7.27: the request queue is main-thread state; actions may call from elsewhere.
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async { self.adjustVolume(percentagePoints: percentagePoints, completion: completion) }
-            return
-        }
-        volumeRequests.append(VolumeRequest(value: percentagePoints, absolute: false,
-                                            device: Self.currentDeviceID(), completion: completion))
+        requestVolume(.step(percentagePoints), completion: completion)
+    }
+
+    func setVolume(percent: Double, expected: AudioOutputDevice? = nil, completion: @escaping (Bool) -> Void) {
+        guard percent.isFinite, (0...100).contains(percent) else { completion(false); return }
+        requestVolume(.set(percent), expected: expected, completion: completion)
+    }
+
+    func toggleOutputMute(expected: AudioOutputDevice? = nil, completion: @escaping (Bool) -> Void) {
+        requestVolume(.toggleMute, expected: expected, completion: completion)
+    }
+
+    private func requestVolume(_ change: AudioVolumeRequest.Change, expected: AudioOutputDevice? = nil,
+                               completion: @escaping (Bool) -> Void) {
+        // Capture the identity *before* a hop to main or a wait behind an
+        // earlier write. Neither a new default nor an ID reuse inherits it.
+        guard let target = AudioOutputTarget.current, target.matches(expected) else { completion(false); return }
+        let request = AudioVolumeRequest(target: target, change: change, completion: completion)
+        if Thread.isMainThread { enqueue(request) }
+        else { DispatchQueue.main.async { self.enqueue(request) } }
+    }
+
+    private func enqueue(_ request: AudioVolumeRequest) {
+        let superseded = request.enqueue(in: &volumeRequests)
+        superseded?(false)
         if !changingVolume { changingVolume = true; applyNextVolumeChange() }
     }
+
     private func applyNextVolumeChange() {
         guard let request = volumeRequests.first else { return }
-        let completion = request.completion
+        let target = request.target
+        let device = target.id
+        let changed = "Output changed during volume adjustment"
         func done(_ success: Bool, _ message: String) {
             self.volumeRequests.removeFirst()
-            self.finish(success, message, completion)
+            self.finish(success, message, request.completion)
             if !self.volumeRequests.isEmpty { DispatchQueue.main.async { self.applyNextVolumeChange() } }
             else { self.changingVolume = false }
         }
-        guard let device = Self.currentDeviceID() else { done(false, "No output device is connected"); return }
-        guard device == request.device else { done(false, "Output changed during volume adjustment"); return }
+        guard !isSelectingOutput, target.isCurrent else { done(false, changed); return }
+
+        // Hardware mute does not move the fader. A read failure is not
+        // evidence that the device lacks a mute switch.
+        if request.change == .toggleMute {
+            let properties = Self.outputMuteProperties(device)
+            if !properties.isEmpty {
+                guard let muted = Self.currentMuteState(device) else { done(false, "Cannot read mute state"); return }
+                var value: UInt32 = muted ? 0 : 1
+                for var property in properties {
+                    guard target.isCurrent else { done(false, changed); return }
+                    guard AudioObjectSetPropertyData(device, &property, 0, nil, 4, &value) == noErr else {
+                        done(false, "Output refused mute change"); return
+                    }
+                }
+                func verifyMute(_ left: Int) {
+                    guard target.isCurrent else { done(false, changed); return }
+                    if Self.muteValues(device, properties)?.allSatisfy({ $0 == !muted }) == true {
+                        done(true, muted ? "Output unmuted" : "Output muted")
+                    }
+                    else if left > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { verifyMute(left - 1) } }
+                    else { done(false, "Cannot confirm mute state") }
+                }
+                verifyMute(20)
+                return
+            }
+        }
+
+        guard let initial = Self.volume(of: target), target.isCurrent else { done(false, "Cannot read the selected output"); return }
+        let absolute: Double?
+        let delta: Double
+        switch request.change {
+        case .set(let value):
+            absolute = value
+            delta = value - Double(initial) * 100
+        case .step(let value):
+            absolute = nil
+            delta = value
+        case .toggleMute:
+            let key = "AOMAudioOutputUnmute_" + target.uid
+            if initial > 0 {
+                UserDefaults.standard.set(Double(initial), forKey: key)
+                absolute = 0
+            } else {
+                let saved = UserDefaults.standard.object(forKey: key) as? Double
+                guard let restored = AudioVolumeRequest.unmutePercent(saved) else {
+                    done(false, "No saved volume for this output. Set a level to unmute."); return
+                }
+                absolute = restored
+            }
+            delta = (absolute ?? 0) - Double(initial) * 100
+        }
+        func desired(_ current: Float) -> Float {
+            if let absolute { return Float(absolute / 100) }
+            return Self.steppedVolume(current, percentagePoints: delta)
+        }
         guard var property = Self.volumeProperty(device) else {
-            if let level = MonitorControls.shared.outputLevel(device: device) {
-                let target = request.absolute ? Float(request.value / 100) : Self.steppedVolume(level, percentagePoints: request.value)
+            let level = desired(initial)
+            if MonitorControls.shared.outputLevel(device: device, uid: target.uid) != nil {
                 DispatchQueue.main.async {
-                    DisplayMediaKeys.shared.setOutputVolume(device: device, level: target) { ok in
-                        done(ok, ok ? "Monitor volume: \(Int((target * 100).rounded()))%" : "Monitor volume change did not complete")
+                    guard target.isCurrent else { done(false, changed); return }
+                    DisplayMediaKeys.shared.setOutputVolume(target: target, level: level) { ok in
+                        guard target.isCurrent else { done(false, changed); return }
+                        done(ok, ok ? "Monitor volume: \(Int((level * 100).rounded()))%" : "Monitor volume change did not complete")
                     }
                 }
                 return
             }
-            guard Self.supportsSoftwareVolume(device) else {
+            guard #available(macOS 14.2, *), Self.supportsSoftwareVolume(device), target.isCurrent else {
                 done(false, "This output has no writable volume control. Use its native volume control.")
                 return
             }
-            if #available(macOS 14.2, *) {
-                let uid = Self.string(device, kAudioDevicePropertyDeviceUID)
-                let current = Double(Self.softwareGain(uid: uid)) * 100
-                let target = min(100, max(0, request.absolute ? request.value : current + request.value))
-                UserDefaults.standard.set(target / 100, forKey: "AOMAudioDeviceGain_\(uid)")
-                AppAudioEngine.shared.syncActiveProcesses()
-                done(true, "Software output volume: \(Int(target))%")
-            } else { done(false, "Software output volume requires macOS 14.2 or newer") }
+            UserDefaults.standard.set(Double(level), forKey: "AOMAudioDeviceGain_\(target.uid)")
+            AppAudioEngine.shared.syncActiveProcesses()
+            done(true, "Software output volume: \(Int((level * 100).rounded()))%")
             return
         }
-        guard device == request.device, let initial = Self.currentVolume() else {
-            done(false, "Output changed during volume adjustment"); return
-        }
-        let delta = request.absolute ? request.value - Double(initial) * 100 : request.value
-        // 0% is also hardware-mute on many macOS outputs. Unmute first so the
-        // subsequent scalar write is applied rather than silently ignored.
-        guard Self.clearMuteForVolumeIncrease(device: device, delta: request.absolute && request.value > 0 ? max(delta, 0.001) : delta) else {
-            done(false, "Output could not be unmuted for volume increase"); return
-        }
-        guard let current = Self.currentVolume() else {
-            done(false, "Current output volume could not be read"); return
-        }
-        // Hardware unmute can change its scalar, so do not apply a delta
-        // computed against the pre-unmute value to an absolute request.
-        guard Self.currentDeviceID() == device else { done(false, "Output changed during volume adjustment"); return }
-        var desired = request.absolute ? Float32(request.value / 100) : Self.steppedVolume(current, percentagePoints: delta)
-        guard AudioObjectSetPropertyData(device, &property, 0, nil, 4, &desired) == noErr else {
+
+        // A muted output can retain its old 100% scalar. Never expose it
+        // before an unconfirmed write: only an explicit mute toggle changes
+        // hardware mute, including when a driver rejects writes while muted.
+        guard target.isCurrent else { done(false, changed); return }
+        var requested = desired(initial)
+        guard AudioObjectSetPropertyData(device, &property, 0, nil, 4, &requested) == noErr else {
             done(false, "Output refused volume change"); return
         }
         func verify(_ left: Int) {
-            guard Self.currentDeviceID() == device else { done(false, "Output changed during volume adjustment"); return }
-            if let actual = Self.currentVolume(), abs(actual - desired) < 0.001,
-               !((request.absolute ? request.value > 0 : delta > 0) && Self.currentMuteState(device) == true) {
-                done(true, String(format: "Volume: %.2f%% → %.2f%%", current * 100, actual * 100))
+            guard target.isCurrent else { done(false, changed); return }
+            if let actual = Self.hardwareVolume(device, property), abs(actual - requested) < 0.001, target.isCurrent {
+                done(true, String(format: "Volume: %.2f%% → %.2f%%", initial * 100, actual * 100))
             } else if left > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { verify(left - 1) } }
-            else { done(false, "Output could not confirm requested volume"); }
+            else { done(false, "Output could not confirm requested volume") }
         }
         verify(20)
     }
@@ -276,36 +384,51 @@ final class AudioOutputService {
         return AudioObjectGetPropertyData(id, &property, 0, nil, &size, &type) == noErr && type == kAudioDeviceTransportTypeAirPlay
     }
     func select(name: String, uid: String?, completion: @escaping (Bool) -> Void) {
-        guard !busy else { finish(false, "Another sound output change is still running", completion); return }
-        guard !name.isEmpty || !(uid ?? "").isEmpty else { finish(false, "Choose an output device or enter an AirPlay room name", completion); return }
-        busy = true
-        let previousUID = Self.currentDeviceID().flatMap { Self.string($0, kAudioDevicePropertyDeviceUID) }
-        let done: (Bool, String) -> Void = { success, message in
-            if success, let applied = Self.currentDeviceID().flatMap({ Self.string($0, kAudioDevicePropertyDeviceUID) }) {
-                AudioOutputRestore.record(previousUID: previousUID, appliedUID: applied)
-                AudioOutputRestore.rememberLocalDefault()
-            }
-            self.busy = false; self.finish(success, message, completion)
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.select(name: name, uid: uid, completion: completion) }
+            return
         }
-        let devices = Self.devices()
-        if let device = AudioOutputSelection.resolve(name: name, uid: uid, devices: devices) {
-            var property = Self.address(kAudioHardwarePropertyDefaultOutputDevice)
-            var id = device.id
-            let status = AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property, 0, nil,
-                                                   UInt32(MemoryLayout.size(ofValue: id)), &id)
-            guard status == noErr else { done(false, "Output refused change (\(status)): \(device.name)"); return }
+        guard !isSelectingOutput else { finish(false, "Another sound output change is still running", completion); return }
+        guard !name.isEmpty || !(uid ?? "").isEmpty else { finish(false, "Choose an output device or enter an AirPlay room name", completion); return }
+        guard let previous = AudioOutputOrigin.current else {
+            finish(false, "Current output is changing. Try again.", completion); return
+        }
+        isSelectingOutput = true
+        let done: (AudioOutputTarget?, String) -> Void = { target, message in
+            self.isSelectingOutput = false
+            guard let target else { self.finish(false, message, completion); return }
+            guard target.isCurrent else { self.finish(false, "Output changed before confirmation", completion); return }
+            // Never attribute a different, concurrently selected output to AOM.
+            self.selectedOutputUID = target.uid
+            AudioOutputRestore.record(previousUID: previous.device?.uid, appliedUID: target.uid)
+            AudioOutputRestore.rememberLocalDefault()
+            Self.invalidateDeviceCache()
+            self.finish(true, message, completion)
+        }
+        // Discovery is cached for lists, not for writes. In particular, a
+        // newly attached device can have the old device's ID and even name.
+        let devices = Self.readDevices()
+        if let device = AudioOutputSelection.resolve(name: name, uid: uid, devices: devices),
+           let target = AudioOutputTarget(id: device.id, uid: device.uid) {
+            guard target.apply(from: previous, current: { AudioOutputOrigin.current }, lookup: Self.deviceUID,
+                               write: AudioOutputRestore.setDefaultOutput) else {
+                done(nil, "Output changed or refused selection: \(device.name)"); return
+            }
             func verify(_ left: Int) {
-                if Self.currentDeviceID() == device.id { done(true, "Sound output: \(device.name)") }
-                else if left > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { verify(left - 1) } }
-                else { done(false, "Output change was not confirmed: \(device.name)") }
+                if target.isCurrent { done(target, "Sound output: \(device.name)") }
+                else if left > 0, target.isConnected {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { verify(left - 1) }
+                } else { done(nil, "Output change was not confirmed: \(device.name)") }
             }
             verify(20)
         } else if let uid, !uid.isEmpty {
-            done(false, "Saved output device is disconnected: \(name)")
+            done(nil, "Saved output device is disconnected: \(name)")
+        } else if devices.contains(where: { $0.name == name }) {
+            done(nil, "Multiple output devices have the same name: \(name)")
         } else {
             // AirPlay rooms are not separate HAL devices: HAL exposes a generic
             // 'AirPlay' device after connection. Select the named route via AX.
-            selectSettingsRoute(name: name, completion: done)
+            selectSettingsRoute(name: name, origin: previous, completion: done)
         }
     }
     private func finish(_ success: Bool, _ message: String, _ completion: (Bool) -> Void) {
@@ -332,30 +455,31 @@ final class AudioOutputService {
         }
     }
     private func selectedRow(_ row: AXUIElement) -> Bool { (attribute(row, kAXSelectedAttribute) as? Bool) == true }
-    private func selectSettingsRoute(name: String, completion: @escaping (Bool, String) -> Void) {
-        guard AXIsProcessTrusted() else { completion(false, "Accessibility permission is required for AirPlay selection"); return }
+    private func selectSettingsRoute(name: String, origin: AudioOutputOrigin, completion: @escaping (AudioOutputTarget?, String) -> Void) {
+        guard AXIsProcessTrusted() else { completion(nil, "Accessibility permission is required for AirPlay selection"); return }
         let previous = NSWorkspace.shared.frontmostApplication
         let settingsBefore = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first
         let wasRunning = settingsBefore != nil
         var soundWindow: AXUIElement?
         var selected = false
         var stableChecks = 0
+        var stableTarget: AudioOutputTarget?
         let start = ProcessInfo.processInfo.systemUptime
         guard let url = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension"), NSWorkspace.shared.open(url) else {
-            completion(false, "Could not open Sound settings"); return
+            completion(nil, "Could not open Sound settings"); return
         }
         // 7.27: the Settings tree (up to 1,500 nodes) is walked on a utility
         // queue, four times a second, not on the main thread; the result
         // and the window handling go back to main.
         let walk = Self.settingsRouteQueue
         var finished = false
-        func finish(_ success: Bool, _ message: String) {
+        func finish(_ target: AudioOutputTarget?, _ message: String) {
             guard !finished else { return }
             finished = true
-            DispatchQueue.main.async { finishOnMain(success, message) }
+            DispatchQueue.main.async { finishOnMain(target, message) }
         }
-        func finishOnMain(_ success: Bool, _ message: String) {
-            if success {
+        func finishOnMain(_ target: AudioOutputTarget?, _ message: String) {
+            if target?.isCurrent == true {
                 // Only close the Sound window opened by this operation. Never
                 // quit a Settings app that was already running for the user.
                 if let window = soundWindow, let close = self.attribute(window, kAXCloseButtonAttribute), CFGetTypeID(close) == AXUIElementGetTypeID() {
@@ -364,12 +488,13 @@ final class AudioOutputService {
                 if !wasRunning { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first?.terminate() }
                 if previous?.bundleIdentifier != "com.apple.systempreferences" { previous?.activate(options: []) }
             }
-            completion(success, message)
+            completion(target, message)
         }
         func poll() {
             guard ProcessInfo.processInfo.systemUptime - start < 12 else {
-                finish(false, "Sound output not found or connection timed out: \(name)"); return
+                finish(nil, "Sound output not found or connection timed out: \(name)"); return
             }
+            var matched = false
             if let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first {
                 let root = AXUIElementCreateApplication(app.processIdentifier)
                 AXUIElementSetMessagingTimeout(root, 0.5)
@@ -382,20 +507,30 @@ final class AudioOutputService {
                         soundWindow = window
                         let rows = self.children(table).filter { self.text($0, kAXRoleAttribute) == kAXRowRole }
                         let matches = rows.filter { row in self.descendants(row, limit: 100).contains { self.hasLabel($0, name) } }
-                        if matches.count > 1 { finish(false, "Multiple output rows have the same name: \(name)"); return }
+                        if matches.count > 1 { finish(nil, "Multiple output rows have the same name: \(name)"); return }
                         if let row = matches.first {
                             let airPlay = self.descendants(row, limit: 100).contains { self.hasLabel($0, "AirPlay") }
-                            if self.selectedRow(row), (!airPlay || Self.isAirPlayOutput()) {
-                                stableChecks += 1
-                                if stableChecks >= 3 { finish(true, "Sound output: \(name) (confirmed in Sound settings)"); return }
+                            if self.selectedRow(row), let current = AudioOutputTarget.current,
+                               airPlay ? AudioOutputRestore.transportType(of: current.id) == kAudioDeviceTransportTypeAirPlay
+                                       : AudioOutputRestore.name(of: current.id) == name {
+                                guard selected || origin.device == current else {
+                                    finish(nil, "Output changed outside AOM"); return
+                                }
+                                matched = true
+                                stableChecks = current == stableTarget ? stableChecks + 1 : 1
+                                stableTarget = current
+                                if stableChecks >= 3 { finish(current, "Sound output: \(name) (confirmed in Sound settings)"); return }
                             } else {
                                 stableChecks = 0
                                 if !selected {
+                                    guard AudioOutputOrigin.current == origin else {
+                                        finish(nil, "Output changed while opening Sound settings"); return
+                                    }
                                     let status = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue)
                                     if status == .success { selected = true }
                                     else if AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray) == .success {
                                         selected = true
-                                    } else { finish(false, "Sound settings refused selection: \(name)"); return }
+                                    } else { finish(nil, "Sound settings refused selection: \(name)"); return }
                                 }
                             }
                         }
@@ -405,6 +540,7 @@ final class AudioOutputService {
                     }
                 }
             }
+            if !matched { stableChecks = 0; stableTarget = nil }
             walk.asyncAfter(deadline: .now() + 0.25, execute: poll)
         }
         walk.asyncAfter(deadline: .now() + 0.25, execute: poll)
@@ -415,54 +551,9 @@ final class AudioOutputService {
 // MARK: - Absolute volume and microphone mute (1.1.4)
 
 extension AudioOutputService {
-    /// Sets the output volume to an exact percentage by stepping through
-    /// `adjustVolume`, so unmute-on-increase and read-back verification apply.
-    func setVolume(percent: Double, completion: @escaping (Bool) -> Void) {
-        guard percent.isFinite, (0...100).contains(percent) else { completion(false); return }
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async { self.setVolume(percent: percent, completion: completion) }
-            return
-        }
-        // 7.27: a slider drag sends many absolute values; one still waiting
-        // (not the one being applied) is replaced by the newest, and its
-        // caller is told now, instead of each being stepped and verified.
-        if volumeRequests.count >= 2, let waiting = volumeRequests.last, waiting.absolute {
-            volumeRequests.removeLast()
-            waiting.completion(true)
-        }
-        volumeRequests.append(VolumeRequest(value: percent, absolute: true,
-                                            device: Self.currentDeviceID(), completion: completion))
-        if !changingVolume { changingVolume = true; applyNextVolumeChange() }
-    }
-
     static func isOutputMuted() -> Bool {
-        guard let device = currentDeviceID() else { return false }
-        return currentMuteState(device) ?? ((currentVolume() ?? 1) == 0)
-    }
-
-    /// Mute is independent of the volume fader. Devices without a mute switch
-    /// restore their last nonzero level, keyed by the physical device UID.
-    func toggleOutputMute(completion: @escaping (Bool) -> Void) {
-        guard let device = Self.currentDeviceID() else { completion(false); return }
-        let muteProperties = Self.outputMuteProperties(device)
-        if !muteProperties.isEmpty, let muted = Self.currentMuteState(device) {
-            var value: UInt32 = muted ? 0 : 1
-            var ok = true
-            for var property in muteProperties {
-                ok = AudioObjectSetPropertyData(device, &property, 0, nil, 4, &value) == noErr && ok
-            }
-            completion(ok)
-            return
-        }
-        guard let volume = Self.currentVolume() else { completion(false); return }
-        let key = "AOMAudioOutputUnmute_" + Self.string(device, kAudioDevicePropertyDeviceUID)
-        if volume > 0 {
-            UserDefaults.standard.set(Double(volume), forKey: key)
-            setVolume(percent: 0, completion: completion)
-        } else {
-            let saved = UserDefaults.standard.object(forKey: key) as? Double ?? 0.5
-            setVolume(percent: max(1, min(100, saved * 100)), completion: completion)
-        }
+        guard let target = AudioOutputTarget.current else { return false }
+        return currentMuteState(target.id) ?? (volume(of: target) == 0)
     }
 
     static func defaultInputDeviceID() -> AudioDeviceID? {
@@ -489,42 +580,46 @@ extension AudioOutputService {
         }
     }
 
-    /// Flips the default microphone's mute state. Returns the new muted state,
-    /// or nil when the input has neither a mute switch nor a volume, or the
-    /// change didn't hold.
-    @discardableResult
-    static func toggleInputMute() -> Bool? {
-        guard let device = defaultInputDeviceID() else { return nil }
-        let next = !isInputMuted(device)
-        return setInputMuted(next, device: device) ? next : nil
+    private static var currentInputTarget: AudioOutputTarget? {
+        AudioOutputOrigin.read(defaultID: defaultInputDeviceID, uid: deviceUID)?.device
     }
 
-    /// 7.61 (line audit W21): sets — not flips — one device's mute and reads
-    /// that device back. Reading the default input again for each step could
-    /// flip a device that became the default meanwhile the wrong way, and
-    /// report another one's state. Inputs without a mute switch (many USB
-    /// mics) go to volume 0 and back to the level they had.
+    /// Toggle only the input the user saw. If even one channel is live, the
+    /// safe direction is mute; a read failure is not a known unmuted value.
+    @discardableResult
+    static func toggleInputMute(expected: AudioOutputDevice? = nil) -> Bool? {
+        guard let target = currentInputTarget, target.matches(expected),
+              let current = inputMuteState(target.id) else { return nil }
+        return setInputMuted(!current, target: target) ? !current : nil
+    }
+
     static func setInputMuted(_ muted: Bool, device: AudioDeviceID) -> Bool {
-        var properties = inputMuteProperties(device)
+        guard let target = currentInputTarget, target.id == device else { return false }
+        return setInputMuted(muted, target: target)
+    }
+
+    private static func setInputMuted(_ muted: Bool, target: AudioOutputTarget) -> Bool {
+        let device = target.id
+        let properties = inputMuteProperties(device)
         if properties.isEmpty {
-            guard let current = inputVolume(device) else { return false }
-            let key = "AOMAudioInputUnmute_" + string(device, kAudioDevicePropertyDeviceUID)
+            guard let current = inputVolume(device), currentInputTarget == target else { return false }
+            let key = "AOMAudioInputUnmute_" + target.uid
             if muted, current > 0 {
                 UserDefaults.standard.set(Double(current), forKey: key)
-                guard setInputVolume(percent: 0, device: device) else { return false }
+                guard setInputVolume(percent: 0, target: target) else { return false }
             } else if !muted, current == 0 {
-                let saved = UserDefaults.standard.object(forKey: key) as? Double ?? 0.8
-                guard setInputVolume(percent: max(1, min(100, saved * 100)), device: device) else { return false }
+                let saved = UserDefaults.standard.object(forKey: key) as? Double
+                guard let level = AudioVolumeRequest.unmutePercent(saved),
+                      setInputVolume(percent: level, target: target) else { return false }
             }
-        } else {
-            var value: UInt32 = muted ? 1 : 0
-            var ok = true
-            for index in properties.indices {
-                ok = AudioObjectSetPropertyData(device, &properties[index], 0, nil, UInt32(MemoryLayout.size(ofValue: value)), &value) == noErr && ok
-            }
-            guard ok else { return false }
+            return inputMuteState(device) == muted && currentInputTarget == target
         }
-        return isInputMuted(device) == muted
+        var value: UInt32 = muted ? 1 : 0
+        for var property in properties {
+            guard currentInputTarget == target,
+                  AudioObjectSetPropertyData(device, &property, 0, nil, 4, &value) == noErr else { return false }
+        }
+        return muteValues(device, properties)?.allSatisfy({ $0 == muted }) == true && currentInputTarget == target
     }
 
     // MARK: - Input Device Discovery & Control
@@ -539,15 +634,15 @@ extension AudioOutputService {
             var input = address(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeInput)
             var bytes: UInt32 = 0
             guard AudioObjectGetPropertyDataSize(id, &input, 0, nil, &bytes) == noErr, bytes > 0 else { return nil }
-            let uid = string(id, kAudioDevicePropertyDeviceUID)
-            guard !uid.isEmpty, !uid.hasPrefix(AOMApp.tapAggregatePrefix) else { return nil }
+            guard let uid = deviceUID(id) else { return nil }
             return AudioOutputDevice(id: id, uid: uid, name: string(id, kAudioObjectPropertyName))
         }
     }
 
     @discardableResult
     static func selectInput(uid: String) -> Bool {
-        guard let device = inputDevices().first(where: { $0.uid == uid }) else { return false }
+        guard !uid.isEmpty, let device = readInputDevices().first(where: { $0.uid == uid }),
+              deviceUID(device.id) == uid else { return false }
         var property = address(kAudioHardwarePropertyDefaultInputDevice)
         var id = device.id
         return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property, 0, nil,
@@ -588,28 +683,29 @@ extension AudioOutputService {
         return total / Float(properties.count)
     }
     @discardableResult
-    static func setInputVolume(percent: Double) -> Bool {
-        guard let device = defaultInputDeviceID() else { return false }
-        return setInputVolume(percent: percent, device: device)
-    }
-    @discardableResult
-    static func setInputVolume(percent: Double, device: AudioDeviceID) -> Bool {
-        guard percent.isFinite, (0...100).contains(percent) else { return false }
-        let properties = inputVolumeProperties(device)
-        guard !properties.isEmpty else { return false }
-        var value = Float32(percent / 100)
-        var ok = true
-        for var p in properties { ok = AudioObjectSetPropertyData(device, &p, 0, nil, 4, &value) == noErr && ok }
-        return ok
+    static func setInputVolume(percent: Double, expected: AudioOutputDevice? = nil) -> Bool {
+        guard let target = currentInputTarget, target.matches(expected) else { return false }
+        return setInputVolume(percent: percent, target: target)
     }
 
-    static func isInputMuted() -> Bool { defaultInputDeviceID().map { isInputMuted($0) } ?? false }
-    static func isInputMuted(_ device: AudioDeviceID) -> Bool {
-        guard var first = inputMuteProperties(device).first else { return inputVolume(device) == 0 }
-        var value: UInt32 = 0
-        var size: UInt32 = 4
-        guard AudioObjectGetPropertyData(device, &first, 0, nil, &size, &value) == noErr else { return false }
-        return value != 0
+    private static func setInputVolume(percent: Double, target: AudioOutputTarget) -> Bool {
+        guard percent.isFinite, (0...100).contains(percent) else { return false }
+        let properties = inputVolumeProperties(target.id)
+        guard !properties.isEmpty else { return false }
+        var value = Float32(percent / 100)
+        for var p in properties {
+            guard currentInputTarget == target,
+                  AudioObjectSetPropertyData(target.id, &p, 0, nil, 4, &value) == noErr else { return false }
+        }
+        return currentInputTarget == target
+    }
+
+    static func isInputMuted() -> Bool { defaultInputDeviceID().flatMap(inputMuteState) ?? false }
+
+    static func inputMuteState(_ device: AudioDeviceID) -> Bool? {
+        let properties = inputMuteProperties(device)
+        if properties.isEmpty { return inputVolume(device).map { $0 == 0 } }
+        return muteValues(device, properties)?.allSatisfy { $0 }
     }
 
     // MARK: - System Alert Sounds Volume
@@ -673,8 +769,9 @@ extension AudioOutputService {
 
     // MARK: - Stereo Balance
 
-    static func currentBalance() -> Float32 {
-        guard let device = currentDeviceID() else { return 0 }
+    static func currentBalance(expected: AudioOutputDevice? = nil) -> Float32 {
+        guard let target = AudioOutputTarget.current, target.matches(expected) else { return 0 }
+        let device = target.id
         var propLeft = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar,
                                                   mScope: kAudioDevicePropertyScopeOutput,
                                                   mElement: 1)
@@ -690,29 +787,26 @@ extension AudioOutputService {
               AudioObjectGetPropertyData(device, &propRight, 0, nil, &rightSize, &right) == noErr,
               left.isFinite, right.isFinite else { return 0 }
         let peak = max(left, right)
-        guard peak > 0.001 else { return 0 }
+        guard peak > 0.001, target.isCurrent else { return 0 }
         return (right - left) / peak
     }
 
-    static func setBalance(_ balance: Float32) {
-        guard balance.isFinite, let device = currentDeviceID() else { return }
+    @discardableResult
+    static func setBalance(_ balance: Float32, expected: AudioOutputDevice? = nil) -> Bool {
+        guard balance.isFinite, let target = AudioOutputTarget.current, target.matches(expected) else { return false }
+        let device = target.id
         var lp = address(kAudioDevicePropertyVolumeScalar, scope: kAudioDevicePropertyScopeOutput)
         lp.mElement = 1
         var rp = lp; rp.mElement = 2
-        var oldLeft: Float32 = 0, oldRight: Float32 = 0, size: UInt32 = 4
-        guard AudioObjectGetPropertyData(device, &lp, 0, nil, &size, &oldLeft) == noErr,
-              AudioObjectGetPropertyData(device, &rp, 0, nil, &size, &oldRight) == noErr else { return }
+        guard let oldLeft = hardwareVolume(device, lp),
+              let oldRight = hardwareVolume(device, rp) else { return false }
         let master = max(oldLeft, oldRight)
         let clamped = max(-1, min(1, balance))
         var left = master * (clamped < 0 ? 1 : max(0, 1 - clamped))
         var right = master * (clamped > 0 ? 1 : max(0, 1 + clamped))
-        var propLeft = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar,
-                                                  mScope: kAudioDevicePropertyScopeOutput,
-                                                  mElement: 1)
-        var propRight = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar,
-                                                   mScope: kAudioDevicePropertyScopeOutput,
-                                                   mElement: 2)
-        _ = AudioObjectSetPropertyData(device, &propLeft, 0, nil, 4, &left)
-        _ = AudioObjectSetPropertyData(device, &propRight, 0, nil, 4, &right)
+        guard target.isCurrent,
+              AudioObjectSetPropertyData(device, &lp, 0, nil, 4, &left) == noErr,
+              target.isCurrent else { return false }
+        return AudioObjectSetPropertyData(device, &rp, 0, nil, 4, &right) == noErr && target.isCurrent
     }
 }

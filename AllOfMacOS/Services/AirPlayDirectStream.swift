@@ -120,6 +120,9 @@ enum AirPlayDirectPolicy {
         case recreate
         /// Mute-only → direct on the same tap (unmuted while playing).
         case upgrade
+        /// The user unmuted but the receiver cannot play. Restore native
+        /// playback now rather than stranding audio behind a .muted tap.
+        case releaseAndWait
         /// Direct → mute-only on the same tap (muted).
         case downgrade
     }
@@ -134,7 +137,7 @@ enum AirPlayDirectPolicy {
     /// `wantsDirect`: the destination is AirPlay and the direct path is on.
     /// `sameDevice`: a direct session still targets that device's UID and ID.
     static func decide(session: Kind?, wantsDirect: Bool, sameDevice: Bool, playing: Bool, muted: Bool,
-                       hasProcessObjects: Bool, idleSeconds: TimeInterval) -> Decision {
+                       hasProcessObjects: Bool, idleSeconds: TimeInterval, receiverReady: Bool = true) -> Decision {
         if let session {
             switch session {
             case .queued:
@@ -144,7 +147,8 @@ enum AirPlayDirectPolicy {
                 // or being unmuted changes it.
                 guard wantsDirect else { return .recreate }
                 if muted { return .keep }
-                return playing && hasProcessObjects ? .upgrade : .detach
+                guard playing && hasProcessObjects else { return .detach }
+                return receiverReady ? .upgrade : .releaseAndWait
             case .direct:
                 guard wantsDirect, sameDevice else { return .recreate }
                 if muted { return .downgrade }
@@ -178,6 +182,7 @@ enum AirPlayDirectPolicy {
             return String(format: "released after %.0f s without playing", max(0, idleSeconds))
         case .downgrade: return "muted: the stream is released, the tap kept"
         case .upgrade: return "unmuted while playing: the stream is built on the tap"
+        case .releaseAndWait: return "unmuted while reconnecting: release the tap for native playback"
         case .attach, .attachMuteOnly, .wait, .keep: return nil
         }
     }
@@ -320,6 +325,7 @@ final class AirPlayDirectStream: AppAudioActivitySource {
     let ioFrames: Int
     /// The tap's first buffer in the aggregate's input buffer list.
     let inputBufferOffset: Int
+    private let requiresPlanarPair: Bool
     let eventName: String
     /// The IOProc's ring (producer: the IO thread only).
     let events = AudioEventRing(capacity: 64)
@@ -429,6 +435,7 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         sampleRate = rate
         outputLatency = Self.reportedLatency(device: device.id, rate: rate)
         inputBufferOffset = offset
+        requiresPlanarPair = inputs[offset] == 1 && inputs.count > offset + 1
         ioFrames = Int(Self.uint32(aggregateID, kAudioDevicePropertyBufferFrameSize) ?? 0)
         fade = AudioDirectFade(sampleRate: rate)
         limiter = AudioLookaheadLimiter(sampleRate: rate, ceiling: AppAudioRenderBus.networkCeiling, truePeak: true,
@@ -440,7 +447,6 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         scratch[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 0, mData: UnsafeMutableRawPointer(left))
         scratch[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 0, mData: UnsafeMutableRawPointer(right))
         queue = DispatchQueue(label: "com.kyw.allofmacos.audio.direct.\(aggregateID)", qos: .userInitiated)
-        mixer.inputBufferOffset = offset
         mixer.leftOutputChannel = 0
         mixer.rightOutputChannel = 1
         mixer.usesNetworkDynamics = true
@@ -571,7 +577,11 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             outputChannels += width
             frames = min(frames, Int(buffer.mDataByteSize) / (4 * width))
         }
-        guard outputChannels > 0, frames != .max, frames > 0 else { return }
+        guard outputChannels > 0, frames != .max, frames > 0 else {
+            Self.silence(outputs)
+            peakBits.store(0)
+            return
+        }
         bufferFrames.store(UInt64(frames))
         // 7.6 (Codex AUD-01): when this callback came, against the one before.
         let previousEntry = lastEntryTick.load()
@@ -583,13 +593,8 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             entryMaxTicks.raise(to: interval)
             if interval * 2 > periodTicks * 3 { lateEntries.add() }
         }
-        // The tap's frames this cycle (read again below for the mix).
-        let inputList = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-        var inputFrames = 0
-        if inputBufferOffset < inputList.count {
-            let tap = inputList[inputBufferOffset]
-            if tap.mNumberChannels > 0, tap.mData != nil { inputFrames = Int(tap.mDataByteSize) / (4 * Int(tap.mNumberChannels)) }
-        }
+        let tap = AudioTapInput(input, offset: inputBufferOffset, requiresPlanarPair: requiresPlanarPair)
+        let inputFrames = tap?.frames ?? 0
         if inputFrames == 0 { inputMissingCycles.add() } else if inputFrames < frames { inputShortCycles.add() }
         let stamp = outputTime.pointee
         let missing = gapDetector.observe(sampleTime: stamp.mSampleTime,
@@ -635,16 +640,13 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         }
         scratch[0].mDataByteSize = UInt32(frames * 4)
         scratch[1].mDataByteSize = UInt32(frames * 4)
-        let inputs = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-        if inputBufferOffset < inputs.count {
-            let tap = inputs[inputBufferOffset]
-            if tap.mNumberChannels > 0, tap.mData != nil, tap.mDataByteSize > 0 {
-                framesCaptured.add(UInt64(Int(tap.mDataByteSize) / (4 * Int(tap.mNumberChannels))))
-                lastInputTick.store(start)
-            }
+        // Only complete frames count. A live left plane and an empty right
+        // used to keep the watchdog satisfied while the mixer emitted silence.
+        if inputFrames > 0 {
+            framesCaptured.add(UInt64(inputFrames))
+            lastInputTick.store(start)
         }
-        // The app's chain: EQ, Magic Boost, volume, balance, Overdrive.
-        Mixer.mix(input: input, output: scratch.unsafeMutablePointer, box: mixer)
+        Mixer.mix(input: tap, frames: frames, output: scratch.unsafeMutablePointer, box: mixer)
         limiter.process(left: left, right: right, frames: frames)
         fade.apply(left: left, right: right, frames: frames)
         if fade.finished { fadedOut.store(1) }
@@ -662,6 +664,12 @@ final class AirPlayDirectStream: AppAudioActivitySource {
                     let target = channel + slot
                     data[frame * width + slot] = outputChannels == 1 ? (l + r) * 0.5 : (target == 0 ? l : (target == 1 ? r : 0))
                 }
+            }
+            // During a layout change planes can differ in length. Never
+            // leave old output bytes beyond the common frame count.
+            let used = count * width * MemoryLayout<Float>.stride
+            if used < Int(buffer.mDataByteSize) {
+                memset(UnsafeMutableRawPointer(data) + used, 0, Int(buffer.mDataByteSize) - used)
             }
             channel += width
         }

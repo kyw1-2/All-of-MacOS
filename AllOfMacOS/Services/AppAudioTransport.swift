@@ -36,6 +36,7 @@ final class AppAudioTransport {
     private var softenerGeneration: UInt64 = 0
     private let softenerDelay = AudioAtomicCounter()
     private let rateBits: AudioAtomicCounter
+    private let expectsStereo: AudioAtomicCounter
     private let remote: AudioAtomicCounter
     private let largestPacket = AudioAtomicCounter()
     private let peakBits = AudioAtomicCounter()
@@ -88,12 +89,13 @@ final class AppAudioTransport {
         pending.store(consumer)
     }
 
-    init(sampleRate: Double, bufferedForAirPlay: Bool = false) {
+    init(sampleRate: Double, bufferedForAirPlay: Bool = false, requiresStereo: Bool = false) {
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         secondsPerTick = Double(timebase.numer) / Double(timebase.denom) / 1_000_000_000
         let rate = sampleRate.isFinite && (8000...384000).contains(sampleRate) ? sampleRate : 48000
         rateBits = AudioAtomicCounter(rate.bitPattern)
+        expectsStereo = AudioAtomicCounter(requiresStereo ? 1 : 0)
         remote = AudioAtomicCounter(bufferedForAirPlay ? 1 : 0)
         queue = StereoPCMQueue(capacity: 65536, events: events)
         scratch = .allocate(capacity: capacity * 2)
@@ -108,9 +110,12 @@ final class AppAudioTransport {
         softenerScratch.deallocate()
     }
 
-    func updateSampleRate(_ rate: Double) {
-        guard rate.isFinite, (8000...384000).contains(rate), rate.bitPattern != rateBits.load() else { return }
+    func updateSampleRate(_ rate: Double, requiresStereo: Bool) {
+        let stereo: UInt64 = requiresStereo ? 1 : 0
+        guard rate.isFinite, (8000...384000).contains(rate),
+              rate.bitPattern != rateBits.load() || stereo != expectsStereo.load() else { return }
         rateBits.store(rate.bitPattern)
+        expectsStereo.store(stereo)
         captureGeneration.add()
         queue.requestClear()
     }
@@ -210,22 +215,10 @@ final class AppAudioTransport {
         return result
     }
     func capture(_ input: UnsafePointer<AudioBufferList>, sampleTime: Double = -1) {
-        let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-        guard let first = buffers.first, first.mNumberChannels > 0,
-              let left = first.mData?.assumingMemoryBound(to: Float.self) else { return }
-        let planar = first.mNumberChannels == 1 && buffers.count >= 2
-        let channels = Int(first.mNumberChannels)
-        var frames = Int(first.mDataByteSize) / (4 * channels)
-        var right = left
-        if planar {
-            guard let data = buffers[1].mData?.assumingMemoryBound(to: Float.self) else { return }
-            right = data; frames = min(frames, Int(buffers[1].mDataByteSize) / 4)
-        }
-        // HAL may invoke a tap with zero frames during a media transition.
-        // This is not capture activity: counting it would arm the output-stall
-        // watchdog while the player is paused or replacing its audio stream.
-        guard frames > 0 else { return }
+        // Empty or incomplete packets are not evidence of a healthy tap.
         let generation = captureGeneration.load()
+        guard let tap = AudioTapInput(input, requiresPlanarPair: expectsStereo.load() == 1) else { return }
+        let frames = tap.frames
         let rate = Double(bitPattern: rateBits.load())
         let airPlay = remote.load() == 1
         if generation != softenerGeneration {
@@ -283,16 +276,12 @@ final class AppAudioTransport {
             let count = min(frames - offset, Self.softenerFrames)
             if airPlay {
                 softener.process(frames: count, sampleRate: rate, output: softenerScratch) { index in
-                    let frame = offset + index
-                    return (left[planar ? frame : frame * channels],
-                            planar ? right[frame] : left[frame * channels + min(1, channels - 1)])
+                    tap.sample(offset + index)
                 }
             }
             queue.write(frames: count) { index in
-                let frame = offset + index
-                let l = airPlay ? softenerScratch[index * 2] : left[planar ? frame : frame * channels]
-                let r = airPlay ? softenerScratch[index * 2 + 1]
-                    : (planar ? right[frame] : left[frame * channels + min(1, channels - 1)])
+                let (l, r) = airPlay ? (softenerScratch[index * 2], softenerScratch[index * 2 + 1])
+                                     : tap.sample(offset + index)
                 peak = max(peak, max(l.isFinite ? abs(l) : 0, r.isFinite ? abs(r) : 0))
                 return (l, r)
             }
@@ -391,9 +380,8 @@ final class AppAudioTransport {
             flushRemaining = max(0, flushRemaining - frames)
         }
         // `queue.render` cleared what it did not fill.
-        var input = AudioBufferList(mNumberBuffers: 1, mBuffers:
-            AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(frames * 8), mData: scratch))
-        withUnsafePointer(to: &input) { Mixer.mix(input: $0, output: output, box: mixer) }
+        let input = AudioTapInput(interleavedStereo: scratch, frames: frames)
+        Mixer.mix(input: input, frames: frames, output: output, box: mixer)
     }
 
     /// In place over every buffer: the hand-over's smoothstep fade, frames

@@ -84,7 +84,6 @@ final class MixerBox {
     let right: UnsafeMutablePointer<Float>
     let previousLeft: UnsafeMutablePointer<Float>
     let previousRight: UnsafeMutablePointer<Float>
-    var inputBufferOffset = 0 // immutable once the IOProc starts
     var leftOutputChannel = 0
     var rightOutputChannel = 1
     /// Stereo balance is published lock-free into this preallocated box: the

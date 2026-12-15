@@ -292,6 +292,9 @@ final class StereoPCMQueue {
     // Consumer-owned state.
     private var generation: UInt64 = 0
     private var position: UInt64
+    /// Samples before a clear belong to the old stream, even when the sinc
+    /// interpolator's retained left wing can still physically reach them.
+    private var historyFloor: UInt64 = 0
     private var phase: Double = 0
     private var streaming = false
     private var fadeInIndex = 0
@@ -435,8 +438,11 @@ final class StereoPCMQueue {
         memset(output, 0, frames * 8)
         guard frames <= Self.maximumFrames else { return 0 }
         let fade = min(Self.maximumFade, max(0, fadeFrames))
-        let w = written.load()
+        // Acquire the generation *before* the write cursor. If a producer
+        // wrote and cleared between the opposite two loads, we consumed its
+        // generation but clamped its boundary to the stale cursor forever.
         let currentGeneration = clearGeneration.load()
+        let w = written.load()
         if generation != currentGeneration {
             generation = currentGeneration
             let boundary = max(position, min(w, clearBoundary.load()))
@@ -448,6 +454,7 @@ final class StereoPCMQueue {
                 streaming = false
             }
             position = boundary
+            historyFloor = boundary
             phase = 0
             controller.restart()
         }
@@ -631,7 +638,9 @@ final class StereoPCMQueue {
         let taps = unit ? kernel.taps : 2 * span
         let stride = Float(phases) * scale
         let coefficients = coefficientScratch
-        var slot = Int((position - UInt64(span - 1)) % UInt64(capacity))
+        let first = position - UInt64(span - 1)
+        var slot = Int(first % UInt64(capacity))
+        var skipped = historyFloor > first ? Int(historyFloor - first) : 0
         while made < count && position + UInt64(span) < w {
             let window = samples + slot * 2
             let p = Float(phase)
@@ -654,8 +663,12 @@ final class StereoPCMQueue {
                 }
             }
             var left: Float = 0, right: Float = 0
-            vDSP_dotpr(coefficients, 1, window, 2, &left, vDSP_Length(taps))
-            vDSP_dotpr(coefficients, 1, window + 1, 2, &right, vDSP_Length(taps))
+            // Zero-pad the old side of the boundary without writing into
+            // producer-owned ring storage. Only the first wing is truncated.
+            let active = vDSP_Length(taps - skipped)
+            let activeWindow = window + skipped * 2
+            vDSP_dotpr(coefficients + skipped, 1, activeWindow, 2, &left, active)
+            vDSP_dotpr(coefficients + skipped, 1, activeWindow + 1, 2, &right, active)
             var gain: Float = 1
             if fadeInIndex < fadeInLength {
                 fadeInIndex += 1
@@ -668,6 +681,7 @@ final class StereoPCMQueue {
             let advance = Int(phase)
             phase -= Double(advance)
             position += UInt64(advance)
+            if skipped > 0 { skipped = max(0, skipped - advance) }
             slot += advance
             if slot >= capacity { slot %= capacity } // 7.27: safe for any advance
         }

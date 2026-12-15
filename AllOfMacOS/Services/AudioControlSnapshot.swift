@@ -3,6 +3,18 @@ import AppKit
 import CoreAudio
 import Darwin
 
+extension AudioOutputDevice {
+    /// Transition-only check: the HAL can reassign an object ID while a tap
+    /// or renderer is being created. An unknown transport isn't proof of a
+    /// local device and must never silently select AVAudioEngine.
+    func canStart(isAirPlay: Bool, lookup: (AudioDeviceID) -> String? = AudioOutputService.deviceUID,
+                  transport: (AudioDeviceID) -> UInt32 = AudioOutputRestore.transportType(of:)) -> Bool {
+        guard lookup(id) == uid else { return false }
+        let type = transport(id)
+        return type != 0 && (type == kAudioDeviceTransportTypeAirPlay) == isAirPlay
+    }
+}
+
 /// A running (or manually added, closed) app as the mixer lists it, as plain
 /// values so the list can be built off the main thread. Icons are loaded on
 /// main, once per bundle path, by the engine.
@@ -61,6 +73,9 @@ struct AudioControlSnapshot: Sendable {
     var defaultOutputID: AudioDeviceID?
     var defaultOutputUID: String?
     var defaultOutputTransport: UInt32?
+    /// Present only for a sweep whose default output agreed at both ends.
+    /// A device notification after the gather also invalidates the result.
+    var verifiedDeviceGeneration: UInt64?
     var devices: [AudioOutputDevice] = []
     var transport: [AudioDeviceID: UInt32] = [:]
     /// 6.5: AirPlay devices that answered "not alive" or a zero nominal rate
@@ -93,6 +108,23 @@ struct AudioControlSnapshot: Sendable {
 
     func softwareGain(uid: String) -> Float { softwareGains[uid] ?? 1 }
 
+    /// A HAL object ID can be reused. Require the same UID as well as ID
+    /// both in the list used for routing and at the end of the sweep.
+    func matchesDefaultOutput(id: AudioDeviceID?, uid: String?) -> Bool {
+        guard id == defaultOutputID, uid == defaultOutputUID else { return false }
+        guard let id else { return uid == nil }
+        guard let uid, !uid.isEmpty, let type = defaultOutputTransport, type != 0,
+              transport[id] == type else { return false }
+        return devices.contains { $0.id == id && $0.uid == uid }
+    }
+
+    func isCurrent(identity: UInt64, devices: UInt64) -> Bool {
+        guard identityGeneration == identity else { return false }
+        // A failed process read is not evidence of stopped playback or a
+        // change of membership that should reset failed-tap suppression.
+        return !swept || (processObjects != nil && verifiedDeviceGeneration == devices)
+    }
+
     /// Owners with a process object that records (microphone or other input).
     var recordingOwners: Set<pid_t> {
         Set(objectsByOwner.compactMap { pid, objects in objects.contains(where: runningInput.contains) ? pid : nil })
@@ -115,12 +147,11 @@ struct AudioControlSnapshot: Sendable {
         var snapshot = AudioControlSnapshot(sequence: request.sequence, announce: request.announce,
                                             identityGeneration: request.identityGeneration,
                                             takenAt: ProcessInfo.processInfo.systemUptime)
-        snapshot.defaultOutputID = AudioOutputService.currentDeviceID()
+        let deviceGeneration = AudioOutputService.deviceCacheGeneration
+        let origin = AudioOutputOrigin.current
+        snapshot.defaultOutputID = origin?.device?.id
         snapshot.defaultOutputTransport = AppAudioEngine.outputTransport(snapshot.defaultOutputID)
-        if let id = snapshot.defaultOutputID {
-            let uid = AudioOutputService.string(id, kAudioDevicePropertyDeviceUID)
-            snapshot.defaultOutputUID = uid.isEmpty ? nil : uid
-        }
+        snapshot.defaultOutputUID = origin?.device?.uid
         var includeIdentities = request.includeIdentities
         if request.sweep {
             snapshot.swept = true
@@ -175,6 +206,12 @@ struct AudioControlSnapshot: Sendable {
             }
         }
         if includeIdentities { snapshot.apps = appIdentities() }
+        // Only a successful zero-ID read means no default; a failed read
+        // cannot stand in for a disconnection at either end of this sweep.
+        if request.sweep, origin != nil, let end = AudioOutputOrigin.current,
+           snapshot.matchesDefaultOutput(id: end.device?.id, uid: end.device?.uid) {
+            snapshot.verifiedDeviceGeneration = deviceGeneration
+        }
         return snapshot
     }
 
@@ -222,9 +259,27 @@ struct AudioControlSyncGate: Equatable {
     private(set) var dirty = false
     private(set) var issued: UInt64 = 0
     private(set) var applied: UInt64 = 0
+    private(set) var suspended = false
+    private var retried = false
+
+    /// Keep the background slot until its callback arrives, but fence off
+    /// all work issued before sleep or a switch of processing mode.
+    mutating func invalidate() {
+        applied = issued
+        retried = false
+    }
+
+    mutating func suspend() {
+        invalidate()
+        suspended = true
+        dirty = false
+    }
+
+    mutating func resume() { suspended = false }
 
     /// The new background gather's sequence, or nil while one is running.
     mutating func beginBackground() -> UInt64? {
+        guard !suspended else { return nil }
         guard !inFlight else { dirty = true; return nil }
         inFlight = true
         issued += 1
@@ -246,8 +301,20 @@ struct AudioControlSyncGate: Equatable {
 
     /// Whether a finished gather is newer than the last applied one.
     mutating func accept(_ sequence: UInt64) -> Bool {
-        guard sequence > applied else { return false }
+        guard !suspended, sequence > applied else { return false }
         applied = sequence
         return true
+    }
+
+    enum Disposition: Equatable { case apply, retry, discard }
+
+    /// One coalesced retry per burst; if HAL is down, the listeners and
+    /// periodic sweep remain the backstop rather than an 80 ms retry loop.
+    mutating func disposition(sequence: UInt64, current: Bool) -> Disposition {
+        guard accept(sequence) else { return .discard }
+        if current { retried = false; return .apply }
+        guard !retried else { return .discard }
+        retried = true
+        return .retry
     }
 }

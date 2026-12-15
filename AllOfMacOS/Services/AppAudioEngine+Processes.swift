@@ -11,6 +11,68 @@ import os
 // hierarchy (which app a helper plays for), the running audio apps, and gain,
 // mute and the session lifecycle. Core Audio plumbing stays in the engine.
 
+/// Main-queue ownership for delayed recovery. Removing a UID from a set
+/// alone is not enough: an old callback can then consume a *new* request
+/// for the same receiver. Failed direct streams also share a retry budget,
+/// not a lifetime: a healthy app on that receiver must keep playing.
+struct AirPlayRecoveryTickets {
+    private struct Attempt {
+        let ticket = UUID()
+        var targets: [pid_t: String]
+    }
+    private var pending: [String: Attempt] = [:]
+    private var crackle: (uid: String, ticket: UUID)?
+    var isEmpty: Bool { pending.isEmpty }
+
+    func contains(uid: String, pid: pid_t, bundleID: String) -> Bool {
+        pending[uid]?.targets[pid] == bundleID
+    }
+
+    mutating func reserve(uid: String, pid: pid_t, bundleID: String, hasBudget: Bool) -> UUID? {
+        if pending[uid] != nil {
+            pending[uid]?.targets[pid] = bundleID
+            return nil
+        }
+        guard hasBudget else { return nil }
+        if crackle?.uid == uid { crackle = nil }
+        let attempt = Attempt(targets: [pid: bundleID])
+        pending[uid] = attempt
+        return attempt.ticket
+    }
+
+    mutating func take(uid: String, ticket: UUID) -> [pid_t: String]? {
+        guard pending[uid]?.ticket == ticket else { return nil }
+        return pending.removeValue(forKey: uid)?.targets
+    }
+
+    mutating func reserveCrackle(uid: String) -> UUID? {
+        guard crackle == nil, pending[uid] == nil else { return nil }
+        let ticket = UUID()
+        crackle = (uid, ticket)
+        return ticket
+    }
+
+    mutating func takeCrackle(_ ticket: UUID) -> Bool {
+        guard crackle?.ticket == ticket else { return false }
+        crackle = nil
+        return true
+    }
+
+    mutating func cancel(pid: pid_t) {
+        for uid in Array(pending.keys) where pending[uid]?.targets[pid] != nil {
+            pending[uid]?.targets[pid] = nil
+            if pending[uid]?.targets.isEmpty == true { pending[uid] = nil }
+        }
+    }
+
+    mutating func cancel(uid: String) {
+        pending[uid] = nil
+        if crackle?.uid == uid { crackle = nil }
+    }
+
+    mutating func cancelAll() { pending.removeAll(); crackle = nil }
+}
+
 @available(macOS 14.2, *)
 extension AppAudioEngine {
     // MARK: - Process Hierarchy & Helpers
@@ -166,11 +228,26 @@ extension AppAudioEngine {
 
     nonisolated static func readProcessObjectList() -> [AudioObjectID]? {
         var address = AudioOutputService.address(kAudioHardwarePropertyProcessObjectList)
+        let system = AudioObjectID(kAudioObjectSystemObject)
         var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else { return nil }
-        guard size > 0 else { return [] }
-        var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.stride)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &objects) == noErr else { return nil }
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return nil }
+        return readProcessObjectList(byteCount: size) { storage, bytes in
+            AudioObjectGetPropertyData(system, &address, 0, nil, &bytes, storage) == noErr
+        }
+    }
+
+    /// The process list can shrink between HAL calls. Never register a
+    /// listener on unfilled tail entries, or hand HAL a partial-ID buffer.
+    nonisolated static func readProcessObjectList(byteCount: UInt32,
+        read: (UnsafeMutableRawPointer, inout UInt32) -> Bool) -> [AudioObjectID]? {
+        let stride = UInt32(MemoryLayout<AudioObjectID>.stride)
+        guard byteCount > 0 else { return [] }
+        guard byteCount.isMultiple(of: stride) else { return nil }
+        var objects = [AudioObjectID](repeating: 0, count: Int(byteCount / stride))
+        var actual = byteCount
+        guard objects.withUnsafeMutableBytes({ read($0.baseAddress!, &actual) }),
+              actual <= byteCount, actual.isMultiple(of: stride) else { return nil }
+        if actual < byteCount { objects.removeLast(Int((byteCount - actual) / stride)) }
         return objects
     }
 
@@ -203,10 +280,8 @@ extension AppAudioEngine {
             state.magicBoost = d.bool(forKey: AOMDefaultsKey.audioMagicBoost(state.bundleID))
             state.overdrive = AppAudioPreferences.overdrive(bundleID: state.bundleID, defaults: d)
             state.balance = AppAudioPreferences.balance(bundleID: state.bundleID, defaults: d)
-            let recovering = !recoveringAirPlayUIDs.isEmpty &&
-                controlSnapshot.targetOutputUID(for: state.bundleID, defaults: d).map { recoveringAirPlayUIDs.contains($0) } == true
-            state.error = airPlayBypassed || !isEnabled || recovering ? nil : errors[state.pid]
             let status = self.status(pid: state.pid, bundleID: sessions[state.pid]?.bundleID ?? state.bundleID)
+            state.error = status.phase == .error ? status.detail : nil
             state.processing = status.phase
             state.processingStatus = status.detail
             // Meters have their own observable model. Do not invalidate an
@@ -228,6 +303,7 @@ extension AppAudioEngine {
     func setRoute(uid: String?, bundleID: String) {
         UserDefaults.standard.set(uid, forKey: AOMDefaultsKey.audioRoute(bundleID))
         for app in runningAudioApps() where app.bundleID == bundleID && app.pid > 0 {
+            airPlayRecovery.cancel(pid: app.pid)
             retryAfter.removeValue(forKey: app.pid)
             failedProcessIDs.removeValue(forKey: app.pid)
         }
@@ -261,7 +337,8 @@ extension AppAudioEngine {
         let value = UnsafeMutablePointer<T>.allocate(capacity: 1)
         defer { value.deallocate() }
         var size = UInt32(MemoryLayout<T>.size)
-        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, value) == noErr else { return nil }
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, value) == noErr,
+              size == UInt32(MemoryLayout<T>.size) else { return nil }
         return value.pointee
     }
 
@@ -335,28 +412,29 @@ extension AppAudioEngine {
     /// persistent master toggle (or revive it after the user turned it off),
     /// and do not disrupt unrelated local and remote audio outputs.
     @discardableResult func restartAppAudioAfterCrackle(uid: String) -> Bool {
-        guard isEnabled, Self.airPlayProcessingEnabled, !uid.isEmpty,
-              !crackleRestartPending else { return false }
+        guard isEnabled, !systemSleeping, Self.airPlayProcessingEnabled, !uid.isEmpty else { return false }
         let now = ProcessInfo.processInfo.systemUptime
         crackleRestarts.removeAll { now - $0 > 60 }
+        let affected = sessions.values.filter { $0.outputUID == uid && $0.isAirPlay && !$0.isDirect }
         guard crackleRestarts.count < 4,
-              now - (crackleRestarts.last ?? -.infinity) >= 8 else { return false }
+              now - (crackleRestarts.last ?? -.infinity) >= 8, !affected.isEmpty,
+              let ticket = airPlayRecovery.reserveCrackle(uid: uid) else { return false }
         crackleRestarts.append(now)
-        crackleRestartPending = true
         GestureLog.shared.logFromAnyThread(
             "Confirmed AirPlay transport faults; reconnecting only the affected output", level: .error)
         // The audio control path runs on the main queue, never the HAL callback.
         // A bounded delay coalesces bursts and avoids rapid tap teardown.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            guard let self else { return }
-            self.crackleRestartPending = false
-            guard self.isEnabled, Self.airPlayProcessingEnabled else { return }
+            guard let self, self.airPlayRecovery.takeCrackle(ticket),
+                  self.isEnabled, !self.systemSleeping, Self.airPlayProcessingEnabled,
+                  affected.allSatisfy({ self.sessions[$0.pid] === $0 && $0.outputUID == uid }) else { return }
             self.retryAirPlay(uid: uid, requestedPID: 0)
         }
         return true
     }
 
     func stopAll() {
+        invalidatePendingControl()
         pendingAirPlayPIDs.removeAll()
         for pid in Array(sessions.keys) { stop(pid: pid) }
         MainActor.assumeIsolated { SharedOutputRenderer.shared.shutdown() }

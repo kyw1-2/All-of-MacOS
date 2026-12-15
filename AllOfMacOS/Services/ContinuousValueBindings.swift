@@ -72,7 +72,7 @@ struct PressureStageTracker {
 /// Where a binding's value lands, resolved on the main thread when the value
 /// arrives (frontmost app, display under the pointer).
 enum ContinuousTargetRef: Hashable {
-    case systemVolume
+    case systemVolume(AudioOutputTarget)
     case appVolume(bundleID: String)
     case displayBrightness(displayID: CGDirectDisplayID)
 
@@ -157,7 +157,7 @@ final class ContinuousValueSink {
         guard let value = pending.removeValue(forKey: target) else { lock.unlock(); return }
         if let last = lastWritten[target], last.device == output, abs(last.value - value) < 0.0005 { lock.unlock(); return }
         lastAttempt[target] = clock()
-        // Held while the write runs, so a forget during it is not undone.
+        // Capture the requested route for this write and its one retry.
         lastWritten[target] = (value, output)
         lock.unlock()
         let ok = apply(target, value)
@@ -254,7 +254,7 @@ enum ContinuousTargetIO {
 
     static func resolve(_ binding: ContinuousValueBinding) -> ContinuousTargetRef? {
         switch binding.target {
-        case .systemVolume: return .systemVolume
+        case .systemVolume: return AudioOutputTarget.current.map(ContinuousTargetRef.systemVolume)
         case .appVolume:
             let wanted = binding.appBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
             let id = wanted.isEmpty ? (NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "") : wanted
@@ -270,7 +270,9 @@ enum ContinuousTargetIO {
 
     static func currentLevel(_ target: ContinuousTargetRef) -> Double? {
         switch target {
-        case .systemVolume: return AudioOutputService.currentVolume().map(Double.init)
+        case .systemVolume(let route):
+            guard let level = AudioOutputService.currentVolume(), route.isCurrent else { return nil }
+            return Double(level)
         case .appVolume(let id):
             guard #available(macOS 14.2, *) else { return nil }
             return Double(min(1, AppAudioEngine.storedGain(bundleID: id)))
@@ -283,15 +285,15 @@ enum ContinuousTargetIO {
     /// not taken for another's. Nil under XCTest, where `apply` writes nothing.
     static func device(_ target: ContinuousTargetRef) -> AnyHashable? {
         guard case .systemVolume = target, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return nil }
-        return AudioOutputService.currentDeviceID().map { AnyHashable($0) }
+        return AudioOutputTarget.current.map { AnyHashable($0) }
     }
 
     static func apply(_ target: ContinuousTargetRef, _ level: Double) -> Bool {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return false }
         let ok: Bool
         switch target {
-        case .systemVolume:
-            ok = setSystemVolume(level)
+        case .systemVolume(let route):
+            ok = setSystemVolume(level, target: route)
         case .appVolume(let id):
             if #available(macOS 14.2, *) {
                 // The mixer's sessions live on the main thread; the write is
@@ -313,33 +315,12 @@ enum ContinuousTargetIO {
     /// Writes the output's volume scalar directly (no read-back loop, no log
     /// line per write). Outputs without a writable volume, such as AirPlay or
     /// outputs that only have AOM's software volume, are refused.
-    static func setSystemVolume(_ level: Double) -> Bool {
-        guard let device = AudioOutputService.currentDeviceID() else { return false }
+    private static func setSystemVolume(_ level: Double, target: AudioOutputTarget) -> Bool {
+        guard level.isFinite,
+              var address = AudioOutputService.volumeProperty(target.id), target.isCurrent else { return false }
+        // Like the mixer fader, never expose a muted output's old level.
         var value = Float32(ContinuousValueBinding.unit(level))
-        for selector in [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyVolumeScalar] {
-            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput,
-                                                     mElement: kAudioObjectPropertyElementMain)
-            var writable: DarwinBoolean = false
-            guard AudioObjectHasProperty(device, &address),
-                  AudioObjectIsPropertySettable(device, &address, &writable) == noErr, writable.boolValue else { continue }
-            // Like the volume keys, raising the volume clears mute.
-            if value > 0 { unmute(device) }
-            return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value) == noErr
-        }
-        return false
-    }
-
-    private static func unmute(_ device: AudioDeviceID) {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeOutput,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var writable: DarwinBoolean = false
-        guard AudioObjectHasProperty(device, &address),
-              AudioObjectIsPropertySettable(device, &address, &writable) == noErr, writable.boolValue else { return }
-        var muted: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &muted) == noErr, muted != 0 else { return }
-        muted = 0
-        AudioObjectSetPropertyData(device, &address, 0, nil, size, &muted)
+        return AudioObjectSetPropertyData(target.id, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value) == noErr
     }
 
     /// One log line when a target starts failing, one when it recovers.

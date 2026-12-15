@@ -132,6 +132,7 @@ final class SharedOutputRenderer {
             old.stop(); airPlayOutputs.removeValue(forKey: device.uid)
         }
         if airPlayOutputs[device.uid] == nil {
+            guard device.canStart(isAirPlay: true) else { return .failed("AirPlay output changed. Reconnect audio processing.") }
             let output = AirPlayOutputRenderer(deviceID: device.id, uid: device.uid) {
                 if #available(macOS 14.2, *) { AppAudioEngine.shared.requestSync() }
             }
@@ -172,9 +173,11 @@ final class SharedOutputRenderer {
         }
     }
 
-    func addSource(uid: String, device: AudioOutputDevice,
+    func addSource(device: AudioOutputDevice, isAirPlay: Bool,
                    render: @escaping AppAudioRenderBus.Render) -> SourceToken? {
-        if AudioOutputRestore.transportType(of: device.id) == kAudioDeviceTransportTypeAirPlay {
+        guard device.canStart(isAirPlay: isAirPlay) else { return nil }
+        let uid = device.uid
+        if isAirPlay {
             guard case .ready = prepareAirPlay(device: device), let output = airPlayOutputs[uid] else { return nil }
             let id = UUID()
             output.bus.add(id: id, render: render)

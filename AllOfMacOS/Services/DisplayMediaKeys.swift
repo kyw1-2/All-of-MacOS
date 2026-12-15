@@ -18,8 +18,7 @@ final class DisplayMediaKeys: NSObject {
     var enabled: Bool { UserDefaults.standard.bool(forKey: preference) }
     private var displays: [DisplayTarget] = []
     private var output: CGDirectDisplayID?
-    private var outputUID: String?
-    private var volumeByDisplay: [String: Float] = [:]
+    private var outputRoute: AudioOutputTarget?
     private var beforeMute: [String: Float] = [:]
     private var listener: AudioObjectPropertyListenerBlock?
     private var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
@@ -82,25 +81,35 @@ final class DisplayMediaKeys: NSObject {
     }
 
     private func updateOutput() {
-        let currentDevice = AudioOutputService.currentDeviceID()
-        defer { MonitorControls.shared.bindOutput(device: currentDevice ?? 0, display: output) }
-        let previous = outputUID
+        let route = AudioOutputTarget.current
+        defer { MonitorControls.shared.bindOutput(device: route?.id ?? 0, uid: route?.uid ?? "", display: output) }
         output = nil
-        outputUID = nil
-        guard let device = currentDevice else { return }
-        let uid = AudioOutputRestore.uid(of: device)
-        outputUID = uid
+        outputRoute = nil
+        guard let route else { return }
+        let device = route.id
+        let uid = route.uid
         let transport = AudioOutputRestore.transportType(of: device)
         guard transport == kAudioDeviceTransportTypeHDMI || transport == kAudioDeviceTransportTypeDisplayPort,
               AudioOutputService.volumeProperty(device) == nil else { return }
         let name = AudioOutputRestore.name(of: device)
-        let matches = displays.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame || uid.localizedCaseInsensitiveContains($0.id) }
-        let target = matches.count == 1 ? matches[0] : (displays.count == 1 ? displays[0] : nil)
-        guard let target, MonitorControls.shared.level(target.displayID, .volume) != nil else { return }
+        guard let target = Self.monitor(for: uid, name: name, displays: displays),
+              MonitorControls.shared.level(target.displayID, .volume) != nil,
+              route.isCurrent else { return }
+        // Discovery is read-only. Reconnecting is not a request to replay
+        // the last (possibly much louder) level from before disconnection.
         output = target.displayID
-        if enabled, let previous, previous != uid, let last = volumeByDisplay[target.id] {
-            setVolume(target, last, feedback: false)
-        }
+        outputRoute = route
+    }
+
+    /// A lone display can be unrelated to an HDMI audio receiver. Prefer a
+    /// matching display UUID; otherwise require one unambiguous name.
+    nonisolated static func monitor(for uid: String, name: String, displays: [DisplayTarget]) -> DisplayTarget? {
+        guard !uid.isEmpty else { return nil }
+        let exact = displays.filter { !$0.id.isEmpty && uid.localizedCaseInsensitiveContains($0.id) }
+        if !exact.isEmpty { return exact.count == 1 ? exact.first : nil }
+        guard !name.isEmpty else { return nil }
+        let named = displays.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        return named.count == 1 ? named.first : nil
     }
 
     private func removeTap() {
@@ -143,26 +152,28 @@ final class DisplayMediaKeys: NSObject {
                   adjustBrightness(number.uint32Value, up: key == 2) else { return false }
         } else {
             guard let display = displays.first(where: { $0.displayID == output }),
-                  let level = MonitorControls.shared.level(display.displayID, .volume) else { return false }
+                  let route = outputRoute,
+                  let level = AudioOutputService.monitorVolume(route) else { return false }
             if key == 7 && event.data1 & 1 != 0 { return pressed.contains(key) }
             let target: Float
             if key == 7 {
-                if level > 0 { beforeMute[display.id] = level }
-                target = level > 0 ? 0 : (beforeMute[display.id] ?? 0.25)
+                if level > 0 { beforeMute[route.uid] = level; target = 0 }
+                else if let saved = beforeMute[route.uid] { target = saved }
+                else { return false }
             } else {
                 target = min(1, max(0, level + (key == 0 ? 1 : -1) / Float(16)))
             }
-            guard setVolume(display, target, feedback: true) else { return false }
+            guard setVolume(display, target, feedback: true, manualFor: route) else { return false }
         }
         pressed.insert(key)
         return true
     }
 
-    func setOutputVolume(device: UInt32, level: Float, completion: @escaping (Bool) -> Void) {
-        guard AudioOutputService.currentDeviceID() == device,
-              let target = displays.first(where: { $0.displayID == output }),
-              MonitorControls.shared.outputLevel(device: device) != nil,
-              setVolume(target, level, feedback: false, completion: completion) else {
+    func setOutputVolume(target: AudioOutputTarget, level: Float, completion: @escaping (Bool) -> Void) {
+        guard outputRoute == target, target.isCurrent,
+              let display = displays.first(where: { $0.displayID == output }),
+              MonitorControls.shared.outputLevel(device: target.id, uid: target.uid) != nil,
+              setVolume(display, level, feedback: false, manualFor: target, completion: completion) else {
             completion(false)
             return
         }
@@ -170,15 +181,16 @@ final class DisplayMediaKeys: NSObject {
 
     @discardableResult
     func setVolume(_ display: DisplayTarget, _ level: Float, feedback: Bool,
-                   completion: ((Bool) -> Void)? = nil) -> Bool {
-        MonitorControls.shared.request(display.displayID, .volume, level) { [weak self] result in
-            let ok = result == .applied
+                   manualFor route: AudioOutputTarget? = nil, completion: ((Bool) -> Void)? = nil) -> Bool {
+        let verify: (() -> Bool)? = route.map { target in { target.isCurrent } }
+        return MonitorControls.shared.request(display.displayID, .volume, level, verifyOutput: verify) { [weak self] result in
+            let ok = result == .applied && route?.isCurrent != false
             defer { completion?(ok) }
             guard let self, result != .cancelled else { return }
             AudioEventLog.shared.record(.displayVolume, source: display.id, value: Int64((level * 100).rounded()),
                                         detail: ok ? "DDC" : "DDC write failed")
             guard ok else { return }
-            self.volumeByDisplay[display.id] = level
+            if let route { AudioOutputService.monitorVolumeApplied(route) }
             if feedback { self.show(level > 0 ? 3 : 4, display.displayID, level) }
         }
     }
