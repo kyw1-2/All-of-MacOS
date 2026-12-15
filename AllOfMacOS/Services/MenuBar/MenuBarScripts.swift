@@ -187,7 +187,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
         var isStreamable = false
         var id: String { url.path }
         // An old interval approval did not authorize a seven-day process.
-        var approvalKey: String { isStreamable ? "streamable:" + id : id }
+        var streamingApprovalKey: String { "streamable:" + id }
+        var approvalKey: String { isStreamable ? streamingApprovalKey : id }
     }
 
     struct Approval {
@@ -257,13 +258,17 @@ final class MenuBarScripts: NSObject, ObservableObject {
         watch()
         let found = Self.scan(Self.folder)
         if found != scripts { scripts = found }
-        let recognized = Dictionary(uniqueKeysWithValues: found.map { ($0.id, $0) })
-        for path in Set(shown.keys).union(timers.keys).union(streams.keys) {
-            if let script = recognized[path], trusted(script) { continue }
+        let recognized = Dictionary(grouping: found, by: \.id)
+        for path in Set(shown.keys).union(timers.keys).union(streams.keys).union(attemptedStreams.keys) {
+            if let candidates = recognized[path], candidates.count == 1, let script = candidates.first, trusted(script) { continue }
             if let previous = streams[path]?.script, !trusted(previous) { revokeChanged(previous) }
             else { remove(path) }
         }
         for script in found {
+            guard recognized[script.id]?.count == 1 else {
+                setStatus(.failed("Several scripts have the same path identity."), script)
+                continue
+            }
             guard trusted(script) else {
                 if statuses[script.id] != .changed { setStatus(trustStatus(script), script) }
                 continue
@@ -307,7 +312,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
     func revoke(_ script: Script) {
         var table = trustTable
         table[script.id] = nil
-        table[script.approvalKey] = nil
+        table[script.streamingApprovalKey] = nil
         UserDefaults.standard.set(table, forKey: Self.trustKey)
         remove(script.id)
         setStatus(.needsApproval, script)
@@ -315,7 +320,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     /// Runs `script` now unless a run is under way; its output replaces the item's.
     func run(_ script: Script) {
-        guard isEnabled else { return }
+        guard isEnabled, script.isStreamable || !inFlight.contains(script.id) else { return }
         // Do not use a UI fingerprint cache as execution authorization.
         guard trusted(script, fresh: true) else { revokeChanged(script); return }
         if let previous = streams[script.id] {
@@ -801,6 +806,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     private func stop() {
         for path in Set(shown.keys).union(timers.keys).union(streams.keys).union(afterIntervalRun.keys) { remove(path) }
+        attemptedStreams.removeAll()
         if !scripts.isEmpty { scripts = [] }
         if !statuses.isEmpty { statuses = [:] }
         watcher?.cancel()
