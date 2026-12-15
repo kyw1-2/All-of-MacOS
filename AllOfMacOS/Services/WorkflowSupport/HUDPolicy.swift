@@ -1,0 +1,148 @@
+import AOMCore
+import Foundation
+
+enum HUDFeedbackMode: String, CaseIterable {
+    case off, failuresOnly, all
+
+    var title: String {
+        switch self {
+        case .off: "Off"
+        case .failuresOnly: "Failures Only"
+        case .all: "All Feedback"
+        }
+    }
+}
+
+enum HUDPlacement: String, CaseIterable {
+    case menuItem, topCenter, bottomCenter
+
+    var title: String {
+        switch self {
+        case .menuItem: "Below AOM Menu"
+        case .topCenter: "Top Center"
+        case .bottomCenter: "Bottom Center"
+        }
+    }
+}
+
+enum HUDSize: String, CaseIterable {
+    case compact, standard
+
+    var title: String { self == .compact ? "Compact" : "Standard" }
+}
+
+enum HUDScreenTarget: String, CaseIterable {
+    case affected, cursor
+
+    var title: String { self == .affected ? "Affected Display" : "Display With Pointer" }
+}
+
+struct HUDPreferences: Equatable {
+    static let modeKey = "AOMHUDFeedbackMode"
+    static let positionKey = "AOMHUDPlacement"
+    static let sizeKey = "AOMHUDDisplaySize"
+    static let screenKey = "AOMHUDScreenTarget"
+    static let valueKey = "AOMHUDShowValues"
+    static let gestureKey = "AOMHUDShowGestures"
+    static let completedKey = "AOMHUDShowCompleted"
+    static let lastModeKey = "AOMHUDLastEnabledMode"
+    static let legacyNotchKey = "AOMHUDAtNotch"
+    static let keys = [modeKey, positionKey, sizeKey, screenKey, valueKey, gestureKey, completedKey, lastModeKey]
+
+    var mode: HUDFeedbackMode = .failuresOnly
+    var placement: HUDPlacement = .menuItem
+    var size: HUDSize = .standard
+    var screen: HUDScreenTarget = .affected
+    var valuesEnabled = true
+    var gesturesEnabled = true
+    var completionsEnabled = true
+
+    static func read(defaults: UserDefaults = .standard) -> Self {
+        let legacyDisabled = defaults.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool == false
+        return Self(
+            mode: defaults.string(forKey: modeKey).flatMap(HUDFeedbackMode.init(rawValue:))
+                ?? (legacyDisabled ? .off : .failuresOnly),
+            placement: defaults.string(forKey: positionKey).flatMap(HUDPlacement.init(rawValue:))
+                ?? (defaults.bool(forKey: legacyNotchKey) ? .topCenter : .menuItem),
+            size: defaults.string(forKey: sizeKey).flatMap(HUDSize.init(rawValue:)) ?? .standard,
+            screen: defaults.string(forKey: screenKey).flatMap(HUDScreenTarget.init(rawValue:)) ?? .affected,
+            valuesEnabled: defaults.object(forKey: valueKey) as? Bool ?? true,
+            gesturesEnabled: defaults.object(forKey: gestureKey) as? Bool ?? true,
+            completionsEnabled: defaults.object(forKey: completedKey) as? Bool ?? true
+        )
+    }
+
+    static func setMode(_ mode: HUDFeedbackMode, defaults: UserDefaults = .standard) {
+        if mode != .off { defaults.set(mode.rawValue, forKey: lastModeKey) }
+        defaults.set(mode.rawValue, forKey: modeKey)
+    }
+
+    @discardableResult
+    static func toggleQuickMode(defaults: UserDefaults = .standard) -> HUDFeedbackMode {
+        let old = read(defaults: defaults).mode
+        if old != .off {
+            defaults.set(old.rawValue, forKey: lastModeKey)
+            setMode(.off, defaults: defaults)
+            return .off
+        }
+        let previous = defaults.string(forKey: lastModeKey).flatMap(HUDFeedbackMode.init(rawValue:))
+        let next = previous == .all ? HUDFeedbackMode.all : .failuresOnly
+        setMode(next, defaults: defaults)
+        return next
+    }
+}
+
+enum HUDFeedbackKind: String, Equatable {
+    case failure, permission, unsupported, busy, completed, gesture, volume, brightness, explicit, progress
+
+    var isFailure: Bool { self == .failure || self == .permission || self == .unsupported }
+}
+
+struct HUDPresentationContext: Equatable {
+    var secureInput = false
+    var fullScreen = false
+    var recording = false
+    var screenSharing = false
+    var presenting = false
+    var menuOpen = false
+    var ownToggle = false
+
+    var suppressesFeedback: Bool {
+        secureInput || fullScreen || recording || screenSharing || presenting || menuOpen || ownToggle
+    }
+}
+
+enum HUDPolicy {
+    static func allows(_ kind: HUDFeedbackKind, preferences: HUDPreferences = .read(),
+                       context: HUDPresentationContext = .init()) -> Bool {
+        guard !context.suppressesFeedback else { return false }
+        // An opt-in countdown or explicit Show HUD action is its own output,
+        // not an automatically generated success acknowledgement.
+        if kind == .progress { return true }
+        switch preferences.mode {
+        case .off: return false
+        case .failuresOnly: return kind.isFailure || kind == .explicit
+        case .all:
+            switch kind {
+            case .volume, .brightness: return preferences.valuesEnabled
+            case .gesture: return preferences.gesturesEnabled
+            case .completed: return preferences.completionsEnabled
+            case .failure, .permission, .unsupported, .busy, .explicit, .progress: return true
+            }
+        }
+    }
+
+    /// Compatibility for old notices that were plain strings. New callers
+    /// send a typed outcome instead; this is not an execution/permission gate.
+    static func classifyLegacy(title: String, detail: String?) -> HUDFeedbackKind {
+        let title = title.lowercased().replacingOccurrences(of: "’", with: "'")
+        let text = title + " " + (detail ?? "").lowercased()
+        if ["permission needed", "permission denied", "needs accessibility", "needs calendar access",
+            "microphone access", "screen recording needed", "권한 부족"].contains(where: text.contains) { return .permission }
+        if ["unsupported", "not supported", "needs macos", "can't use", "미지원"].contains(where: text.contains) { return .unsupported }
+        if ["failed", "didn't", "cannot", "couldn't", "refused", "not found", "no window", "no image",
+            "nothing ran", "not opened", "not expanded", "not copied", "access denied", "실패"].contains(where: text.contains) { return .failure }
+        if ["in progress", "reconnecting", "try again in", "preparing"].contains(where: title.contains) { return .busy }
+        return .completed
+    }
+}

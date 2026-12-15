@@ -190,7 +190,9 @@ class PresetManager {
             TrackpadUtilityGestures.spacesEnabledKey, TrackpadUtilityGestures.dockQuitEnabledKey,
             // 3.3.2 Swish Dock and menu-bar gestures.
             TrackpadUtilityGestures.dockGesturesKey, TrackpadUtilityGestures.menuBarGesturesKey,
-            TriggerSuppression.settingsKey, "AOMWindowLayoutsV1", "AOMHUDBackgroundOpacity",
+            TriggerSuppression.settingsKey, "AOMWindowLayoutsV1",
+            HUDPreferences.modeKey, HUDPreferences.positionKey, HUDPreferences.sizeKey, HUDPreferences.screenKey,
+            HUDPreferences.valueKey, HUDPreferences.gestureKey, HUDPreferences.completedKey, HUDPreferences.lastModeKey,
             // Settings › Gestures timing, force press, the HUD and the wheel.
             "AOMGlobalSwipeMinVelocity", "AOMKeyboardLongPressMs", "AOMKeyboardQuickReleaseMaxMs",
             "AOMMouseLongPressMs", "AOMMouseQuickReleaseMaxMs", "AOMMouseMultiClickIntervalMs",
@@ -606,7 +608,7 @@ class PresetManager {
             return "Capture"
         }
         if key.hasPrefix("AOMAudio") || key.hasPrefix("aom.audio.") || key == "AOMSoundEnabled" { return "Audio" }
-        if key == "AOMAppearance" || key == "AOMAccentColor" || key == "AOMHUDBackgroundOpacity" || key == AOMDefaultsKey.hudEnabled
+        if key == "AOMAppearance" || key == "AOMAccentColor" || HUDPreferences.keys.contains(key) || key == AOMDefaultsKey.hudEnabled
             || key == "showMenuBarIcon" {
             return "Appearance"
         }
