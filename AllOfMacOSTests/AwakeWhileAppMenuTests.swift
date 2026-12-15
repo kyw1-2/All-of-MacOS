@@ -23,8 +23,12 @@ final class AwakeWhileAppMenuTests: XCTestCase {
         XCTAssertTrue(items[2] === first)
         XCTAssertTrue(items[3] === second)
         XCTAssertTrue(calls.isEmpty)
-        stop.runHandler()
-        second.runHandler()
+        guard stop.target === stop, second.target === second else {
+            return XCTFail("Only the synthetic menu items may receive actions")
+        }
+        _ = NSApplication.shared
+        menu.performActionForItem(at: 0)
+        menu.performActionForItem(at: 3)
         XCTAssertEqual(calls, ["Stop", "Beta"])
     }
 
