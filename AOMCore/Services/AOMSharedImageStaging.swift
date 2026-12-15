@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -17,28 +18,148 @@ public enum AOMSharedImageStaging {
             .appendingPathComponent("Library/Containers/\(extensionBundleID)/Data/tmp/AOMSharedImages", isDirectory: true)
     }
 
-    /// Validate image bytes rather than trusting provider filenames. Some valid
-    /// providers return an extensionless NSURL even when PNG was requested.
-    public static func stage(_ item: NSSecureCoding, in directory: URL) throws -> URL? {
-        let file = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
-        if let file, file.isFileURL {
-            let scoped = file.startAccessingSecurityScopedResource()
-            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
-            let values = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-            guard values.isRegularFile == true, (values.fileSize ?? Int.max) <= 200_000_000,
-                  let source = CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-                  let ext = validatedExtension(source) else { return nil }
-            let target = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
-            try FileManager.default.copyItem(at: file, to: target)
-            return target
+    /// One batch per share, including retries with a different provider type.
+    /// Only this request's files are rolled back. Handed-off files live until
+    /// a later request finds our matching receipt at least a day old.
+    final class Request {
+        private let directory: URL
+        private let folder: FileHandle
+        private var made: [Receipt] = []
+        private static let attribute = "com.kyw.allofmacos.annotationshare.staged-v1"
+
+        init(directory: URL = AOMSharedImageStaging.directory, now: Date = Date()) throws {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            let fd = Darwin.open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard fd >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+            self.directory = directory
+            self.folder = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_uid == geteuid(), info.st_mode & 0o022 == 0 else {
+                throw CocoaError(.fileWriteNoPermission)
+            }
+            expire(before: now.addingTimeInterval(-86_400))
         }
-        let data = (item as? Data) ?? (item as? NSImage)?.tiffRepresentation
-        guard let data, data.count <= 200_000_000,
-              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-              let ext = validatedExtension(source) else { return nil }
-        let target = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
-        try data.write(to: target, options: .withoutOverwriting)
-        return target
+
+        deinit { cancel() }
+
+        func cancel() {
+            for receipt in made { remove(receipt) }
+            made.removeAll()
+        }
+
+        /// Recheck the whole batch before exposing any paths. A failed open
+        /// must not leave a partial batch for the app, or lose its receipts.
+        func handOff(_ open: ([URL]) -> Bool) throws {
+            var pinned = stat(), live = stat()
+            guard !made.isEmpty, fstat(folder.fileDescriptor, &pinned) == 0,
+                  lstat(directory.path, &live) == 0, pinned.st_dev == live.st_dev, pinned.st_ino == live.st_ino,
+                  made.allSatisfy(matches), open(made.map { directory.appendingPathComponent($0.name) })
+            else { throw CocoaError(.fileNoSuchFile) }
+            made.removeAll()
+        }
+
+        /// Validate image bytes rather than trusting provider filenames. Some
+        /// valid providers return an extensionless NSURL even for PNG.
+        func stage(_ item: NSSecureCoding) throws -> URL? {
+            let file = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
+            if let file, file.isFileURL {
+                let scoped = file.startAccessingSecurityScopedResource()
+                defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+                let fd = Darwin.open(file.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+                guard fd >= 0 else { throw CocoaError(.fileReadNoPermission) }
+                defer { _ = Darwin.close(fd) }
+                var info = stat()
+                guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= 200_000_000,
+                      let source = CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+                      let ext = validatedExtension(source) else { return nil }
+                return try write(ext: ext) { output in
+                    // Preserve image bytes and extended attributes (including
+                    // quarantine), not the provider's file permissions or age.
+                    guard fcopyfile(fd, output.fileDescriptor, nil, copyfile_flags_t(COPYFILE_DATA | COPYFILE_XATTR)) == 0
+                    else { throw CocoaError(.fileWriteUnknown) }
+                }
+            }
+            let data = (item as? Data) ?? (item as? NSImage)?.tiffRepresentation
+            guard let data, data.count <= 200_000_000,
+                  let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+                  let ext = validatedExtension(source) else { return nil }
+            return try write(ext: ext) { try $0.write(contentsOf: data) }
+        }
+
+        private func write(ext: String, body: (FileHandle) throws -> Void) throws -> URL {
+            guard !ext.isEmpty, !ext.contains("/"), !ext.contains("\0") else { throw CocoaError(.fileWriteInvalidFileName) }
+            let name = UUID().uuidString + "." + ext
+            let fd = openat(folder.fileDescriptor, name, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+            guard fd >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+            let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            defer { try? output.close() }
+            var info = stat()
+            do {
+                try body(output)
+                guard fstat(fd, &info) == 0, info.st_size > 0, info.st_size <= 200_000_000,
+                      let receipt = Receipt(name, info), matches(receipt) else { throw CocoaError(.fileWriteUnknown) }
+                let stamp = receipt.stamp
+                guard stamp.withUnsafeBytes({ fsetxattr(fd, Self.attribute, $0.baseAddress, $0.count, 0, 0) }) == 0
+                else { throw CocoaError(.fileWriteUnknown) }
+                made.append(receipt)
+                return directory.appendingPathComponent(name)
+            } catch {
+                if fstat(fd, &info) == 0, let receipt = Receipt(name, info) { remove(receipt) }
+                throw error
+            }
+        }
+
+        /// A copied marker, a hard link and an edited or replaced file are not
+        /// the item we wrote. Never recurse into a directory or follow a link.
+        private struct Receipt: Equatable {
+            let name: String
+            let stamp: Data
+
+            init?(_ name: String, _ info: stat) {
+                guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1, info.st_uid == geteuid() else { return nil }
+                self.name = name
+                let born = info.st_birthtimespec, changed = info.st_mtimespec
+                let key = "\(name):\(info.st_dev):\(info.st_ino):\(born.tv_sec):\(born.tv_nsec)"
+                stamp = Data("\(key):\(info.st_size):\(changed.tv_sec):\(changed.tv_nsec)".utf8)
+            }
+        }
+
+        private func matches(_ receipt: Receipt) -> Bool {
+            var info = stat()
+            return fstatat(folder.fileDescriptor, receipt.name, &info, AT_SYMLINK_NOFOLLOW) == 0
+                && Receipt(receipt.name, info) == receipt
+        }
+
+        private func remove(_ receipt: Receipt) {
+            guard matches(receipt) else { return }
+            _ = unlinkat(folder.fileDescriptor, receipt.name, 0)
+        }
+
+        private func expire(before cutoff: Date) {
+            let root = folder.fileDescriptor
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] {
+                var info = stat()
+                guard UUID(uuidString: (name as NSString).deletingPathExtension) != nil,
+                      fstatat(root, name, &info, AT_SYMLINK_NOFOLLOW) == 0,
+                      max(info.st_birthtimespec.tv_sec, info.st_mtimespec.tv_sec) < Int(cutoff.timeIntervalSince1970),
+                      let receipt = Receipt(name, info) else { continue }
+                let fd = openat(root, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+                guard fd >= 0 else { continue }
+                defer { _ = Darwin.close(fd) }
+                var stamp = Data(count: receipt.stamp.count)
+                let count = stamp.withUnsafeMutableBytes { fgetxattr(fd, Self.attribute, $0.baseAddress, $0.count, 0, 0) }
+                if count == stamp.count, stamp == receipt.stamp { remove(receipt) }
+            }
+        }
+    }
+
+    /// Single-item callers use the same validation and ownership policy.
+    public static func stage(_ item: NSSecureCoding, in directory: URL) throws -> URL? {
+        let request = try Request(directory: directory)
+        guard let file = try request.stage(item) else { return nil }
+        try request.handOff { _ in true }
+        return file
     }
 
     private static func validatedExtension(_ source: CGImageSource) -> String? {
