@@ -47,6 +47,10 @@ class ChangeKindTests(unittest.TestCase):
         self.check("other", more, more)
         self.check("product", "0" * 40, more)
 
+    def test_loopback_harness_runs_tests_without_signing(self):
+        harness = self.commit("scripts/ci-remote-loopback.py")
+        self.check("tests", self.base, harness)
+
     def test_move_out_of_product_still_builds(self):
         path = "AOMMain/기존.swift"
         app = self.commit(path)
