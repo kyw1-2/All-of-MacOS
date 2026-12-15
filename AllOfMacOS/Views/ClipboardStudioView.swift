@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import SwiftUI
 
 /// What the clipboard shows when it has nothing to list. A storage failure
@@ -79,12 +80,66 @@ enum ClipboardReadingPlan {
     }
 }
 
+/// Follow only the master switch; observing AppState directly would refresh
+/// the entire library for unrelated editor, preset and display changes.
+@MainActor
+private final class ClipboardLibraryEngine: ObservableObject {
+    @Published private(set) var enabled = false
+
+    init() {
+        guard let app = AppState.current else { return }
+        app.$globalEnabled.removeDuplicates().assign(to: &$enabled)
+    }
+}
+
+/// Temporary pause is separate from disabling history in Settings. Pausing
+/// in-memory collection is still possible if writing the archive is blocked.
+struct ClipboardLibrarySaving {
+    let status: ClipboardSavingStatus
+    let canPause: Bool
+    let canResume: Bool
+
+    init(engineOn: Bool, enabled: Bool, paused: Bool, resumesSoon: Bool, loading: Bool,
+         storage: ClipboardStore.StorageStatus) {
+        status = ClipboardSavingStatus.resolve(engineOn: engineOn, enabled: enabled, paused: paused,
+                                              resumesSoon: resumesSoon, loading: loading, storage: storage)
+        canPause = engineOn && enabled && !paused
+        canResume = engineOn && enabled && paused && !loading && storage == .ok
+    }
+}
+
+/// An already-visible action can outlive a payload edit, a Pin → Unpin
+/// transition in another window or a changed expiration. Keep no clip data.
+struct ClipboardLibraryIntent: Equatable {
+    let id: UUID
+    let version: UUID
+    let boards: Set<UUID>
+    let expires: Date?
+    let pastesOnce: Bool
+
+    init(_ entry: ClipboardEntry) {
+        id = entry.id
+        version = entry.contentVersion
+        boards = entry.pinboardIDs
+        expires = entry.expiresAt
+        pastesOnce = entry.pastesOnce
+    }
+
+    func resolve(_ current: ClipboardEntry?, matchingBoards: Bool = false, now: Date = Date()) -> ClipboardEntry? {
+        guard let current, current.id == id, current.contentVersion == version,
+              current.expiresAt == expires, current.pastesOnce == pastesOnce, !current.hasExpired(at: now),
+              !matchingBoards || current.pinboardIDs == boards else { return nil }
+        return current
+    }
+}
+
 /// Clipboard library: the full, searchable history and pinboards in the main
 /// window (the ⇧⌘V shelf is the quick-paste surface). One search field,
 /// pinboard tabs, filter menus and an adaptive card grid whose
 /// image thumbnails decode off the main thread.
 struct ClipboardStudioView: View {
     @ObservedObject private var store = ClipboardStore.shared
+    @StateObject private var engine = ClipboardLibraryEngine()
     @StateObject private var search = ClipboardPanelState()
     @ObservedObject private var preferences = ClipboardPreferences.shared
     // 7.66 (redesign P0): a list with the item beside it by default, as Notes
@@ -124,8 +179,10 @@ struct ClipboardStudioView: View {
     @State private var showingNewTextSheet = false
     @State private var newText = ""
     /// The detail's title while it is being renamed in place.
-    @State private var renamingID: UUID?
+    @State private var renaming: ClipboardLibraryIntent?
+    private var renamingID: UUID? { renaming?.id }
     @State private var renameText = ""
+    @State private var renameOriginal = ""
     @State private var renameGeneration = AOMFocusGeneration()
     @FocusState private var renameFocused: Bool
     /// Characters, words and lines (or pixels) for the detail, read off the
@@ -194,24 +251,63 @@ struct ClipboardStudioView: View {
         let pinned = pinnedCount
         var parts = ["\(count.formatted()) item\(count == 1 ? "" : "s")", "\(store.boards.count) pinboard\(store.boards.count == 1 ? "" : "s")"]
         if pinned > 0 { parts.append("\(pinned.formatted()) pinned") }
-        if store.paused && store.pauseRemainingSeconds > 0 {
+        if saving.canResume && store.pauseRemainingSeconds > 0 {
             let minutes = max(1, Int((Double(store.pauseRemainingSeconds) / 60).rounded(.up)))
             parts.append("resumes in \(minutes) min")
         }
         return AOMMeta.phrase(parts)
     }
 
-    /// d.9: whether history is being saved, what it holds, and the same
-    /// switch as the Workspace tile (off pauses until resumed).
-    private var historyStatus: AOMStatus {
-        if store.storageStatus != .ok { return AOMStatus("Not saving", tone: .warning, symbol: "lock") }
-        if store.isLoading { return AOMStatus("Loading", tone: .neutral) }
-        return store.paused ? AOMStatus("Paused", tone: .neutral, symbol: "pause.fill")
-            : AOMStatus("On", tone: .success, symbol: "checkmark")
+    private var saving: ClipboardLibrarySaving {
+        savingState(engineOn: engine.enabled)
+    }
+
+    private func savingState(engineOn: Bool) -> ClipboardLibrarySaving {
+        ClipboardLibrarySaving(engineOn: engineOn, enabled: store.settings.enabled, paused: store.paused,
+                               resumesSoon: store.pauseRemainingSeconds > 0,
+                               loading: store.isLoading, storage: store.storageStatus)
+    }
+
+    private func setSaving(_ resume: Bool, for seconds: Int = 0) {
+        guard pageActivity.isActive, !PresetManager.isUIPreview else { return }
+        let live = savingState(engineOn: AppState.current?.globalEnabled == true)
+        if resume {
+            guard live.canResume else { return }
+            store.resume()
+        } else {
+            guard live.canPause else { return }
+            store.pause(for: seconds)
+        }
+    }
+
+    @ViewBuilder private var historyControl: some View {
+        let state = saving
+        switch state.status {
+        case .pausedWithAOM:
+            AOMStatusPill("Paused with AOM", tone: .neutral, symbol: "pause.fill")
+                .help("Use Controls › Resume AOM to resume the app")
+        case .historyOff:
+            Button("History Off · Settings…", systemImage: "gearshape") { showingSettings = true }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help("Turn on clipboard history in Clipboard Settings")
+        case .locked, .unreadable, .loading:
+            AOMStatusPill(state.status == .loading ? "Loading" : "Not saving",
+                          tone: state.status.tone ?? .neutral, symbol: "lock")
+        case .saving, .paused:
+            Toggle("Save History", isOn: Binding(get: { saving.status.isSaving }, set: { setSaving($0) }))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(!state.canPause && !state.canResume)
+                .help(state.canResume ? "Resume clipboard history" : "Pause history until you resume")
+                .accessibilityLabel("Save clipboard history")
+            if case .paused(let resumes) = state.status {
+                AOMStatusPill(resumes ? "Timed pause" : "Paused", tone: .neutral, symbol: "pause.fill")
+            }
+        }
     }
 
     private var headerHelp: String {
-        "\(subtitle).\n\nAOM keeps what you copy, encrypted on this Mac, so you can search it and paste it again. Pinboards keep items past the history limit. Open the shelf with \(ClipboardShortcuts.shared.shortcut(for: .history)?.displayString ?? "its shortcut") to paste without leaving your app."
+        "\(saving.status.tileStatus). \(subtitle).\n\nWhen history is on, copies are encrypted on this Mac so you can search and paste them again. Pinboards keep items past the history limit. Open the shelf with \(ClipboardShortcuts.shared.shortcut(for: .history)?.displayString ?? "its shortcut") to paste without leaving your app."
     }
 
     /// A query and its scope belong together. The field stays mounted when
@@ -238,21 +334,12 @@ struct ClipboardStudioView: View {
     /// A pinboard is a place, not a filter. Changing facets above never
     /// displaces a drop target or opens another row over the results.
     private var boardBar: some View {
-        let status = historyStatus
-        return HStack(spacing: AOMSpace.x3) {
+        HStack(spacing: AOMSpace.x3) {
             boardTabs
                 .frame(minWidth: 250, maxWidth: .infinity, alignment: .leading)
             AOMDivider(axis: .vertical).frame(height: AOMIcon.row)
             HStack(spacing: AOMSpace.x2) {
-                Toggle("Save History", isOn: Binding(get: { !store.paused },
-                                                     set: { $0 ? store.resume() : store.pause() }))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .help(store.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
-                    .accessibilityLabel("Save clipboard history")
-                if store.paused || store.storageStatus != .ok || store.isLoading {
-                    AOMStatusPill(status.text, tone: status.tone, symbol: status.symbol)
-                }
+                historyControl
                 AOMInfoButton(headerHelp, topic: "Clipboard History")
             }
             .fixedSize()
@@ -517,14 +604,21 @@ struct ClipboardStudioView: View {
         } message: { Text("The unreadable file is renamed and kept; AOM then starts a new history file.") }
     }
 
-    /// What the bar's clipboard context depends on: the item and its pins.
-    private var clipboardBarKey: String {
-        guard let entry = liveEntry() else { return "" }
-        let id = entry.id
-        // 7.16 (GPT V03): the boards' names and order too — the bar lists them.
-        let boards = store.boards.prefix(4).map { $0.id.uuidString + $0.name }.joined(separator: "|")
-        let identity = (gridLayout ? "gallery:" : "list:") + id.uuidString + entry.contentVersion.uuidString
-        return identity + entry.pinboardIDs.map(\.uuidString).sorted().joined() + ClipboardSecretDisplay.title(entry) + "#" + boards
+    /// Compare the fields the action bar actually shows or validates. No
+    /// concatenating UUID strings, retaining clip payloads or board item orders.
+    private struct BarKey: Equatable {
+        struct Board: Equatable { let id: UUID; let name: String }
+        let item: ClipboardLibraryIntent
+        let title: String
+        let gallery: Bool
+        let boards: [Board]
+    }
+
+    private var clipboardBarKey: BarKey? {
+        guard let entry = liveEntry() else { return nil }
+        return BarKey(item: ClipboardLibraryIntent(entry), title: ClipboardSecretDisplay.title(entry),
+                      gallery: gridLayout,
+                      boards: store.boards.prefix(4).map { BarKey.Board(id: $0.id, name: $0.name) })
     }
 
     /// 7.16 (GPT V03): the bar's buttons find the item and the board again
@@ -556,34 +650,39 @@ struct ClipboardStudioView: View {
     }
 
     private func clipboardBarContext() -> AOMBarContext? {
-        guard let entry = liveEntry() else { return nil }
+        guard let key = clipboardBarKey else { return nil }
         let hue = AOMModule.clipboard.hue
-        let id = entry.id
-        var actions = Self.selectionActions(gallery: gridLayout, copy: { plain in
-            copy(expecting: id, plainText: plain, version: entry.contentVersion)
+        let item = key.item
+        let resolve: @MainActor () -> ClipboardEntry? = {
+            item.resolve(liveEntry(expecting: item.id), matchingBoards: true)
+        }
+        var actions = Self.selectionActions(gallery: key.gallery, copy: { plain in
+            guard resolve() != nil else { return }
+            copy(expecting: item.id, plainText: plain, version: item.version)
         }, preview: {
-            guard gridLayout, let current = liveEntry(expecting: id),
-                  current.contentVersion == entry.contentVersion else { return }
+            guard gridLayout, resolve() != nil else { return }
             galleryFocused = true
-            previewID = id
+            previewID = item.id
         }, queue: {
-            queueForLater(entry, current: liveEntry(expecting: id))
+            queueForLater(item, current: resolve())
         })
-        actions.append(AOMBarAction(id: "clip.rename", title: "Rename", identity: AOMIdentity(symbol: "pencil", color: hue),
-                                    run: { if let now = liveEntry(expecting: id) { beginRename(now) } }))
-        for board in store.boards.prefix(4) {
-            let pinned = entry.pinboardIDs.contains(board.id)
-            let boardID = board.id
+        if !key.gallery {
+            actions.append(AOMBarAction(id: "clip.rename", title: "Rename", identity: AOMIdentity(symbol: "pencil", color: hue),
+                                        run: { if let now = resolve() { beginRename(now) } }))
+        }
+        for board in key.boards {
+            let pinned = item.boards.contains(board.id)
             actions.append(AOMBarAction(id: "clip.pin.\(board.id)", title: pinned ? "Unpin from \(board.name)" : "Pin to \(board.name)",
                                         identity: AOMIdentity(symbol: pinned ? "pin.slash" : "pin", color: hue),
                                         run: {
-                                            guard let now = liveEntry(expecting: id) else { return }
-                                            togglePin(now, boardID: boardID)
+                                            guard let now = resolve(),
+                                                  store.boards.contains(where: { $0.id == board.id && $0.name == board.name }) else { return }
+                                            togglePin(now, boardID: board.id)
                                         }))
         }
         actions.append(AOMBarAction(id: "clip.delete", title: "Delete", identity: AOMIdentity(symbol: "trash", color: AOMColor.danger),
-                                    run: { if let now = liveEntry(expecting: id) { delete(now) } }))
-        let title = ClipboardSecretDisplay.title(entry).trimmingCharacters(in: .whitespacesAndNewlines)
+                                    run: { if let now = resolve() { delete(now) } }))
+        let title = key.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return AOMBarContext(title: title.isEmpty ? "Selected item" : String(title.prefix(60)), actions: actions)
     }
 
@@ -747,7 +846,10 @@ struct ClipboardStudioView: View {
 
     private var clipboardListFooter: some View {
         let remove: (() -> Void)? = liveEntry().map { entry in
-            { if let now = liveEntry(expecting: entry.id) { delete(now) } }
+            let item = ClipboardLibraryIntent(entry)
+            return {
+                if let now = item.resolve(liveEntry(expecting: item.id), matchingBoards: true) { delete(now) }
+            }
         }
         return AOMAddRemoveBar(addLabel: "New Text Item", add: {
             newText = ""
@@ -880,13 +982,22 @@ struct ClipboardStudioView: View {
     /// an empty store instead offers setup or recovery.
     @ViewBuilder
     private func emptyLibrary(_ state: ClipboardEmptyContent) -> some View {
-        if store.entries.isEmpty, case .empty(let paused) = state {
-            // 7.48: an empty history invites — the cards it will hold, what
-            // to do, and the way to start (Paste's first run).
-            ClipboardEmptyBoard(state.title, message: state.message) {
-                if paused {
-                    Button("Resume History") { store.resume() }.aomPrimaryButton()
-                } else {
+        if store.entries.isEmpty, case .empty = state {
+            switch saving.status {
+            case .historyOff:
+                ClipboardEmptyBoard("Clipboard History Is Off", message: "Turn on history in Clipboard Settings to save new copies.") {
+                    Button("Clipboard Settings…") { showingSettings = true }.aomPrimaryButton()
+                }
+            case .pausedWithAOM:
+                ClipboardEmptyBoard("AOM Is Paused", message: "Choose Controls › Resume AOM to resume the app. History keeps its own settings.") {
+                    Button("Clipboard Settings…") { showingSettings = true }.aomPrimaryButton()
+                }
+            case .paused:
+                ClipboardEmptyBoard(state.title, message: state.message) {
+                    Button("Resume History") { setSaving(true) }.aomPrimaryButton()
+                }
+            case .saving, .locked, .unreadable, .loading:
+                ClipboardEmptyBoard(state.title, message: state.message) {
                     Button("New Text Item…") {
                         newText = ""
                         showingNewTextSheet = true
@@ -962,7 +1073,10 @@ struct ClipboardStudioView: View {
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             copy(addressedTo: entry.id, version: entry.contentVersion)
         })
-        .onDrag { liveEntry(addressedTo: entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
+        .onDrag {
+            ClipboardLibraryIntent(entry).resolve(liveEntry(addressedTo: entry.id))
+                .map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider()
+        }
         .contextMenu { entryMenu(entry) }
     }
 
@@ -982,10 +1096,9 @@ struct ClipboardStudioView: View {
     @ViewBuilder private func entryMenu(_ entry: ClipboardEntry, fromRow: Bool = true) -> some View {
         let expected = fromRow ? nil : entry.id
         let addressed = fromRow ? entry.id : nil
+        let item = ClipboardLibraryIntent(entry)
         let resolve: () -> ClipboardEntry? = {
-            guard let current = liveEntry(expecting: expected, addressedTo: addressed),
-                  current.contentVersion == entry.contentVersion else { return nil }
-            return current
+            item.resolve(liveEntry(expecting: expected, addressedTo: addressed), matchingBoards: true)
         }
         if fromRow {
             Button("Copy") { copy(addressedTo: entry.id, version: entry.contentVersion) }
@@ -993,7 +1106,7 @@ struct ClipboardStudioView: View {
             Button("Copy") { copy(expecting: entry.id, version: entry.contentVersion) }
                 .aomShortcut("c", modifiers: [.command, .shift])
         }
-        Button("Add to Paste Stack") { queueForLater(entry, current: resolve()) }
+        Button("Add to Paste Stack") { queueForLater(ClipboardLibraryIntent(entry), current: resolve()) }
         if entry.kind == .text || entry.kind == .link {
             Button("Copy as Plain Text") {
                 copy(expecting: expected, addressedTo: addressed, plainText: true, version: entry.contentVersion)
@@ -1021,8 +1134,8 @@ struct ClipboardStudioView: View {
         ForEach(store.boards) { board in
             let pinned = entry.pinboardIDs.contains(board.id)
             Button(pinned ? "Unpin from \(board.name)" : "Pin to \(board.name)") {
-                guard let current = resolve(), current.contentVersion == entry.contentVersion,
-                      current.pinboardIDs.contains(board.id) == pinned else { return }
+                guard let current = ClipboardLibraryIntent(entry).resolve(resolve(), matchingBoards: true),
+                      store.boards.contains(where: { $0.id == board.id && $0.name == board.name }) else { return }
                 togglePin(current, boardID: board.id)
             }
         }
@@ -1256,7 +1369,7 @@ struct ClipboardStudioView: View {
                 .aomShortcut("c", modifiers: [.command, .shift])
                 .help("Copy this item (⇧⌘C, or press Return in the list)")
                 AOMIconButton("square.stack", label: "Add to Paste Stack") {
-                    queueForLater(entry, current: liveEntry(addressedTo: entry.id))
+                    queueForLater(ClipboardLibraryIntent(entry), current: liveEntry(addressedTo: entry.id))
                 }
                 .help("Add to Paste Stack without starting collection")
                 .disabled(unavailable)
@@ -1292,26 +1405,33 @@ struct ClipboardStudioView: View {
     }
 
     private func beginRename(_ entry: ClipboardEntry) {
-        guard !gridLayout, liveEntry(addressedTo: entry.id) != nil else { return }
+        let item = ClipboardLibraryIntent(entry)
+        guard !gridLayout, let live = item.resolve(liveEntry(addressedTo: entry.id)),
+              live.title == entry.title else { return }
         target.selected = entry.id
-        renameText = ClipboardSecretDisplay.conceals(entry) ? "" : entry.title
-        renamingID = entry.id
+        renameOriginal = ClipboardSecretDisplay.conceals(live) ? "" : live.title
+        renameText = renameOriginal
+        renaming = item
         renameGeneration.invalidate()
     }
 
     private func cancelRename() {
         guard renamingID != nil else { return }
-        renamingID = nil
+        renaming = nil
+        renameText = ""
+        renameOriginal = ""
         renameGeneration.invalidate()
         renameFocused = false
     }
 
     private func commitRename(_ id: UUID) {
-        guard renamingID == id else { return }
-        let entry = liveEntry(expecting: id)
+        guard let renaming, renaming.id == id else { return }
+        let entry = renaming.resolve(liveEntry(expecting: id))
         let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let original = renameOriginal
         cancelRename()
-        guard let entry, !trimmed.isEmpty, trimmed != entry.title else { return }
+        guard let entry, !trimmed.isEmpty, trimmed != entry.title,
+              (ClipboardSecretDisplay.conceals(entry) ? "" : entry.title) == original else { return }
         store.rename(entryID: id, title: trimmed)
         toast.show(ClipboardSecretDisplay.conceals(entry) ? "Renamed hidden item" : "Renamed to “\(trimmed.prefix(40))”")
     }
@@ -1340,14 +1460,20 @@ struct ClipboardStudioView: View {
             concealed: ClipboardSecretDisplay.conceals(entry), query: search.query,
             isSelected: target.selected == entry.id, keyboardHere: galleryFocused, boards: store.boards,
             onCopy: { copy(addressedTo: entry.id, version: entry.contentVersion) },
-            onQueue: { queueForLater(entry, current: liveEntry(addressedTo: entry.id)) }, onPreview: {
+            onQueue: { queueForLater(ClipboardLibraryIntent(entry), current: liveEntry(addressedTo: entry.id)) }, onPreview: {
                 guard liveEntry(addressedTo: entry.id)?.contentVersion == entry.contentVersion else { return }
                 target.selected = entry.id
                 galleryFocused = true
                 previewID = entry.id
             }, onTogglePin: { board in
-                if let now = liveEntry(addressedTo: entry.id) { togglePin(now, boardID: board.id) }
-            }, onDelete: { if let now = liveEntry(addressedTo: entry.id) { delete(now) } })
+                guard let now = ClipboardLibraryIntent(entry).resolve(liveEntry(addressedTo: entry.id), matchingBoards: true),
+                      store.boards.contains(where: { $0.id == board.id && $0.name == board.name }) else { return }
+                togglePin(now, boardID: board.id)
+            }, onDelete: {
+                if let now = ClipboardLibraryIntent(entry).resolve(liveEntry(addressedTo: entry.id), matchingBoards: true) {
+                    delete(now)
+                }
+            })
             .equatable()
             .onTapGesture {
                 guard liveEntry(addressedTo: entry.id)?.contentVersion == entry.contentVersion else { return }
@@ -1360,7 +1486,7 @@ struct ClipboardStudioView: View {
                 if liveEntry(addressedTo: entry.id) != nil { target.selected = entry.id; galleryFocused = true }
             }
             .onDrag {
-                guard let current = liveEntry(addressedTo: entry.id) else { return NSItemProvider() }
+                guard let current = ClipboardLibraryIntent(entry).resolve(liveEntry(addressedTo: entry.id)) else { return NSItemProvider() }
                 return ClipboardStudioDrag.provider(for: current)
             }
             .popover(isPresented: Binding(
@@ -1427,18 +1553,15 @@ struct ClipboardStudioView: View {
                 Button("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled") { ClipboardPanelController.shared.show() }
                 // "History", the page's own word for it; "Recording" is the
                 // screen recorder's (Capture, the status menu).
-                if store.paused {
-                    Button("Resume History") {
-                        store.resume()
-                        toast.show("Clipboard history resumed")
-                    }
-                } else {
+                if saving.canResume {
+                    Button("Resume History") { setSaving(true) }
+                } else if saving.canPause {
                     Menu("Pause History") {
-                        Button("For 5 Minutes") { store.pause(for: 300) }
-                        Button("For 15 Minutes") { store.pause(for: 900) }
-                        Button("For 1 Hour") { store.pause(for: 3600) }
+                        Button("For 5 Minutes") { setSaving(false, for: 300) }
+                        Button("For 15 Minutes") { setSaving(false, for: 900) }
+                        Button("For 1 Hour") { setSaving(false, for: 3600) }
                         Divider()
-                        Button("Until Resumed") { store.pause() }
+                        Button("Until Resumed") { setSaving(false) }
                     }
                 }
                 Divider()
@@ -1471,7 +1594,7 @@ struct ClipboardStudioView: View {
 
     private var boardTabs: some View {
         ClipboardPinboardTabs(boards: store.boards, counts: boardCounts, historyCount: store.entries.count,
-                              selection: search.board, paused: store.paused,
+                              selection: search.board, paused: !saving.status.isSaving,
                               onSelect: { search.board = $0 },
                               onNew: presentNewBoard,
                               onRename: { board in
@@ -1594,9 +1717,8 @@ struct ClipboardStudioView: View {
 
     /// An explicit queue addition is not a copy or a request to start
     /// collecting unrelated future copies. Keep any active session's mode.
-    private func queueForLater(_ shown: ClipboardEntry, current: ClipboardEntry?) {
-        guard !PresetManager.isUIPreview, let current, current.id == shown.id, current.contentVersion == shown.contentVersion,
-              !current.hasExpired(at: Date()) else { return }
+    private func queueForLater(_ shown: ClipboardLibraryIntent, current: ClipboardEntry?) {
+        guard !PresetManager.isUIPreview, let current = shown.resolve(current) else { return }
         let controller = ClipboardPanelController.shared
         controller.state.queueSelection([current.id])
         controller.showStack(startCollecting: false)
