@@ -85,3 +85,71 @@ final class ActivityReportProfileTests: XCTestCase {
         }
     }
 }
+extension ActivityReportProfileTests {
+    // The 8.1.1 dashboard reads the complete ring for counts and again for the
+    // chart; optional "Totals" stays closed. Compare exactly this work. Then
+    // add selected-day event lookup, a separate interaction preparation metric.
+    func testRepeatedCalendarProjectionAndSelectedLog() {
+        let now = Date(timeIntervalSince1970: 1_800_001_800)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        typealias Readout = (chart: ActivitySeries, detected: Int, fired: Int)
+        for count in [64, 2048] {
+            let events = (0..<count).map { i in
+                let age = Double((count - 1 - i) / 2) * 530
+                return GestureEvent(gesture: "Action", timestamp: now.addingTimeInterval(-age), fired: i % 2 == 1)
+            }
+            let stats = GestureStatistics(testEvents: events)
+            let cache = StatisticsView.ActivityProjection()
+            func old(_ instant: Date) -> Readout {
+                let since = instant.addingTimeInterval(-7 * 86_400)
+                var detected = 0, fired = 0
+                for event in stats.events where (since...instant).contains(event.timestamp) {
+                    if event.fired { fired += 1 } else { detected += 1 }
+                }
+                return (Self.baseline(events: stats.events, period: .week, now: instant, calendar: cal), detected, fired)
+            }
+            func new(_ instant: Date) -> Readout {
+                let report = cache.read(stats, period: .week, now: instant, includesBreakdown: false, calendar: cal)
+                return (report.series, report.figures.detected, report.figures.fired)
+            }
+            func time(_ index: Int) -> Date { now.addingTimeInterval(0.021 * Double(index)) }
+            func selected(_ chart: ActivitySeries, _ i: Int, _ instant: Date) -> [GestureEvent] {
+                let start = chart.buckets[i % chart.buckets.count].start
+                return AOMActivityLog.events(stats.events, now: instant, within: Period.week.interval,
+                                             bucketStart: start, hourly: false, runsOnly: true, calendar: cal, bucketUnit: chart.unit)
+            }
+            for i in 0..<16 {
+                let stamp = time(i)
+                let a = old(stamp), b = new(stamp)
+                XCTAssertEqual(a.chart.buckets, b.chart.buckets)
+                XCTAssertEqual(a.detected, b.detected)
+                XCTAssertEqual(a.fired, b.fired)
+                XCTAssertEqual(selected(a.chart, i, stamp), selected(b.chart, i, stamp))
+            }
+            for log in [false, true] {
+                func measure(_ f: (Date) -> Readout) -> (microseconds: Double, checksum: Int) {
+                    var sum = 0
+                    let start = DispatchTime.now().uptimeNanoseconds
+                    for i in 0..<16 {
+                        let stamp = time(i)
+                        let read = f(stamp)
+                        sum += read.chart.buckets[i % read.chart.buckets.count].runs + read.detected + read.fired
+                        if log { sum += selected(read.chart, i, stamp).count }
+                    }
+                    return (Double(DispatchTime.now().uptimeNanoseconds - start) / 16_000, sum)
+                }
+                var oldTimes = [Double](), newTimes = [Double]()
+                for turn in 0..<31 {
+                    let results = turn % 2 == 0 ? (measure(old), measure(new)) : (measure(new), measure(old))
+                    XCTAssertEqual(results.0.checksum, results.1.checksum)
+                    oldTimes.append((turn % 2 == 0 ? results.0 : results.1).microseconds)
+                    newTimes.append((turn % 2 == 0 ? results.1 : results.0).microseconds)
+                }
+                oldTimes.sort()
+                newTimes.sort()
+                print("AOM811_SCRUB log=\(log) n=\(count) pairs=31 moves=16 p50_before_us=\(oldTimes[15]) p50_after_us=\(newTimes[15]) ratio=\(oldTimes[15]/newTimes[15]) p95_before_us=\(oldTimes[29]) p95_after_us=\(newTimes[29])")
+            }
+        }
+    }
+}
