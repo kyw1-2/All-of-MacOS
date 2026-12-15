@@ -25,7 +25,7 @@ final class ClipboardNativeDragBenchmarkTests: XCTestCase {
             // extra reads in the view body, mouse-down, or earlier motion).
             guard !read(entry).isEmpty else { return Output(urls: [], writers: [], passes: passes) }
             let source = read(entry)
-            let items = writers ? source.map { url in
+            let items: [NSPasteboardItem] = writers ? source.map { url in
                 let writer = NSPasteboardItem()
                 writer.setString(url.absoluteString, forType: .fileURL)
                 writer.setString(entry.id.uuidString, forType: .init(PasteClipboardDrag.entryType))
@@ -39,7 +39,7 @@ final class ClipboardNativeDragBenchmarkTests: XCTestCase {
         guard let files = ClipboardFileDrag(entry, resolve: read) else {
             return Output(urls: [], writers: [], passes: passes)
         }
-        let items = writers ? files.urls.map { files.writer(for: $0) } : []
+        let items: [NSPasteboardItem] = writers ? files.urls.map { files.writer(for: $0) } : []
         return Output(urls: files.urls, writers: items, passes: passes)
     }
 
