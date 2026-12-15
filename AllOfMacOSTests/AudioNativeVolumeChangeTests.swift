@@ -104,11 +104,11 @@ final class AudioNativeVolumeChangeTests: XCTestCase {
         let continuous = AudioVolumeRequest(target: route, change: .set(80), routeGeneration: 8,
                                             nativeOnly: true, completion: { _ in })
         XCTAssertNil(queue.enqueue(discrete))
-        XCTAssertEqual(queue.beginNext()?.id, discrete.id)
+        XCTAssertEqual(queue.beginNext()?.request.id, discrete.id)
         XCTAssertNil(queue.enqueue(continuous))
         XCTAssertNil(queue.beginNext(), "The scalar-readback/unmute window owns the active slot")
         XCTAssertTrue(queue.complete(discrete.id))
-        XCTAssertEqual(queue.beginNext()?.id, continuous.id)
+        XCTAssertEqual(queue.beginNext()?.request.id, continuous.id)
     }
 
     func testContinuousInputHoldsOnlyLatestPendingValueUntilHardwareCompletes() throws {
