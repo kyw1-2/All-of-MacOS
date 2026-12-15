@@ -68,6 +68,14 @@ class GestureStatistics: ObservableObject {
     /// Index of the oldest event once the ring is full.
     private var head = 0
     private var ordered: [GestureEvent]?
+    /// A full ring keeps its count when a detection replaces a run. Consumers
+    /// must not key a derived value by array length, last timestamp or totals.
+    private(set) var eventRevision: UInt64 = 0
+
+    private func invalidateEvents() {
+        ordered = nil
+        eventRevision &+= 1
+    }
     private var changePending = false
 
     private var summary: [String: GestureStatEntry] = [:]
@@ -122,7 +130,7 @@ class GestureStatistics: ObservableObject {
         willChange()
         ring = Array(list.suffix(Self.recentEventLimit))
         head = 0
-        ordered = nil
+        invalidateEvents()
         lastRunByTrigger = [:]
         for event in list where event.fired {
             if let id = event.triggerID { lastRunByTrigger[id] = max(lastRunByTrigger[id] ?? .distantPast, event.timestamp) }
@@ -149,7 +157,7 @@ class GestureStatistics: ObservableObject {
             ring[head] = event
             head = (head + 1) % Self.recentEventLimit
         }
-        ordered = nil
+        invalidateEvents()
         if fired, let triggerID { lastRunByTrigger[triggerID] = event.timestamp }
         if runsChanged { firedEventsChanged.send() }
         scheduleSave()

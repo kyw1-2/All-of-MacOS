@@ -7,6 +7,7 @@ import SwiftUI
 struct StatisticsView: View {
     @FocusState private var chartFocused: Bool
     @State private var wideChart = false
+    @State private var projection = ActivityProjection()
     /// Observed through `observation`: GestureStatistics publishes on every
     /// detection, which a hidden Insights page must not render.
     let stats = GestureStatistics.shared
@@ -44,7 +45,7 @@ struct StatisticsView: View {
     /// Figures for the chosen period. Day and week come from the recent
     /// event log (the latest \(GestureStatistics.recentEventLimit) events);
     /// all time uses the running totals.
-    private struct Figures {
+    struct Figures {
         var detected: Int
         var fired: Int
         var distinct: Int
@@ -52,35 +53,78 @@ struct StatisticsView: View {
         var unmatched: Int { max(0, detected - fired) }
     }
 
-    private func figures(now: Date, includesBreakdown: Bool) -> Figures {
-        guard let interval = period.interval else {
-            return Figures(detected: stats.totalGestures, fired: stats.totalFired,
-                           distinct: stats.uniqueGesturesCount, entries: includesBreakdown ? stats.sortedEntries : [])
+    /// One local snapshot for chart scrubbing. Only rolling day/week totals
+    /// and buckets are reused. No names, input events or commands are kept.
+    /// All Time and the optional breakdown always read their live summaries.
+    @MainActor final class ActivityProjection {
+        final class Snapshot {
+            let figures: Figures
+            let series: ActivitySeries
+            let partial: Bool
+
+            init(figures: Figures, series: ActivitySeries, partial: Bool) {
+                self.figures = figures
+                self.series = series
+                self.partial = partial
+            }
         }
-        let since = now.addingTimeInterval(-interval)
-        var byGesture: [String: GestureStatEntry] = [:]
-        var detected = 0, fired = 0
-        for event in stats.events where (since...now).contains(event.timestamp) {
-            if event.fired { fired += 1 } else { detected += 1 }
-            guard includesBreakdown else { continue }
-            var entry = byGesture[event.gesture] ?? GestureStatEntry(gesture: event.gesture, totalCount: 0, firedCount: 0)
-            if event.fired { entry.firedCount += 1 } else { entry.totalCount += 1 }
-            entry.lastDetected = max(entry.lastDetected ?? .distantPast, event.timestamp)
-            byGesture[event.gesture] = entry
+
+        private weak var source: GestureStatistics?
+        private var last: (revision: UInt64, calendar: Calendar, period: Period, valid: Range<Date>, snapshot: Snapshot)?
+
+        func read(_ stats: GestureStatistics, period: Period, now: Date, includesBreakdown: Bool,
+                  calendar: Calendar = .current) -> Snapshot {
+            if !includesBreakdown, source === stats, let last,
+               last.revision == stats.eventRevision, last.period == period, last.calendar == calendar,
+               last.valid.contains(now) { return last.snapshot }
+            last = nil
+            let events = stats.events
+            let series = StatisticsView.activitySeries(events: events, period: period, now: now, calendar: calendar)
+            guard let interval = period.interval else {
+                let totals = Figures(detected: stats.totalGestures, fired: stats.totalFired,
+                                     distinct: stats.uniqueGesturesCount, entries: includesBreakdown ? stats.sortedEntries : [])
+                return Snapshot(figures: totals, series: series, partial: false)
+            }
+            let since = now.addingTimeInterval(-interval)
+            var byGesture: [String: GestureStatEntry] = [:]
+            var detected = 0, fired = 0
+            var oldest = Date.distantFuture, firstVisible = Date.distantFuture, firstFuture = Date.distantFuture
+            for event in events {
+                oldest = min(event.timestamp, oldest)
+                if event.timestamp > now {
+                    firstFuture = min(firstFuture, event.timestamp)
+                    continue
+                }
+                guard event.timestamp >= since else { continue }
+                firstVisible = min(firstVisible, event.timestamp)
+                if event.fired { fired += 1 } else { detected += 1 }
+                guard includesBreakdown else { continue }
+                var entry = byGesture[event.gesture] ?? GestureStatEntry(gesture: event.gesture, totalCount: 0, firedCount: 0)
+                if event.fired { entry.firedCount += 1 } else { entry.totalCount += 1 }
+                entry.lastDetected = max(entry.lastDetected ?? .distantPast, event.timestamp)
+                byGesture[event.gesture] = entry
+            }
+            let entries = byGesture.values.sorted { ($0.totalCount, $0.firedCount) > ($1.totalCount, $1.firedCount) }
+            let figures = Figures(detected: detected, fired: fired, distinct: byGesture.count, entries: entries)
+            let full = events.count >= GestureStatistics.recentEventLimit
+            let snapshot = Snapshot(figures: figures, series: series, partial: full && oldest > since)
+            // Either end of a rolling interval can cross a calendar boundary
+            // before the other (especially on a 23/25-hour day). Imported or
+            // clock-corrected future events may also enter without a write.
+            if !includesBreakdown, let leading = calendar.dateInterval(of: series.unit, for: since),
+               let trailing = calendar.dateInterval(of: series.unit, for: now) {
+                let deadline = min(leading.end.addingTimeInterval(interval), trailing.end, firstFuture,
+                                   firstVisible.addingTimeInterval(interval))
+                if deadline > now {
+                    source = stats
+                    last = (stats.eventRevision, calendar, period, now..<deadline, snapshot)
+                }
+            }
+            return snapshot
         }
-        let entries = byGesture.values.sorted { ($0.totalCount, $0.firedCount) > ($1.totalCount, $1.firedCount) }
-        return Figures(detected: detected, fired: fired, distinct: byGesture.count, entries: entries)
     }
 
     private var triggers: [Trigger] { appState.currentPreset.triggers }
-
-    /// True when the bounded event log starts after the chosen period began,
-    /// so day or week figures miss the period's earliest inputs.
-    private func periodIsTruncated(now: Date) -> Bool {
-        guard let interval = period.interval, stats.events.count >= GestureStatistics.recentEventLimit,
-              let oldest = stats.events.first?.timestamp else { return false }
-        return oldest > now.addingTimeInterval(-interval)
-    }
 
     /// How the area under the figures is divided at a given page width.
     enum Layout: Equatable {
@@ -137,10 +181,11 @@ struct StatisticsView: View {
         GeometryReader { geometry in
             let layout = Layout(width: geometry.size.width)
             let now = Date()
-            let figures = figures(now: now, includesBreakdown: showsTotals)
-            let series = Self.activitySeries(events: stats.events, period: period, now: now)
+            let snapshot = projection.read(stats, period: period, now: now, includesBreakdown: showsTotals)
+            let figures = snapshot.figures
+            let series = snapshot.series
             AOMPage {
-                header(figures, now: now)
+                header(figures, now: now, partial: snapshot.partial)
                 // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §08, UX-06): the time
                 // axis across the full width first, the events of the chosen
                 // span right under it (Timing); the totals and the most-used
@@ -156,8 +201,8 @@ struct StatisticsView: View {
                 DisclosureGroup(isExpanded: $showsTotals) {
                     if showsTotals {
                         VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                            AOMSection("Overview", detail: periodIsTruncated(now: now) ? "Partial history" : nil, padding: AOMSpace.x1) {
-                                if periodIsTruncated(now: now) {
+                            AOMSection("Overview", detail: snapshot.partial ? "Partial history" : nil, padding: AOMSpace.x1) {
+                                if snapshot.partial {
                                     AOMInfoButton("The log kept only the latest \(GestureStatistics.recentEventLimit.formatted()) events. All Time uses the full totals.", topic: "Partial history")
                                 }
                                 Button("Reset Statistics…") { confirmingReset = true }
@@ -199,15 +244,14 @@ struct StatisticsView: View {
     /// The page's one status: how many automations ran in the period, with
     /// the counting start and the match rate as context. Insights has no
     /// module hue and no master switch; the period lives in the toolbar.
-    private func header(_ figures: Figures, now: Date) -> some View {
+    private func header(_ figures: Figures, now: Date, partial: Bool) -> some View {
         let title = Self.headline(fired: figures.fired, detected: figures.detected, period: period)
         let range: String
         if let interval = period.interval {
             let start = now.addingTimeInterval(-interval)
             let from = start.formatted(date: .abbreviated, time: .shortened)
             let to = now.formatted(date: .abbreviated, time: .shortened)
-            let limited = stats.sessionStart > start || (stats.events.count >= GestureStatistics.recentEventLimit
-                && (stats.events.lazy.map(\.timestamp).min() ?? start) > start)
+            let limited = stats.sessionStart > start || partial
             range = "\(from) – \(to)" + (limited ? " · Partial history" : "")
         } else {
             range = "Counting since " + stats.sessionStart.formatted(date: .abbreviated, time: .omitted)
