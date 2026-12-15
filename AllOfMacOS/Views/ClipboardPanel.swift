@@ -170,8 +170,7 @@ final class ClipboardPanelController {
                 // An older cancelled worker must not clear the new session's events.
                 guard !Task.isCancelled else { return }
                 guard state.shouldRouteStackPaste(stackVisible: stackPanel?.isVisible == true, historyVisible: isVisible,
-                                                  externalTarget: !target.isTerminated &&
-                                                    NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier) else {
+                                                  externalTarget: ClipboardStackPasteMonitor.isFrontmost(target)) else {
                     pendingStackPastes.removeAll()
                     return
                 }
@@ -183,9 +182,10 @@ final class ClipboardPanelController {
                     continue
                 }
                 do {
-                    _ = try store.write(entryIDs: [next.id], plainText: plainText || store.settings.pastesPlainText(into: target.bundleIdentifier),
-                                          playSound: false)
-                    guard ClipboardStackPasteMonitor.sendPaste(to: target) else { continue }
+                    let version = try store.writeVersion(entryIDs: [next.id],
+                        plainText: plainText || store.settings.pastesPlainText(into: target.bundleIdentifier), playSound: false)
+                    guard NSPasteboard.general.changeCount == version,
+                          ClipboardStackPasteMonitor.sendPaste(to: target) else { continue }
                     state.completeStackItem(next, expected: order)
                     // Advance rapid, explicitly pressed repeats only over our
                     // own delivery. An intervening user edit still cancels them.
@@ -510,8 +510,7 @@ final class ClipboardPanelController {
             let front = NSWorkspace.shared.frontmostApplication
             destination = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
         }
-        paste(ids: [entry.id], plainText: store.settings.pastesPlainText(into: destination?.bundleIdentifier),
-              stackRequest: (state.stackOrder, entry))
+        paste(ids: [entry.id], stackRequest: (state.stackOrder, entry))
     }
 
     func enqueueSelection() {
@@ -526,7 +525,7 @@ final class ClipboardPanelController {
         pasteTask?.cancel()
         pasteTaskIsStack = stackRequest != nil
         let target = destination
-        let directly = store.settings.pasteDirectly
+        let canPaste = store.settings.pasteDirectly && target.map { !$0.isTerminated } == true && AXIsProcessTrusted()
         let versionAtRequest = dismissalGeneration
         self.pasteTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -545,12 +544,13 @@ final class ClipboardPanelController {
             let clipboardVersion: Int
             do {
                 clipboardVersion = try await store.writeAsync(entryIDs: ids,
-                    plainText: plainText || store.settings.pastesPlainText(into: target?.bundleIdentifier), playSound: false,
+                    plainText: plainText || store.settings.pastesPlainText(into: target?.bundleIdentifier, forDirectPaste: canPaste),
+                    playSound: false,
                     shouldCommit: { [self] in self.dismissalGeneration == versionAtRequest && stillCurrent() })
             } catch is CancellationError { return }
             catch { report(error.localizedDescription); return }
             guard !Task.isCancelled, dismissalGeneration == versionAtRequest, stillCurrent() else { return }
-            guard directly, let target, !target.isTerminated else {
+            guard canPaste, let target, !target.isTerminated else {
                 ClipboardAudioFeedback.copy()
                 complete()
                 report("Copied to clipboard.")
@@ -560,7 +560,7 @@ final class ClipboardPanelController {
             let result = await ClipboardPasteDelivery.deliver(version: clipboardVersion, environment: .init(
                 relinquishFocus: { [self] in self.hideImmediately(cancelPendingPaste: false) },
                 targetIsAlive: { !target.isTerminated && stillCurrent() },
-                targetIsFrontmost: { NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier },
+                targetIsFrontmost: { ClipboardStackPasteMonitor.isFrontmost(target) },
                 // macOS 14+ activation is cooperative: AOM (still the active
                 // app) yields first; ignoringOtherApps no longer has an effect.
                 activateTarget: { NSApp.yieldActivation(to: target); return target.activate(options: []) },

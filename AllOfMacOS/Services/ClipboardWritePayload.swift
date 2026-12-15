@@ -7,14 +7,27 @@ enum ClipboardWritePayload {
     static func make(_ selected: [ClipboardEntry], plainText: Bool, separator: String) throws -> [[String: Data]] {
         guard !selected.isEmpty else { throw ClipboardStore.StoreError.emptySelection }
         let limit = ClipboardStore.maximumEntryBytes
-        if plainText && selected.allSatisfy({ $0.text != nil || !$0.fileURLs.isEmpty }) {
-            let parts = selected.compactMap { entry -> String? in
-                if let text = entry.text { return text }
-                return entry.fileURLs.map(\.path).joined(separator: separator)
+        if plainText {
+            let textType = NSPasteboard.PasteboardType.string.rawValue
+            let parts = selected.map { entry -> String? in
+                // Remove text formatting, not image data or file references.
+                guard entry.kind != .image, entry.kind != .file, !entry.hasImageRepresentation, entry.fileURLs.isEmpty
+                else { return nil }
+                return entry.text
             }
-            let text = parts.joined(separator: separator)
-            guard text.utf8.count <= limit else { throw ClipboardStore.StoreError.tooLarge }
-            return [[NSPasteboard.PasteboardType.string.rawValue: Data(text.utf8)]]
+            if parts.allSatisfy({ $0 != nil }) {
+                let text = parts.compactMap { $0 }.joined(separator: separator)
+                guard text.utf8.count <= limit else { throw ClipboardStore.StoreError.tooLarge }
+                return [[textType: Data(text.utf8)]]
+            }
+            // A mixed selection retains original non-text items and order;
+            // their presence must not undo the text rule for the other rows.
+            guard selected.reduce(0, { $0 + $1.byteCount }) <= 1_024 * 1_024 * 1_024 else { throw ClipboardStore.StoreError.tooLarge }
+            return try zip(selected, parts).flatMap { entry, text -> [[String: Data]] in
+                guard let text else { return entry.resolvedItems }
+                guard text.utf8.count <= limit else { throw ClipboardStore.StoreError.tooLarge }
+                return [[textType: Data(text.utf8)]]
+            }
         }
         if selected.count > 1 && selected.allSatisfy({ [.text, .link, .color].contains($0.kind) && $0.text != nil }) {
             let text = selected.compactMap(\.text).joined(separator: separator)

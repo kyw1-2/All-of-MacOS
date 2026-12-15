@@ -80,13 +80,20 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
         return title
     }
 
+    private static let imageTypes = [NSPasteboard.PasteboardType.png.rawValue, NSPasteboard.PasteboardType.tiff.rawValue,
+                                     "public.jpeg", "public.heic", "org.webmproject.webp", "com.compuserve.gif"]
+
+    /// Metadata only: a row may have an image beside file URLs or text.
+    public var hasImageRepresentation: Bool {
+        items.contains { item in Self.imageTypes.contains { item[$0] != nil } }
+    }
+
     public var imageData: Data? { imageData(caching: true) }
 
     /// `caching: false` for one-pass work over many items (the OCR backlog, 7.31).
     public func imageData(caching: Bool) -> Data? {
         for item in items {
-            for type in [NSPasteboard.PasteboardType.png.rawValue, NSPasteboard.PasteboardType.tiff.rawValue,
-                         "public.jpeg", "public.heic", "org.webmproject.webp", "com.compuserve.gif"] {
+            for type in Self.imageTypes {
                 // 7.29: a payload kept in its blob is read back here.
                 if let data = item[type] { return ClipboardBlobVault.shared.resolve(data, caching: caching) }
             }

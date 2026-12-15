@@ -139,8 +139,8 @@ struct ClipboardStackView: View {
             Group {
                 if ClipboardSecretDisplay.conceals(entry) {
                     Image(systemName: "lock.fill").foregroundStyle(AOMColor.textGuide)
-                } else if entry.kind == .image {
-                    // 8.0.2: a bounded thumbnail decoded off the main thread.
+                } else if entry.hasImageRepresentation {
+                    // Metadata only here; the row never reads full image data.
                     ClipboardStackThumbnail(entry: entry)
                 } else if let url = entry.fileURLs.first {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit()
@@ -222,10 +222,11 @@ private struct ClipboardStackDragPayload: Codable {
 
 /// 8.0.2 (Ghidra, Yoink 0000000 row 13 makes previews with
 /// CGImageSourceCreateThumbnailAtIndex and a fixed options dictionary): a
-/// stack row's picture comes from `ClipboardThumbnailCache`, decoded off the
-/// main thread at most 600 px, instead of `NSImage(data:)` over the full image
-/// (and its vault decryption) inside the row's body.
-private struct ClipboardStackThumbnail: View {
+/// stack row's picture uses a small cached glyph. A cache hit never
+/// decrypts the original, and retired rows cannot start queued reads.
+@MainActor
+struct ClipboardStackThumbnail: View {
+    static let maximumPixels = 96
     let entry: ClipboardEntry
     @State private var decoded: (revision: UUID, image: CGImage)?
 
@@ -243,11 +244,10 @@ private struct ClipboardStackThumbnail: View {
     private func decode() async {
         guard decoded?.revision != entry.contentVersion else { return }
         let snapshot = entry
-        let data = await Task.detached(priority: .userInitiated) { snapshot.imageData }.value
-        guard let data, !Task.isCancelled,
-              let result = await ClipboardThumbnailCache.shared.cancellablePreview(
-                  id: snapshot.id, revision: snapshot.contentVersion, data: data),
-              !Task.isCancelled, let image = result.image else { return }
+        let result = await ClipboardThumbnailCache.shared.cancellablePreview(
+            id: snapshot.id, revision: snapshot.contentVersion, maximumPixels: Self.maximumPixels,
+            load: { snapshot.imageData(caching: false) })
+        guard !Task.isCancelled, let image = result?.image else { return }
         decoded = (snapshot.contentVersion, image)
     }
 }

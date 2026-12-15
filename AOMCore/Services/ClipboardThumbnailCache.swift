@@ -22,8 +22,16 @@ public final class ClipboardThumbnailCache: @unchecked Sendable {
     /// A cancelled request skips queued work and discards results from an
     /// ImageIO call already underway (ImageIO itself isn't interruptible).
     public func cancellablePreview(id: UUID, revision: UUID? = nil, data: Data) async -> Preview? {
+        await cancellablePreview(id: id, revision: revision, maximumPixels: 600, load: { data })
+    }
+
+    /// The original bytes are read only on a miss on the bounded worker.
+    /// This matters for a vault-backed image even when its preview is tiny.
+    public func cancellablePreview(id: UUID, revision: UUID? = nil, maximumPixels: Int,
+                                   load: @escaping @Sendable () -> Data?) async -> Preview? {
         guard !Task.isCancelled else { return nil }
-        let key = "\(id.uuidString):\((revision ?? id).uuidString)"
+        let pixels = min(max(1, maximumPixels), 600)
+        let key = "\(id.uuidString):\((revision ?? id).uuidString):\(pixels)"
         if let cached = cache.object(forKey: key as NSString) { return cached }
         let cancelled = OSAllocatedUnfairLock(initialState: false)
         let preview: Preview? = await withTaskCancellationHandler {
@@ -31,6 +39,7 @@ public final class ClipboardThumbnailCache: @unchecked Sendable {
                 queue.async { [self] in
                     guard !cancelled.withLock({ $0 }) else { continuation.resume(returning: nil); return }
                     if let cached = cache.object(forKey: key as NSString) { continuation.resume(returning: cached); return }
+                    guard let data = load(), !cancelled.withLock({ $0 }) else { continuation.resume(returning: nil); return }
                     var image: CGImage?
                     var dimensions = "Image"
                     if !data.isEmpty, let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) {
@@ -43,7 +52,7 @@ public final class ClipboardThumbnailCache: @unchecked Sendable {
                         image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                             kCGImageSourceCreateThumbnailFromImageAlways: true,
                             kCGImageSourceCreateThumbnailWithTransform: true,
-                            kCGImageSourceThumbnailMaxPixelSize: 600,
+                            kCGImageSourceThumbnailMaxPixelSize: pixels,
                             kCGImageSourceShouldCacheImmediately: true
                         ] as CFDictionary)
                     }

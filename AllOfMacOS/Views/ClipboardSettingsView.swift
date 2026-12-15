@@ -19,21 +19,17 @@ struct ClipboardSettingsView: View {
     @State private var pendingBytes: Int?
     @State private var recoverConfirmation = false
     @State private var recordingNote = ""
+    #if DEBUG || AOM_INTERNAL_PREVIEWS
+    @State private var fixturePlainApps = ["com.apple.terminal", "com.microsoft.vscode"]
+    private var previewPlainApps: Bool {
+        PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-clipboard-plain-apps")
+    }
+    #endif
 
     init(store: ClipboardStore = .shared) { self.store = store }
 
     var body: some View {
-        AOMPage(maxWidth: AOMSize.readableWidth) {
-            header
-            historySection
-            pinboardsSection
-            pastingSection
-            ClipboardIntelligenceSettingsView(store: store)
-            shortcutsSection
-            privacySection
-            excludedAppsSection
-            savedItemsSection
-        }
+        content
         .onDisappear { stopRecording() }
         .aomToast(toast)
         .confirmationDialog("Erase clipboard history?", isPresented: Binding(
@@ -99,6 +95,37 @@ struct ClipboardSettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text("The unreadable file is renamed and kept; AOM then starts a new history file.") }
+    }
+
+    private var settingsPage: some View {
+        AOMPage(maxWidth: AOMSize.readableWidth) {
+            header
+            historySection
+            pinboardsSection
+            pastingSection.id("clipboard-pasting")
+            ClipboardIntelligenceSettingsView(store: store)
+            shortcutsSection
+            privacySection
+            excludedAppsSection
+            savedItemsSection
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        if previewPlainApps {
+            ScrollViewReader { scroll in
+                settingsPage.task {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    if !Task.isCancelled { scroll.scrollTo("clipboard-pasting", anchor: .center) }
+                }
+            }
+        } else {
+            settingsPage
+        }
+        #else
+        settingsPage
+        #endif
     }
 
     // MARK: - Header
@@ -196,11 +223,9 @@ struct ClipboardSettingsView: View {
                          isOn: $store.settings.pasteDirectly)
             AOMToggleRow("Paste text without formatting by default", isOn: $store.settings.plainText)
             if !store.settings.plainText {
-                AOMSettingRow("Always plain text in these apps",
-                              help: "Bundle IDs of apps that always get text without formatting, such as a terminal or a code editor.") {
-                    AOMTokenField(tokens: $store.settings.plainTextAppList, placeholder: "Add an app bundle ID", suggestions: [],
-                                  normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
-                        .accessibilityLabel("Plain text apps")
+                AOMSettingRow("Always paste plain text into these apps",
+                              help: "Applies when AOM pastes directly. Copy-only actions and the normal system paste are unchanged.") {
+                    plainTextAppField
                 }
             }
             AOMSettingRow("Quick Paste modifier (1–9)") {
@@ -218,6 +243,28 @@ struct ClipboardSettingsView: View {
             }
             AOMToggleRow("Compact clipboard shelf", isOn: $preferences.compact)
         }
+    }
+
+    private var plainAppIDs: Binding<[String]> {
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        if previewPlainApps { return $fixturePlainApps }
+        #endif
+        return $store.settings.plainTextAppList
+    }
+
+    private var plainTextAppField: some View {
+        let apps = plainAppIDs
+        let field = AOMTokenField(tokens: apps, placeholder: "Add an app bundle ID",
+                                  suggestions: ["com.apple.terminal", "com.googlecode.iterm2", "com.microsoft.vscode"],
+                                  normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+            .accessibilityLabel("Plain text apps")
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        return field.aomPreviewSection("clipboard.plainApps", [
+            "bundleIDs": apps.wrappedValue, "directPaste": store.settings.pasteDirectly,
+        ])
+        #else
+        return field
+        #endif
     }
 
     // MARK: - Keyboard shortcuts

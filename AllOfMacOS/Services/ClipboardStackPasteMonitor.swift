@@ -67,11 +67,15 @@ final class ClipboardStackPasteMonitor {
         swallowedV = false
     }
 
+    static func isFrontmost(_ target: NSRunningApplication) -> Bool {
+        guard !target.isTerminated, let front = NSWorkspace.shared.frontmostApplication else { return false }
+        return front.processIdentifier == target.processIdentifier && front.bundleIdentifier == target.bundleIdentifier
+    }
+
     /// Targeted injection preserves physical modifier state, including a held
     /// Command key, and cannot redirect a queued paste into another process.
     static func sendPaste(to target: NSRunningApplication) -> Bool {
-        guard AXIsProcessTrusted(), !target.isTerminated,
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier,
+        guard AXIsProcessTrusted(), isFrontmost(target),
               let source = CGEventSource(stateID: .privateState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) else { return false }

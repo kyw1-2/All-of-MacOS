@@ -107,8 +107,13 @@ enum AOMMenuBarPanelClips {
     static func paste(_ id: UUID, copyOnly: Bool) {
         let target = AOMStatusPanelController.shared.destination
         Task { @MainActor in
+            let store = ClipboardStore.shared
+            let canPaste = !copyOnly && store.settings.pasteDirectly && AXIsProcessTrusted() && target?.isTerminated == false
             let version: Int
-            do { version = try await ClipboardStore.shared.writeAsync(entryIDs: [id], playSound: false) }
+            do {
+                version = try await store.writeAsync(entryIDs: [id],
+                    plainText: canPaste && store.settings.pastesPlainText(into: target?.bundleIdentifier), playSound: false)
+            }
             catch {
                 GestureHUD.shared.show(title: "Not Copied", detail: "Select the item again.")
                 return
@@ -117,14 +122,14 @@ enum AOMMenuBarPanelClips {
                 GestureHUD.shared.show(title: "Clipboard Changed", detail: "Select the item again.")
                 return
             }
-            guard !copyOnly, AXIsProcessTrusted(), let target, !target.isTerminated else {
+            guard canPaste, let target, !target.isTerminated else {
                 GestureHUD.shared.show(title: "Copied", detail: "Press ⌘V to paste it")
                 return
             }
             let outcome = await ClipboardPasteDelivery.deliver(version: version, environment: .init(
                 relinquishFocus: { AOMStatusPanelController.shared.close() },
                 targetIsAlive: { !target.isTerminated },
-                targetIsFrontmost: { NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier },
+                targetIsFrontmost: { ClipboardStackPasteMonitor.isFrontmost(target) },
                 activateTarget: { NSApp.yieldActivation(to: target); return target.activate(options: []) },
                 clipboardVersion: { NSPasteboard.general.changeCount },
                 send: { !PresetManager.isUIPreview && !PresetManager.isRunningTests && ClipboardStackPasteMonitor.sendPaste(to: target) }))
