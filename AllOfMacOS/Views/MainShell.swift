@@ -270,29 +270,26 @@ struct AOMSidebar: View, Equatable {
         // room for a larger pointer target without hiding the last tool.
         .environment(\.defaultMinListRowHeight, short ? AOMSize.rowSingle : AOMSpace.x8)
         .safeAreaInset(edge: .top, spacing: 0) {
-            HStack(spacing: AOMSpace.x1) {
-                AOMSidebarLauncher(keys: paletteKeys)
-                if short { engineSwitch }
-            }
-            .padding(.horizontal, AOMSpace.rowInset)
-            .padding(.vertical, AOMSpace.x1)
+            AOMSidebarLauncher(keys: paletteKeys)
+                .padding(.horizontal, AOMSpace.rowInset)
+                .padding(.vertical, AOMSpace.x1)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: AOMSpace.x1) {
                 Divider()
-                if !short {
-                    HStack(spacing: AOMSpace.x2) {
-                        Image(systemName: engineOn ? "play.circle" : "pause.circle")
-                            .frame(width: AOMIcon.sidebarGlyph)
-                            .accessibilityHidden(true)
-                        Text(engineOn ? "Running" : "Paused")
-                            .aomText(AOMFont.body, AOMColor.textGuide)
-                        Spacer(minLength: AOMSpace.x1)
-                        engineSwitch
-                    }
-                    .padding(.horizontal, AOMSpace.x2)
-                    .frame(minHeight: AOMSize.rowStandard)
+                // The same control stays in the footer as the window resizes.
+                // Moving between safe-area insets also moves its native focus.
+                HStack(spacing: AOMSpace.x2) {
+                    Image(systemName: engineOn ? "play.circle" : "pause.circle")
+                        .frame(width: AOMIcon.sidebarGlyph)
+                        .accessibilityHidden(true)
+                    Text(engineOn ? "Running" : "Paused")
+                        .aomText(AOMFont.body, AOMColor.textGuide)
+                    Spacer(minLength: AOMSpace.x1)
+                    engineSwitch
                 }
+                .padding(.horizontal, AOMSpace.x2)
+                .frame(minHeight: short ? AOMSize.rowSingle : AOMSize.rowStandard)
                 HStack(spacing: AOMSpace.x1) {
                     Button { openSettings() } label: {
                         HStack(spacing: AOMSpace.x2) {
@@ -329,7 +326,7 @@ struct AOMSidebar: View, Equatable {
         Toggle("AOM", isOn: Binding(get: { engineOn }, set: { on in
             if on != appState.globalEnabled { appState.toggleGlobalEnabled() }
         }))
-        .toggleStyle(.switch).controlSize(.mini).fixedSize()
+        .toggleStyle(.switch).controlSize(.mini).labelsHidden().fixedSize()
         .accessibilityLabel("AOM running")
         .help(engineOn ? "Pause gestures, shortcuts and automations" : "Resume AOM")
     }

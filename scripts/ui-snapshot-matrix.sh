@@ -405,7 +405,7 @@ if [ -s "$OUT/sizes.txt" ]; then echo "Pictures named for the frame drawn, not t
 # integration branch, not on every snapshot or on a developer's Mac.
 if [ "$status" = 0 ] && [ "${GITHUB_ACTIONS:-}" = true ] &&
    [ "${GITHUB_REF_NAME:-}" = dot/aom-8-workbench ] && [ "${SNAPSHOT_MODES:-}" = light ] &&
-   [[ "${SNAPSHOT_SCOPE:-}" = changed || "${SNAPSHOT_SCOPE:-}" = full-fallback ]]; then
+   [[ "${SNAPSHOT_SCOPE:-}" = changed || "${SNAPSHOT_SCOPE:-}" = full-fallback || "${SNAPSHOT_SCOPE:-}" = full ]]; then
   (
     set -euo pipefail
     base_sha=906b9cde5fdba163bbcdb1fcd7bfdba60e95ec31
