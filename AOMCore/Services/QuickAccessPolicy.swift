@@ -20,7 +20,7 @@ public enum QuickAccessPolicy {
             }
         }
         switch keyCode {
-        case 36: return .save         // Return
+        case 36, 76: return .save     // Return / keypad Enter
         case 49: return .quickLook    // Space
         default: return nil
         }
