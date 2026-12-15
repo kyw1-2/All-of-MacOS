@@ -1032,11 +1032,35 @@ struct AudioOutputReadback: Equatable {
         self.writable = writable
     }
 
+    static func measured(_ device: AudioOutputDevice) -> Self? {
+        guard let value = AudioOutputService.readback(for: device) else { return nil }
+        return Self(level: value.level, mute: value.mute, writable: value.writable)
+    }
+
     var adjustable: Bool { writable && percent != nil }
     var label: String {
         if muted == true { return "Muted" }
         if let percent { return "\(Int(percent.rounded()))%" }
         return writable ? "Level unavailable" : "Device volume"
+    }
+}
+
+/// A toggle is an instruction to do the action that was shown, not to
+/// silently reverse a change made by a key or another app. Admit a click
+/// only after one live read; a stale menu does not start polling the device.
+struct AudioMuteIntent {
+    let device: AudioOutputDevice
+    let muted: Bool
+
+    init?(_ device: AudioOutputDevice?, reading: AudioOutputReadback) {
+        guard let device, !device.uid.isEmpty, let muted = reading.muted else { return nil }
+        self.device = device
+        self.muted = muted
+    }
+
+    func accepts(_ current: AudioOutputDevice?, reading: AudioOutputReadback,
+                 read: (AudioOutputDevice) -> AudioOutputReadback?) -> Bool {
+        device == current && muted == reading.muted && read(device)?.muted == muted
     }
 }
 
@@ -1153,8 +1177,9 @@ struct AudioMasterLine: View {
             }
         }
         .contextMenu {
-            Button(isMuted ? "Unmute Output" : "Mute Output", action: toggleMute)
-                .disabled(!canMute)
+            let shown = AudioMuteIntent(directory.current, reading: level)
+            Button(shown?.muted == true ? "Unmute Output" : "Mute Output") { toggleMute(from: shown) }
+                .disabled(!canMute || shown == nil)
             Divider()
             Button("Sound Settings…") { AudioSystemSettings.openSound() }
                 .disabled(PresetManager.isUIPreview)
@@ -1177,10 +1202,11 @@ struct AudioMasterLine: View {
     /// menu, Mute, the volume and its figure (the Sound menu's order). The
     /// device cards, which cut long names in the middle, are gone.
     private var masterControls: some View {
-        HStack(spacing: AOMSpace.x3) {
+        let shown = AudioMuteIntent(directory.current, reading: level)
+        return HStack(spacing: AOMSpace.x3) {
             outputMenu
                 .frame(minWidth: 116, alignment: .leading)
-            Button(action: toggleMute) {
+            Button { toggleMute(from: shown) } label: {
                 Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .foregroundStyle(isMuted ? AOMColor.dangerText : AOMColor.textSecondary)
                     .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
@@ -1322,12 +1348,17 @@ struct AudioMasterLine: View {
         }
     }
 
-    private func toggleMute() {
-        guard !PresetManager.isUIPreview, canMute, let current = directory.current else { return }
-        guard stillCurrent(current) else { refresh(); return }
+    private func toggleMute(from shown: AudioMuteIntent?) {
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests, switching == nil,
+              !muting, !interaction.busy else { return }
+        guard let shown, shown.accepts(directory.current, reading: level, read: AudioOutputReadback.measured) else {
+            refresh()
+            issue = "Output or mute changed. Check the updated status and try again."
+            return
+        }
         issue = nil
         muting = true
-        AudioOutputService.shared.toggleOutputMute(expected: current) { ok in
+        AudioOutputService.shared.toggleOutputMute(expected: shown.device) { ok in
             muting = false
             refresh()
             if !ok { issue = "Mute wasn’t confirmed. Check the selected output." }
@@ -1379,9 +1410,8 @@ struct AudioMasterLine: View {
             }
             airPlay = Set(transports.compactMap { $0.value == kAudioDeviceTransportTypeAirPlay ? $0.key : nil })
         }
-        let measured = current.flatMap { AudioOutputService.readback(for: $0) }
-        let reading = AudioOutputReadback(level: measured?.level, mute: measured?.mute,
-                                           writable: measured?.writable ?? false)
+        let measured = current.flatMap(AudioOutputReadback.measured)
+        let reading = measured ?? AudioOutputReadback()
         let stable = measured != nil
         let next = AudioWorkspaceDirectory(devices: devices, currentID: stable ? id : nil,
                                            airPlay: airPlay, transports: transports)
