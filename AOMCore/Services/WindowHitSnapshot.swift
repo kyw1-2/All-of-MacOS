@@ -38,12 +38,14 @@ public struct WindowHitSnapshot {
     public init(windowInfo: [[String: Any]], takenAt: TimeInterval) {
         self.takenAt = takenAt
         candidates = windowInfo.compactMap { info in
-            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
-                  info[kCGWindowOwnerPID as String] is pid_t,
+            // Read numbers through NSNumber: the window server hands back
+            // NSNumber, and a plain Swift Int does not cast to CGWindowID.
+            guard (info[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                  info[kCGWindowOwnerPID as String] is NSNumber,
                   let bounds = info[kCGWindowBounds as String] as? [String: Any],
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
                   rect.width >= 50, rect.height >= 50 else { return nil }
-            return Candidate(windowID: (info[kCGWindowNumber as String] as? CGWindowID) ?? 0, frame: rect,
+            return Candidate(windowID: (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? 0, frame: rect,
                              appName: (info[kCGWindowOwnerName as String] as? String) ?? "Application",
                              title: (info[kCGWindowName as String] as? String) ?? "")
         }
