@@ -6,6 +6,8 @@
 - Files and backups: remote sync explains why it skips ambiguous paths and pauses replacements when the file no longer matches the preview. Preset restoration uses the same contents shown for review. Automatic preset backup cleanup only manages completed backups it can verify as its own, and mirror backups hold removals after a failed copy.
 - Automation and Audio: unreadable value bindings remain visible but disabled. List-run approvals check both branches of nested conditions. System alert volume and mute controls distinguish a confirmed setting from an unavailable one.
 - Less repeated work when drawing long annotation strokes, undoing Files Shelf changes, restoring clipboard history, and evaluating a batch of folder rules.
+- Editing a remote profile keeps credentials tied to the original sign-in destination. A changed upload folder or link-sharing choice needs a fresh selection before new captures can be uploaded.
+- Large Clipboard text comparisons compute in the background and show exact results in pages when possible. A comparison that exceeds the limit says so rather than presenting a partial result as complete.
 
 ## [8.0.2] - 2026-12-15 — Input, Clipboard, Capture and Menu Bar
 
