@@ -215,13 +215,68 @@ final class RemoteSyncPathTests: XCTestCase {
         XCTAssertFalse(plan.summary.contains("malformed"))
     }
 
-    func testPlannerDoesNotMergeDistinctWireSpellingsOfUnicodePaths() {
+    func testPlannerHoldsDistinctUnicodeWireSpellingsOnEveryLocalVolume() {
         let entry = FileSyncPlanner.Entry(size: 1)
-        let plan = FileSyncPlanner.plan(local: ["café.txt": entry], remote: ["cafe\u{301}.txt": entry],
-                                        direction: .twoWay, policy: .local)
-        XCTAssertEqual(plan.skippedUnsafeCount, 1)
-        XCTAssertEqual(plan.unchanged, 0)
-        XCTAssertTrue(plan.operations.isEmpty)
+        let nfc = "café.txt", nfd = "cafe\u{301}.txt"
+        for caseSensitive in [false, true] {
+            let plan = FileSyncPlanner.plan(local: [nfc: entry], remote: [nfd: entry],
+                                            direction: .twoWay, policy: .local, caseSensitiveLocalNames: caseSensitive)
+            XCTAssertEqual(plan.nameAliasCount, 2)
+            XCTAssertEqual(plan.skippedUnsafeCount, 2)
+            XCTAssertEqual(plan.held.map { Data($0.utf8) }, [Data(nfd.utf8), Data(nfc.utf8)])
+            XCTAssertEqual(plan.unchanged, 0)
+            XCTAssertTrue(plan.operations.isEmpty)
+        }
+    }
+
+    func testPlannerHoldsCaseAliasesAtParentButKnownSensitiveVolumeKeepsDistinctPaths() {
+        let entry = FileSyncPlanner.Entry(size: 1)
+        let local = ["Reports/local.txt": entry], remote = ["reports/remote.txt": entry]
+        let conservative = FileSyncPlanner.plan(local: local, remote: remote, direction: .twoWay, policy: .local)
+        XCTAssertEqual(conservative.held, ["Reports/local.txt", "reports/remote.txt"])
+        XCTAssertEqual(conservative.nameAliasCount, 2)
+        XCTAssertTrue(conservative.operations.isEmpty)
+
+        let sensitive = FileSyncPlanner.plan(local: local, remote: remote, direction: .twoWay, policy: .local,
+                                             caseSensitiveLocalNames: true)
+        XCTAssertTrue(sensitive.held.isEmpty)
+        XCTAssertEqual(sensitive.nameAliasCount, 0)
+        XCTAssertEqual(sensitive.operations, [.upload("Reports/local.txt"), .download("reports/remote.txt")])
+        let wireRows = RemoteDirectoryListing(items: [
+            item("/chosen/Reports", folder: true), item("/chosen/reports", folder: true)
+        ]).checked(in: "/chosen")
+        XCTAssertTrue(wireRows.complete, "A server listing must not impose the local volume's case policy")
+        XCTAssertEqual(wireRows.items.map(\.name), ["Reports", "reports"])
+    }
+
+    func testBaselineDoesNotRememberLocallyAliasedNamesAsSynced() {
+        let entry = FileSyncPlanner.Entry(size: 1)
+        let old = ["prior": FileSyncPlanner.Baseline(local: entry, remote: entry)]
+        let both = ["Notes": entry, "notes": entry]
+        XCTAssertEqual(FileSyncPlanner.nextBaseline(old: old, local: both, remote: both, failed: [], complete: true), old)
+        let sensitive = FileSyncPlanner.nextBaseline(old: old, local: both, remote: both, failed: [], complete: true,
+                                                     caseSensitiveLocalNames: true)
+        XCTAssertEqual(Set(sensitive.keys), ["Notes", "notes"])
+    }
+
+    func testSFTPQuotedBatchPathsRefusePatternMetacharacters() throws {
+        XCTAssertEqual(try SFTPClient.quote("/chosen/100% final.txt"), #""/chosen/100% final.txt""#)
+        for name in ["draft.txt*", "draft?.txt", "draft[1].txt", "draft].txt", "draft{A}.txt", "draft}.txt"] {
+            XCTAssertThrowsError(try SFTPClient.quote("/chosen/" + name))
+        }
+    }
+
+    func testSFTPUnsupportedLiteralNamesMakeSyncEvidenceIncomplete() {
+        let output = """
+        drwxr-xr-x    3 me  staff     96 Nov 20 09:15 .
+        -rw-r--r--    1 me  staff   1234 Nov 20 09:15 report final.pdf
+        -rw-r--r--    1 me  staff   1234 Nov 20 09:15 report[1].pdf
+        """
+        let page = SFTPListParser.syncListing(output, in: "/chosen")
+        XCTAssertEqual(page.items.map(\.name), ["report final.pdf"])
+        XCTAssertEqual(page.skippedUnsafeCount, 1)
+        XCTAssertFalse(page.complete)
+        XCTAssertEqual(SFTPListParser.items(output, in: "/chosen").map(\.name), ["report final.pdf", "report[1].pdf"])
     }
 
     func testMissingRootIsNotAnEmptyAuthoritativeMirror() async throws {
