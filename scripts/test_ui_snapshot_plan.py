@@ -156,6 +156,10 @@ class SnapshotPlanTests(unittest.TestCase):
             for width in (800, 920, 1100):
                 self.assertTrue(any(row.startswith(f"settings-shortcuts-{width}-{mode} 2 "
                                f"--aom-preview-settings --aom-preview-settings-width {width} ") for row in rows))
+            for page in ("workspace", "activity"):
+                self.assertTrue(any(row.startswith(f"sidebar-{page}-contrast-{mode} 1 ")
+                                    and "--aom-preview-sidebar-shown --aom-preview-accessibility increase-contrast" in row
+                                    for row in rows))
         # The Korean search phrase must be a single argument, not two tokens.
         self.assertIn("빠른 입력", next(PLAN.fixture_rows("settings-search-quick")))
         for name in ("capture-selection", "clipboard-selection", "files-missing", "tiling-profile"):

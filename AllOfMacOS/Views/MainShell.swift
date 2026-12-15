@@ -513,10 +513,14 @@ struct AOMSidebar: View, Equatable {
                 statusBadge(for: tab)
             }
         } icon: {
-            Image(systemName: tab.identity.outlineSymbol)
+            // A bare monochrome Label icon can resolve to black even in a
+            // dark sidebar. Bind only idle icons to the adaptive system ink;
+            // the native list still owns active and inactive selection.
+            let glyph = Image(systemName: tab.identity.outlineSymbol)
                 .symbolRenderingMode(.monochrome)
                 .frame(width: AOMIcon.sidebarGlyph, height: AOMIcon.sidebarGlyph)
                 .accessibilityHidden(true)
+            if selected == tab { glyph } else { glyph.foregroundStyle(AOMColor.text) }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .background {
