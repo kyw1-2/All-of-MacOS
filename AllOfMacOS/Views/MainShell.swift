@@ -274,35 +274,56 @@ struct AOMSidebar: View, Equatable {
                 .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.vertical, AOMSpace.x1)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: AOMSpace.x1) {
-                Divider()
-                // The same control stays in the footer as the window resizes.
-                // Moving between safe-area insets also moves its native focus.
-                HStack(spacing: AOMSpace.x2) {
-                    Image(systemName: engineOn ? "play.circle" : "pause.circle")
-                        .frame(width: AOMIcon.sidebarGlyph)
-                        .accessibilityHidden(true)
-                    Text(engineOn ? "Running" : "Paused")
-                        .aomText(AOMFont.body, AOMColor.textGuide)
-                    Spacer(minLength: AOMSpace.x1)
+        // A fixed gap above the controls, plus room at the end of the native
+        // scroll range when Favorites or larger type add another row.
+        .contentMargins(.bottom, AOMSpace.x2, for: .scrollContent)
+        .safeAreaInset(edge: .bottom, spacing: AOMSpace.x2) {
+            sidebarFooter(pinned: pinned, short: short)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func sidebarFooter(pinned: [AOMMainTab], short: Bool) -> some View {
+        // At the 600 pt content minimum, a second footer line clipped the
+        // last tool. Keep the same controls and their focus across resizes.
+        let controls = short ? AnyLayout(HStackLayout(spacing: AOMSpace.x1))
+                             : AnyLayout(VStackLayout(spacing: AOMSpace.x1))
+        return VStack(spacing: AOMSpace.x1) {
+            Divider()
+            controls {
+                HStack(spacing: short ? AOMSpace.x1 : AOMSpace.x2) {
+                    if !short {
+                        Image(systemName: engineOn ? "play.circle" : "pause.circle")
+                            .frame(width: AOMIcon.sidebarGlyph)
+                            .accessibilityHidden(true)
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        Text(engineOn ? "Running" : "Paused").fixedSize()
+                        Text("AOM").fixedSize()
+                    }
+                    .aomText(AOMFont.body, AOMColor.textGuide)
+                    Spacer(minLength: 0)
                     engineSwitch
                 }
-                .padding(.horizontal, AOMSpace.x2)
+                .padding(.leading, short ? AOMSpace.x1 : AOMSpace.x2)
+                .padding(.trailing, short ? 0 : AOMSpace.x2)
                 .frame(minHeight: short ? AOMSize.rowSingle : AOMSize.rowStandard)
-                HStack(spacing: AOMSpace.x1) {
+                HStack(spacing: short ? 0 : AOMSpace.x1) {
                     Button { openSettings() } label: {
                         HStack(spacing: AOMSpace.x2) {
                             Image(systemName: "gearshape").frame(width: AOMIcon.sidebarGlyph)
-                            Text("Settings")
-                            Spacer(minLength: 0)
-                            AOMKeycap(text: "⌘,")
+                            if !short {
+                                Text("Settings")
+                                Spacer(minLength: 0)
+                                AOMKeycap(text: "⌘,")
+                            }
                         }
-                        .padding(.horizontal, AOMSpace.x2)
-                        .frame(minHeight: AOMSpace.x8)
+                        .padding(.horizontal, short ? 0 : AOMSpace.x2)
+                        .frame(minWidth: AOMSpace.x8, minHeight: AOMSpace.x8)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(AOMRowButtonStyle())
+                    .accessibilityLabel("Settings")
                     .help("Settings (⌘,)")
                     favoritesEditor(pinned)
                     Button { AOMGuideRequest.shared.show() } label: {
@@ -316,10 +337,12 @@ struct AOMSidebar: View, Equatable {
                     .accessibilityLabel("Setup Guide")
                 }
             }
-            .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-            .padding(.bottom, AOMSpace.x2)
         }
-        .accessibilityElement(children: .contain)
+        .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
+        .padding(.bottom, AOMSpace.x2)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("sidebar.footer", ["compact": short])
+#endif
     }
 
     private var engineSwitch: some View {
@@ -449,6 +472,14 @@ struct AOMSidebar: View, Equatable {
         } icon: {
             AOMToolGlyph(tab, active: tab == .gestures ? engineOn : true)
         }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .background {
+            if tab == .insights, AOMPreviewSection.enabled {
+                AOMPreviewSection(name: "sidebar.activity", facts: ["selected": selected == tab])
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+#endif
         .tag(tab)
         .help(hint)
         .accessibilityHint(Text(hint))

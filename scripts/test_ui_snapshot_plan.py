@@ -43,6 +43,36 @@ class SnapshotPlanTests(unittest.TestCase):
                 self.assertTrue(any(row.startswith(f"{name}-{mode} ") for row in rows))
             self.assertTrue(any(row.startswith(f"tab13-1320x860-{mode} ") for row in rows))
 
+    def test_minimum_sidebar_uses_both_native_windows_and_rejects_partial_rows(self):
+        rows = self.enumerate(PLAN.plan({}))
+        self.assertEqual({row.split()[0] for row in rows if "--aom-preview-journey" in row},
+                         {f"tab{tab}-980x652-{mode}" for tab in ("01", "08") for mode in ("light", "dark")})
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            for tab, title in (("1", "Workspace"), ("8", "Activity")):
+                for mode in ("light", "dark"):
+                    name = out / f"tab{int(tab):02d}-980x652-{mode}-w0.json"
+                    name.with_suffix(".png").write_bytes(b"paired image")
+                    selected = tab == "8"
+                    row = dict(appearance=mode, last=True, selected=selected, nativeSelected=selected,
+                               hittable=True, rowHeight=28, visibleHeight=28, bottom=53)
+                    info = dict(title=title, frame=[980, 652], contentLayoutRect=[980, 600], requested=[980, 652],
+                                png=[1960, 1304], backingScaleFactor=2, reached=True,
+                                sections={"sidebar.footer": dict(appearance=mode, top=45), "sidebar.activity": row})
+                    name.write_text(json.dumps(info))
+                    PLAN.check_minimum_sidebar(out, tab, mode)
+                    for change in (dict(visibleHeight=23), dict(bottom=52), dict(hittable=False), dict(last=False),
+                                   dict(nativeSelected=not selected), dict(selected=not selected), dict(appearance="other")):
+                        info["sections"]["sidebar.activity"] = dict(row, **change)
+                        name.write_text(json.dumps(info))
+                        with self.assertRaises(ValueError):
+                            PLAN.check_minimum_sidebar(out, tab, mode)
+                    info["sections"]["sidebar.activity"] = row
+                    info["contentLayoutRect"] = [980, 652]
+                    name.write_text(json.dumps(info))
+                    with self.assertRaises(ValueError):
+                        PLAN.check_minimum_sidebar(out, tab, mode)
+
     def test_setup_destinations_are_explicit_previews(self):
         plan = PLAN.plan({"SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": "setup-guide system-stats menu-settings"})
         rows = self.enumerate(plan)

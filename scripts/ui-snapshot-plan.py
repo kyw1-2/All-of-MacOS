@@ -230,6 +230,34 @@ def check_fixture(folder, key, mode):
     print(f"{prefix}: {item.section} visible at {frame}, state verified")
 
 
+def check_minimum_sidebar(folder, tab, mode):
+    """Check the existing minimum-size Workspace and Activity captures, not a mock sidebar."""
+    if tab not in ("1", "8") or mode not in ("light", "dark"):
+        raise ValueError("Expected Workspace or Activity at the minimum frame")
+    prefix = f"tab{int(tab):02d}-980x652-{mode}"
+    reports = [json.loads(path.read_text()) for path in folder.glob(prefix + "-w*.json")
+               if path.with_suffix(".png").is_file()]
+    selected = tab == "8"
+    reports = [r for r in reports if r.get("title") == ("Activity" if selected else "Workspace")]
+    if len(reports) != 1:
+        raise ValueError(f"{prefix}: missing or ambiguous main window")
+    info = reports[0]
+    if (info.get("reached") is not True or info.get("frame") != [980, 652] or
+            info.get("requested") != [980, 652] or info.get("contentLayoutRect") != [980, 600] or
+            info.get("png") != [length * info["backingScaleFactor"] for length in info["frame"]]):
+        raise ValueError(f"{prefix}: not captured at the actual content minimum")
+    sections = info.get("sections", {})
+    row, footer = sections.get("sidebar.activity", {}), sections.get("sidebar.footer", {})
+    if (row.get("appearance") != mode or footer.get("appearance") != mode or
+            row.get("last") is not True or row.get("hittable") is not True or
+            row.get("selected") is not selected or row.get("nativeSelected") is not selected or
+            row.get("rowHeight", 0) <= 0 or row.get("visibleHeight", 0) + 0.5 < row["rowHeight"] or
+            row.get("bottom", 0) - footer.get("top", 652) < 8):
+        raise ValueError(f"{prefix}: last sidebar row clipped, blocked or not selected as expected: {row}, {footer}")
+    print(f"{prefix}: Activity {row['rowHeight']} pt hittable, selected={selected}, "
+          f"clearance {row['bottom'] - footer['top']} pt")
+
+
 def plan(env, diff=changed_paths):
     scope = env.get("SNAPSHOT_SCOPE", "") or "full"
     if scope not in ("full", "changed", "smoke"):
@@ -274,10 +302,12 @@ if __name__ == "__main__":
                 print("\t".join(row))
         elif len(sys.argv) == 5 and sys.argv[1] == "--check-fixture":
             check_fixture(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
+        elif len(sys.argv) == 5 and sys.argv[1] == "--check-minimum-sidebar":
+            check_minimum_sidebar(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
         elif len(sys.argv) == 1:
             for key, value in plan(os.environ).items():
                 print(f"{key}={value}")
         else:
-            sys.exit("Expected a plan, --fixture-args names or --check-fixture folder name mode")
+            sys.exit("Expected a plan, --fixture-args names, --check-fixture or --check-minimum-sidebar folder case mode")
     except ValueError as error:
         sys.exit(str(error))

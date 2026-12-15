@@ -282,8 +282,16 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   if [ "$TABS" != none ]; then
     for size in $SIZES; do
       for tab in $TABS; do
+        # Reuse both ordinary minimum-size captures. A partially clipped last
+        # row is counted as visible by AppKit, so inspect its real frame too.
+        sidebar=""
+        if [[ "$size" == 980x652 && ( "$tab" == 1 || "$tab" == 8 ) ]]; then sidebar=--aom-preview-journey; fi
         shot "tab$(printf %02d "$tab")-${size}-${mode}" --aom-preview-size "$size" --aom-preview-tab "$tab" \
-          --aom-preview-activate --aom-preview-insights-sample --aom-preview-menubar-sample --aom-preview-sample-data
+          --aom-preview-activate --aom-preview-insights-sample --aom-preview-menubar-sample --aom-preview-sample-data ${sidebar:+"$sidebar"}
+        if [[ -n "$sidebar" && "$LIST_ONLY" != 1 ]]; then
+          python3 -I "$planner" --check-minimum-sidebar "$OUT" "$tab" "$mode" ||
+            echo "tab$tab-$size-$mode: minimum sidebar not verified" >> "$OUT/failures.txt"
+        fi
       done
     done
     if [ "$LIST_ONLY" != 1 ]; then check_menubar_sample "$mode"; fi
