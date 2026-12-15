@@ -36,7 +36,10 @@ final class TriggerBindingPreservationTests: XCTestCase {
             XCTAssertEqual(item.actions, original.actions)
             XCTAssertEqual(item.notes, original.notes)
             XCTAssertFalse(item.isEnabled)
-            XCTAssertNotNil(TriggerValidation.problem(for: item))
+            let issue = try XCTUnwrap(TriggerValidation.problem(for: item))
+            XCTAssertFalse(item.canRunEditorSteps)
+            XCTAssertEqual(AOMAutomationEditorStatus.resolve(isEnabled: item.isEnabled, stepCount: item.actions.count,
+                                                            inputProblem: issue, stepsProblem: nil), .invalidInput(issue))
             item.valueBinding = nil
             item.isEnabled = true
             XCTAssertFalse(item.isEnabled)
@@ -52,6 +55,7 @@ final class TriggerBindingPreservationTests: XCTestCase {
     func testMissingNullAndKnownLegacyFieldsKeepTheirMeaning() throws {
         let original = fixture()
         XCTAssertNil(try record(original)["valueBinding"])
+        XCTAssertTrue(original.canRunEditorSteps)
         XCTAssertEqual(try decode(original, binding: NSNull()), original)
         let known = try decode(original, binding: ["target": "displayBrightness"])
         XCTAssertEqual(known.valueBinding, ContinuousValueBinding(target: .displayBrightness))

@@ -3,6 +3,14 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension Trigger {
+    /// The editor may test an ordinary disabled draft, but must never expose
+    /// dormant steps as a fallback for an unrecognized value mapping.
+    var canRunEditorSteps: Bool {
+        valueBindingIssue == nil && !actions.isEmpty && ActionTree.problem(actions) == nil
+    }
+}
+
 /// Automation: find → select → edit, left to right.
 ///
 /// The list column (or a sortable table) shows each automation once: its
@@ -834,7 +842,8 @@ struct ModernGesturesWorkspace: View {
                                                           set: { appState.setTriggerEnabled($0, triggerID: trigger.id) }))
                     .labelsHidden()
                     .toggleStyle(.checkbox)
-                    .help(trigger.isEnabled ? "Turn off" : "Turn on")
+                    .disabled(trigger.valueBindingIssue != nil)
+                    .help(trigger.valueBindingIssue ?? (trigger.isEnabled ? "Turn off" : "Turn on"))
             }
             .width(28)
             TableColumn("Name", value: \.displayName) { trigger in
@@ -885,11 +894,13 @@ struct ModernGesturesWorkspace: View {
     /// ask: it undoes (toast Undo, ⌘Z).
     @ViewBuilder private func triggerMenu(_ trigger: Trigger, fromRow: Bool = true) -> some View {
         let id = identity(trigger)
-        if !trigger.actions.isEmpty, ActionTree.problem(trigger.actions) == nil {
+        if trigger.canRunEditorSteps {
             Button("Run") { run(id, fromRow: fromRow) }
         }
-        Button(trigger.isEnabled ? "Turn Off" : "Turn On") {
-            if let current = actionable(id, fromRow: fromRow) { appState.toggleTrigger(current) }
+        if trigger.valueBindingIssue == nil {
+            Button(trigger.isEnabled ? "Turn Off" : "Turn On") {
+                if let current = actionable(id, fromRow: fromRow) { appState.toggleTrigger(current) }
+            }
         }
         Button(trigger.isFavorite ? "Unpin from Workspace" : "Pin to Workspace") {
             if let current = actionable(id, fromRow: fromRow) { appState.toggleFavorite(current) }
@@ -904,6 +915,7 @@ struct ModernGesturesWorkspace: View {
         var enabled = false
         var favorite = false
         var runnable = false
+        var bindingBlocked = false
         var name = ""
         var running = false
         var steps = 0
@@ -915,7 +927,8 @@ struct ModernGesturesWorkspace: View {
             id = trigger?.id
             enabled = trigger?.isEnabled ?? false
             favorite = trigger?.isFavorite ?? false
-            runnable = trigger.map { !$0.actions.isEmpty && ActionTree.problem($0.actions) == nil } ?? false
+            runnable = trigger?.canRunEditorSteps ?? false
+            bindingBlocked = trigger?.valueBindingIssue != nil
             name = trigger?.displayName ?? ""
         }
     }
@@ -928,15 +941,17 @@ struct ModernGesturesWorkspace: View {
         guard let id = explicitSelection, let trigger = actionable(id) else { return nil }
         let hue = AOMModule.automation.hue
         var actions: [AOMBarAction] = []
-        if !trigger.actions.isEmpty, ActionTree.problem(trigger.actions) == nil {
+        if trigger.canRunEditorSteps {
             actions.append(AOMBarAction(id: "auto.test", title: runStates[id] == .running ? "Running…" : "Run",
                                         identity: AOMIdentity(symbol: "play.fill", color: hue),
                                         run: { run(id) },
                                         key: SwiftUI.KeyboardShortcut(.return, modifiers: .command)))
         }
-        actions.append(AOMBarAction(id: "auto.toggle", title: trigger.isEnabled ? "Turn Off" : "Turn On",
-                                    identity: AOMIdentity(symbol: trigger.isEnabled ? "pause.fill" : "play.circle", color: hue),
-                                    run: { if let now = actionable(id) { appState.toggleTrigger(now) } }))
+        if trigger.valueBindingIssue == nil {
+            actions.append(AOMBarAction(id: "auto.toggle", title: trigger.isEnabled ? "Turn Off" : "Turn On",
+                                        identity: AOMIdentity(symbol: trigger.isEnabled ? "pause.fill" : "play.circle", color: hue),
+                                        run: { if let now = actionable(id) { appState.toggleTrigger(now) } }))
+        }
         actions.append(AOMBarAction(id: "auto.duplicate", title: "Duplicate",
                                     identity: AOMIdentity(symbol: "plus.square.on.square", color: hue),
                                     run: { if let now = actionable(id) { duplicate(now) } }))
@@ -1038,7 +1053,7 @@ struct ModernGesturesWorkspace: View {
     private func editorStatus(_ trigger: Trigger) -> some View {
         let status = AOMAutomationEditorStatus.resolve(
             isEnabled: trigger.isEnabled, stepCount: trigger.actions.count,
-            inputProblem: TriggerValidation.problem(for: trigger.input, requiredModifiers: trigger.requiredModifiers),
+            inputProblem: TriggerValidation.problem(for: trigger),
             stepsProblem: ActionTree.problem(trigger.actions))
         if status != .ready {
             Label(status.text, systemImage: status.symbol)
@@ -1122,7 +1137,8 @@ struct ModernGesturesWorkspace: View {
             .toggleStyle(.switch)
             .labelsHidden()
             .fixedSize()
-            .help(trigger.isEnabled ? "Turn this automation off" : "Turn this automation on")
+            .disabled(trigger.valueBindingIssue != nil)
+            .help(trigger.valueBindingIssue ?? (trigger.isEnabled ? "Turn this automation off" : "Turn this automation on"))
         }
         .frame(minHeight: AOMSize.rowDetail)
     }
@@ -1260,7 +1276,7 @@ struct ModernGesturesWorkspace: View {
         let rows = ActionTree.rows(trigger.actions)
         let id = identity(trigger)
         let runState = runStates[id] ?? .idle
-        let canRun = runState != .running && ActionTree.problem(trigger.actions) == nil
+        let canRun = runState != .running && trigger.canRunEditorSteps
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             AOMSectionTitle("Then", detail: rows.isEmpty ? nil : (rows.count == 1 ? "1 step" : "\(rows.count) steps"),
                             help: "Steps run from top to bottom. Select a step to edit it.") {
@@ -1283,7 +1299,7 @@ struct ModernGesturesWorkspace: View {
                     }
                     .buttonStyle(AOMSoftButtonStyle())
                     .disabled(!canRun)
-                    .help(ActionTree.problem(trigger.actions) ?? "Runs these steps now, for real (⌘↩)")
+                    .help(trigger.valueBindingIssue ?? ActionTree.problem(trigger.actions) ?? "Runs these steps now, for real (⌘↩)")
                 }
             }
             if runState != .idle { AOMRunStatusView(state: runState) }
@@ -1583,7 +1599,7 @@ struct ModernGesturesWorkspace: View {
     private func run(_ id: AutomationEditorID, fromRow: Bool = false) {
         guard !PresetManager.isUIPreview, actionable(id, fromRow: fromRow) != nil,
               runStates[id] != .running, let trigger = latest(id.trigger, presetID: id.preset),
-              !trigger.actions.isEmpty, ActionTree.problem(trigger.actions) == nil else { return }
+              trigger.canRunEditorSteps else { return }
         runStates[id] = .running
         let name = trigger.displayName
         ActionExecutor.executeActions(trigger.actions, fromTrackpad: trigger.input.category == .trackpad,
