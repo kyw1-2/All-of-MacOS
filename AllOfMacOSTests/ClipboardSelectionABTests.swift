@@ -4,6 +4,26 @@ import XCTest
 @testable import AllOfMacOS
 
 // Temporary CI-only comparison. The shipping lane keeps only the correctness tests.
+// Keep the 8.1.1 grouping classifier too. The production version now uses
+// four fixed buckets, so a shared classifier would skew cold comparisons.
+private enum PriorPartition {
+    typealias Section = ClipboardLibraryAge.Section
+    typealias Row = ClipboardLibraryAge.Row
+    typealias Zone = ClipboardLibraryAge.Zone
+    static func sections(_ entries: [ClipboardEntry], today: Date, recentStart: Date) -> [Section] {
+        var groups: [Zone: [Row]] = [:]
+        for (offset, entry) in entries.enumerated() {
+            let zone: Zone
+            if !entry.pinboardIDs.isEmpty { zone = .pinned }
+            else if entry.lastCopiedAt >= today { zone = .today }
+            else if entry.lastCopiedAt >= recentStart { zone = .recent }
+            else { zone = .archive }
+            groups[zone, default: []].append(Row(id: entry.id, offset: offset))
+        }
+        return Zone.allCases.compactMap { zone in groups[zone].map { Section(id: zone, rows: $0) } }
+    }
+}
+
 // Baseline: ClipboardLibraryAgeCache from 99b8a111 with only the type name changed.
 @MainActor
 private final class PriorAgeCache {
@@ -22,7 +42,7 @@ private final class PriorAgeCache {
         // Suggestions reorder the same history without a new revision or
         // count, so a hit must still address the same identities.
         if let cached, cached.key == key, Self.addresses(cached.sections, entries) { return cached.sections }
-        let result = ClipboardLibraryAge.sections(entries, today: range.today, recentStart: range.recentStart)
+        let result = PriorPartition.sections(entries, today: range.today, recentStart: range.recentStart)
         cached = (key, result)
         return result
     }
@@ -98,6 +118,9 @@ final class ClipboardSelectionABTests: XCTestCase {
             before.append(lhs.0)
             after.append(rhs.0)
         }
+        // Keep complete ordered paired timings for tail and outlier analysis.
+        let paired = zip(before, after).map { "\($0.0):\($0.1)" }.joined(separator: ",")
+        print("AOM_LIBRARY_RAW mode=\(label) rows=\(rows.count) pairs_ns=\(paired)")
         before.sort()
         after.sort()
         let median = before.count / 2
@@ -119,8 +142,8 @@ final class ClipboardSelectionABTests: XCTestCase {
             }
             let ids = rows.map(\.id)
             let page = ClipboardResultSnapshot(rows, revision: 0)
-            let first = Array(0..<31)
-            let middle = (0..<31).map { $0 + n / 2 }
+            let first = (0..<101).map { $0 % 31 }
+            let middle = (0..<101).map { ($0 % 31) + n / 2 }
             trial("first-warm", rows: rows, ids: ids, snapshot: page, offsets: first, warm: true)
             trial("middle-warm", rows: rows, ids: ids, snapshot: page, offsets: middle, warm: true)
             trial("new-revision-first", rows: rows, ids: ids, snapshot: page, offsets: first, warm: false)
