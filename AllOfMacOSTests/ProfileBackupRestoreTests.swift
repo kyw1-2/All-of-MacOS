@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -443,6 +444,60 @@ final class ProfileBackupRestoreTests: XCTestCase {
         let unreadable = backups.appendingPathComponent("preset_backup_2026-01-01_00-00-00.json")
         try Data("not json".utf8).write(to: unreadable)
         XCTAssertNil(PresetManager.restorePreview(of: unreadable, current: current, defaults: live), "an unreadable backup is refused before the dialog")
+    }
+
+    // Exercise the exact value passed from the alert to Apply. Do not create
+    // an AppState, activate monitors or restore any settings in these tests.
+    func testRestoreUsesPreviewedPresetEvenAfterSameLengthJSONEdit() throws {
+        let directory = try folder()
+        let url = directory.appendingPathComponent("preset_backup_edit.json")
+        var preset = profile()
+        let original = try PresetCodec.encode(preset)
+        try original.write(to: url)
+        let source = try PresetManager.prepareRestore(of: url)
+        let preview = source.preview(current: Preset(name: "Now"), defaults: try defaults())
+        XCTAssertEqual(preview.backupAutomations, 2)
+
+        preset.name = "Home Profile"
+        let sameLength = try PresetCodec.encode(preset)
+        XCTAssertEqual(sameLength.count, original.count)
+        try sameLength.write(to: url)
+        let chosen = try XCTUnwrap(BackupFolderListing.confirmed(source, response: .alertFirstButtonReturn))
+        XCTAssertEqual(chosen.url, url)
+        XCTAssertEqual(chosen.preset.name, "Work Profile")
+        XCTAssertEqual(try PresetManager.prepareRestore(of: url).preset.name, "Home Profile")
+    }
+
+    func testRestoreOnlyUsesPreviewedSettingsAfterSidecarReplacement() throws {
+        let saved = try defaults(), live = try defaults()
+        saved.set("jpeg", forKey: "AOMCaptureFormat")
+        let url = try XCTUnwrap(PresetManager.saveBackup(data: try PresetCodec.encode(profile()),
+                                                          directory: try folder(), settings: saved))
+        let sidecar = PresetManager.settingsURL(forBackup: url)
+        let source = try PresetManager.prepareRestore(of: url)
+        XCTAssertTrue(source.preview(current: Preset(name: "Now"), defaults: live).hasSettings)
+        saved.set("png", forKey: "AOMCaptureFormat")
+        XCTAssertTrue(PresetManager.saveUserDefaultsBackup(from: saved, toFile: sidecar))
+        let chosen = try XCTUnwrap(BackupFolderListing.confirmed(source, response: .alertSecondButtonReturn))
+        XCTAssertEqual(chosen.settings?.values["AOMCaptureFormat"] as? String, "jpeg")
+        XCTAssertEqual(PresetManager.readSettings(fromFile: sidecar)?.values["AOMCaptureFormat"] as? String, "png")
+        let only = try XCTUnwrap(BackupFolderListing.confirmed(source, response: .alertFirstButtonReturn))
+        XCTAssertNil(only.settings)
+        XCTAssertNil(live.object(forKey: "AOMCaptureFormat"))
+    }
+
+    func testRestoreCancelNeverSelectsAReplacementWithOrWithoutSettings() throws {
+        let url = try XCTUnwrap(PresetManager.saveBackup(data: try PresetCodec.encode(profile()),
+                                                          directory: try folder(), settings: try defaults()))
+        let source = try PresetManager.prepareRestore(of: url)
+        XCTAssertNotNil(source.settings)
+        XCTAssertNil(BackupFolderListing.confirmed(source, response: .alertThirdButtonReturn))
+        XCTAssertNil(BackupFolderListing.confirmed(source, response: .cancel))
+        try FileManager.default.removeItem(at: PresetManager.settingsURL(forBackup: url))
+        let legacy = try PresetManager.prepareRestore(of: url)
+        XCTAssertNil(legacy.settings)
+        XCTAssertNil(BackupFolderListing.confirmed(legacy, response: .alertSecondButtonReturn))
+        XCTAssertNil(BackupFolderListing.confirmed(legacy, response: .cancel))
     }
 
     func testAFailedExportIsReported() throws {

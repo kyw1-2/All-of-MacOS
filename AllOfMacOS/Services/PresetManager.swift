@@ -572,31 +572,55 @@ class PresetManager {
                     : "Restoring its settings changes \(changedSettings) setting\(changedSettings == 1 ? "" : "s"): \(changedAreas.joined(separator: ", ")).")
                 if partialSettings { lines.append("Settings it does not hold keep their current values.") }
             } else {
-                lines.append("It has no settings of its own (made before 3.3.1).")
+                lines.append("No readable settings were found. Your settings will stay as they are.")
             }
             if let madeBy { lines.append("Made by All of MacOS \(madeBy).") }
             return lines.joined(separator: "\n")
         }
     }
 
-    static func restorePreview(of backup: URL, current: Preset, defaults: UserDefaults = .standard) -> RestorePreview? {
-        guard let saved = try? decodePresetFile(backup) else { return nil }
-        var preview = RestorePreview()
-        preview.currentAutomations = current.triggers.count
-        preview.backupAutomations = saved.triggers.count
-        preview.currentAppSets = current.appTargets.filter { !$0.isGlobal }.count
-        preview.backupAppSets = saved.appTargets.filter { !$0.isGlobal }.count
-        preview.currentSnapLayouts = current.snapProfiles.count
-        preview.backupSnapLayouts = saved.snapProfiles.count
-        if let settings = readSettings(fromFile: settingsURL(forBackup: backup)) {
-            preview.hasSettings = true
-            preview.madeBy = settings.madeBy
-            preview.partialSettings = settings.format < settingsFormat
-            let changes = settings.changes(against: defaults)
-            preview.changedSettings = changes.count
-            preview.changedAreas = Array(Set(changes.map(settingArea))).sorted()
+    /// The alert and Apply share these values, not just a URL. A same-size
+    /// edit or a replacement settings file during the alert cannot substitute
+    /// other automations or settings for the ones that were reviewed.
+    struct PreparedRestore {
+        let url: URL
+        let preset: Preset
+        let settings: SettingsSnapshot?
+
+        func preview(current: Preset, defaults: UserDefaults = .standard) -> RestorePreview {
+            var preview = RestorePreview()
+            preview.currentAutomations = current.triggers.count
+            preview.backupAutomations = preset.triggers.count
+            preview.currentAppSets = current.appTargets.filter { !$0.isGlobal }.count
+            preview.backupAppSets = preset.appTargets.filter { !$0.isGlobal }.count
+            preview.currentSnapLayouts = current.snapProfiles.count
+            preview.backupSnapLayouts = preset.snapProfiles.count
+            if let settings {
+                preview.hasSettings = true
+                preview.madeBy = settings.madeBy
+                preview.partialSettings = settings.format < PresetManager.settingsFormat
+                let changes = settings.changes(against: defaults)
+                preview.changedSettings = changes.count
+                preview.changedAreas = Array(Set(changes.map(PresetManager.settingArea))).sorted()
+            }
+            return preview
         }
-        return preview
+    }
+
+    static func prepareRestore(of url: URL, readSidecar: Bool = true) throws -> PreparedRestore {
+        let preset = try decodePresetFile(url)
+        let sidecar = settingsURL(forBackup: url)
+        var settings: SettingsSnapshot?
+        if readSidecar,
+           let info = try? sidecar.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+           info.isRegularFile == true, info.isSymbolicLink == false {
+            settings = readSettings(fromFile: sidecar)
+        }
+        return PreparedRestore(url: url, preset: preset, settings: settings)
+    }
+
+    static func restorePreview(of backup: URL, current: Preset, defaults: UserDefaults = .standard) -> RestorePreview? {
+        try? prepareRestore(of: backup).preview(current: current, defaults: defaults)
     }
 
     /// A readable name for the part of AOM a backed-up setting belongs to.
