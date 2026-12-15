@@ -8,9 +8,39 @@ final class StatsReadout: ObservableObject {
     typealias Pin = AOMMenuBarStatus.Pinned
     typealias Counters = [String: (received: UInt32, sent: UInt32)]
 
+    /// Individual rows come from the same sample as the compact status
+    /// item, never from a second monitor or a parsed display string.
+    struct Reading: Equatable, Identifiable {
+        enum Metric: String, Hashable {
+            case cpu, memory, download, upload
+
+            var title: String {
+                switch self {
+                case .cpu: "CPU usage"
+                case .memory: "Memory usage"
+                case .download: "Download"
+                case .upload: "Upload"
+                }
+            }
+
+            var symbol: String {
+                switch self {
+                case .cpu: "cpu"
+                case .memory: "memorychip"
+                case .download: "arrow.down"
+                case .upload: "arrow.up"
+                }
+            }
+        }
+
+        let id: Metric
+        let value: String
+    }
+
     struct Value: Equatable {
         let text: String
         let spoken: String
+        let readings: [Reading]
     }
 
     static let shared = StatsReadout()
@@ -65,18 +95,23 @@ final class StatsReadout: ObservableObject {
     }
 
     static func usage(_ pin: Pin, cpu: Double?, memory: SystemStatus.Memory?) -> Value? {
+        var readings: [Reading] = []
         var parts: [String] = []
         if pin == .cpu || pin == .cpuAndMemory {
             guard let cpu, (0...100).contains(cpu) else { return nil }
-            parts.append("CPU \(Int(cpu.rounded()))%")
+            let value = "\(Int(cpu.rounded()))%"
+            parts.append("CPU " + value)
+            readings.append(.init(id: .cpu, value: value))
         }
         if pin == .memory || pin == .cpuAndMemory {
             guard let memory, memory.total > 0, memory.used > 0 else { return nil }
             let percent = min(100, Double(memory.used) / Double(memory.total) * 100)
-            parts.append("RAM \(Int(percent.rounded()))%")
+            let value = "\(Int(percent.rounded()))%"
+            parts.append("RAM " + value)
+            readings.append(.init(id: .memory, value: value))
         }
         guard !parts.isEmpty else { return nil }
-        return Value(text: parts.joined(separator: " "), spoken: parts.joined(separator: ", "))
+        return Value(text: parts.joined(separator: " "), spoken: parts.joined(separator: ", "), readings: readings)
     }
 
     /// The en family includes Wi-Fi, Ethernet and USB adapters. Prefer
@@ -110,6 +145,7 @@ final class StatsReadout: ObservableObject {
         }
         let down = rate(bytes.received), up = rate(bytes.sent)
         let scope = new.keys.sorted().joined(separator: ", ")
-        return Value(text: "↓\(down) ↑\(up)", spoken: "Download \(down), upload \(up) across \(scope)")
+        return Value(text: "↓\(down) ↑\(up)", spoken: "Download \(down), upload \(up) across \(scope)",
+                     readings: [.init(id: .download, value: down), .init(id: .upload, value: up)])
     }
 }

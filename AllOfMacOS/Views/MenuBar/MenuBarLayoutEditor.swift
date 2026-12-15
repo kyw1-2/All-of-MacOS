@@ -22,6 +22,8 @@ extension AOMMenuShelfItem {
 }
 
 struct MenuBarLayoutEditor: View {
+    private static let wideBoardWidth: CGFloat = 820
+
     @ObservedObject private var model = MenuBarLayoutModel.shared
     @ObservedObject private var modules = AOMModuleSwitches.shared
     @Environment(\.controlActiveState) private var windowState
@@ -87,7 +89,7 @@ struct MenuBarLayoutEditor: View {
                 }
                 .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                 .background(GeometryReader { geometry in
-                    Color.clear.onChange(of: geometry.size.width >= 820, initial: true) { _, wide in
+                    Color.clear.onChange(of: geometry.size.width >= Self.wideBoardWidth, initial: true) { _, wide in
                         wideBoard = wide
                     }
                 })
@@ -98,7 +100,9 @@ struct MenuBarLayoutEditor: View {
                         GeometryReader { proxy in
                             Color.clear.onChange(of: proxy.size, initial: true) { _, size in
                                 AOMPreviewLayoutReport.note("Menu Bar", [
-                                    "laneSize": [Double(size.width), Double(size.height)], "names": showNames
+                                    "laneSize": [Double(size.width), Double(size.height)], "names": showNames,
+                                    "newIconsSection": newItems.rawValue,
+                                    "placementLayout": size.width >= Self.wideBoardWidth ? "wide" : "compact"
                                 ])
                             }
                         }
@@ -324,28 +328,40 @@ struct MenuBarLayoutEditor: View {
     /// The keyboard destination and drag handle share one setting, separate
     /// from the actions that only reveal hidden items temporarily.
     private var placementBar: some View {
-        AOMSectionTitle("Icon Placement") {
-            AOMInfoButton(Self.help, topic: "Arranging menu bar items")
-            Toggle("Names", isOn: $showNames)
-                .toggleStyle(.checkbox)
-                .help("Show app names and locked items beside the icons")
+        // Keep the same picker and focus when the window crosses the
+        // layout breakpoint. Its label stays visible at the narrow width.
+        let layout = wideBoard
+            ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: AOMSpace.x3))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x1))
+        return layout {
+            AOMSectionTitle("Icon Placement") {
+                AOMInfoButton(Self.help, topic: "Arranging menu bar items")
+                Toggle("Names", isOn: $showNames)
+                    .toggleStyle(.checkbox)
+                    .help("Show app names and locked items beside the icons")
+            }
             newItemDestination
         }
         .controlSize(.small)
     }
 
+    private var placementState: MenuBarPlacementState {
+        .init(hidingOn: hiderOn, reading: model.busy, readOnly: model.mirrorReadOnly)
+    }
+
     private var newItemDestination: some View {
-        Picker("New icons", selection: Binding(get: { newItems }, set: { setDestination($0) })) {
+        Picker("New icons go to", selection: Binding(get: { newItems }, set: { setDestination($0) })) {
             ForEach(MenuBarSection.allCases) { section in
                 Label(section.title, systemImage: section.symbol).tag(section)
             }
         }
         .fixedSize()
-        .disabled(!hiderOn || model.busy || model.mirrorReadOnly)
-        .help("Where icons from newly seen apps go")
+        .disabled(!placementState.canChangeDestination)
+        .help(placementState.destinationHelp)
     }
 
     private func setDestination(_ section: MenuBarSection) {
+        guard placementState.canChangeDestination, newItems != section else { return }
         newItems = section
         if !model.isSample { MenuBarPrefs.newItemsSection = section }
     }
@@ -460,24 +476,19 @@ struct MenuBarLayoutEditor: View {
                         .fixedSize(horizontal: true, vertical: false)
                     Text("\(items.count)").font(AOMFont.callout.weight(.medium).monospacedDigit())
                         .foregroundStyle(AOMColor.textGuide)
-                    if !wideBoard {
-                        if newItems == section { pill }
-                        Spacer(minLength: AOMSpace.x2)
-                        Text(targeted == section ? targetText : section.caption)
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                            .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
-                    }
+                    if !wideBoard && newItems == section { pill }
                 }
-                if wideBoard {
-                    Text(targeted == section ? targetText : section.caption)
-                        .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if newItems == section { pill }
-                }
+                Text(targeted == section ? targetText : section.caption)
+                    .font(wideBoard ? AOMFont.callout : AOMFont.caption)
+                    .foregroundStyle(AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                if wideBoard && newItems == section { pill }
             }
             .frame(width: wideBoard ? 184 : nil, alignment: .leading)
             if items.isEmpty {
-                Text(isTarget ? "Drop here" : "Drag icons here")
+                Text(isTarget ? "Drop here"
+                     : model.mirrorReadOnly || model.busy || !MenuBarMap.allows(section, hiderOn: hiderOn)
+                        ? "No icons here" : "Drag icons here")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
             } else {
@@ -536,10 +547,11 @@ struct MenuBarLayoutEditor: View {
                 Label("New Menu Bar Items", systemImage: "tray.and.arrow.down").font(AOMFont.caption.weight(.semibold))
                     .padding(6).background(Capsule().fill(AOMColor.accent)).foregroundStyle(.white)
             }
-            .disabled(!hiderOn || model.busy || model.mirrorReadOnly)
-            .help("New menu bar icons land here; drag the pill to change that")
-            .accessibilityLabel("New Menu Bar Items go to \(newItems.title)")
-            .accessibilityHint("Use the New icons picker to change the destination")
+            .disabled(!placementState.canChangeDestination)
+            .help(placementState.canChangeDestination
+                  ? "New menu bar icons land here; drag the pill to change that" : placementState.destinationHelp)
+            .accessibilityLabel("New menu bar icons go to \(newItems.title)")
+            .accessibilityHint("Use the New icons go to picker to change the destination")
     }
 
     /// The selected icon: where it is, why it can't move if it can't, and

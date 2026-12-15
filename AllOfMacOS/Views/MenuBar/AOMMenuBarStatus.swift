@@ -32,7 +32,7 @@ enum AOMMenuBarStatus {
                 return (paused ? "REC ❚❚ " : "REC ") + String(format: "%02dm", minutes)
             case .micMuted: return "Mic Off"
             case .triggersPaused: return "Paused"
-            case .meeting(let minutes): return "\(minutes)m"
+            case .meeting(let minutes): return MenuBarMeetingCountdown.token(minutes)
             }
         }
 
@@ -43,7 +43,8 @@ enum AOMMenuBarStatus {
                 return paused ? "Screen recording paused at \(minutes) min" : "Screen recording, \(minutes) min"
             case .micMuted: return "Microphone muted"
             case .triggersPaused: return "Gestures and shortcuts paused"
-            case .meeting(let minutes): return "Next meeting in \(minutes) min"
+            case .meeting(let minutes):
+                return minutes > 0 ? "Next meeting in \(MenuBarMeetingCountdown.minuteLabel(minutes))" : "Meeting in progress"
             }
         }
     }

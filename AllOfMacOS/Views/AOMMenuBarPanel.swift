@@ -273,6 +273,8 @@ struct AOMMenuBarPanel: View {
     /// 7.24: the recent copies strip.
     @ObservedObject private var clipboard = ClipboardStore.shared
     @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
+    @AppStorage(AOMMenuBarStatus.pinnedKey) private var statsPin = AOMMenuBarStatus.Pinned.none.rawValue
+    @AppStorage(MenuBarWeather.combinedKey) private var weatherPinned = false
 
     /// The same actions power the live panel, the editor and the read-only
     /// layout preview. No status is inferred from a pinned command's title.
@@ -363,12 +365,15 @@ struct AOMMenuBarPanel: View {
         .aomEvery(model.recording ? 1 : 5, while: model.hasActiveSessions) { model.refresh() }
     }
 
-    /// 7.28: the battery row and, when turned on, the month and world clocks (Dato).
+    /// Additional readings. The stats rows mirror the status item's
+    /// existing sample when a reading was chosen; no panel-only monitor.
     private var panelAccessory: AnyView? {
         let showsBattery = battery.power?.percent != nil
         let showsCalendar = PanelCalendar.isEnabled
-        guard showsBattery || showsCalendar else { return nil }
-        return AnyView(VStack(spacing: 10) {
+        let showsStats = !weatherPinned && AOMMenuBarStatus.Pinned(rawValue: statsPin)?.isStat == true
+        guard showsStats || showsBattery || showsCalendar else { return nil }
+        return AnyView(VStack(spacing: AOMSpace.x2) {
+            if showsStats { AOMPanelStatsReadout() }
             if showsBattery { batteryRow }
             if showsCalendar {
                 PanelCalendarCard(onOpenSchedule: {
