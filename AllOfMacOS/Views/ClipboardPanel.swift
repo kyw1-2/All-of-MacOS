@@ -609,9 +609,8 @@ final class ClipboardPanelController {
             let capture = CaptureHistoryEntry(image: image, kind: .area, capturedAt: item.createdAt,
                                              windowTitle: item.title, fileURL: nil)
             hideImmediately()
-            AnnotationEditorController.shared.open(capture: capture, url: nil, onApply: { [weak self] image in
-                self?.store.editImage(entryID: item.id, image: image)
-            })
+            let edit = ClipboardImageEdit(entryID: item.id, expectedVersion: item.contentVersion, store: store)
+            AnnotationEditorController.shared.open(capture: capture, url: nil, historyEdit: edit)
         } else if item.kind == .color, let text = item.text {
             closePreview()
             ClipboardColorEditor.shared.show(hex: text) { [weak self] value in self?.store.editText(entryID: item.id, text: value) }

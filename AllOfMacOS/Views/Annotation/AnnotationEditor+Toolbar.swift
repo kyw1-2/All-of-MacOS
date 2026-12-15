@@ -106,14 +106,16 @@ extension AnnotationEditorView {
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .padding(.trailing, AOMSpace.x2).frame(height: AOMFeatureSize.barControlHeight)
+                .disabled(exportInFlight)
                 .help("Save options")
                 .accessibilityLabel("Save options")
             }
             .background(AOMColor.track, in: Capsule())
-            if let onApply {
-                Button("Apply to Clipboard") {
-                    if let image = renderedImage() { onApply(image); markSaved(); status = "Updated clipboard image." }
-                }.buttonStyle(AOMSoftButtonStyle()).controlSize(.large).fixedSize()
+            if historyEdit != nil {
+                Button("Update History") { applyToHistory(closeWhenDone: false) }
+                    .buttonStyle(AOMSoftButtonStyle()).controlSize(.large).fixedSize()
+                    .disabled(exportInFlight)
+                    .help("Update this image in Clipboard History")
             }
             Button { done() } label: {
                 Text("Done").font(AOMFont.headline)
@@ -123,7 +125,7 @@ extension AnnotationEditorView {
             }
             .buttonStyle(.plain).fixedSize()
             .disabled(exportInFlight)
-            .help(onApply != nil ? "Apply to the clipboard and close" : "Save changes and close")
+            .help(historyEdit != nil ? "Update clipboard history and close" : "Save changes and close")
             .accessibilityLabel("Done")
         }
     }

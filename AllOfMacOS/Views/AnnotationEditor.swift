@@ -17,9 +17,9 @@ final class AnnotationEditorController {
 
     private var editors: [UUID: AnnotationEditorWindow] = [:]
 
-    func open(capture: CaptureHistoryEntry, url: URL?, onApply: ((CGImage) -> Void)? = nil) {
+    func open(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit? = nil) {
         let id = UUID()
-        let window = AnnotationEditorWindow(capture: capture, url: url, onApply: onApply)
+        let window = AnnotationEditorWindow(capture: capture, url: url, historyEdit: historyEdit)
         window.onClose = { [weak self] in self?.editors.removeValue(forKey: id) }
         editors[id] = window
         window.present()
@@ -161,10 +161,12 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
     var onClose: (() -> Void)?
     let capture: CaptureHistoryEntry
     let session = AnnotationEditorSession()
+    private let historyEdit: ClipboardImageEdit?
     private var closeConfirmed = false
 
-    init(capture: CaptureHistoryEntry, url: URL?, document: AnnotationDocument? = nil, projectURL: URL? = nil, onApply: ((CGImage) -> Void)? = nil) {
+    init(capture: CaptureHistoryEntry, url: URL?, document: AnnotationDocument? = nil, projectURL: URL? = nil, historyEdit: ClipboardImageEdit? = nil) {
         self.capture = capture
+        self.historyEdit = historyEdit
         let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
         // 1120 pt fits the whole tool bar (tools, Undo/Redo and the output
         // actions) without scrolling, on screens wide enough for it.
@@ -182,7 +184,7 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 740, height: 480)
         super.init(window: window)
-        window.contentView = NSHostingView(rootView: AnnotationEditorView(capture: capture, fileURL: url, document: document, projectURL: projectURL, onApply: onApply, session: session))
+        window.contentView = NSHostingView(rootView: AnnotationEditorView(capture: capture, fileURL: url, document: document, projectURL: projectURL, historyEdit: historyEdit, session: session))
         window.delegate = self
         session.close = { [weak self] in
             self?.closeConfirmed = true
@@ -228,6 +230,7 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
     }
 
     func windowWillClose(_ notification: Notification) {
+        historyEdit?.cancel()
         onClose?()
     }
 }
@@ -236,7 +239,7 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
 struct AnnotationEditorView: View {
     let capture: CaptureHistoryEntry
     let fileURL: URL?
-    let onApply: ((CGImage) -> Void)?
+    let historyEdit: ClipboardImageEdit?
     @State var projectURL: URL?
     @State var presets = AnnotationStylePreset.load()
 
@@ -305,11 +308,11 @@ struct AnnotationEditorView: View {
     @State var eraserChanged = false
     @State var eraserCount = 0
 
-    init(capture: CaptureHistoryEntry, fileURL: URL?, document: AnnotationDocument? = nil, projectURL: URL? = nil, onApply: ((CGImage) -> Void)? = nil,
+    init(capture: CaptureHistoryEntry, fileURL: URL?, document: AnnotationDocument? = nil, projectURL: URL? = nil, historyEdit: ClipboardImageEdit? = nil,
          session: AnnotationEditorSession? = nil) {
         self.capture = capture
         self.fileURL = fileURL
-        self.onApply = onApply
+        self.historyEdit = historyEdit
         self.session = session
         _projectURL = State(initialValue: projectURL)
         let initial = document ?? AnnotationDocument(baseImage: capture.image)
@@ -317,15 +320,13 @@ struct AnnotationEditorView: View {
         // preset-only edit still counts as a change worth saving.
         _savedState = State(initialValue: AnnotationSavedState(initial))
         var opened = initial
-        if document == nil, onApply == nil, let automatic = AnnotationBackgroundPresetStore.automaticBackground() {
+        if document == nil, historyEdit == nil, let automatic = AnnotationBackgroundPresetStore.automaticBackground() {
             opened.background = automatic
         }
         _document = State(initialValue: opened)
     }
 
     var isDirty: Bool { AnnotationSavedState(document) != savedState }
-
-    func markSaved() { savedState = AnnotationSavedState(document) }
 
     /// F-04C: records the exact document state that was written to disk.
     ///
