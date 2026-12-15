@@ -262,6 +262,29 @@ final class AOMToolbarSubtitles: ObservableObject {
     }
 }
 
+/// A native List can write its binding during an update. Commit on the
+/// next turn, but only the latest choice and only during this exact visit.
+/// Checking just the page name would miss a route away and back.
+@MainActor
+final class AOMSidebarSelection {
+    private var revision: UInt64 = 0
+
+    func request(_ next: AOMMainTab?, from source: AOMMainTab,
+                 in navigation: AOMNavigation) -> (@MainActor () -> Void)? {
+        guard let next, navigation.selected == source else { return nil }
+        revision &+= 1
+        guard next != source else { return nil }
+        let ticket = revision
+        let activity = navigation.activity(for: source)
+        let visit = activity.generation
+        return { [weak self, weak navigation] in
+            guard self?.revision == ticket, let navigation, navigation.selected == source,
+                  activity.isActive, activity.generation == visit else { return }
+            navigation.selected = next
+        }
+    }
+}
+
 /// Native page selection with one launcher button, one route per page
 /// and a persistent utility footer. A keyboard hint is shown in context,
 /// but never takes space from a badge or obscures a tool's name.
@@ -282,20 +305,13 @@ struct AOMSidebar: View, Equatable {
             && lhs.snappingOn == rhs.snappingOn && lhs.paletteKeys == rhs.paletteKeys
     }
 
+    @State private var pending = AOMSidebarSelection()
     private var selection: Binding<AOMMainTab?> {
-        // 7.21.1: the List writes its selection during a view update. Setting
-        // `selectedMainTab` there published AppState, AOMNavigation,
-        // AOMPageActivity and the history inside that update — the 49–77
-        // "Publishing changes from within view updates" faults per launch or
-        // page switch (backtrace: this setter → AOMNavigation.selected.didSet
-        // → AOMPageActivity.setActive). The write now lands on the next turn.
-        Binding(get: { selected },
-                set: { value in
-                    guard let tab = value, tab != appState.selectedMainTab else { return }
-                    DispatchQueue.main.async { [appState] in
-                        if appState.selectedMainTab != tab { appState.selectedMainTab = tab }
-                    }
-                })
+        Binding(get: { selected }, set: { value in
+            if let apply = pending.request(value, from: selected, in: appState.navigation) {
+                DispatchQueue.main.async { apply() }
+            }
+        })
     }
 
     @ObservedObject private var layout = AOMWorkspaceLayout.shared
@@ -330,9 +346,8 @@ struct AOMSidebar: View, Equatable {
                 Section {
                     ForEach(pinned) { tab in navigationItem(tab, pinned: pinned) }
                         .onMove { source, destination in
-                            var ordered = pinned
-                            ordered.move(fromOffsets: source, toOffset: destination)
-                            favoritesRaw = AOMSidebarFavorites.encode(ordered)
+                            favoritesRaw = AOMSidebarFavorites.moving(favoritesRaw, expected: pinned,
+                                                                     from: source, to: destination)
                         }
                 } header: { sectionHeader("Favorites") }
             }
@@ -477,7 +492,7 @@ struct AOMSidebar: View, Equatable {
             }
         case .audio:
             if AppAudioMixerService.shared.isSupported {
-                Toggle("App Audio", isOn: Binding(get: { AppAudioMixerService.shared.soundEnabled },
+                Toggle("App Mixing", isOn: Binding(get: { AppAudioMixerService.shared.soundEnabled },
                                                   set: { AppAudioMixerService.shared.soundEnabled = $0 }))
             }
         case .folderRules, .textActions, .files, .focus:
@@ -493,20 +508,26 @@ struct AOMSidebar: View, Equatable {
         if tab != .home {
             Divider()
             if let index = pinned.firstIndex(of: tab) {
-                Button("Remove from Favorites") { favoritesRaw = AOMSidebarFavorites.encode(pinned.filter { $0 != tab }) }
+                Button("Remove from Favorites") {
+                    favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: false)
+                }
                 if index > 0 {
                     Button("Move Up") {
-                        var list = pinned; list.swapAt(index, index - 1); favoritesRaw = AOMSidebarFavorites.encode(list)
+                        favoritesRaw = AOMSidebarFavorites.moving(favoritesRaw, expected: pinned,
+                                                                 from: IndexSet(integer: index), to: index - 1)
                     }
                 }
                 if index < pinned.count - 1 {
                     Button("Move Down") {
-                        var list = pinned; list.swapAt(index, index + 1); favoritesRaw = AOMSidebarFavorites.encode(list)
+                        favoritesRaw = AOMSidebarFavorites.moving(favoritesRaw, expected: pinned,
+                                                                 from: IndexSet(integer: index), to: index + 2)
                     }
                 }
             } else {
-                Button("Add to Favorites") { favoritesRaw = AOMSidebarFavorites.encode(pinned + [tab]) }
-                    .disabled(pinned.count >= AOMSidebarFavorites.limit)
+                Button("Add to Favorites") {
+                    favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: true)
+                }
+                .disabled(pinned.count >= AOMSidebarFavorites.limit)
             }
         }
         if let module = AOMModule(tab: tab) {
@@ -1150,6 +1171,15 @@ enum AOMSidebarFavorites {
             if result.count == limit { break }
         }
         return result
+    }
+
+    /// A menu or drag can outlive the order its indices refer to.
+    static func moving(_ raw: String, expected: [AOMMainTab], from source: IndexSet, to destination: Int) -> String {
+        guard decode(raw) == expected, !source.isEmpty, source.allSatisfy({ expected.indices.contains($0) }),
+              (0...expected.count).contains(destination) else { return raw }
+        var next = expected
+        next.move(fromOffsets: source, toOffset: destination)
+        return encode(next)
     }
 
     static func updating(_ raw: String, tab: AOMMainTab, pinned: Bool) -> String {
