@@ -291,8 +291,12 @@ struct AnnotationEditorView: View {
     @State var cropAspect: CGFloat = 0
     @State var snapToEdges = true
 
-    /// The draft object currently being dragged out.
-    @State var draft: AnnotationObject?
+    /// Replacing the draft also invalidates the live freehand bounds.
+    @State var canvasDraft = AnnotationCanvasDraft()
+    var draft: AnnotationObject? {
+        get { canvasDraft.object }
+        nonmutating set { canvasDraft = AnnotationCanvasDraft(newValue) }
+    }
     @State var dragStart: CGPoint?
     /// Which handle of a selected object is being dragged, if any.
     @State var activeHandle: ResizeHandle?
