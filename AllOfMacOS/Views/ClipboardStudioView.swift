@@ -78,9 +78,9 @@ struct ClipboardStudioView: View {
     @ObservedObject private var store = ClipboardStore.shared
     @StateObject private var search = ClipboardPanelState()
     @ObservedObject private var preferences = ClipboardPreferences.shared
-    // 7.34 (DESIGN.md, Paste): Clipboard is a board of cards by default;
-    // keep the saved choice, with List and Gallery visible in the toolbar.
-    @AppStorage("AOMClipboardGridLayout") private var gridLayout = true
+    // 7.66 (redesign P0): a list with the item beside it by default, as Notes
+    // and Mail; a saved Gallery choice stays, and the toolbar switches both.
+    @AppStorage("AOMClipboardGridLayout") private var gridLayout = false
     @State private var target = AOMActionTarget<UUID>()
     @Environment(\.aomPageActivity) private var pageActivity
     @FocusState private var galleryFocused: Bool
@@ -99,7 +99,7 @@ struct ClipboardStudioView: View {
     @State private var boardPendingDeletion: ClipboardStore.BoardDeletionReview?
     @StateObject private var toast = AOMToastModel()
     /// List + detail (design-3.4.0 b.2): the list column's width.
-    @AppStorage("AOMClipboardListWidth") private var listWidth: Double = 320
+    @AppStorage("AOMClipboardListWidth") private var listWidth: Double = 294
     /// Workbench 2 (D15, D09): the selected item's details in a trailing
     /// inspector when the window has room; in the detail otherwise.
     @AppStorage("AOMClipboardInspector") private var showsInspector = true
@@ -732,28 +732,17 @@ struct ClipboardStudioView: View {
         }
     }
 
-    /// Two lines per item, like a Mail or Notes list: the title in Body over
-    /// the source and the time in Callout. Hierarchical styles turn white on
-    /// selection.
+    /// 7.66 (redesign P0): an item as Notes and Mail list one — the source
+    /// app's icon (the picture, the colour), the title in Headline over the
+    /// kind and the source, the time at the end. Hierarchical styles turn
+    /// white on selection.
     private func libraryRow(_ entry: ClipboardEntry, matching terms: [String]) -> some View {
-        let detail = [entry.kind.displayName, Self.listSource(entry), AOMRelativeTime.string(entry.lastCopiedAt)]
-            .compactMap { $0 }.aomMetaLine()
-        return HStack(spacing: AOMSpace.x2) {
-            Group {
-                if entry.kind == .color, !ClipboardSecretDisplay.conceals(entry), let hex = entry.text {
-                    Circle().fill(Color(hex: hex))
-                        .overlay(Circle().strokeBorder(AOMColor.hairline, lineWidth: 0.5))
-                        .frame(width: AOMIcon.row - AOMSpace.x1, height: AOMIcon.row - AOMSpace.x1)
-                } else {
-                    Image(systemName: ClipboardSecretDisplay.conceals(entry) ? "lock" : entry.kind.symbol)
-                        .aomText(AOMFont.body, .secondary)
-                }
-            }
-            .frame(width: AOMIcon.row)
-            .accessibilityHidden(true)
+        let detail = [entry.kind.displayName, Self.listSource(entry)].compactMap { $0 }.aomMetaLine()
+        return HStack(spacing: AOMSpace.x3) {
+            ClipboardRowLead(entry: entry, concealed: ClipboardSecretDisplay.conceals(entry))
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(ClipboardCardTitle.list(entry, matching: terms))
-                    .font(AOMFont.body)
+                    .font(AOMFont.headline)
                     .lineLimit(1)
                     // 7.21 (HIG Lists and tables): a link or file keeps its
                     // beginning and its end ("developer.apple.com/…/sidebars").
@@ -764,13 +753,19 @@ struct ClipboardStudioView: View {
             }
             .layoutPriority(1)
             Spacer(minLength: AOMSpace.x1)
-            if !entry.pinboardIDs.isEmpty {
-                Image(systemName: "pin.fill").font(AOMFont.caption).foregroundStyle(.secondary)
-                    .accessibilityLabel("Pinned")
+            VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
+                Text(AOMRelativeTime.string(entry.lastCopiedAt))
+                    .aomText(AOMFont.caption.monospacedDigit(), .secondary)
+                    .lineLimit(1)
+                if !entry.pinboardIDs.isEmpty {
+                    Image(systemName: "pin.fill").font(AOMFont.caption).foregroundStyle(.secondary)
+                        .accessibilityLabel("Pinned")
+                }
             }
+            .fixedSize()
         }
-        .padding(.vertical, AOMSpace.x0_5)
-        .frame(minHeight: AOMSize.rowDetail - AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x1)
+        .frame(minHeight: ClipboardRowLead.side + AOMSpace.x2)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .help(ClipboardSecretDisplay.title(entry))
@@ -1119,11 +1114,11 @@ struct ClipboardStudioView: View {
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .automatic) {
             Picker("Layout", selection: $gridLayout) {
-                Label("Gallery", systemImage: "square.grid.2x2").tag(true)
                 Label("List", systemImage: "list.bullet").tag(false)
+                Label("Gallery", systemImage: "square.grid.2x2").tag(true)
             }
             .aomSegmented().labelsHidden().fixedSize()
-            .help("Show cards or a list with a preview")
+            .help("Show a list with the item beside it, or cards")
             .accessibilityIdentifier("ClipboardLibraryLayout")
         }
         ToolbarItem(placement: .automatic) {
@@ -1456,6 +1451,68 @@ func clipboardBoardColor(_ name: String) -> Color {
     }
 }
 
+// MARK: - List row lead (7.66)
+
+/// A list row's leading mark: the picture for an image, the colour for a
+/// colour, a lock for a hidden item, otherwise the source app's icon (the
+/// kind's symbol when the app is unknown). Images decode off the main thread.
+private struct ClipboardRowLead: View {
+    let entry: ClipboardEntry
+    let concealed: Bool
+    @Environment(\.aomPageActivity) private var pageActivity
+    @State private var decoded: (revision: UUID, image: CGImage)?
+    static let side: CGFloat = 32
+
+    var body: some View {
+        content
+            .frame(width: Self.side, height: Self.side)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var content: some View {
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+        if concealed {
+            symbol("lock")
+        } else if entry.kind == .color, let hex = entry.text {
+            shape.fill(Color(hex: hex)).overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+        } else if entry.kind == .image {
+            Group {
+                if let image = decoded?.revision == entry.contentVersion ? decoded?.image : nil {
+                    Image(decorative: image, scale: 1).resizable().interpolation(.medium).aspectRatio(contentMode: .fill)
+                } else {
+                    symbol("photo")
+                }
+            }
+            .frame(width: Self.side, height: Self.side)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+            .aomVisibleTask(id: entry.contentVersion) { await decode() }
+        } else if let icon = AppMetadataCache.shared.icon(for: entry.sourceBundleID) {
+            Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+        } else {
+            symbol(entry.kind.symbol)
+        }
+    }
+
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .aomText(AOMFont.body, .secondary)
+            .frame(width: Self.side, height: Self.side)
+            .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+    }
+
+    private func decode() async {
+        guard decoded?.revision != entry.contentVersion else { return }
+        let snapshot = entry
+        let data = await Task.detached(priority: .userInitiated) { snapshot.imageData }.value
+        guard let data, !Task.isCancelled,
+              let result = await ClipboardThumbnailCache.shared.cancellablePreview(
+                  id: snapshot.id, revision: snapshot.contentVersion, data: data),
+              !Task.isCancelled, pageActivity.isActive, let image = result.image else { return }
+        decoded = (snapshot.contentVersion, image)
+    }
+}
+
 // MARK: - Clipboard Studio Card
 
 private struct ClipboardStudioCard: View, Equatable {
@@ -1475,8 +1532,6 @@ private struct ClipboardStudioCard: View, Equatable {
     let onPreview: () -> Void
     let onTogglePin: (ClipboardPinboard) -> Void
     let onDelete: () -> Void
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
     private var appIcon: NSImage? { AppMetadataCache.shared.icon(for: entry.sourceBundleID) }
 
     /// A store revision includes edits to content, metadata and boards.
@@ -1488,17 +1543,15 @@ private struct ClipboardStudioCard: View, Equatable {
         lhs.isSelected == rhs.isSelected && (!lhs.isSelected || lhs.keyboardHere == rhs.keyboardHere)
     }
 
-    /// 7.46 (Paste's card, PASTE-UIUX-SPEC §1): a square object, a header in the
-    /// source app's colour with the type and the time, the content as the body,
-    /// and a quiet footer that turns into the quick actions on hover.
+    /// 7.46 (Paste's card): a square object, a header line with the source and
+    /// the time, the content as the body, and a quiet footer that turns into
+    /// the quick actions on hover. 7.66: the header is one neutral line.
     nonisolated static let side: CGFloat = 232
-    /// Room for two lines of source information and at least 92 pt of preview.
+    /// Room for the header line and at least 100 pt of preview.
     nonisolated static let compactMinimum: CGFloat = 164
     private var compact: Bool { cardSide < Self.side - AOMSpace.x6 }
-    static let headerHeight: CGFloat = 52
+    static let headerHeight: CGFloat = 36
     static let footerHeight: CGFloat = 34
-    /// The source app's icon, large in the header as Paste draws it.
-    static let iconSide: CGFloat = 52
 
     private var pinned: [ClipboardPinboard] { boards.filter { entry.pinboardIDs.contains($0.id) } }
 
@@ -1573,27 +1626,36 @@ private struct ClipboardStudioCard: View, Equatable {
         .accessibilityAction(named: "Preview", onPreview)
     }
 
+    /// 7.66 (redesign P0): the source as its app's icon at 16 pt beside the
+    /// title and the time — not a band of the app's colour, which repeated
+    /// one hue across a board of one app's clips.
     private var headerStrip: some View {
-        let style = AppMetadataCache.shared.bannerStyle(for: entry.sourceBundleID, name: entry.sourceName,
-                                                         dark: scheme == .dark, increasedContrast: contrast == .increased)
         let title = ClipboardCardTitle.header(entry, concealed: concealed)
         let age = AOMRelativeTime.string(entry.lastCopiedAt)
-        let origin = entry.kind == .text || entry.kind == .file
-            ? [entry.sourceName, age].compactMap { $0 }.aomMetaLine() : age
-        return ClipboardCardHeader(style: style, icon: appIcon, iconHelp: entry.sourceName,
-                                   height: compact ? AOMSize.listRowDouble : Self.headerHeight,
-                                   iconSide: compact ? AOMSize.rowDetail : Self.iconSide) {
-            Text(title).font(compact ? AOMFont.pageStatus : AOMFont.section).lineLimit(1)
-            ViewThatFits(in: .horizontal) {
-                Text(origin).fixedSize()
-                Text(age)
+        let origin = [entry.sourceName, age].compactMap { $0 }.aomMetaLine()
+        return HStack(spacing: AOMSpace.x2) {
+            Group {
+                if let appIcon {
+                    Image(nsImage: appIcon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                } else {
+                    Image(systemName: entry.kind.symbol).aomText(AOMFont.caption, AOMColor.textSecondary)
+                }
             }
-            .font(AOMFont.caption.monospacedDigit())
-            .lineLimit(1)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(origin)
-            .help(origin)
+            .frame(width: AOMIcon.row, height: AOMIcon.row)
+            .accessibilityHidden(true)
+            Text(title)
+                .aomText(AOMFont.headline, AOMColor.text)
+                .lineLimit(1)
+            Spacer(minLength: AOMSpace.x1)
+            Text(age)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityLabel(origin)
         }
+        .padding(.horizontal, AOMSpace.x3)
+        .frame(height: compact ? AOMSize.rowStandard : Self.headerHeight)
+        .help(origin)
     }
 
     /// The footer: the metadata at rest; Copy, Pin and Delete while hovered

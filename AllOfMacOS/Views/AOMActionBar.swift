@@ -208,9 +208,10 @@ struct AOMActionBar: View {
                     }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                     .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { laidOut in
+                        // 7.66: the list (the default) and the gallery both put
+                        // Add to Paste Stack among the bar's first three.
                         guard tab == .clipboard, action.id == "clip.stack.add", AOMWorkbenchPreviewData.enabled,
-                              CommandLine.arguments.contains("--aom-preview-clipboard-selection"),
-                              context.actions.contains(where: { $0.id == "clip.preview" }) else { return }
+                              CommandLine.arguments.contains("--aom-preview-clipboard-selection") else { return }
                         AOMPreviewLayoutReport.note("Clipboard", ["selectedActionBar": laidOut])
                     }
 #endif

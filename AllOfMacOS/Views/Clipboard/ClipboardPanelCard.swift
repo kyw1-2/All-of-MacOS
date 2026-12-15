@@ -124,9 +124,9 @@ struct ClipboardCardView: View, Equatable {
         // focus, gray while typing in the search field.
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: Self.radius + AOMSpace.x1, style: .continuous)
-                    .strokeBorder(searchActive ? AOMColor.textGuide : AOMColor.accent, lineWidth: 3)
-                    .padding(-AOMSpace.x1)
+                RoundedRectangle(cornerRadius: Self.radius + 3, style: .continuous)
+                    .strokeBorder(searchActive ? AOMColor.textGuide : AOMColor.accent, lineWidth: 2)
+                    .padding(-3)
                     .allowsHitTesting(false)
             }
         }
