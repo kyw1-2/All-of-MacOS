@@ -75,6 +75,38 @@ final class AudioWorkspacePresentationTests: XCTestCase {
         XCTAssertEqual(AudioOutputReadback(level: 0.55, mute: false, writable: true).label, "55%")
     }
 
+    func testMuteClickChecksTheVisibleActionOnceAndDeclinesAChangedDeviceOrExternalMute() throws {
+        let playing = AudioOutputReadback(level: 0.55, mute: false, writable: true)
+        let muted = AudioOutputReadback(level: 0.55, mute: true, writable: true)
+        let shown = try XCTUnwrap(AudioMuteIntent(a, reading: playing))
+        var probes = 0
+        XCTAssertFalse(shown.accepts(b, reading: playing) { _ in probes += 1; return playing })
+        XCTAssertFalse(shown.accepts(a, reading: muted) { _ in probes += 1; return playing })
+        XCTAssertEqual(probes, 0, "An already outdated action does not probe any hardware.")
+        XCTAssertFalse(shown.accepts(a, reading: playing) { device in
+            XCTAssertEqual(device, a)
+            probes += 1
+            return muted
+        })
+        XCTAssertEqual(probes, 1)
+        XCTAssertFalse(shown.accepts(a, reading: playing) { _ in nil })
+        XCTAssertFalse(shown.accepts(a, reading: playing) { _ in AudioOutputReadback() })
+        XCTAssertTrue(shown.accepts(a, reading: playing) { _ in playing })
+    }
+
+    func testMuteAdmissionKeepsScalarFallbackAndIndependentMuteSwitches() throws {
+        let unknown = AudioOutputReadback()
+        XCTAssertNil(AudioMuteIntent(a, reading: unknown))
+        XCTAssertNil(AudioMuteIntent(nil, reading: AudioOutputReadback(mute: true)))
+        let zero = AudioOutputReadback(level: 0, writable: true)
+        let unmute = try XCTUnwrap(AudioMuteIntent(a, reading: zero))
+        XCTAssertTrue(unmute.accepts(a, reading: zero) { _ in zero })
+        XCTAssertFalse(unmute.accepts(a, reading: zero) { _ in AudioOutputReadback(level: 0, mute: false) })
+        let independent = AudioOutputReadback(mute: false)
+        let mute = try XCTUnwrap(AudioMuteIntent(a, reading: independent))
+        XCTAssertTrue(mute.accepts(a, reading: independent) { _ in independent })
+    }
+
     func testOnlyNewestVolumeCompletionClearsADraftAndDragsCannotFollowASwitch() throws {
         var interaction = AudioVolumeInteraction()
         interaction.beginDrag(a)

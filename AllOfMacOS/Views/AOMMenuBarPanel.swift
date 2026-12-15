@@ -169,11 +169,10 @@ final class AOMMenuBarPanelModel: ObservableObject {
         let devices = AudioOutputService.devices()
         let current = AudioOutputService.currentDeviceID()
         let candidate = devices.first { $0.id == current }
-        let reading = candidate.flatMap { AudioOutputService.readback(for: $0) }
+        let reading = candidate.flatMap(AudioOutputReadback.measured)
         let confirmed = generation == AudioOutputService.outputRouteGeneration && reading != nil
         var next = Sound(devices: devices, current: confirmed ? candidate : nil, generation: generation,
-                         reading: AudioOutputReadback(level: reading?.level, mute: reading?.mute,
-                                                      writable: reading?.writable == true))
+                         reading: reading ?? AudioOutputReadback())
         if let drag = volumeDragTarget, drag == next.stamp, next.reading.adjustable {
             next.volume = sound.volume
         }
@@ -281,11 +280,12 @@ final class AOMMenuBarPanelModel: ObservableObject {
 
     func toggleMute(from displayed: Sound) {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests, !switching, !muting else { return }
-        guard let source = displayed.stamp, source == sound.stamp, displayed.reading.muted != nil,
-              displayed.reading.muted == sound.reading.muted,
+        guard let source = displayed.stamp, source == sound.stamp,
+              let shown = AudioMuteIntent(source.device, reading: displayed.reading),
+              shown.accepts(sound.stamp?.device, reading: sound.reading, read: AudioOutputReadback.measured),
               source.accepts(AudioOutputTarget.current, generation: AudioOutputService.outputRouteGeneration) else {
             refreshSound()
-            volumeIssue = "Output changed. Check mute and try again."
+            volumeIssue = "Output or mute changed. Check the updated status and try again."
             return
         }
         volumeRevision &+= 1
