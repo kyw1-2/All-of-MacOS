@@ -71,12 +71,12 @@ final class SystemTriggerMonitor {
         activationGroups = groups
         entries = triggers.compactMap { trigger in
             guard trigger.isEnabled, case .systemEvent(let kind) = trigger.input,
-                  TriggerValidation.systemProblem(for: kind) == nil else { return nil }
+                  TriggerValidation.problem(for: trigger) == nil else { return nil }
             return Entry(id: trigger.id, kind: kind,
                          actions: trigger.actions,
                          appBundleID: trigger.appBundleID,
                          activationGroupID: trigger.activationGroupID,
-                         valueBinding: trigger.valueBinding.flatMap { $0.problem(for: trigger.input) == nil ? $0 : nil })
+                         valueBinding: trigger.valueBinding)
         }
         guard !entries.isEmpty else { return }
 

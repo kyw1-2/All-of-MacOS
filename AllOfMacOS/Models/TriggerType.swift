@@ -413,7 +413,7 @@ enum TriggerValidation {
     static func problem(for trigger: Trigger) -> String? {
         if let problem = problem(for: trigger.input, requiredModifiers: trigger.requiredModifiers) { return problem }
         if case .systemEvent(let kind) = trigger.input, let problem = systemProblem(for: kind) { return problem }
-        return trigger.valueBinding?.problem(for: trigger.input)
+        return trigger.valueBindingIssue
     }
 }
 
