@@ -203,6 +203,25 @@ struct WorkspaceHistoryState: Equatable {
                  loading: loading, storage: storage)
     }
 
+    /// Start only when saving is available; always permit stopping an
+    /// in-memory collector during an initial read or storage failure.
+    func allowsCollection(_ collect: Bool, engineOn: Bool) -> Bool {
+        guard engineOn, enabled, collect == paused else { return false }
+        return !collect || (!loading && storage == .ok)
+    }
+
+    @MainActor
+    static func current(_ store: ClipboardStore) -> Self {
+        Self(enabled: store.settings.enabled, paused: store.paused, loading: store.isLoading, storage: store.storageStatus)
+    }
+
+    /// A menu or a row can outlive both the settings and the master switch.
+    @MainActor
+    static func setCollection(_ collect: Bool, in store: ClipboardStore, engineOn: Bool) {
+        guard current(store).allowsCollection(collect, engineOn: engineOn) else { return }
+        collect ? store.resume() : store.pause()
+    }
+
     @MainActor
     static func changes(_ clipboard: ClipboardStore) -> AnyPublisher<Self, Never> {
         clipboard.$settings.map(\.enabled).removeDuplicates()

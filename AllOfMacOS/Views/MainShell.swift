@@ -484,11 +484,9 @@ struct AOMSidebar: View, Equatable {
                 Toggle(engineOn ? "Collect Clipboard History" : "History Paused with AOM", isOn: Binding(
                     get: { engineOn && store.settings.enabled && !store.paused },
                     set: { collect in
-                        // The menu may still be open after Settings or AOM changed.
-                        guard appState.globalEnabled, store.settings.enabled, collect == store.paused else { return }
-                        collect ? store.resume() : store.pause()
+                        WorkspaceHistoryState.setCollection(collect, in: store, engineOn: appState.globalEnabled)
                     }))
-                    .disabled(!engineOn)
+                    .disabled(!WorkspaceHistoryState.current(store).allowsCollection(store.paused, engineOn: engineOn))
             }
         case .audio:
             if AppAudioMixerService.shared.isSupported {
