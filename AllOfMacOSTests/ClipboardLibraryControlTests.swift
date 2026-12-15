@@ -5,6 +5,14 @@ import XCTest
 
 @MainActor
 final class ClipboardLibraryControlTests: XCTestCase {
+    func testReadingTitleNamesTheEditedItemRatherThanItsTypeAndNeverUnmasksIt() {
+        var entry = ClipboardEntry(title: "회의 메모", text: "회의 메모", items: [])
+        XCTAssertEqual(ClipboardCardTitle.reader(entry, concealed: false), "회의 메모")
+        XCTAssertEqual(ClipboardCardTitle.reader(entry, concealed: true), ClipboardSecretDisplay.rowLabel)
+        entry.title = ""
+        XCTAssertEqual(ClipboardCardTitle.reader(entry, concealed: false), entry.kind.displayName)
+    }
+
     func testMasterAndSettingsAlwaysOverridePauseAndSaving() {
         for enabled in [false, true] {
             for paused in [false, true] {

@@ -1307,7 +1307,7 @@ struct ClipboardStudioView: View {
     }
 
     private func detailHeader(_ entry: ClipboardEntry, hidden: Bool) -> some View {
-        let title = ClipboardCardTitle.header(entry, concealed: hidden)
+        let title = ClipboardCardTitle.reader(entry, concealed: hidden)
         let unavailable = liveEntry(addressedTo: entry.id)?.contentVersion != entry.contentVersion
         let kind = title == entry.kind.displayName ? nil : entry.kind.displayName
         return HStack(alignment: .center, spacing: AOMSpace.x3) {
@@ -1342,6 +1342,7 @@ struct ClipboardStudioView: View {
                             Text(title)
                                 .aomText(AOMFont.section, AOMColor.text)
                                 .lineLimit(2)
+                                .truncationMode(entry.kind == .link || entry.kind == .file ? .middle : .tail)
                                 .multilineTextAlignment(.leading)
                             Image(systemName: "pencil")
                                 .aomText(AOMFont.callout, AOMColor.textGuide)
@@ -1351,7 +1352,7 @@ struct ClipboardStudioView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(unavailable)
-                    .help("Rename this item")
+                    .help("Rename “\(title)”")
                     .accessibilityLabel("Rename title, \(title)")
                 }
                 Text([kind, entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)]
@@ -1600,7 +1601,10 @@ struct ClipboardStudioView: View {
     private var boardTabs: some View {
         ClipboardPinboardTabs(boards: store.boards, counts: boardCounts, historyCount: store.entries.count,
                               selection: search.board, paused: !saving.status.isSaving,
-                              onSelect: { search.board = $0 },
+                              onSelect: { id in
+                                  if let id, !store.boards.contains(where: { $0.id == id }) { return }
+                                  search.board = id
+                              },
                               onNew: presentNewBoard,
                               onRename: { board in
                                   boardNameDraft = board.name

@@ -34,6 +34,13 @@ enum ClipboardCardTitle {
         return result
     }
 
+    /// The reader has an editable title, unlike a gallery card's type banner.
+    /// Pair the same label as the selected row with its rename affordance.
+    static func reader(_ entry: ClipboardEntry, concealed: Bool) -> String {
+        if concealed { return ClipboardSecretDisplay.rowLabel }
+        return entry.title.isEmpty ? entry.kind.displayName : entry.title
+    }
+
     static func header(_ entry: ClipboardEntry, concealed: Bool) -> String {
         if concealed { return ClipboardSecretDisplay.rowLabel }
         if let text = entry.text {
@@ -145,6 +152,7 @@ struct ClipboardSearchBar: View {
                     return .handled
                 }
                 .onExitCommand {
+                    guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
                     if text.isEmpty { focus.wrappedValue = false } else { text = "" }
                 }
                 .accessibilityLabel("Search clipboard")
@@ -190,6 +198,7 @@ struct ClipboardSearchBar: View {
             Capsule()
                 .strokeBorder(focused ? AOMColor.focusRing : (contrast == .increased ? AOMColor.strongLine : Color.clear),
                               lineWidth: focused ? 2 : 1)
+                .clipShape(Capsule())
                 .allowsHitTesting(false)
         }
         .contentShape(Capsule())
@@ -220,7 +229,13 @@ struct ClipboardPinboardTabs: View {
 
     var body: some View {
         HStack(spacing: AOMSpace.x1) {
-            tabs
+            ViewThatFits(in: .horizontal) {
+                row
+                HStack(spacing: AOMSpace.x1) {
+                    scrollingRow
+                    namesMenu
+                }
+            }
             Button(action: onNew) {
                 Image(systemName: "plus")
                     .aomText(AOMFont.body, AOMColor.textGuide)
@@ -236,46 +251,85 @@ struct ClipboardPinboardTabs: View {
         .accessibilityLabel("Pinboards")
     }
 
-    // Keep New reachable even when the active pinboard is scrolled into view.
-    private var tabs: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: AOMSpace.x1) {
-                    ClipboardBoardTab(title: "History", count: historyCount, symbol: paused ? "pause.circle" : "clock.arrow.circlepath",
-                                      dot: nil, selected: selection == nil, dropTarget: false) { onSelect(nil) }
-                        .id("history")
-                    ForEach(boards) { board in
-                        ClipboardDroppableBoardTab(board: board, count: counts[board.id] ?? 0,
-                                                   selected: selection == board.id,
-                                                   onSelect: { onSelect(board.id) },
-                                                   onPin: { id in onPin(id, board) })
-                            .id(board.id.uuidString)
-                            .contextMenu {
-                                Button("Rename…") { onRename(board) }
-                                Menu("Color") {
-                                    ForEach(PasteClipboardPalette.boardColors, id: \.self) { color in
-                                        Button { onRecolor(board, color) } label: {
-                                            Label {
-                                                Text(color.capitalized)
-                                            } icon: {
-                                                Image(nsImage: PasteClipboardPalette.swatch(color, selected: board.color == color))
-                                            }
-                                        }
+    private var row: some View {
+        HStack(spacing: AOMSpace.x1) {
+            ClipboardBoardTab(title: "History", count: historyCount, symbol: paused ? "pause.circle" : "clock.arrow.circlepath",
+                              dot: nil, selected: selection == nil, dropTarget: false) { onSelect(nil) }
+                .id("history")
+            ForEach(boards) { board in
+                ClipboardDroppableBoardTab(board: board, count: counts[board.id] ?? 0,
+                                           selected: selection == board.id,
+                                           onSelect: { onSelect(board.id) },
+                                           onPin: { id in onPin(id, board) })
+                    .id(board.id.uuidString)
+                    .contextMenu {
+                        Button("Rename…") { onRename(board) }
+                        Menu("Color") {
+                            ForEach(PasteClipboardPalette.boardColors, id: \.self) { color in
+                                Button { onRecolor(board, color) } label: {
+                                    Label {
+                                        Text(color.capitalized)
+                                    } icon: {
+                                        Image(nsImage: PasteClipboardPalette.swatch(color, selected: board.color == color))
                                     }
                                 }
-                                Divider()
-                                Button("Delete Pinboard…", role: .destructive) { onDelete(board) }
                             }
+                        }
+                        Divider()
+                        Button("Delete Pinboard…", role: .destructive) { onDelete(board) }
                     }
+            }
+        }
+        .padding(.vertical, AOMSpace.x0_5)
+        .fixedSize()
+    }
+
+    /// A clipped dot is not a useful label. Keep each drag target available,
+    /// and expose all the names with the current choice checked on any width.
+    private var namesMenu: some View {
+        Menu {
+            Picker("Pinboards", selection: Binding(get: { selection }, set: onSelect)) {
+                Text("History · \(historyCount.formatted())").tag(UUID?.none)
+                ForEach(boards) { board in
+                    Text("\(board.name) · \((counts[board.id] ?? 0).formatted())").tag(Optional(board.id))
                 }
-                .padding(.vertical, AOMSpace.x0_5)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Image(systemName: "chevron.down.circle")
+                .font(AOMFont.body)
+                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Show all pinboards by name")
+        .accessibilityLabel("All pinboards")
+        .accessibilityValue(boards.first { $0.id == selection }?.name ?? "History")
+    }
+
+    private var scrollingRow: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                row.padding(.horizontal, AOMSpace.x3)
             }
             .scrollIndicators(.never)
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: AOMSpace.x3)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: AOMSpace.x3)
+                }
+            }
             .onChange(of: selection, initial: true) { _, id in
-                proxy.scrollTo(id?.uuidString ?? "history")
+                proxy.scrollTo(id?.uuidString ?? "history", anchor: .center)
             }
             .onChange(of: boards.map(\.id)) { _, _ in
-                if let selection { proxy.scrollTo(selection.uuidString) }
+                if let selection { proxy.scrollTo(selection.uuidString, anchor: .center) }
             }
         }
         .frame(height: ClipboardBoardTab.height + AOMSpace.x1)
