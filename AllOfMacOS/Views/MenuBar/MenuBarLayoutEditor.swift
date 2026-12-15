@@ -100,6 +100,9 @@ struct MenuBarLayoutEditor: View {
                 })
                 .coordinateSpace(name: "ConfiguredIconLanes")
                 #if DEBUG || AOM_INTERNAL_PREVIEWS
+                .aomPreviewSection("menu.placementBoard", [
+                    "groups": MenuBarSection.allCases.count, "selected": selectedID != nil
+                ])
                 .background {
                     if model.isSample {
                         GeometryReader { proxy in
@@ -496,7 +499,7 @@ struct MenuBarLayoutEditor: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if wideBoard && newItems == section { pill }
             }
-            .frame(width: wideBoard ? 184 : nil, alignment: .leading)
+            .frame(width: wideBoard ? 168 : nil, alignment: .leading)
             if items.isEmpty {
                 Text(isTarget ? "Drop here"
                      : model.mirrorReadOnly || model.busy || !MenuBarMap.allows(section, hiderOn: hiderOn)
@@ -504,7 +507,7 @@ struct MenuBarLayoutEditor: View {
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
             } else {
-                AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
+                AOMFlowLayout(spacing: AOMSpace.x1 + AOMSpace.x0_5, lineSpacing: AOMSpace.x1) {
                     ForEach(items) { entry in
                         icon(entry, accessibility: labels[entry.id] ?? entry.item.displayName)
                             #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -526,7 +529,7 @@ struct MenuBarLayoutEditor: View {
             }
         }
         .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .aomDropTarget(isTarget, radius: AOMRadius.card)
@@ -568,80 +571,118 @@ struct MenuBarLayoutEditor: View {
 
     /// The selected icon: where it is, why it can't move if it can't, and
     /// the same moves as dragging it, for the keyboard and VoiceOver.
+    /// The selected item and its destinations share one row when there is
+    /// room. Expanding an inspector must not bury the last drag destination.
     @ViewBuilder private func selectedItemPanel(_ lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> some View {
         if let id = selectedID, let entry = model.items.first(where: { $0.id == id }) {
+            let row = wideBoard
+                ? AnyLayout(HStackLayout(spacing: AOMSpace.x3))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x2))
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                HStack(spacing: AOMSpace.x2) {
-                    MenuBarItemPicture(entry: entry, height: 26, ink: laneInk)
-                        .padding(.horizontal, AOMSpace.x2)
-                        .frame(minWidth: AOMSpace.x10, minHeight: AOMSpace.x10)
-                        .background(laneColor, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                        Text(entry.item.displayName).font(AOMFont.section)
-                        Text(entry.item.layoutOwnerName).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
-                    }
-                    Spacer(minLength: AOMSpace.x2)
-                    if entry.item.canOpenIdentifiedMenu && !model.isSample {
-                        Button("Open Menu") {
-                            MenuBarExplicitMenu.open(entry)
-                        }
-                        .controlSize(.small)
-                        .disabled(model.busy)
-                        .help("Open this icon’s menu without changing its section")
-                    }
-                    Button("Rename…") { renaming = entry.id }.controlSize(.small)
-                        .disabled(entry.item.stableKey == nil)
-                    AOMIconButton("xmark", label: "Deselect") { selectedID = nil; returnToMap(entry.id) }
-                }
-                AOMInspectorRow("Configured", text: MenuBarMap.positionText(entry, in: lanes))
-                if let position = model.positionReview?.positions[entry.id] {
-                    AOMInspectorRow("Last read", text: position.label)
-                } else if entry.section == .alwaysHidden && hiderOn {
-                    AOMInspectorRow("Reveal", text: "Show All or ⌥-click ❮. Show Hidden leaves this out.")
-                }
-                if MenuBarNativeHiding.isAvailable && !MenuBarSectionStore.systemOwners.contains(entry.item.ownerBundleID) {
-                    AOMInspectorRow("Moves with", text: "Every icon of \(entry.item.ownerName) (macOS 27 hides by app)")
+                row {
+                    selectionIdentity(entry, position: MenuBarMap.positionText(entry, in: lanes))
+                    selectionActions(entry)
                 }
                 if let reason = entry.lockedReason {
-                    // 7.34: no move is offered, so none can look successful;
-                    // the guide and the manual path are.
                     Label(reason, systemImage: "lock")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: AOMSpace.x2) {
                         Button("Setup Guide…") { NotificationCenter.default.post(name: .aomMenuBarSetup, object: nil) }
                             .controlSize(.small)
                         Text("Or ⌘-drag it, then choose Read Icons Again.")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                            .aomText(AOMFont.caption, AOMColor.textGuide)
                     }
-                } else {
-                    HStack(spacing: AOMSpace.x2) {
-                        Text("Move to").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
-                            .help("On the map, ⌥← and ⌥→ move it too")
-                        ForEach(MenuBarSection.allCases) { section in
-                            Button(section.title) {
-                                guard selectedID == entry.id else { return }
-                                keyboardMove(entry, to: section)
-                            }
-                                .controlSize(.small)
-                                .disabled(section == entry.section || !MenuBarMap.allows(section, hiderOn: hiderOn))
-                                .help(MenuBarMap.allows(section, hiderOn: hiderOn) ? "Move it to \(section.title)"
-                                      : "Turn on hiding to use \(section.title)")
-                        }
-                    }
-                    .disabled(model.busy || model.mirrorReadOnly)
                 }
             }
-            .padding(AOMSpace.x3)
+            .padding(.horizontal, AOMSpace.x3)
+            .padding(.vertical, AOMSpace.x2)
             .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Selected icon")
             #if DEBUG || AOM_INTERNAL_PREVIEWS
-            .onAppear {
-                if model.isSample { AOMPreviewLayoutReport.note("Menu Bar", ["selected": entry.id]) }
+            .onChange(of: entry.id, initial: true) { _, id in
+                if model.isSample { AOMPreviewLayoutReport.note("Menu Bar", ["selected": id]) }
             }
             #endif
         }
+    }
+
+    private func selectionIdentity(_ entry: MenuBarLayoutItem, position: String) -> some View {
+        let name = entry.item.displayName
+        let owner = entry.item.layoutOwnerName
+        return HStack(spacing: AOMSpace.x2) {
+            MenuBarItemPicture(entry: entry, height: 24, ink: laneInk)
+                .padding(.horizontal, AOMSpace.x2)
+                .frame(minWidth: AOMSpace.x10, minHeight: AOMSpace.x10)
+                .background(laneColor, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                HStack(spacing: AOMSpace.x2) {
+                    Text(name).font(AOMFont.section).lineLimit(1).truncationMode(.middle)
+                        .layoutPriority(1).help(name)
+                    if name != owner {
+                        Text(owner).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).help(owner)
+                    }
+                }
+                Text("Configured: \(position)")
+                    .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                    .lineLimit(1).help(position)
+                if let reading = model.positionReview?.positions[entry.id] {
+                    HStack(spacing: AOMSpace.x1) {
+                        if reading.isObstructed { Image(systemName: "exclamationmark.triangle").accessibilityHidden(true) }
+                        Text("Last read: \(reading.label)").lineLimit(2).help(reading.label)
+                    }
+                    .aomText(AOMFont.callout, reading.isObstructed ? AOMColor.warningText : AOMColor.textGuide)
+                } else if entry.section == .alwaysHidden && hiderOn {
+                    Text("Reveal with Show All or ⌥-click ❮, not Show Hidden.")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                }
+                if MenuBarNativeHiding.isAvailable && !MenuBarSectionStore.systemOwners.contains(entry.item.ownerBundleID) {
+                    Text("Moves every icon of \(entry.item.ownerName) on macOS 27.")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func selectionActions(_ entry: MenuBarLayoutItem) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            if entry.lockedReason == nil {
+                HStack(spacing: AOMSpace.x2) {
+                    Text("Move to").aomText(AOMFont.callout, AOMColor.textGuide)
+                        .help("On the map, ⌥← and ⌥→ move it too")
+                    ForEach(MenuBarSection.allCases) { section in
+                        Button(section.title) {
+                            guard selectedID == entry.id else { return }
+                            keyboardMove(entry, to: section)
+                        }
+                        .disabled(section == entry.section || !MenuBarMap.allows(section, hiderOn: hiderOn))
+                        .accessibilityLabel(section == entry.section ? "Already in \(section.title)" : "Move to \(section.title)")
+                        .help(MenuBarMap.allows(section, hiderOn: hiderOn) ? "Move to \(section.title)"
+                              : "Turn on hiding to use \(section.title)")
+                    }
+                }
+                .disabled(model.busy || model.mirrorReadOnly)
+                Divider().frame(height: AOMIcon.hitArea)
+            }
+            if entry.item.canOpenIdentifiedMenu && !model.isSample {
+                Button("Open Menu") { MenuBarExplicitMenu.open(entry) }
+                    .disabled(model.busy)
+                    .help("Open this icon’s menu without changing its section")
+            }
+            Button("Rename…") {
+                guard selectedID == entry.id, model.items.contains(entry) else { return }
+                renaming = entry.id
+            }
+            .disabled(entry.item.stableKey == nil || model.busy)
+            .help(entry.item.stableKey == nil ? "This icon has no stable identifier." : "Set a name for search")
+            AOMIconButton("xmark", label: "Deselect") { selectedID = nil; returnToMap(entry.id) }
+        }
+        .controlSize(.small)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var laneColor: Color { model.laneColor }
@@ -663,7 +704,7 @@ struct MenuBarLayoutEditor: View {
         // so the three lanes stay short and Always Hidden stays in view.
         return HStack(spacing: AOMSpace.x1) {
             MenuBarItemPicture(entry: entry, height: 21, ink: laneInk)
-                .padding(.horizontal, AOMSpace.x2)
+                .padding(.horizontal, AOMSpace.x1)
                 .frame(minWidth: AOMSpace.x8, minHeight: 28)
                 .background(laneColor, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             if showNames {
