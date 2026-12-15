@@ -463,7 +463,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
         guard streams[script.id] === session else { return }
         session.cancelWatch()
         streams[script.id] = nil
-        let final = session.inbox.finish(completeTail: result.succeeded)
+        let final = session.inbox.finish(completeTail: result.succeeded && result.stdoutReachedEOF)
         guard isEnabled else { return }
         if let restart = session.retirement.next {
             run(restart)

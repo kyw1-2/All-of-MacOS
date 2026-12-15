@@ -17,6 +17,7 @@ public final class StreamingCommand: @unchecked Sendable {
         public let stderr: String
         public let timedOut: Bool
         public let cancelled: Bool
+        public let stdoutReachedEOF: Bool
         public var succeeded: Bool { status == 0 && !timedOut && !cancelled }
 
         /// Standard error, else the last lines of standard output: the part
@@ -28,9 +29,9 @@ public final class StreamingCommand: @unchecked Sendable {
             return lines.joined(separator: "\n")
         }
 
-        public init(status: Int32, stdout: String, stderr: String, timedOut: Bool, cancelled: Bool) {
+        public init(status: Int32, stdout: String, stderr: String, timedOut: Bool, cancelled: Bool, stdoutReachedEOF: Bool = true) {
             self.status = status; self.stdout = stdout; self.stderr = stderr; self.timedOut = timedOut
-            self.cancelled = cancelled
+            self.cancelled = cancelled; self.stdoutReachedEOF = stdoutReachedEOF
         }
     }
 
@@ -81,6 +82,7 @@ public final class StreamingCommand: @unchecked Sendable {
     private var cancelledBeforeStart = false
     /// 7.27: each stream leaves the group once, by EOF or by the grace timer.
     private var streamEnded: Set<Stream> = []
+    private var stdoutReachedEOF = false
     /// How long output may stay open after the process exits. A grandchild
     /// that inherited the pipes (a daemon `brew services` starts) kept EOF
     /// from ever coming, so the call never returned.
@@ -149,23 +151,27 @@ public final class StreamingCommand: @unchecked Sendable {
         group.enter(); group.enter(); group.enter()
         let handles: [Stream: FileHandle] = [.stdout: out.fileHandleForReading, .stderr: err.fileHandleForReading]
         // Strong captures: the command lives until its completion has run.
-        let endStream: (Stream) -> Void = { stream in
-            let first: Bool = self.locked { self.streamEnded.insert(stream).inserted }
+        let endStream: (Stream, Bool) -> Void = { stream, atEOF in
+            let first: Bool = self.locked {
+                let first = self.streamEnded.insert(stream).inserted
+                if first, stream == .stdout { self.stdoutReachedEOF = atEOF }
+                return first
+            }
             guard first else { return }
             handles[stream]?.readabilityHandler = nil
-            self.flush(stream, onLine: onLine)
+            if atEOF || self.liveLineLimit == nil { self.flush(stream, onLine: onLine) }
             group.leave()
         }
         for (stream, handle) in handles {
             handle.readabilityHandler = { handle in
                 let data = handle.availableData
-                if data.isEmpty { endStream(stream) } else { self.append(data, to: stream, onLine: onLine) }
+                if data.isEmpty { endStream(stream, true) } else { self.append(data, to: stream, onLine: onLine) }
             }
         }
         process.terminationHandler = { _ in
             group.leave()
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.drainGrace) {
-                endStream(.stdout); endStream(.stderr)
+                endStream(.stdout, false); endStream(.stderr, false)
             }
         }
         do {
@@ -193,7 +199,8 @@ public final class StreamingCommand: @unchecked Sendable {
                 return Result(status: self.process.terminationStatus,
                               stdout: String(decoding: self.stdoutData, as: UTF8.self),
                               stderr: String(decoding: self.stderrData, as: UTF8.self),
-                              timedOut: self.didTimeOut, cancelled: self.didCancel)
+                              timedOut: self.didTimeOut, cancelled: self.didCancel,
+                              stdoutReachedEOF: self.stdoutReachedEOF)
             }
             completion(result)
         }
