@@ -121,6 +121,31 @@ final class ActivityReportTests: XCTestCase {
         XCTAssertEqual(expanded.figures.fired, 1)
     }
 
+    @MainActor func testRevisitedBarsKeepFiltersAndGenerationSeparate() throws {
+        let now = utc.startOfDay(for: Date(timeIntervalSince1970: 1_800_001_800)).addingTimeInterval(54_000)
+        let history = (0..<256).map { index in
+            GestureEvent(gesture: "Event \(index)", timestamp: now.addingTimeInterval(-Double(255 - index) * 90),
+                         fired: index.isMultiple(of: 2))
+        }
+        let stats = GestureStatistics(testEvents: history)
+        let projection = StatisticsView.ActivityProjection()
+        let snapshot = projection.read(stats, period: .week, now: now, includesBreakdown: false, calendar: utc)
+        let busy = try XCTUnwrap(snapshot.series.busiest?.start)
+        let empty = try XCTUnwrap(snapshot.series.buckets.first?.start)
+        func read(_ date: Date?, _ runs: Bool) -> [GestureEvent] {
+            projection.log(stats, snapshot: snapshot, period: .week, now: now, bucketStart: date,
+                           runsOnly: runs, calendar: utc)
+        }
+        for _ in 0..<3 {
+            XCTAssertTrue(read(empty, true).isEmpty)
+            XCTAssertEqual(read(nil, true), Array(history.reversed().filter(\.fired).prefix(AOMActivityLog.limit)))
+            XCTAssertEqual(read(busy, true), Array(history.reversed().filter(\.fired).prefix(AOMActivityLog.limit)))
+            XCTAssertEqual(read(busy, false), Array(history.reversed().prefix(AOMActivityLog.limit)))
+        }
+        stats.reset()
+        XCTAssertTrue(read(busy, false).isEmpty, "A late redraw cannot dereference offsets from before reset")
+    }
+
     @MainActor func testFullHistoryReplacementAndResetCannotServeAStaleChart() {
         let stamp = Date().addingTimeInterval(-60)
         let now = stamp.addingTimeInterval(90)
