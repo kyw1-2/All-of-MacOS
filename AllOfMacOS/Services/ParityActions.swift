@@ -1094,17 +1094,38 @@ enum ParityActions {
         }
         let index = (p.clipboardItemIndex ?? 1) - 1
         guard pool.indices.contains(index) else { log("The clipboard history has no item \(index + 1)"); completion(false); return }
-        let front = NSWorkspace.shared.frontmostApplication
-        do {
-            try store.write(entryIDs: [pool[index].id],
-                            plainText: p.pastePlainText ?? store.settings.pastesPlainText(into: front?.bundleIdentifier),
-                            playSound: false)
-        } catch {
-            log("Clipboard item could not be written: \(error.localizedDescription)"); completion(false); return
+        guard let target = NSWorkspace.shared.frontmostApplication, target.processIdentifier != getpid(),
+              AXIsProcessTrusted(), !ScreenLock.isLocked, !PresetManager.isUIPreview, !PresetManager.isRunningTests else {
+            log("Direct paste is unavailable. Clipboard unchanged."); completion(false); return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            if let front, front.processIdentifier != getpid(), ClipboardStackPasteMonitor.sendPaste(to: front) { completion(true); return }
-            completion(SyntheticInput.key(9, flags: .maskCommand))
+        let entry = pool[index]
+        let originalVersion = NSPasteboard.general.changeCount
+        Task { @MainActor in
+            let canCommit = {
+                ClipboardStackPasteMonitor.isFrontmost(target) && !ScreenLock.isLocked && AXIsProcessTrusted()
+                    && store.entries.first(where: { $0.id == entry.id })?.contentVersion == entry.contentVersion
+            }
+            guard NSPasteboard.general.changeCount == originalVersion, canCommit() else { completion(false); return }
+            do {
+                let version = try await store.writeAsync(entryIDs: [entry.id],
+                    plainText: p.pastePlainText == true || store.settings.pastesPlainText(into: target.bundleIdentifier),
+                    playSound: false, shouldCommit: canCommit)
+                // Never activate a different app and never post a global ⌘V.
+                // The clipboard may have a newer copy by the time delivery resumes.
+                let result = await ClipboardPasteDelivery.deliver(version: version, environment: .init(
+                    relinquishFocus: {},
+                    targetIsAlive: { !target.isTerminated && !ScreenLock.isLocked },
+                    targetIsFrontmost: { ClipboardStackPasteMonitor.isFrontmost(target) },
+                    activateTarget: { false },
+                    clipboardVersion: { NSPasteboard.general.changeCount },
+                    send: { ClipboardStackPasteMonitor.sendPaste(to: target) }), attempts: 1)
+                if result != .pasted { log("Paste cancelled: the original destination or clipboard is no longer available.") }
+                completion(result == .pasted)
+            } catch is CancellationError {
+                completion(false)
+            } catch {
+                log("Clipboard item could not be written: \(error.localizedDescription)"); completion(false)
+            }
         }
     }
 

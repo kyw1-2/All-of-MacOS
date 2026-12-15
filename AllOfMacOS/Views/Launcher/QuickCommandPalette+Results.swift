@@ -409,7 +409,7 @@ extension QuickCommandPalette {
     // the root's 20; ↩ pastes into the app that was in front.
     func clipboardHistoryItems() -> [PaletteItem] {
         let target = host == .launcher ? AOMLauncherController.shared.frontApp : PaletteSession.previousApp()
-        let canPaste = AXIsProcessTrusted() && target != nil
+        let canPaste = clipboardStore.settings.pasteDirectly && AXIsProcessTrusted() && target?.isTerminated == false
         let pasteTitle = canPaste ? "Paste to \(target?.localizedName ?? "App")" : "Copy"
         let search = isSearching ? ClipboardSearchQuery(trimmed) : nil
         let boards = clipboardStore.boards
@@ -438,8 +438,16 @@ extension QuickCommandPalette {
                            [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine(),
                            icon: entry.kind.symbol, group: nil, section: .clipboard,
                            primary: PaletteAction(title: pasteTitle, symbol: "doc.on.clipboard") {
-                               guard copyEntry(entry.id, plainText: false), canPaste, let target else { return }
-                               Self.paste(into: target)
+                               guard let target, !target.isTerminated, AXIsProcessTrusted(), clipboardStore.settings.pasteDirectly else {
+                                   copyEntry(entry.id, plainText: false); return
+                               }
+                               do {
+                                   let version = try clipboardStore.writeVersion(entryIDs: [entry.id],
+                                       plainText: clipboardStore.settings.pastesPlainText(into: target.bundleIdentifier))
+                                   Self.paste(into: target, version: version)
+                               } catch {
+                                   GestureHUD.shared.show(title: "Couldn't Copy", detail: error.localizedDescription)
+                               }
                            },
                            secondaries: secondaries)
             item.keywords = entry.sourceName ?? ""
@@ -450,9 +458,9 @@ extension QuickCommandPalette {
 
     /// Wait for the original app, never for a different clipboard or a
     /// second launcher presentation. Do not retry an attempted paste.
-    static func paste(into target: NSRunningApplication) {
+    static func paste(into target: NSRunningApplication, version: Int? = nil) {
         let board = NSPasteboard.general
-        let change = board.changeCount
+        let change = version ?? board.changeCount
         let launcher = AOMLauncherController.shared
         let ticket = launcher.presentation
         func attempt(_ remaining: Int) {
@@ -461,7 +469,7 @@ extension QuickCommandPalette {
                 GestureHUD.shared.show(title: "Paste Cancelled", detail: "The clipboard or active window changed.")
                 return
             }
-            if !target.isTerminated, NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier {
+            if !target.isTerminated, ClipboardStackPasteMonitor.isFrontmost(target) {
                 if ClipboardStackPasteMonitor.sendPaste(to: target) { return }
             } else if remaining > 0, !target.isTerminated {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { attempt(remaining - 1) }

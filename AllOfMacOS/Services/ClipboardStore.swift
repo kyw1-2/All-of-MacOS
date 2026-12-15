@@ -51,10 +51,11 @@ final class ClipboardStore: ObservableObject {
             set { plainTextApps = newValue.isEmpty ? nil : newValue }
         }
 
-        /// Plain text when it's the default or the target app is on the list.
-        func pastesPlainText(into bundleID: String?) -> Bool {
+        /// Per-app rules apply only to actual direct delivery, not to the
+        /// native clipboard a copy-only action leaves for an unknown app.
+        func pastesPlainText(into bundleID: String?, forDirectPaste: Bool = true) -> Bool {
             if plainText { return true }
-            guard let id = bundleID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !id.isEmpty else { return false }
+            guard forDirectPaste, let id = bundleID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !id.isEmpty else { return false }
             return plainTextAppList.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == id }
         }
         var secretLifetimeHours: Int {
@@ -1204,10 +1205,14 @@ final class ClipboardStore: ObservableObject {
     /// them into one string; no key event or application activation occurs here.
     @discardableResult
     func write(entryIDs: [UUID], plainText: Bool = false, separator: String = "\n", playSound: Bool = true) throws -> Bool {
+        _ = try writeVersion(entryIDs: entryIDs, plainText: plainText, separator: separator, playSound: playSound)
+        return true
+    }
+
+    func writeVersion(entryIDs: [UUID], plainText: Bool = false, separator: String = "\n", playSound: Bool = true) throws -> Int {
         let selected = try selectedEntries(entryIDs)
         let payload = try ClipboardWritePayload.make(selected, plainText: plainText, separator: separator)
-        _ = try commitWrite(payload, ids: Set(selected.map(\.id)), playSound: playSound)
-        return true
+        return try commitWrite(payload, ids: Set(selected.map(\.id)), playSound: playSound)
     }
 
     private let writeQueue = DispatchQueue(label: "com.kyw.allofmacos.clipboard-output", qos: .userInitiated)
@@ -1261,7 +1266,8 @@ final class ClipboardStore: ObservableObject {
         guard shouldCommit() else { throw CancellationError() }
         pasteboard.clearContents()
         let result = pasteboard.writeObjects(objects)
-        lastChangeCount = pasteboard.changeCount
+        let writtenVersion = pasteboard.changeCount
+        lastChangeCount = writtenVersion
         guard result else { throw StoreError.cannotWrite }
         let copiedAt = now()
         if defersBackgroundUpdates {
@@ -1276,8 +1282,8 @@ final class ClipboardStore: ObservableObject {
         }
         if playSound { ClipboardAudioFeedback.copy() }
         let once = entries.filter { seen.contains($0.id) && $0.pastesOnce }.map(\.id)
-        if !once.isEmpty, shouldCommit() { scheduleBurn(once, changeCount: lastChangeCount) }
-        return lastChangeCount
+        if !once.isEmpty, shouldCommit() { scheduleBurn(once, changeCount: writtenVersion) }
+        return writtenVersion
     }
 
     // MARK: 7.22 item lifetimes
