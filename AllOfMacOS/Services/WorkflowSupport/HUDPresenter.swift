@@ -318,7 +318,7 @@ final class HUDPresenter {
                              userInfo: [.announcement: text, .priority: priority.rawValue])
     }
 
-    #if AOM_INTERNAL_PREVIEWS
+    #if DEBUG || AOM_INTERNAL_PREVIEWS
     /// Deterministic local-only burst: never invokes the media keys, adjusts a
     /// device, moves a window, or updates the user's feedback preferences.
     func showPreview() {
