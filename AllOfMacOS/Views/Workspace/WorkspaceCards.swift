@@ -182,6 +182,9 @@ struct WorkspaceActivity: Identifiable {
     /// ("run.<id>", or "run.input.<name>" for an older record), a capture's
     /// or a clip's own id. Lines without one join by title.
     var groupKey: String? = nil
+    /// A shorter subject for the row. The full event remains the spoken
+    /// label and help, including deleted/unknown automation attribution.
+    var subject: String? = nil
 
     var count: Int { max(1, dates.count) }
 
@@ -214,8 +217,14 @@ struct WorkspaceActivity: Identifiable {
 enum WorkspaceRunAttribution {
     static func resolve(_ event: GestureEvent, byID: [UUID: Trigger],
                         byInput: [String: [Trigger]]) -> (trigger: Trigger?, groupKey: String) {
-        if let id = event.triggerID { return (byID[id], "run.\(id.uuidString)") }
-        if let only = byInput[event.gesture], only.count == 1, let trigger = only.first {
+        resolve(event, byID: byID, byInput: byInput, triggerAt: { $0 })
+    }
+
+    static func resolve<T>(_ event: GestureEvent, byID: [UUID: T], byInput: [String: [T]],
+                           triggerAt: (T) -> Trigger) -> (trigger: Trigger?, groupKey: String) {
+        if let id = event.triggerID { return (byID[id].map(triggerAt), "run.\(id.uuidString)") }
+        if let only = byInput[event.gesture], only.count == 1, let entry = only.first {
+            let trigger = triggerAt(entry)
             return (trigger, "run.\(trigger.id.uuidString)")
         }
         return (nil, "run.input.\(event.gesture)")
@@ -232,45 +241,76 @@ enum WorkspaceRunAttribution {
     }
 }
 
-/// One render-local index for the status and Continue. Most logs use IDs
-/// exclusively; resolving a shortcut display name is only needed for old
-/// entries. A deleted ID never falls back to a similarly named trigger.
+/// Only this render pairs a shallow lookup plan with the current preset.
+/// The cached plan never owns an executable action, closure or clip.
 struct WorkspaceRunIndex {
-    private let byID: [UUID: Trigger]
-    private let byInput: [String: [Trigger]]
-    let latest: Date?
+    final class Plan {
+        let byID: [UUID: Int]
+        let byInput: [String: [Int]]
+        let pinOffsets: [Int]
+        let enabledCount: Int
+        let timestamps: [Date]
+        let latest: Date?
+
+        init(triggers: [Trigger], events: [GestureEvent]) {
+            var pins: [Int] = []
+            var enabled = 0
+            var ids: [UUID: Int] = [:]
+            for i in triggers.indices {
+                if triggers[i].isFavorite { pins.append(i) }
+                if triggers[i].isEnabled { enabled += 1 }
+                if !events.isEmpty, ids[triggers[i].id] == nil { ids[triggers[i].id] = i }
+            }
+            pinOffsets = pins
+            enabledCount = enabled
+            byID = ids
+
+            var inputs: [String: [Int]]?
+            var newest: Date?
+            var dates: [Date] = []
+            dates.reserveCapacity(events.count)
+            // A historical record without a trigger ID is attributable only
+            // to a unique input. A deleted ID must never use this fallback.
+            for event in events.reversed() where event.fired {
+                dates.append(event.timestamp)
+                if event.triggerID == nil && inputs == nil {
+                    inputs = Dictionary(grouping: triggers.indices, by: { triggers[$0].input.displayName })
+                }
+                // A restored history can arrive out of timestamp order.
+                if let newest, newest >= event.timestamp { continue }
+                if let id = event.triggerID {
+                    guard ids[id] != nil else { continue }
+                } else {
+                    guard inputs?[event.gesture]?.count == 1 else { continue }
+                }
+                newest = event.timestamp
+            }
+            byInput = inputs ?? [:]
+            timestamps = dates
+            latest = newest
+        }
+    }
+
+    let plan: Plan
+    private let triggers: [Trigger]
 
     init(triggers: [Trigger], events: [GestureEvent]) {
-        guard !events.isEmpty, !triggers.isEmpty else {
-            byID = [:]
-            byInput = [:]
-            latest = nil
-            return
-        }
-        let ids = Dictionary(triggers.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var inputs: [String: [Trigger]]?
-        var newest: Date?
-        // The log is usually chronological but restored timestamps can be
-        // out of order. Older entries need no lookup once a newer one matches.
-        for event in events.reversed() where event.fired {
-            if event.triggerID == nil && inputs == nil {
-                inputs = Dictionary(grouping: triggers, by: \.input.displayName)
-            }
-            if let newest, newest >= event.timestamp { continue }
-            if let id = event.triggerID {
-                guard ids[id] != nil else { continue }
-            } else {
-                guard inputs?[event.gesture]?.count == 1 else { continue }
-            }
-            newest = event.timestamp
-        }
-        byID = ids
-        byInput = inputs ?? [:]
-        latest = newest
+        self.init(triggers: triggers, plan: Plan(triggers: triggers, events: events))
+    }
+
+    init(triggers: [Trigger], plan: Plan) {
+        self.triggers = triggers
+        self.plan = plan
+    }
+
+    var latest: Date? { plan.latest }
+
+    func pins(limit: Int) -> [Trigger] {
+        plan.pinOffsets.prefix(limit).map { triggers[$0] }
     }
 
     func resolve(_ event: GestureEvent) -> (trigger: Trigger?, groupKey: String) {
-        WorkspaceRunAttribution.resolve(event, byID: byID, byInput: byInput)
+        WorkspaceRunAttribution.resolve(event, byID: plan.byID, byInput: plan.byInput, triggerAt: { triggers[$0] })
     }
 }
 
@@ -283,54 +323,57 @@ struct WorkspaceActivityRow: View {
     /// verb is visible before the click: a clip copies; a capture edits.
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
+            HStack(spacing: AOMSpace.x1) {
+                Button(action: event.open) {
+                    HStack(spacing: AOMSpace.rowInset) {
+                        Image(systemName: event.module.tab.identity.outlineSymbol)
+                            .aomText(AOMFont.section, AOMColor.textGuide)
+                            .frame(width: AOMIcon.identityRow)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                            Text(event.subject ?? event.title)
+                                .aomText(AOMFont.headline, AOMColor.text)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            HStack(spacing: AOMSpace.x1) {
+                                Text(event.module.title)
+                                Text("·")
+                                if event.count > 1 {
+                                    Text("\(event.count) runs")
+                                    Text("·")
+                                }
+                                AOMPageTimeline(every: 30) { context in
+                                    Text(AOMRelativeTime.string(event.date, now: context.date))
+                                }
+                            }
+                            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                            .lineLimit(1)
+                        }
+                        Spacer(minLength: AOMSpace.x1)
+                        Text(event.openLabel)
+                            .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
+                            .fixedSize()
+                    }
+                    .padding(.horizontal, AOMSpace.rowInset)
+                    .padding(.vertical, AOMSpace.x2)
+                    .frame(minHeight: AOMSize.rowDouble + AOMSpace.x3)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(AOMRowButtonStyle())
+                .accessibilityLabel("\(event.openLabel): \(event.title)")
                 if event.count > 1 {
                     Button { expanded.toggle() } label: {
-                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(AOMRowButtonStyle())
-                    .help(expanded ? "Hide the times" : "Show each time")
-                    .accessibilityLabel(expanded ? "Hide the \(event.count) times" : "Show the \(event.count) times")
-                } else {
-                    Image(systemName: event.module.symbol)
-                        .aomText(AOMFont.section, AOMColor.textGuide)
-                        .frame(width: AOMIcon.hitArea)
-                        .accessibilityHidden(true)
+                    .help(expanded ? "Hide run times" : "Show each run time")
+                    .accessibilityLabel(expanded ? "Hide the \(event.count) run times" : "Show the \(event.count) run times")
+                    .padding(.trailing, AOMSpace.x1)
                 }
-                Button(action: event.open) {
-                    HStack(spacing: AOMSpace.x2) {
-                        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                            Text(event.title)
-                                .aomText(AOMFont.headline, AOMColor.text)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            HStack(spacing: AOMSpace.x2) {
-                                Text(event.module.title)
-                                if event.count > 1 { Text("\(event.count) times") }
-                                AOMPageTimeline(every: 30) { context in
-                                    Text(AOMRelativeTime.string(event.date, now: context.date))
-                                }
-                            }
-                            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
-                            .lineLimit(1)
-                        }
-                        Spacer(minLength: AOMSpace.x1)
-                        Text(event.openLabel)
-                            .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
-                            .fixedSize()
-                    }
-                    .padding(.horizontal, AOMSpace.x2)
-                    .padding(.vertical, AOMSpace.x1)
-                    .frame(minHeight: AOMSize.rowDouble)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(AOMRowButtonStyle())
-                .accessibilityLabel("\(event.openLabel): \(event.title)")
             }
-            .padding(.horizontal, AOMSpace.x1)
             if expanded, event.count > 1 {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     ForEach(Array(event.dates.enumerated()), id: \.offset) { _, date in
@@ -370,6 +413,14 @@ struct WorkspaceActivityRow: View {
 struct WorkspaceDay: Identifiable, Equatable {
     enum Kind: String, CaseIterable, Identifiable {
         case actions, captures, copies
+        var destination: AOMMainTab {
+            switch self {
+            case .actions: return .insights
+            case .captures: return .capture
+            case .copies: return .clipboard
+            }
+        }
+
         var title: String {
             switch self {
             case .actions: return "Actions"
@@ -395,25 +446,42 @@ struct WorkspaceDay: Identifiable, Equatable {
     }
 }
 
-/// Quiet counts need no colour key; the chart itself is in Activity.
+/// The three figures are one navigation strip, not three dashboard cards.
 struct WorkspaceFigure: View {
     let value: Int
-    let label: String
+    let kind: WorkspaceDay.Kind
+    let action: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-            Text(value.formatted())
-                .aomText(AOMFont.metricLarge, value == 0 ? AOMColor.textSecondary : AOMColor.text)
-                .contentTransition(.numericText())
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .aomText(AOMFont.callout, AOMColor.textGuide)
-                .lineLimit(1)
+        Button(action: action) {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: kind.destination.identity.outlineSymbol)
+                    .aomText(AOMFont.section, AOMColor.textGuide)
+                    .frame(width: AOMIcon.identityRow)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text(value.formatted())
+                        .aomText(AOMFont.metricLarge.monospacedDigit(), value == 0 ? AOMColor.textSecondary : AOMColor.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(kind.title)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, AOMSpace.rowInset)
+            .frame(minHeight: AOMSize.commandField)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label) today: \(value)")
+        .buttonStyle(AOMRowButtonStyle())
+        .help("Open \(kind.destination.title)")
+        .accessibilityLabel("\(kind.title) today: \(value)")
+        .accessibilityHint("Open \(kind.destination.title)")
     }
 }
 

@@ -52,6 +52,33 @@ extension WorkspaceValueProjection where Value == WorkspaceAudioSummary {
     }
 }
 
+/// Invalidated by the two inputs to the lookup, not every window resize,
+/// meter update or command disclosure. The view already observes both
+/// publishers; no extra redraw, scan to compare arrays, or global cache.
+@MainActor
+final class WorkspaceRunCache {
+    private weak var source: AppState?
+    private weak var history: WorkspaceValueProjection<[GestureEvent]>?
+    private var invalidation: AnyCancellable?
+    private var plan: WorkspaceRunIndex.Plan?
+
+    func index(state: AppState, activity: WorkspaceValueProjection<[GestureEvent]>) -> WorkspaceRunIndex {
+        if source !== state || history !== activity {
+            source = state
+            history = activity
+            plan = nil
+            invalidation = state.$currentPreset.dropFirst().map { _ in () }
+                .merge(with: activity.$value.dropFirst().map { _ in () })
+                .sink { [weak self] _ in self?.plan = nil }
+        }
+        let triggers = state.currentPreset.triggers
+        if let plan { return WorkspaceRunIndex(triggers: triggers, plan: plan) }
+        let index = WorkspaceRunIndex(triggers: triggers, events: activity.value)
+        plan = index.plan
+        return index
+    }
+}
+
 /// Calendar bucketing is substantially more expensive than comparing dates.
 /// Reuse the week across hover, audio and recording updates; also expire it
 /// at midnight or when the user's calendar/time zone changes.

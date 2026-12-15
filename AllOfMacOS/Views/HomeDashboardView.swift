@@ -4,8 +4,8 @@ import SwiftUI
 
 // MARK: - Workspace
 
-/// Workspace is a workbench, not a page of status tiles. Start runs commands,
-/// Continue labels the effect of each recent item, and Open only navigates.
+/// Workspace is a workbench, not a page of status tiles. Recent work labels
+/// each effect; Quick Actions run commands and Quick Links only navigate.
 /// The same sections stack when there isn't room for both work areas.
 ///
 /// Every value comes from state the app already publishes (AppState and the
@@ -19,6 +19,7 @@ struct AOMHomeView: View {
     /// poll interval waits for the rest of it instead of polling at once.
     @State private var statusClock = AOMRefreshClock()
     @State private var weekCache = WorkspaceWeekCache()
+    @State private var runCache = WorkspaceRunCache()
     /// 7.53: read in actions, not observed. The page redraws from the
     /// summaries below, which change only when what it shows changes.
     private let clipboard = ClipboardStore.shared
@@ -61,7 +62,7 @@ struct AOMHomeView: View {
     /// you did last (the Codex report, p. 3) — and All Tools is the
     /// directory. The choice is remembered.
     @AppStorage("AOMWorkspaceShowsNow") private var showsOverview = true
-    /// Which summary to show below Continue, in either size class.
+    /// Which summary to show below recent work, in either size class.
     @AppStorage("AOMWorkspaceRailPart") private var railPart = AOMWorkspaceLayout.Part.today.rawValue
     @State private var micMuted = false
     /// The Productivity modules' `attention` lines, polled with the rest of
@@ -76,12 +77,8 @@ struct AOMHomeView: View {
     static let recentLimit = 5
 
     private var triggers: [Trigger] { appState.currentPreset.triggers }
-    private var pinned: [Trigger] { triggers.filter(\.isFavorite) }
-
-    /// One index per snapshot, shared by status, the Automation tile and
-    /// Continue. No trigger-name lookups are needed for ID-only histories.
     fileprivate var runIndex: WorkspaceRunIndex {
-        WorkspaceRunIndex(triggers: triggers, events: activity.value)
+        runCache.index(state: appState, activity: activity)
     }
 
     var body: some View {
@@ -99,7 +96,7 @@ struct AOMHomeView: View {
                 } else {
                     AOMFeatureDirectory(query: $directoryQuery, scope: $directoryScope, focusSearch: $focusDirectorySearch)
                         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { focusDirectorySearch = true })
-                    if layout.shows(.quickActions) { quickActions }
+                    if layout.shows(.quickActions) { quickActions(snapshot.runs) }
                     if snapshot.showsSetup { setupCard(snapshot) }
                     if !snapshot.attention.isEmpty { notices(snapshot.attention, suggestions: false) }
                     utilities
@@ -158,11 +155,19 @@ struct AOMHomeView: View {
             AOMGuideRequest.shared.taken()
             showGuide()
         }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
         .onAppear {
-            if PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-setup-guide") {
-                showGuide()
+            guard PresetManager.isUIPreview else { return }
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("--aom-preview-setup-guide") { showGuide() }
+            guard AOMPreviewSection.enabled else { return }
+            if args.contains("--aom-preview-workspace-paused") {
+                // Isolated in-memory state; do not run or persist an engine command.
+                appState.globalEnabled = false
             }
+            if args.contains("--aom-preview-workspace-customize") { showsCustomize = true }
         }
+#endif
         .sheet(isPresented: $showsCustomize) {
             WorkspaceCustomizeSheet(layout: layout)
         }
@@ -245,19 +250,18 @@ struct AOMHomeView: View {
         }
     }
 
-    /// 7.67 (redesign P1): off by default — Now opens on what asks for you
-    /// and what you use; View › Show Tool Groups brings the grids back here.
-    @AppStorage("AOMWorkspaceShowsToolGroups") private var expandedWorkspace = false
-    @AppStorage("AOMWorkspaceShowRecent") private var showRecent = true
-    @AppStorage("AOMWorkspaceSingleColumn") private var singleColumn = false
+    private var expandedWorkspace: Bool { layout.state.toolGroups }
+    private var singleColumn: Bool { layout.state.singleColumn }
 
     /// The overview has one query field. All Tools has its own filter.
     /// Permission and pause notices stay full-width, never squeezed into
     /// the running summary's slot beside a search field.
     @ViewBuilder private func workspaceStart(_ state: WorkspaceHeroState) -> some View {
-        let inline = showsOverview && state.canUseInlineSummary && contentWidth >= WorkspaceHubLayout.inlineStatusWidth(rail: Self.railWidth)
+        let statusWidth = usesRail ? startWidth : Self.railWidth
+        let inline = showsOverview && state.canUseInlineSummary
+            && contentWidth >= WorkspaceHubLayout.inlineStatusWidth(rail: statusWidth)
         let columns = inline
-            ? AnyLayout(HStackLayout(alignment: .top, spacing: AOMSpace.x4))
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: AOMSpace.sectionGap))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x2))
         columns {
             if showsOverview {
@@ -266,7 +270,7 @@ struct AOMHomeView: View {
             }
             HStack(spacing: AOMSpace.x3) {
                 WorkspaceStatusLine(state: state) { heroAction(state) }
-                if !showsOverview {
+                if !showsOverview && directoryScope != .setup {
                     Button(action: showGuide) {
                         Label("Setup Guide", systemImage: "book")
                     }
@@ -274,8 +278,11 @@ struct AOMHomeView: View {
                     .help("Find settings for menu bar stats, icons, shortcuts and more")
                 }
             }
-            .frame(width: inline ? Self.railWidth : nil)
+            .frame(width: inline ? statusWidth : nil)
             .frame(minHeight: inline ? AOMSize.commandField : nil)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("workspace.status", ["state": state.previewName, "overview": showsOverview])
+#endif
         }
     }
 
@@ -286,59 +293,34 @@ struct AOMHomeView: View {
         focusDirectorySearch = true
     }
 
-    /// Opening a tool and performing a command have different consequences.
-    /// Keep these destinations together even when Quick Actions are hidden.
+    /// Three deep links that the sidebar cannot reach in one step. The
+    /// More menu keeps the secondary routes available with the sidebar shut.
     private var workspaceDestinations: some View {
-        let count = usesRail || contentWidth < 480 ? 2 : 3
-        let tracks = Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: count)
-        return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            AOMSectionTitle("Open") { workspaceOptions }
-            AOMDivider()
-            LazyVGrid(columns: tracks, alignment: .leading, spacing: 0) {
-                WorkspaceDestinationKey(title: "Displays", symbol: "display") { DisplayMenu.present() }
-                WorkspaceDestinationKey(title: "Mixer", symbol: "slider.vertical.3", action: openAudio)
-                WorkspaceDestinationKey(title: "Menu Bar", symbol: "menubar.rectangle") { appState.selectedMainTab = .menuBar }
-                WorkspaceDestinationKey(title: "Shortcuts", symbol: "keyboard") { openSettingsTarget("shortcuts") }
-                WorkspaceDestinationKey(title: "Setup Guide", symbol: "book", action: showGuide)
-                    .help("Find settings for menu bar stats, icons, shortcuts and more")
+        VStack(alignment: .leading, spacing: 0) {
+            AOMSectionTitle("Quick Links") {
                 Menu {
+                    Button("Setup Guide", systemImage: "book", action: showGuide)
+                    Button("Menu Bar", systemImage: "menubar.rectangle") { appState.selectedMainTab = .menuBar }
+                    Divider()
                     ForEach(utilityLinks.filter { $0.id != "globalShortcuts" }) { link in
                         Button(action: link.action) { Label(link.title, systemImage: link.symbol) }
                     }
                 } label: {
-                    Label("Utilities", systemImage: "wrench.and.screwdriver")
-                        .labelStyle(.titleAndIcon)
-                        .font(AOMFont.callout.weight(.medium))
-                        .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
-                        .contentShape(Rectangle())
+                    Text("More").font(AOMFont.callout.weight(.medium))
                 }
                 .menuStyle(.borderlessButton)
-                .controlSize(.small)
-                .padding(.horizontal, AOMSpace.x2)
+                .fixedSize()
+                .help("Open Setup Guide, Menu Bar or another utility")
+                .accessibilityLabel("More links and utilities")
             }
+            AOMDivider()
+            WorkspaceDestinationKey(title: "Displays", symbol: "display") { DisplayMenu.present() }
+            WorkspaceDestinationKey(title: "Audio Mixer", symbol: "slider.vertical.3", action: openAudio)
+                .help("Open Audio on the Mixer tab")
+            WorkspaceDestinationKey(title: "Keyboard Shortcuts", symbol: "keyboard") { openSettingsTarget("shortcuts") }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Open tools and settings")
-    }
-
-    private var workspaceOptions: some View {
-        Menu {
-            Toggle("Show Tool Groups", isOn: $expandedWorkspace)
-            Toggle("Show Recent Activity", isOn: $showRecent).disabled(!layout.shows(.recent))
-            Toggle("Single Column for Tools", isOn: $singleColumn)
-            if layout.hidden.contains(where: { $0.hasPrefix("suggest.") }) {
-                Button("Restore Suggestions") {
-                    layout.change("Restore Suggestions", undoManager: undoManager) { current in
-                        for id in current.hidden where id.hasPrefix("suggest.") { current.setHidden(id, false) }
-                    }
-                }
-            }
-            Divider()
-            Button("Customize Workspace…") { showsCustomize = true }
-        } label: { Label("View", systemImage: "rectangle.3.group") }
-        .controlSize(.small)
-        .fixedSize()
-        .help("Show or hide parts of Workspace")
+        .accessibilityLabel("Quick Links")
     }
 
     private var runningRows: [WorkspaceLiveItem] {
@@ -357,7 +339,7 @@ struct AOMHomeView: View {
                 micMuted = MicMuteController.shared.isMuted
             })
         }
-        if storeStatus.value.clipboardPaused {
+        if storeStatus.value.clipboardEnabled && storeStatus.value.clipboardPaused {
             let minutes = storeStatus.value.clipboardPauseMinutes
             let detail = minutes > 0 ? "The pause ends in \(minutes) min." : "New copies aren't saved"
             rows.append(.init(id: "clipboard", symbol: "pause.circle.fill", title: "Clipboard history paused",
@@ -418,7 +400,7 @@ struct AOMHomeView: View {
     // MARK: Layout
 
     static let railWidth: CGFloat = 260
-    private var showsRecent: Bool { showRecent && layout.shows(.recent) }
+    private var showsRecent: Bool { layout.shows(.recent) }
     private var showsSummary: Bool { layout.shows(.today) || layout.shows(.thisMac) }
     private var usesRail: Bool {
         showsOverview && WorkspaceHubLayout.showsRail(
@@ -437,21 +419,21 @@ struct AOMHomeView: View {
         if usesRail {
             HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    if layout.shows(.quickActions) { quickActions }
+                    if showsRecent { recentActivity(snapshot.recent) }
+                    if showsSummary { overview(snapshot.runs) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    if layout.shows(.quickActions) { quickActions(snapshot.runs) }
                     workspaceDestinations
                 }
                 .frame(width: startWidth, alignment: .leading)
-                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    if showsRecent { recentActivity(snapshot.recent) }
-                    if showsSummary { overview }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
-            if layout.shows(.quickActions) { quickActions }
             if showsRecent { recentActivity(snapshot.recent) }
+            if layout.shows(.quickActions) { quickActions(snapshot.runs) }
             workspaceDestinations
-            if showsSummary { overview }
+            if showsSummary { overview(snapshot.runs) }
         }
         // User-enabled groups use the whole width, not a third grid inside
         // one of the columns. All Tools is always available in the toolbar.
@@ -464,7 +446,7 @@ struct AOMHomeView: View {
 
     /// Only build the selected summary, even on narrow windows. In particular
     /// a hidden This Mac must not start a two-second sensor monitor.
-    private var overview: some View {
+    private func overview(_ runs: WorkspaceRunIndex) -> some View {
         let parts = [AOMWorkspaceLayout.Part.today, .thisMac].filter(layout.shows)
         let shown = WorkspaceRailChoice.resolve(railPart, available: parts)
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
@@ -489,9 +471,8 @@ struct AOMHomeView: View {
                     }
                 }
                 .padding(.horizontal, AOMSpace.rowInset)
-                AOMDivider()
-                if shown == .thisMac { WorkspaceSystemCard() }
-                else { todayCard }
+                if shown == .thisMac { WorkspaceSystemCard().aomCard(padding: 0) }
+                else { todayCard(runs) }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -604,11 +585,13 @@ struct AOMHomeView: View {
         let heading = suggestions ? "Suggestions" : "Needs Attention"
         let shown = suggestions || showsAllAttention ? items : Array(items.prefix(Self.attentionLimit))
         return VStack(alignment: .leading, spacing: 0) {
-            AOMSectionTitle(heading, detail: "\(items.count)") {
-                if !suggestions && items.count > Self.attentionLimit {
-                    AOMCardLink(showsAllAttention ? "Show Less" : "Show All",
-                                symbol: showsAllAttention ? "chevron.up" : "chevron.down") {
-                        showsAllAttention.toggle()
+            if !suggestions || items.count > 1 {
+                AOMSectionTitle(heading, detail: "\(items.count)") {
+                    if !suggestions && items.count > Self.attentionLimit {
+                        AOMCardLink(showsAllAttention ? "Show Less" : "Show All",
+                                    symbol: showsAllAttention ? "chevron.up" : "chevron.down") {
+                            showsAllAttention.toggle()
+                        }
                     }
                 }
             }
@@ -662,14 +645,14 @@ struct AOMHomeView: View {
                                retry: { Task { await clipboard.retrySavingNow() } })
             }, at: 0)
         }
-        if !setup && triggers.isEmpty {
+        if !setup && needsFirstAutomation {
             items.append(WorkspaceAttention(id: "suggest.automation", kind: .suggestion, tone: .info,
-                                            text: "No automations yet. Connect a gesture, key or mouse button to an action.",
+                                            text: "Connect a gesture, key or mouse button to an action.",
                                             actionTitle: "New Automation", action: newAutomation))
         }
         if !appState.currentPreset.snappingEnabled && !titleBarSnapOn {
             items.append(WorkspaceAttention(id: "suggest.tiling", kind: .suggestion, tone: .info,
-                                            text: "Window Tiling is off. Turn on Drag to Snap to place windows by dragging them to an edge.",
+                                            text: "Enable Drag to Snap to tile windows at the screen edge.",
                                             actionTitle: "Turn On") { appState.setSnappingEnabled(true) })
         }
         return items.filter { $0.kind != .suggestion || !layout.hidden.contains($0.id) }
@@ -692,7 +675,7 @@ struct AOMHomeView: View {
     private func toolModules(_ snapshot: WorkspaceSnapshot) -> some View {
         let shown = Self.toolModuleList.filter(layout.shows)
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            AOMSectionTitle("Tools", detail: "\(toolsOnCount) of \(Self.toolModuleList.count) ready",
+            AOMSectionTitle("Tools", detail: "\(snapshot.toolsOnCount) of \(Self.toolModuleList.count) ready",
                             help: "Includes System Tools and Capture when screen recording is allowed. The total above also includes Productivity.")
             if shown.isEmpty {
                 hiddenTilesRow("Every Tools tile is hidden.")
@@ -750,14 +733,14 @@ struct AOMHomeView: View {
         let globalPaused = !appState.globalEnabled
         switch module {
         case .automation:
-            let enabled = triggers.filter(\.isEnabled).count
+            let enabled = snapshot.runs.plan.enabledCount
             let latest = snapshot.lastRun
             AOMModuleTile(.automation,
                           metric: "\(triggers.count)", unit: Self.plural(triggers.count, "automation"),
                           status: globalPaused ? "Paused" : (triggers.isEmpty ? "Create one to start"
                               : "\(enabled) on" + (latest.map { ", last ran \(AOMRelativeTime.string($0).lowercased())" } ?? "")),
                           statusTone: globalPaused ? .neutral : nil,
-                          history: AOMDailyCounts.counts(activity.value.lazy.map(\.timestamp)),
+                          history: AOMDailyCounts.counts(snapshot.runs.plan.timestamps),
                           active: !globalPaused && enabled > 0,
                           menuButton: true,
                           open: { appState.selectedMainTab = .gestures }) {
@@ -948,8 +931,7 @@ struct AOMHomeView: View {
     }
 
     private func openAudio() {
-        UserDefaults.standard.set("Mixer", forKey: "AOMAudioWorkspaceSection")
-        appState.selectedMainTab = .audio
+        WorkspaceEntryPolicy.audioMixer(in: appState)
     }
 
     private func captureKeys(_ action: CaptureShortcutAction) -> String? {
@@ -960,16 +942,15 @@ struct AOMHomeView: View {
 
     /// The first commands are always the user's pins, in their existing order.
     /// Do not build hidden buttons or read their shortcut settings until opened.
-    private var quickActions: some View {
-        let pins = pinned
+    private func quickActions(_ runs: WorkspaceRunIndex) -> some View {
         let kinds = layout.visibleQuickActions
-        let plan = WorkspaceStartPlan(pinCount: pins.count, actionCount: kinds.count,
+        let plan = WorkspaceStartPlan(pinCount: runs.plan.pinOffsets.count, actionCount: kinds.count,
                                       width: startWidth, expanded: showAllCommands)
         let columns = Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: plan.columns)
         return VStack(alignment: .leading, spacing: 0) {
-            AOMSectionTitle("Start") {
+            AOMSectionTitle("Quick Actions") {
                 if plan.canExpand {
-                    AOMCardLink(showAllCommands ? "Show Less" : "All Actions (\(plan.total))",
+                    AOMCardLink(showAllCommands ? "Show Less" : "Show All (\(plan.total))",
                                 symbol: showAllCommands ? "chevron.up" : "chevron.down") {
                         showAllCommands.toggle()
                     }
@@ -983,7 +964,7 @@ struct AOMHomeView: View {
                 }
             } else {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
-                    ForEach(pins.prefix(plan.visiblePins)) { trigger in
+                    ForEach(runs.pins(limit: plan.visiblePins)) { trigger in
                         pinnedAction(trigger)
                     }
                     ForEach(kinds.prefix(plan.visibleActions)) { kind in
@@ -993,7 +974,10 @@ struct AOMHomeView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Start: quick actions")
+        .accessibilityLabel("Quick Actions")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("workspace.actions", ["total": plan.total, "expanded": showAllCommands])
+#endif
     }
 
     private func pinnedAction(_ trigger: Trigger) -> some View {
@@ -1009,7 +993,9 @@ struct AOMHomeView: View {
             if command.canRun { Button("Run") { run(trigger) } }
             Button("Open in Automation") { open(trigger) }
             Divider()
-            Button("Unpin from Workspace") { appState.toggleFavorite(trigger) }
+            Button("Unpin from Workspace") {
+                if validate(trigger) { appState.toggleFavorite(trigger) }
+            }
         }
     }
 
@@ -1097,7 +1083,16 @@ struct AOMHomeView: View {
         }
     }
 
+    private func validate(_ trigger: Trigger) -> Bool {
+        guard WorkspaceEntryPolicy.stillCurrent(trigger, in: triggers) else {
+            toast.show("This automation changed. Check the updated action and try again.")
+            return false
+        }
+        return true
+    }
+
     private func run(_ trigger: Trigger) {
+        guard validate(trigger) else { return }
         runStates[trigger.id] = .running
         ActionExecutor.executeActions(trigger.actions, fromTrackpad: trigger.input.category == .trackpad,
                                       triggerID: trigger.id) { ok in
@@ -1112,6 +1107,7 @@ struct AOMHomeView: View {
     }
 
     private func open(_ trigger: Trigger) {
+        guard validate(trigger) else { return }
         appState.selectedTrigger = trigger
         appState.selectedActivationGroupID = trigger.activationGroupID
         if trigger.activationGroupID == nil {
@@ -1125,14 +1121,13 @@ struct AOMHomeView: View {
         appState.selectedMainTab = .gestures
     }
 
-    // MARK: Continue
+    // MARK: Recent work
 
     private func recentActivity(_ events: [WorkspaceActivity]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            AOMSectionTitle("Continue") {
-                AOMCardLink("Activity") { appState.selectedMainTab = .insights }
-            }
-            AOMDivider()
+        AOMSection("Recent Work", accessory: {
+            AOMCardLink("Activity") { appState.selectedMainTab = .insights }
+                .help("Open automation activity")
+        }) {
             if events.isEmpty {
                 AOMInlineEmpty(symbol: "clock.arrow.circlepath", message: "Runs, captures and copies appear here.",
                                actionTitle: "All Tools") { showsOverview = false }
@@ -1143,7 +1138,10 @@ struct AOMHomeView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Continue recent work")
+        .accessibilityLabel("Recent Work")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("workspace.recent", ["count": events.count])
+#endif
     }
 
     // MARK: Today
@@ -1151,21 +1149,28 @@ struct AOMHomeView: View {
     /// Counts from the logs AOM already keeps: fired automations
     /// (GestureStatistics), captures (CaptureHistory) and copies
     /// (ClipboardStore), for today and each of the last seven days.
-    fileprivate func week(now: Date = Date()) -> [WorkspaceDay] {
-        weekCache.days(actions: activity.value.map(\.timestamp),
+    private func week(_ runs: WorkspaceRunIndex, now: Date = Date()) -> [WorkspaceDay] {
+        weekCache.days(actions: runs.plan.timestamps,
                        captures: captureSummary.value.recent,
                        copies: clipboardSummary.value.copied, now: now)
     }
 
-    private var todayCard: some View {
-        let today = week().last ?? WorkspaceDay(date: Date(), actions: 0, captures: 0, copies: 0)
-        return HStack(alignment: .top, spacing: AOMSpace.x3) {
+    private func todayCard(_ runs: WorkspaceRunIndex) -> some View {
+        let today = week(runs).last ?? WorkspaceDay(date: Date(), actions: 0, captures: 0, copies: 0)
+        return HStack(spacing: 0) {
             ForEach(WorkspaceDay.Kind.allCases) { kind in
-                WorkspaceFigure(value: today.count(kind), label: kind.title)
+                WorkspaceFigure(value: today.count(kind), kind: kind) {
+                    appState.selectedMainTab = kind.destination
+                }
+                .overlay(alignment: .leading) {
+                    if kind != .actions {
+                        AOMDivider(axis: .vertical).padding(.vertical, AOMSpace.x3)
+                    }
+                }
             }
         }
-        .padding(.horizontal, AOMSpace.rowInset)
-        .padding(.vertical, AOMSpace.x1)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Today")
     }
 
     // MARK: Recent activity
@@ -1190,7 +1195,7 @@ struct AOMHomeView: View {
             events.append(WorkspaceActivity(id: repeats == 0 ? base : "\(base).\(repeats)", module: .automation,
                                             title: title, date: event.timestamp,
                                             open: { if let trigger { open(trigger) } else { appState.selectedMainTab = .gestures } },
-                                            groupKey: attribution.groupKey))
+                                            groupKey: attribution.groupKey, subject: trigger?.displayName))
         }
         for entry in history.entries.prefix(Self.recentLimit) {
             let verb = entry.kind == .videoRecording ? "Recorded" : "Captured"
@@ -1204,7 +1209,7 @@ struct AOMHomeView: View {
                                                 }
                                             }),
                                                    ("Show in Capture", { appState.selectedMainTab = .capture })],
-                                            openLabel: "Edit", groupKey: "capture.\(entry.id)"))
+                                            openLabel: "Edit", groupKey: "capture.\(entry.id)", subject: entry.displayName))
         }
         for entry in clipboardSummary.value.head.prefix(Self.recentLimit) {
             let source = entry.sourceName.map { " from \($0)" } ?? ""
@@ -1238,17 +1243,18 @@ struct AOMHomeView: View {
     fileprivate var permissionStatuses: [(AOMPermission, AOMPermissionStatus)] { permissions }
     fileprivate var isPaused: Bool { !appState.globalEnabled || suppressionPaused }
     fileprivate var pauseDetail: String? { suppressionDescription }
-    fileprivate var isFreshSetup: Bool {
-        !setupSkipped && triggers.isEmpty && captureSummary.value.count == 0 && !hasFired
+    private var needsFirstAutomation: Bool {
+        WorkspaceEntryPolicy.needsFirstAutomation(hasTriggers: !triggers.isEmpty, hasFired: hasFired,
+                                                  hasRuns: !activity.value.isEmpty)
     }
-    fileprivate var moduleOnCount: Int {
-        toolsOnCount + AOMModuleStatusBoard.all.filter { $0.isOn == true }.count
+    fileprivate var isFreshSetup: Bool {
+        !setupSkipped && needsFirstAutomation && captureSummary.value.count == 0
     }
     /// The six Tools modules that are on (System Tools is always available).
-    fileprivate var toolsOnCount: Int {
+    fileprivate func toolsOnCount(automationsOn: Int) -> Int {
         let enabled = appState.globalEnabled
         var count = 0
-        if enabled && triggers.contains(where: \.isEnabled) { count += 1 }
+        if enabled && automationsOn > 0 { count += 1 }
         // 7.53.7 (A02): a switch with no area or no monitor isn't running.
         if enabled && (appState.snapIsWorking || titleBarSnapOn) { count += 1 }
         if permissions.first(where: { $0.0 == .screenRecording })?.1 == .granted { count += 1 }
@@ -1257,7 +1263,6 @@ struct AOMHomeView: View {
         count += 1 // System Tools are always available.
         return count
     }
-    fileprivate var automationsOnCount: Int { triggers.filter(\.isEnabled).count }
     fileprivate func lastActionDate(lastRun: Date?) -> Date? {
         [lastRun, history.entries.first?.capturedAt, clipboardSummary.value.head.first?.lastCopiedAt]
             .compactMap { $0 }.max()
@@ -1272,10 +1277,11 @@ struct WorkspaceSnapshot {
     let showsSetup: Bool
     let attention: [WorkspaceAttention]
     let suggestions: [WorkspaceAttention]
-    private let runs: WorkspaceRunIndex
+    let runs: WorkspaceRunIndex
+    let toolsOnCount: Int
     var lastRun: Date? { runs.latest }
     private let home: AOMHomeView
-    /// Only Continue needs the list of recent items. All Tools skips it.
+    /// Only Recent Work builds the list. All Tools skips it.
     @MainActor var recent: [WorkspaceActivity] { home.recentEvents(using: runs) }
     private let statuses: [AOMPermission: AOMPermissionStatus]
 
@@ -1285,6 +1291,8 @@ struct WorkspaceSnapshot {
         statuses = Dictionary(permissions.map { ($0.0, $0.1) }, uniquingKeysWith: { first, _ in first })
         let index = home.runIndex
         runs = index
+        let tools = home.toolsOnCount(automationsOn: index.plan.enabledCount)
+        toolsOnCount = tools
         let blocking = permissions
             .filter { ($0.0 == .accessibility || $0.0 == .inputMonitoring) && ($0.1 == .denied || $0.1 == .notDetermined) }
             .map(\.0)
@@ -1296,8 +1304,9 @@ struct WorkspaceSnapshot {
         } else if home.isPaused {
             state = .paused(detail: home.pauseDetail)
         } else {
-            state = .running(on: home.moduleOnCount, total: AOMModule.allCases.count,
-                             automations: home.automationsOnCount, last: home.lastActionDate(lastRun: index.latest))
+            let active = tools + AOMModuleStatusBoard.all.filter { $0.isOn == true }.count
+            state = .running(on: active, total: AOMModule.allCases.count,
+                             automations: index.plan.enabledCount, last: home.lastActionDate(lastRun: index.latest))
         }
         hero = state
         showsSetup = home.isFreshSetup
@@ -1316,6 +1325,16 @@ enum WorkspaceHeroState: Equatable {
     case running(on: Int, total: Int, automations: Int, last: Date?)
     case paused(detail: String?)
     case blocked(AOMPermission, count: Int)
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    var previewName: String {
+        switch self {
+        case .running: return "running"
+        case .blocked: return "blocked"
+        case .paused: return "paused"
+        }
+    }
+#endif
 
     var canUseInlineSummary: Bool {
         if case .running = self { return true }
@@ -1338,10 +1357,14 @@ enum WorkspaceHeroState: Equatable {
         }
     }
 
+    static func enabledLabel(_ count: Int) -> String {
+        "\(count) automation\(count == 1 ? "" : "s") enabled"
+    }
+
     func detail(now: Date = Date()) -> String {
         switch self {
         case .running(let on, let total, let automations, let last):
-            let counts = "\(on) of \(total) modules and \(automations) automation\(automations == 1 ? "" : "s") on"
+            let counts = "\(on) of \(total) modules ready · \(Self.enabledLabel(automations))"
             return last.map { "\(counts) · last action \(AOMRelativeTime.string($0, now: now).lowercased())" } ?? counts
         case .paused(let detail):
             return detail ?? "Gestures, shortcuts and snapping are off until you resume."
@@ -1396,8 +1419,9 @@ private struct WorkspaceAttentionRow: View {
                 .frame(width: AOMIcon.row)
                 .accessibilityHidden(true)
             Text(item.text)
-                .aomText(AOMFont.body, AOMColor.text)
-                .lineLimit(2)
+                .aomText(AOMFont.body, item.kind == .suggestion ? AOMColor.textGuide : AOMColor.text)
+                .lineLimit(item.kind == .suggestion ? 2 : nil)
+                .help(item.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(item.actionTitle, action: item.action)
@@ -1412,7 +1436,7 @@ private struct WorkspaceAttentionRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Hide this suggestion. Restore it in View.")
+                .help("Hide this suggestion. Restore it in Customize Workspace.")
                 .accessibilityLabel("Hide suggestion: \(item.text)")
             }
         }

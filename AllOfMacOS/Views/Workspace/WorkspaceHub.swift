@@ -1,4 +1,5 @@
 import AOMCore
+import Foundation
 import SwiftUI
 
 // Commands are separate from destinations: one runs an action immediately,
@@ -15,26 +16,28 @@ struct WorkspaceStatusLine<Action: View>: View {
     var body: some View {
         AOMPageTimeline(every: 30) { context in
             let detail = state.detail(now: context.date)
-            if case let .running(on, total, _, _) = state {
-                HStack(spacing: AOMSpace.x2) {
-                    ZStack {
-                        Circle().stroke(AOMColor.sunken, lineWidth: AOMSpace.x0_5)
-                        Circle()
-                            .trim(from: 0, to: WorkspaceHubLayout.activeFraction(on: on, total: total))
-                            .stroke(AOMColor.textGuide, style: StrokeStyle(lineWidth: AOMSpace.x0_5, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
+            if case let .running(on, total, automations, _) = state {
+                HStack(spacing: AOMSpace.x3) {
+                    // Readiness is a count, not a progress indicator. A static
+                    // symbol also works when color and motion are unavailable.
+                    let ready = WorkspaceHubLayout.activeFraction(on: on, total: total) > 0
+                    Image(systemName: ready ? "checkmark.circle" : "minus.circle")
+                        .aomText(AOMFont.section, AOMColor.textGuide)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                        Text("\(on) of \(total) modules ready")
+                            .aomText(AOMFont.headline.monospacedDigit(), AOMColor.text)
+                        Text(WorkspaceHeroState.enabledLabel(automations))
+                            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                     }
-                    .frame(width: AOMIcon.row, height: AOMIcon.row)
-                    .accessibilityHidden(true)
-                    Text("Running").font(AOMFont.headline)
-                        .accessibilityLabel(state.sentence)
-                        .accessibilityHint(detail)
-                    Text("\(on) of \(total) modules")
-                        .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(state.sentence)
+                    .accessibilityValue(detail)
                     Spacer(minLength: 0)
                     action.fixedSize()
                 }
-                .padding(.leading, AOMSpace.x2)
+                .padding(.horizontal, AOMSpace.rowInset)
                 .frame(minHeight: AOMSize.rowDetail)
                 .accessibilityElement(children: .contain)
                 .help(detail)
@@ -53,7 +56,7 @@ struct WorkspaceStatusLine<Action: View>: View {
                 .padding(.trailing, AOMSpace.rowInset)
             }
         }
-        .aomAnimation(.standard, value: state)
+        .aomAnimation(.standard, value: state.tone)
         .accessibilityElement(children: .contain)
     }
 
@@ -69,6 +72,29 @@ struct WorkspaceStatusLine<Action: View>: View {
 
 // MARK: - Destination keys
 
+enum WorkspaceEntryPolicy {
+    @MainActor
+    static func audioMixer(in app: AppState, defaults: UserDefaults = .standard) {
+        defaults.set(false, forKey: "AOMAudioDevicesShown")
+        app.selectedMainTab = .audio
+    }
+
+    /// A context menu may stay open while sync replaces its target. Never
+    /// silently substitute another automation, even one that reused an ID.
+    static func stillCurrent(_ reviewed: Trigger, in current: [Trigger]) -> Bool {
+        var found = false
+        for trigger in current where trigger.id == reviewed.id {
+            guard !found, trigger == reviewed else { return false }
+            found = true
+        }
+        return found
+    }
+
+    static func needsFirstAutomation(hasTriggers: Bool, hasFired: Bool, hasRuns: Bool) -> Bool {
+        !hasTriggers && !hasFired && !hasRuns
+    }
+}
+
 struct WorkspaceDestinationKey: View {
     let title: String
     let symbol: String
@@ -83,11 +109,15 @@ struct WorkspaceDestinationKey: View {
                 Text(title)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: AOMSpace.x1)
+                Image(systemName: "chevron.right")
+                    .aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
+                    .accessibilityHidden(true)
             }
             .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
-            .padding(.horizontal, AOMSpace.x2)
+            .padding(.horizontal, AOMSpace.rowInset)
             .padding(.vertical, AOMSpace.rowPadding)
-            .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(AOMRowButtonStyle())
@@ -201,7 +231,7 @@ struct WorkspaceStartPlan {
 
 extension WorkspaceHubLayout {
     /// Keep at least 420 points for the editor, clear control and Launcher.
-    static func inlineStatusWidth(rail: CGFloat) -> CGFloat { 420 + rail + AOMSpace.x4 }
+    static func inlineStatusWidth(rail: CGFloat) -> CGFloat { 420 + rail + AOMSpace.sectionGap }
 
     static func activeFraction(on: Int, total: Int) -> CGFloat {
         guard total > 0 else { return 0 }
