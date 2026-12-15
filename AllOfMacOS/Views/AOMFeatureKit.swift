@@ -479,30 +479,10 @@ enum AOMCraftMotion {
 
 struct AOMFloatingGlassModifier: ViewModifier {
     let radius: CGFloat
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    let systemGlass: Bool
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        Group {
-            if reduceTransparency || contrast == .increased {
-                content
-                    .background(AOMColor.surface, in: shape)
-                    .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
-            } else if #available(macOS 26, *) {
-                // 7.54: the panel has no window shadow (it outlined the
-                // window's rectangle), so a hairline rim gives the edge.
-                content
-                    .glassEffect(.regular, in: shape)
-                    .overlay(shape.strokeBorder(AOMCraftColor.panelRim, lineWidth: 0.5))
-                    .overlay(shape.inset(by: 0.5).strokeBorder(AOMCraftColor.specularEdge, lineWidth: 0.5))
-            } else {
-                content
-                    .background(.regularMaterial, in: shape)
-                    .overlay(shape.strokeBorder(AOMCraftColor.panelRim, lineWidth: 0.5))
-                    .overlay(shape.inset(by: 0.5).strokeBorder(AOMCraftColor.specularEdge, lineWidth: 0.5))
-            }
-        }
+        content.aomFloatingSurface(.panel, radius: radius, systemGlass: systemGlass)
     }
 }
 
@@ -595,8 +575,8 @@ struct AOMProgressiveHydration<Placeholder: View, Content: View>: View {
 }
 
 extension View {
-    func aomFloatingGlass(radius: CGFloat = AOMCraftRadius.floatingPanel) -> some View {
-        modifier(AOMFloatingGlassModifier(radius: radius))
+    func aomFloatingGlass(radius: CGFloat = AOMCraftRadius.floatingPanel, systemGlass: Bool = false) -> some View {
+        modifier(AOMFloatingGlassModifier(radius: radius, systemGlass: systemGlass))
     }
 
     func aomContentCard(radius: CGFloat = AOMRadius.card, padding: CGFloat = 12) -> some View {

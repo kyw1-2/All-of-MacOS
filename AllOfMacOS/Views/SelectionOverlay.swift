@@ -1184,8 +1184,7 @@ private struct AllInOneToolbar: View {
                                   action: onCancel)
             }
             .padding(6)
-            .aomFloatingSurface(.bar, radius: AOMRadius.bar)
-            .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+            .aomFloatingSurface(.bar, radius: AOMRadius.bar, systemGlass: true)
             // Overlaid so opening the list never moves the toolbar itself.
             .overlay(alignment: opensUpward ? .bottomTrailing : .topTrailing) {
                 if state.ratioMenuOpen {

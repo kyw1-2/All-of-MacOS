@@ -276,7 +276,7 @@ struct AOMMenuBarCraftPanel: View {
         }
         // 7.1: Apple's Liquid Glass (macOS 26+; a material before, an opaque
         // surface with Reduce Transparency or Increase Contrast).
-        .aomFloatingGlass(radius: AOMCraftRadius.floatingPanel)
+        .aomFloatingGlass(radius: AOMCraftRadius.floatingPanel, systemGlass: true)
     }
 
     // MARK: Header and search
