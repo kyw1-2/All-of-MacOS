@@ -202,6 +202,7 @@ enum AOMActionBarModel {
 /// The selected item's action dock. The target stays identified when the
 /// secondary actions move into More.
 struct AOMActionBar: View {
+    var nativeEdge = false
     @ObservedObject private var navigation = AOMNavigation.shared
     @ObservedObject private var contexts = AOMBarContexts.shared
     @State private var directLimit = 3
@@ -257,8 +258,8 @@ struct AOMActionBar: View {
             }
             .padding(.horizontal, AOMSpace.x3)
             .frame(height: AOMSize.actionBarHeight)
-            .background(AOMColor.surface)
-            .overlay(alignment: .top) { AOMDivider() }
+            .background { if !nativeEdge { AOMColor.surface } }
+            .overlay(alignment: .top) { if !nativeEdge { AOMDivider() } }
             .onGeometryChange(for: Int.self, of: { AOMActionBarModel.directLimit(width: $0.size.width) }) {
                 directLimit = $0
             }
@@ -283,12 +284,19 @@ struct AOMSelectionToolbarItem: ToolbarContent {
     @ObservedObject private var contexts = AOMBarContexts.shared
 
     var body: some ToolbarContent {
-        if contexts.contexts[navigation.selected] != nil {
-            ToolbarItem(placement: .automatic) {
-                AOMToolbarActions(appState: appState, paletteKeys: paletteKeys,
-                                  showingCommandPalette: $showingCommandPalette)
-                    .id(navigation.selected)
-            }
+        let hasSelection = contexts.contexts[navigation.selected] != nil
+        if #available(macOS 15.0, *) {
+            item.hidden(!hasSelection)
+        } else if hasSelection {
+            item
+        }
+    }
+
+    private var item: some ToolbarContent {
+        ToolbarItem(placement: .automatic) {
+            AOMToolbarActions(appState: appState, paletteKeys: paletteKeys,
+                              showingCommandPalette: $showingCommandPalette)
+                .id(navigation.selected)
         }
     }
 }
@@ -306,7 +314,9 @@ struct AOMToolbarActions: View {
     var body: some View {
         let tab = navigation.selected
         let context = contexts.contexts[tab]
-        Button { showsActions.toggle() } label: { Label("Actions", systemImage: "ellipsis.circle") }
+        Button { showsActions.toggle() } label: {
+            Label("Actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+        }
             .help("Every action for \(tab.title)")
             // Changing page closes the panel instead of showing another page's actions (V01/V04).
             .onChange(of: tab) { _, _ in showsActions = false }

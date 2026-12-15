@@ -8,6 +8,7 @@ import SwiftUI
 struct DiagnosticDrawerView: View {
     @Binding var showLog: Bool
     @Binding var showTouchVisualizer: Bool
+    var nativeInspector = false
     @ObservedObject private var gestureLog = GestureLog.shared
 
     var body: some View {
@@ -82,12 +83,12 @@ struct DiagnosticDrawerView: View {
                 .background(AOMColor.surface)
             }
         }
-        // The shell gives the drawer its width (AOMSize.drawerWidth); it is an
-        // inspector, so it is opaque content with a hairline edge (c.4).
+        // On wide windows the system draws the inspector's boundary and
+        // chrome. The narrow overlay still needs an opaque backing.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AOMColor.canvas)
+        .background { if !nativeInspector { AOMColor.canvas } }
         .overlay(alignment: .leading) {
-            AOMDivider(axis: .vertical)
+            if !nativeInspector { AOMDivider(axis: .vertical) }
         }
     }
 

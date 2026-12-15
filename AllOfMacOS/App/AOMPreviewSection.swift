@@ -39,12 +39,38 @@ struct AOMPreviewSection: NSViewRepresentable {
                 var state = marker.facts
                 state["size"] = [Double(marker.bounds.width), Double(marker.bounds.height)]
                 state["visible"] = [Double(marker.visibleRect.width), Double(marker.visibleRect.height)]
+                if marker.name == "sidebar.footer" {
+                    state["top"] = Double(marker.convert(marker.bounds, to: nil).maxY)
+                } else if marker.name == "sidebar.activity" {
+                    observeSidebarRow(marker, in: root, state: &state)
+                }
                 sections[marker.name] = state
             }
             for child in view.subviews { walk(child) }
         }
         walk(root)
         return sections
+    }
+
+    // “Visible rows 0...16” included Activity even with the bottom of its
+    // selection cut off. Measure the complete native row, not just its label.
+    @MainActor private static func observeSidebarRow(_ marker: Marker, in root: NSView,
+                                                      state: inout [String: Any]) {
+        var ancestor = marker.superview
+        while let view = ancestor, !(view is NSTableView) { ancestor = view.superview }
+        guard let table = ancestor as? NSTableView else { return }
+        let label = marker.convert(marker.bounds, to: table)
+        let index = table.row(at: NSPoint(x: label.midX, y: label.midY))
+        guard index >= 0 else { return }
+        let row = table.rect(ofRow: index)
+        let center = NSPoint(x: row.midX, y: row.midY)
+        let hit = root.hitTest(table.convert(center, to: root.superview))
+        state["last"] = index == table.numberOfRows - 1
+        state["nativeSelected"] = table.selectedRowIndexes.contains(index)
+        state["hittable"] = table.isEnabled && (hit === table || hit?.isDescendant(of: table) == true)
+        state["rowHeight"] = Double(row.height)
+        state["visibleHeight"] = Double(row.intersection(table.visibleRect).height)
+        state["bottom"] = Double(table.convert(row, to: nil).minY)
     }
 }
 

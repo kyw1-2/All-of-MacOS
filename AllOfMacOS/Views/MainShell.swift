@@ -3,18 +3,9 @@ import AppKit
 import SwiftUI
 import Combine
 
-/// The main window in the macOS arrangement (d.6–d.8): the system sidebar for
-/// the eight places, the selected page in the detail column with its own
-/// contextual toolbar (title, filter, one primary action), and the optional
-/// diagnostics drawer.
-///
-/// The frame is the system's: macOS 26+ floats the sidebar as Liquid Glass and
-/// the toolbar picks up the automatic scroll edge effect over the one opaque
-/// page canvas, so AOM draws no window material, bar background or footer of
-/// its own. Global controls live where macOS puts them: Pause AOM in the
-/// Workspace hero, the menu-bar extra and Controls › Pause AOM; Settings in
-/// the app menu (⌘,); Diagnostics Console and Touch Visualizer in the Window
-/// menu; Show Welcome Again in Help.
+/// The navigation layers are owned by SwiftUI: the native split view and
+/// toolbar float over the content on macOS 26+. The legacy window backdrop
+/// is limited to older macOS; it must not sit behind the new chrome.
 struct AOMMainShell<Content: View>: View {
     @EnvironmentObject var appState: AppState
     @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
@@ -26,6 +17,8 @@ struct AOMMainShell<Content: View>: View {
     /// The sidebar is collapsible (toolbar button, View ▸ Hide Sidebar) and
     /// remembers its state.
     @AppStorage("AOMSidebarVisible") private var sidebarVisible = true
+    @State private var sidebarPresentation = AOMSidebarPresentation()
+    @State private var roomForInspector = false
     /// D08: View › Compact Sidebar.
     @AppStorage(AOMSidebarDensity.key) private var compactSidebar = false
 
@@ -41,9 +34,20 @@ struct AOMMainShell<Content: View>: View {
         self.content = content()
     }
 
+    private var sidebarShown: Bool { sidebarPresentation.isVisible(preferred: sidebarVisible) }
+
     private var columnVisibility: Binding<NavigationSplitViewVisibility> {
-        Binding(get: { sidebarVisible ? .all : .detailOnly },
-                set: { sidebarVisible = $0 != .detailOnly })
+        // The native toolbar toggle and View menu write this same binding.
+        // A temporary reveal at minimum width must not change the user's
+        // wide-window preference.
+        Binding(get: { sidebarShown ? .all : .detailOnly },
+                set: { visibility in
+                    guard visibility != .automatic else { return }
+                    let shown = visibility != .detailOnly
+                    guard shown != sidebarShown else { return }
+                    if sidebarPresentation.narrow { sidebarPresentation.setTemporaryVisibility(shown) }
+                    else { sidebarVisible = shown }
+                })
     }
 
     var body: some View {
@@ -58,79 +62,153 @@ struct AOMMainShell<Content: View>: View {
                                                 ideal: AOMSidebarDensity.ideal(compact: compactSidebar),
                                                 max: AOMSize.sidebarMax)
         } detail: {
-            GeometryReader { geometry in
-                let drawerOpen = showLog || showTouchVisualizer
-                // Beside the page when there is room; otherwise it floats over
-                // the trailing edge (an inspector-style overlay) instead of
-                // squeezing the page below its usable width.
-                let sideBySide = geometry.size.width >= AOMSize.drawerSideBySideMinimum
-                let drawerWidth = min(AOMSize.drawerWidth.upperBound,
-                                      max(AOMSize.drawerWidth.lowerBound, geometry.size.width * 0.32))
-                HStack(spacing: 0) {
-                    content
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        // Body text and regular controls for every page
-                        // (design-3.3.6 b.1, b.6); dense tables opt into small.
-                        .font(AOMFont.body)
-                        // 6.0: page buttons without a style of their own are soft.
-                        .aomButtonDefaults()
-                        .environment(\.aomOpaqueContent, true)
-                    if drawerOpen && sideBySide {
-                        DiagnosticDrawerView(showLog: $showLog, showTouchVisualizer: $showTouchVisualizer)
-                            .frame(width: drawerWidth)
-                            .background(AOMPageTint())
-                            .font(AOMFont.body)
-                    }
+            detail(launcherKeys: launcherKeys)
+        }
+        .navigationSplitViewStyle(.balanced)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("sidebar.layout", ["narrow": sidebarPresentation.narrow, "shown": sidebarShown])
+#endif
+        // Observe the containing split, never one of its columns: toggling the
+        // sidebar cannot itself move us across the narrow boundary.
+        .onGeometryChange(for: Bool.self, of: { AOMSidebarPresentation.isNarrow(width: $0.size.width) }) { narrow in
+            sidebarPresentation.resize(narrow: narrow, revealNarrowPreview: Self.revealNarrowPreview)
+        }
+        .background(AOMMainWindowChrome(appearance: appearance).frame(width: 0, height: 0))
+        .preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
+    }
+
+    private static var revealNarrowPreview: Bool {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-sidebar-shown")
+#else
+        false
+#endif
+    }
+
+    private var drawerOpen: Bool { showLog || showTouchVisualizer }
+
+    private func detail(launcherKeys: String) -> some View {
+        GeometryReader { geometry in
+            // A native inspector needs room to sit beside the page. Keep the
+            // existing compact overlay so it never squeezes a tool's editor.
+            let width = min(AOMSize.drawerWidth.upperBound,
+                            max(AOMSize.drawerWidth.lowerBound, geometry.size.width * 0.32))
+            actionPage
+                .inspector(isPresented: Binding(get: { drawerOpen && roomForInspector },
+                                                set: { if !$0 && roomForInspector { closeDrawer() } })) {
+                    DiagnosticDrawerView(showLog: $showLog, showTouchVisualizer: $showTouchVisualizer,
+                                         nativeInspector: true)
+                        .inspectorColumnWidth(min: AOMSize.drawerWidth.lowerBound, ideal: width,
+                                              max: AOMSize.drawerWidth.upperBound)
                 }
                 .overlay(alignment: .trailing) {
-                    if drawerOpen && !sideBySide {
+                    if drawerOpen && !roomForInspector {
                         DiagnosticDrawerView(showLog: $showLog, showTouchVisualizer: $showTouchVisualizer)
-                            .frame(width: drawerWidth)
-                            .frame(maxHeight: .infinity)
-                            .font(AOMFont.body)
-                            .background(AOMColor.raised)
+                            .frame(width: width)
                             .aomElevation(.raised)
                     }
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(AOMWorkspaceBackground())
-            // 7.15: only a selection's actions under the page (M03).
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                AOMActionBar()
-            }
-            // The system toolbar title (design-3.3.6 b.11): standard size,
-            // with the page's subtitle from `aomToolbarSubtitle`.
-            .modifier(AOMShellTitle())
-            // Back and Forward beside the title (System Settings, Finder's Go
-            // menu; design-3.4.0 b.3, #228–#229, #233).
-            .toolbar {
-                ToolbarItemGroup(placement: .navigation) {
-                    AOMHistoryButtons(appState: appState)
-                }
-                AOMSelectionToolbarItem(
-                    appState: appState,
-                    paletteKeys: launcherKeys,
-                    showingCommandPalette: $showingCommandPalette
-                )
-                if showLog || showTouchVisualizer {
-                    ToolbarItem(placement: .automatic) {
-                        Button {
-                            withAnimation(AOMMotion.panel) {
-                                showLog = false
-                                showTouchVisualizer = false
-                            }
-                        } label: {
-                            Label(AOMDiagnosticsNames.close, systemImage: "xmark")
-                        }
-                        .help(AOMDiagnosticsNames.close)
-                    }
-                }
-            }
         }
-        .navigationSplitViewStyle(.balanced)
-        .background(AOMMainWindowChrome(appearance: appearance).frame(width: 0, height: 0))
-        .preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
+        .onGeometryChange(for: Bool.self, of: { $0.size.width >= AOMSize.drawerSideBySideMinimum }) { fits in
+            roomForInspector = fits
+        }
+        .background { detailBackdrop }
+        .modifier(AOMShellTitle())
+        .toolbar { shellToolbar(launcherKeys: launcherKeys) }
+    }
+
+    private var page: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .font(AOMFont.body)
+            .aomButtonDefaults()
+            .environment(\.aomOpaqueContent, true)
+    }
+
+    @ViewBuilder private var actionPage: some View {
+        if #available(macOS 26.0, *) {
+            page.safeAreaBar(edge: .bottom, spacing: 0) { AOMActionBar(nativeEdge: true) }
+        } else {
+            page.safeAreaInset(edge: .bottom, spacing: 0) { AOMActionBar() }
+        }
+    }
+
+    @ViewBuilder private var detailBackdrop: some View {
+        if #available(macOS 26.0, *) {
+            // Extend the canvas only, never text or interactive controls.
+            AOMColor.canvas.backgroundExtensionEffect()
+                .accessibilityHidden(true).allowsHitTesting(false)
+        } else {
+            AOMWorkspaceBackground()
+        }
+    }
+
+    @ToolbarContentBuilder
+    private func shellToolbar(launcherKeys: String) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            AOMHistoryButtons(appState: appState)
+        }
+        if #available(macOS 15.0, *) {
+            launcherToolbarItem(keys: launcherKeys).hidden(sidebarShown)
+        } else if !sidebarShown {
+            launcherToolbarItem(keys: launcherKeys)
+        }
+        AOMSelectionToolbarItem(appState: appState, paletteKeys: launcherKeys,
+                                showingCommandPalette: $showingCommandPalette)
+        if drawerOpen, #available(macOS 26.0, *) {
+            ToolbarSpacer(.fixed)
+        }
+        if #available(macOS 15.0, *) {
+            diagnosticsToolbarItem.hidden(!drawerOpen)
+        } else if drawerOpen {
+            diagnosticsToolbarItem
+        }
+    }
+
+    private func launcherToolbarItem(keys: String) -> some ToolbarContent {
+        ToolbarItem(placement: .automatic) {
+            Button { AOMLauncherController.shared.show() } label: {
+                Label("Open Launcher", systemImage: "magnifyingglass").labelStyle(.iconOnly)
+            }
+            .help("Open Launcher (\(keys))")
+        }
+    }
+
+    private var diagnosticsToolbarItem: some ToolbarContent {
+        ToolbarItem(placement: .automatic) {
+            Button(action: closeDrawer) {
+                Label(AOMDiagnosticsNames.close, systemImage: "xmark").labelStyle(.iconOnly)
+            }
+            .help(AOMDiagnosticsNames.close)
+        }
+    }
+
+    private func closeDrawer() {
+        showLog = false
+        showTouchVisualizer = false
+    }
+}
+
+/// Auto-collapse is a window layout, not a second persisted preference.
+struct AOMSidebarPresentation: Equatable {
+    private(set) var narrow = false
+    private var revealed = false
+
+    nonisolated static func isNarrow(width: CGFloat) -> Bool {
+        width > 0 && width <= AOMSize.windowMinWidth + AOMSpace.x12
+    }
+
+    func isVisible(preferred: Bool) -> Bool { narrow ? revealed : preferred }
+
+    mutating func resize(narrow next: Bool, revealNarrowPreview: Bool = false) {
+        guard next != narrow else { return }
+        narrow = next
+        revealed = next && revealNarrowPreview
+    }
+
+    mutating func setTemporaryVisibility(_ visible: Bool) {
+        guard narrow else { return }
+        revealed = visible
     }
 }
 
@@ -229,13 +307,11 @@ struct AOMSidebar: View, Equatable {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openSettings) private var openSettings
 
-    /// 7.42.1 (startup report U02): the sidebar's group titles measured
-    /// 1.88:1 (light) and 2.69:1 (dark) in the system's header ink; guide ink
-    /// is 4.5:1 or more on the sidebar in both, and stronger with Increase
-    /// Contrast. The pages' own colours stay on their icons.
+    @Environment(\.colorSchemeContrast) private var sidebarContrast
+
     private func sectionHeader(_ title: String) -> some View {
-        Text(title).foregroundStyle(AOMColor.textGuide)
-            .font(AOMFont.callout.weight(.semibold))
+        Text(title).font(AOMFont.callout.weight(.semibold))
+            .foregroundStyle(sidebarContrast == .increased ? .primary : .secondary)
     }
 
     var body: some View {
@@ -269,65 +345,55 @@ struct AOMSidebar: View, Equatable {
         // Keep the system row height on small windows. A tall window has
         // room for a larger pointer target without hiding the last tool.
         .environment(\.defaultMinListRowHeight, short ? AOMSize.rowSingle : AOMSpace.x8)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            AOMSidebarLauncher(keys: paletteKeys)
-                .padding(.horizontal, AOMSpace.rowInset)
-                .padding(.vertical, AOMSpace.x1)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: AOMSpace.x1) {
-                Divider()
-                // The same control stays in the footer as the window resizes.
-                // Moving between safe-area insets also moves its native focus.
-                HStack(spacing: AOMSpace.x2) {
-                    Image(systemName: engineOn ? "play.circle" : "pause.circle")
-                        .frame(width: AOMIcon.sidebarGlyph)
-                        .accessibilityHidden(true)
-                    Text(engineOn ? "Running" : "Paused")
-                        .aomText(AOMFont.body, AOMColor.textGuide)
-                    Spacer(minLength: AOMSpace.x1)
-                    engineSwitch
-                }
-                .padding(.horizontal, AOMSpace.x2)
-                .frame(minHeight: short ? AOMSize.rowSingle : AOMSize.rowStandard)
-                HStack(spacing: AOMSpace.x1) {
-                    Button { openSettings() } label: {
-                        HStack(spacing: AOMSpace.x2) {
-                            Image(systemName: "gearshape").frame(width: AOMIcon.sidebarGlyph)
-                            Text("Settings")
-                            Spacer(minLength: 0)
-                            AOMKeycap(text: "⌘,")
-                        }
-                        .padding(.horizontal, AOMSpace.x2)
-                        .frame(minHeight: AOMSpace.x8)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(AOMRowButtonStyle())
-                    .help("Settings (⌘,)")
-                    favoritesEditor(pinned)
-                    Button { AOMGuideRequest.shared.show() } label: {
-                        Image(systemName: "questionmark.circle")
-                            .font(AOMFont.section)
-                            .frame(width: AOMSpace.x8, height: AOMSpace.x8)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(AOMRowButtonStyle())
-                    .help("Setup Guide")
-                    .accessibilityLabel("Setup Guide")
-                }
+        .aomSidebarBar(edge: .top) {
+            HStack(spacing: AOMSpace.x2) {
+                AOMSidebarLauncher(keys: paletteKeys)
+                engineSwitch
             }
-            .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-            .padding(.bottom, AOMSpace.x2)
+            .padding(.horizontal, AOMSpace.rowInset)
+            .padding(.vertical, AOMSpace.x1)
+        }
+        .contentMargins(.bottom, AOMSpace.x2, for: .scrollContent)
+        .aomSidebarBar(edge: .bottom, spacing: AOMSpace.x2) {
+            sidebarFooter(pinned: pinned, short: short)
         }
         .accessibilityElement(children: .contain)
     }
 
+    private func sidebarFooter(pinned: [AOMMainTab], short: Bool) -> some View {
+        HStack(spacing: AOMSpace.x1) {
+            Button { openSettings() } label: {
+                Label("Settings", systemImage: "gearshape")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minHeight: AOMSpace.x8)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Settings (⌘,)")
+            favoritesEditor(pinned)
+            Button { AOMGuideRequest.shared.show() } label: {
+                Label("Setup Guide", systemImage: "questionmark.circle").labelStyle(.iconOnly)
+                    .frame(width: AOMSpace.x8, height: AOMSpace.x8)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Setup Guide")
+        }
+        .padding(.horizontal, AOMSpace.rowInset)
+        .padding(.bottom, AOMSpace.x2)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("sidebar.footer", ["compact": short])
+#endif
+    }
+
     private var engineSwitch: some View {
-        Toggle("AOM", isOn: Binding(get: { engineOn }, set: { on in
+        Toggle(isOn: Binding(get: { engineOn }, set: { on in
             if on != appState.globalEnabled { appState.toggleGlobalEnabled() }
-        }))
-        .toggleStyle(.switch).controlSize(.mini).labelsHidden().fixedSize()
-        .accessibilityLabel("AOM running")
+        })) {
+            Text("AOM").font(AOMFont.callout)
+        }
+        .toggleStyle(.switch).controlSize(.small).fixedSize()
+        .accessibilityLabel("AOM automation engine")
         .help(engineOn ? "Pause gestures, shortcuts and automations" : "Resume AOM")
     }
 
@@ -349,8 +415,8 @@ struct AOMSidebar: View, Equatable {
                 } header: { sectionHeader(group.rawValue) }
             }
         } label: {
-            Image(systemName: favorites.isEmpty ? "star" : "star.fill")
-                .font(AOMFont.section)
+            Label("Choose favorite pages", systemImage: favorites.isEmpty ? "star" : "star.fill")
+                .labelStyle(.iconOnly)
                 .frame(width: AOMSpace.x8, height: AOMSpace.x8)
                 .contentShape(Rectangle())
         }
@@ -447,12 +513,35 @@ struct AOMSidebar: View, Equatable {
                 statusBadge(for: tab)
             }
         } icon: {
-            AOMToolGlyph(tab, active: tab == .gestures ? engineOn : true)
+            Image(systemName: tab.identity.outlineSymbol)
+                .symbolRenderingMode(.monochrome)
+                .frame(width: AOMIcon.sidebarGlyph, height: AOMIcon.sidebarGlyph)
+                .accessibilityHidden(true)
         }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .background {
+            if tab == .insights, AOMPreviewSection.enabled {
+                AOMPreviewSection(name: "sidebar.activity", facts: ["selected": selected == tab])
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+#endif
         .tag(tab)
         .help(hint)
         .accessibilityHint(Text(hint))
         .contextMenu { rowMenu(tab, pinned: pinned) }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func aomSidebarBar<Bar: View>(edge: VerticalEdge, spacing: CGFloat = 0,
+                                  @ViewBuilder _ bar: () -> Bar) -> some View {
+        if #available(macOS 26.0, *) {
+            safeAreaBar(edge: edge, spacing: spacing, content: bar)
+        } else {
+            safeAreaInset(edge: edge, spacing: spacing, content: bar)
+        }
     }
 }
 
@@ -504,7 +593,7 @@ private struct AOMSidebarRowTitle<Badge: View>: View {
             if let shortcut, selected || hovering {
                 ViewThatFits(in: .horizontal) {
                     Text(shortcut)
-                        .aomText(AOMFont.callout, prominence == .increased ? .white : AOMColor.textGuide)
+                        .font(AOMFont.callout).foregroundStyle(prominence == .increased ? .primary : .secondary)
                         .fixedSize()
                     Color.clear.frame(width: 0, height: 0)
                 }
@@ -525,16 +614,15 @@ private struct AOMSidebarRowTitle<Badge: View>: View {
 private struct AOMHistoryButtons: View {
     let appState: AppState
     @ObservedObject private var history = AOMNavigationHistory.shared
-    @ObservedObject private var navigation = AOMNavigation.shared
 
     var body: some View {
         Button { history.goBack(appState) } label: {
-            Label("Back", systemImage: "chevron.left")
+            Label("Back", systemImage: "chevron.left").labelStyle(.iconOnly)
         }
         .disabled(!history.canGoBack)
         .help(history.backTarget.map { "Back to \($0.title) (⌘[)" } ?? "Back (⌘[)")
         Button { history.goForward(appState) } label: {
-            Label("Forward", systemImage: "chevron.right")
+            Label("Forward", systemImage: "chevron.right").labelStyle(.iconOnly)
         }
         .disabled(!history.canGoForward)
         .help(history.forwardTarget.map { "Forward to \($0.title) (⌘])" } ?? "Forward (⌘])")
@@ -693,22 +781,21 @@ private struct AOMSidebarLauncher: View {
     var body: some View {
         Button { AOMLauncherController.shared.show() } label: {
             HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "command")
-                    .frame(width: AOMIcon.sidebarGlyph)
-                    .accessibilityHidden(true)
-                Text("Launcher").font(AOMFont.headline).lineLimit(1)
+                Label("Launcher", systemImage: "command")
+                    .font(AOMFont.headline).lineLimit(1)
                 Spacer(minLength: 0)
                 ViewThatFits(in: .horizontal) {
                     AOMKeycap(text: keys).fixedSize()
                     Color.clear.frame(width: 0, height: 0)
                 }
                 .layoutPriority(-1)
+                .accessibilityHidden(true)
             }
             .padding(.horizontal, AOMSpace.x2)
             .frame(minHeight: AOMSize.rowStandard)
             .contentShape(Rectangle())
         }
-        .buttonStyle(AOMRowButtonStyle())
+        .buttonStyle(.borderless)
         .help("Search apps, commands and settings (\(keys))")
         .accessibilityLabel("Open the launcher")
         .accessibilityHint("Shortcut \(keys)")
@@ -877,36 +964,24 @@ enum AOMPaletteShortcut {
 // Only the small status badge observes recording ticks/clipboard updates.
 // Navigation selection and the full List no longer redraw for these events.
 
-/// A sidebar badge: a few words of trailing secondary text, like Mail's
-/// counts. Only warnings and recording take their tone's colour (with a
-/// glyph for warnings, so colour is never the only signal). On the accent
-/// selection of the key window everything turns white.
+/// State and warnings are readable words, with a glyph as a second cue
+/// when needed. Selected ink comes from the native list, including inactive.
 private struct AOMSidebarStatusBadge: View {
     let text: String
     var tone: AOMTone = .neutral
     var symbol: String?
     @Environment(\.backgroundProminence) private var prominence
 
+    private var warning: Bool { tone == .warning || tone == .recording || tone == .danger }
+
     var body: some View {
-        let onSelection = prominence == .increased
-        let colour: Color = onSelection ? .white
-            : (tone == .warning || tone == .recording || tone == .danger ? tone.textColor : AOMColor.textSecondary)
-        // 7.14: a capsule, as Mail's counts and Bartender 7's badges.
-        // 7.21 (Linear 2026 "don't compete for attention you haven't earned",
-        // Finder/Mail sidebars): a neutral or success state ("Off", "Paused",
-        // "AirPlay") is plain trailing text; only warnings and recording keep
-        // the tinted capsule, so the capsule itself means "look here".
-        let quiet = tone == .neutral || tone == .success
-        let fill: Color = quiet ? .clear : (onSelection ? Color.white.opacity(0.22) : colour.opacity(0.14))
         HStack(spacing: AOMSpace.x0_5) {
             if let symbol { Image(systemName: symbol).imageScale(.small) }
             Text(text).monospacedDigit()
         }
-        .aomText(quiet ? AOMFont.caption : AOMFont.caption.weight(.semibold), colour)
+        .font(AOMFont.caption.weight(warning ? .semibold : .regular))
+        .foregroundStyle(prominence == .increased || warning ? .primary : .secondary)
         .lineLimit(1)
-        .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
-        .padding(.vertical, 1)
-        .background(fill, in: Capsule())
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
