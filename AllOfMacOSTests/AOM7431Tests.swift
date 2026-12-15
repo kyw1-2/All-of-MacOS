@@ -25,14 +25,12 @@ final class AOM7431Tests: XCTestCase {
         XCTAssertEqual(AOMMenuBarCraftPanel.rowDetail("On", hasSwitch: false), "On")
     }
 
-    func testQuickButtonsFillTwoRowsThenMore() {
+    func testQuickButtonsFillOneRow() {
         XCTAssertEqual(AOMMenuBarCraftPanel.quickColumns(4), 4)
         XCTAssertEqual(AOMMenuBarCraftPanel.quickColumns(9), 5)
         XCTAssertEqual(AOMMenuBarCraftPanel.quickColumns(1), 3)
-        XCTAssertTrue(AOMMenuBarCraftPanel.quickShown(count: 6, columns: 4, expanded: false) == (6, false))
-        XCTAssertTrue(AOMMenuBarCraftPanel.quickShown(count: 8, columns: 4, expanded: false) == (8, false))
-        XCTAssertTrue(AOMMenuBarCraftPanel.quickShown(count: 11, columns: 4, expanded: false) == (7, true), "the eighth place is More")
-        XCTAssertTrue(AOMMenuBarCraftPanel.quickShown(count: 11, columns: 4, expanded: true) == (11, true), "and Less once open")
+        XCTAssertEqual(AOMMenuBarCraftPanel.quickVisible(count: 3, columns: 4), 3)
+        XCTAssertEqual(AOMMenuBarCraftPanel.quickVisible(count: 11, columns: 4), 4, "the rest are a search away")
     }
 
     func testTheShelfIsntBothARowAndAQuickButton() {

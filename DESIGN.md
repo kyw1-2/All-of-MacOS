@@ -120,12 +120,14 @@ Pages share the rules, not a template. `AOMMainTab.archetype` names each page's 
 
 Two windows outside the main one follow the same rules. The launcher (⌥Space) opens small on recent rows —
 searches, the event about to start, clips, captures, files — and opens up as you type to the results with the
-selected row's summary beside them; the footer says the verb and its target, the keys at the right; Return while
-composing Korean only commits the text. The menu bar panel reads as Control Center (since 7.54): the app's mark,
-its state and one large switch on top, with round Arrange and Settings buttons; the running session; the tools as
-tiles two to a row, each tile's round badge its switch (the accent while on) and its name its choices, the Drop
-Shelf among them, and the arrows move through them as laid out (7.54.1); Sound as its own card with the system
-slider; then the pinned actions as round buttons over their names. A tool that needs a step shows it as a button.
+selected row's summary beside them; its search scope is a menu at the search line's end (7.67), so the results
+start right under the search; the footer says where the row is from, what Return does and Actions ⌘K, not the
+row's name again; Return while composing Korean only commits the text. The menu bar panel reads as Control Center
+(since 7.54): the app's mark, its state and one large switch on top, with round Arrange and Settings buttons; the
+running session; then (7.67) one row of the person's first quick actions as rounded keys, the rest a search or All
+Commands away; the tools as rows of one group — a glyph, the name and state, the switch at the end — with the Drop
+Shelf last, the name opening a tool's choices and ↑↓ moving down the rows; Sound as its own card with the system
+slider. Capture's modes are quick actions, not a tool row. A tool that needs a step shows it in its switch's place.
 
 ## Design rules
 

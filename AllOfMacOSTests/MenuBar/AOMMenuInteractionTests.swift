@@ -6,14 +6,12 @@ final class AOMMenuInteractionTests: XCTestCase {
     func testPreviewTracksTheRealGridAndDoesNotCountTheShelfTwice() {
         let ids = ["a", "b", "qa.dropShelf", "c", "d", "e", "f", "g", "h"]
         let idle = AOMPanelPreviewPlan(ids: ids, columns: 4, running: false)
-        XCTAssertEqual(idle.visibleCount, 7)
+        XCTAssertEqual(idle.visibleCount, 4)
         XCTAssertEqual(idle.location(of: "qa.dropShelf"), "Shelf row")
-        XCTAssertEqual(idle.location(of: "b"), "Row 1")
-        XCTAssertEqual(idle.location(of: "d"), "Row 2")
-        XCTAssertEqual(idle.location(of: "g"), "More")
+        XCTAssertEqual(idle.location(of: "d"), "Shown")
+        XCTAssertEqual(idle.location(of: "e"), "Search only")
         let running = AOMPanelPreviewPlan(ids: ids, columns: 4, running: true)
         XCTAssertEqual(running.ids.count, 8)
-        XCTAssertEqual(running.location(of: "h"), "Row 2")
         XCTAssertEqual(running.location(of: "absent"), "Unavailable")
         XCTAssertEqual(AOMPanelPreviewPlan(ids: [], columns: 1, running: true).columns, 3)
     }

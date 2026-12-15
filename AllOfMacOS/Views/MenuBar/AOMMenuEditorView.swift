@@ -133,7 +133,6 @@ struct AOMMenuEditorView: View {
 
     @State private var target: Target
     @State private var previewRunning = false
-    @State private var previewExpanded = false
     @FocusState private var searchFocused: Bool
     @State private var draft = AOMStatusMenuLayout()
     @State private var baseRevision = -1
@@ -486,19 +485,17 @@ struct AOMMenuEditorView: View {
         .contentShape(Rectangle())
     }
 
-    /// An interactive draft of exactly the compact grid, not another menu.
-    /// The two starts disappear when a session takes their place. The shelf
-    /// already has a row; it never consumes a slot or sends a pin to More.
+    /// An interactive draft of exactly the panel's one row, not another
+    /// menu. The start disappears when a session takes its place. The shelf
+    /// already has a row; it never takes a place.
     private var panelPreview: some View {
         let plan = previewPlan
-        let amount = previewExpanded ? plan.ids.count : plan.visibleCount
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Picker("Preview state", selection: $previewRunning) {
                 Text("Idle").tag(false)
                 Text("In Session").tag(true)
             }
             .labelsHidden().aomSegmented()
-            .onChange(of: previewRunning) { _, _ in previewExpanded = false }
             ScrollView {
                 HStack {
                     Label("Sound", systemImage: "speaker.wave.2")
@@ -509,7 +506,7 @@ struct AOMMenuEditorView: View {
                 Divider()
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1),
                                          count: plan.columns), spacing: AOMSpace.x1) {
-                    ForEach(plan.ids.prefix(amount), id: \.self) { id in
+                    ForEach(plan.ids.prefix(plan.visibleCount), id: \.self) { id in
                         if let command = index[id] {
                             Button { panelSelection = id } label: {
                                 previewCell(AOMMenuBarPanel.shortTitle(command), symbol: command.symbol, selected: id == panelSelection)
@@ -521,12 +518,6 @@ struct AOMMenuEditorView: View {
                         } else if id == AOMPanelPreviewPlan.awake {
                             previewCell("Awake 1 h", symbol: "cup.and.saucer")
                         }
-                    }
-                    if plan.visibleCount < plan.ids.count {
-                        Button { previewExpanded.toggle() } label: {
-                            previewCell(previewExpanded ? "Less" : "More", symbol: previewExpanded ? "chevron.up" : "ellipsis")
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -627,8 +618,8 @@ struct AOMMenuEditorView: View {
     }
 }
 
-/// Predict the idle/session grid using the same capacity and overflow policy
-/// as the floating panel. No UI, commands, permission requests or side effects.
+/// Predict the idle/session row with the same order and one-row rule as the
+/// floating panel (7.67). No UI, commands, permission requests or side effects.
 @MainActor
 struct AOMPanelPreviewPlan {
     static let awake = "start.awake"
@@ -638,14 +629,14 @@ struct AOMPanelPreviewPlan {
 
     init(ids: [String], columns: Int, running: Bool) {
         self.columns = AOMMenuBarCraftPanel.quickColumns(columns)
-        let starts = running ? [] : [Self.awake]
-        self.ids = starts + ids.filter { $0 != "qa.dropShelf" }
-        visibleCount = AOMMenuBarCraftPanel.quickShown(count: self.ids.count, columns: self.columns, expanded: false).shown
+        // The person's own order first; the start fills a place they leave.
+        self.ids = ids.filter { $0 != "qa.dropShelf" } + (running ? [] : [Self.awake])
+        visibleCount = AOMMenuBarCraftPanel.quickVisible(count: self.ids.count, columns: self.columns)
     }
 
     func location(of id: String) -> String {
         if id == "qa.dropShelf" { return "Shelf row" }
         guard let index = ids.firstIndex(of: id) else { return "Unavailable" }
-        return index < visibleCount ? "Row \(index / columns + 1)" : "More"
+        return index < visibleCount ? "Shown" : "Search only"
     }
 }

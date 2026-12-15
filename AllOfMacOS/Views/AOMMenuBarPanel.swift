@@ -464,23 +464,15 @@ struct AOMMenuBarPanel: View {
         return sessions
     }
 
+    /// 7.67 (redesign P1): three switches. Capture's modes are quick
+    /// actions and found by the search — a tile of their own showed Capture
+    /// twice. App Audio lives in the sound strip and Keep Awake in the
+    /// chips and live sessions (7.24); no Mute Mic tile (7.14, the user's
+    /// request) — a mute started elsewhere shows as a live session.
     private var tiles: [AOMMenuBarCraftPanel.ToggleTile] {
-        var tiles: [AOMMenuBarCraftPanel.ToggleTile] = [
-            // 7.11 (spec §3): Capture is a menu only — opening it captures nothing.
-            .init(id: "capture", title: "Capture Modes", subtitle: "Area, Window, Full Screen", symbol: "camera.viewfinder",
-                  tint: AOMModule.capture.hue, isOn: false, onToggle: nil, menu: AOMFeatureMenus.capture()),
-            snapTile,
-            clipboardTile,
-        ]
-        // 7.24 (spec §2.3-4): App Audio lives in the sound strip and Keep
-        // Awake in the chips and live sessions, so four tiles remain.
-        tiles += [
-            .init(id: "hud", title: "Gesture HUD", subtitle: model.hud ? "On" : "Off", symbol: "rectangle.on.rectangle",
-                  tint: AOMModule.automation.hue, isOn: model.hud, onToggle: model.toggleHUD),
-            // 7.14: no Mute Mic tile (the user's request); a mute started
-            // elsewhere still shows as a live session with Unmute.
-        ]
-        return tiles
+        [clipboardTile, snapTile,
+         .init(id: "hud", title: "Gesture HUD", subtitle: model.hud ? "On" : "Off", symbol: "rectangle.on.rectangle",
+               tint: AOMModule.automation.hue, isOn: model.hud, onToggle: model.toggleHUD)]
     }
 
     private var snapTile: AOMMenuBarCraftPanel.ToggleTile {

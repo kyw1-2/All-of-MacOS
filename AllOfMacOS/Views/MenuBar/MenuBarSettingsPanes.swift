@@ -600,7 +600,7 @@ struct MenuBarAOMMenuPane: View {
         .onReceive(defaultsChanged) { _ in liveStatus.sync(); pinned.sync() }
     }
 
-    /// Same ordered command IDs and two-row rule as the live popover.
+    /// Same ordered command IDs and one-row rule as the live popover.
     /// No command closures are attached to this settings preview.
     private var panelPreview: some View {
         let index = AOMMenuCommandCatalog.index()
@@ -630,15 +630,12 @@ struct MenuBarAOMMenuPane: View {
                             AOMPanelCommandKey(title: "Awake 1 h", symbol: "cup.and.saucer")
                         }
                     }
-                    if plan.visibleCount < plan.ids.count {
-                        AOMPanelCommandKey(title: "More", symbol: "ellipsis")
-                    }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Quick actions preview")
             }
             let extra = plan.ids.count - plan.visibleCount
-            Text(extra > 0 ? "\(extra) more in More · Drop Shelf is a tool tile" : "Drop Shelf is a tool tile")
+            Text(extra > 0 ? "\(extra) more by search · Drop Shelf has its own row" : "Drop Shelf has its own row")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
         }
