@@ -139,7 +139,7 @@ struct RecordingExportEditor: View {
                         timelineControls.disabled(isExporting)
                         studioControls.disabled(isExporting)
                         outputSection
-                        exportSection
+                        exportSection.disabled(projectFile?.problem == .sourceChanged)
                     } else if loadFailed {
                         AOMNotice(.error, "Couldn't open this recording.", detail: status.isEmpty ? nil : status)
                     } else {
@@ -878,6 +878,9 @@ struct RecordingExportEditor: View {
         saveProject()
         Task {
             do {
+                guard var file = projectFile else { throw AOMStudioProjectFile.Problem.sourceChanged }
+                do { try file.checkRecording() }
+                catch { projectFile = file; throw error }
                 let exported: URL
                 if gif {
                     exported = try await RecordingExportService.gif(
@@ -993,6 +996,10 @@ struct RecordingExportEditor: View {
         let assets = RecordingProjectAssets(settings: settings, hasRawTrack: editableCursorTrack != nil)
         embeddedTrack = assets.embeddedTrack
         background = assets.background
+        if background.kind == .image || background.kind == .wallpaper {
+            // Invalidate both positive and negative entries when reopening.
+            AOMStudioBackgroundImages.invalidate(background.imagePath)
+        }
         missingPicture = assets.missingPicture
         motionBlurRadius = settings.motionBlurRadius; cursorSize = settings.cursorOverlaySize
         includeSmoothedCursor = !settings.cursorPoints.isEmpty; cursorStyle = settings.cursorStyle

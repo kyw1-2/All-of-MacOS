@@ -149,6 +149,20 @@ final class StudioProjectFileTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: sidecar), bytes)
     }
 
+    func testExportPreflightChecksTheRecordingEvenWhenSidecarIsProtected() throws {
+        let original = Data("invalid".utf8)
+        try original.write(to: sidecar)
+        var file = ProjectFile.open(for: source, duration: 8).file
+        XCTAssertNoThrow(try file.checkRecording())
+        XCTAssertEqual(file.problem, .invalid)
+        try Data([1, 2, 3]).write(to: source, options: .atomic)
+        XCTAssertThrowsError(try file.checkRecording()) { error in
+            XCTAssertEqual(error as? ProjectFile.Problem, .sourceChanged)
+        }
+        XCTAssertEqual(file.problem, .sourceChanged)
+        XCTAssertEqual(try Data(contentsOf: sidecar), original)
+    }
+
     func testMissingSavedPictureAndRawTrackKeepEmbeddedAssets() {
         let picture = AOMVideoBackground(kind: .wallpaper, imagePath: "/fixture/absent")
         let settings = AOMStudioSettings(cursorPoints: [AOMCursorPoint(time: 1, x: 0.2, y: 0.5)],
