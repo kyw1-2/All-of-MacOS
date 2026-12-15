@@ -211,6 +211,14 @@ final class PresetBackupFolder {
     /// name is never adopted. A failed update cannot invalidate a saved pair.
     func updateMirror(_ data: Data) throws {
         let name = PresetManager.settingsBackupFileName
+        if let current = status(name) {
+            guard let owned = receipts.mirror, current == owned.file else {
+                throw CocoaError(.fileWriteFileExists)
+            }
+            // Reusing the rolling pair is the common case. Do not write a
+            // temporary file, swap the mirror, or republish its receipt.
+            if Data(SHA256.hash(data: data)) == owned.sha256 { return }
+        }
         let temporary = ".aom-settings-\(UUID().uuidString).tmp"
         let staged = try create(data, as: temporary)
         defer { remove(temporary, matching: staged) }
