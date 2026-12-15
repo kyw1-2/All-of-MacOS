@@ -343,29 +343,36 @@ struct StatisticsView: View {
 
     private func chartReadout(_ series: ActivitySeries, focus: ActivityBucket, selected: Bool) -> some View {
         let unit = String(describing: series.unit)
+        // 7.68 (redesign P2): the span and its total beside the chart — the
+        // span the log below lists. A selected bar narrows both; the
+        // busiest one is a line under the total, not the headline.
+        let runs = selected ? focus.runs : series.buckets.reduce(0) { $0 + $1.runs }
         let layout = wideChart ? AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x3))
                                : AnyLayout(HStackLayout(spacing: AOMSpace.x4))
         return layout {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                Text(selected ? "Selected \(unit)" : "Busiest \(unit)")
+                Text(selected ? series.detailLabel(for: focus.start) : period.rawValue)
                     .font(AOMFont.headline)
+                    .monospacedDigit()
                 if period == .all {
                     Text("Recorded events only")
                         .aomText(AOMFont.caption, AOMColor.textGuide)
                 }
-                Text("\(focus.runs.formatted()) \(focus.runs == 1 ? "run" : "runs")")
+                Text("\(runs.formatted()) \(runs == 1 ? "run" : "runs")")
                     .font(AOMFont.focusNumber)
-                Text(series.detailLabel(for: focus.start))
-                    .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                if !selected && focus.runs > 0 {
+                    Text("Busiest \(unit): \(series.detailLabel(for: focus.start)), \(focus.runs.formatted())")
+                        .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .accessibilityElement(children: .combine)
             if selected {
                 Button("Show All") { selectedBucket = nil }
                     .help("Show the whole period (Esc on the chart)")
-            } else {
-                Button("Show Runs") { selectedBucket = focus.start }
-                    .aomPrimaryButton()
-                    .help("Filter the log to the busiest \(unit)")
+            } else if focus.runs > 0 {
+                Button("Show Busiest") { selectedBucket = focus.start }
+                    .help("Show the busiest \(unit) and its runs in the log")
             }
             // One back/forward pair, as Finder and Safari draw theirs.
             ControlGroup {
