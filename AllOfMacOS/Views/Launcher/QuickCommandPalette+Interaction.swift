@@ -51,6 +51,11 @@ extension QuickCommandPalette {
     /// The launcher's own keys (PaletteNavigationKeys); true when used.
     func handleKey(_ event: NSEvent, items: [PaletteItem], selected: PaletteItem?) -> Bool {
         let mods = event.modifierFlags.intersection([.shift, .command, .control, .option, .function])
+        if inlineActionEditor?.kind == .hotkey { return handleInlineHotkey(event) }
+        if inlineActionEditor?.kind == .alias {
+            if event.keyCode == 53, mods.isEmpty, !event.isARepeat { finishInlineActionEditor(); return true }
+            return false
+        }
         if navigation.current == .tool(.pasteStack) {
             let editor = event.window?.firstResponder as? NSTextView
             let editingText = editor.map { !isFieldFocused || !$0.string.isEmpty } ?? false
@@ -81,7 +86,7 @@ extension QuickCommandPalette {
         // cursor — the Back gesture (and mouse button) sends ⌘[ (user report).
         if event.keyCode == 33, mods == .command, navigation.current != .hotkeyFinder, navigation.depth > 0 {
             if !event.isARepeat {
-                if showsActions { actionTarget = nil }
+                if showsActions { actionEscape() }
                 // 7.12 (Codex UX-1): in a snippet's questions ⌘[ goes to the previous one first.
                 else if case .snippetArguments = navigation.current, snippetFormBack() {}
                 else { pop() }
@@ -106,7 +111,7 @@ extension QuickCommandPalette {
         if event.keyCode == 53, mods.isEmpty, !navigation.isRoot || showsActions {
             // 7.53.2: Esc first withdraws a pending Kill Process question; the screen stays.
             if !event.isARepeat {
-                if showsActions { actionTarget = nil }
+                if showsActions { actionEscape() }
                 else if screens.killConfirmation.armed != nil { screens.cancelForceQuit() }
                 else { pop() }
             }
@@ -204,19 +209,17 @@ extension QuickCommandPalette {
         var actions = item.actions
         let inSendTo: Bool = { if case .sendTo? = navigation.current { return true }; return false }()
         if !inSendTo, let payload = sendPayload(for: item) {
-            actions.append(PaletteAction(title: "Send To…", symbol: "paperplane", effect: .push(.sendTo(payload))) {})
+            actions.append(PaletteAction(title: "Send To…", symbol: "paperplane", effect: .push(.sendTo(payload)),
+                                         panelGroup: .share) {})
         }
         if item.hotkeyable, navigation.isRoot {
-            if let binding = hotkeys.binding(for: item.id) {
-                actions.append(PaletteAction(title: "Change Hotkey (\(binding.display))…", symbol: "keyboard",
-                                             effect: .push(.hotkey(itemID: item.id, title: binding.title))) {})
-                actions.append(PaletteAction(title: "Remove Hotkey", symbol: "keyboard.badge.ellipsis", effect: .stay) {
-                    hotkeys.remove(item.id)
-                    screens.show("Hotkey for “\(binding.title)” removed")
-                })
-            } else {
-                actions.append(PaletteAction(title: "Set Hotkey…", symbol: "keyboard",
-                                             effect: .push(.hotkey(itemID: item.id, title: item.title))) {})
+            let hotkeyTitle = hotkeys.binding(for: item.id).map { "Change Hotkey (\($0.display))…" } ?? "Set Hotkey…"
+            actions.append(PaletteAction(title: hotkeyTitle, symbol: "keyboard", effect: .stay,
+                                         panelGroup: .configure, inlineEditor: .hotkey) {})
+            if Self.canHaveAlias(item) {
+                let title = aliasStore.aliases[item.id].map { "Change Alias (\($0))…" } ?? "Set Alias…"
+                actions.append(PaletteAction(title: title, symbol: "textformat", effect: .stay,
+                                             panelGroup: .configure, inlineEditor: .alias) {})
             }
         }
         return actions
@@ -247,6 +250,7 @@ extension QuickCommandPalette {
         guard Self.canHaveHotkey(item) else { return item }
         var item = item
         item.hotkeyable = true
+        if Self.canHaveAlias(item) { item.userAlias = aliasStore.aliases[item.id] }
         if item.shortcut == nil, let binding = hotkeys.binding(for: item.id) { item.shortcut = binding.display }
         return item
     }

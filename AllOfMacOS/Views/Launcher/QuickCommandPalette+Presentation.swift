@@ -123,6 +123,7 @@ extension QuickCommandPalette {
         .onReceive(brew.objectWillChange) { _ in if isBrewScreen { sourcesChanged() } }
         .onReceive(vpn.objectWillChange) { _ in if navigation.current == .tool(.vpn) { sourcesChanged() } }
         .onReceive(hotkeys.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(aliasStore.objectWillChange) { _ in sourcesChanged() }
         .onReceive(GlobalHotKeyManager.shared.objectWillChange) { _ in sourcesChanged() }
         .onReceive(schedule.objectWillChange) { _ in sourcesChanged() }
         .onReceive(contacts.objectWillChange) { _ in sourcesChanged() }
@@ -134,6 +135,24 @@ extension QuickCommandPalette {
                 let signature = Self.aiSignature(ai)
                 if signature != aiSignature { aiSignature = signature; sourcesChanged() }
             }
+        }
+        .onChange(of: actionTarget) { old, new in
+            guard old != nil, new == nil else { return }
+            finishInlineActionEditor(returnFocus: false)
+            actionQuery = ""
+            isActionSearchFocused = false
+            if navigation.current?.isSearchable != false { isFieldFocused = true }
+        }
+        .onChange(of: isFieldFocused) { _, focused in
+            guard focused, showsActions else { return }
+            isFieldFocused = false
+            if inlineActionEditor?.kind == .alias { isAliasFieldFocused = true }
+            else if inlineActionEditor == nil { isActionSearchFocused = true }
+        }
+        .onChange(of: actionQuery) { _, filter in
+            guard showsActions else { return }
+            actionIndex = LauncherActionPanel.selectedIndex(actionIndex, rows: LauncherActionPanel.rows(
+                presentedActions(for: selection(in: results)), query: filter)) ?? -1
         }
         .onChange(of: selected?.id) { _, id in
             // 7.53.3 (Astra): the row under the selection is what ↩ acts on.
@@ -160,6 +179,7 @@ extension QuickCommandPalette {
             queryChanged72()
         }
         .onDisappear {
+            finishInlineActionEditor(returnFocus: false)
             session.end()
             recentFiles.stop()
             screens.end()
@@ -169,7 +189,7 @@ extension QuickCommandPalette {
         .onExitCommand {
             // Esc goes back one level: the Actions panel, the screen (6.7),
             // the query, then the palette.
-            if showsActions { actionTarget = nil; return }
+            if showsActions { actionEscape(); return }
             // 7.53.2: first, a pending Kill Process question.
             if screens.killConfirmation.armed != nil { screens.cancelForceQuit(); return }
             if navigation.isRoot && !isSearching && searchScope != .all { selectScope(.all); return }
@@ -180,12 +200,14 @@ extension QuickCommandPalette {
             }
         }
         .onKeyPress(.upArrow) {
-            guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
+            guard inlineActionEditor == nil,
+                  (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
             moveSelection(-1, in: items, selected: selected)
             return .handled
         }
         .onKeyPress(.downArrow) {
-            guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
+            guard inlineActionEditor == nil,
+                  (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
             moveSelection(1, in: items, selected: selected)
             return .handled
         }
@@ -194,6 +216,12 @@ extension QuickCommandPalette {
             // only commits it, on every screen — never the selected row too.
             if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
             if NSApp.currentEvent?.isARepeat == true { return .handled }
+            if inlineActionEditor != nil {
+                guard isAliasFieldFocused, press.modifiers.intersection([.command, .option, .control, .shift]).isEmpty
+                else { return .ignored }
+                saveInlineActionEditor()
+                return .handled
+            }
             // Only a deliberate Return in the composer submits a question.
             // The Actions panel and keyboard-focused controls keep their Return.
             if navigation.current == .ai, !trimmed.isEmpty, !showsActions, !press.modifiers.contains(.command) {
@@ -393,7 +421,13 @@ extension QuickCommandPalette {
         if (!visible || kept) && navigation.current == .killProcess {
             screens.watchProcesses(visible, keepingRows: true)
         }
-        guard visible else { isFieldFocused = false; return }
+        guard visible else {
+            finishInlineActionEditor(returnFocus: false)
+            isFieldFocused = false
+            isActionSearchFocused = false
+            return
+        }
+        if showsActions { isActionSearchFocused = true }
         if kept { sourcesChanged() }
         guard let window = note.object as? AOMLauncherPanel, window.isKeyWindow, window.queryOwnsEditor else { return }
         guard LauncherKeyboardHandoff.canFocusQuery(
@@ -472,6 +506,14 @@ extension QuickCommandPalette {
         if arguments.contains("--aom-preview-palette-actions") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 if !showsActions { toggleActions(selection(in: results)) }
+                if let index = arguments.lastIndex(of: "--aom-preview-action-query"), arguments.indices.contains(index + 1) {
+                    actionQuery = arguments[index + 1]
+                }
+                if let index = arguments.lastIndex(of: "--aom-preview-action-editor"), arguments.indices.contains(index + 1),
+                   let editor = LauncherActionPanel.Editor(rawValue: arguments[index + 1]),
+                   let item = selection(in: results) {
+                    beginInlineActionEditor(editor, item: item)
+                }
             }
         }
         if arguments.contains("--aom-preview-quicklinks") {
@@ -504,15 +546,19 @@ extension QuickCommandPalette {
     func toggleActions(_ item: PaletteItem?) {
         if showsActions { actionTarget = nil; return }
         guard let item, hasAdditionalActions(item) else { return }
+        actionQuery = ""
         actionIndex = 0
         actionTarget = ActionTarget(item: item, actions: panelActions(item))
+        isFieldFocused = false
+        isActionSearchFocused = true
     }
 
     func moveSelection(_ offset: Int, in items: [PaletteItem], selected: PaletteItem?) {
         if showsActions {
             let actions = presentedActions(for: selected)
             guard !actions.isEmpty else { actionTarget = nil; return }
-            actionIndex = min(actions.count - 1, max(0, actionIndex + offset))
+            actionIndex = LauncherActionPanel.move(actionIndex, by: offset,
+                                                   rows: LauncherActionPanel.rows(actions, query: actionQuery)) ?? -1
             return
         }
         guard !items.isEmpty else { return }

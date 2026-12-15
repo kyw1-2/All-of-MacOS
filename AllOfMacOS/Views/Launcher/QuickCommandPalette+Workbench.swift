@@ -43,6 +43,7 @@ extension QuickCommandPalette {
             let title: String
             let effect: PaletteAction.Effect
             let destructive: Bool
+            let editor: LauncherActionPanel.Editor?
         }
         let id: String
         let title: String
@@ -51,14 +52,15 @@ extension QuickCommandPalette {
         init(item: PaletteItem, actions: [PaletteAction]) {
             id = item.id
             title = item.title
-            choices = actions.map { Choice(title: $0.title, effect: $0.effect, destructive: $0.isDestructive) }
+            choices = actions.map { Choice(title: $0.title, effect: $0.effect, destructive: $0.isDestructive, editor: $0.inlineEditor) }
         }
 
         func matches(_ item: PaletteItem, actions: [PaletteAction]) -> Bool {
             guard !item.isDimmed, item.id == id, item.title == title,
                   actions.count == choices.count else { return false }
             return zip(choices, actions).allSatisfy { key, action in
-                key.title == action.title && key.destructive == action.isDestructive && key.effect == action.effect
+                key.title == action.title && key.destructive == action.isDestructive
+                    && key.effect == action.effect && key.editor == action.inlineEditor
             }
         }
     }
@@ -79,10 +81,12 @@ extension QuickCommandPalette {
 
     /// Row click, the footer and unmodified Return all pass this same gate.
     func chooseAction(at index: Int, target: ActionTarget?) {
-        guard let target, target == actionTarget, let item = selection(in: results) else { return }
+        guard inlineActionEditor == nil, let target, target == actionTarget, let item = selection(in: results) else { return }
         let actions = presentedActions(for: item)
-        actionTarget = nil
-        guard actions.indices.contains(index) else { return }
-        perform(actions[index], of: item)
+        guard actions.indices.contains(index),
+              LauncherActionPanel.rows(actions, query: actionQuery).contains(where: { $0.index == index }) else { return }
+        let action = actions[index]
+        if action.inlineEditor == nil { actionTarget = nil }
+        perform(action, of: item)
     }
 }

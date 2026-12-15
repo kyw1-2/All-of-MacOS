@@ -64,6 +64,8 @@ extension QuickCommandPalette {
                 }
             }
                 .textFieldStyle(.plain).focusEffectDisabled()
+                .allowsHitTesting(!showsActions)
+                .accessibilityHidden(showsActions)
                 .foregroundStyle(AOMCraftColor.ink)
                 // Raycast's search line is the largest type in the panel.
                 .font(host == .launcher ? (compact ? AOMFont.command : PaletteMetrics.launcherQueryFont) : AOMFont.body)
@@ -492,9 +494,16 @@ extension QuickCommandPalette {
                 onPrimary: { askAI(trimmed) },
                 onActionsPanel: { toggleActions(item) })
         }
+        if inlineActionEditor != nil {
+            return AOMLauncherFooterBar(
+                breadcrumbSymbol: "list.bullet", breadcrumbPath: item?.title ?? "Actions",
+                primaryTitle: nil, offersActions: true, actionsOpen: true,
+                onPrimary: {}, onActionsPanel: { toggleActions(item) })
+        }
         let target = actionTarget
         let index = actionIndex
-        let action = Self.footerAction(for: item, presented: target, index: index, actions: actions)
+        let isVisible = target == nil || LauncherActionPanel.rows(actions, query: actionQuery).contains { $0.index == index }
+        let action = isVisible ? Self.footerAction(for: item, presented: target, index: index, actions: actions) : nil
         let subject = action.flatMap { command in
             item.map { Self.footerSubject(verb: command.title, target: $0.title) }
         }
@@ -542,61 +551,193 @@ extension QuickCommandPalette {
         return (action, object)
     }
 
-    /// Nothing floats over the result or blocks its shortcut. Keep the
-    /// original action order (⌘↩, ⇧↩); group without re-sorting by title.
+    /// Actions use the inspector slot without replacing the search query or
+    /// the selected result. Only the matching action list becomes flat.
     func actionPanel(_ item: PaletteItem, actions: [PaletteAction]) -> some View {
+        let rows = LauncherActionPanel.rows(actions, query: actionQuery)
         VStack(alignment: .leading, spacing: 0) {
-            Text(item.title)
-                .aomText(AOMFont.body.weight(.semibold), AOMCraftColor.ink)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.horizontal, AOMSpace.x4)
-                .frame(height: AOMSize.rowDetail)
-                .accessibilityAddTraits(.isHeader)
-            AOMDivider()
-            ScrollViewReader { proxy in
-                ScrollView { AOMOverlayScrollers {
-                    VStack(spacing: AOMSpace.x0_5) {
-                        ForEach(actions.indices, id: \.self) { index in
-                            VStack(spacing: AOMSpace.x1) {
-                                if index > 0, index == item.secondaries.count + 1
-                                    || actions[index - 1].isDestructive != actions[index].isDestructive {
-                                    AOMDivider().padding(.horizontal, AOMSpace.x2)
-                                }
-                                actionPanelRow(actions[index], index: index, of: item)
-                            }
-                            .id(index)
-                        }
+            HStack(spacing: AOMSpace.x2) {
+                if inlineActionEditor != nil {
+                    Button { finishInlineActionEditor() } label: {
+                        Image(systemName: "chevron.left")
+                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                     }
-                    .padding(AOMSpace.x2)
-                }}
-                .scrollBounceBehavior(.basedOnSize)
-                .onChange(of: actionIndex) { _, index in proxy.scrollTo(index) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Back to actions")
+                    .help("Back to actions (Esc)")
+                }
+                Text(item.title)
+                    .aomText(AOMFont.body.weight(.semibold), AOMCraftColor.ink)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(height: AOMSize.rowDetail)
+            AOMDivider()
+            if let editor = inlineActionEditor {
+                inlineActionForm(editor, item: item)
+            } else {
+                actionFilter
+                AOMDivider()
+                if rows.isEmpty {
+                    VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                        Text("No matching actions").aomText(AOMFont.headline, AOMColor.text)
+                        Text("Try a different action name.").aomText(AOMFont.callout, AOMColor.textGuide)
+                    }
+                    .padding(AOMSpace.x3)
+                    Spacer(minLength: 0)
+                } else {
+                    actionRows(rows, actions: actions, item: item)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AOMCraftColor.well)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Actions for \(item.title)")
-        #if DEBUG || AOM_INTERNAL_PREVIEWS
+#if DEBUG || AOM_INTERNAL_PREVIEWS
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
             guard PresetManager.isUIPreview, CommandLine.arguments.contains("--aom-preview-palette-actions") else { return }
             AOMPreviewLayoutReport.note("Launcher Actions", [
                 "visible": size.width > 0 && size.height > 0 && actions.count > 1,
                 "width": Double(size.width), "height": Double(size.height), "count": actions.count
             ])
+            reportActionPanel(rows)
         }
+        .onChange(of: actionQuery) { _, _ in reportActionPanel(rows) }
+        .onChange(of: inlineActionEditor?.kind) { _, _ in reportActionPanel(rows) }
         .onDisappear {
             if PresetManager.isUIPreview, CommandLine.arguments.contains("--aom-preview-palette-actions") {
                 AOMPreviewLayoutReport.note("Launcher Actions", ["visible": false])
             }
         }
-        #endif
+#endif
+    }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    private func reportActionPanel(_ rows: [LauncherActionPanel.Row]) {
+        guard PresetManager.isUIPreview, CommandLine.arguments.contains("--aom-preview-palette-actions") else { return }
+        AOMPreviewLayoutReport.note("Launcher Actions", [
+            "filtered": !actionQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            "visibleCount": rows.count, "editor": inlineActionEditor?.kind.rawValue ?? "none"
+        ])
+    }
+#endif
+
+    private var actionFilter: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(AOMColor.textGuide)
+                .accessibilityHidden(true)
+            TextField("Search actions…", text: $actionQuery)
+                .textFieldStyle(.plain)
+                .font(AOMFont.callout)
+                .focused($isActionSearchFocused)
+                .accessibilityLabel("Search actions")
+                .padding(AOMSpace.x1)
+                .aomFocusRing(isActionSearchFocused, radius: AOMRadius.control)
+            if !actionQuery.isEmpty {
+                Button { actionQuery = ""; isActionSearchFocused = true } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textGuide)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear action search")
+            }
+        }
+        .padding(.horizontal, AOMSpace.x3)
+        .padding(.vertical, AOMSpace.x1)
+        .frame(minHeight: AOMSize.rowStandard)
+        .onAppear { if showsActions { isActionSearchFocused = true } }
+    }
+
+    private func actionRows(_ rows: [LauncherActionPanel.Row], actions: [PaletteAction], item: PaletteItem) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView { AOMOverlayScrollers {
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    ForEach(rows) { row in
+                        if let heading = row.heading {
+                            Text(heading.rawValue)
+                                .aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
+                                .accessibilityAddTraits(.isHeader)
+                                .padding(.leading, AOMSpace.x2)
+                                .padding(.top, AOMSpace.x1)
+                        }
+                        actionPanelRow(actions[row.index], index: row.index, of: item)
+                            .id(row.index)
+                    }
+                }
+                .padding(AOMSpace.x2)
+            }}
+            .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: actionIndex) { _, index in
+                if rows.contains(where: { $0.index == index }) { proxy.scrollTo(index) }
+            }
+        }
+    }
+
+    private func inlineActionForm(_ editor: InlineActionEditor, item: PaletteItem) -> some View {
+        let configured = editor.kind == .hotkey ? hotkeys.binding(for: item.id)?.display : aliasStore.aliases[item.id]
+        return ScrollView {
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                Text(editor.kind == .hotkey ? "Keyboard Shortcut" : "Search Alias")
+                    .aomText(AOMFont.headline, AOMColor.text)
+                    .accessibilityAddTraits(.isHeader)
+                Text(editor.kind == .hotkey ? "Works in every app. Press the keys, then Save."
+                     : "Type this exact word in a launcher scope that contains this result.")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let configured {
+                    Label("Current: \(configured)", systemImage: "checkmark.circle")
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                }
+                if editor.kind == .hotkey {
+                    Text(editor.proposal?.displayString ?? "Press a key combination")
+                        .aomText(AOMFont.body.monospacedDigit(), AOMColor.text)
+                        .padding(AOMSpace.x2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .aomObjectCard(radius: AOMRadius.control)
+                        .accessibilityLabel("Proposed shortcut")
+                        .accessibilityValue(editor.proposal?.displayString ?? "Not recorded")
+                } else {
+                    TextField("Alias", text: Binding(get: { inlineActionEditor?.alias ?? "" }, set: { value in
+                        inlineActionEditor?.alias = value
+                        inlineActionEditor?.error = nil
+                    }))
+                    .textFieldStyle(.roundedBorder)
+                    .focused($isAliasFieldFocused)
+                    .accessibilityLabel("Search alias")
+                    .onAppear { isAliasFieldFocused = true }
+                }
+                if let error = editor.error {
+                    Label(error, systemImage: "exclamationmark.circle")
+                        .aomText(AOMFont.callout, AOMColor.dangerText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: AOMSpace.x2) {
+                    if configured != nil {
+                        Button("Clear") { saveInlineActionEditor(clear: true) }
+                            .help("Remove the current \(editor.kind == .hotkey ? "shortcut" : "alias")")
+                    }
+                    Spacer(minLength: 0)
+                    Button("Cancel") { finishInlineActionEditor() }
+                    Button("Save") { saveInlineActionEditor() }
+                        .aomPrimaryButton()
+                        .disabled(editor.kind == .hotkey ? editor.proposal == nil || editor.error != nil
+                                  : LauncherAliasStore.canonical(editor.alias).isEmpty)
+                }
+                .controlSize(.small)
+            }
+            .padding(AOMSpace.x3)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private func actionPanelRow(_ action: PaletteAction, index: Int, of item: PaletteItem) -> some View {
         let isCurrent = index == actionIndex
         let target = actionTarget
+        let keys = LauncherActionPanel.keys(index: index, selected: actionIndex, item: item, action: action)
         return Button(role: action.isDestructive ? .destructive : nil) {
             chooseAction(at: index, target: target)
         } label: {
@@ -610,9 +751,7 @@ extension QuickCommandPalette {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: AOMSpace.x1)
-                if index == 1, !item.secondaries.isEmpty { AOMCraftKeycap(text: "⌘↩") }
-                if index == 2, item.shiftReturnAction != nil { AOMCraftKeycap(text: "⇧↩") }
-                if action.title == "Send To…" { AOMCraftKeycap(text: "⌥↩") }
+                ForEach(keys, id: \.self) { key in AOMCraftKeycap(text: key) }
             }
             .padding(.horizontal, AOMSpace.x2)
             .padding(.vertical, AOMSpace.x1)
