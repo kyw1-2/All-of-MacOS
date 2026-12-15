@@ -151,7 +151,24 @@ enum HUDPolicy {
         if ["unsupported", "not supported", "needs macos", "can't use", "미지원"].contains(where: text.contains) { return .unsupported }
         if ["failed", "didn't", "cannot", "couldn't", "refused", "not found", "no window", "no image",
             "nothing ran", "not opened", "not expanded", "not copied", "access denied", "실패"].contains(where: text.contains) { return .failure }
-        if ["in progress", "reconnecting", "try again in", "preparing"].contains(where: title.contains) { return .busy }
-        return .completed
+        if ["in progress", "reconnecting", "try again in", "preparing", "already", "is running"].contains(where: title.contains) {
+            return .busy
+        }
+        return classifyLegacyTitleWords(title) ?? .completed
+    }
+
+    /// Untyped titles that refuse or explain why nothing happened ("Could Not
+    /// Pin", "No Text Found", "Accessibility Needed", "Video Unavailable").
+    /// Whole words of the title only, so a success whose detail happens to
+    /// contain "not" or "no" stays a completion.
+    private static func classifyLegacyTitleWords(_ title: String) -> HUDFeedbackKind? {
+        let words = Set(title.split { !($0.isLetter || $0 == "'") }.map(String.init))
+        if words.contains("needed"), !words.isDisjoint(with: ["accessibility", "permission", "access"]) { return .permission }
+        if !words.isDisjoint(with: ["unavailable", "isn't", "aren't"]) || title.contains("not available")
+            || title.contains(" is off") { return .unsupported }
+        if !words.isDisjoint(with: ["no", "nothing"]) { return .unsupported }
+        if !words.isDisjoint(with: ["not", "can't", "missing", "interrupted", "rejected", "ignored", "warning",
+                                    "error", "cancelled", "changed"]) || title.contains("battery low") { return .failure }
+        return nil
     }
 }

@@ -55,4 +55,26 @@ final class HUDPolicyTests: XCTestCase {
         XCTAssertEqual(HUDPreferences.toggleQuickMode(defaults: defaults), .off)
         XCTAssertEqual(HUDPreferences.toggleQuickMode(defaults: defaults), .all)
     }
+    func testUntypedRefusalsStayVisibleWithFailuresOnly() {
+        let refusals: [(String, String?, HUDFeedbackKind)] = [
+            ("Accessibility Needed", "Allow All of MacOS in Privacy & Security › Accessibility.", .permission),
+            ("Could Not Pin", nil, .failure), ("Could Not Open", nil, .failure),
+            ("Can't record", nil, .failure), ("Snippet Not Inserted", nil, .failure),
+            ("Recording Interrupted", nil, .failure), ("Import Rejected", "Select a regular media file.", .failure),
+            ("Video Unavailable", "The recording is missing or could not be verified.", .unsupported),
+            ("Tab Gestures Aren't Available Here", nil, .unsupported), ("Focus Is Off", nil, .unsupported),
+            ("No Text Found", nil, .unsupported), ("Nothing to paste", "The clipboard has no text.", .unsupported),
+            ("AirPods battery low", nil, .failure),
+        ]
+        for (title, detail, expected) in refusals {
+            let kind = HUDPolicy.classifyLegacy(title: title, detail: detail)
+            XCTAssertEqual(kind, expected, title)
+            XCTAssertTrue(HUDPolicy.allows(kind, preferences: HUDPreferences()), title)
+        }
+        for (title, detail) in [("Copied", "Press ⌘V to paste it"), ("Saved", nil), ("Keep Awake Off", "Battery at 20%"),
+                                ("Background Removed", "Added as a new capture; the original is kept"),
+                                ("AI Prompt Ready", "Nothing was sent automatically.")] {
+            XCTAssertEqual(HUDPolicy.classifyLegacy(title: title, detail: detail), .completed, title)
+        }
+    }
 }
