@@ -388,9 +388,7 @@ class AppState: ObservableObject {
     }
 
     func toggleTrigger(_ trigger: Trigger) {
-        var updated = trigger
-        updated.isEnabled.toggle()
-        updateTrigger(updated)
+        setTriggerEnabled(!trigger.isEnabled, triggerID: trigger.id)
     }
 
     /// Sets a trigger's enabled state by id, for callers that hold the id rather
@@ -399,7 +397,7 @@ class AppState: ObservableObject {
     /// trigger, since the menu may have been built before a preset change.
     func setTriggerEnabled(_ enabled: Bool, triggerID: UUID) {
         guard var trigger = currentPreset.triggers.first(where: { $0.id == triggerID }),
-              trigger.isEnabled != enabled else { return }
+              trigger.isEnabled != enabled, !enabled || trigger.valueBindingIssue == nil else { return }
         trigger.isEnabled = enabled
         updateTrigger(trigger)
     }
@@ -413,7 +411,8 @@ class AppState: ObservableObject {
     func applyTriggerSelector(_ selector: String, enabled: Bool) -> Int {
         var changed = 0
         for var trigger in currentPreset.triggers
-        where trigger.isEnabled != enabled && TriggerSelector.matches(selector, trigger: trigger) {
+        where trigger.isEnabled != enabled && (!enabled || trigger.valueBindingIssue == nil) &&
+            TriggerSelector.matches(selector, trigger: trigger) {
             trigger.isEnabled = enabled
             currentPreset.updateTrigger(trigger)
             if selectedTrigger?.id == trigger.id { selectedTrigger = trigger }

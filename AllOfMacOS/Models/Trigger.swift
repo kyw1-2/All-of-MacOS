@@ -284,9 +284,13 @@ struct TypedStringSpec: Codable, Hashable {
 struct Trigger: Identifiable, Codable, Hashable {
     var id: UUID
     var name: String
-    var input: TriggerInput
+    var input: TriggerInput {
+        didSet { if valueBindingIssue != nil { isEnabled = false } }
+    }
     var actions: [TriggerAction]
-    var isEnabled: Bool
+    var isEnabled: Bool {
+        didSet { if isEnabled && valueBindingIssue != nil { isEnabled = false } }
+    }
     var appBundleID: String? // nil means global unless activationGroupID is set
     var activationGroupID: UUID?
     var order: Int
@@ -333,7 +337,30 @@ struct Trigger: Identifiable, Codable, Hashable {
     /// When set, the trigger's input drives this continuous value instead of
     /// running its actions (MIDI CC/Pitch Bend/pressure, Force Touch stages,
     /// Scroll Up/Down). nil keeps the ordinary discrete trigger.
-    var valueBinding: ContinuousValueBinding?
+    private var savedBinding: SavedTriggerBinding?
+    var valueBinding: ContinuousValueBinding? {
+        get {
+            guard case let .mapped(value)? = savedBinding else { return nil }
+            return value
+        }
+        set {
+            // A missing editor value must not erase an unreadable mapping.
+            if case .preserved? = savedBinding, newValue == nil { return }
+            savedBinding = newValue.map(SavedTriggerBinding.mapped)
+            if valueBindingIssue != nil { isEnabled = false }
+        }
+    }
+
+    var valueBindingIssue: String? {
+        switch savedBinding {
+        case nil: return nil
+        case .mapped(let value): return value.problem(for: input)
+        case .preserved:
+            return ContinuousValueBinding.supports(input)
+                ? "The saved value binding can’t be read. Set a new one in Options before turning this automation on."
+                : "This input can’t use the saved value binding. Open the preset in a compatible version."
+        }
+    }
 
     var supportsHold: Bool {
         switch input {
@@ -367,7 +394,7 @@ struct Trigger: Identifiable, Codable, Hashable {
         case id, name, input, actions, isFavorite, isEnabled, appBundleID, activationGroupID, order, suppressClick, hapticFeedback, requiredModifiers, executionPolicy, keyboardPhase, repeatWhileHeld, holdDelayMs, holdIntervalMs, sequenceMaxGapMs, sequenceOrderRelevant, sequenceHoldMs, drawingSamples, drawingCertainty, drawingIgnoreDirection
         case notes, delayBeforeTriggeringMs, minHoldMs, maxHoldMs, colorLabel, folder, longTouchDurationMs
         case pressCount
-        case valueBinding
+        case savedBinding = "valueBinding"
     }
 
     init(from decoder: Decoder) throws {
@@ -403,8 +430,16 @@ struct Trigger: Identifiable, Codable, Hashable {
         longTouchDurationMs = min(max(try container.decodeIfPresent(Int.self, forKey: .longTouchDurationMs) ?? 500, 100), 5000)
         colorLabel = try container.decodeIfPresent(String.self, forKey: .colorLabel)
         folder = try container.decodeIfPresent(String.self, forKey: .folder)
-        // A binding this version cannot read is dropped, never the trigger.
-        valueBinding = (try? container.decodeIfPresent(ContinuousValueBinding.self, forKey: .valueBinding)) ?? nil
+        // Absent or null means ordinary actions. An unreadable binding never does.
+        if container.contains(.savedBinding), try !container.decodeNil(forKey: .savedBinding) {
+            if let value = try? container.decode(ContinuousValueBinding.self, forKey: .savedBinding),
+               value.problem(for: input) == nil {
+                savedBinding = .mapped(value)
+            } else {
+                savedBinding = .preserved(try container.decode(SavedTriggerBinding.JSON.self, forKey: .savedBinding))
+                isEnabled = false
+            }
+        }
     }
 
     var displayName: String {
@@ -412,6 +447,49 @@ struct Trigger: Identifiable, Codable, Hashable {
             return input.displayName
         }
         return name
+    }
+}
+
+/// Preserve unsupported JSON under the original key through both the preset
+/// and the trackpad store. Regular bindings retain their existing wire format.
+private enum SavedTriggerBinding: Hashable, Encodable {
+    case mapped(ContinuousValueBinding)
+    case preserved(JSON)
+
+    func encode(to encoder: Encoder) throws {
+        switch self {
+        case .mapped(let value): try value.encode(to: encoder)
+        case .preserved(let json): try json.encode(to: encoder)
+        }
+    }
+
+    /// Only consulted after normal decoding failed; never interpreted as actions.
+    enum JSON: Hashable, Codable {
+        case object([String: JSON]), array([JSON]), text(String), boolean(Bool), number(Decimal), real(Double), null
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if c.decodeNil() { self = .null }
+            else if let flag = try? c.decode(Bool.self) { self = .boolean(flag) }
+            else if let text = try? c.decode(String.self) { self = .text(text) }
+            else if let number = try? c.decode(Decimal.self) { self = .number(number) }
+            else if let number = try? c.decode(Double.self) { self = .real(number) }
+            else if let object = try? c.decode([String: JSON].self) { self = .object(object) }
+            else { self = .array(try c.decode([JSON].self)) }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.singleValueContainer()
+            switch self {
+            case .object(let value): try c.encode(value)
+            case .array(let value): try c.encode(value)
+            case .text(let value): try c.encode(value)
+            case .boolean(let value): try c.encode(value)
+            case .number(let value): try c.encode(value)
+            case .real(let value): try c.encode(value)
+            case .null: try c.encodeNil()
+            }
+        }
     }
 }
 
