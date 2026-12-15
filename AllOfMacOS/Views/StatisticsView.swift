@@ -2,13 +2,13 @@ import AOMCore
 import Charts
 import SwiftUI
 
-/// Insights: live gesture statistics plus an overview of what is configured,
+/// Activity: live gesture statistics plus an overview of what is configured,
 /// so the page is informative from the first launch, not a blank chart.
 struct StatisticsView: View {
     @FocusState private var chartFocused: Bool
-    @State private var wideChart = false
+    @State private var projection = ActivityProjection()
     /// Observed through `observation`: GestureStatistics publishes on every
-    /// detection, which a hidden Insights page must not render.
+    /// detection, which a hidden Activity page must not render.
     let stats = GestureStatistics.shared
     @StateObject private var observation = AOMPageObservation([GestureStatistics.shared.aomChanges])
     @EnvironmentObject var appState: AppState
@@ -44,7 +44,7 @@ struct StatisticsView: View {
     /// Figures for the chosen period. Day and week come from the recent
     /// event log (the latest \(GestureStatistics.recentEventLimit) events);
     /// all time uses the running totals.
-    private struct Figures {
+    struct Figures {
         var detected: Int
         var fired: Int
         var distinct: Int
@@ -52,35 +52,78 @@ struct StatisticsView: View {
         var unmatched: Int { max(0, detected - fired) }
     }
 
-    private func figures(now: Date, includesBreakdown: Bool) -> Figures {
-        guard let interval = period.interval else {
-            return Figures(detected: stats.totalGestures, fired: stats.totalFired,
-                           distinct: stats.uniqueGesturesCount, entries: includesBreakdown ? stats.sortedEntries : [])
+    /// One local snapshot for chart scrubbing. Only rolling day/week totals
+    /// and buckets are reused. No names, input events or commands are kept.
+    /// All Time and the optional breakdown always read their live summaries.
+    @MainActor final class ActivityProjection {
+        final class Snapshot {
+            let figures: Figures
+            let series: ActivitySeries
+            let partial: Bool
+
+            init(figures: Figures, series: ActivitySeries, partial: Bool) {
+                self.figures = figures
+                self.series = series
+                self.partial = partial
+            }
         }
-        let since = now.addingTimeInterval(-interval)
-        var byGesture: [String: GestureStatEntry] = [:]
-        var detected = 0, fired = 0
-        for event in stats.events where (since...now).contains(event.timestamp) {
-            if event.fired { fired += 1 } else { detected += 1 }
-            guard includesBreakdown else { continue }
-            var entry = byGesture[event.gesture] ?? GestureStatEntry(gesture: event.gesture, totalCount: 0, firedCount: 0)
-            if event.fired { entry.firedCount += 1 } else { entry.totalCount += 1 }
-            entry.lastDetected = max(entry.lastDetected ?? .distantPast, event.timestamp)
-            byGesture[event.gesture] = entry
+
+        private weak var source: GestureStatistics?
+        private var last: (revision: UInt64, calendar: Calendar, period: Period, valid: Range<Date>, snapshot: Snapshot)?
+
+        func read(_ stats: GestureStatistics, period: Period, now: Date, includesBreakdown: Bool,
+                  calendar: Calendar = .current) -> Snapshot {
+            if !includesBreakdown, source === stats, let last,
+               last.revision == stats.eventRevision, last.period == period, last.calendar == calendar,
+               last.valid.contains(now) { return last.snapshot }
+            last = nil
+            let events = stats.events
+            let series = StatisticsView.activitySeries(events: events, period: period, now: now, calendar: calendar)
+            guard let interval = period.interval else {
+                let totals = Figures(detected: stats.totalGestures, fired: stats.totalFired,
+                                     distinct: stats.uniqueGesturesCount, entries: includesBreakdown ? stats.sortedEntries : [])
+                return Snapshot(figures: totals, series: series, partial: false)
+            }
+            let since = now.addingTimeInterval(-interval)
+            var byGesture: [String: GestureStatEntry] = [:]
+            var detected = 0, fired = 0
+            var oldest = Date.distantFuture, firstVisible = Date.distantFuture, firstFuture = Date.distantFuture
+            for event in events {
+                oldest = min(event.timestamp, oldest)
+                if event.timestamp > now {
+                    firstFuture = min(firstFuture, event.timestamp)
+                    continue
+                }
+                guard event.timestamp >= since else { continue }
+                firstVisible = min(firstVisible, event.timestamp)
+                if event.fired { fired += 1 } else { detected += 1 }
+                guard includesBreakdown else { continue }
+                var entry = byGesture[event.gesture] ?? GestureStatEntry(gesture: event.gesture, totalCount: 0, firedCount: 0)
+                if event.fired { entry.firedCount += 1 } else { entry.totalCount += 1 }
+                entry.lastDetected = max(entry.lastDetected ?? .distantPast, event.timestamp)
+                byGesture[event.gesture] = entry
+            }
+            let entries = byGesture.values.sorted { ($0.totalCount, $0.firedCount) > ($1.totalCount, $1.firedCount) }
+            let figures = Figures(detected: detected, fired: fired, distinct: byGesture.count, entries: entries)
+            let full = events.count >= GestureStatistics.recentEventLimit
+            let snapshot = Snapshot(figures: figures, series: series, partial: full && oldest > since)
+            // Either end of a rolling interval can cross a calendar boundary
+            // before the other (especially on a 23/25-hour day). Imported or
+            // clock-corrected future events may also enter without a write.
+            if !includesBreakdown, let leading = calendar.dateInterval(of: series.unit, for: since),
+               let trailing = calendar.dateInterval(of: series.unit, for: now) {
+                let deadline = min(leading.end.addingTimeInterval(interval), trailing.end, firstFuture,
+                                   firstVisible.addingTimeInterval(interval))
+                if deadline > now {
+                    source = stats
+                    last = (stats.eventRevision, calendar, period, now..<deadline, snapshot)
+                }
+            }
+            return snapshot
         }
-        let entries = byGesture.values.sorted { ($0.totalCount, $0.firedCount) > ($1.totalCount, $1.firedCount) }
-        return Figures(detected: detected, fired: fired, distinct: byGesture.count, entries: entries)
     }
 
     private var triggers: [Trigger] { appState.currentPreset.triggers }
-
-    /// True when the bounded event log starts after the chosen period began,
-    /// so day or week figures miss the period's earliest inputs.
-    private func periodIsTruncated(now: Date) -> Bool {
-        guard let interval = period.interval, stats.events.count >= GestureStatistics.recentEventLimit,
-              let oldest = stats.events.first?.timestamp else { return false }
-        return oldest > now.addingTimeInterval(-interval)
-    }
 
     /// How the area under the figures is divided at a given page width.
     enum Layout: Equatable {
@@ -137,10 +180,10 @@ struct StatisticsView: View {
         GeometryReader { geometry in
             let layout = Layout(width: geometry.size.width)
             let now = Date()
-            let figures = figures(now: now, includesBreakdown: showsTotals)
-            let series = Self.activitySeries(events: stats.events, period: period, now: now)
+            let snapshot = projection.read(stats, period: period, now: now, includesBreakdown: showsTotals)
+            let figures = snapshot.figures
+            let series = snapshot.series
             AOMPage {
-                header(figures, now: now)
                 // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §08, UX-06): the time
                 // axis across the full width first, the events of the chosen
                 // span right under it (Timing); the totals and the most-used
@@ -148,7 +191,7 @@ struct StatisticsView: View {
                 if series.buckets.isEmpty {
                     if logRunsOnly || figures.detected == 0 || stats.events.isEmpty { noRuns(figures) }
                 } else {
-                    activitySection(series)
+                    activitySection(snapshot, now: now, wide: geometry.size.width >= AOMSize.readableText + AOMSpace.pageMargin * 2)
                 }
                 if !series.buckets.isEmpty || (figures.detected > 0 && !logRunsOnly && !stats.events.isEmpty) {
                     eventLogSection(series, now: now)
@@ -156,13 +199,13 @@ struct StatisticsView: View {
                 DisclosureGroup(isExpanded: $showsTotals) {
                     if showsTotals {
                         VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                            AOMSection("Overview", detail: periodIsTruncated(now: now) ? "Partial history" : nil, padding: AOMSpace.x1) {
-                                if periodIsTruncated(now: now) {
+                            AOMSection("Overview", detail: snapshot.partial ? "Partial history" : nil, padding: AOMSpace.x1) {
+                                if snapshot.partial {
                                     AOMInfoButton("The log kept only the latest \(GestureStatistics.recentEventLimit.formatted()) events. All Time uses the full totals.", topic: "Partial history")
                                 }
                                 Button("Reset Statistics…") { confirmingReset = true }
                                     .controlSize(.small)
-                                    .disabled(stats.totalGestures == 0)
+                                    .disabled(stats.totalGestures == 0 && stats.totalFired == 0)
                                     .help("Start counting again from zero")
                             } content: {
                                 overviewStrip(figures)
@@ -194,43 +237,27 @@ struct StatisticsView: View {
         }
     }
 
-    // MARK: - Header (d.9)
-
-    /// The page's one status: how many automations ran in the period, with
-    /// the counting start and the match rate as context. Insights has no
-    /// module hue and no master switch; the period lives in the toolbar.
-    private func header(_ figures: Figures, now: Date) -> some View {
-        let title = Self.headline(fired: figures.fired, detected: figures.detected, period: period)
-        let range: String
-        if let interval = period.interval {
-            let start = now.addingTimeInterval(-interval)
-            let from = start.formatted(date: .abbreviated, time: .shortened)
-            let to = now.formatted(date: .abbreviated, time: .shortened)
-            let limited = stats.sessionStart > start || (stats.events.count >= GestureStatistics.recentEventLimit
-                && (stats.events.lazy.map(\.timestamp).min() ?? start) > start)
-            range = "\(from) – \(to)" + (limited ? " · Partial history" : "")
-        } else {
-            range = "Counting since " + stats.sessionStart.formatted(date: .abbreviated, time: .omitted)
+    // Only the side readout states the selected count. A retained chart
+    // isn't a lifetime total; give its coverage and the lifetime figure
+    // separate labels even when no recent runs remain.
+    private func coverage(_ snapshot: ActivityProjection.Snapshot, now: Date) -> String {
+        let figures = snapshot.figures
+        guard let interval = period.interval else {
+            let start = stats.sessionStart.formatted(date: .abbreviated, time: .omitted)
+            let count = figures.fired.formatted()
+            return "\(count) lifetime \(figures.fired == 1 ? "run" : "runs") since \(start)"
         }
-        let subtitle = figures.detected > 0 ? "\(range) · \(figures.detected.formatted()) inputs detected" : range
-        return AOMPageHeader(title, subtitle: subtitle,
-                             help: "Activity counts the inputs AOM recognizes on this Mac and the automations they run. The last 24 hours and last 7 days come from the most recent \(GestureStatistics.recentEventLimit.formatted()) inputs; All Time uses running totals. Nothing leaves your Mac.")
-    }
-
-    /// 7.36: the header counts runs, not automations ("26 automation runs in
-    /// the last 7 days" for three automations that ran 26 times).
-    static func headline(fired: Int, detected: Int, period: Period) -> String {
-        let scope = period == .all ? "so far" : "in the \(period.rawValue.lowercased())"
-        if fired == 0 && detected == 0 { return period == .all ? "No activity yet" : "No activity \(scope)" }
-        if fired == 0 { return "No automation runs \(scope)" }
-        return "\(fired.formatted()) automation \(fired == 1 ? "run" : "runs") \(scope)"
+        let start = now.addingTimeInterval(-interval)
+        let from = start.formatted(date: .abbreviated, time: .shortened)
+        let to = now.formatted(date: .abbreviated, time: .shortened)
+        return "\(from) – \(to) · \(figures.detected.formatted()) \(figures.detected == 1 ? "input" : "inputs")"
     }
 
     // MARK: - Activity chart (design-336 #26–28, #70, #84)
 
     struct ActivityBucket: Identifiable, Equatable {
         let start: Date
-        let runs: Int
+        var runs: Int
         var id: Date { start }
     }
 
@@ -244,6 +271,16 @@ struct StatisticsView: View {
         var busiest: ActivityBucket? {
             guard let peak = buckets.map(\.runs).max(), peak > 0 else { return nil }
             return buckets.last { $0.runs == peak }
+        }
+
+        /// Sample both ends, so the most recent bar always has a date,
+        /// including the partial eighth day in a rolling seven-day range.
+        func axisDates(limit: Int) -> [Date] {
+            guard !buckets.isEmpty, limit > 0 else { return [] }
+            let count = min(limit, buckets.count)
+            guard count > 1 else { return buckets.suffix(1).map(\.start) }
+            let stride = Double(buckets.count - 1) / Double(count - 1)
+            return (0..<count).map { buckets[Int((Double($0) * stride).rounded())].start }
         }
 
         func detailLabel(for date: Date) -> String {
@@ -274,18 +311,34 @@ struct StatisticsView: View {
         case .week: .day
         case .all: days <= 1 ? .hour : (days <= 31 ? .day : (days <= 730 ? .month : .year))
         }
-        var counts: [Date: Int] = [:]
-        for event in events where event.fired && (since...now).contains(event.timestamp) {
-            if let bin = calendar.dateInterval(of: unit, for: event.timestamp) { counts[bin.start, default: 0] += 1 }
-        }
-        guard !counts.isEmpty, var bin = calendar.dateInterval(of: unit, for: since) else {
+        // The axis already needs every real calendar boundary. Build these
+        // once (including DST transitions) and count directly into those
+        // same half-open intervals. No per-event calendar calls or date keys.
+        guard let first = events.firstIndex(where: { $0.fired && $0.timestamp >= since && $0.timestamp <= now }),
+              var bin = calendar.dateInterval(of: unit, for: since) else {
             return ActivitySeries(buckets: [], unit: unit)
         }
         var buckets: [ActivityBucket] = []
         while bin.start <= now {
-            buckets.append(ActivityBucket(start: bin.start, runs: counts[bin.start, default: 0]))
-            guard let next = calendar.dateInterval(of: unit, for: bin.end), next.start > bin.start else { break }
+            buckets.append(ActivityBucket(start: bin.start, runs: 0))
+            guard bin.end <= now, let next = calendar.dateInterval(of: unit, for: bin.end),
+                  next.start > bin.start else { break }
             bin = next
+        }
+        var index = 0
+        for event in events[first...] where event.fired && event.timestamp >= since && event.timestamp <= now {
+            let time = event.timestamp
+            if time < buckets[index].start || (index + 1 < buckets.count && time >= buckets[index + 1].start) {
+                // Clock corrections and restored records can go backward.
+                // Keep the common same-bin path constant and seek otherwise.
+                var low = 0, high = buckets.count
+                while high - low > 1 {
+                    let middle = (low + high) / 2
+                    if buckets[middle].start <= time { low = middle } else { high = middle }
+                }
+                index = low
+            }
+            buckets[index].runs += 1
         }
         return ActivitySeries(buckets: buckets, unit: unit)
     }
@@ -300,100 +353,114 @@ struct StatisticsView: View {
 
     private func noRuns(_ figures: Figures) -> some View {
         let hasInputs = figures.detected > 0 && !stats.events.isEmpty
-        return AOMEmptyState(hasInputs ? "Review Your Inputs" : "Try an Automation",
-                             systemImage: "bolt.horizontal.circle",
-                             message: hasInputs ? "Check which inputs reached AOM or change their actions."
-                                                : "Run a shortcut or gesture to see it on the chart.") {
-            if hasInputs && logRunsOnly {
+        let olderRuns = period == .all && figures.fired > 0
+        let message = olderRuns ? "The recent log has no runs. Open Totals for all \(figures.fired.formatted()) runs."
+            : hasInputs ? "Review the inputs AOM detected in this period."
+            : "Run a shortcut or gesture to see it on the chart."
+        return AOMEmptyState(olderRuns ? "No Recent Runs" : hasInputs ? "Inputs Detected" : "Try an Automation",
+                             systemImage: "bolt.horizontal.circle", message: message) {
+            if olderRuns {
+                Button("Show Totals") { showsTotals = true }.aomPrimaryButton()
+            } else if hasInputs && logRunsOnly {
                 Button("Show Inputs") { logRunsOnly = false }.aomPrimaryButton()
+            } else {
+                Button("Open Automation") { AOMSetupRoute.automation.open() }
+                    .aomPrimaryButton()
+                    .disabled(PresetManager.isUIPreview)
             }
-            Button("Open Automation") { AOMSetupRoute.automation.open() }
-                .disabled(PresetManager.isUIPreview)
         }
         .padding(.vertical, AOMSpace.x5)
     }
 
-    private func activitySection(_ series: ActivitySeries) -> some View {
+    private func activitySection(_ snapshot: ActivityProjection.Snapshot, now: Date, wide: Bool) -> some View {
+        let series = snapshot.series
         let selected = bucket(at: selectedBucket, in: series)
-        let layout = wideChart ? AnyLayout(HStackLayout(spacing: AOMSpace.x5))
-                               : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x2))
-        return VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            layout {
-                if let focus = selected ?? series.busiest {
-                    chartReadout(series, focus: focus, selected: selected != nil)
-                }
-                activityChart(series)
-                    .frame(maxWidth: .infinity)
+        let layout = wide ? AnyLayout(HStackLayout(spacing: AOMSpace.x5))
+                          : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x3))
+        let title = period == .all ? "Recorded Runs" : "Automation Runs"
+        return AOMSection(title, detail: coverage(snapshot, now: now), padding: AOMSpace.x4) {
+            if snapshot.partial {
+                Label("Partial history", systemImage: "clock.badge.exclamationmark")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize()
             }
-            DisclosureGroup("Run Counts") {
-                ForEach(series.buckets) { bucket in
-                    Button { selectedBucket = bucket.start } label: {
-                        HStack {
-                            Text(series.detailLabel(for: bucket.start))
-                            Spacer()
-                            Text("\(bucket.runs.formatted()) \(bucket.runs == 1 ? "run" : "runs")").monospacedDigit()
-                        }
+            AOMInfoButton("The chart counts runs, not successes. The log keeps the latest \(GestureStatistics.recentEventLimit.formatted()) events on this Mac. All Time totals include older runs.", topic: title)
+        } content: {
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                layout {
+                    if let focus = selected ?? series.busiest {
+                        chartReadout(series, focus: focus, selected: selected != nil, wide: wide)
                     }
-                    .buttonStyle(AOMRowButtonStyle())
-                    .accessibilityAddTraits(.aomSelected(selected?.id == bucket.id))
+                    activityChart(series)
+                        .frame(maxWidth: .infinity)
                 }
+                DisclosureGroup("Run Counts") {
+                    ForEach(series.buckets) { bucket in
+                        Button { selectedBucket = bucket.start } label: {
+                            HStack {
+                                Text(series.detailLabel(for: bucket.start))
+                                Spacer()
+                                Text("\(bucket.runs.formatted()) \(bucket.runs == 1 ? "run" : "runs")").monospacedDigit()
+                                if selected?.id == bucket.id {
+                                    Image(systemName: "checkmark").accessibilityHidden(true)
+                                }
+                            }
+                        }
+                        .buttonStyle(AOMRowButtonStyle())
+                        .accessibilityAddTraits(.aomSelected(selected?.id == bucket.id))
+                    }
+                }
+                .font(AOMFont.callout)
             }
-            .font(AOMFont.callout)
         }
-        .padding(AOMSpace.x4)
-        .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.card))
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 644 } action: { wideChart = $0 }
     }
 
-    private func chartReadout(_ series: ActivitySeries, focus: ActivityBucket, selected: Bool) -> some View {
+    private func chartReadout(_ series: ActivitySeries, focus: ActivityBucket, selected: Bool, wide: Bool) -> some View {
         let unit = String(describing: series.unit)
-        // 7.68 (redesign P2): the span and its total beside the chart — the
-        // span the log below lists. A selected bar narrows both; the
-        // busiest one is a line under the total, not the headline.
-        let runs = selected ? focus.runs : series.buckets.reduce(0) { $0 + $1.runs }
-        let layout = wideChart ? AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x3))
-                               : AnyLayout(HStackLayout(spacing: AOMSpace.x4))
+        let runs = selected ? focus.runs : series.total
+        let layout = wide ? AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x4))
+                          : AnyLayout(HStackLayout(spacing: AOMSpace.x4))
+        let scope = period == .all ? "Recent log" : period.rawValue
         return layout {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                Text(selected ? series.detailLabel(for: focus.start) : period.rawValue)
-                    .font(AOMFont.headline)
-                    .monospacedDigit()
-                if period == .all {
-                    Text("Recorded events only")
-                        .aomText(AOMFont.caption, AOMColor.textGuide)
-                }
+                Text(selected ? series.detailLabel(for: focus.start) : scope)
+                    .aomText(AOMFont.headline.monospacedDigit(), AOMColor.textGuide)
                 Text("\(runs.formatted()) \(runs == 1 ? "run" : "runs")")
                     .font(AOMFont.focusNumber)
-                if !selected && focus.runs > 0 {
-                    Text("Busiest \(unit): \(series.detailLabel(for: focus.start)), \(focus.runs.formatted())")
+                if selected {
+                    Text("Filtering the event log")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                } else {
+                    Text("Busiest \(unit): \(series.detailLabel(for: focus.start))")
                         .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .accessibilityElement(children: .combine)
-            if selected {
-                Button("Show All") { selectedBucket = nil }
-                    .help("Show the whole period (Esc on the chart)")
-            } else if focus.runs > 0 {
-                Button("Show Busiest") { selectedBucket = focus.start }
-                    .help("Show the busiest \(unit) and its runs in the log")
-            }
-            // One back/forward pair, as Finder and Safari draw theirs.
-            ControlGroup {
-                Button { browse(from: focus, by: -1, in: series) } label: {
-                    Label("Previous \(unit)", systemImage: "chevron.left")
+            HStack(spacing: AOMSpace.x2) {
+                if selected {
+                    Button("Show All") { selectedBucket = nil }
+                        .help("Show the whole period (Esc on the chart)")
+                } else {
+                    Button("Show Busiest") { selectedBucket = focus.start }
+                        .help("Filter the log to \(series.detailLabel(for: focus.start)): \(focus.runs.formatted()) runs")
                 }
-                .disabled(focus.id == series.buckets.first?.id)
-                Button { browse(from: focus, by: 1, in: series) } label: {
-                    Label("Next \(unit)", systemImage: "chevron.right")
+                ControlGroup {
+                    Button { browse(from: focus, by: -1, in: series) } label: {
+                        Label("Previous \(unit)", systemImage: "chevron.left")
+                    }
+                    .disabled(focus.id == series.buckets.first?.id)
+                    Button { browse(from: focus, by: 1, in: series) } label: {
+                        Label("Next \(unit)", systemImage: "chevron.right")
+                    }
+                    .disabled(focus.id == series.buckets.last?.id)
                 }
-                .disabled(focus.id == series.buckets.last?.id)
+                .labelStyle(.iconOnly)
+                .help("Use ← and → on the chart to browse, Esc to clear")
             }
-            .labelStyle(.iconOnly)
             .fixedSize()
-            .help("Use ← and → on the chart to browse, Esc to clear")
         }
-        .frame(width: wideChart ? 166 : nil, alignment: .leading)
+        .frame(width: wide ? AOMSize.toolCardMin : nil, alignment: .leading)
         .controlSize(.regular)
     }
 
@@ -407,10 +474,25 @@ struct StatisticsView: View {
 
     // MARK: Event log (D30)
 
+    private var eventFilter: Binding<Bool> {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if Self.previewPeak { return .constant(false) }
+#endif
+        return $logRunsOnly
+    }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    private static var previewPeak: Bool {
+        AOMPreviewSection.enabled && ProcessInfo.processInfo.arguments.contains("--aom-preview-activity-peak")
+    }
+#endif
+
     private func eventLogSection(_ series: ActivitySeries, now: Date) -> some View {
+        let filter = eventFilter
+        let runsOnly = filter.wrappedValue
         let bucketStart = bucket(at: selectedBucket, in: series)?.start
         let shown = AOMActivityLog.events(stats.events, now: now, within: period.interval,
-                                          bucketStart: bucketStart, hourly: series.unit == .hour, runsOnly: logRunsOnly,
+                                          bucketStart: bucketStart, hourly: series.unit == .hour, runsOnly: runsOnly,
                                           bucketUnit: series.unit)
         let scope = bucketStart.map(series.detailLabel(for:)) ?? period.rawValue
         // 7.36 (frontend-design: structure is information; Web Interface
@@ -420,22 +502,35 @@ struct StatisticsView: View {
         let days = AOMActivityLog.days(shown)
         return AOMSection("Event Log", detail: shown.isEmpty ? scope : "\(scope) · \(shown.count == AOMActivityLog.limit ? "Latest " : "")\(shown.count.formatted()) \(shown.count == 1 ? "event" : "events")",
                           help: "The latest \(AOMActivityLog.limit) recorded events in the selected period or bar.") {
-            Picker("Event type", selection: $logRunsOnly) {
+            Picker("Event type", selection: filter) {
                 Text("Runs").tag(true)
-                Text("All Inputs").tag(false)
+                Text("All Events").tag(false)
             }
             .aomSegmented()
             .labelsHidden()
-            .help("Show automation runs or all recognized inputs")
+            .fixedSize()
+            .controlSize(.regular)
+            .help("All Events includes both detected inputs and automation runs.")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("activity.scope", [
+                "focused": bucketStart != nil, "runsOnly": runsOnly, "events": shown.count,
+                "hasDetections": shown.contains { !$0.fired }, "hasRuns": shown.contains { $0.fired }
+            ])
+            .onAppear {
+                if Self.previewPeak { selectedBucket = series.busiest?.start }
+            }
+#endif
         } content: {
             if shown.isEmpty {
                 AOMInlineEmpty(symbol: "list.bullet.rectangle",
-                               message: logRunsOnly ? "No runs recorded in this period." : "No inputs recorded in this period.")
+                               message: runsOnly ? "No runs recorded in this period." : "No events recorded in this period.")
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(days.enumerated()), id: \.element.start) { dayIndex, day in
+                    // Imported events can return to a previous day. These rows
+                    // hold no state; use the section position, not a repeated date.
+                    ForEach(Array(days.enumerated()), id: \.offset) { dayIndex, day in
                         Text(AOMActivityLog.dayTitle(day.start, now: now))
-                            .aomText(AOMFont.callout.weight(.semibold), AOMColor.textSecondary)
+                            .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                             .padding(.horizontal, AOMSpace.rowInset)
                             .padding(.top, dayIndex == 0 ? AOMSpace.x2 : AOMSpace.x3)
                             .padding(.bottom, AOMSpace.x1)
@@ -456,7 +551,16 @@ struct StatisticsView: View {
             Text(AOMActivityLog.timeText(line))
                 .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                 .frame(minWidth: 72, alignment: .leading)
-            Text(line.gesture).font(AOMFont.body.weight(.medium)).lineLimit(1).help(line.gesture)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(line.title)
+                    .font(AOMFont.body.weight(.medium))
+                    .lineLimit(1).truncationMode(.middle).help(line.title)
+                if let detail = line.detail {
+                    Text(detail).aomText(AOMFont.caption, AOMColor.textGuide)
+                        .lineLimit(1).truncationMode(.middle).help(detail)
+                }
+            }
+            .padding(.vertical, AOMSpace.x1)
             if line.count > 1 {
                 Text("\(line.count.formatted()) times")
                     .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textGuide)
@@ -465,8 +569,9 @@ struct StatisticsView: View {
                     .background(AOMColor.sunken, in: Capsule())
             }
             Spacer(minLength: AOMSpace.x2)
-            Label(line.fired ? "Ran" : "No automation", systemImage: line.fired ? "checkmark.circle" : "minus.circle")
-                .aomText(AOMFont.callout, line.fired ? AOMColor.successText : AOMColor.textGuide)
+            Label(line.status, systemImage: line.fired ? "play.circle" : "waveform.path")
+                .aomText(AOMFont.callout, AOMColor.textGuide)
+                .fixedSize()
         }
         .frame(minHeight: AOMSize.rowSingle + AOMSpace.x2)
         .padding(.horizontal, AOMSpace.rowInset)
@@ -504,8 +609,7 @@ struct StatisticsView: View {
         let tickStep = max(1, Int(ceil(Double(peak) / 3)))
         let top = max(1, (peak + tickStep - 1) / tickStep) * tickStep
         let ticks = Array(stride(from: 0, through: top, by: tickStep))
-        let labelStep = max(1, (series.buckets.count + 5) / 6)
-        let dates = stride(from: 0, to: series.buckets.count, by: labelStep).map { series.buckets[$0].start }
+        let dates = series.axisDates(limit: series.unit == .day ? 8 : 6)
         return Chart {
             ForEach(series.buckets) { bucket in
                 // 7.36: Activity's own series wears its line colour; a chosen
@@ -519,11 +623,19 @@ struct StatisticsView: View {
             }
             if let selected {
                 RuleMark(x: .value(unit, selected.start, unit: series.unit))
-                    .foregroundStyle(AOMColor.hairline)
+                    .foregroundStyle(AOMColor.textGuide)
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
             }
         }
-        .chartXSelection(value: $selectedBucket)
+        // Dragging within a single hour/day must not rebuild the event log
+        // at pointer frequency. Only a different real calendar bin is a change.
+        .chartXSelection(value: Binding<Date?>(
+            get: { selectedBucket },
+            set: { date in
+                let start = bucket(at: date, in: series)?.start
+                if start != selectedBucket { selectedBucket = start }
+            }
+        ))
         // 7.36 (spec §08): the keyboard chooses a span too — ←/→ move along
         // the axis, Esc returns to the whole period. 7.46: ring for the keyboard only.
         .focusable()
@@ -591,7 +703,7 @@ struct StatisticsView: View {
         let rows: [(title: String, value: Int)] = [
             ("Automations run", figures.fired),
             ("Inputs recognized", figures.detected),
-            ("Nothing assigned", period == .all ? stats.unmatchedCount : figures.unmatched),
+            ("Estimated unmatched inputs", figures.unmatched),
             ("Different inputs", figures.distinct)
         ]
         return VStack(spacing: 0) {
@@ -760,7 +872,7 @@ private struct GestureStatRow: View {
     }
 }
 
-/// Insights sizes the shared scale does not name.
+/// Activity sizes the shared scale does not name.
 private enum StatisticsMetrics {
     /// The activity chart: tall enough for three grid lines over 13 pt labels.
     static let chartHeight: CGFloat = 172
@@ -792,15 +904,29 @@ enum AOMActivityLog {
         return result
     }
 
-    /// 7.36: one line of the log — a run of the same input with the same
-    /// result, newest first.
+    /// An input detection and a run are separate records. A detection alone
+    /// says nothing about whether any automation matched, succeeded or failed.
     struct Line: Equatable {
         let gesture: String
         let fired: Bool
-        /// The newest and the oldest time of the run.
-        let latest: Date
-        let earliest: Date
-        let count: Int
+        let triggerID: UUID?
+        let triggerName: String?
+        var latest: Date
+        var earliest: Date
+        var count: Int
+
+        var status: String { fired ? "Ran" : "Detected" }
+        var title: String {
+            guard fired, let name = triggerName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty else { return gesture }
+            return name
+        }
+        var detail: String? { title == gesture ? nil : gesture }
+
+        func matches(_ event: GestureEvent) -> Bool {
+            gesture == event.gesture && fired == event.fired &&
+                triggerID == event.triggerID && triggerName == event.triggerName
+        }
     }
 
     /// 7.36: the lines of one day.
@@ -822,12 +948,15 @@ enum AOMActivityLog {
                 lines = []
                 dayStart = start
             }
-            if let last = lines.last, last.gesture == event.gesture, last.fired == event.fired {
-                lines[lines.count - 1] = Line(gesture: last.gesture, fired: last.fired, latest: last.latest,
-                                              earliest: min(last.earliest, event.timestamp), count: last.count + 1)
+            if let last = lines.last, last.matches(event) {
+                let index = lines.count - 1
+                lines[index].earliest = min(last.earliest, event.timestamp)
+                lines[index].latest = max(last.latest, event.timestamp)
+                lines[index].count += 1
             } else {
-                lines.append(Line(gesture: event.gesture, fired: event.fired, latest: event.timestamp,
-                                  earliest: event.timestamp, count: 1))
+                lines.append(Line(gesture: event.gesture, fired: event.fired,
+                                  triggerID: event.triggerID, triggerName: event.triggerName,
+                                  latest: event.timestamp, earliest: event.timestamp, count: 1))
             }
         }
         if let dayStart, !lines.isEmpty { days.append(Day(start: dayStart, lines: lines)) }
