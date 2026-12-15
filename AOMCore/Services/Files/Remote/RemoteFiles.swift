@@ -878,8 +878,8 @@ public struct SFTPClient: RemoteClient {
         return message
     }
 
-    /// Runs one batch of sftp commands; key authentication only.
-    public func run(_ commands: [String]) async throws -> String {
+    /// Run only the fixed commands built by the typed methods below.
+    private func run(_ commands: [String]) async throws -> String {
         let destination = self.destination, port = self.port
         guard Self.isSafeDestination(destination) else { throw RemoteError.badAddress }
         return try await Task.detached(priority: .userInitiated) {
@@ -900,14 +900,33 @@ public struct SFTPClient: RemoteClient {
         }.value
     }
 
-    /// A path as one sftp batch argument. Backslash and quote are escaped;
-    /// a line break would end the command and start another one in the
-    /// batch, so a path with any control character is refused.
+    /// Quoting handles spaces, not OpenSSH's separate glob expansion.
+    /// Refuse unsupported pattern characters rather than risk matching more
+    /// than one file; this app only exposes literal, single-path operations.
+    static func supportsSinglePath(_ path: String) -> Bool {
+        !path.utf8.contains { byte in
+            switch byte {
+            case 42, 63, 91, 93, 123, 125: true // *, ?, brackets and braces
+            default: false
+            }
+        }
+    }
+
+    /// A path as one sftp batch argument. Refuse control characters so the
+    /// argument cannot start another line. Quotes and backslashes are escaped.
     public static func quote(_ path: String) throws -> String {
         guard !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
             throw RemoteError.sftp("The path contains a line break or control character.")
         }
+        guard supportsSinglePath(path) else { throw RemoteError.sftp("SFTP here cannot address names with wildcard characters.") }
         return "\"" + path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
+    private static func quoteAbsolutePath(_ path: String, allowsFolderSuffix: Bool = false,
+                                          allowsRoot: Bool = false) throws -> String {
+        guard let parts = RemotePath.absoluteSegments(path, allowsFolderSuffix: allowsFolderSuffix),
+              allowsRoot || !parts.isEmpty else { throw RemoteError.invalidPath }
+        return try quote(path)
     }
 
     public func list(_ path: String) async throws -> [RemoteItem] {
@@ -920,27 +939,39 @@ public struct SFTPClient: RemoteClient {
     }
 
     private func directoryText(_ path: String) async throws -> String {
+        let argument = try Self.quoteAbsolutePath(path, allowsFolderSuffix: true, allowsRoot: true)
         let output: String
-        do { output = try await run(["ls -la " + (try Self.quote(path))]) } catch RemoteError.sftp(let message) where message.contains("not found") {
+        do { output = try await run(["ls -la " + argument]) } catch RemoteError.sftp(let message) where message.contains("not found") {
             throw RemoteError.notFound
         }
         return output
     }
 
     public func download(_ path: String, to local: URL) async throws {
+        guard local.isFileURL else { throw RemoteError.invalidPath }
+        let source = try Self.quoteAbsolutePath(path)
+        let destination = try Self.quoteAbsolutePath(local.path)
         try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
-        _ = try await run(["get -p " + (try Self.quote(path)) + " " + (try Self.quote(local.path))])
+        _ = try await run(["get -p " + source + " " + destination])
     }
 
     public func upload(_ local: URL, to path: String) async throws {
+        guard local.isFileURL else { throw RemoteError.invalidPath }
+        let source = try Self.quoteAbsolutePath(local.path)
+        let destination = try Self.quoteAbsolutePath(path)
         // "-" lets a mkdir of a folder that exists fail quietly; every
-        // missing level is made, top down.
-        let folders = try RemotePath.ancestors(path).map { "-mkdir " + (try Self.quote($0)) }
-        _ = try await run(folders + ["put -p " + (try Self.quote(local.path)) + " " + (try Self.quote(path))])
+        // missing level is made, top down. Validate before preparing a batch.
+        let folders = try RemotePath.ancestors(path).map { "-mkdir " + (try Self.quoteAbsolutePath($0)) }
+        _ = try await run(folders + ["put -p " + source + " " + destination])
     }
 
-    public func delete(_ path: String) async throws { _ = try await run(["rm " + (try Self.quote(path))]) }
-    public func makeFolder(_ path: String) async throws { _ = try await run(["-mkdir " + (try Self.quote(path))]) }
+    public func delete(_ path: String) async throws {
+        _ = try await run(["rm " + (try Self.quoteAbsolutePath(path))])
+    }
+
+    public func makeFolder(_ path: String) async throws {
+        _ = try await run(["-mkdir " + (try Self.quoteAbsolutePath(path, allowsFolderSuffix: true))])
+    }
 }
 
 /// Pure: `ls -la` output from sftp → items.
@@ -994,7 +1025,7 @@ public enum SFTPListParser {
                       let last = parts.last else { skipped += 1; continue }
                 leaf = last
             }
-            guard leaf.utf8.first != 32, RemotePath.validSegment(leaf), RemotePath.syncRelativePath(leaf) != nil
+            guard leaf.utf8.first != 32, SFTPClient.supportsSinglePath(leaf)
             else { skipped += 1; continue }
             result.append(RemoteItem(path: prefix + leaf, name: leaf, isFolder: kind == "d", size: size, modified: modified))
         }

@@ -52,9 +52,12 @@ public enum FileSyncPlanner {
         public var operations: [Operation] = []
         public var conflicts: [String] = []
         public var unchanged = 0
-        /// 7.35 (P0-01): paths left alone because the side they are missing
-        /// from wasn't read in full (missing there may only mean unlisted).
+        /// Paths left alone because their local names could alias or one
+        /// side wasn't read in full (missing there may only mean unlisted).
         public var held: [String] = []
+        /// Distinct valid wire spellings which could address the same item
+        /// on the chosen local volume. Included in skippedUnsafeCount.
+        public var nameAliasCount = 0
         /// Untrusted coordinates were left alone. Only a count is exposed.
         public var skippedUnsafeCount = 0
         public var uploads: Int { operations.filter { if case .upload = $0 { true } else { false } }.count }
@@ -62,7 +65,7 @@ public enum FileSyncPlanner {
         public var deletions: Int { operations.filter { if case .deleteLocal = $0 { true } else if case .deleteRemote = $0 { true } else { false } }.count }
         public var summary: String {
             "\(uploads) up · \(downloads) down · \(deletions) to delete · \(conflicts.count) conflicts · \(unchanged) same"
-                + (held.isEmpty ? "" : " · \(held.count) held (a side wasn't read in full)")
+                + (held.isEmpty ? "" : " · \(held.count) held (ambiguous or unread)")
                 + (skippedUnsafeCount == 0 ? "" : " · \(skippedUnsafeCount) unsafe entries ignored")
         }
     }
@@ -88,20 +91,25 @@ public enum FileSyncPlanner {
     /// deleted on the other side, not copied over what may be there.
     public static func plan(local: [String: Entry], remote: [String: Entry], baseline: [String: Baseline] = [:],
                      direction: Direction, policy: ConflictPolicy,
-                     localComplete: Bool = true, remoteComplete: Bool = true, skippedUnsafeCount: Int = 0) -> Plan {
+                     localComplete: Bool = true, remoteComplete: Bool = true, skippedUnsafeCount: Int = 0,
+                     caseSensitiveLocalNames: Bool = false) -> Plan {
         var plan = Plan()
-        // A retained or caller-built dictionary is not proof of a safe path.
-        let paths = Set(local.keys).union(remote.keys)
-        let rejected = paths.filter { path in
-            guard RemotePath.syncRelativePath(path) != nil else { return true }
-            if let l = local.index(forKey: path), let r = remote.index(forKey: path) {
-                // Swift strings compare normalized Unicode; wire keys do not.
-                return !local[l].key.utf8.elementsEqual(remote[r].key.utf8)
-            }
-            return false
+        // Inspect both spellings before forming a Swift String-keyed set:
+        // its equality intentionally folds NFC and NFD together.
+        var valid: [String] = []
+        var invalid = Set<String>()
+        for name in Array(local.keys) + Array(remote.keys) {
+            if RemotePath.syncRelativePath(name) != nil { valid.append(name) }
+            else { invalid.insert(name) }
         }
-        plan.skippedUnsafeCount = max(0, skippedUnsafeCount) + rejected.count
-        for candidate in paths.subtracting(rejected).sorted(by: { $0.utf8.lexicographicallyPrecedes($1.utf8) }) {
+        let paths = Set(valid)
+        let aliases = RemoteSyncLocalRoot.ambiguousNames(valid, caseSensitive: caseSensitiveLocalNames)
+        var seenAliasSpellings = Set<Data>()
+        plan.held = valid.filter { aliases.contains($0) && seenAliasSpellings.insert(Data($0.utf8)).inserted }
+        plan.nameAliasCount = plan.held.count
+        plan.skippedUnsafeCount = max(0, skippedUnsafeCount) + invalid.count + plan.nameAliasCount
+
+        for candidate in paths.subtracting(aliases).sorted(by: wirePrecedes) {
             let localIndex = local.index(forKey: candidate)
             let remoteIndex = remote.index(forKey: candidate)
             let l = localIndex.map { local[$0].value }, r = remoteIndex.map { remote[$0].value }
@@ -153,7 +161,12 @@ public enum FileSyncPlanner {
                 }
             }
         }
+        plan.held.sort(by: wirePrecedes)
         return plan
+    }
+
+    private static func wirePrecedes(_ left: String, _ right: String) -> Bool {
+        left.utf8.lexicographicallyPrecedes(right.utf8)
     }
 
     private static func resolve(_ path: String, _ l: Entry, _ r: Entry, policy: ConflictPolicy, into plan: inout Plan) {
@@ -171,15 +184,23 @@ public enum FileSyncPlanner {
     /// operation failed keeps its old entry (the next preview offers it
     /// again); a side not read in full changes nothing.
     public static func nextBaseline(old: [String: Baseline], local: [String: Entry], remote: [String: Entry],
-                             failed: Set<String>, complete: Bool) -> [String: Baseline] {
+                             failed: Set<String>, complete: Bool, caseSensitiveLocalNames: Bool = false) -> [String: Baseline] {
         guard complete else { return old }
+        let names = Array(local.keys) + Array(remote.keys)
+        guard names.allSatisfy({ RemotePath.syncRelativePath($0) != nil }),
+              RemoteSyncLocalRoot.ambiguousNames(names, caseSensitive: caseSensitiveLocalNames).isEmpty
+        else { return old }
         var next: [String: Baseline] = [:]
-        for (path, entry) in local where !failed.contains(path) && RemotePath.syncRelativePath(path) != nil {
+        for (path, entry) in local where !failed.contains(path) {
             if let other = remote.index(forKey: path), remote[other].key.utf8.elementsEqual(path.utf8) {
                 next[path] = Baseline(local: entry, remote: remote[other].value)
             }
         }
-        for path in failed { if let previous = old[path] { next[path] = previous } }
+        for path in failed {
+            if let previous = old.index(forKey: path), old[previous].key.utf8.elementsEqual(path.utf8) {
+                next[path] = old[previous].value
+            }
+        }
         return next
     }
 
