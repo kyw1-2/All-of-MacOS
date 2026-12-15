@@ -52,10 +52,12 @@ final class SelectionOverlayController {
     private var previousFrontmost: SelectionOverlayFocusPolicy.Snapshot?
 
     init(integrated: Bool = false, startInWindowMode: Bool = false,
+         scope: SelectionOverlayScope = .areaOrWindow,
          completion: @escaping (CGRect?) -> Void) {
         self.completion = completion
         state.integrated = integrated
-        if startInWindowMode {
+        state.scope = scope
+        if startInWindowMode && scope.allowsWindow {
             state.mode = .window
             state.captureMode = .window
         }
@@ -157,8 +159,8 @@ final class SelectionOverlayController {
         }
         guard modifiers.isEmpty else { return event }
 
-        if event.keyCode == 49 { // Space: window ↔ area
-            activate(state.captureMode == .window ? .area : .window)
+        if event.keyCode == 49 { // Space: window ↔ area, only when supported
+            if let next = state.scope.spaceTarget(from: state.captureMode) { activate(next) }
             return nil
         }
         if state.integrated {
@@ -192,6 +194,7 @@ final class SelectionOverlayController {
             state.captureMode = .fullscreen
             finish(screen.sckFrame)
         case .window:
+            guard state.scope.allowsWindow else { return }
             state.captureMode = .window
             state.mode = .window
             state.pendingRect = nil
@@ -501,6 +504,25 @@ enum SelectionOverlayMode {
     case window
 }
 
+/// A scrolling session repeatedly captures a region, never a window.
+/// Keep its keyboard routing and instructions in sync.
+enum SelectionOverlayScope {
+    case areaOrWindow, scrollingArea
+
+    var allowsWindow: Bool { self == .areaOrWindow }
+    var areaInstruction: String {
+        allowsWindow ? "Drag to select capture area." : "Drag to select the scrolling area."
+    }
+    var areaShortcuts: String {
+        allowsWindow ? "Space to select a window · Esc to cancel" : "Esc to cancel"
+    }
+
+    func spaceTarget(from mode: IntegratedCaptureMode) -> IntegratedCaptureMode? {
+        guard allowsWindow else { return nil }
+        return mode == .window ? .area : .window
+    }
+}
+
 private struct WindowCandidate {
     let localRect: CGRect
     let appName: String
@@ -511,6 +533,7 @@ private struct WindowCandidate {
 private final class SelectionState: ObservableObject {
     @Published var captureMode: IntegratedCaptureMode = .area
     var integrated = false
+    var scope: SelectionOverlayScope = .areaOrWindow
     @Published var mode: SelectionOverlayMode = .area
     @Published var hoveredWindow: WindowHitSnapshot.Candidate?
     var confirmedWindow: WindowHitSnapshot.Identity?
@@ -901,9 +924,9 @@ private struct SelectionView: View {
             } else {
                 Image(systemName: "viewfinder")
                     .aomText(.system(.subheadline, weight: .semibold), Color.accentColor)
-                Text("Drag to select capture area.")
+                Text(state.scope.areaInstruction)
                     .font(.system(.body, weight: .semibold))
-                Text("Space to select a window · Esc to cancel")
+                Text(state.scope.areaShortcuts)
                     .aomText(.system(.subheadline), .white.opacity(0.85))
             }
         }
@@ -1186,7 +1209,7 @@ private struct AllInOneToolbar: View {
         }
         switch state.captureMode {
         case .recording: return "Drag to select the area to record."
-        case .scrolling: return "Drag to select the area to scroll-capture."
+        case .scrolling: return SelectionOverlayScope.scrollingArea.areaInstruction
         case .text: return "Drag to select the text to recognize."
         case .timer: return "Drag to select capture area. The timer starts after you confirm."
         default: return "Drag to select capture area."

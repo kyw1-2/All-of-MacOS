@@ -36,11 +36,6 @@ final class CaptureCoordinator {
     /// two selection overlays fighting over the same click is unrecoverable.
     private var gate = CaptureRequestGate()
     private var selectionOverlay: SelectionOverlayController?
-    /// 7.27: what the last selection chose, kept so the overlay itself (and
-    /// its frozen full-resolution screen images) is released as soon as the
-    /// choice is made; it used to stay until the next capture.
-    private var lastSelectionMode: IntegratedCaptureMode?
-    private var lastSelectionWindow: WindowHitSnapshot.Identity?
     private var overlayControllers: [QuickAccessOverlayController] = []
     private var recentlyClosed: [CaptureHistoryEntry] = []
 
@@ -192,20 +187,8 @@ final class CaptureCoordinator {
         var deliveredWithoutImage = false
         run(kind: .area, completion: completion, succeededWithoutImage: { deliveredWithoutImage }) { [weak self] in
             guard let self else { return nil }
-            let choice: (CGRect, IntegratedCaptureMode, WindowHitSnapshot.Identity?)? = await withCheckedContinuation { continuation in
-                let overlay = SelectionOverlayController(integrated: true) { [weak self] rect in
-                    guard let rect, let overlay = self?.selectionOverlay else {
-                        self?.selectionOverlay = nil
-                        continuation.resume(returning: nil); return
-                    }
-                    let choice = (rect, overlay.selectedMode, overlay.selectedWindow)
-                    self?.selectionOverlay = nil
-                    continuation.resume(returning: choice)
-                }
-                self.selectionOverlay = overlay
-                overlay.present()
-            }
-            guard let (rect, mode, selection) = choice else { return nil }
+            guard let choice = await self.presentSelection(integrated: true) else { return nil }
+            let rect = choice.rect, mode = choice.mode
             switch mode {
             case .recording:
                 try await ScreenRecordingService.shared.startRecording(globalRect: rect)
@@ -214,9 +197,7 @@ final class CaptureCoordinator {
             case .scrolling:
                 return (try await ScrollingCaptureService.shared.capture(area: rect), .scrolling)
             case .window:
-                guard let selection else { throw CaptureError.noWindowFound }
-                let target = try await ScreenCaptureService.shared.capturableWindow(matching: selection)
-                return (try await ScreenCaptureService.shared.captureWindow(target), .window)
+                return (try await choice.capture(), .window)
             case .timer:
                 try await Self.countDown(CaptureSettings.selfTimerInterval)
                 let result = try await ScreenCaptureService.shared.captureArea(rect)
@@ -243,17 +224,10 @@ final class CaptureCoordinator {
     func captureArea(afterCaptureOverride: AfterCaptureAction? = nil, completion: ((Bool) -> Void)? = nil) {
         run(kind: .area, afterCaptureOverride: afterCaptureOverride, completion: completion) { [weak self] in
             guard let self else { return nil }
-            guard let rect = await self.presentSelection() else { return nil }
-            if self.lastSelectionMode == .window {
-                // A lost window selection must not fall back to capturing
-                // whatever now occupies its rectangle on the desktop.
-                guard let selection = self.lastSelectionWindow else { throw CaptureError.noWindowFound }
-                let window = try await ScreenCaptureService.shared.capturableWindow(matching: selection)
-                return (try await ScreenCaptureService.shared.captureWindow(window), .window)
-            }
-            let result = try await ScreenCaptureService.shared.captureArea(rect)
-            Self.rememberArea(rect)
-            return (result, CaptureKind.area)
+            guard let choice = await self.presentSelection() else { return nil }
+            let result = try await choice.capture()
+            if choice.mode == .area { Self.rememberArea(choice.rect) }
+            return (result, result.kind)
         }
     }
 
@@ -346,15 +320,9 @@ final class CaptureCoordinator {
     func captureWindowInteractive() {
         run(kind: .window) { [weak self] in
             guard let self else { return nil }
-            guard let rect = await self.presentSelection(startInWindowMode: true) else { return nil }
-            if self.lastSelectionMode == .window {
-                // A lost window selection must not fall back to capturing
-                // whatever now occupies its rectangle on the desktop.
-                guard let selection = self.lastSelectionWindow else { throw CaptureError.noWindowFound }
-                let window = try await ScreenCaptureService.shared.capturableWindow(matching: selection)
-                return (try await ScreenCaptureService.shared.captureWindow(window), .window)
-            }
-            return (try await ScreenCaptureService.shared.captureArea(rect), .area)
+            guard let choice = await self.presentSelection(startInWindowMode: true) else { return nil }
+            let result = try await choice.capture()
+            return (result, result.kind)
         }
     }
 
@@ -403,11 +371,10 @@ final class CaptureCoordinator {
             guard let self else { return nil }
             // CleanShot order: choose the area first, then count down so menus
             // or hover states can be arranged before the pixels are read.
-            guard let rect = await self.presentSelection() else { return nil }
-            try await Self.countDown(requested)
-            let result = try await ScreenCaptureService.shared.captureArea(rect)
-            Self.rememberArea(rect)
-            return (result, CaptureKind.area)
+            guard let choice = await self.presentSelection() else { return nil }
+            let result = try await choice.capture(after: { try await Self.countDown(requested) })
+            if choice.mode == .area { Self.rememberArea(choice.rect) }
+            return (result, result.kind)
         }
     }
 
@@ -476,8 +443,8 @@ final class CaptureCoordinator {
     func captureQRCode() {
         run(kind: .area) { [weak self] in
             guard let self else { return nil }
-            guard let rect = await self.presentSelection() else { return nil }
-            let result = try await ScreenCaptureService.shared.captureArea(rect)
+            guard let choice = await self.presentSelection() else { return nil }
+            let result = try await choice.capture()
             await TextCaptureController.shared.deliverBarcodes(image: result.image, anchor: result.globalRect)
             return nil
         }
@@ -492,7 +459,8 @@ final class CaptureCoordinator {
     private func captureScrolling(direction: ScrollingCaptureService.Direction, completion: ((Bool) -> Void)? = nil) {
         run(kind: .scrolling, completion: completion) { [weak self] in
             guard let self else { return nil }
-            guard let rect = await self.presentSelection() else { return nil }
+            guard let choice = await self.presentSelection(scope: .scrollingArea),
+                  let rect = choice.scrollingArea else { return nil }
             let result = try await ScrollingCaptureService.shared.capture(area: rect,
                                                                            direction: direction)
             return (result, CaptureKind.scrolling)
@@ -800,15 +768,26 @@ final class CaptureCoordinator {
     /// `nil` when the user pressed Escape.
     /// 7.23: the area picker alone, for a trigger's screen region (global,
     /// top-left coordinates); nothing is captured.
-    func pickRegion() async -> CGRect? { await presentSelection() }
+    func pickRegion() async -> CGRect? {
+        guard beginCaptureRequest() else { return nil }
+        defer { gate.end() }
+        return await presentSelection()?.rect
+    }
 
-    private func presentSelection(startInWindowMode: Bool = false) async -> CGRect? {
-        await withCheckedContinuation { continuation in
-            let controller = SelectionOverlayController(startInWindowMode: startInWindowMode) { [weak self] rect in
-                self?.lastSelectionMode = self?.selectionOverlay?.selectedMode
-                self?.lastSelectionWindow = self?.selectionOverlay?.selectedWindow
+    private func presentSelection(integrated: Bool = false, startInWindowMode: Bool = false,
+                                  scope: SelectionOverlayScope = .areaOrWindow) async -> CaptureOverlaySelection? {
+        // A separate Pin Window operation can already own this overlay.
+        guard !SelectionOverlayController.isActive else { return nil }
+        return await withCheckedContinuation { continuation in
+            let controller = SelectionOverlayController(integrated: integrated, startInWindowMode: startInWindowMode,
+                                                        scope: scope) { [weak self] rect in
+                // Return the choice as one immutable value. Never keep the
+                // overlay or its full-resolution backdrops during a timer.
+                let overlay = self?.selectionOverlay
                 self?.selectionOverlay = nil
-                continuation.resume(returning: rect)
+                guard let rect, let overlay else { continuation.resume(returning: nil); return }
+                continuation.resume(returning: CaptureOverlaySelection(
+                    rect: rect, mode: overlay.selectedMode, window: overlay.selectedWindow))
             }
             selectionOverlay = controller
             controller.present()
@@ -823,6 +802,40 @@ final class CaptureCoordinator {
         } catch {
             GestureHUD.shared.show(title: "No Windows", detail: error.localizedDescription)
             return nil
+        }
+    }
+}
+
+/// A window's highlighted frame is presentation geometry, not permission
+/// to read that part of the desktop. Resolve its identity after any delay.
+struct CaptureOverlaySelection {
+    let rect: CGRect
+    let mode: IntegratedCaptureMode
+    let window: WindowHitSnapshot.Identity?
+
+    var scrollingArea: CGRect? { mode == .area ? rect : nil }
+
+    @MainActor
+    func capture(after wait: @MainActor () async throws -> Void = {},
+                 readArea: @MainActor (CGRect) async throws -> CaptureResult = {
+                     try await ScreenCaptureService.shared.captureArea($0)
+                 },
+                 readWindow: @MainActor (WindowHitSnapshot.Identity) async throws -> CaptureResult = {
+                     let service = ScreenCaptureService.shared
+                     let target = try await service.capturableWindow(matching: $0)
+                     return try await service.captureWindow(target)
+                 }) async throws -> CaptureResult {
+        switch mode {
+        case .window:
+            guard let window else { throw CaptureError.noWindowFound }
+            try await wait()
+            return try await readWindow(window)
+        case .area:
+            try await wait()
+            return try await readArea(rect)
+        default:
+            // All-In-One handles its other explicit tool modes separately.
+            throw CaptureError.cancelled
         }
     }
 }
