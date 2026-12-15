@@ -14,6 +14,9 @@ final class ScrollWheelReverser {
     private var remainderX = 0.0
     private var remainderY = 0.0
     private var observing = false
+    /// 8.0.2: the frontmost app as of the last activation notification, so the
+    /// tap doesn't ask NSWorkspace for it on every wheel event.
+    fileprivate var frontmostBundleID: String?
     fileprivate var tap: CFMachPort?
     private var source: CFRunLoopSource?
     var isRunning: Bool { tap != nil }
@@ -37,6 +40,11 @@ final class ScrollWheelReverser {
             }
             NotificationCenter.default.addObserver(forName: PermissionWatchdog.accessibilityLost, object: nil, queue: .main) { [weak self] _ in
                 self?.stop()
+            }
+            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                              object: nil, queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                self?.frontmostBundleID = app?.bundleIdentifier
             }
         }
         if reverseEnabled || reverseTouch || smoothEnabled { start() }
@@ -74,7 +82,11 @@ final class ScrollWheelReverser {
         smoothing.add(x: dx, y: dy, at: ProcessInfo.processInfo.systemUptime)
         template = copied
         if animation == nil {
-            let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in self?.animate() }
+            // 8.0.2: tick at the display's refresh rate, not a fixed 120 Hz.
+            let fps = NSScreen.main?.maximumFramesPerSecond ?? 0
+            let timer = Timer(timeInterval: WheelFrameInterval.seconds(maximumFramesPerSecond: fps), repeats: true) { [weak self] _ in
+                self?.animate()
+            }
             animation = timer
             RunLoop.main.add(timer, forMode: .common)
         }
@@ -103,6 +115,7 @@ final class ScrollWheelReverser {
 
     private func start() {
         guard tap == nil, AXIsProcessTrusted() else { return }
+        frontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let mask = CGEventMask(1 << CGEventType.scrollWheel.rawValue)
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                            eventsOfInterest: mask, callback: scrollReverseCallback,
@@ -158,7 +171,7 @@ private func scrollReverseCallback(proxy: CGEventTapProxy, type: CGEventType, ev
         engine.cancelAnimation()
         return Unmanaged.passUnretained(event)
     }
-    let bundleID = engine.exceptions.isEmpty ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    let bundleID = engine.exceptions.isEmpty ? nil : engine.frontmostBundleID
     let reverseAllowed = bundleID.map { !engine.exceptions.contains($0) } ?? true
     let isWheel = ScrollWheelReverser.shouldReverse(
         isContinuous: event.getIntegerValueField(.scrollWheelEventIsContinuous), isSynthetic: false,
