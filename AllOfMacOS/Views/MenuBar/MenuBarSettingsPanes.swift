@@ -606,7 +606,7 @@ struct MenuBarAOMMenuPane: View {
     /// Same ordered command IDs and one-row rule as the live popover.
     /// No command closures are attached to this settings preview.
     private var panelPreview: some View {
-        let index = AOMMenuCommandCatalog.index()
+        let index = AOMMenuCommandCatalog.index(editing: true)
         let ids = AOMStatusMenuStore.resolvedIDs(custom: menuStore.layout.panel,
             workspace: workspace.visibleQuickActions.map(\.layoutID))
         let plan = AOMPanelPreviewPlan(ids: ids.filter { index[$0] != nil },

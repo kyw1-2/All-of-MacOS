@@ -789,7 +789,7 @@ struct AOMMenuEditorView: View {
     // MARK: Edits
 
     private func loadCatalog() {
-        library = AOMMenuEditorLibrary(AOMMenuCommandCatalog.all())
+        library = AOMMenuEditorLibrary(AOMMenuCommandCatalog.all(editing: true))
     }
 
     private func load() {

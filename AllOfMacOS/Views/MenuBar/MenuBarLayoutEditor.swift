@@ -122,18 +122,9 @@ struct MenuBarLayoutEditor: View {
         }
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findFocused = true })
         .onAppear { if model.lastRefresh == nil { model.refresh() } }
-        #if DEBUG || AOM_INTERNAL_PREVIEWS
-        .onChange(of: model.isSample, initial: true) { _, sample in
-            guard sample, PresetManager.isUIPreview,
-                  ProcessInfo.processInfo.arguments.contains("--aom-preview-menu-selection"),
-                  let first = model.lanes[.shown]?.first else { return }
-            selectedID = first.id
-            cursorID = first.id
-        }
-        #endif
         // Row IDs include an ordinal. A rescan can reuse that row for a
         // different menu; require a new selection rather than retargeting it.
-        .onChange(of: model.items) { previous, current in
+        .onChange(of: model.items, initial: true) { previous, current in
             if let selectedID, !MenuBarMapCursor.retained(selectedID, from: previous, to: current) {
                 self.selectedID = nil
             }
@@ -144,6 +135,16 @@ struct MenuBarLayoutEditor: View {
                     toast.show("Icons changed. Select the icon again.", tone: .info)
                 }
             }
+            #if DEBUG || AOM_INTERNAL_PREVIEWS
+            // Seed the initial preview selection *after* retiring any stale
+            // ordinal. isSample and the entries arrive in one render pass.
+            if model.isSample, PresetManager.isUIPreview,
+               ProcessInfo.processInfo.arguments.contains("--aom-preview-menu-selection"),
+               let first = model.lanes[.shown]?.first {
+                selectedID = first.id
+                cursorID = first.id
+            }
+            #endif
         }
         .sheet(isPresented: $naming) { presetSheet }
         .confirmationDialog(deleting.map { "Delete the preset “\($0.name)”?" } ?? "",
