@@ -335,6 +335,14 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
       fi
     done <<< "$fixture_rows"
   fi
+  if [ "$EXTRAS" != all ] && wants feedback-hud; then
+    MIN_WINDOWS=2 shot "feedback-hud-$mode" --aom-preview-hud --aom-preview-tab 3 \
+      --aom-preview-size 980x652 --aom-preview-activate
+    if [ "$LIST_ONLY" != 1 ]; then
+      python3 -I "$planner" --check-hud "$OUT" "$mode" ||
+        echo "feedback-hud-$mode: HUD window, passive focus or replay not verified" >> "$OUT/failures.txt"
+    fi
+  fi
   if wants settings; then
     MIN_WINDOWS=2 shot "settings-${mode}" --aom-preview-settings --aom-preview-activate
   fi

@@ -37,6 +37,7 @@ LAUNCHER_STATES = ("launcher-results", "launcher-detail", "launcher-actions")
 # 7.53: asked for by name only (it changes the input source while it runs).
 LAUNCHER_PROBES = ("launcher-inactive",)
 DESIGN_LAUNCHER_STATES = ("launcher-actions-filter", "launcher-actions-hotkey", "launcher-actions-alias")
+HUD_PROBE = ("feedback-hud",)
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"
 
 # Tab IDs are AOMMainTab.allCases, not the user's reordered sidebar. Extras
@@ -234,7 +235,7 @@ FIXTURES = {
         dict(profileMatched=True, displayCount=2, zoneCount=2, status="Not listening", sideBySide=True),
         "--aom-preview-tiling-profile", layout=True),
 }
-NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + LAUNCHER_PROBES + SETUP_STATES + MENU_STATES + tuple(FIXTURES) + DESIGN_LAUNCHER_STATES
+NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + LAUNCHER_PROBES + SETUP_STATES + MENU_STATES + tuple(FIXTURES) + DESIGN_LAUNCHER_STATES + HUD_PROBE
 DESIGN_EXTRAS = ("sidebar-workspace", "sidebar-activity", "clipboard-ages", "audio-effects-saved",
                  "audio-effects-applied", "launcher-actions", "menu-editor-draft") + DESIGN_LAUNCHER_STATES
 
@@ -454,6 +455,58 @@ def compare_design(folder, baseline, candidate):
         f" Baseline OS receipts: {baseline_receipts}/{len(pairs)}.</p>"
         + "".join(pictures), encoding="utf-8")
     print(f"{baseline} → {candidate}: {len(pairs)} matched before/after screenshots, native OS={observed}")
+HUD_PANEL_TRUE = ("panel", "visible", "notKey", "notMain", "nonactivating", "borderless",
+                  "ignoresMouse", "allSpaces", "fullScreenAuxiliary", "sharingNone", "noShadow")
+HUD_FOCUS_TRUE = ("mainWasKey", "mainStillKey", "appWasActive", "appStillActive", "keptFirstResponder")
+
+
+def check_hud(folder, mode):
+    if mode not in ("light", "dark"):
+        raise ValueError("Unexpected appearance")
+    prefix = "feedback-hud-" + mode
+    reports = []
+    for path in sorted(folder.glob(prefix + "-w*.json")):
+        image = path.with_suffix(".png")
+        if not image.is_file() or image.stat().st_size == 0:
+            raise ValueError(f"{prefix}: missing PNG for {path.name}")
+        report = json.loads(path.read_text())
+        frame, png, scale = report.get("frame", []), report.get("png", []), report.get("backingScaleFactor", 0)
+        if (len(frame) != 2 or len(png) != 2 or type(scale) not in (int, float) or scale <= 0
+                or min(frame) <= 0 or any(abs(pt * scale - px) > 1 for pt, px in zip(frame, png))):
+            raise ValueError(f"{prefix}: wrong window geometry or PNG: {frame}, {png}, {scale}")
+        reports.append(report)
+
+    mains = [r for r in reports if "requested" in r and "hudFocus" in r]
+    panels = [r for r in reports if r.get("hudPanel", {}).get("identifier") == "aom.transient.hud"]
+    if len(reports) != 2 or len(mains) != 1 or len(panels) != 1:
+        raise ValueError(f"{prefix}: expected only the main window and one feedback panel")
+    main, hud = mains[0], panels[0]
+    if (main.get("title") != "Window Tiling" or main["frame"] != [980, 652]
+            or main.get("contentLayoutRect") != [980, 600] or main["requested"] != [980, 652]
+            or main.get("reached") is not True):
+        raise ValueError(f"{prefix}: did not capture the actual minimum main window: {main['frame']}")
+    focus = main["hudFocus"]
+    if (any(focus.get(key) is not True for key in HUD_FOCUS_TRUE)
+            or focus.get("otherWindowsBecameKey") != 0 or focus.get("mainResignations") != 0):
+        raise ValueError(f"{prefix}: the HUD or another window took focus: {focus}")
+
+    panel = hud["hudPanel"]
+    if (hud.get("title") != "AOM Feedback" or panel.get("appearance") != mode
+            or not 100 <= hud["frame"][0] <= 360 or not 24 <= hud["frame"][1] <= 84
+            or any(panel.get(key) is not True for key in HUD_PANEL_TRUE)
+            or panel.get("visibleCount") != 1 or panel.get("ownedCount") != 1):
+        raise ValueError(f"{prefix}: not one real compact passive panel with the expected appearance: {panel}")
+    replay = hud.get("layout", {}).get("HUD Feedback", {})
+    number = panel.get("windowNumber", 0)
+    if (type(number) is not int or number <= 0 or replay.get("simulated") is not True
+            or replay.get("volumeTicks") != 10 or replay.get("windowIDs") != [number] * 10
+            or replay.get("frameStable") is not True or replay.get("snapAttempts") != 20
+            or replay.get("snapPresentations") != 0):
+        raise ValueError(f"{prefix}: volume/snap replay did not match the live HUD window: {replay}")
+
+    print(f"{prefix}: {hud['frame'][0]:g}×{hud['frame'][1]:g} pt, "
+          "10 simulated volume ticks → one native window, 20 simulated snaps → no HUD, "
+          "main stayed key; no capture stream or external app was tested")
 
 
 def plan(env, diff=changed_paths):
@@ -523,10 +576,13 @@ if __name__ == "__main__":
             print(comparison_case(Path(sys.argv[2])))
         elif len(sys.argv) == 5 and sys.argv[1] == "--compare-design":
             compare_design(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
+        elif len(sys.argv) == 4 and sys.argv[1] == "--check-hud":
+            check_hud(Path(sys.argv[2]), sys.argv[3])
         elif len(sys.argv) == 1:
             for key, value in plan(os.environ).items():
                 print(f"{key}={value}")
         else:
             sys.exit("Expected a plan, --fixture-args, --check-fixture, --check-design, --comparison-case or --compare-design")
+            sys.exit("Expected a plan, --fixture-args names, --check-fixture folder name mode or --check-hud folder mode")
     except ValueError as error:
         sys.exit(str(error))

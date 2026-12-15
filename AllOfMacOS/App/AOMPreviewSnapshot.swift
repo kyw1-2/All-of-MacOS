@@ -31,7 +31,13 @@ enum AOMPreviewSnapshot {
                 AOMPreviewWindowFrame.apply()
                 AOMPreviewWindowFrame.applySettingsWidthIfRequested()
                 DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
-                    MainActor.assumeIsolated { write(to: folder) }
+                    MainActor.assumeIsolated {
+                        if args.contains("--aom-preview-hud") {
+                            captureHUD(to: folder)
+                        } else {
+                            write(to: folder)
+                        }
+                    }
                 }
             }
         }
@@ -40,9 +46,26 @@ enum AOMPreviewSnapshot {
     /// Time for SwiftUI to lay the pages out again after a resize.
     static let settle: TimeInterval = 1.2
 
-    private static func write(to folder: URL) {
+    /// Open only our isolated synthetic HUD. Observe the real window while it
+    /// is visible, including a brief key transition that a final frame would
+    /// miss. No external app, input event, recording, or permission change.
+    private static func captureHUD(to folder: URL) {
+        let focus = HUDPreviewFocus()
+        HUDPresenter.shared.showPreview()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            MainActor.assumeIsolated {
+                write(to: folder, hudFocus: focus)
+                focus.finish()
+            }
+        }
+    }
+
+    private static func write(to folder: URL, hudFocus: HUDPreviewFocus? = nil) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let windows = NSApp.windows.filter { $0.isVisible && $0.frame.width > 200 && $0.frame.height > 32 }
+        let windows = NSApp.windows.filter {
+            $0.isVisible && (($0.frame.width > 200 && $0.frame.height > 32)
+                             || (hudFocus != nil && $0.identifier == HUDPresenter.windowIdentifier))
+        }
         for (number, window) in windows.enumerated() {
             // The frame view includes the toolbar and title bar.
             guard let view = window.contentView?.superview ?? window.contentView,
@@ -50,7 +73,9 @@ enum AOMPreviewSnapshot {
             view.cacheDisplay(in: view.bounds, to: rep)
             // 7.37 (D6): beside each picture, the size it was asked for and
             // the size it is (written first: the matrix waits for a PNG).
-            if let data = try? JSONSerialization.data(withJSONObject: report(window, rep, view), options: [.prettyPrinted, .sortedKeys]) {
+            var info = report(window, rep, view)
+            if let hudFocus { hudFocus.annotate(window, in: &info) }
+            if let data = try? JSONSerialization.data(withJSONObject: info, options: [.prettyPrinted, .sortedKeys]) {
                 try? data.write(to: folder.appendingPathComponent("window-\(number).json"))
             }
             try? rep.representation(using: .png, properties: [:])?
@@ -125,6 +150,78 @@ enum AOMPreviewSnapshot {
         }
         walk(root)
         return found
+    }
+}
+
+/// Separate requested scenario facts from the live AppKit focus and panel
+/// window. `sharingType` is a property check, not a recording-exclusion test.
+@MainActor
+private final class HUDPreviewFocus {
+    private weak var initialKey: NSWindow?
+    private weak var initialResponder: NSResponder?
+    private let activeBefore: Bool
+    private var keyChanges = 0
+    private var mainResignations = 0
+    private var observers = [NSObjectProtocol]()
+
+    init() {
+        initialKey = NSApp.keyWindow
+        initialResponder = initialKey?.firstResponder
+        activeBefore = NSApp.isActive
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification,
+                                             object: nil, queue: .main) { [weak self] notification in
+            MainActor.assumeIsolated {
+                guard let self, let changed = notification.object as? NSWindow, changed !== self.initialKey else { return }
+                self.keyChanges += 1
+            }
+        })
+        if let initialKey {
+            observers.append(center.addObserver(forName: NSWindow.didResignKeyNotification,
+                                                 object: initialKey, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.mainResignations += 1 }
+            })
+        }
+    }
+
+    func finish() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.removeAll()
+    }
+
+    func annotate(_ window: NSWindow, in info: inout [String: Any]) {
+        let previewMain = AOMPreviewWindowFrame.window
+        if window === previewMain {
+            info["hudFocus"] = [
+                "mainWasKey": initialKey === window,
+                "mainStillKey": NSApp.keyWindow === window && window.isKeyWindow,
+                "appWasActive": activeBefore,
+                "appStillActive": NSApp.isActive,
+                "keptFirstResponder": initialResponder === window.firstResponder,
+                "otherWindowsBecameKey": keyChanges,
+                "mainResignations": mainResignations
+            ] as [String: Any]
+        }
+        guard window.identifier == HUDPresenter.windowIdentifier else { return }
+        let allHUDs = NSApp.windows.filter { $0.identifier == HUDPresenter.windowIdentifier }
+        info["hudPanel"] = [
+            "identifier": window.identifier?.rawValue ?? "",
+            "windowNumber": window.windowNumber,
+            "panel": window is NSPanel,
+            "appearance": window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light",
+            "visible": window.isVisible && window.alphaValue > 0.99,
+            "visibleCount": allHUDs.filter(\.isVisible).count,
+            "ownedCount": allHUDs.count,
+            "notKey": !window.isKeyWindow && NSApp.keyWindow !== window,
+            "notMain": !window.isMainWindow,
+            "nonactivating": window.styleMask.contains(.nonactivatingPanel),
+            "borderless": !window.styleMask.contains(.titled),
+            "ignoresMouse": window.ignoresMouseEvents,
+            "allSpaces": window.collectionBehavior.contains(.canJoinAllSpaces),
+            "fullScreenAuxiliary": window.collectionBehavior.contains(.fullScreenAuxiliary),
+            "sharingNone": window.sharingType == .none,
+            "noShadow": !window.hasShadow
+        ] as [String: Any]
     }
 }
 
