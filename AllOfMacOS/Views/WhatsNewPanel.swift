@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.0.1
+        Item(version: "8.0.1", symbol: "speaker.wave.2", title: "Safer Audio Recovery",
+             detail: "On wake or reconnect, App Audio waits for the output to settle. A delayed change no longer follows you to a different device.",
+             module: .audio, note: "Safer"),
+        Item(version: "8.0.1", symbol: "slider.horizontal.3", title: "Know What Is Live",
+             detail: "When mixing is off, app rows show saved settings. System Output remains a separate live control.",
+             module: .audio, note: "Changed"),
         // 8.0.0
         Item(version: "8.0.0", symbol: "rectangle.split.2x1", title: "A Workbench for Everyday Tasks",
              detail: "Start a tool or continue recent work without searching through a dashboard. Selection actions stay next to their target and fold away as a window narrows.",

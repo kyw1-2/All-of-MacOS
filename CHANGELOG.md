@@ -1,3 +1,10 @@
+## [8.0.1] - 2026-12-15 — Audio reliability
+
+- Ignore stale snapshots and deferred reconnects from an earlier audio session. Let the output settle after sleep before reattaching app audio.
+- Verify output identity for delayed volume and output changes. Do not carry a request to a different hardware device when macOS reuses an ID.
+- Keep audio processing in time across short or missing input buffers. Do not let an invalid stereo stream appear healthy or blend pre-reset samples into the new output.
+- With App Audio disabled, show saved app levels separately from live System Output. Hide live app meters and applied status until the mix is active.
+
 ## [8.0.0] - 2026-12-15 — Workbench
 
 - Workspace is arranged around starting an action and continuing recent work. Commands, tools and items to reopen have different jobs, and the same regions stack in a smaller window.
