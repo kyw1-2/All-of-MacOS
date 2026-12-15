@@ -59,6 +59,53 @@ final class WorkspaceCustomizationTests: XCTestCase {
         }
     }
 
+    func testToastShowCannotUndoAnUnrelatedWindowEditEvenWithTheSameActionName() throws {
+        try withSettings { defaults in
+            let layout = AOMWorkspaceLayout(defaults: defaults)
+            let manager = UndoManager()
+            manager.groupsByEvent = false
+            defer { manager.removeAllActions() }
+            let id = WorkspaceQuickActionKind.copyText.layoutID
+            manager.beginUndoGrouping()
+            let item = try XCTUnwrap(layout.hide(id, name: "Quick Action", undoManager: manager))
+            manager.endUndoGrouping()
+            var unrelated = false
+            manager.beginUndoGrouping()
+            AOMUndo.perform("Hide Quick Action", undoManager: manager,
+                            perform: { unrelated = true }, revert: { unrelated = false })
+            manager.endUndoGrouping()
+            manager.beginUndoGrouping()
+            XCTAssertTrue(layout.show(item, undoManager: manager))
+            manager.endUndoGrouping()
+            XCTAssertTrue(unrelated)
+            XCTAssertFalse(layout.hidden.contains(id))
+            manager.undo()
+            XCTAssertTrue(layout.hidden.contains(id), "Only the targeted Show is undone")
+            XCTAssertTrue(unrelated)
+            manager.undo()
+            XCTAssertFalse(unrelated)
+            manager.undo()
+            XCTAssertFalse(layout.hidden.contains(id), "The original native Hide undo still works")
+            XCTAssertFalse(manager.canUndo, "Show must not register another toast handoff")
+        }
+    }
+
+    func testOldToastDoesNotExposeAnItemTheUserHidAgain() throws {
+        try withSettings { defaults in
+            let layout = AOMWorkspaceLayout(defaults: defaults)
+            let id = "suggest.tiling"
+            let old = try XCTUnwrap(layout.hide(id, name: "Suggestion", undoManager: nil))
+            XCTAssertNil(layout.hide(id, name: "Suggestion", undoManager: nil))
+            XCTAssertTrue(layout.show(old, undoManager: nil))
+            let new = try XCTUnwrap(layout.hide(id, name: "Suggestion", undoManager: nil))
+            XCTAssertFalse(layout.show(old, undoManager: nil))
+            XCTAssertTrue(layout.hidden.contains(id))
+            XCTAssertTrue(layout.show(new, undoManager: nil))
+            XCTAssertFalse(layout.show(new, undoManager: nil))
+            XCTAssertFalse(AOMWorkspaceLayout(defaults: defaults).hidden.contains(id))
+        }
+    }
+
     func testRestoreSuggestionsAndResetHaveDifferentScopes() throws {
         try withSettings { defaults in
             defaults.set(true, forKey: AOMWorkspaceLayout.groupsKey)

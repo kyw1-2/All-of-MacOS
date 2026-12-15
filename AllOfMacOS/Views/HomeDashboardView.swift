@@ -361,14 +361,18 @@ struct AOMHomeView: View {
         return rows
     }
 
-    /// Hides one part, tile or quick action as an undoable step, with Undo in
-    /// the toast (HIG Undo and redo; no confirmation for undoable actions).
+    /// ⌘Z stays on the native undo stack. The toast targets only this hide
+    /// and never runs another editor's most recent undo operation.
     private func hide(_ id: String, name: String, title: String) {
-        let before = layout.state
-        layout.change("Hide \(name)", undoManager: undoManager) { $0.setHidden(id, true) }
-        toast.show("\(title) hidden from Workspace", action: { [undoManager] in
-            if let undoManager, undoManager.canUndo { undoManager.undo() } else { layout.restore(before) }
-        })
+        guard let receipt = layout.hide(id, name: name, undoManager: undoManager) else { return }
+        toast.show("\(title) hidden from Workspace", actionTitle: "Show", undoRegistered: undoManager != nil) {
+            [weak layout, weak undoManager, weak toast] in
+            guard let layout else { return }
+            let shown = layout.show(receipt, undoManager: undoManager)
+            if !shown, layout.hidden.contains(id) {
+                toast?.show("Workspace changed. Choose what to show in Customize Workspace.", tone: .neutral)
+            }
+        }
     }
 
     /// View ▸ Customize Workspace… asks while selecting Workspace; a hidden
