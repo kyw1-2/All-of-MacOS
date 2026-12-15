@@ -1,103 +1,198 @@
 import Foundation
 
-// AOM 7.12 (Codex 30-app spec #2, Kaleidoscope's text diff): two clipboard
-// texts compared line by line, and inside a changed line the characters
-// that differ. Characters are grapheme clusters, so a Korean syllable or
-// an emoji is never cut in half. Pure: the tests run on strings.
+// AOM 7.12 (Kaleidoscope's text diff): line and character differences.
+// Characters are grapheme clusters, so a Korean syllable or an emoji stays whole.
 public enum PaletteTextDiff {
-    public enum LineChange: Equatable {
+    public enum LineChange: Equatable, Sendable {
         case same(String)
         case removed(String)
         case added(String)
-        /// One line replaced by another; `old`/`new` carry the changed span.
         case changed(old: String, new: String, oldSpan: Range<Int>, newSpan: Range<Int>)
     }
 
-    /// Lines of `old` against `new`. A removal followed by an addition
-    /// pairs up as a changed line.
+    /// Pure callers ask for exact edits. Cancellation never returns a partial script.
     public static func lines(_ old: String, _ new: String, shouldStop: () -> Bool = { false }) -> [LineChange] {
-        guard !shouldStop() else { return [] }
-        let a = split(old), b = split(new)
-        guard !shouldStop() else { return [] }
-        let ops = script(a, b, shouldStop: shouldStop)
-        guard !shouldStop() else { return [] }
-        var result: [LineChange] = []
-        var index = 0
-        while index < ops.count {
-            if index % 64 == 0, shouldStop() { return [] }
-            switch ops[index] {
-            case .same(let line): result.append(.same(line)); index += 1
-            case .removed:
-                // A run of removals then a run of additions: pair them in order.
-                var removed: [String] = [], added: [String] = []
-                while index < ops.count, case .removed(let line) = ops[index] { removed.append(line); index += 1 }
-                while index < ops.count, case .added(let line) = ops[index] { added.append(line); index += 1 }
-                let paired = min(removed.count, added.count)
-                for i in 0..<paired {
-                    let (oldSpan, newSpan) = span(removed[i], added[i])
-                    result.append(.changed(old: removed[i], new: added[i], oldSpan: oldSpan, newSpan: newSpan))
-                }
-                result += removed.dropFirst(paired).map { .removed($0) }
-                result += added.dropFirst(paired).map { .added($0) }
-            case .added(let line): result.append(.added(line)); index += 1
-            case .changed: index += 1
-            }
-        }
-        return result
+        (try? compare(old, new, includeSame: true, interactive: false, shouldStop: shouldStop)) ?? []
     }
 
-    /// Only the changes (the rows ↑↓ steps through).
     public static func changes(_ old: String, _ new: String, shouldStop: () -> Bool = { false }) -> [LineChange] {
-        lines(old, new, shouldStop: shouldStop).filter { if case .same = $0 { return false }; return true }
+        (try? compare(old, new, includeSame: false, interactive: false, shouldStop: shouldStop)) ?? []
     }
 
-    /// What a trailing newline reads as in a row.
     public static let newlineAtEnd = "⏎ (newline at end)"
 
-    /// Lines with the trailing newline kept apart: "a\n" and "a" differ in
-    /// their last line, which the diff reports as "(no newline at end)".
-    /// 7.13 (GPT F06): the marker line ends in a newline character, which no
-    /// real line can contain, so a text that literally says "⏎ (newline at
-    /// end)" never compares equal to a trailing newline. CRLF is read as LF.
+    /// A real line cannot contain the LF at the end of the sentinel.
     public static func split(_ text: String) -> [String] {
-        let text = text.replacingOccurrences(of: "\r\n", with: "\n")
+        let text = text.utf8.contains(13) ? text.replacingOccurrences(of: "\r\n", with: "\n") : text
         var lines = text.components(separatedBy: "\n")
         if text.hasSuffix("\n") { lines.removeLast(); lines.append(newlineAtEnd + "\n") }
         return lines
     }
 
-    /// The row text of a line (the trailing-newline marker without its own newline).
     public static func display(_ line: String) -> String {
         line.hasSuffix("\n") ? String(line.dropLast()) : line
     }
 
-    /// The shortest edit script. 7.13 (GPT F05): the lines both texts start
-    /// and end with are taken off first, so equal texts of any size compare
-    /// in one pass and a one-line edit in a long text stays exact; only the
-    /// differing middle runs the LCS, and Swift's Myers difference takes a
-    /// middle too big for the table.
-    private static func script(_ a: [String], _ b: [String], shouldStop: () -> Bool) -> [LineChange] {
-        var head = 0
-        while head < a.count, head < b.count, a[head] == b[head] { head += 1 }
-        var tail = 0
-        while tail < a.count - head, tail < b.count - head, a[a.count - 1 - tail] == b[b.count - 1 - tail] { tail += 1 }
-        let middle = middleScript(Array(a[head..<(a.count - tail)]), Array(b[head..<(b.count - tail)]), shouldStop: shouldStop)
-        return a[..<head].map { .same($0) } + middle + a[(a.count - tail)...].map { .same($0) }
+    enum Stop: Error { case cancelled, tooLarge }
+
+    // A 2,000 × 2,000 table fits in 16 MB. Myers used to save the entire
+    // triangular trace even for unrelated texts: (D+1)(D+3) Int32 elements.
+    // Keep the trace below 4.3 MB, independently of the number of lines.
+    static let tableCells = 4_000_000
+    static let traceLimit = 1_024
+    static let linearWorkLimit = 16_000_000
+    static let lineLimit = 131_072
+    static let byteLimit = 16 * 1_024 * 1_024
+
+    static func check(_ shouldStop: () -> Bool) throws {
+        if shouldStop() { throw Stop.cancelled }
     }
 
-    private static func middleScript(_ a: [String], _ b: [String], shouldStop: () -> Bool) -> [LineChange] {
+    static func compare(_ old: String, _ new: String, includeSame: Bool,
+                        interactive: Bool, shouldStop: () -> Bool) throws -> [LineChange] {
+        try check(shouldStop)
+        if !includeSame, old == new { return [] }
+        if interactive {
+            guard old.utf8.count <= byteLimit, new.utf8.count <= byteLimit - old.utf8.count else { throw Stop.tooLarge }
+            // Count before splitting: a short string of just LFs can still
+            // allocate millions of lines on the clipboard comparison screen.
+            var remaining = lineLimit - 2
+            for text in [old, new] {
+                for byte in text.utf8 where byte == 10 {
+                    remaining -= 1
+                    if remaining < 0 { throw Stop.tooLarge }
+                    if remaining % 1024 == 0 { try check(shouldStop) }
+                }
+            }
+        }
+        try check(shouldStop)
+        let a = split(old)
+        try check(shouldStop)
+        let b = split(new)
+        var head = 0, tail = 0
+        while head < a.count, head < b.count, a[head] == b[head] {
+            if head % 256 == 0 { try check(shouldStop) }
+            head += 1
+        }
+        while tail < a.count - head, tail < b.count - head, a[a.count - 1 - tail] == b[b.count - 1 - tail] {
+            if tail % 256 == 0 { try check(shouldStop) }
+            tail += 1
+        }
+        try check(shouldStop)
+        let ops = try middleScript(Array(a[head..<(a.count - tail)]), Array(b[head..<(b.count - tail)]),
+                                   interactive: interactive, shouldStop: shouldStop)
+        let edits = try paired(ops, includeSame: includeSame, shouldStop: shouldStop)
+        try check(shouldStop)
+        guard includeSame else { return edits }
+        return a[..<head].map { .same($0) } + edits + a[(a.count - tail)...].map { .same($0) }
+    }
+
+    /// Pair deletions and insertions in their original order. Index runs
+    /// instead of holding two extra arrays of the unpaired lines.
+    static func paired(_ ops: [LineChange], includeSame: Bool, shouldStop: () -> Bool) throws -> [LineChange] {
+        var result: [LineChange] = []
+        var index = 0
+        while index < ops.count {
+            if index % 128 == 0 { try check(shouldStop) }
+            switch ops[index] {
+            case .same:
+                if includeSame { result.append(ops[index]) }
+                index += 1
+            case .removed:
+                let start = index
+                while index < ops.count, case .removed = ops[index] { index += 1 }
+                let split = index
+                while index < ops.count, case .added = ops[index] { index += 1 }
+                let count = min(split - start, index - split)
+                for i in 0..<count {
+                    if i % 64 == 0 { try check(shouldStop) }
+                    guard case .removed(let old) = ops[start + i], case .added(let new) = ops[split + i] else { continue }
+                    let (before, after) = try spans(old, new, shouldStop: shouldStop)
+                    result.append(.changed(old: old, new: new, oldSpan: before, newSpan: after))
+                }
+                result.append(contentsOf: ops[(start + count)..<split])
+                result.append(contentsOf: ops[(split + count)..<index])
+            case .added, .changed:
+                result.append(ops[index]); index += 1
+            }
+        }
+        return result
+    }
+
+    private static func middleScript(_ a: [String], _ b: [String], interactive: Bool,
+                                     shouldStop: () -> Bool) throws -> [LineChange] {
         let n = a.count, m = b.count
         if n == 0 || m == 0 { return a.map { .removed($0) } + b.map { .added($0) } }
-        guard !shouldStop() else { return [] }
-        guard n <= 4_000_000 / m else { return myers(a, b, shouldStop: shouldStop) }
-        // The table compares line numbers in one flat buffer instead of an
-        // array per row. Same script, row for row.
-        let (x, y) = numbered(a, b)
+        let ids = try numbered(a, b, shouldStop: shouldStop)
+        // If no right-hand ID was assigned on the left, the LCS is empty.
+        // This proves the same delete-then-insert script even with repeats.
+        guard let common = ids.y.first(where: { $0 < ids.leftCount }) else {
+            return a.map { .removed($0) } + b.map { .added($0) }
+        }
+        if n <= tableCells / m {
+            return try tableScript(a, b, x: ids.x, y: ids.y, shouldStop: shouldStop)
+        }
+        if abs(n - m) <= traceLimit,
+           let script = try myers(a, b, x: ids.x, y: ids.y, distanceLimit: traceLimit, shouldStop: shouldStop) {
+            return script
+        }
+        let matches: [(Int, Int)]
+        if !ids.y.contains(where: { $0 < ids.leftCount && $0 != common }) {
+            // Exactly one shared value. Matching its occurrences in sequence
+            // reaches min(left count, right count), a tight upper bound.
+            let left = ids.x.indices.filter { ids.x[$0] == common }
+            let right = ids.y.indices.filter { ids.y[$0] == common }
+            matches = Array(zip(left, right))
+        } else {
+            // Never return an approximate script as an exact comparison.
+            guard !interactive || n <= linearWorkLimit / m else { throw Stop.tooLarge }
+            matches = try linearMatches(ids.x, ids.y, shouldStop: shouldStop)
+        }
+        try check(shouldStop)
+        var ops: [LineChange] = []
+        var i = 0, j = 0
+        for (left, right) in matches {
+            if (i + j) % 128 == 0 { try check(shouldStop) }
+            while i < left { ops.append(.removed(a[i])); i += 1 }
+            while j < right { ops.append(.added(b[j])); j += 1 }
+            ops.append(.same(a[i])); i += 1; j += 1
+        }
+        while i < n { ops.append(.removed(a[i])); i += 1 }
+        while j < m { ops.append(.added(b[j])); j += 1 }
+        return ops
+    }
+
+    /// One dictionary using Swift String equality, including equivalent Unicode.
+    static func numbered(_ a: [String], _ b: [String], shouldStop: () -> Bool) throws
+        -> (x: [Int32], y: [Int32], leftCount: Int32) {
+        var numbers: [String: Int32] = [:]
+        numbers.reserveCapacity(a.count + b.count)
+        func indexes(_ lines: [String]) throws -> [Int32] {
+            var result: [Int32] = []
+            result.reserveCapacity(lines.count)
+            for line in lines {
+                if result.count % 256 == 0 { try check(shouldStop) }
+                if let known = numbers[line] { result.append(known) }
+                else {
+                    let next = Int32(numbers.count)
+                    numbers[line] = next
+                    result.append(next)
+                }
+            }
+            return result
+        }
+        let x = try indexes(a)
+        let count = Int32(numbers.count)
+        return (x, try indexes(b), count)
+    }
+
+    static func tableScript(_ a: [String], _ b: [String], x: [Int32], y: [Int32],
+                            shouldStop: () -> Bool) throws -> [LineChange] {
+        let n = a.count, m = b.count
         let width = m + 1
         var table = [Int32](repeating: 0, count: (n + 1) * width)
         for i in stride(from: n - 1, through: 0, by: -1) {
-            // 7.16 (GPT V15): a superseded comparison stops between rows.
-            if i % 64 == 0, shouldStop() { return [] }
+            if i % 64 == 0 { try check(shouldStop) }
             let row = i * width, below = row + width
             let line = x[i]
             for j in stride(from: m - 1, through: 0, by: -1) {
@@ -116,43 +211,30 @@ public enum PaletteTextDiff {
         return ops
     }
 
-    /// Each distinct line gets a number once, so the passes compare numbers
-    /// (a Dictionary keys lines by the same equality as ==).
-    private static func numbered(_ a: [String], _ b: [String]) -> (x: [Int32], y: [Int32]) {
-        var numbers: [String: Int32] = [:]
-        numbers.reserveCapacity(a.count + b.count)
-        func number(_ line: String) -> Int32 {
-            if let known = numbers[line] { return known }
-            let next = Int32(numbers.count)
-            numbers[line] = next
-            return next
-        }
-        return (a.map(number), b.map(number))
-    }
-
-    /// Myers' shortest edit script, O((N+M)·D), for middles too big for the
-    /// LCS table. 7.62 (Ghidra report N12): AOM's own, so a superseded
-    /// comparison stops between steps of edit distance; Swift's
-    /// `difference(from:)` ran to the end once started.
-    private static func myers(_ a: [String], _ b: [String], shouldStop: () -> Bool) -> [LineChange] {
-        let (x, y) = numbered(a, b)
-        let n = x.count, m = y.count, offset = n + m + 1
+    /// Myers for nearby edits. Exhaustion is not a shorter or partial script.
+    static func myers(_ a: [String], _ b: [String], x: [Int32], y: [Int32], distanceLimit: Int,
+                      shouldStop: () -> Bool) throws -> [LineChange]? {
+        let n = x.count, m = y.count, limit = min(n + m, distanceLimit), offset = limit + 1
         var v = [Int32](repeating: 0, count: 2 * offset + 1)
-        // v[k] for k in -d-1...d+1 before each step d, to walk the path back.
         var trace: [[Int32]] = []
-        search: for d in 0...(n + m) {
-            if d % 16 == 0, shouldStop() { return [] }
+        var found = false
+        search: for d in 0...limit {
+            if d % 16 == 0 { try check(shouldStop) }
             trace.append(Array(v[(offset - d - 1)...(offset + d + 1)]))
             for k in stride(from: -d, through: d, by: 2) {
                 let down = k == -d || (k != d && v[offset + k - 1] < v[offset + k + 1])
                 var col = Int(down ? v[offset + k + 1] : v[offset + k - 1] + 1)
                 var row = col - k
-                while col < n, row < m, x[col] == y[row] { col += 1; row += 1 }
+                while col < n, row < m, x[col] == y[row] {
+                    col += 1; row += 1
+                    if col % 1024 == 0 { try check(shouldStop) }
+                }
                 v[offset + k] = Int32(col)
-                if col >= n, row >= m { break search }
+                if col >= n, row >= m { found = true; break search }
             }
         }
-        guard !shouldStop() else { return [] }
+        try check(shouldStop)
+        guard found else { return nil }
         var removed = Set<Int>(), inserted = Set<Int>()
         var col = n, row = m
         for d in stride(from: trace.count - 1, through: 1, by: -1) {
@@ -166,6 +248,7 @@ public enum PaletteTextDiff {
         var ops: [LineChange] = []
         var i = 0, j = 0
         while i < a.count || j < b.count {
+            if ops.count % 256 == 0 { try check(shouldStop) }
             if i < a.count, removed.contains(i) { ops.append(.removed(a[i])); i += 1 }
             else if j < b.count, inserted.contains(j) { ops.append(.added(b[j])); j += 1 }
             else if i < a.count, j < b.count { ops.append(.same(a[i])); i += 1; j += 1 }
@@ -175,119 +258,36 @@ public enum PaletteTextDiff {
         return ops
     }
 
-    /// The differing middle of two lines, in characters: the common prefix
-    /// and suffix are cut ("결제액 120,000원" / "결제액 125,000원" → "0"/"5").
+    /// The differing middle in extended grapheme clusters. Walk from both
+    /// ends instead of allocating an array of Character for each entire line.
     public static func span(_ old: String, _ new: String) -> (Range<Int>, Range<Int>) {
-        let a = Array(old), b = Array(new)
-        var prefix = 0
-        while prefix < a.count, prefix < b.count, a[prefix] == b[prefix] { prefix += 1 }
-        var suffix = 0
-        while suffix < a.count - prefix, suffix < b.count - prefix, a[a.count - 1 - suffix] == b[b.count - 1 - suffix] { suffix += 1 }
-        return (prefix..<(a.count - suffix), prefix..<(b.count - suffix))
+        // This caller never requests cancellation.
+        (try? spans(old, new, shouldStop: { false })) ?? (0..<old.count, 0..<new.count)
+    }
+
+    private static func spans(_ old: String, _ new: String, shouldStop: () -> Bool) throws -> (Range<Int>, Range<Int>) {
+        var a = old.startIndex, b = new.startIndex, prefix = 0
+        while a < old.endIndex, b < new.endIndex, old[a] == new[b] {
+            old.formIndex(after: &a); new.formIndex(after: &b)
+            prefix += 1
+            if prefix % 2048 == 0 { try check(shouldStop) }
+        }
+        var x = old.endIndex, y = new.endIndex, suffix = 0
+        while x > a, y > b {
+            let i = old.index(before: x), j = new.index(before: y)
+            guard old[i] == new[j] else { break }
+            x = i; y = j; suffix += 1
+            if suffix % 2048 == 0 { try check(shouldStop) }
+        }
+        return (prefix..<(prefix + old.distance(from: a, to: x)), prefix..<(prefix + new.distance(from: b, to: y)))
     }
 
     /// "결제액 12[0],000원" — the span in brackets, so it reads without colour.
     public static func marked(_ line: String, _ span: Range<Int>) -> String {
-        let characters = Array(line)
-        guard span.lowerBound <= span.upperBound, span.upperBound <= characters.count else { return line }
-        let before = String(characters[..<span.lowerBound])
-        let middle = String(characters[span])
-        let after = String(characters[span.upperBound...])
+        guard span.lowerBound >= 0,
+              let start = line.index(line.startIndex, offsetBy: span.lowerBound, limitedBy: line.endIndex),
+              let end = line.index(start, offsetBy: span.count, limitedBy: line.endIndex) else { return line }
+        let before = line[..<start], middle = line[start..<end], after = line[end...]
         return middle.isEmpty ? "\(before)‸\(after)" : "\(before)[\(middle)]\(after)"
-    }
-}
-
-/// 7.14 (Codex 7.13 S2): the comparison screen's one job. A big pair is
-/// compared off the main thread (≈ 0.3 s for two 1 MB texts on an M1) while
-/// the screen says "Comparing…"; a small one at once. The result — which
-/// holds lines of both copies — belongs to the open screen and is dropped
-/// when it closes. 7.16 (GPT V15): one comparison at a time on a serial
-/// queue, latest wins — a newer request or `clear()` bumps the generation
-/// and the running one stops at its next check; the result is kept only for
-/// the exact texts it was asked about.
-@MainActor
-public final class PaletteDiffJob {
-    public static let shared = PaletteDiffJob()
-    /// Below this many UTF-16 units in all, comparing on the spot is quicker
-    /// than a hop. 7.62 (Ghidra report U10): units, not UTF-8 bytes, so Korean
-    /// text is not sent off three times sooner than Latin text of one length.
-    public static let inlineLimit = 64 * 1024
-
-    private var request: (old: String, new: String)?
-    private var result: [PaletteTextDiff.LineChange]?
-    private var running = false
-    // One active worker and one replaceable pending request. Never queue a
-    // closure retaining every superseded clipboard pair.
-    private var workerBusy = false
-    private var pendingReady: (@MainActor () -> Void)?
-    private let worker = DispatchQueue(label: "aom.palette.diff", qos: .userInitiated)
-    nonisolated private static let generationLock = NSLock()
-    nonisolated(unsafe) private static var generation = 0
-
-    nonisolated private static func currentGeneration() -> Int {
-        generationLock.lock(); defer { generationLock.unlock() }
-        return generation
-    }
-
-    private static func bump() -> Int {
-        generationLock.lock(); defer { generationLock.unlock() }
-        generation &+= 1
-        return generation
-    }
-
-    /// The changes, or nil while they are being worked out (`ready` runs once they are).
-    public func changes(_ old: String, _ new: String, ready: @escaping @MainActor () -> Void) -> [PaletteTextDiff.LineChange]? {
-        if let request, request.old == old, request.new == new {
-            if let result { return result }
-            if running { return nil }
-        }
-        _ = Self.bump()
-        request = (old, new)
-        pendingReady = nil
-        result = nil
-        if old.utf16.count + new.utf16.count <= Self.inlineLimit {
-            let changes = PaletteTextDiff.changes(old, new)
-            result = changes
-            running = false
-            return changes
-        }
-        running = true
-        pendingReady = ready
-        launchPending()
-        return nil
-    }
-
-    private func launchPending() {
-        guard !workerBusy, let request, let ready = pendingReady else { return }
-        let (old, new) = request
-        let ticket = Self.currentGeneration()
-        pendingReady = nil
-        workerBusy = true
-        worker.async {
-            let changes = Self.currentGeneration() == ticket
-                ? PaletteTextDiff.changes(old, new) { Self.currentGeneration() != ticket }
-                : []
-            AOMMain.async {
-                let job = PaletteDiffJob.shared
-                job.workerBusy = false
-                if Self.currentGeneration() == ticket, let request = job.request,
-                   request.old == old, request.new == new {
-                    job.result = changes
-                    job.running = false
-                    ready()
-                }
-                job.launchPending()
-            }
-        }
-    }
-
-    /// The screen closed: nothing of either copy stays, and a running
-    /// comparison stops.
-    public func clear() {
-        _ = Self.bump()
-        request = nil
-        pendingReady = nil
-        result = nil
-        running = false
     }
 }
