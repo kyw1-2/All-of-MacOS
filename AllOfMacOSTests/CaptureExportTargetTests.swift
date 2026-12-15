@@ -77,6 +77,22 @@ final class CaptureExportTargetTests: XCTestCase {
         }
     }
 
+    func testNewerSaveAtSamePathWinsOverAnOlderCompletion() throws {
+        try fixture { history, entry, temp in
+            let chosen = temp.appendingPathComponent("saved.png")
+            try Data([1]).write(to: chosen)
+            entry.fileURL = chosen
+            let previous = entry.fileIdentity
+            let pending = history.exportTarget(for: entry)
+            try FileManager.default.moveItem(at: chosen, to: chosen.appendingPathExtension("old"))
+            try Data([2]).write(to: chosen)
+            history.attachFile(chosen, to: entry.id)
+            XCTAssertNotEqual(entry.fileIdentity, previous)
+            XCTAssertFalse(history.attachFile(temp.appendingPathComponent("earlier.jpg"), ifCurrent: pending))
+            XCTAssertEqual(entry.currentCaptureURL, chosen)
+        }
+    }
+
     func testSameIDReplacementAndMissingRowDoNotReceiveAttachmentButStandalonePreviewStillWorks() throws {
         try fixture { history, entry, temp in
             let target = history.exportTarget(for: entry)
@@ -85,6 +101,8 @@ final class CaptureExportTargetTests: XCTestCase {
             XCTAssertEqual(replacement.entries.first?.id, entry.id)
             XCTAssertFalse(replacement.attachFile(file, ifCurrent: target))
             XCTAssertNil(replacement.entries.first?.fileURL)
+            replacement.remove(entry)
+            XCTAssertEqual(replacement.entries.first?.id, entry.id, "a detached overlay must not delete a replacement row")
             let empty = CaptureHistory(directory: temp.appendingPathComponent("empty", isDirectory: true))
             XCTAssertFalse(empty.attachFile(file, ifCurrent: target))
             XCTAssertNil(entry.fileURL)

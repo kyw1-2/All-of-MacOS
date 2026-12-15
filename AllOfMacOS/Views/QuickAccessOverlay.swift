@@ -801,6 +801,16 @@ final class QuickAccessOverlayController {
                 self = entry.fileURL == nil && entry.kind != .videoRecording ? .historyOnly : .unavailable
             }
         }
+
+        /// NSWorkspace can omit a file it did not recycle. An empty error
+        /// alone cannot authorize removing its independent history copy.
+        func confirmsRecycle(of entry: CaptureHistoryEntry, moved: [URL: URL]) -> Bool {
+            guard case let .file(url, identity, revision) = self,
+                  entry.fileURL == url, entry.fileIdentity == identity, entry.imageRevision == revision,
+                  let destination = moved[url], destination.isFileURL, destination != url else { return false }
+            return CaptureHistoryEntry.savedCopy(destination, recorded: identity,
+                                                 facts: CaptureHistoryEntry.facts) == .external
+        }
     }
 
     /// Hover trash button, ⌘⌫ and the menu item: one path. Recordings ask
@@ -833,7 +843,7 @@ final class QuickAccessOverlayController {
     private func moveToTrash() {
         guard !recycleInProgress else { return }
         let target = TrashTarget(entry)
-        guard case let .file(url, identity, revision) = target else {
+        guard case let .file(url, _, _) = target else {
             guard target == .historyOnly else { reportUnverifiedTrash(); return }
             CaptureHistory.shared.remove(entry)
             wasDeleted = true
@@ -841,17 +851,18 @@ final class QuickAccessOverlayController {
             return
         }
         recycleInProgress = true
-        NSWorkspace.shared.recycle([url]) { [weak self] _, error in
+        NSWorkspace.shared.recycle([url]) { [weak self] moved, error in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.recycleInProgress = false
                 if let error {
                     GestureHUD.shared.show(title: "Move to Trash Failed", detail: error.localizedDescription)
+                    self.resumeAutoClose()
                     return
                 }
-                guard self.entry.fileURL == url, self.entry.fileIdentity == identity,
-                      self.entry.imageRevision == revision else {
-                    GestureHUD.shared.show(title: "File Moved to Trash", detail: "The capture changed and remains in history.")
+                guard target.confirmsRecycle(of: self.entry, moved: moved) else {
+                    _ = self.entry.currentSavedCopy
+                    GestureHUD.shared.show(title: "Check Trash", detail: "The move couldn't be verified. Review this item in Capture.")
                     self.resumeAutoClose()
                     return
                 }

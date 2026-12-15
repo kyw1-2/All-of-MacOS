@@ -794,12 +794,13 @@ final class CaptureHistory: ObservableObject {
         fileprivate let entry: CaptureHistoryEntry
         fileprivate let revision: Int
         fileprivate let file: URL?
+        fileprivate let copyRevision: Int
         fileprivate let wasStored: Bool
     }
 
     func exportTarget(for entry: CaptureHistoryEntry) -> ExportTarget {
         ExportTarget(entry: entry, revision: entry.imageRevision, file: entry.fileURL,
-                     wasStored: entries.contains { $0.id == entry.id })
+                     copyRevision: entry.copyRevision, wasStored: entries.contains { $0.id == entry.id })
     }
 
     /// The file has already been written. Never remove it, overwrite a newer
@@ -807,7 +808,8 @@ final class CaptureHistory: ObservableObject {
     @discardableResult
     func attachFile(_ url: URL, ifCurrent target: ExportTarget) -> Bool {
         let entry = target.entry
-        guard entry.imageRevision == target.revision, entry.fileURL == target.file else { return false }
+        guard entry.imageRevision == target.revision, entry.fileURL == target.file,
+              entry.copyRevision == target.copyRevision else { return false }
         let stored = entries.first { $0.id == entry.id }
         if target.wasStored {
             guard stored === entry else { return false }
@@ -830,6 +832,8 @@ final class CaptureHistory: ObservableObject {
     }
 
     func remove(_ entry: CaptureHistoryEntry) {
+        // A delayed overlay receipt may outlive the exact row it showed.
+        guard entries.contains(where: { $0 === entry }) else { return }
         removeFromHistory([entry.id])
     }
 

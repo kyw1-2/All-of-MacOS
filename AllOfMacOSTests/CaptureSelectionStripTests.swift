@@ -191,6 +191,22 @@ final class CaptureSelectionStripTests: XCTestCase {
         XCTAssertNil(entry.currentCaptureURL)
     }
 
+    func testOverlayTrashRequiresTheCorrectReceiptAndUnchangedCapture() throws {
+        let file = try fixtureFile("Saved.png")
+        let entry = try sample(file: file)
+        let target = QuickAccessOverlayController.TrashTarget(entry)
+        let moved = file.appendingPathExtension("moved")
+        let other = try fixtureFile("Other.png")
+        // A synthetic move within the fixture, not the system Trash.
+        try FileManager.default.moveItem(at: file, to: moved)
+        XCTAssertFalse(target.confirmsRecycle(of: entry, moved: [:]))
+        XCTAssertFalse(target.confirmsRecycle(of: entry, moved: [other: moved]))
+        XCTAssertFalse(target.confirmsRecycle(of: entry, moved: [file: other]))
+        XCTAssertTrue(target.confirmsRecycle(of: entry, moved: [file: moved]))
+        entry.replaceImage(entry.image, scale: 1)
+        XCTAssertFalse(target.confirmsRecycle(of: entry, moved: [file: moved]))
+    }
+
     func testBatchRejectsChangedOrderSubsetOrRetentionWithoutHoldingTheImages() throws {
         var chosen = [try sample(), try sample()]
         weak var released = chosen.first
