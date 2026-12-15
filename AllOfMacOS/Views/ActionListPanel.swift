@@ -13,6 +13,7 @@ struct ActionCardView: View {
     let isExpanded: Bool
     let trigger: Trigger
     @ObservedObject var keyboardMonitor: KeyboardMonitor
+    let onRunStep: () -> Void
     let onToggleExpand: () -> Void
     let onChangeAction: () -> Void
     let onMoveUp: () -> Void
@@ -38,7 +39,7 @@ struct ActionCardView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if isExpanded {
-                ActionConfigView(keyboardMonitor: keyboardMonitor, trigger: trigger, action: action)
+                ActionConfigView(keyboardMonitor: keyboardMonitor, trigger: trigger, action: action, runStep: onRunStep)
             }
         }
         .background {
