@@ -35,6 +35,14 @@ final class AudioAlertVolume: ObservableObject {
         return level == 0 ? previousLevel : 0
     }
 
+    /// A menu can outlive the row state that supplied its title. A stale
+    /// "Mute" must never turn into "Unmute" (or use a new restore level).
+    @discardableResult
+    func applyMuteTarget(_ expected: Int?) -> Task<Void, Never>? {
+        guard let expected, expected == muteTarget else { return nil }
+        return set(Double(expected))
+    }
+
     func refresh() async {
         guard !applying else { return }
         readID &+= 1
