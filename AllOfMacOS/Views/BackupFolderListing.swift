@@ -57,16 +57,21 @@ struct BackupFolderListing {
         }
     }
 
-    /// Checked at the start of Reveal/Restore and again after the modal
-    /// confirmation. Refresh file metadata, not the URL's cached values.
-    func allows(_ url: URL, from visit: Request, current: URL) -> Bool {
+    /// Explicit nomination is scoped to this visit; it does not insert a
+    /// copied or older file in the managed list or give permission to prune.
+    func nominated(_ url: URL, from visit: Request, current: URL) -> PresetManager.BackupInfo? {
+        guard request == visit, visit.directory == current, phase == .ready, url.isFileURL,
+              url.deletingLastPathComponent().standardizedFileURL.path == current.standardizedFileURL.path else { return nil }
+        return PresetManager.backupInfo(url)
+    }
+
+    /// Check the exact row or the one file nominated in the Open panel,
+    /// both before the preview and after the modal confirmation.
+    func allows(_ url: URL, from visit: Request, current: URL,
+                nominated chosen: PresetManager.BackupInfo? = nil) -> Bool {
         guard request == visit, visit.directory == current, phase == .ready,
-              let row = rows.first(where: { $0.url == url }) else { return false }
-        let fresh = URL(fileURLWithPath: url.path, isDirectory: false)
-        guard let info = try? fresh.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey,
-                                                            .fileSizeKey, .creationDateKey]),
-              info.isRegularFile == true, info.isSymbolicLink == false,
-              let size = info.fileSize, let date = info.creationDate else { return false }
-        return Int64(size) == row.size && date == row.date
+              let row = chosen ?? rows.first(where: { $0.url == url }), row.url == url,
+              let fresh = nominated(url, from: visit, current: current) else { return false }
+        return fresh.size == row.size && fresh.date == row.date
     }
 }

@@ -477,7 +477,7 @@ final class ProfileBackupRestoreTests: XCTestCase {
         let source = try PresetManager.prepareRestore(of: url)
         XCTAssertTrue(source.preview(current: Preset(name: "Now"), defaults: live).hasSettings)
         saved.set("png", forKey: "AOMCaptureFormat")
-        XCTAssertTrue(PresetManager.saveUserDefaultsBackup(from: saved, toFile: sidecar))
+        try PresetManager.settingsData(from: saved).write(to: sidecar, options: .atomic)
         let chosen = try XCTUnwrap(BackupFolderListing.confirmed(source, response: .alertSecondButtonReturn))
         XCTAssertEqual(chosen.settings?.values["AOMCaptureFormat"] as? String, "jpeg")
         XCTAssertEqual(PresetManager.readSettings(fromFile: sidecar)?.values["AOMCaptureFormat"] as? String, "png")
@@ -498,6 +498,106 @@ final class ProfileBackupRestoreTests: XCTestCase {
         XCTAssertNil(legacy.settings)
         XCTAssertNil(BackupFolderListing.confirmed(legacy, response: .alertSecondButtonReturn))
         XCTAssertNil(BackupFolderListing.confirmed(legacy, response: .cancel))
+    }
+
+    func testUnmarkedPairIsManualOnlyAndNeverPruned() throws {
+        let directory = try folder(), other = try folder()
+        let url = directory.appendingPathComponent("preset_backup_2025-08-01_12-34-56-before-import-ABCD.json")
+        let sidecar = PresetManager.settingsURL(forBackup: url)
+        let original = try PresetCodec.encode(profile())
+        let prefs = try defaults()
+        prefs.set("jpeg", forKey: "AOMCaptureFormat")
+        let settings = try PresetManager.settingsData(from: prefs)
+        try original.write(to: url)
+        try settings.write(to: sidecar)
+        let copy = other.appendingPathComponent(url.lastPathComponent)
+        try original.write(to: copy)
+        XCTAssertTrue(PresetManager.listBackups(in: directory).isEmpty)
+        XCTAssertNil(PresetManager.loadLatestBackup(in: directory))
+
+        var listing = BackupFolderListing()
+        let visit = listing.begin(in: directory)
+        listing.finish(try PresetManager.readBackups(in: directory), for: visit, current: directory)
+        XCTAssertFalse(listing.allows(url, from: visit, current: directory))
+        XCTAssertNil(listing.nominated(copy, from: visit, current: directory))
+        let choice = try XCTUnwrap(listing.nominated(url, from: visit, current: directory))
+        XCTAssertTrue(listing.allows(url, from: visit, current: directory, nominated: choice))
+        let source = try PresetManager.prepareRestore(of: url)
+        XCTAssertEqual(source.preset.name, "Work Profile")
+        XCTAssertEqual(source.settings?.values["AOMCaptureFormat"] as? String, "jpeg")
+        XCTAssertNil(BackupFolderListing.confirmed(source, response: .cancel))
+        _ = listing.begin(in: directory)
+        XCTAssertFalse(listing.allows(url, from: visit, current: directory, nominated: choice))
+
+        for _ in 0...PresetManager.maxSafetySnapshots {
+            XCTAssertNotNil(PresetManager.saveBackup(data: original, reason: "before-import", directory: directory, settings: prefs))
+        }
+        XCTAssertEqual(try Data(contentsOf: url), original)
+        XCTAssertEqual(try Data(contentsOf: sidecar), settings)
+        XCTAssertEqual(PresetManager.listBackups(in: directory).count, PresetManager.maxSafetySnapshots)
+    }
+
+    func testFailedSidecarPublicationKeepsPastReceiptsAndLeavesNoPartialBackup() throws {
+        let directory = try folder(), prefs = try defaults()
+        let original = try PresetCodec.encode(profile())
+        let backup = try XCTUnwrap(PresetManager.saveBackup(data: original, directory: directory, settings: prefs))
+        let chosen = directory.appendingPathComponent("preset_backup_2025-09-01_12-34-56.json")
+        let expected = PresetManager.settingsURL(forBackup: chosen)
+        let unrelated = Data("Reserved by another file".utf8)
+        try unrelated.write(to: expected)
+        let store = try PresetBackupFolder(directory)
+        XCTAssertThrowsError(try store.publish(original, settings: PresetManager.settingsData(from: prefs),
+                                               name: chosen.lastPathComponent, protecting: nil))
+        XCTAssertEqual(try Data(contentsOf: expected), unrelated)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: chosen.path))
+        XCTAssertEqual(PresetManager.listBackups(in: directory).map(\.url), [backup])
+        XCTAssertEqual(PresetManager.loadLatestBackup(in: directory)?.name, "Work Profile")
+    }
+
+    func testOnlyCompleteUnchangedPairsAreAutomaticFallbacks() throws {
+        let directory = try folder(), prefs = try defaults()
+        let original = try PresetCodec.encode(profile())
+        let backup = try XCTUnwrap(PresetManager.saveBackup(data: original, directory: directory, settings: prefs))
+        XCTAssertEqual(PresetManager.saveBackup(data: original, directory: directory, settings: prefs), backup)
+        var next = profile()
+        next.name = "Later"
+        let second = try XCTUnwrap(PresetManager.saveBackup(data: try PresetCodec.encode(next), directory: directory, settings: prefs))
+        XCTAssertEqual(PresetManager.loadLatestBackup(in: directory)?.name, "Later")
+        let sidecar = PresetManager.settingsURL(forBackup: second)
+        try FileManager.default.removeItem(at: sidecar)
+        XCTAssertEqual(PresetManager.loadLatestBackup(in: directory)?.name, "Work Profile")
+        let settings = try PresetManager.settingsData(from: prefs)
+        try settings.write(to: sidecar)
+        XCTAssertEqual(PresetManager.loadLatestBackup(in: directory)?.name, "Work Profile")
+        try PresetCodec.encode(next).write(to: backup, options: .atomic)
+        XCTAssertNil(PresetManager.loadLatestBackup(in: directory))
+        XCTAssertTrue(PresetManager.listBackups(in: directory).isEmpty)
+        for _ in 0...PresetManager.maxBackups {
+            XCTAssertNotNil(PresetManager.saveBackup(data: try PresetCodec.encode(profile()), directory: directory, settings: prefs))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: backup.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+        XCTAssertEqual(try Data(contentsOf: sidecar), settings)
+    }
+
+    func testCompatibilityMirrorOnlyUpdatesAnUnchangedOwnedFile() throws {
+        let directory = try folder(), other = try folder(), prefs = try defaults()
+        let mirror = directory.appendingPathComponent(PresetManager.settingsBackupFileName)
+        let unrelated = other.appendingPathComponent(PresetManager.settingsBackupFileName)
+        let untouched = Data("Not AOM's file".utf8)
+        try untouched.write(to: unrelated)
+        let data = try PresetCodec.encode(profile())
+        for format in ["jpeg", "png"] {
+            prefs.set(format, forKey: "AOMCaptureFormat")
+            XCTAssertNotNil(PresetManager.saveBackup(data: data, directory: directory, settings: prefs))
+            XCTAssertNotNil(PresetManager.saveBackup(data: data, directory: other, settings: prefs))
+            XCTAssertEqual(PresetManager.readSettings(fromFile: mirror)?.values["AOMCaptureFormat"] as? String, format)
+            XCTAssertEqual(try Data(contentsOf: unrelated), untouched)
+        }
+        try untouched.write(to: mirror, options: .atomic)
+        prefs.set("heic", forKey: "AOMCaptureFormat")
+        XCTAssertNotNil(PresetManager.saveBackup(data: data, directory: directory, settings: prefs))
+        XCTAssertEqual(try Data(contentsOf: mirror), untouched)
     }
 
     func testAFailedExportIsReported() throws {

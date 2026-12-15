@@ -1,4 +1,5 @@
 import Foundation
+import AOMCore
 import XCTest
 @testable import AllOfMacOS
 
@@ -12,9 +13,12 @@ final class BackupFolderListingTests: XCTestCase {
     }
 
     private func addRow(in directory: URL) throws -> URL {
-        let url = directory.appendingPathComponent("preset_backup_same.json")
-        try Data("{}".utf8).write(to: url)
-        return url
+        // Issue an actual receipt, with the *same* name in both folders.
+        let store = try PresetBackupFolder(directory)
+        let plist = try PropertyListSerialization.data(fromPropertyList: [PresetManager.backupFormatKey: 2],
+                                                        format: .xml, options: 0)
+        return try store.publish(PresetCodec.encode(Preset(name: "Fixture")), settings: plist,
+                                 name: "preset_backup_2025-01-01_00-00-00.json", protecting: nil)
     }
 
     func testChangingFolderClearsRowsAndInvalidatesRestoreEvenWhenNameAndIndexMatch() throws {
