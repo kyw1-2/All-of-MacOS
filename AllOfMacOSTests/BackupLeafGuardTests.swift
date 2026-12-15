@@ -1,0 +1,70 @@
+import Foundation
+import XCTest
+@testable import AllOfMacOS
+
+/// Isolated, stationary fixtures. No restored user sets, mounted disks or
+/// file-system changes from another process during a backup.
+final class BackupLeafGuardTests: XCTestCase {
+    private func withFolders(_ body: (URL, URL) throws -> Void) throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: root) }
+        let source = root.appendingPathComponent("source", isDirectory: true)
+        let destination = root.appendingPathComponent("destination", isDirectory: true)
+        try fm.createDirectory(at: source, withIntermediateDirectories: false)
+        try fm.createDirectory(at: destination, withIntermediateDirectories: false)
+        try body(source, destination)
+    }
+
+    func testBackupDoesNotReplaceAFolderOrMoveItsChildrenOnEitherMode() throws {
+        for mode in BackupSet.Mode.allCases {
+            try withFolders { source, destination in
+                let fm = FileManager.default
+                let folder = destination.appendingPathComponent("reports", isDirectory: true)
+                try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+                let kept = folder.appendingPathComponent("summary")
+                try Data([1, 2]).write(to: kept)
+                try Data([3]).write(to: source.appendingPathComponent("reports"))
+                let set = BackupSet(name: "Fixture", source: source.path, destination: destination.path, mode: mode)
+                let result = try BackupEngine.run(set)
+                XCTAssertTrue(result.failed)
+                XCTAssertEqual(result.copied, 0)
+                XCTAssertEqual(result.movedToSafetyNet, 0)
+                XCTAssertEqual(result.heldDeletions, mode == .mirror ? 1 : 0)
+                if mode == .mirror { XCTAssertTrue(result.summary.contains("removals held")) }
+                XCTAssertFalse(BackupPlanner.mayPruneSafetyNet(after: result))
+                XCTAssertEqual(try fm.contentsOfDirectory(atPath: destination.path), ["reports"])
+                XCTAssertEqual(try fm.contentsOfDirectory(atPath: folder.path), ["summary"])
+                XCTAssertEqual(try Data(contentsOf: kept), Data([1, 2]))
+            }
+        }
+    }
+
+    func testACopyCanOnlyStartWithALeafAndCannotReplaceEvenAnEmptyFolder() throws {
+        try withFolders { source, destination in
+            let fm = FileManager.default
+            let file = source.appendingPathComponent("note")
+            let empty = destination.appendingPathComponent("empty", isDirectory: true)
+            try Data([3]).write(to: file)
+            try fm.createDirectory(at: empty, withIntermediateDirectories: false)
+            XCTAssertThrowsError(try BackupEngine.copy(file, to: empty))
+            XCTAssertThrowsError(try BackupEngine.copy(source, to: destination.appendingPathComponent("unexpected")))
+            XCTAssertEqual(try fm.contentsOfDirectory(atPath: destination.path), ["empty"])
+            XCTAssertTrue(try fm.contentsOfDirectory(atPath: empty.path).isEmpty)
+        }
+    }
+
+    func testOrdinaryFileUpdateKeepsSourceBytesAndNoStagingFiles() throws {
+        try withFolders { source, destination in
+            let file = source.appendingPathComponent("note")
+            let copy = destination.appendingPathComponent("note")
+            try Data([1, 2, 3]).write(to: file)
+            try Data([4]).write(to: copy)
+            try BackupEngine.copy(file, to: copy)
+            XCTAssertTrue(BackupEngine.sameContents(file, copy))
+            XCTAssertEqual(try Data(contentsOf: file), Data([1, 2, 3]))
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), ["note"])
+        }
+    }
+}
