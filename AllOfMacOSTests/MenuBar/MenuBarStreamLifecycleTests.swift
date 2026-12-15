@@ -58,6 +58,14 @@ final class MenuBarStreamLifecycleTests: XCTestCase {
         XCTAssertEqual(inbox.finish(completeTail: true)?.content, "Good")
     }
 
+    func testClosingWithoutOrderlyEOFDiscardsTheUnterminatedTail() {
+        let inbox = MenuBarStreamInbox()
+        XCTAssertFalse(inbox.receive("Good"))
+        XCTAssertTrue(inbox.receive("~~~"))
+        XCTAssertFalse(inbox.receive("Not complete"))
+        XCTAssertEqual(inbox.finish()?.content, "Good")
+    }
+
     private final class WarningRecorder: @unchecked Sendable {
         private let lock = NSLock()
         private var values: [MenuBarStreamInbox.Limit] = []
