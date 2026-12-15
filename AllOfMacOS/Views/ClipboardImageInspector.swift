@@ -75,9 +75,14 @@ struct ClipboardImageInspector: View {
             .accessibilityHint("Drag over the image to read or copy part of it.")
         }
         .overlay(alignment: .bottom) { regionBar }
-        .task(id: entry.contentVersion) {
+        .onChange(of: [entry.id, entry.contentVersion]) { _, _ in clear() }
+        .task(id: [entry.id, entry.contentVersion]) {
             lines = entry.recognizedLines ?? []
-            if entry.recognizedLines == nil { lines = await store.recognizedLayout(for: entry.id) }
+            if entry.recognizedLines == nil {
+                let result = await store.recognizedLayout(for: entry.id, revision: entry.contentVersion)
+                guard !Task.isCancelled else { return }
+                lines = result
+            }
         }
         .onDisappear { readTask?.cancel() }
         .help("Drag over the image to read or copy part of it")
