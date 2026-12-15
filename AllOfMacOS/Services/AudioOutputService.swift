@@ -1,7 +1,6 @@
 import AOMCore
 import AppKit
 import CoreAudio
-import os
 import AudioToolbox
 
 struct AudioOutputDevice: Identifiable, Equatable {
@@ -710,61 +709,36 @@ extension AudioOutputService {
 
     // MARK: - System Alert Sounds Volume
 
-    /// The system alert volume in percent (0–100), read on the alert-volume
-    /// queue with the same AppleScript, units and queue the slider writes
-    /// with, so a read never overtakes a pending write and never disagrees
-    /// with it in scale. (3.8.0 read `com.apple.sound.beep.volume` instead and
-    /// took it as linear 0–1; only its end points could be checked against
-    /// AppleScript, so an intermediate value could open the slider at the
-    /// wrong position.) Nil when the script fails. `read` is a test seam.
+    private static let alertVolumeQueue = DispatchQueue(label: "com.kyw.allofmacos.alert-volume", qos: .userInitiated)
+
+    /// The row and its tests share this serial, off-main path. A failed read
+    /// is unknown, not zero. All levels are in AppleScript's 0–100 units.
     static func loadSystemAlertVolumePercent(read: (@Sendable () -> Double?)? = nil) async -> Double? {
         await withCheckedContinuation { continuation in
             alertVolumeQueue.async {
-                let value = read.map { $0() } ?? readSystemAlertVolumePercent()
-                continuation.resume(returning: value.map { min(100, max(0, $0)) })
+                let value: Double?
+                if let read { value = read() }
+                else { value = runAlertVolumeScript() }
+                continuation.resume(returning: value.flatMap { $0.isFinite ? min(100, max(0, $0)) : nil })
             }
         }
     }
 
-    /// Queue only: compiles and runs AppleScript (about a second the first
-    /// time, which stalled the Audio page when it ran on the main thread).
-    private static func readSystemAlertVolumePercent() -> Double? {
-        dispatchPrecondition(condition: .onQueue(alertVolumeQueue))
-        var error: NSDictionary?
-        let value = NSAppleScript(source: "alert volume of (get volume settings)")?.executeAndReturnError(&error)
-        guard error == nil, let value else { return nil }
-        return Double(value.int32Value)
+    /// Set and read back in a single script. A refused write, a missing
+    /// descriptor or a non-numeric result never confirms a mute.
+    static func setSystemAlertVolume(percent: Int) async -> Double? {
+        guard (0...100).contains(percent) else { return nil }
+        return await loadSystemAlertVolumePercent { runAlertVolumeScript(setting: percent) }
     }
 
-    private static let alertVolumeQueue = DispatchQueue(label: "com.kyw.allofmacos.alert-volume", qos: .userInitiated)
-    private static let pendingAlertVolume = OSAllocatedUnfairLock<Double?>(initialState: nil)
-
-    /// The slider's path: applies the latest value off the main thread, so
-    /// dragging never waits on AppleScript; intermediate values are dropped.
-    static func setSystemAlertVolumeLater(percent: Double) {
-        guard percent.isFinite, (0...100).contains(percent) else { return }
-        let alreadyQueued = pendingAlertVolume.withLock { pending -> Bool in
-            defer { pending = percent }
-            return pending != nil
-        }
-        guard !alreadyQueued else { return }
-        alertVolumeQueue.async {
-            guard let latest = pendingAlertVolume.withLock({ pending -> Double? in
-                defer { pending = nil }
-                return pending
-            }) else { return }
-            setSystemAlertVolume(percent: latest)
-        }
-    }
-
-    /// Queue only, like the read.
-    @discardableResult
-    private static func setSystemAlertVolume(percent: Double) -> Bool {
+    private static func runAlertVolumeScript(setting percent: Int? = nil) -> Double? {
         dispatchPrecondition(condition: .onQueue(alertVolumeQueue))
-        guard percent.isFinite, (0...100).contains(percent) else { return false }
+        let set = percent.map { "set volume alert volume \($0)\n" } ?? ""
+        let source = set + "return (alert volume of (get volume settings)) as text"
         var error: NSDictionary?
-        NSAppleScript(source: "set volume alert volume \(Int(percent.rounded()))")?.executeAndReturnError(&error)
-        return error == nil
+        guard let reply = NSAppleScript(source: source)?.executeAndReturnError(&error), error == nil,
+              let text = reply.stringValue, let value = Int(text), (0...100).contains(value) else { return nil }
+        return Double(value)
     }
 
     // MARK: - Stereo Balance

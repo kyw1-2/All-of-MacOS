@@ -1516,16 +1516,13 @@ private struct InputDeviceRow: View {
 }
 
 private struct SoundEffectsRow: View {
-    @State private var volume: Double = 65
-    @State private var isMuted = false
-    @State private var previousVolume: Double = 65
-    /// Set once the person moves the slider or mutes, so a late read of the
-    /// system value never jumps the slider back.
-    @State private var adjusted = false
-    /// False until the system value has been read: the controls are
-    /// disabled and the slider and figure hidden (keeping their space), so
-    /// the row never shows a guessed level.
-    @State private var loaded = false
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var alerts = AudioAlertVolume.shared
+    @State private var refreshID = 0
+
+    private var phase: AudioAlertVolume.State { PresetManager.isUIPreview ? .unavailable : alerts.state }
+    private var isMuted: Bool { phase == .ready(0) }
+    private var muteLabel: String { isMuted ? "Unmute system alerts" : "Mute system alerts" }
 
     var body: some View {
         HStack(spacing: AOMSpace.x3) {
@@ -1535,54 +1532,53 @@ private struct SoundEffectsRow: View {
             }
             .help("Alerts and notification sounds")
             Spacer(minLength: AOMSpace.x2)
-            MuteButton(symbol: isMuted ? "bell.slash.fill" : "bell.fill", muted: isMuted) { toggleMute() }
-            .accessibilityLabel(isMuted ? "Unmute system alerts" : "Mute system alerts")
-            .help(isMuted ? "Unmute system alerts" : "Mute system alerts")
-            .disabled(!loaded)
-            Slider(value: Binding(get: { volume }, set: { newValue in
-                adjusted = true
-                volume = newValue
-                isMuted = newValue == 0
-                if newValue > 0 { previousVolume = newValue }
-                AudioOutputService.setSystemAlertVolumeLater(percent: newValue)
-            }), in: 0...100)
-            .audioRowSlider()
-            .disabled(!loaded)
-            .opacity(loaded ? 1 : 0)
-            .overlay { if !loaded { ProgressView().controlSize(.small) } }
-            .accessibilityLabel("System alert volume")
-            .accessibilityValue(loaded ? "\(Int(volume.rounded())) percent" : "Reading")
-            RowValue(text: loaded ? "\(Int(volume.rounded()))%" : "")
-            BoostColumnsPlaceholder()
+            switch phase {
+            case .reading:
+                ProgressView().controlSize(.small).accessibilityLabel("Reading system alert volume")
+            case .unavailable, .unconfirmed:
+                Text(phase == .unavailable ? "Alert volume unavailable" : "Couldn’t confirm alert volume")
+                    .aomText(AOMFont.callout, AOMColor.warningText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Read Again") { refreshID &+= 1 }
+                    .controlSize(.small)
+                    .accessibilityLabel("Read system alert volume again")
+                    .disabled(PresetManager.isUIPreview)
+            case .ready(let percent), .applying(let percent):
+                let help = isMuted && alerts.muteTarget == nil ? "Move the slider to unmute alerts" : muteLabel
+                MuteButton(symbol: alerts.applying ? "ellipsis" : isMuted ? "bell.slash.fill" : "bell.fill",
+                           muted: isMuted) { toggleMute() }
+                    .accessibilityLabel(alerts.applying ? "Setting alert volume" : help)
+                    .help(help)
+                    .disabled(alerts.muteTarget == nil || PresetManager.isUIPreview)
+                Slider(value: Binding(get: { Double(percent) }, set: { alerts.set($0) }), in: 0...100)
+                    .audioRowSlider()
+                    .disabled(PresetManager.isUIPreview)
+                    .accessibilityLabel("System alert volume")
+                    .accessibilityValue(alerts.applying ? "Setting \(percent) percent" : "\(percent) percent")
+                RowValue(text: alerts.applying ? "Setting…" : "\(percent)%")
+                    .accessibilityHidden(true)
+                BoostColumnsPlaceholder()
+            }
         }
         .audioRowPadding()
         .contentShape(Rectangle())
         .contextMenu {
-            Button(isMuted ? "Unmute System Alerts" : "Mute System Alerts") { toggleMute() }
-                .disabled(!loaded)
-            Divider()
+            if alerts.muteTarget != nil {
+                Button(isMuted ? "Unmute System Alerts" : "Mute System Alerts") { toggleMute() }
+                Divider()
+            }
             Button("Sound Settings…") { AudioSystemSettings.openSound() }
+                .disabled(PresetManager.isUIPreview)
         }
-        // Off the main thread: with no stored value the read is AppleScript.
-        .task {
-            adjusted = false
-            let percent = await AudioOutputService.loadSystemAlertVolumePercent()
-            defer { loaded = true }
-            guard !adjusted else { return }
-            // Nil (the script failed): the 65 % default, as before.
-            volume = percent ?? 65
-            isMuted = volume == 0
-            if volume > 0 { previousVolume = volume }
+        .aomVisibleTask(id: scenePhase == .active ? refreshID : nil) {
+            guard !PresetManager.isUIPreview, scenePhase == .active else { return }
+            await alerts.refresh()
         }
     }
 
     private func toggleMute() {
-        adjusted = true
-        if !isMuted, volume > 0 { previousVolume = volume }
-        let target = isMuted ? previousVolume : 0
-        AudioOutputService.setSystemAlertVolumeLater(percent: target)
-        volume = target
-        isMuted = target == 0
+        guard !PresetManager.isUIPreview, let target = alerts.muteTarget else { return }
+        alerts.set(Double(target))
     }
 }
 
