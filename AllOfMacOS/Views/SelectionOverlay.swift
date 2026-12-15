@@ -800,12 +800,7 @@ private struct SelectionView: View {
                         .foregroundStyle(.white.opacity(0.9))
                 }
 
-                Text("\(Int(target.sckRect.width)) × \(Int(target.sckRect.height))")
-                    .font(.system(.caption2, design: .rounded, weight: .semibold).monospacedDigit())
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1.5)
-                    .background(Color.white.opacity(0.2), in: Capsule())
-                    .foregroundStyle(.white)
+                windowDimensions(target.localRect.size)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
@@ -818,6 +813,20 @@ private struct SelectionView: View {
             )
         }
         .allowsHitTesting(false)
+    }
+
+    private func windowDimensions(_ size: CGSize) -> some View {
+        // The overlay's global-to-local transform translates only: the
+        // displayed window dimensions remain in ScreenCaptureKit points.
+        let width: Int = Int(size.width)
+        let height: Int = Int(size.height)
+        let label: LocalizedStringKey = "\(width) × \(height)"
+        return Text(label)
+            .font(.system(.caption2, design: .rounded, weight: .semibold).monospacedDigit())
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(Color.white.opacity(0.2), in: Capsule())
+            .foregroundStyle(.white)
     }
 
     private func windowCursor(size: CGSize) -> some View {
