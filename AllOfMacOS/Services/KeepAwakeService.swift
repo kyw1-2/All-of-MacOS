@@ -80,6 +80,15 @@ final class KeepAwakeService: ObservableObject {
     var currentMinutes: Int? { current?.minutes }
     var endsAt: Date? { current?.endsAt }
 
+    /// Use the assertion's actual deadline; the last partial minute is
+    /// still one minute, and an expired or indefinite session has no count.
+    nonisolated static func remainingMinutes(until end: Date?, now: Date) -> Int? {
+        guard let end else { return nil }
+        let seconds = end.timeIntervalSince(now)
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        return Int(min((seconds / 60).rounded(.up), Double(Int.max / 2)))
+    }
+
     var remainingDescription: String? {
         guard let endsAt, isActive else { return isActive ? "until turned off" : nil }
         // 7.27: the end time only; an interval formatter wrote "until 2:00 PM – 3:00 PM".

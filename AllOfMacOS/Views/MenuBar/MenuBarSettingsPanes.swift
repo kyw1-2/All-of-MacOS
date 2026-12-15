@@ -589,7 +589,7 @@ struct MenuBarAOMMenuPane: View {
         // value beside AOM's icon; idle, the icon alone.
         AOMSection("Beside AOM's Icon") {
             AOMToggleRow("Show what is running",
-                         detail: "One at a time: recording, a muted mic, paused gestures, the next meeting, then Focus. Not repeated when it has its own icon",
+                         detail: "One at a time: recording, a muted mic, paused gestures, the next meeting, then timed Keep Awake. Not repeated when it has its own icon",
                          symbol: "dot.radiowaves.left.and.right", isOn: liveStatus.binding)
             AOMSettingRow("Always show", detail: "After what is running. Weather is the same switch as Weather › Inside AOM's icon",
                           symbol: "pin") {

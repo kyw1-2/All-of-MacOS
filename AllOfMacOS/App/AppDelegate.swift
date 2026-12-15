@@ -1230,11 +1230,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             .receive(on: DispatchQueue.main).sink { _ in redraw() })
         liveStatusObservers.append(MicMuteController.shared.$isMuted.removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main).sink { _ in redraw() })
+        // Starts, replacements and expiry redraw immediately. Minute changes
+        // use the same timer as the other visible status readouts.
+        liveStatusObservers.append(KeepAwakeService.shared.$current.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main).sink { _ in redraw() })
         liveStatusObservers.append(FilesShelfStore.shared.$items.map(\.count).removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main).sink { _ in redraw() })
     }
 
-    /// Minute counts (a meeting) and values that change without
+    /// Minute counts and values that change without
     /// telling AOM (volume, battery) are read again every 20 s, only while
     /// one of them is beside the icon. A pinned system reading uses the
     /// same timer at a two-second interval.
