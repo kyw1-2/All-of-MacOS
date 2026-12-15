@@ -150,8 +150,13 @@ final class TriggerSuppression: ObservableObject {
 
     // MARK: Published state
 
+    /// An old button must not end a new pause, even if both are indefinite.
+    private var pauseRevision: UInt64 = 0
     @Published private(set) var pause = PauseState() {
-        didSet { snapshot.withValue { $0.pause = pause } }
+        didSet {
+            if oldValue != pause { pauseRevision &+= 1 }
+            snapshot.withValue { $0.pause = pause }
+        }
     }
     @Published var settings: TriggerSuppressionSettings {
         didSet {
@@ -261,6 +266,39 @@ final class TriggerSuppression: ObservableObject {
     /// apps paused by hand stay paused — `resume()` would clear them too.
     func endIndefinitePause() {
         pause.indefinite = false
+    }
+
+    /// An explicit Resume Automations button is not the Resume All command.
+    /// Keep only a revision and safe display information in the UI.
+    struct GlobalPause: Equatable {
+        fileprivate let service: ObjectIdentifier
+        fileprivate let revision: UInt64
+        let until: Date?
+        let recordingMacro: Bool
+
+        var detail: String {
+            if recordingMacro { return "Finish recording the macro before resuming automations." }
+            if let until { return TriggerSuppressionReason.paused(until: until).description }
+            return "Gestures and shortcuts are paused until you resume."
+        }
+    }
+
+    @MainActor var globalPause: GlobalPause? {
+        snapshotOfGlobalPause(recordingMacro: MacroRecorder.shared.isRecording)
+    }
+
+    @MainActor func snapshotOfGlobalPause(recordingMacro: Bool) -> GlobalPause? {
+        guard isPaused else { return nil }
+        return GlobalPause(service: ObjectIdentifier(self), revision: pauseRevision,
+                           until: pause.until, recordingMacro: recordingMacro)
+    }
+
+    @MainActor @discardableResult
+    func resumeGlobalPause(matching shown: GlobalPause) -> Bool {
+        guard !shown.recordingMacro, globalPause == shown else { return false }
+        expiryTimer?.invalidate(); expiryTimer = nil
+        pause = PauseState(appBundleIDs: pause.appBundleIDs)
+        return true
     }
 
     /// Clears global AND per-app pauses.

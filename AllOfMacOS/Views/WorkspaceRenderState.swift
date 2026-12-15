@@ -79,38 +79,62 @@ final class WorkspaceRunCache {
     }
 }
 
-/// Calendar bucketing is substantially more expensive than comparing dates.
-/// Reuse the week across hover, audio and recording updates; also expire it
-/// at midnight or when the user's calendar/time zone changes.
+/// Today and the optional tool sparklines share local calendar boundaries
+/// and source-specific columns. A new copy need not re-bin 2,048 runs.
+/// First copied (the Clipboard tile) and last copied (Today) are distinct.
 @MainActor
 final class WorkspaceWeekCache {
-    private struct Key: Equatable {
-        let actions: [Date]
-        let captures: [Date]
-        let copies: [Date]
-        let today: Date
-        let calendar: Calendar
+    enum Series { case actions, captures, copies, created }
+    private struct Column {
+        let dates: [Date]
+        let counts: [Int]
     }
-    private var key: Key?
-    private var cached: [WorkspaceDay] = []
+    private var window: (calendar: Calendar, axis: AOMCalendarAxis)?
+    private var columns: [Series: Column] = [:]
+    private var cached: [WorkspaceDay]?
+
+    private func axis(now: Date, calendar: Calendar) -> AOMCalendarAxis? {
+        if let window, window.calendar == calendar, let today = window.axis.starts.last,
+           now >= today, now < window.axis.end { return window.axis }
+        guard let day = calendar.dateInterval(of: .day, for: now) else { return nil }
+        var start = day.start
+        var starts = [start]
+        for _ in 1..<7 {
+            // The previous local day may not be 24 hours or start at 00:00.
+            start = calendar.startOfDay(for: start.addingTimeInterval(-1))
+            starts.append(start)
+        }
+        let axis = AOMCalendarAxis(starts: Array(starts.reversed()), end: day.end)
+        window = (calendar, axis)
+        columns.removeAll(keepingCapacity: true)
+        cached = nil
+        return axis
+    }
+
+    private func column(_ series: Series, dates: [Date], axis: AOMCalendarAxis) -> [Int] {
+        if let old = columns[series], old.dates == dates { return old.counts }
+        let counts = axis.counts(dates)
+        columns[series] = Column(dates: dates, counts: counts)
+        if series != .created { cached = nil }
+        return counts
+    }
+
+    func counts(_ series: Series, dates: [Date], now: Date = Date(), calendar: Calendar = .current) -> [Int] {
+        guard let axis = axis(now: now, calendar: calendar) else { return [] }
+        return column(series, dates: dates, axis: axis)
+    }
 
     func days(actions: [Date], captures: [Date], copies: [Date],
               now: Date = Date(), calendar: Calendar = .current) -> [WorkspaceDay] {
-        let next = Key(actions: actions, captures: captures, copies: copies,
-                       today: calendar.startOfDay(for: now), calendar: calendar)
-        if key == next { return cached }
-        let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0 - 6, to: next.today) }
-        guard let start = days.first else { return [] }
-        func bucket(_ dates: [Date]) -> [Date: Int] {
-            var counts: [Date: Int] = [:]
-            for date in dates where date >= start { counts[calendar.startOfDay(for: date), default: 0] += 1 }
-            return counts
-        }
-        let actions = bucket(actions), captures = bucket(captures), copies = bucket(copies)
-        cached = days.map { WorkspaceDay(date: $0, actions: actions[$0] ?? 0,
-                                         captures: captures[$0] ?? 0, copies: copies[$0] ?? 0) }
-        key = next
-        return cached
+        guard let axis = axis(now: now, calendar: calendar) else { return [] }
+        let a = column(.actions, dates: actions, axis: axis)
+        let c = column(.captures, dates: captures, axis: axis)
+        let p = column(.copies, dates: copies, axis: axis)
+        if let cached { return cached }
+        let rows = axis.starts.indices.map { WorkspaceDay(date: axis.starts[$0], actions: a[$0],
+                                                          captures: c[$0], copies: p[$0]) }
+        cached = rows
+        return rows
     }
 }
 
@@ -164,36 +188,60 @@ struct WorkspaceCaptureSummary: Equatable {
         recent = entries.compactMap { $0.capturedAt >= since ? $0.capturedAt : nil }
         head = entries.prefix(headCount).map(\.id)
     }
+}
 
-    func capturedToday(now: Date = Date(), calendar: Calendar = .current) -> Int {
-        let today = calendar.startOfDay(for: now)
-        return recent.filter { $0 >= today }.count
+/// Publish only history availability. Neither the sidebar nor the status
+/// strip subscribes to clipboard entries, thumbnails, or every countdown tick.
+struct WorkspaceHistoryState: Equatable {
+    var enabled = true
+    var paused = false
+    var loading = false
+    var storage: ClipboardStore.StorageStatus = .ok
+
+    private func saving(engineOn: Bool, resumesSoon: Bool = false) -> ClipboardLibrarySaving {
+        ClipboardLibrarySaving(engineOn: engineOn, enabled: enabled, paused: paused, resumesSoon: resumesSoon,
+                               loading: loading, storage: storage)
+    }
+
+    func status(engineOn: Bool, resumesSoon: Bool = false) -> ClipboardSavingStatus {
+        saving(engineOn: engineOn, resumesSoon: resumesSoon).status
+    }
+
+    /// Sidebar, Workspace, menu and Clipboard use the same permission rules.
+    func allowsCollection(_ collect: Bool, engineOn: Bool) -> Bool {
+        let policy = saving(engineOn: engineOn)
+        return collect ? policy.canResume : policy.canPause
+    }
+
+    @MainActor
+    static func current(_ store: ClipboardStore) -> Self {
+        Self(enabled: store.settings.enabled, paused: store.paused, loading: store.isLoading, storage: store.storageStatus)
+    }
+
+    /// A menu or a row can outlive both the settings and the master switch.
+    @MainActor
+    static func setCollection(_ collect: Bool, in store: ClipboardStore, engineOn: Bool) {
+        guard current(store).allowsCollection(collect, engineOn: engineOn) else { return }
+        collect ? store.resume() : store.pause()
+    }
+
+    @MainActor
+    static func changes(_ clipboard: ClipboardStore) -> AnyPublisher<Self, Never> {
+        clipboard.$settings.map(\.enabled).removeDuplicates()
+            .combineLatest(clipboard.$paused, clipboard.$isLoading, clipboard.$storageStatus)
+            .map { Self(enabled: $0.0, paused: $0.1, loading: $0.2, storage: $0.3) }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
     }
 }
 
-/// The few switches Workspace shows from the clipboard and the screen
-/// recorder. The recorder's clock and the pause countdown tick every second;
-/// only the strip's own clock follows them (`WorkspaceRecordingClock`), and
-/// the countdown is kept in whole minutes, as the notice says it.
 struct WorkspaceStoreStatus: Equatable {
-    var clipboardPaused = false
-    /// 7.53.7 (A01): Settings › Clipboard History; off collects nothing.
-    var clipboardEnabled = true
+    var history = WorkspaceHistoryState()
     var clipboardPauseMinutes = 0
-    var clipboardLoading = false
-    var clipboardStorage: ClipboardStore.StorageStatus = .ok
     var recording = false
     var recordingPaused = false
 
     static func minutes(_ seconds: Int) -> Int { Int((Double(seconds) / 60).rounded(.up)) }
-
-    @MainActor
-    static func read(_ clipboard: ClipboardStore, _ recorder: ScreenRecordingService) -> Self {
-        Self(clipboardPaused: clipboard.paused, clipboardEnabled: clipboard.settings.enabled,
-             clipboardPauseMinutes: minutes(clipboard.pauseRemainingSeconds),
-             clipboardLoading: clipboard.isLoading, clipboardStorage: clipboard.storageStatus,
-             recording: recorder.isRecording, recordingPaused: recorder.isPaused)
-    }
 }
 
 extension WorkspaceValueProjection where Value == WorkspaceClipboardSummary {
@@ -215,8 +263,13 @@ extension WorkspaceValueProjection where Value == WorkspaceCaptureSummary {
 
 extension WorkspaceValueProjection where Value == WorkspaceStoreStatus {
     convenience init(clipboard: ClipboardStore, recorder: ScreenRecordingService) {
-        // objectWillChange precedes storage; read after its main-queue turn.
-        let changes = clipboard.objectWillChange.merge(with: recorder.objectWillChange).receive(on: DispatchQueue.main)
-        self.init(initial: .read(clipboard, recorder), publisher: changes) { _ in .read(clipboard, recorder) }
+        // @Published values arrive before storage. Build the initial and
+        // updated states from those values rather than queueing broad reads.
+        let minutes = clipboard.$pauseRemainingSeconds.map(WorkspaceStoreStatus.minutes).removeDuplicates()
+        let changes = WorkspaceHistoryState.changes(clipboard)
+            .combineLatest(minutes, recorder.$isRecording, recorder.$isPaused)
+        self.init(initial: WorkspaceStoreStatus(), publisher: changes) {
+            WorkspaceStoreStatus(history: $0.0, clipboardPauseMinutes: $0.1, recording: $0.2, recordingPaused: $0.3)
+        }
     }
 }

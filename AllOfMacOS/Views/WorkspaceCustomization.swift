@@ -125,6 +125,7 @@ final class AOMWorkspaceLayout: ObservableObject {
     }
 
     @Published private(set) var state: State
+    private var revision = UUID()
     var hidden: Set<String> { state.hidden }
     var order: [WorkspaceQuickActionKind] { state.order }
     @Published var customizeRequested = false
@@ -164,6 +165,26 @@ final class AOMWorkspaceLayout: ObservableObject {
 
     /// The quick actions Workspace shows, in order.
     var visibleQuickActions: [WorkspaceQuickActionKind] { order.filter(shows) }
+
+    /// A toast belongs to this exact layout edit, not whichever document or
+    /// text field most recently registered an undo with the window.
+    struct HideReceipt {
+        fileprivate let id: String
+        fileprivate let name: String
+        fileprivate let revision: UUID
+    }
+
+    func hide(_ id: String, name: String, undoManager: UndoManager?) -> HideReceipt? {
+        guard !hidden.contains(id) else { return nil }
+        change("Hide \(name)", undoManager: undoManager) { $0.setHidden(id, true) }
+        return HideReceipt(id: id, name: name, revision: revision)
+    }
+
+    func show(_ receipt: HideReceipt, undoManager: UndoManager?) -> Bool {
+        guard revision == receipt.revision, hidden.contains(receipt.id) else { return false }
+        change("Show \(receipt.name)", undoManager: undoManager) { $0.setHidden(receipt.id, false) }
+        return true
+    }
 
     func setHidden(_ id: String, _ hide: Bool) {
         var next = state
@@ -234,6 +255,7 @@ final class AOMWorkspaceLayout: ObservableObject {
     func restore(_ next: State) {
         guard next != state else { return }
         let old = state
+        revision = UUID()
         state = next
         let migrate = defaults.object(forKey: Self.legacyRecentKey) != nil
         if migrate || old.hidden != next.hidden {

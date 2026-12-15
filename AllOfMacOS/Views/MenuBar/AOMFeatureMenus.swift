@@ -36,14 +36,18 @@ enum AOMFeatureMenus {
     /// Clipboard → Open History / Pause or Resume Collecting.
     static func clipboard() -> [AOMFeatureCommand] {
         let store = ClipboardStore.shared
-        return [
-            AOMFeatureCommand(id: "clipboard.open", title: "Open History", symbol: "list.bullet.rectangle", closesPanel: true) {
-                ClipboardPanelController.shared.show()
-            },
-            store.paused
-                ? AOMFeatureCommand(id: "clipboard.resume", title: "Resume Collecting", symbol: "play.circle") { store.resume() }
-                : AOMFeatureCommand(id: "clipboard.pause", title: "Pause Collecting", symbol: "pause.circle") { store.pause() },
-        ]
+        let open = AOMFeatureCommand(id: "clipboard.open", title: "Open History", symbol: "list.bullet.rectangle", closesPanel: true) {
+            ClipboardPanelController.shared.show()
+        }
+        let collect = store.paused
+        guard WorkspaceHistoryState.current(store).allowsCollection(collect, engineOn: AppState.current?.globalEnabled == true)
+        else { return [open] }
+        let change = AOMFeatureCommand(id: collect ? "clipboard.resume" : "clipboard.pause",
+                                       title: collect ? "Resume Collecting" : "Pause Collecting",
+                                       symbol: collect ? "play.circle" : "pause.circle") {
+            WorkspaceHistoryState.setCollection(collect, in: store, engineOn: AppState.current?.globalEnabled == true)
+        }
+        return [open, change]
     }
 
     /// Keep Awake → 30 Minutes / 1 Hour / Turn Off (while on).

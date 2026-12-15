@@ -262,6 +262,29 @@ final class AOMToolbarSubtitles: ObservableObject {
     }
 }
 
+/// A native List can write its binding during an update. Commit on the
+/// next turn, but only the latest choice and only during this exact visit.
+/// Checking just the page name would miss a route away and back.
+@MainActor
+final class AOMSidebarSelection {
+    private var revision: UInt64 = 0
+
+    func request(_ next: AOMMainTab?, from source: AOMMainTab,
+                 in navigation: AOMNavigation) -> (@MainActor () -> Void)? {
+        guard let next, navigation.selected == source else { return nil }
+        revision &+= 1
+        guard next != source else { return nil }
+        let ticket = revision
+        let activity = navigation.activity(for: source)
+        let visit = activity.generation
+        return { [weak self, weak navigation] in
+            guard self?.revision == ticket, let navigation, navigation.selected == source,
+                  activity.isActive, activity.generation == visit else { return }
+            navigation.selected = next
+        }
+    }
+}
+
 /// Native page selection with one launcher button, one route per page
 /// and a persistent utility footer. A keyboard hint is shown in context,
 /// but never takes space from a badge or obscures a tool's name.
@@ -282,20 +305,13 @@ struct AOMSidebar: View, Equatable {
             && lhs.snappingOn == rhs.snappingOn && lhs.paletteKeys == rhs.paletteKeys
     }
 
+    @State private var pending = AOMSidebarSelection()
     private var selection: Binding<AOMMainTab?> {
-        // 7.21.1: the List writes its selection during a view update. Setting
-        // `selectedMainTab` there published AppState, AOMNavigation,
-        // AOMPageActivity and the history inside that update — the 49–77
-        // "Publishing changes from within view updates" faults per launch or
-        // page switch (backtrace: this setter → AOMNavigation.selected.didSet
-        // → AOMPageActivity.setActive). The write now lands on the next turn.
-        Binding(get: { selected },
-                set: { value in
-                    guard let tab = value, tab != appState.selectedMainTab else { return }
-                    DispatchQueue.main.async { [appState] in
-                        if appState.selectedMainTab != tab { appState.selectedMainTab = tab }
-                    }
-                })
+        Binding(get: { selected }, set: { value in
+            if let apply = pending.request(value, from: selected, in: appState.navigation) {
+                DispatchQueue.main.async { apply() }
+            }
+        })
     }
 
     @ObservedObject private var layout = AOMWorkspaceLayout.shared
@@ -330,9 +346,8 @@ struct AOMSidebar: View, Equatable {
                 Section {
                     ForEach(pinned) { tab in navigationItem(tab, pinned: pinned) }
                         .onMove { source, destination in
-                            var ordered = pinned
-                            ordered.move(fromOffsets: source, toOffset: destination)
-                            favoritesRaw = AOMSidebarFavorites.encode(ordered)
+                            favoritesRaw = AOMSidebarFavorites.moving(favoritesRaw, expected: pinned,
+                                                                     from: source, to: destination)
                         }
                 } header: { sectionHeader("Favorites") }
             }
@@ -435,9 +450,11 @@ struct AOMSidebar: View, Equatable {
         case .home: AOMWorkspaceSidebarBadge()
         case .gestures:
             if !engineOn { AOMSidebarStatusBadge(text: "Paused", tone: .neutral) }
-        case .capture: AOMRecordingSidebarBadge()
-        case .clipboard: AOMClipboardSidebarBadge()
-        case .audio: AOMAudioSidebarBadge()
+        case .capture: AOMLiveSidebarBadge(.recording)
+        case .clipboard:
+            if engineOn { AOMLiveSidebarBadge(.clipboard) }
+            else { AOMSidebarStatusBadge(text: "Paused").accessibilityLabel("History paused with AOM") }
+        case .audio: AOMLiveSidebarBadge(.audio)
         case .folderRules, .textActions, .files, .focus:
             if let module = AOMModule(tab: tab), let status = AOMModuleStatusBoard.status(for: module) {
                 AOMModuleSidebarBadge(status: status)
@@ -460,11 +477,20 @@ struct AOMSidebar: View, Equatable {
                                                  set: { appState.setSnappingEnabled($0) }))
                 .disabled(!engineOn)
         case .clipboard:
-            Toggle("Clipboard History", isOn: Binding(get: { !ClipboardStore.shared.paused },
-                                                      set: { $0 ? ClipboardStore.shared.resume() : ClipboardStore.shared.pause() }))
+            let store = ClipboardStore.shared
+            if !store.settings.enabled {
+                Button("Clipboard History Settings…") { AOMModuleSwitches.openSettings(.clipboard) }
+            } else {
+                Toggle(engineOn ? "Collect Clipboard History" : "History Paused with AOM", isOn: Binding(
+                    get: { engineOn && store.settings.enabled && !store.paused },
+                    set: { collect in
+                        WorkspaceHistoryState.setCollection(collect, in: store, engineOn: appState.globalEnabled)
+                    }))
+                    .disabled(!WorkspaceHistoryState.current(store).allowsCollection(store.paused, engineOn: engineOn))
+            }
         case .audio:
             if AppAudioMixerService.shared.isSupported {
-                Toggle("App Audio", isOn: Binding(get: { AppAudioMixerService.shared.soundEnabled },
+                Toggle("App Mixing", isOn: Binding(get: { AppAudioMixerService.shared.soundEnabled },
                                                   set: { AppAudioMixerService.shared.soundEnabled = $0 }))
             }
         case .folderRules, .textActions, .files, .focus:
@@ -480,20 +506,26 @@ struct AOMSidebar: View, Equatable {
         if tab != .home {
             Divider()
             if let index = pinned.firstIndex(of: tab) {
-                Button("Remove from Favorites") { favoritesRaw = AOMSidebarFavorites.encode(pinned.filter { $0 != tab }) }
+                Button("Remove from Favorites") {
+                    favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: false)
+                }
                 if index > 0 {
                     Button("Move Up") {
-                        var list = pinned; list.swapAt(index, index - 1); favoritesRaw = AOMSidebarFavorites.encode(list)
+                        favoritesRaw = AOMSidebarFavorites.moving(favoritesRaw, expected: pinned,
+                                                                 from: IndexSet(integer: index), to: index - 1)
                     }
                 }
                 if index < pinned.count - 1 {
                     Button("Move Down") {
-                        var list = pinned; list.swapAt(index, index + 1); favoritesRaw = AOMSidebarFavorites.encode(list)
+                        favoritesRaw = AOMSidebarFavorites.moving(favoritesRaw, expected: pinned,
+                                                                 from: IndexSet(integer: index), to: index + 2)
                     }
                 }
             } else {
-                Button("Add to Favorites") { favoritesRaw = AOMSidebarFavorites.encode(pinned + [tab]) }
-                    .disabled(pinned.count >= AOMSidebarFavorites.limit)
+                Button("Add to Favorites") {
+                    favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: true)
+                }
+                .disabled(pinned.count >= AOMSidebarFavorites.limit)
             }
         }
         if let module = AOMModule(tab: tab) {
@@ -983,8 +1015,8 @@ enum AOMPaletteShortcut {
 
 // MARK: - Sidebar badges
 
-// Only the small status badge observes recording ticks/clipboard updates.
-// Navigation selection and the full List no longer redraw for these events.
+// Only the small status badge observes the state flags it displays.
+// Recording ticks, clipboard entries and mixer levels never reach it.
 
 /// State and warnings are readable words, with a glyph as a second cue
 /// when needed. Selected ink comes from the native list, including inactive.
@@ -1049,30 +1081,72 @@ private struct AOMModuleSidebarBadge: View {
     }
 }
 
-private struct AOMRecordingSidebarBadge: View {
-    @ObservedObject private var recording = ScreenRecordingService.shared
-    var body: some View {
-        if recording.isRecording {
-            AOMSidebarStatusBadge(text: recording.isPaused ? "Paused" : "Rec", tone: .recording)
+struct AOMSidebarSignal: Equatable {
+    let text: String
+    let detail: String
+    var tone: AOMTone = .neutral
+
+    static func recording(active: Bool, paused: Bool) -> Self? {
+        guard active else { return nil }
+        return Self(text: paused ? "Paused" : "Rec",
+                    detail: paused ? "Recording paused" : "Recording screen", tone: .recording)
+    }
+
+    static func history(_ state: WorkspaceHistoryState) -> Self? {
+        // AOM paused is shown by the parent, without an active subscription.
+        switch state.status(engineOn: true) {
+        case .historyOff: return Self(text: "History off", detail: "Clipboard History is off in Settings")
+        case .paused: return Self(text: "Paused", detail: "Clipboard history paused")
+        case .locked where !state.loading:
+            return Self(text: "Locked", detail: "Help unlock clipboard history in Clipboard", tone: .warning)
+        case .unreadable:
+            return Self(text: "Review", detail: "History needs review before copies can be saved", tone: .warning)
+        case .pausedWithAOM, .loading, .locked, .saving: return nil
         }
     }
-}
 
-private struct AOMClipboardSidebarBadge: View {
-    @ObservedObject private var clipboard = ClipboardStore.shared
-    var body: some View {
-        if clipboard.paused { AOMSidebarStatusBadge(text: "Paused", tone: .neutral) }
+    static func audio(enabled: Bool, bypassed: Bool, processing: Bool, effects: Bool) -> Self? {
+        if !enabled { return Self(text: "Mixing off", detail: "App mixing is off") }
+        if bypassed { return Self(text: "Direct", detail: "AirPlay bypasses app mixing") }
+        if processing { return Self(text: "AirPlay", detail: "Processing AirPlay audio", tone: .success) }
+        if effects { return Self(text: "Effects", detail: "Audio effects enabled", tone: .success) }
+        return nil
     }
 }
 
-private struct AOMAudioSidebarBadge: View {
-    @ObservedObject private var audio = AppAudioMixerService.shared
+private struct AOMLiveSidebarBadge: View {
+    enum Source { case recording, clipboard, audio }
+    @StateObject private var display: WorkspaceValueProjection<AOMSidebarSignal?>
+
+    init(_ source: Source) {
+        _display = StateObject(wrappedValue: Self.projection(source))
+    }
+
+    private static func projection(_ source: Source) -> WorkspaceValueProjection<AOMSidebarSignal?> {
+        switch source {
+        case .recording:
+            let recorder = ScreenRecordingService.shared
+            return .init(initial: nil, publisher: recorder.$isRecording.combineLatest(recorder.$isPaused)) {
+                AOMSidebarSignal.recording(active: $0.0, paused: $0.1)
+            }
+        case .clipboard:
+            return .init(initial: nil, publisher: WorkspaceHistoryState.changes(.shared), project: AOMSidebarSignal.history)
+        case .audio:
+            let audio = AppAudioMixerService.shared
+            let effects = audio.$eqEnabled.combineLatest(audio.$allAppsBoostEnabled)
+                .map { $0.0 || $0.1 }.removeDuplicates()
+            let flags = audio.$soundEnabled.combineLatest(audio.$airPlayBypassed, audio.$airPlayProcessingActive, effects)
+            return .init(initial: nil, publisher: flags) {
+                AOMSidebarSignal.audio(enabled: $0.0, bypassed: $0.1, processing: $0.2, effects: $0.3)
+            }
+        }
+    }
+
     var body: some View {
-        if !audio.soundEnabled { AOMSidebarStatusBadge(text: "Off", tone: .neutral) }
-        else if audio.airPlayBypassed { AOMSidebarStatusBadge(text: "Direct", tone: .neutral) }
-        else if audio.airPlayProcessingActive { AOMSidebarStatusBadge(text: "AirPlay", tone: .success) }
-        else if audio.eqEnabled || audio.allAppsBoostEnabled {
-            AOMSidebarStatusBadge(text: "Effects", tone: .success)
+        if let signal = display.value {
+            AOMSidebarStatusBadge(text: signal.text, tone: signal.tone)
+                .help(signal.detail)
+                .accessibilityLabel(signal.detail)
         }
     }
 }
@@ -1095,6 +1169,15 @@ enum AOMSidebarFavorites {
             if result.count == limit { break }
         }
         return result
+    }
+
+    /// A menu or drag can outlive the order its indices refer to.
+    static func moving(_ raw: String, expected: [AOMMainTab], from source: IndexSet, to destination: Int) -> String {
+        guard decode(raw) == expected, !source.isEmpty, source.allSatisfy({ expected.indices.contains($0) }),
+              (0...expected.count).contains(destination) else { return raw }
+        var next = expected
+        next.move(fromOffsets: source, toOffset: destination)
+        return encode(next)
     }
 
     static func updating(_ raw: String, tab: AOMMainTab, pinned: Bool) -> String {
