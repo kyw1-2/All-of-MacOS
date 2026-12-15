@@ -45,6 +45,12 @@ struct QuickCommandPalette: View {
     var showsActions: Bool { actionTarget != nil }
     @State var rootPreviewVisible = false
     @State var actionIndex = 0
+    @State var actionQuery = ""
+    @FocusState var isActionSearchFocused: Bool
+    @FocusState var isAliasFieldFocused: Bool
+    @State var inlineActionEditor: InlineActionEditor?
+    @State var holdsInlineCapture = false
+    @ObservedObject var aliasStore = LauncherAliasStore.shared
     @State var editingQuicklinks = false
     @State var editingLinkRouter = false
     /// Bumped when a suggestion is forgotten, so the list redraws.
@@ -98,6 +104,8 @@ struct QuickCommandPalette: View {
         var effect: Effect = .close
         /// Drawn in red (Force Quit, Move to Trash, Empty Trash).
         var isDestructive = false
+        var panelGroup: LauncherActionPanel.Group? = nil
+        var inlineEditor: LauncherActionPanel.Editor? = nil
         let run: () -> Void
     }
 
@@ -155,6 +163,7 @@ struct QuickCommandPalette: View {
         /// 6.7: names typed for this row ("killapps", "앱 삭제"); an exact
         /// alias ranks with a title prefix.
         var aliases: [String] = []
+        var userAlias: String?
         /// 6.7: a checklist row (the uninstall review): ticked or not.
         var checked: Bool?
         /// 7.2: an emoji drawn as the row's badge.
@@ -304,6 +313,7 @@ struct QuickCommandPalette: View {
             let query: String
             let needle: String
             let allowAliasPrefix: Bool
+            let aliasNeedle: String
             let fuzzy: PaletteFuzzy.Query?
             let words: [Substring]
 
@@ -312,11 +322,13 @@ struct QuickCommandPalette: View {
                 let lower = text.lowercased()
                 needle = lower
                 allowAliasPrefix = lower.count >= 3
+                aliasNeedle = LauncherAliasStore.canonical(text)
                 fuzzy = PaletteFuzzy.Query(text)
                 words = lower.split(whereSeparator: { $0.isWhitespace })
             }
 
             func match(_ item: PaletteItem, matchingSection: Bool) -> (rank: Int, closeness: Int)? {
+                if item.userAlias == aliasNeedle, !item.isDimmed { return (-1, 0) }
                 let title = item.title.lowercased()
                 if title.hasPrefix(needle) { return (0, 0) }
                 var aliasPrefix = false
@@ -373,7 +385,8 @@ struct QuickCommandPalette: View {
                 .sorted { ($0.element.rank, $0.element.closeness, $0.element.use, $0.offset)
                     < ($1.element.rank, $1.element.closeness, $1.element.use, $1.offset) }
                 .map(\.element.item)
-            if let pick, let index = ordered.firstIndex(where: { $0.id == pick }), index > 0 {
+            let exactAlias = ordered.first?.userAlias == LauncherAliasStore.canonical(trimmed)
+            if !exactAlias, let pick, let index = ordered.firstIndex(where: { $0.id == pick }), index > 0 {
                 ordered.insert(ordered.remove(at: index), at: 0)
             }
             return items.filter { $0.placement == .pinned } + ordered + items.filter { $0.placement == .fallback }

@@ -787,7 +787,14 @@ extension QuickCommandPalette {
     private func applicationItems() -> [PaletteItem] {
         let runningKeys = PaletteAppControl.runningKeys()
         let apps = PaletteApplications.listed(running: runningAppURLs)
-        let visible = Self.visibleApps(query: trimmed, apps: apps, runningKeys: runningKeys)
+        var visible = Self.visibleApps(query: trimmed, apps: apps, runningKeys: runningKeys)
+        let aliasNeedle = isSearching ? LauncherAliasStore.canonical(trimmed) : ""
+        if !aliasNeedle.isEmpty, let aliasID = aliasStore.aliases.first(where: { $0.value == aliasNeedle })?.key,
+           aliasID.hasPrefix("app."), let aliased = apps.first(where: { "app.\($0.url.path)" == aliasID }),
+           !visible.contains(aliased) {
+            visible.insert(aliased, at: 0)
+            if visible.count > 8 { visible.removeLast() }
+        }
         return visible.map { applicationItem($0, runningKeys: runningKeys) }
     }
 
@@ -1025,6 +1032,10 @@ extension QuickCommandPalette {
     /// the app that was in front is active again when the action runs.
     func perform(_ action: PaletteAction?, of item: PaletteItem) {
         guard let action, !item.isDimmed else { return }
+        if let editor = action.inlineEditor {
+            beginInlineActionEditor(editor, item: item)
+            return
+        }
         // 7.11: a row that closes the launcher sends the next open back to the root.
         if host == .launcher, case .close = action.effect { AOMLauncherController.shared.resetOnNextOpen() }
         // ⌘K learns root picks only: a row inside a screen (an app to kill,
