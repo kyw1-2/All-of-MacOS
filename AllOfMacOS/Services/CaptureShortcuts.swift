@@ -47,7 +47,7 @@ enum CaptureShortcutAction: String, CaseIterable, Identifiable {
         case .unpinAllWindows: return "Unpin All Windows"
         case .windowSwitcher: return "Window Switcher"
         case .keepAwake: return "Keep Awake"
-        case .appAudioMixer: return "App Audio Mixer"
+        case .appAudioMixer: return "Floating Mixer"
         case .muteFrontAppAudio: return "Mute Front App"
         case .measureScreen: return "Measure Screen"
         case .showDropShelf: return "Show Drop Shelf"

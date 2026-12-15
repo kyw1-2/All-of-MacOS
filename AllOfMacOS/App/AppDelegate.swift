@@ -842,7 +842,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         clipboardTools.submenu = clipboardMenu
         moreMenu.addItem(clipboardTools)
         if #available(macOS 14.2, *) {
-            let mixer = entry("App Audio Mixer…", "slider.horizontal.3", #selector(showAudioMixer))
+            let mixer = entry("Floating Mixer…", "slider.horizontal.3", #selector(showAudioMixer))
             mixer.keyEquivalentModifierMask = []
             moreMenu.addItem(mixer)
             // 7.65.1 (halving report §5 #4): the audio diagnostics stay for

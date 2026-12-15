@@ -1036,7 +1036,7 @@ struct AOMHomeView: View {
                         symbol: "rectangle.split.3x3") { appState.selectedMainTab = .snapping },
             WorkspaceLink(id: "clickHints", title: "Click Hints", detail: "Click anything from the keyboard",
                         symbol: "keyboard") { appState.selectedMainTab = .textActions },
-            WorkspaceLink(id: "audioMixer", title: "Audio Mixer", detail: "Per-app volume and EQ",
+            WorkspaceLink(id: "audioMixer", title: "Floating Mixer", detail: "Per-app volume and EQ",
                         symbol: "slider.vertical.3") { AppAudioMixerService.shared.showPanel() },
             WorkspaceLink(id: "globalShortcuts", title: "Shortcuts", detail: "Capture, clipboard and tool keys",
                         symbol: "keyboard.badge.ellipsis") { openSettingsTarget("shortcuts") }

@@ -105,7 +105,7 @@ struct StatisticsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .aomPage("Insights")
+        .aomPage("Activity")
         .aomObserving(observation)
         .onChange(of: period) { _, _ in selectedBucket = nil }
         .aomPageToolbar {
@@ -214,7 +214,7 @@ struct StatisticsView: View {
         }
         let subtitle = figures.detected > 0 ? "\(range) · \(figures.detected.formatted()) inputs detected" : range
         return AOMPageHeader(title, subtitle: subtitle,
-                             help: "Insights counts the inputs AOM recognizes on this Mac and the automations they run. The last 24 hours and last 7 days come from the most recent \(GestureStatistics.recentEventLimit.formatted()) inputs; All Time uses running totals. Nothing leaves your Mac.")
+                             help: "Activity counts the inputs AOM recognizes on this Mac and the automations they run. The last 24 hours and last 7 days come from the most recent \(GestureStatistics.recentEventLimit.formatted()) inputs; All Time uses running totals. Nothing leaves your Mac.")
     }
 
     /// 7.36: the header counts runs, not automations ("26 automation runs in
