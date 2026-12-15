@@ -17,7 +17,7 @@ enum AudioEventKind: UInt64, CaseIterable {
          // 7.38 (HomePod report, phase 1): a direct gap's surroundings (one
          // record per gap), why a session's path changed, and a stable-mode
          // proposal (recorded only).
-         gapContext, pathChange
+         gapContext, pathChange, overloadListenerState
 
     var name: String { String(describing: self) }
 

@@ -4,6 +4,48 @@ import XCTest
 @testable import AllOfMacOS
 
 final class AudioHALOverloadDiagnosticsTests: XCTestCase {
+    func testUnknownRouteRetainsLastVerifiedBaseline() throws {
+        let a = AudioOutputOrigin.selected(try XCTUnwrap(AudioOutputTarget(id: 11, uid: "a")))
+        let b = AudioOutputOrigin.selected(try XCTUnwrap(AudioOutputTarget(id: 12, uid: "b")))
+        var route = AudioHALOverloadDefaultRoute()
+        XCTAssertFalse(route.observe(nil))
+        XCTAssertFalse(route.observe(a))
+        XCTAssertFalse(route.observe(nil))
+        XCTAssertTrue(route.observe(b))
+        XCTAssertFalse(route.observe(nil))
+        XCTAssertFalse(route.observe(b))
+        XCTAssertTrue(route.observe(.noneSelected))
+    }
+
+    func testRemovalOnlyAttemptsOriginalObjectOnceAndPreservesStatus() {
+        var attempts = 0
+        let skipped = AudioHALOverloadRemoval.attempt(holdsOriginalObject: { false }) {
+            attempts += 1
+            return noErr
+        }
+        XCTAssertEqual(skipped, .unverifiedObject)
+        XCTAssertNil(skipped.code)
+        XCTAssertEqual(attempts, 0)
+        let cases: [(OSStatus, AudioHALOverloadRemoval)] = [
+            (noErr, .removed), (kAudioHardwareBadObjectError, .badObject), (-50, .failed(-50)),
+        ]
+        for (code, expected) in cases {
+            let result = AudioHALOverloadRemoval.attempt(holdsOriginalObject: { true }) {
+                attempts += 1
+                return code
+            }
+            XCTAssertEqual(result, expected)
+            XCTAssertEqual(result.code, code)
+        }
+        XCTAssertEqual(attempts, 3)
+        let fields = AudioHALOverloadDiagnostics.removalFields(.failed(-50), scope: .physicalDevice, streamSession: nil,
+                                                               drainComplete: false, at: Date(timeIntervalSince1970: 0))
+        XCTAssertEqual(fields["osStatus"] as? OSStatus, -50)
+        XCTAssertEqual(fields["status"] as? String, "failed")
+        XCTAssertEqual(fields["drainComplete"] as? Bool, false)
+        XCTAssertNil(fields["count"])
+    }
+
     func testUnknownAndZeroEvidenceAreDifferent() {
         let empty = AudioHALOverloadContext(ioBufferFrames: 0, trackedAOMTaps: nil,
                                             recentDefaultChangeMS: 5_001, recentWakeMS: nil)

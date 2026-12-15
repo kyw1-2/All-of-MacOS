@@ -13,9 +13,12 @@ import sys
 
 ANALYTICS_PREDICATE = ('process == "coreaudiod" AND subsystem == "com.apple.audioanalytics" AND category == "carc" '
                        'AND eventMessage CONTAINS "issue_type" AND eventMessage CONTAINS "overload"')
-APP_PREDICATE = ('process == "AllOfMacOS" AND subsystem == "com.kyw.allofmacos" AND category == "audio-overload" '
-                 'AND eventMessage BEGINSWITH "AOMAudioHALOverload "')
+APP_PREDICATE = ('subsystem == "com.kyw.allofmacos" AND category == "audio-overload" '
+                 'AND (eventMessage BEGINSWITH "AOMAudioHALOverload " OR eventMessage BEGINSWITH "AOMAudioHALListenerState ")')
 APP_PREFIX = "AOMAudioHALOverload "
+LISTENER_PREFIX = "AOMAudioHALListenerState "
+SYSTEM_COREAUDIOD = "/usr/sbin/coreaudiod"
+DEPLOYED_AOM = "/Applications/All of MacOS.app/Contents/MacOS/AllOfMacOS"
 
 
 def field(line, key):
@@ -95,6 +98,11 @@ def census(lines):
 def timestamp(value):
     if not isinstance(value, str):
         return None
+    # The Mac's system Python 3.9 accepts +09:00, while log(1) writes +0900.
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    else:
+        value = re.sub(r"([+-][0-9]{2})([0-9]{2})$", r"\1:\2", value)
     try:
         date = datetime.fromisoformat(value)
         return date.isoformat(timespec="microseconds") if date.tzinfo is not None else None
@@ -106,17 +114,65 @@ def positive_integer(value, *, zero=False, limit=2**32-1):
     return value if type(value) is int and int(not zero) <= value <= limit else None
 
 
-def event_row(log):
+def log_source(log):
+    return (log.get("processImagePath"), log.get("subsystem"), log.get("category"))
+
+
+def analytics_message(log):
+    if isinstance(log, dict) and log_source(log) == (SYSTEM_COREAUDIOD, "com.apple.audioanalytics", "carc"):
+        msg = log.get("eventMessage")
+        if isinstance(msg, str):
+            return msg
+    return None
+
+
+def app_payload(msg, prefix):
+    if msg.startswith(prefix):
+        try:
+            value = json.loads(msg[len(prefix):])
+            return value if isinstance(value, dict) else None
+        except json.JSONDecodeError:
+            pass
+    return None
+
+
+def launch_token(payload):
+    value = payload.get("launch")
+    return value if isinstance(value, str) and re.fullmatch(
+        r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", value) else None
+
+
+def listener_row(payload):
+    if payload.get("evidence") != "aom-hal-listener" or payload.get("operation") != "remove":
+        return None
+    scope = payload.get("scope")
+    status, reported = payload.get("status"), timestamp(payload.get("timestamp"))
+    drained = payload.get("drainComplete")
+    if (scope not in ("physicalDevice", "privateAggregate") or not reported or type(drained) is not bool
+            or status not in ("removed", "bad-object", "unverified-object", "failed")):
+        return None
+    code = payload.get("osStatus")
+    bad_object = int.from_bytes(b"!obj", "big")
+    if status == "unverified-object":
+        if code is not None:
+            return None
+    elif (type(code) is not int or not -(2**31) <= code < 2**31
+          or (status == "removed") != (code == 0) or (status == "bad-object") != (code == bad_object)):
+        return None
+    launch = launch_token(payload)
+    session = positive_integer(payload.get("streamSession"), limit=2**64-1) if launch and scope == "privateAggregate" else None
+    return dict(evidence="aom-hal-listener", operation="remove", timestamp=reported, timeBasis="drain",
+                scope=scope, status=status, osStatus=code, drainComplete=drained, launch=launch, streamSession=session)
+
+
+def event_row(log, aom_executable=DEPLOYED_AOM):
     """Return safe fields only. Never join a client report to a device by proximity."""
     if not isinstance(log, dict):
         return None
-    path = log.get("processImagePath")
-    process = PurePosixPath(path).name if isinstance(path, str) else None
     msg = log.get("eventMessage")
     if not isinstance(msg, str):
         return None
-    source = (process, log.get("subsystem"), log.get("category"))
-    if source == ("coreaudiod", "com.apple.audioanalytics", "carc"):
+    if analytics_message(log) is not None:
         row = classify(msg)
         reported = timestamp(log.get("timestamp"))
         if row is None or reported is None:
@@ -128,13 +184,12 @@ def event_row(log):
                     reason=cause, ioBufferFrames=frames, sampleRateHz=rate,
                     clientIOUs=duration / 1000 if duration is not None and duration >= 0 else None,
                     safetyGapFrames=gap if gap is not None and gap >= 0 else None)
-    if source != ("AllOfMacOS", "com.kyw.allofmacos", "audio-overload") or not msg.startswith(APP_PREFIX):
+    if log_source(log) != (aom_executable, "com.kyw.allofmacos", "audio-overload"):
         return None
-    try:
-        payload = json.loads(msg[len(APP_PREFIX):])
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(payload, dict) or payload.get("evidence") != "aom-hal-notice":
+    if (listener := app_payload(msg, LISTENER_PREFIX)) is not None:
+        return listener_row(listener)
+    payload = app_payload(msg, APP_PREFIX)
+    if payload is None or payload.get("evidence") != "aom-hal-notice":
         return None
     aggregate = payload.get("scope") == "privateAggregate"
     if not aggregate and payload.get("scope") != "physicalDevice":
@@ -155,9 +210,10 @@ def event_row(log):
     evidence = "last-aggregate-callback" if aggregate else "last-device-configuration"
     if payload.get("bufferEvidence") != evidence:
         frames = None
+    launch = launch_token(payload)
     return dict(evidence="aom-hal-notice", timestamp=reported, timeBasis="drain" if lost else "notice-delivery",
                 count=count, status=status, scope=payload["scope"],
-                streamSession=positive_integer(payload.get("streamSession"), limit=2**64-1) if aggregate else None,
+                launch=launch, streamSession=positive_integer(payload.get("streamSession"), limit=2**64-1) if launch and aggregate else None,
                 transport="AirPlay" if confirmed else None, output=output if confirmed else None,
                 ioBufferFrames=frames, bufferEvidence=evidence if frames is not None else None,
                 trackedAOMTaps=read_int("trackedAOMTaps", zero=True),
@@ -172,8 +228,13 @@ def main():
     cli.add_argument("--start", help="Local start, YYYY-MM-DD HH:MM:SS")
     cli.add_argument("--end", help="Local end, YYYY-MM-DD HH:MM:SS")
     cli.add_argument("--event-lines", action="store_true",
-                     help="One JSON line per OS analytics record, AOM HAL notice, or AOM missing-context batch; never join the two sources.")
+                     help="Emit sanitized JSON lines for OS analytics, AOM HAL notices/batches and listener removal status; never join sources.")
+    cli.add_argument("--aom-executable", default=DEPLOYED_AOM,
+                     help="Exact absolute processImagePath of an explicitly selected AOM test build (event-lines only).")
     args = cli.parse_args()
+    path = PurePosixPath(args.aom_executable)
+    if not path.is_absolute() or ".." in path.parts or str(path) != args.aom_executable or "\x00" in args.aom_executable:
+        cli.error("--aom-executable must be one exact canonical absolute path as shown in the log.")
     if args.start or args.end:
         if not (args.start and args.end):
             cli.error("Use --start and --end together.")
@@ -193,21 +254,25 @@ def main():
         when = ["--last", args.last]
         window = {"last": args.last}
     predicate = f"({ANALYTICS_PREDICATE}) OR ({APP_PREDICATE})" if args.event_lines else ANALYTICS_PREDICATE
-    cmd = ["/usr/bin/log", "show", *when, "--style", "ndjson" if args.event_lines else "compact", "--predicate", predicate]
+    cmd = ["/usr/bin/log", "show", *when, "--style", "ndjson", "--predicate", predicate]
     try:
         runs = subprocess.run(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=90, check=True)
     except (OSError, subprocess.SubprocessError):
         sys.exit("Unable to read Core Audio logs for this range; no result.")
-    if args.event_lines:
-        for line in runs.stdout.splitlines():
-            try:
-                row = event_row(json.loads(line))
-            except json.JSONDecodeError:
-                continue
+    messages = []
+    for line in runs.stdout.splitlines():
+        try:
+            log = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if args.event_lines:
+            row = event_row(log, aom_executable=args.aom_executable)
             if row is not None:
                 print(json.dumps(row, separators=(",", ":")))
-    else:
-        print(json.dumps({"window": window, **census(runs.stdout.splitlines()),
+        elif (msg := analytics_message(log)) is not None:
+            messages.append(msg)
+    if not args.event_lines:
+        print(json.dumps({"window": window, **census(messages),
                           "limit": "Counts available structured log reports only; no reports is not proof of no crackle."}, indent=2))
 
 

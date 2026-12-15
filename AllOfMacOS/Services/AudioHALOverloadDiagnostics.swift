@@ -50,6 +50,19 @@ struct AudioHALOverloadContext: Equatable {
     }
 }
 
+struct AudioHALOverloadDefaultRoute {
+    private var lastVerified: AudioOutputOrigin?
+
+    /// A failure is not a switch or a reset of the baseline. Time a later
+    /// verified change at the new observation, not at an unknown transition.
+    @discardableResult mutating func observe(_ current: AudioOutputOrigin?) -> Bool {
+        guard let current else { return false }
+        defer { lastVerified = current }
+        guard let lastVerified else { return false }
+        return lastVerified != current
+    }
+}
+
 /// All writes occur on control paths. A listener captures atomics once, so a
 /// device change before draining cannot substitute the current tap count.
 final class AudioHALOverloadState {
@@ -105,6 +118,7 @@ final class AudioHALOverloadCapture {
     var isQuiescent: Bool { inFlight.load() == 0 }
 
     func notice(at host: UInt64 = mach_continuous_time()) {
+        guard active.load() == 1 else { return }
         inFlight.add()
         defer { inFlight.add(UInt64.max) }
         guard active.load() == 1 else { return }
@@ -176,6 +190,87 @@ struct AudioHALOverloadSource {
               uid(objectID) == objectUID, uid(output.id) == output.uid else { return nil }
         return privateOutput
     }
+
+    func holdsOriginalObject(uid: (AudioObjectID) -> String) -> Bool {
+        objectID != kAudioObjectUnknown && !objectUID.isEmpty && uid(objectID) == objectUID
+    }
+}
+
+/// Removal status is not a playback verdict. A failed/no-longer-verifiable
+/// removal leaves the HAL's own block reference harmless and disarmed.
+enum AudioHALOverloadRemoval: Equatable {
+    case removed, badObject, unverifiedObject, failed(OSStatus)
+
+    static func attempt(holdsOriginalObject: () -> Bool, remove: () -> OSStatus) -> Self {
+        guard holdsOriginalObject() else { return .unverifiedObject }
+        switch remove() {
+        case noErr: return .removed
+        case kAudioHardwareBadObjectError: return .badObject
+        case let status: return .failed(status)
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .removed: "removed"
+        case .badObject: "bad-object"
+        case .unverifiedObject: "unverified-object"
+        case .failed: "failed"
+        }
+    }
+
+    var code: OSStatus? {
+        switch self {
+        case .removed: noErr
+        case .badObject: kAudioHardwareBadObjectError
+        case .unverifiedObject: nil
+        case .failed(let code): code
+        }
+    }
+}
+
+/// Ownership of precisely one (ID, property address, nil queue, block)
+/// registration. The owner installs/removes on its existing control paths;
+/// neither the callback nor diagnostics queue changes the HAL.
+final class AudioHALOverloadSubscription {
+    private let capture: AudioHALOverloadCapture
+    private let source: AudioHALOverloadSource
+    private let listener: AudioObjectPropertyListenerBlock
+    private var stopped = false
+
+    private static func address() -> AudioObjectPropertyAddress {
+        AOMCoreAudio.address(kAudioDeviceProcessorOverload)
+    }
+
+    init?(capture: AudioHALOverloadCapture, source: AudioHALOverloadSource) {
+        guard source.holdsOriginalObject(uid: AudioHALOverloadDiagnostics.uid) else { return nil }
+        let listener: AudioObjectPropertyListenerBlock = { count, addresses in
+            if AudioHALOverloadCapture.containsNotice(count, addresses) { capture.notice() }
+        }
+        var address = Self.address()
+        // Delivered synchronously from IO by Core Audio. A nil queue avoids
+        // waiting for the same control queue that is stopping the IO.
+        guard AudioObjectAddPropertyListenerBlock(source.objectID, &address, nil, listener) == noErr else { return nil }
+        self.listener = listener
+        self.capture = capture
+        self.source = source
+        AudioHALOverloadDiagnostics.shared.register(capture, source: source)
+    }
+
+    func remove() {
+        guard !stopped else { return }
+        stopped = true
+        capture.disarm()
+        let status = AudioHALOverloadRemoval.attempt(holdsOriginalObject: {
+            source.holdsOriginalObject(uid: AudioHALOverloadDiagnostics.uid)
+        }, remove: {
+            var address = Self.address()
+            // Even if an ID changes after validation, the original block
+            // and exact address cannot remove another listener. No retry.
+            return AudioObjectRemovePropertyListenerBlock(source.objectID, &address, nil, listener)
+        })
+        AudioHALOverloadDiagnostics.shared.unregister(capture, status: status)
+    }
 }
 
 /// One shared utility queue, active only while an AOM AirPlay listener is
@@ -184,6 +279,7 @@ struct AudioHALOverloadSource {
 final class AudioHALOverloadDiagnostics {
     static let shared = AudioHALOverloadDiagnostics()
     private static let logger = Logger(subsystem: AOMApp.bundleID, category: "audio-overload")
+    private static let launch = UUID().uuidString.lowercased()
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.audio.overloads", qos: .utility)
     private var captures: [ObjectIdentifier: (AudioHALOverloadCapture, AudioHALOverloadSource)] = [:]
     private var timer: DispatchSourceTimer?
@@ -205,22 +301,33 @@ final class AudioHALOverloadDiagnostics {
         }
     }
 
-    func unregister(_ capture: AudioHALOverloadCapture) {
+    func unregister(_ capture: AudioHALOverloadCapture, status: AudioHALOverloadRemoval) {
         queue.async { [self] in
             guard let (capture, source) = captures.removeValue(forKey: ObjectIdentifier(capture)) else { return }
-            // The HAL listener is already removed. Its physical/aggregate
-            // object may no longer be provable, in which case output is null.
-            drainRetired(capture, source: source)
+            // Disarmed regardless of the HAL removal result. Its object may
+            // no longer be provable, in which case the final output is null.
+            drainRetired(capture, source: source, status: status, retries: 8)
             if captures.isEmpty { timer?.cancel(); timer = nil }
         }
     }
 
-    private func drainRetired(_ capture: AudioHALOverloadCapture, source: AudioHALOverloadSource) {
-        guard capture.isQuiescent else {
-            queue.asyncAfter(deadline: .now() + .milliseconds(5)) { [self] in drainRetired(capture, source: source) }
+    private func drainRetired(_ capture: AudioHALOverloadCapture, source: AudioHALOverloadSource,
+                              status: AudioHALOverloadRemoval, retries: Int) {
+        let settled = capture.isQuiescent
+        if !settled, retries > 0 {
+            queue.asyncAfter(deadline: .now() + .milliseconds(5)) { [self] in
+                drainRetired(capture, source: source, status: status, retries: retries - 1)
+            }
             return
         }
         drain(capture, source: source)
+        let time = Date()
+        let fields = Self.removalFields(status, scope: source.scope, streamSession: source.streamSession,
+                                        drainComplete: settled, at: time)
+        guard let line = Self.jsonLine(fields) else { return }
+        AudioEventLog.shared.record(.overloadListenerState, source: "HAL", session: source.streamSession ?? 0,
+                                    detail: line, at: time)
+        Self.logger.notice("AOMAudioHALListenerState \(line, privacy: .public)")
     }
 
     private func drain(_ capture: AudioHALOverloadCapture, source: AudioHALOverloadSource) {
@@ -243,9 +350,25 @@ final class AudioHALOverloadDiagnostics {
         let reading = Reading(context: context, count: count, output: output, scope: source.scope,
                               time: time, streamSession: source.streamSession)
         AudioEventLog.shared.recordHALOverload(reading, receiver: output == nil ? "" : source.legacyReceiver)
-        guard let data = try? JSONSerialization.data(withJSONObject: reading.fields, options: [.sortedKeys]),
-              let line = String(data: data, encoding: .utf8) else { return }
+        guard let line = Self.jsonLine(reading.fields) else { return }
         Self.logger.notice("AOMAudioHALOverload \(line, privacy: .public)")
+    }
+
+    private static func jsonLine(_ fields: [String: Any]) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys]) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func removalFields(_ status: AudioHALOverloadRemoval, scope: AudioHALOverloadSource.Scope,
+                              streamSession: UInt64?, drainComplete: Bool, at time: Date) -> [String: Any] {
+        var fields: [String: Any] = [
+            "evidence": "aom-hal-listener", "operation": "remove", "status": status.label,
+            "timestamp": AudioEventLog.Event.timeString(time), "scope": scope.rawValue, "drainComplete": drainComplete,
+            "osStatus": NSNull(), "streamSession": NSNull(), "launch": launch,
+        ]
+        if let code = status.code { fields["osStatus"] = code }
+        if let streamSession { fields["streamSession"] = streamSession }
+        return fields
     }
 
     struct Reading: Equatable {
@@ -268,6 +391,7 @@ final class AudioHALOverloadDiagnostics {
             "timeBasis": context != nil ? "notice-delivery" : "drain",
             "count": count, "scope": scope.rawValue,
             "streamSession": json(streamSession),
+            "launch": AudioHALOverloadDiagnostics.launch,
             "output": json(output), "transport": json(output != nil ? "AirPlay" : nil),
             "identityEvidence": json(output != nil ? "listener-object-validated-at-drain" : nil),
             "ioBufferFrames": json(context?.ioBufferFrames),

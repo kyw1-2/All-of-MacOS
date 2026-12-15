@@ -437,6 +437,7 @@ final class AirPlayDirectStream: AppAudioActivitySource {
     private let ioGaps = AudioAtomicCounter()
     private let ioGapFrames = AudioAtomicCounter()
     private let overloadCapture: AudioHALOverloadCapture
+    private var overloadSubscription: AudioHALOverloadSubscription?
     private var overloads: AudioAtomicCounter { overloadCapture.count }
     private let costTicks = AudioAtomicCounter()
     private let costMaxTicks = AudioAtomicCounter()
@@ -574,11 +575,11 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         napGuard.release()
         for (address, block) in listeners {
             var address = address
-            let delivery = address.mSelector == kAudioDeviceProcessorOverload ? nil : queue
-            AudioObjectRemovePropertyListenerBlock(aggregateID, &address, delivery, block)
+            AudioObjectRemovePropertyListenerBlock(aggregateID, &address, queue, block)
         }
         listeners.removeAll()
-        AudioHALOverloadDiagnostics.shared.unregister(overloadCapture)
+        overloadSubscription?.remove()
+        overloadSubscription = nil
         for (address, block) in deviceListeners {
             var address = address
             AudioObjectRemovePropertyListenerBlock(deviceID, &address, queue, block)
@@ -604,20 +605,9 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         }
         // The HAL's report of an IO cycle that missed its deadline. Logged
         // and counted; an isolated overload is left alone (no fuse here).
-        // Synchronous in IO context. No queue dependency during stop.
-        var overload = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload,
-            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        let capture = overloadCapture
-        let block: AudioObjectPropertyListenerBlock = { count, addresses in
-            if AudioHALOverloadCapture.containsNotice(count, addresses) { capture.notice() }
-        }
-        let source = AudioHALOverloadSource(
+        overloadSubscription = AudioHALOverloadSubscription(capture: overloadCapture, source: AudioHALOverloadSource(
             objectID: aggregateID, outputID: deviceID, outputUID: deviceUID, scope: .privateAggregate,
-            objectUID: AudioHALOverloadDiagnostics.uid(aggregateID), streamSession: session, legacyReceiver: receiverKey)
-        if AudioObjectAddPropertyListenerBlock(aggregateID, &overload, nil, block) == noErr {
-            listeners.append((overload, block))
-            AudioHALOverloadDiagnostics.shared.register(capture, source: source)
-        }
+            objectUID: AudioHALOverloadDiagnostics.uid(aggregateID), streamSession: session, legacyReceiver: receiverKey))
         // 6.5: the receiver itself dropping (HomePod asleep, out of range,
         // reconnecting) rebuilds at once instead of after the 5 s watchdog,
         // so the app's own playback is not held muted meanwhile.

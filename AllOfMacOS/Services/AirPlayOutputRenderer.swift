@@ -43,6 +43,7 @@ final class AirPlayOutputRenderer {
     private var configuredFrames: UInt32 = 0
     private var configuredChannels: UInt32 = 0
     private let overloadCapture = AudioHALOverloadCapture()
+    private var overloadSubscription: AudioHALOverloadSubscription?
     /// What the device itself reported right after the format was applied
     /// (crackle audit 3.3.2, follow-up). Notifications compare against these
     /// readings, like with like: comparing the nominal rate with a rate taken
@@ -257,23 +258,9 @@ final class AirPlayOutputRenderer {
                 listeners.append((address, listener))
             }
         }
-        // 3.3.3 (A01): the HAL's own word for an IO cycle that ran past its
-        // deadline (kAudioDeviceProcessorOverload, documented in
-        // AudioHardware.h; sent from the IO thread, delivered here on the
-        // listener synchronously in IO context). Use no dispatch queue for
-        // this atomic-only listener: teardown must not await an IO callback
-        // that is itself awaiting our device queue.
-        var overloadAddress = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload,
-            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        let capture = overloadCapture
-        let overloadListener: AudioObjectPropertyListenerBlock = { count, addresses in
-            if AudioHALOverloadCapture.containsNotice(count, addresses) { capture.notice() }
-        }
-        if AudioObjectAddPropertyListenerBlock(deviceID, &overloadAddress, nil, overloadListener) == noErr {
-            listeners.append((overloadAddress, overloadListener))
-            AudioHALOverloadDiagnostics.shared.register(capture, source: AudioHALOverloadSource(
-                objectID: deviceID, outputID: deviceID, outputUID: uid, scope: .physicalDevice, objectUID: uid))
-        }
+        // The HAL's own notice that an IO cycle missed its deadline.
+        overloadSubscription = AudioHALOverloadSubscription(capture: overloadCapture, source: AudioHALOverloadSource(
+            objectID: deviceID, outputID: deviceID, outputUID: uid, scope: .physicalDevice, objectUID: uid))
         // The share of the IO cycle's client portion the HAL gives this
         // process (kAudioDevicePropertyIOCycleUsage, 0…1). 1, the default,
         // is already the most: the IO thread starts as early as it can, and
@@ -656,11 +643,11 @@ final class AirPlayOutputRenderer {
         timer?.cancel(); timer = nil
         for entry in listeners {
             var address = entry.0
-            let delivery = address.mSelector == kAudioDeviceProcessorOverload ? nil : queue
-            AudioObjectRemovePropertyListenerBlock(deviceID, &address, delivery, entry.1)
+            AudioObjectRemovePropertyListenerBlock(deviceID, &address, queue, entry.1)
         }
         listeners.removeAll()
-        AudioHALOverloadDiagnostics.shared.unregister(overloadCapture)
+        overloadSubscription?.remove()
+        overloadSubscription = nil
         if let unit {
             AudioOutputUnitStop(unit)
             AudioUnitUninitialize(unit)
