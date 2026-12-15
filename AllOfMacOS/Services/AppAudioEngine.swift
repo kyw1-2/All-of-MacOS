@@ -622,8 +622,13 @@ final class AppAudioEngine {
             if let route, snapshot.knownTransport(of: route) == nil {
                 // Other destinations can use the sweep. Do not treat an
                 // unknown transport as local or rebuild a live graph for it.
-                // Release a tap whose only job was holding a lifted mute.
-                if sessions[app.pid]?.muteOnly == true, !muted { stop(pid: app.pid) }
+                // Release a tap whose only job was holding a lifted mute, and
+                // never keep rendering an unmuted app to the output it left:
+                // without a rebuild, native playback is the honest fallback.
+                if let session = sessions[app.pid], !muted, session.muteOnly || session.outputUID != route.uid ||
+                    (session.stream?.deviceID ?? session.sourceToken?.deviceID) != route.id {
+                    stop(pid: app.pid)
+                }
                 continue
             }
             if let device = route, snapshot.isAirPlay(device), !Self.airPlayProcessingEnabled {
