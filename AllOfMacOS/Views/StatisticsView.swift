@@ -325,20 +325,13 @@ struct StatisticsView: View {
                   next.start > bin.start else { break }
             bin = next
         }
-        var index = 0
+        let axis = AOMCalendarAxis(starts: buckets.map(\.start), end: bin.end)
+        var hint = 0
         for event in events[first...] where event.fired && event.timestamp >= since && event.timestamp <= now {
-            let time = event.timestamp
-            if time < buckets[index].start || (index + 1 < buckets.count && time >= buckets[index + 1].start) {
-                // Clock corrections and restored records can go backward.
-                // Keep the common same-bin path constant and seek otherwise.
-                var low = 0, high = buckets.count
-                while high - low > 1 {
-                    let middle = (low + high) / 2
-                    if buckets[middle].start <= time { low = middle } else { high = middle }
-                }
-                index = low
+            if let index = axis.index(of: event.timestamp, near: hint) {
+                buckets[index].runs += 1
+                hint = index
             }
-            buckets[index].runs += 1
         }
         return ActivitySeries(buckets: buckets, unit: unit)
     }
