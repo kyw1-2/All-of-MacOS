@@ -14,20 +14,32 @@ public enum AOMOverlayActivation {
     struct LauncherReopenGate {
         static let settlingTime: TimeInterval = 0.30
         private(set) var generation: UInt64 = 0
+        private var inHandoff = false
         private var until: TimeInterval = 0
 
-        mutating func begin(now: TimeInterval) -> UInt64 {
+        mutating func begin() -> UInt64 {
             generation &+= 1
-            until = now + Self.settlingTime
+            inHandoff = true
             return generation
+        }
+
+        /// A cold panel may spend longer than this deadline constructing its
+        /// host. Start the settling clock only after the matching handoff.
+        @discardableResult
+        mutating func finish(_ ticket: UInt64, now: TimeInterval) -> Bool {
+            guard inHandoff, generation == ticket else { return false }
+            inHandoff = false
+            until = now + Self.settlingTime
+            return true
         }
 
         mutating func cancel() {
             generation &+= 1
+            inHandoff = false
             until = 0
         }
 
-        func suppressesReopen(now: TimeInterval) -> Bool { now < until }
+        func suppressesReopen(now: TimeInterval) -> Bool { inHandoff || now < until }
     }
 
     private static var launcherGate = LauncherReopenGate()
@@ -92,11 +104,12 @@ public enum AOMOverlayActivation {
             !$0.isVisible || ($0 === launcherProtectedMain && launcherGate.suppressesReopen(now: now))
         } ?? false
         launcherProtectedMain = wasHidden ? window : nil
-        let ticket = launcherGate.begin(now: now)
+        let ticket = launcherGate.begin()
         return { [weak window] in
-            guard wasHidden else { return }
+            guard launcherGate.finish(ticket, now: ProcessInfo.processInfo.systemUptime), wasHidden else { return }
             let settle: @MainActor () -> Void = { [weak window] in
-                guard let window, launcherGate.generation == ticket, window === registeredMainWindow else { return }
+                guard let window, launcherGate.generation == ticket, window === registeredMainWindow,
+                      launcherGate.suppressesReopen(now: ProcessInfo.processInfo.systemUptime) else { return }
                 if window.isVisible { window.orderOut(nil) }
             }
             settle()
