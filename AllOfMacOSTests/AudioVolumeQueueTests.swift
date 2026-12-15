@@ -93,6 +93,30 @@ final class AudioVolumeQueueTests: XCTestCase {
         XCTAssertEqual(queue.waiting.map(\.change), [.set(20), .set(40), .set(50)])
     }
 
+    func testRejectedIntentSeparatesLaterInputFromTheWaitingTail() throws {
+        var queue = AudioVolumeQueue()
+        var rejected: [String] = []
+        func add(_ name: String, _ points: Double) {
+            let request = AudioVolumeRequest(target: target, change: .step(points), routeGeneration: 1, submittedAt: 0) { _ in }
+            if queue.enqueue(request) != nil { rejected.append(name) }
+        }
+        // Fill the queue so that its tail is an upward step.
+        for index in 0..<AudioVolumeQueue.maximumWaiting { add("fill\(index)", index.isMultiple(of: 2) ? -8 : 8) }
+        XCTAssertEqual(queue.waiting.last?.change, .step(8))
+        add("down", -8)
+        add("up", 8)
+        XCTAssertEqual(rejected, ["down", "up"], "Later input must not fold back across a rejected direction change")
+        XCTAssertEqual(queue.waiting.last?.change, .step(8))
+
+        let active = try XCTUnwrap(queue.beginNext(at: 0)).request
+        add("after", 8)
+        XCTAssertEqual(queue.waiting.suffix(2).map(\.change), [.step(8), .step(8)], "A freed slot starts a new run")
+        add("joined", 8)
+        XCTAssertEqual(queue.waiting.last?.change, .step(16), "Contiguous input after the new run merges again")
+        XCTAssertEqual(rejected, ["down", "up"])
+        XCTAssertTrue(queue.complete(active.id))
+    }
+
     func testQueueAndIngressStayBoundedAndRejectOverflow() {
         let admission = AudioVolumeAdmission()
         for _ in 0..<AudioVolumeAdmission.capacity { XCTAssertTrue(admission.reserve()) }
