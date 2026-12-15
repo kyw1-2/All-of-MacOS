@@ -102,6 +102,26 @@ final class AudioAlertVolumeTests: XCTestCase {
         XCTAssertEqual(reads, 2)
     }
 
+    func testStaleMenuCannotReverseActionOrRestoreDifferentVolume() async {
+        var writes: [Int] = []
+        let alerts = AudioAlertVolume { request in
+            if let request { writes.append(request) }
+            return Double(request ?? 40)
+        }
+        await alerts.refresh()
+        let firstMute = alerts.muteTarget
+        await alerts.applyMuteTarget(firstMute)?.value
+        let firstUnmute = alerts.muteTarget
+        XCTAssertNil(alerts.applyMuteTarget(firstMute))
+        await alerts.set(23)?.value
+        XCTAssertNil(alerts.applyMuteTarget(firstUnmute))
+        await alerts.applyMuteTarget(alerts.muteTarget)?.value
+        XCTAssertNil(alerts.applyMuteTarget(firstUnmute))
+        await alerts.applyMuteTarget(alerts.muteTarget)?.value
+        XCTAssertEqual(writes, [0, 23, 0, 23])
+        XCTAssertEqual(alerts.state, .ready(23))
+    }
+
     func testInvalidInjectedReadNeverFallsThroughToAppleScript() async {
         let result = await AudioOutputService.loadSystemAlertVolumePercent(read: { .nan })
         XCTAssertNil(result)

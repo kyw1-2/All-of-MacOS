@@ -1537,6 +1537,7 @@ private struct SoundEffectsRow: View {
     private var muteLabel: String { isMuted ? "Unmute system alerts" : "Mute system alerts" }
 
     var body: some View {
+        let target = alerts.muteTarget
         HStack(spacing: AOMSpace.x3) {
             HStack(spacing: AOMSpace.x2) {
                 DeviceGlyph(symbol: "bell")
@@ -1563,12 +1564,13 @@ private struct SoundEffectsRow: View {
                 ])
 #endif
             case .ready(let percent), .applying(let percent):
-                let help = isMuted && alerts.muteTarget == nil ? "Move the slider to unmute alerts" : muteLabel
+                let help = alerts.applying ? "Setting alert volume"
+                    : isMuted && target == nil ? "Move the slider to unmute alerts" : muteLabel
                 MuteButton(symbol: alerts.applying ? "ellipsis" : isMuted ? "bell.slash.fill" : "bell.fill",
-                           muted: isMuted) { toggleMute() }
-                    .accessibilityLabel(alerts.applying ? "Setting alert volume" : help)
+                           muted: isMuted) { toggleMute(target) }
+                    .accessibilityLabel(help)
                     .help(help)
-                    .disabled(alerts.muteTarget == nil || PresetManager.isUIPreview)
+                    .disabled(target == nil || PresetManager.isUIPreview)
                 Slider(value: Binding(get: { Double(percent) }, set: { alerts.set($0) }), in: 0...100)
                     .audioRowSlider()
                     .disabled(PresetManager.isUIPreview)
@@ -1582,8 +1584,8 @@ private struct SoundEffectsRow: View {
         .audioRowPadding()
         .contentShape(Rectangle())
         .contextMenu {
-            if alerts.muteTarget != nil {
-                Button(isMuted ? "Unmute System Alerts" : "Mute System Alerts") { toggleMute() }
+            if let target {
+                Button(target == 0 ? "Mute System Alerts" : "Unmute System Alerts") { toggleMute(target) }
                 Divider()
             }
             Button("Sound Settings…") { AudioSystemSettings.openSound() }
@@ -1595,9 +1597,9 @@ private struct SoundEffectsRow: View {
         }
     }
 
-    private func toggleMute() {
-        guard !PresetManager.isUIPreview, let target = alerts.muteTarget else { return }
-        alerts.set(Double(target))
+    private func toggleMute(_ target: Int?) {
+        guard !PresetManager.isUIPreview else { return }
+        alerts.applyMuteTarget(target)
     }
 }
 
