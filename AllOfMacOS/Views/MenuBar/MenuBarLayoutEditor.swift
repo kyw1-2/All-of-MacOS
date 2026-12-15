@@ -1163,7 +1163,7 @@ struct MenuBarMap: View {
             .opacity(Self.faintness(section))
             .overlay {
                 if selected {
-                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 3)
+                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 2)
                 }
             }
             // 7.37 (D4): where the keyboard is, in the system's focus colour

@@ -39,10 +39,10 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
    deepens on hover, radius `AOMRadius.object` (14). A group never holds a card that holds a group.
 3. *Rhythm varies.* A page has one dominant region (a board, a gallery, a mixer, an editor) and secondary groups
    that are visibly lighter. Never three equal cards in a row as decoration.
-4. *Colour means one thing.* Identity hue: the sidebar glyph and the object's own source (a clip's app colour, a
-   pinboard dot). Accent: the one primary action and the selection. Status: pills with words. Nothing else is
+4. *Colour means one thing.* Identity hue: the sidebar glyph and the object's own source (a pinboard dot; since
+   7.66 a clip's source is its app's icon, never a band of the app's colour — the shelf keeps its coloured headers). Accent: the one primary action and the selection. Status: pills with words. Nothing else is
    coloured — no tinted section backgrounds, no coloured icon tiles in content.
-5. *Selection is a highlight, focus is the keyboard's.* A selected object gets a 3 pt accent ring outside its edge
+5. *Selection is a highlight, focus is the keyboard's.* A selected object gets a 2 pt accent ring just outside its edge
    (grey when the window is inactive or the search field has the keyboard); a selected row a full-row fill. The
    focus ring shows only after a navigation key (`AOMFocusVisibility`); a click never draws one. Text fields keep
    the system's own ring unless they sit in a rounded bar, which then shows focus on the bar.
@@ -86,7 +86,8 @@ Controls and page chrome never take an identity colour.
   no edge; the hover and press steps are `groupHover` and `groupPressed`. A 1 pt hairline appears only with Increase
   Contrast or Show Borders. Glass is chrome only (toolbar, sidebar, HUDs, floating panels), never a card.
 - Objects (`aomObjectCard`: a clip, a capture, a tile) are `AOMColor.object` with a 0.5 pt hairline and a soft
-  shadow that lifts on hover, radius `AOMRadius.object` (14). A selected object gets a 3 pt ring outside its edge.
+  shadow that lifts on hover, radius `AOMRadius.object` (14). A selected object gets a 2 pt ring 1 pt outside its
+  edge (7.66; 3 pt before, which outshouted the content).
 - Selected chips and segments take `AOMColor.labelFill(scheme)` (a soft label fill) with a semibold label; text-only
   scope chips draw no edge unless Increase Contrast or Differentiate Without Color is on.
 - An instrument's master strip (`AOMDisplayPlate`, Audio's output line) is a card like any other, in both
@@ -111,9 +112,9 @@ Pages share the rules, not a template. `AOMMainTab.archetype` names each page's 
 | Archetype | Pages | Structure |
 |---|---|---|
 | Hub | Workspace | the launcher field first (Raycast, Linear), then what needs you and what runs, then recent work beside the quick actions (repeated runs are one line with a count and their times), then the tools |
-| Board | Clipboard, Activity | content first: Clipboard is a board of cards whose headers wear the source app's colour (Paste); the list + detail view stays in the View menu. Activity opens on its chart and the event log under it; picking an hour (or ←/→ on the chart) narrows the log, Esc returns; totals fold away |
-| Studio | Capture, Menu Bar | Capture: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted — over the three lanes, the selected icon's moves beside them, the other panes behind a Settings menu (Bartender, Ice) |
-| Instrument | Audio, System Tools | the live state first: Audio's master line (output device, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over a channel strip per app (SoundSource); System Tools' live meter (processor, memory, disk) over the status strip |
+| Board | Clipboard, Activity | content first: Clipboard is a list with the item beside it (Notes, Mail; 7.66) — the source app's icon, the title over the kind and the source, the time at the end — and a saved Gallery choice keeps the board of cards, whose header is one neutral line with the app's icon at 16 pt. Activity opens on its chart and the event log under it; picking an hour (or ←/→ on the chart) narrows the log, Esc returns; totals fold away |
+| Studio | Capture, Menu Bar | Capture's bar: Capture Area (the one filled button), Window, Full Screen and More, Record Screen plain at its end until it records (7.66); the gallery's pictures fit on a light well, and a selection pins Copy (filled), Save As… and Annotate at the bottom. The studio: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted — over the three lanes, the selected icon's moves beside them, the other panes behind a Settings menu (Bartender, Ice) |
+| Instrument | Audio, System Tools | the live state first: Audio's master line on one row (the output as a menu, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over the apps as a table — app, output, volume, options (7.66) — or, chosen, a channel strip per app (SoundSource); System Tools' live meter (processor, memory, disk) over the status strip |
 | Flow | Automation, Folder Rules, Text Actions | list + editor; an automation row reads as its flow: the input, an arrow, the action (Shortcuts, BetterTouchTool), and a step moves between Then and Else or out of the If from its menu; a folder rule reads as a sentence with its results before the editor (Hazel); Text Actions opens on the preview stage |
 | Form | Window Tiling, Files, Focus, Settings | grouped rows, as System Settings, after the page's object: Window Tiling's display map with its zone sets — on the empty display itself while there are none (advanced settings folded); Files' shelf and favourites (Relink… for a missing one); Settings' appearance samples in General, result groups named by their path ("General › Appearance") and Back to Results (Esc) |
 
@@ -173,7 +174,7 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   the launcher and the menu bar panel keep a thin overlay one (`AOMOverlayScrollers`, unless Always); a list sits in a rounded
   well (`aomListWell`), never the square `.bordered` style.
 - since 7.40: a running timer says its hours ("1:15:03", `AOMFormatters.clock`), never "75:03";
-  Record Screen is Capture's one filled button; the menu bar panel draws its fills from `AOMMenuBarPanelStyle` and
+  Capture Area is Capture's one filled button (7.66; Record Screen until then); the menu bar panel draws its fills from `AOMMenuBarPanelStyle` and
   says "paused" on its first line with Resume; Clipboard's By Meaning is a visible switch; empty lists use
   `AOMEmptyState` with their action; corners in the views are `AOMRadius` names drawn `.continuous`; status
   colours come from `AOMColor` (no `Color.green` or `.red`); loading is a `ProgressView`, not "…"; a search with
@@ -252,8 +253,9 @@ the detail moves under the title and wraps (`AOMSectionTitleText.detailLines`).
   interface's kind from SystemConfiguration ("Ethernet" on a Mac mini's en0, never "Wi-Fi" because it is en0),
   Capture says "Full Screen" as its button does, and a count says what it counts ("26 automation runs", not
   "26 automations ran").
-- **Saved is not applied**: a value that isn't in effect says so. With App Audio off, Audio's strips draw a quiet
-  fader and figure marked "Saved", and the route line names macOS's own path ("System output", "AirPlay by
+- **Saved is not applied**: a value that isn't in effect says so, once. With App Audio off, the Audio header says
+  the settings are kept, its strips and rows draw quiet (7.66: no "Saved" under every strip), and the route line
+  names macOS's own path ("System output", "AirPlay by
   macOS"); on, it names AOM's ("Direct stream → HomePod", "Queued stream → HomePod"). Rows that wait for a switch
   dim inside their section; the title and the line saying why keep full contrast (Text Actions' Show the Bar When).
 - **Panels follow the selection**: Files' inspector shows what was selected and folds while nothing is (Esc or

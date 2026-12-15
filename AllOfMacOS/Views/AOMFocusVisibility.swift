@@ -63,8 +63,8 @@ struct AOMFocusRingModifier: ViewModifier {
 extension View {
     /// 7.46 (DESIGN.md "Calm canvas, real objects"): the card of an object —
     /// a clip, a capture, a tile. `AOMColor.object` with a hairline and a soft
-    /// shadow that lifts on hover; a selected card gets a 3 pt accent ring
-    /// outside its edge, grey while the window is inactive or `dimSelection`
+    /// shadow that lifts on hover; a selected card gets a 2 pt accent ring
+    /// just outside its edge (7.66; 3 pt before), grey while the window is inactive or `dimSelection`
     /// (the search field has the keyboard). No scale, ever.
     func aomObjectCard(selected: Bool = false, dimSelection: Bool = false,
                        radius: CGFloat = AOMRadius.object) -> some View {
@@ -96,11 +96,13 @@ struct AOMObjectCard: ViewModifier {
                                    lineWidth: contrast == .increased ? 1 : 0.5)
             }
             .overlay {
+                // 7.66 (redesign): 2 pt, 1 pt off the edge (3 pt, 4 pt off
+                // before) — the selection marks the object, not the page.
                 if selected {
-                    RoundedRectangle(cornerRadius: radius + 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: radius + 3, style: .continuous)
                         .strokeBorder(activeState == .inactive || dimSelection ? AOMColor.textTertiary : AOMColor.accent,
-                                      lineWidth: 3)
-                        .padding(-4)
+                                      lineWidth: 2)
+                        .padding(-3)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
