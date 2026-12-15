@@ -67,7 +67,7 @@ enum ShareUpload {
                 let file = try await ScreenCaptureService.shared.writeToDiskAsync(capture, directory: directory)
                 let link = try await upload(file, connection: destination)
                 _ = TextActionPasteboard.copy(link.absoluteString)
-                GestureHUD.shared.show(title: "Capture Link Copied", detail: link.absoluteString)
+                GestureHUD.shared.show(title: "Capture Link Copied", detail: "Link on the clipboard")
             } catch {
                 GestureHUD.shared.show(title: "Capture Upload Failed", detail: ConnectFailureReason.describe(error))
             }
@@ -100,7 +100,7 @@ enum ShareUpload {
         if !links.isEmpty { TextActionPasteboard.copy(links.map(\.absoluteString).joined(separator: "\n")) }
         GestureHUD.shared.show(title: links.isEmpty ? (results.isEmpty ? "Compression" : "Compressed \(results.count)")
                                 : "Copied \(links.count) Upload Link\(links.count == 1 ? "" : "s")",
-                               detail: failures.first ?? links.first?.absoluteString ?? results.first?.lastPathComponent ?? "")
+                               detail: failures.first ?? (!links.isEmpty ? "Links on the clipboard" : results.first?.lastPathComponent ?? ""))
         return results
     }
 }

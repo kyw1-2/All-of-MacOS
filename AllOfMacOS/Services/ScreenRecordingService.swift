@@ -127,7 +127,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 try await startRecording(globalRect: display.frame)
                 completion?(isRecording)
             } catch {
-                GestureHUD.shared.show(title: "Recording Failed", detail: error.localizedDescription)
+                GestureHUD.shared.show(title: "Recording Failed", detail: error.localizedDescription, kind: .failure)
                 completion?(false)
             }
         }
@@ -139,7 +139,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             guard let self, let selected = rect, selected.width >= 30, selected.height >= 30 else { return }
             Task {
                 do { try await self.startRecording(globalRect: selected) }
-                catch { GestureHUD.shared.show(title: "Recording Failed", detail: error.localizedDescription) }
+                catch { GestureHUD.shared.show(title: "Recording Failed", detail: error.localizedDescription, kind: .failure) }
             }
         }.present()
     }
@@ -152,6 +152,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             // Any failed start, wherever it threw, takes the camera bubble down
             // and gives the desktop icons back.
             if !isRecording {
+                HUDPresenter.shared.setCaptureSuppressed(false, source: .recording)
                 RecordingCameraBubble.shared.hide()
                 RecordingDesktopIcons.shared.restore()
             }
@@ -283,6 +284,10 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 if RecordingCameraBubble.shared.isVisible { RecordingCameraBubble.shared.attach(camera.captureSession) }
             }
             if CaptureSettings.recordingKeystrokeOverlay { startKeyOverlay() }
+            // Hide passive HUD before the first stream can deliver pixels.
+            // Controls, the camera bubble and existing AOM app exclusion
+            // remain independent of this transient privacy state.
+            HUDPresenter.shared.setCaptureSuppressed(true, source: .recording)
             for (index, display) in displays.enumerated() {
                 let piece = globalRect.intersection(display.frame)
                 // The border and controls may open after the stream starts.
@@ -370,6 +375,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         ScreenRecordingBarController.shared.hide()
         for stream in streams { try? await stream.stopCapture() }
         streams.removeAll()
+        HUDPresenter.shared.setCaptureSuppressed(false, source: .recording)
         // After the last frame, so the icons coming back are never recorded.
         RecordingDesktopIcons.shared.restore()
         await drainRenders()
@@ -394,13 +400,15 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             let reason = interruption ?? writer.error?.localizedDescription ?? "The movie could not be finalized."
             RecordingEventLog.record("interrupted", file: url, detail: reason)
             GestureHUD.shared.show(title: "Recording Interrupted",
-                                   detail: "\(reason) Saved fragments are available for recovery when AOM next opens.")
+                                   detail: "\(reason) Saved fragments are available for recovery when AOM next opens.", kind: .failure)
             throw writer.error ?? CaptureError.captureFailed("The recording could not finalize. Its fragments have been retained.")
         }
         if needsMix {
             do { try await RecordingExportService.mixRecordedAudio(in: url) }
             catch {
-                GestureHUD.shared.show(title: "Audio Mix Warning", detail: "Both audio tracks were saved, but could not be mixed: \(error.localizedDescription)")
+                GestureHUD.shared.show(title: "Audio Mix Warning",
+                                       detail: "Both audio tracks were saved, but could not be mixed: \(error.localizedDescription)",
+                                       kind: .failure)
             }
         }
         // The recovery journal keeps this take until it is in Capture History
@@ -454,13 +462,13 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                     loops: CaptureSettings.recordingGIFLoops)
                 NSWorkspace.shared.activateFileViewerSelecting([gif])
                 if outcome.event == "saved" { GestureHUD.shared.show(title: "GIF Saved", detail: gif.lastPathComponent) }
-                else { GestureHUD.shared.show(title: "GIF Saved — \(outcome.title)", detail: outcome.detail) }
+                else { GestureHUD.shared.show(title: "GIF Saved — \(outcome.title)", detail: outcome.detail, kind: .failure) }
             } catch {
-                GestureHUD.shared.show(title: "GIF Export Failed", detail: "MP4 retained. \(error.localizedDescription)")
+                GestureHUD.shared.show(title: "GIF Export Failed", detail: "MP4 retained. \(error.localizedDescription)", kind: .failure)
                 warnings.append("GIF export failed: \(error.localizedDescription)")
             }
         } else {
-            GestureHUD.shared.show(title: outcome.title, detail: outcome.detail)
+            GestureHUD.shared.show(title: outcome.title, detail: outcome.detail, kind: outcome.event == "saved" ? .completed : .failure)
         }
         RecordingEventLog.record(outcome.event, file: presentation,
                                  detail: ([interruption].compactMap { $0 } + warnings).joined(separator: " | "))
@@ -497,7 +505,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 try await startRecording(globalRect: rect)
                 if isRecording { GestureHUD.shared.show(title: "Recording Restarted", detail: "") }
             } catch {
-                GestureHUD.shared.show(title: "Recording could not restart", detail: error.localizedDescription)
+                GestureHUD.shared.show(title: "Recording could not restart", detail: error.localizedDescription, kind: .failure)
             }
             // No new take: give back what the first one changed.
             if !isRecording {
@@ -520,6 +528,9 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         Task {
             defer { isStopping = false }
             for stream in activeStreams { try? await stream.stopCapture() }
+            // clearSession() drops the service's references before the stop
+            // requests. The local streams still own the actual capture.
+            HUDPresenter.shared.setCaptureSuppressed(false, source: .recording)
             // 7.27.1: frames already on the render queue finish before the
             // writers are cancelled (they were appended to a cancelled writer).
             await drainRenders()
@@ -531,8 +542,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 sidecarQueue.async { try? FileManager.default.removeItem(at: AOMCursorTrack.sidecarURL(for: url)) }
                 RecordingRecovery.remove(url)
             }
+            if announce { GestureHUD.shared.show(title: "Recording Discarded", detail: "") }
         }
-        if announce { GestureHUD.shared.show(title: "Recording Discarded", detail: "") }
     }
 
     private func clearSession() {
@@ -566,7 +577,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             // not be announced as a normal stop.
             self.interruption = "macOS stopped the screen capture: \(reason)."
             do { _ = try await self.stopRecording() }
-            catch { GestureHUD.shared.show(title: "Recording Interrupted", detail: error.localizedDescription) }
+            catch { GestureHUD.shared.show(title: "Recording Interrupted", detail: error.localizedDescription, kind: .failure) }
         }
     }
 

@@ -304,6 +304,5 @@ enum SceneAutomation {
         var trigger = Trigger(name: "Scene: \(scene.name)", input: .systemEvent(kind))
         trigger.actions = [TriggerAction(actionType: .runScene, parameters: parameters)]
         state.addTrigger(trigger)
-        GestureHUD.shared.show(title: "Automation Added", detail: "\(scene.name) runs \(kind.displayName.lowercased()).")
     }
 }

@@ -629,7 +629,6 @@ final class QuickAccessOverlayController {
             return
         }
         refreshView()
-        GestureHUD.shared.show(title: label, detail: "\(image.width) × \(image.height) px")
     }
 
     private var canScaleRetina: Bool {
