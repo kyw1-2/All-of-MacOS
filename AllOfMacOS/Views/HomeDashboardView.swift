@@ -21,6 +21,7 @@ struct AOMHomeView: View {
     @State private var weekCache = WorkspaceWeekCache()
     @State private var graphDay = Calendar.current.startOfDay(for: Date())
     @State private var runCache = WorkspaceRunCache()
+    @State private var recentCopies = WorkspaceCopyGate()
     /// 7.53: read in actions, not observed. The page redraws from the
     /// summaries below, which change only when what it shows changes.
     private let clipboard = ClipboardStore.shared
@@ -170,6 +171,8 @@ struct AOMHomeView: View {
                 .help("New Automation (⌘N)")
             }
         }
+        .onChange(of: showsOverview) { _, _ in recentCopies.invalidate() }
+        .onChange(of: showsRecent) { _, _ in recentCopies.invalidate() }
         .onReceive(AOMGuideRequest.shared.$pending) { pending in
             guard pending else { return }
             AOMGuideRequest.shared.taken()
@@ -181,6 +184,7 @@ struct AOMHomeView: View {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("--aom-preview-setup-guide") { showGuide() }
             guard AOMPreviewSection.enabled else { return }
+            if args.contains("--aom-preview-workspace-tools") { showsOverview = false }
             if args.contains("--aom-preview-workspace-paused") {
                 // Isolated in-memory state; do not run or persist an engine command.
                 appState.globalEnabled = false
@@ -289,20 +293,12 @@ struct AOMHomeView: View {
                 AOMLauncherField()
                     .frame(maxWidth: .infinity)
             }
-            HStack(spacing: AOMSpace.x3) {
-                WorkspaceStatusLine(state: state) { heroAction(state) }
-                if !showsOverview && directoryScope != .setup {
-                    Button(action: showGuide) {
-                        Label("Setup Guide", systemImage: "book")
-                    }
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .help("Find settings for menu bar stats, icons, shortcuts and more")
-                }
-            }
-            .frame(width: inline ? statusWidth : nil)
-            .frame(minHeight: inline ? AOMSize.commandField : nil)
+            // In All Tools the adjacent Setup Guide scope already owns that route.
+            WorkspaceStatusLine(state: state) { heroAction(state) }
+                .frame(width: inline ? statusWidth : nil)
+                .frame(minHeight: inline ? AOMSize.commandField : nil)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-            .aomPreviewSection("workspace.status", ["state": state.previewName, "overview": showsOverview])
+                .aomPreviewSection("workspace.status", ["state": state.previewName, "overview": showsOverview])
 #endif
         }
     }
@@ -327,17 +323,27 @@ struct AOMHomeView: View {
                         Button(action: link.action) { Label(link.title, systemImage: link.symbol) }
                     }
                 } label: {
-                    Text("More").font(AOMFont.callout.weight(.medium))
+                    HStack(spacing: AOMSpace.x0_5) {
+                        Text("More")
+                        Image(systemName: "chevron.down").imageScale(.small)
+                    }
+                    .aomText(AOMFont.callout.weight(.medium), AOMColor.textSecondary)
+                    .padding(.horizontal, AOMSpace.x2)
+                    .frame(minHeight: AOMIcon.row + AOMSpace.x0_5)
+                    .contentShape(Capsule())
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .tint(AOMColor.textSecondary)
                 .fixedSize()
                 .help("Open Setup Guide, Menu Bar or another utility")
                 .accessibilityLabel("More links and utilities")
             }
             AOMDivider()
             WorkspaceDestinationKey(title: "Displays", symbol: "display") { DisplayMenu.present() }
-            WorkspaceDestinationKey(title: "Audio Mixer", symbol: "slider.vertical.3", action: openAudio)
+            WorkspaceDestinationKey(title: "Audio · Mixer", symbol: AOMSidebarRoutes.symbol(for: .audio), action: openAudio)
                 .help("Open Audio on the Mixer tab")
+                .accessibilityLabel("Open the Mixer in Audio")
             WorkspaceDestinationKey(title: "Keyboard Shortcuts", symbol: "keyboard") { openSettingsTarget("shortcuts") }
         }
         .accessibilityElement(children: .contain)
@@ -514,7 +520,11 @@ struct AOMHomeView: View {
                 }
                 .help("Pause every gesture, shortcut, snap and clipboard capture")
                 Divider()
-                Button("All Tools", systemImage: "square.grid.2x2") { showsOverview = false }
+                if showsOverview {
+                    Button("All Tools", systemImage: "square.grid.2x2") { showsOverview = false }
+                } else {
+                    Button("Now", systemImage: "clock") { showsOverview = true }
+                }
                 Button("Activity", systemImage: "chart.bar") { appState.selectedMainTab = .insights }
             } label: {
                 Label("Status", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
@@ -522,7 +532,7 @@ struct AOMHomeView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Pause AOM, or open All Tools or Activity")
+            .help(showsOverview ? "Pause AOM, or open All Tools or Activity" : "Pause AOM, or open Now or Activity")
             .accessibilityLabel("Status menu")
         case .paused:
             Button {
@@ -1215,65 +1225,74 @@ struct AOMHomeView: View {
     // MARK: Recent activity
 
     fileprivate func recentEvents(using index: WorkspaceRunIndex) -> [WorkspaceActivity] {
-        var events: [WorkspaceActivity] = []
-        // 7.36 (Codex Workspace P2): runs of one automation in a row are
-        // one line with a count, so read further back than the list shows.
-        // 7.62 (Ghidra report N15/U14): a run's line is known by its automation
-        // and time, not its place in the log, so a new run doesn't re-identify
-        // every line below it (the list flickered).
-        var seen: [String: Int] = [:]
-        for event in activity.value.suffix(Self.recentLimit * Self.runLookback).reversed() {
-            let attribution = index.resolve(event)
-            let base = "\(attribution.groupKey).\(event.timestamp.timeIntervalSince1970)"
-            let repeats = seen[base, default: 0]
-            seen[base] = repeats + 1
-            let trigger = attribution.trigger
-            // 7.40.2: an automation deleted since keeps the name it ran under,
-            // or says it was deleted, instead of only its input ("Ran ⌘K").
-            let title = WorkspaceRunAttribution.title(event, trigger: trigger)
-            events.append(WorkspaceActivity(id: repeats == 0 ? base : "\(base).\(repeats)", module: .automation,
-                                            title: title, date: event.timestamp,
-                                            open: { if let trigger { open(trigger) } else { appState.selectedMainTab = .gestures } },
-                                            groupKey: attribution.groupKey, subject: trigger?.displayName))
+        let captures = captureSummary.value.head
+        let clips = clipboardSummary.value.head
+        let order = index.recent(captures: captures, clips: clips, limit: Self.recentLimit, lookback: Self.runLookback)
+        return order.rows.map { row in
+            switch row.source {
+            case .run(let offset):
+                let event = index.events[offset]
+                let trigger = index.resolve(event).trigger
+                let title = WorkspaceRunAttribution.title(event, trigger: trigger)
+                return WorkspaceActivity(id: row.id, module: row.module, title: title, date: row.date,
+                                         open: { if let trigger { open(trigger) } else { appState.selectedMainTab = .gestures } },
+                                         dates: row.dates, groupKey: row.groupingKey, subject: trigger?.displayName)
+            case .capture(let offset):
+                let entry = captures[offset]
+                let verb = entry.kind == .videoRecording ? "Recorded" : "Captured"
+                return WorkspaceActivity(id: row.id, module: row.module, title: "\(verb) \(entry.displayName)", date: row.date,
+                                         open: { openCapture(entry, copy: false) },
+                                         menu: [("Copy", { openCapture(entry, copy: true) }),
+                                                ("Show in Capture", { appState.selectedMainTab = .capture })],
+                                         openLabel: "Edit", dates: row.dates,
+                                         groupKey: row.groupingKey, subject: entry.displayName)
+            case .clip(let offset):
+                let entry = clips[offset]
+                let source = entry.sourceName.map { " from \($0)" } ?? ""
+                let label = "“\(entry.title)”\(source)"
+                return WorkspaceActivity(id: row.id, module: row.module, title: "Copied \(label)", date: row.date,
+                                         open: { copy(entry) },
+                                         menu: [("Show in Clipboard", { appState.selectedMainTab = .clipboard })],
+                                         openLabel: "Copy", dates: row.dates, groupKey: row.groupingKey, subject: label)
+            }
         }
-        for entry in history.entries.prefix(Self.recentLimit) {
-            let verb = entry.kind == .videoRecording ? "Recorded" : "Captured"
-            events.append(WorkspaceActivity(id: "capture.\(entry.id)", module: .capture,
-                                            title: "\(verb) \(entry.displayName)", date: entry.capturedAt,
-                                            open: { CaptureItemActions.edit(entry) },
-                                            menu: [("Copy", {
-                                                CaptureItemActions.copy(entry) { failure in
-                                                    if let failure { toast.show(failure, tone: .warning) }
-                                                    else { toast.show("Copied capture") }
-                                                }
-                                            }),
-                                                   ("Show in Capture", { appState.selectedMainTab = .capture })],
-                                            openLabel: "Edit", groupKey: "capture.\(entry.id)", subject: entry.displayName))
-        }
-        for entry in clipboardSummary.value.head.prefix(Self.recentLimit) {
-            let source = entry.sourceName.map { " from \($0)" } ?? ""
-            // 7.40.1: a hidden secret's title is the start of its value; the
-            // activity line names it by the lock label, as Clipboard's list does.
-            events.append(WorkspaceActivity(id: "clip.\(entry.id)", module: .clipboard,
-                                            title: "Copied “\(ClipboardSecretDisplay.title(entry).prefix(48))”\(source)", date: entry.lastCopiedAt,
-                                            open: { copy(entry) },
-                                            menu: [("Show in Clipboard", { appState.selectedMainTab = .clipboard })],
-                                            openLabel: "Copy", groupKey: "clip.\(entry.id)"))
-        }
-        return Array(WorkspaceActivity.grouped(events.sorted { $0.date > $1.date }).prefix(Self.recentLimit))
     }
 
     /// How many automation runs per listed line are read for grouping.
     static let runLookback = 8
 
-    private func copy(_ entry: ClipboardEntry) {
+    private func copy(_ entry: WorkspaceClipboardSummary.Item) {
+        guard !PresetManager.isUIPreview, showsOverview, showsRecent,
+              let current = recentCopies.begin(on: pageActivity) else { return }
         Task {
             do {
-                _ = try await clipboard.writeAsync(entryIDs: [entry.id], plainText: false, playSound: true)
-                toast.show("Copied “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
+                let title = try await entry.intent.write(to: clipboard) {
+                    guard current(), showsOverview, showsRecent else { return nil }
+                    return entry.candidate(in: clipboard.entries, limit: Self.recentLimit)
+                }
+                if current() { toast.show("Copied “\(title)”") }
+            } catch is CancellationError {
+                if !Task.isCancelled, current() { toast.show("This copy changed or expired.", tone: .warning) }
             } catch {
-                toast.show("Could not copy: \(error.localizedDescription)", tone: .danger)
+                if current() { toast.show("Could not copy: \(error.localizedDescription)", tone: .danger) }
             }
+        }
+    }
+
+    private func openCapture(_ entry: WorkspaceCaptureSummary.Item, copy: Bool) {
+        guard !PresetManager.isUIPreview, pageActivity.isActive, showsOverview, showsRecent else { return }
+        guard let live = entry.resolve(in: history.entries, limit: Self.recentLimit) else {
+            toast.show("This capture changed. Choose it again.", tone: .warning)
+            return
+        }
+        if !copy { CaptureItemActions.edit(live); return }
+        guard let current = recentCopies.begin(on: pageActivity) else { return }
+        CaptureItemActions.copy(live, isCurrent: {
+            current() && showsOverview && showsRecent && entry.resolve(in: history.entries, limit: Self.recentLimit) != nil
+        }) { failure in
+            guard current() else { return }
+            if let failure { toast.show(failure, tone: .warning) }
+            else { toast.show("Copied capture") }
         }
     }
 
@@ -1469,6 +1488,7 @@ private struct WorkspaceAttentionRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(item.actionTitle, action: item.action)
                 .buttonStyle(AOMSoftButtonStyle())
+                .accessibilityLabel("\(item.actionTitle): \(item.text)")
             if item.kind == .suggestion {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
@@ -1707,8 +1727,9 @@ extension AOMPermission {
 enum CaptureItemActions {
     /// Workspace and the launcher offer a file + PNG together. Use the
     /// gallery's off-main encoder and its single guarded pasteboard commit.
-    static func copy(_ entry: CaptureHistoryEntry, completion: ((String?) -> Void)? = nil) {
-        CapturePreviewActions.copyReporting(entry, includeVerifiedFile: true) { failure in
+    static func copy(_ entry: CaptureHistoryEntry, isCurrent: @escaping @MainActor () -> Bool = { true },
+                     completion: ((String?) -> Void)? = nil) {
+        CapturePreviewActions.copyReporting(entry, includeVerifiedFile: true, isCurrent: isCurrent) { failure in
             if let completion { completion(failure) }
             else if let failure { GestureHUD.shared.show(title: "Copy Failed", detail: failure) }
         }

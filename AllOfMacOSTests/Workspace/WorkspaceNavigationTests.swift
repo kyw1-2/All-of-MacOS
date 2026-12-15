@@ -1,9 +1,20 @@
+import AppKit
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
 
 @MainActor
 final class WorkspaceNavigationTests: XCTestCase {
+    func testBothSidebarSizesAndTheCollapsedLauncherHaveRealSystemGlyphs() {
+        let glyph = AOMSidebarRoutes.launcherSymbol
+        XCTAssertNotNil(NSImage(systemSymbolName: glyph, accessibilityDescription: nil), glyph)
+        for tab in AOMMainTab.allCases {
+            let symbol = AOMSidebarRoutes.symbol(for: tab)
+            XCTAssertEqual(symbol, tab.identity.outlineSymbol)
+            XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), tab.title)
+        }
+    }
+
     func testLatestKeyboardOrPointerChoiceWinsWithoutVisitingDiscardedPages() throws {
         let history = AOMNavigationHistory()
         let navigation = AOMNavigation(history: history, persistsLastPage: false)

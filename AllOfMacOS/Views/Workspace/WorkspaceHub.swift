@@ -104,6 +104,7 @@ struct WorkspaceDestinationKey: View {
         Button(action: action) {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: symbol)
+                    .aomText(AOMFont.section, AOMColor.textGuide)
                     .frame(width: AOMIcon.identityRow)
                     .accessibilityHidden(true)
                 Text(title)
@@ -128,7 +129,7 @@ struct WorkspaceDestinationKey: View {
 // MARK: - Live rows
 
 /// One session that runs (Keep Awake, a muted mic) or
-/// something waiting to resume (a paused clipboard or automations).
+/// something waiting to resume (a paused clipboard).
 struct WorkspaceLiveItem: Identifiable {
     let id: String
     let symbol: String
