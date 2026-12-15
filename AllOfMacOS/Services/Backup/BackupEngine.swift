@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import CryptoKit
+import Darwin
 import Foundation
 
 /// 7.25 (DeepSeek 2026-11-28 §5.1, Carbon Copy Cloner): backup sets — a
@@ -212,9 +213,8 @@ struct BackupResult: Equatable {
         parts.append("\(verified) verified")
         if !verifyFailures.isEmpty { parts.append("\(verifyFailures.count) failed verification") }
         if !failures.isEmpty { parts.append("\(failures.count) not copied") }
-        if !unreadable.isEmpty {
-            parts.append("\(unreadable.count) couldn't be read" + (heldDeletions > 0 ? ", \(heldDeletions) removals held" : ""))
-        }
+        if !unreadable.isEmpty { parts.append("\(unreadable.count) couldn't be read") }
+        if heldDeletions > 0 { parts.append("\(heldDeletions) removals held") }
         if cancelled { parts.append("stopped") }
         return parts.joined(separator: " · ")
     }
@@ -325,12 +325,18 @@ enum BackupEngine {
             }
             done += 1; progress(done, total)
         }
-        if !result.cancelled, !plan.deletions.isEmpty {
+        if !result.cancelled, !plan.deletions.isEmpty, !result.failures.isEmpty {
+            // A blocked file may have collided with a whole destination
+            // folder. Its children are not orphans to move to SafetyNet.
+            result.heldDeletions += plan.deletions.count
+            progress(total, total)
+        } else if !result.cancelled, !plan.deletions.isEmpty {
             let net = destination.appendingPathComponent(safetyNetFolder).appendingPathComponent(safetyNetFormatter.string(from: now))
             for path in plan.deletions {
                 if isCancelled() { result.cancelled = true; break }
                 let item = destination.appendingPathComponent(path), kept = net.appendingPathComponent(path)
                 do {
+                    guard try CopyLeaf(item) != nil else { throw Failure.missing(path) }
                     try fm.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try fm.moveItem(at: item, to: kept)
                     result.movedToSafetyNet += 1
@@ -368,44 +374,60 @@ enum BackupEngine {
         return Int64.max
     }
 
-    /// Copies one item (a file or a symlink), replacing what is there, with
-    /// its dates. Via a temporary name, so a cut-off copy never replaces a
-    /// good one.
+    /// A scan lists file and link leaves, not directories. A missing entry
+    /// in that list is not proof that the destination name is free.
+    private struct CopyLeaf: Equatable {
+        let device: dev_t
+        let inode: ino_t
+        let kind: mode_t
+        let size: Int64
+        let changedSeconds: Int
+        let changedNanos: Int
+
+        init?(_ url: URL) throws {
+            var item = stat()
+            guard lstat(url.path, &item) == 0 else {
+                if errno == ENOENT { return nil }
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            let type = item.st_mode & S_IFMT
+            guard type == S_IFREG || type == S_IFLNK else {
+                throw Failure.unsafe("A folder or special item has the same name. Check both folders and try again.")
+            }
+            device = item.st_dev
+            inode = item.st_ino
+            kind = type
+            size = item.st_size
+            changedSeconds = item.st_ctimespec.tv_sec
+            changedNanos = item.st_ctimespec.tv_nsec
+        }
+    }
+
+    /// Stage beside the target. Replacing a file or the link itself with
+    /// rename cannot replace a directory with a non-directory. If a volume
+    /// refuses, report the failure; never move a tree aside or remove it.
     static func copy(_ from: URL, to: URL) throws {
         let fm = FileManager.default
+        guard let source = try CopyLeaf(from) else { throw Failure.missing(from.lastPathComponent) }
+        let original = try CopyLeaf(to)
         try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
         let temporary = to.deletingLastPathComponent().appendingPathComponent(".aom-copy-\(UUID().uuidString)")
         try fm.copyItem(at: from, to: temporary)
-        do {
-            if (try? fm.destinationOfSymbolicLink(atPath: to.path)) != nil {
-                // 7.60 (line audit W21): rename(2) replaces the link itself in
-                // one step; removing it first lost it when the move failed.
-                guard rename(temporary.path, to.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            } else if (try? to.checkResourceIsReachable()) == true {
-                do {
-                    // Atomic swap: if it fails, the old copy is still there.
-                    _ = try fm.replaceItemAt(to, withItemAt: temporary)
-                } catch {
-                    // exFAT, FAT and some SMB shares refuse the swap: move
-                    // the old file aside (same folder), put the new one in,
-                    // and bring the old one back if that fails.
-                    let aside = to.deletingLastPathComponent().appendingPathComponent(".aom-old-\(UUID().uuidString)")
-                    try fm.moveItem(at: to, to: aside)
-                    do {
-                        try fm.moveItem(at: temporary, to: to)
-                    } catch {
-                        try? fm.moveItem(at: aside, to: to)
-                        throw error
-                    }
-                    try? fm.removeItem(at: aside)
-                }
-            } else {
-                try fm.moveItem(at: temporary, to: to)
-            }
-        } catch {
-            try? fm.removeItem(at: temporary)
-            throw error
+        guard let staged = try CopyLeaf(temporary) else { throw Failure.missing(temporary.lastPathComponent) }
+        var committed = false
+        defer {
+            if !committed, (try? CopyLeaf(temporary)) == staged { _ = unlink(temporary.path) }
         }
+        guard staged.kind == source.kind, try CopyLeaf(from) == source, try CopyLeaf(to) == original else {
+            throw Failure.unsafe("A backup item changed during copying. Check both folders and try again.")
+        }
+        if original == nil {
+            // FileManager.moveItem does not overwrite an existing item.
+            try fm.moveItem(at: temporary, to: to)
+        } else if rename(temporary.path, to.path) != 0 {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        committed = true
     }
 
     static func sameContents(_ a: URL, _ b: URL) -> Bool {
