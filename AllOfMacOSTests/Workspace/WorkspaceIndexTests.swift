@@ -102,4 +102,45 @@ final class WorkspaceIndexTests: XCTestCase {
         XCTAssertNil(empty.resolve(legacy).trigger)
         XCTAssertEqual(empty.plan.timestamps.count, 2, "Activity includes past runs of deleted automations")
     }
+
+    func testLastVisibleRunGroupCollectsItsEntireTailEvenWhenLogOrderChanged() {
+        let a = Trigger(name: "A", input: .namedTrigger("alpha"))
+        let b = Trigger(name: "B", input: .namedTrigger("beta"))
+        let events = [run(b, at: 22), run(a, at: 18), run(b, at: 20),
+                      run(a, at: 24), run(b, at: 21, legacy: true)]
+        let index = WorkspaceRunIndex(triggers: [a,b], events: events)
+        let order = index.recent(captures: [], clips: [], limit: 2, lookback: 8)
+        XCTAssertEqual(order.rows.map(\.source), [.run(3), .run(0)])
+        XCTAssertEqual(order.rows.last?.dates, [events[0].timestamp, events[4].timestamp, events[2].timestamp])
+        XCTAssertTrue(order === index.recent(captures: [], clips: [], limit: 2, lookback: 8))
+        let less = index.recent(captures: [], clips: [], limit: 1, lookback: 8)
+        XCTAssertFalse(order === less)
+        XCTAssertEqual(less.rows.map(\.source), [.run(3)])
+    }
+
+    func testRecentOrderKeepsStableTiesButNeverCachesTheCurrentClipOrAction() {
+        let a = Trigger(name: "A", input: .namedTrigger("alpha"))
+        let b = Trigger(name: "B", input: .namedTrigger("beta"))
+        let events = [run(a, at: 42), run(b, at: 42), run(a, at: 42)]
+        let index = WorkspaceRunIndex(triggers: [a,b], events: events)
+        var clip = ClipboardEntry(title: "First", createdAt: events[0].timestamp,
+                                  lastCopiedAt: events[0].timestamp, items: [])
+        func order() -> WorkspaceRecentOrder {
+            index.recent(captures: [], clips: [WorkspaceClipboardSummary.Item(clip)], limit: 5, lookback: 8)
+        }
+        let initial = order()
+        XCTAssertEqual(initial.rows.map(\.source), [.run(2), .run(1), .run(0), .clip(0)])
+        XCTAssertEqual(Set(initial.rows.map(\.id)).count, 4)
+        let reviewed = WorkspaceClipboardSummary.Item(clip)
+        clip.contentRevision = UUID()
+        clip.title = "Replacement"
+        XCTAssertTrue(initial === order(), "Ordering is independent of content. Actions are rebuilt from live entries.")
+        XCTAssertNil(reviewed.intent.resolve(clip), "Reusing order must never authorize the replacement")
+        clip.lastCopiedAt.addTimeInterval(2)
+        XCTAssertEqual(order().rows.first?.source, .clip(0))
+        let afterCopy = order()
+        clip.id = UUID()
+        XCTAssertFalse(afterCopy === order())
+    }
+
 }

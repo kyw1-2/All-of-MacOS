@@ -1225,46 +1225,37 @@ struct AOMHomeView: View {
     // MARK: Recent activity
 
     fileprivate func recentEvents(using index: WorkspaceRunIndex) -> [WorkspaceActivity] {
-        var events: [WorkspaceActivity] = []
-        // 7.36 (Codex Workspace P2): runs of one automation in a row are
-        // one line with a count, so read further back than the list shows.
-        // 7.62 (Ghidra report N15/U14): a run's line is known by its automation
-        // and time, not its place in the log, so a new run doesn't re-identify
-        // every line below it (the list flickered).
-        var seen: [String: Int] = [:]
-        for event in activity.value.suffix(Self.recentLimit * Self.runLookback).reversed() {
-            let attribution = index.resolve(event)
-            let base = "\(attribution.groupKey).\(event.timestamp.timeIntervalSince1970)"
-            let repeats = seen[base, default: 0]
-            seen[base] = repeats + 1
-            let trigger = attribution.trigger
-            // 7.40.2: an automation deleted since keeps the name it ran under,
-            // or says it was deleted, instead of only its input ("Ran ⌘K").
-            let title = WorkspaceRunAttribution.title(event, trigger: trigger)
-            events.append(WorkspaceActivity(id: repeats == 0 ? base : "\(base).\(repeats)", module: .automation,
-                                            title: title, date: event.timestamp,
-                                            open: { if let trigger { open(trigger) } else { appState.selectedMainTab = .gestures } },
-                                            groupKey: attribution.groupKey, subject: trigger?.displayName))
+        let captures = captureSummary.value.head
+        let clips = clipboardSummary.value.head
+        let order = index.recent(captures: captures, clips: clips, limit: Self.recentLimit, lookback: Self.runLookback)
+        return order.rows.map { row in
+            switch row.source {
+            case .run(let offset):
+                let event = index.events[offset]
+                let trigger = index.resolve(event).trigger
+                let title = WorkspaceRunAttribution.title(event, trigger: trigger)
+                return WorkspaceActivity(id: row.id, module: row.module, title: title, date: row.date,
+                                         open: { if let trigger { open(trigger) } else { appState.selectedMainTab = .gestures } },
+                                         dates: row.dates, groupKey: row.groupingKey, subject: trigger?.displayName)
+            case .capture(let offset):
+                let entry = captures[offset]
+                let verb = entry.kind == .videoRecording ? "Recorded" : "Captured"
+                return WorkspaceActivity(id: row.id, module: row.module, title: "\(verb) \(entry.displayName)", date: row.date,
+                                         open: { openCapture(entry, copy: false) },
+                                         menu: [("Copy", { openCapture(entry, copy: true) }),
+                                                ("Show in Capture", { appState.selectedMainTab = .capture })],
+                                         openLabel: "Edit", dates: row.dates,
+                                         groupKey: row.groupingKey, subject: entry.displayName)
+            case .clip(let offset):
+                let entry = clips[offset]
+                let source = entry.sourceName.map { " from \($0)" } ?? ""
+                let label = "“\(entry.title)”\(source)"
+                return WorkspaceActivity(id: row.id, module: row.module, title: "Copied \(label)", date: row.date,
+                                         open: { copy(entry) },
+                                         menu: [("Show in Clipboard", { appState.selectedMainTab = .clipboard })],
+                                         openLabel: "Copy", dates: row.dates, groupKey: row.groupingKey, subject: label)
+            }
         }
-        for entry in captureSummary.value.head.prefix(Self.recentLimit) {
-            let verb = entry.kind == .videoRecording ? "Recorded" : "Captured"
-            events.append(WorkspaceActivity(id: "capture.\(entry.id)", module: .capture,
-                                            title: "\(verb) \(entry.displayName)", date: entry.capturedAt,
-                                            open: { openCapture(entry, copy: false) },
-                                            menu: [("Copy", { openCapture(entry, copy: true) }),
-                                                   ("Show in Capture", { appState.selectedMainTab = .capture })],
-                                            openLabel: "Edit", groupKey: "capture.\(entry.id)", subject: entry.displayName))
-        }
-        for entry in clipboardSummary.value.head.prefix(Self.recentLimit) {
-            let source = entry.sourceName.map { " from \($0)" } ?? ""
-            // The summary already applies Clipboard's live concealment preference.
-            events.append(WorkspaceActivity(id: "clip.\(entry.id)", module: .clipboard,
-                                            title: "Copied “\(entry.title)”\(source)", date: entry.lastCopiedAt,
-                                            open: { copy(entry) },
-                                            menu: [("Show in Clipboard", { appState.selectedMainTab = .clipboard })],
-                                            openLabel: "Copy", groupKey: "clip.\(entry.id)", subject: "“\(entry.title)”\(source)"))
-        }
-        return Array(WorkspaceActivity.grouped(events.sorted { $0.date > $1.date }).prefix(Self.recentLimit))
     }
 
     /// How many automation runs per listed line are read for grouping.

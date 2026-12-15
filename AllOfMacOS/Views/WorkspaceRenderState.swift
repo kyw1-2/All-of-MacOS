@@ -72,9 +72,8 @@ final class WorkspaceRunCache {
                 .sink { [weak self] _ in self?.plan = nil }
         }
         let triggers = state.currentPreset.triggers
-        if let plan { return WorkspaceRunIndex(triggers: triggers, plan: plan) }
-        let index = WorkspaceRunIndex(triggers: triggers, events: activity.value)
-        plan = index.plan
+        let index = WorkspaceRunIndex(triggers: triggers, events: activity.value, plan: plan)
+        if plan == nil { plan = index.plan }
         return index
     }
 }
