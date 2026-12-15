@@ -21,6 +21,7 @@ struct AOMHomeView: View {
     @State private var weekCache = WorkspaceWeekCache()
     @State private var graphDay = Calendar.current.startOfDay(for: Date())
     @State private var runCache = WorkspaceRunCache()
+    @State private var recentCopies = WorkspaceCopyGate()
     /// 7.53: read in actions, not observed. The page redraws from the
     /// summaries below, which change only when what it shows changes.
     private let clipboard = ClipboardStore.shared
@@ -170,6 +171,8 @@ struct AOMHomeView: View {
                 .help("New Automation (⌘N)")
             }
         }
+        .onChange(of: showsOverview) { _, _ in recentCopies.invalidate() }
+        .onChange(of: showsRecent) { _, _ in recentCopies.invalidate() }
         .onReceive(AOMGuideRequest.shared.$pending) { pending in
             guard pending else { return }
             AOMGuideRequest.shared.taken()
@@ -1242,26 +1245,20 @@ struct AOMHomeView: View {
                                             open: { if let trigger { open(trigger) } else { appState.selectedMainTab = .gestures } },
                                             groupKey: attribution.groupKey, subject: trigger?.displayName))
         }
-        for entry in history.entries.prefix(Self.recentLimit) {
+        for entry in captureSummary.value.head.prefix(Self.recentLimit) {
             let verb = entry.kind == .videoRecording ? "Recorded" : "Captured"
             events.append(WorkspaceActivity(id: "capture.\(entry.id)", module: .capture,
                                             title: "\(verb) \(entry.displayName)", date: entry.capturedAt,
-                                            open: { CaptureItemActions.edit(entry) },
-                                            menu: [("Copy", {
-                                                CaptureItemActions.copy(entry) { failure in
-                                                    if let failure { toast.show(failure, tone: .warning) }
-                                                    else { toast.show("Copied capture") }
-                                                }
-                                            }),
+                                            open: { openCapture(entry, copy: false) },
+                                            menu: [("Copy", { openCapture(entry, copy: true) }),
                                                    ("Show in Capture", { appState.selectedMainTab = .capture })],
                                             openLabel: "Edit", groupKey: "capture.\(entry.id)", subject: entry.displayName))
         }
         for entry in clipboardSummary.value.head.prefix(Self.recentLimit) {
             let source = entry.sourceName.map { " from \($0)" } ?? ""
-            // 7.40.1: a hidden secret's title is the start of its value; the
-            // activity line names it by the lock label, as Clipboard's list does.
+            // The summary already applies Clipboard's live concealment preference.
             events.append(WorkspaceActivity(id: "clip.\(entry.id)", module: .clipboard,
-                                            title: "Copied “\(ClipboardSecretDisplay.title(entry).prefix(48))”\(source)", date: entry.lastCopiedAt,
+                                            title: "Copied “\(entry.title)”\(source)", date: entry.lastCopiedAt,
                                             open: { copy(entry) },
                                             menu: [("Show in Clipboard", { appState.selectedMainTab = .clipboard })],
                                             openLabel: "Copy", groupKey: "clip.\(entry.id)"))
@@ -1272,14 +1269,38 @@ struct AOMHomeView: View {
     /// How many automation runs per listed line are read for grouping.
     static let runLookback = 8
 
-    private func copy(_ entry: ClipboardEntry) {
+    private func copy(_ entry: WorkspaceClipboardSummary.Item) {
+        guard !PresetManager.isUIPreview, showsOverview, showsRecent,
+              let current = recentCopies.begin(on: pageActivity) else { return }
         Task {
             do {
-                _ = try await clipboard.writeAsync(entryIDs: [entry.id], plainText: false, playSound: true)
-                toast.show("Copied “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
+                let title = try await entry.intent.write(to: clipboard) {
+                    guard current(), showsOverview, showsRecent else { return nil }
+                    return entry.candidate(in: clipboard.entries, limit: Self.recentLimit)
+                }
+                if current() { toast.show("Copied “\(title)”") }
+            } catch is CancellationError {
+                if !Task.isCancelled, current() { toast.show("This copy changed or expired.", tone: .warning) }
             } catch {
-                toast.show("Could not copy: \(error.localizedDescription)", tone: .danger)
+                if current() { toast.show("Could not copy: \(error.localizedDescription)", tone: .danger) }
             }
+        }
+    }
+
+    private func openCapture(_ entry: WorkspaceCaptureSummary.Item, copy: Bool) {
+        guard !PresetManager.isUIPreview, pageActivity.isActive, showsOverview, showsRecent else { return }
+        guard let live = entry.resolve(in: history.entries, limit: Self.recentLimit) else {
+            toast.show("This capture changed. Choose it again.", tone: .warning)
+            return
+        }
+        if !copy { CaptureItemActions.edit(live); return }
+        guard let current = recentCopies.begin(on: pageActivity) else { return }
+        CaptureItemActions.copy(live, isCurrent: {
+            current() && showsOverview && showsRecent && entry.resolve(in: history.entries, limit: Self.recentLimit) != nil
+        }) { failure in
+            guard current() else { return }
+            if let failure { toast.show(failure, tone: .warning) }
+            else { toast.show("Copied capture") }
         }
     }
 
@@ -1713,8 +1734,9 @@ extension AOMPermission {
 enum CaptureItemActions {
     /// Workspace and the launcher offer a file + PNG together. Use the
     /// gallery's off-main encoder and its single guarded pasteboard commit.
-    static func copy(_ entry: CaptureHistoryEntry, completion: ((String?) -> Void)? = nil) {
-        CapturePreviewActions.copyReporting(entry, includeVerifiedFile: true) { failure in
+    static func copy(_ entry: CaptureHistoryEntry, isCurrent: @escaping @MainActor () -> Bool = { true },
+                     completion: ((String?) -> Void)? = nil) {
+        CapturePreviewActions.copyReporting(entry, includeVerifiedFile: true, isCurrent: isCurrent) { failure in
             if let completion { completion(failure) }
             else if let failure { GestureHUD.shared.show(title: "Copy Failed", detail: failure) }
         }

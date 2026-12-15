@@ -155,12 +155,32 @@ struct WorkspaceClipboardSummary: Equatable {
     /// When the recent items were first copied, and last copied.
     var created: [Date] = []
     var copied: [Date] = []
-    /// The newest items, as the recent activity lists them.
-    var head: [ClipboardEntry] = []
+    /// Hold only the masked label and the identity needed to recheck an
+    /// explicit action, never the copied payload or its decrypted data.
+    struct Item: Equatable {
+        let intent: ClipboardLibraryIntent
+        let title: String
+        let sourceName: String?
+        let lastCopiedAt: Date
+        var id: UUID { intent.id }
+
+        @MainActor init(_ entry: ClipboardEntry) {
+            intent = ClipboardLibraryIntent(entry)
+            title = String(ClipboardSecretDisplay.title(entry).prefix(48))
+            sourceName = entry.sourceName
+            lastCopiedAt = entry.lastCopiedAt
+        }
+
+        func candidate(in entries: [ClipboardEntry], limit: Int) -> ClipboardEntry? {
+            entries.prefix(limit).first { $0.id == id && $0.lastCopiedAt == lastCopiedAt }
+        }
+    }
+
+    var head: [Item] = []
 
     init() {}
 
-    init(_ entries: [ClipboardEntry], now: Date = Date(), headCount: Int = 5) {
+    @MainActor init(_ entries: [ClipboardEntry], now: Date = Date(), headCount: Int = 5) {
         count = entries.count
         let since = now.addingTimeInterval(-Self.window)
         for entry in entries {
@@ -168,7 +188,7 @@ struct WorkspaceClipboardSummary: Equatable {
             if entry.createdAt >= since { created.append(entry.createdAt) }
             if entry.lastCopiedAt >= since { copied.append(entry.lastCopiedAt) }
         }
-        head = Array(entries.prefix(headCount))
+        head = entries.prefix(headCount).compactMap { $0.hasExpired(at: now) ? nil : Item($0) }
     }
 }
 
@@ -177,8 +197,37 @@ struct WorkspaceCaptureSummary: Equatable {
     var count = 0
     /// When the recent captures were taken (the last eight days).
     var recent: [Date] = []
-    /// The newest captures, as the recent activity lists them.
-    var head: [UUID] = []
+    /// Do not retain full screenshots, or let an old row edit a different
+    /// object's pixels even if a restore reused the same UUID.
+    struct Item: Equatable {
+        let id: UUID
+        let capturedAt: Date
+        let displayName: String
+        let kind: CaptureKind
+        private weak var target: CaptureHistoryEntry?
+        private let revision: Int
+
+        init(_ entry: CaptureHistoryEntry) {
+            id = entry.id
+            capturedAt = entry.capturedAt
+            displayName = entry.displayName
+            kind = entry.kind
+            target = entry
+            revision = entry.imageRevision
+        }
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            // The title, kind and capture date are immutable on this object.
+            lhs.id == rhs.id && lhs.target === rhs.target && lhs.revision == rhs.revision
+        }
+
+        func resolve(in entries: [CaptureHistoryEntry], limit: Int) -> CaptureHistoryEntry? {
+            guard let target, target.imageRevision == revision else { return nil }
+            return entries.prefix(limit).first { $0 === target }
+        }
+    }
+
+    var head: [Item] = []
 
     init() {}
 
@@ -186,8 +235,27 @@ struct WorkspaceCaptureSummary: Equatable {
         count = entries.count
         let since = now.addingTimeInterval(-WorkspaceClipboardSummary.window)
         recent = entries.compactMap { $0.capturedAt >= since ? $0.capturedAt : nil }
-        head = entries.prefix(headCount).map(\.id)
+        head = entries.prefix(headCount).map(Item.init)
     }
+}
+
+/// A newer explicit copy wins even when the older image takes longer to
+/// prepare. A page visit is also a boundary, including a quick leave/back.
+@MainActor
+final class WorkspaceCopyGate {
+    private var revision: UInt64 = 0
+
+    func begin(on page: AOMPageActivity) -> (@MainActor () -> Bool)? {
+        guard page.isActive else { return nil }
+        invalidate()
+        let current = revision
+        let visit = page.generation
+        return { [weak self, weak page] in
+            self?.revision == current && page?.isActive == true && page?.generation == visit
+        }
+    }
+
+    func invalidate() { revision &+= 1 }
 }
 
 /// Publish only history availability. Neither the sidebar nor the status
@@ -247,7 +315,14 @@ struct WorkspaceStoreStatus: Equatable {
 extension WorkspaceValueProjection where Value == WorkspaceClipboardSummary {
     /// `$entries` sends the new items before they are stored: summarise those.
     convenience init(clipboard: ClipboardStore) {
-        self.init(initial: WorkspaceClipboardSummary(clipboard.entries), publisher: clipboard.$entries) {
+        // The notification follows didSet, so the shared masking policy
+        // sees the new value. A theme or density change needs no new scan.
+        let masks = NotificationCenter.default.publisher(for: ClipboardPreferences.changed)
+            .map { _ in ClipboardPreferences.shared.concealSecrets }
+            .prepend(ClipboardPreferences.shared.concealSecrets)
+            .removeDuplicates().dropFirst().map { _ in clipboard.entries }
+        let changes = clipboard.$entries.dropFirst().merge(with: masks)
+        self.init(initial: WorkspaceClipboardSummary(clipboard.entries), publisher: changes) {
             WorkspaceClipboardSummary($0)
         }
     }
@@ -255,8 +330,11 @@ extension WorkspaceValueProjection where Value == WorkspaceClipboardSummary {
 
 extension WorkspaceValueProjection where Value == WorkspaceCaptureSummary {
     convenience init(captures: CaptureHistory) {
-        self.init(initial: WorkspaceCaptureSummary(captures.entries), publisher: captures.$entries) {
-            WorkspaceCaptureSummary($0)
+        // Quick Access edits an existing entry in place. The history signals
+        // the edit, but it does not publish a new array of entries.
+        self.init(initial: WorkspaceCaptureSummary(captures.entries),
+                  publisher: captures.objectWillChange.receive(on: DispatchQueue.main)) { _ in
+            WorkspaceCaptureSummary(captures.entries)
         }
     }
 }
