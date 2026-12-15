@@ -84,6 +84,29 @@ final class WindowTilingOverviewTests: XCTestCase {
     }
     #endif
 
+    @MainActor
+    func testDetachedPreviewCanInspectOverlapsButCannotInventADisplayOrSaveDraftIDs() {
+        for set in CustomSnapZone.Collection.allCases {
+            let actualIDs = Set(set.replacing([]).map(\.id))
+            let overlays = AOMMonitorCanvas.ghostZones(set)
+            XCTAssertEqual(overlays.map(\.name), set.layouts.filter { $0 != .nextDisplay }.map(\.rawValue))
+            XCTAssertEqual(overlays.map(\.id), AOMMonitorCanvas.ghostZones(set).map(\.id))
+            for layout in CustomSnapZone.Layout.allCases {
+                let draft = AOMMonitorCanvas.draftZone(layout, in: set, displayCount: 2)
+                XCTAssertEqual(draft != nil, set.layouts.contains(layout))
+                XCTAssertNil(AOMMonitorCanvas.draftZone(layout, in: set, displayCount: 0))
+                let local = AOMMonitorCanvas.draftZone(layout, in: set, displayCount: 1)
+                XCTAssertEqual(local != nil, layout != .nextDisplay && set.layouts.contains(layout))
+                if let draft {
+                    XCTAssertFalse(actualIDs.contains(draft.id))
+                    XCTAssertEqual(draft.targetDisplay, layout.zone().targetDisplay)
+                }
+            }
+        }
+        XCTAssertNil(AOMMonitorCanvas.draftZone(nil, in: .essentials, displayCount: 1))
+        XCTAssertEqual(AOMMonitorCanvas.draftZone(.maximize, in: .essentials, displayCount: 1)?.targetWidth, 1)
+    }
+
     func testZoneSetsStaySelectableWithoutADuplicatePicker() {
         XCTAssertNil(WindowTilingOverview.collection(for: []))
         for set in CustomSnapZone.Collection.allCases {
