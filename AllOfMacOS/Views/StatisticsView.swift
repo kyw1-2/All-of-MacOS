@@ -274,10 +274,23 @@ struct StatisticsView: View {
         case .week: .day
         case .all: days <= 1 ? .hour : (days <= 31 ? .day : (days <= 730 ? .month : .year))
         }
+        // Input bursts usually land in the same calendar interval. Resolve it
+        // once per consecutive span, not once per event. Both edges are
+        // checked: a clock correction or imported record may move backward,
+        // and DateInterval.contains would count the next bin's start twice.
         var counts: [Date: Int] = [:]
-        for event in events where event.fired && (since...now).contains(event.timestamp) {
-            if let bin = calendar.dateInterval(of: unit, for: event.timestamp) { counts[bin.start, default: 0] += 1 }
+        var span: DateInterval?
+        var runCount = 0
+        for event in events where event.fired && event.timestamp >= since && event.timestamp <= now {
+            if let span, event.timestamp >= span.start && event.timestamp < span.end {
+                runCount += 1
+                continue
+            }
+            if let span { counts[span.start, default: 0] += runCount }
+            span = calendar.dateInterval(of: unit, for: event.timestamp)
+            runCount = 1
         }
+        if let span { counts[span.start, default: 0] += runCount }
         guard !counts.isEmpty, var bin = calendar.dateInterval(of: unit, for: since) else {
             return ActivitySeries(buckets: [], unit: unit)
         }
@@ -422,20 +435,22 @@ struct StatisticsView: View {
                           help: "The latest \(AOMActivityLog.limit) recorded events in the selected period or bar.") {
             Picker("Event type", selection: $logRunsOnly) {
                 Text("Runs").tag(true)
-                Text("All Inputs").tag(false)
+                Text("All Events").tag(false)
             }
             .aomSegmented()
             .labelsHidden()
-            .help("Show automation runs or all recognized inputs")
+            .help("All Events includes both detected inputs and automation runs.")
         } content: {
             if shown.isEmpty {
                 AOMInlineEmpty(symbol: "list.bullet.rectangle",
                                message: logRunsOnly ? "No runs recorded in this period." : "No inputs recorded in this period.")
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(days.enumerated()), id: \.element.start) { dayIndex, day in
+                    // Imported events can return to a previous day. These rows
+                    // hold no state; use the section position, not a repeated date.
+                    ForEach(Array(days.enumerated()), id: \.offset) { dayIndex, day in
                         Text(AOMActivityLog.dayTitle(day.start, now: now))
-                            .aomText(AOMFont.callout.weight(.semibold), AOMColor.textSecondary)
+                            .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                             .padding(.horizontal, AOMSpace.rowInset)
                             .padding(.top, dayIndex == 0 ? AOMSpace.x2 : AOMSpace.x3)
                             .padding(.bottom, AOMSpace.x1)
@@ -456,7 +471,16 @@ struct StatisticsView: View {
             Text(AOMActivityLog.timeText(line))
                 .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                 .frame(minWidth: 72, alignment: .leading)
-            Text(line.gesture).font(AOMFont.body.weight(.medium)).lineLimit(1).help(line.gesture)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(line.title)
+                    .font(AOMFont.body.weight(.medium))
+                    .lineLimit(1).truncationMode(.middle).help(line.title)
+                if let detail = line.detail {
+                    Text(detail).aomText(AOMFont.caption, AOMColor.textGuide)
+                        .lineLimit(1).truncationMode(.middle).help(detail)
+                }
+            }
+            .padding(.vertical, AOMSpace.x1)
             if line.count > 1 {
                 Text("\(line.count.formatted()) times")
                     .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textGuide)
@@ -465,8 +489,9 @@ struct StatisticsView: View {
                     .background(AOMColor.sunken, in: Capsule())
             }
             Spacer(minLength: AOMSpace.x2)
-            Label(line.fired ? "Ran" : "No automation", systemImage: line.fired ? "checkmark.circle" : "minus.circle")
-                .aomText(AOMFont.callout, line.fired ? AOMColor.successText : AOMColor.textGuide)
+            Label(line.status, systemImage: line.fired ? "play.circle" : "waveform.path")
+                .aomText(AOMFont.callout, AOMColor.textGuide)
+                .fixedSize()
         }
         .frame(minHeight: AOMSize.rowSingle + AOMSpace.x2)
         .padding(.horizontal, AOMSpace.rowInset)
@@ -591,7 +616,7 @@ struct StatisticsView: View {
         let rows: [(title: String, value: Int)] = [
             ("Automations run", figures.fired),
             ("Inputs recognized", figures.detected),
-            ("Nothing assigned", period == .all ? stats.unmatchedCount : figures.unmatched),
+            ("Estimated unmatched inputs", figures.unmatched),
             ("Different inputs", figures.distinct)
         ]
         return VStack(spacing: 0) {
@@ -792,15 +817,29 @@ enum AOMActivityLog {
         return result
     }
 
-    /// 7.36: one line of the log — a run of the same input with the same
-    /// result, newest first.
+    /// An input detection and a run are separate records. A detection alone
+    /// says nothing about whether any automation matched, succeeded or failed.
     struct Line: Equatable {
         let gesture: String
         let fired: Bool
-        /// The newest and the oldest time of the run.
+        let triggerID: UUID?
+        let triggerName: String?
         let latest: Date
-        let earliest: Date
-        let count: Int
+        var earliest: Date
+        var count: Int
+
+        var status: String { fired ? "Ran" : "Detected" }
+        var title: String {
+            guard fired, let name = triggerName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty else { return gesture }
+            return name
+        }
+        var detail: String? { title == gesture ? nil : gesture }
+
+        func matches(_ event: GestureEvent) -> Bool {
+            gesture == event.gesture && fired == event.fired &&
+                triggerID == event.triggerID && triggerName == event.triggerName
+        }
     }
 
     /// 7.36: the lines of one day.
@@ -822,12 +861,14 @@ enum AOMActivityLog {
                 lines = []
                 dayStart = start
             }
-            if let last = lines.last, last.gesture == event.gesture, last.fired == event.fired {
-                lines[lines.count - 1] = Line(gesture: last.gesture, fired: last.fired, latest: last.latest,
-                                              earliest: min(last.earliest, event.timestamp), count: last.count + 1)
+            if let last = lines.last, last.matches(event) {
+                let index = lines.count - 1
+                lines[index].earliest = min(last.earliest, event.timestamp)
+                lines[index].count += 1
             } else {
-                lines.append(Line(gesture: event.gesture, fired: event.fired, latest: event.timestamp,
-                                  earliest: event.timestamp, count: 1))
+                lines.append(Line(gesture: event.gesture, fired: event.fired,
+                                  triggerID: event.triggerID, triggerName: event.triggerName,
+                                  latest: event.timestamp, earliest: event.timestamp, count: 1))
             }
         }
         if let dayStart, !lines.isEmpty { days.append(Day(start: dayStart, lines: lines)) }

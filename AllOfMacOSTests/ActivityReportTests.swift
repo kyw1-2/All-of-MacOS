@@ -1,0 +1,80 @@
+import XCTest
+@testable import AllOfMacOS
+
+final class ActivityReportTests: XCTestCase {
+    private var utc: Calendar {
+        var value = Calendar(identifier: .gregorian)
+        value.timeZone = TimeZone(secondsFromGMT: 0)!
+        return value
+    }
+
+    func testSameInputWithTwoAutomationsKeepsSeparateHistoricalNamesAndIDs() throws {
+        let a = UUID(), b = UUID()
+        let now = Date(timeIntervalSince1970: 1_800_003_600)
+        func entry(_ age: TimeInterval, _ id: UUID?, _ name: String?, fired: Bool = true) -> GestureEvent {
+            GestureEvent(gesture: "⌘K", timestamp: now.addingTimeInterval(-age), fired: fired, triggerID: id, triggerName: name)
+        }
+        let groups = AOMActivityLog.days([
+            entry(0, a, "Search"), entry(1, a, "Search"), entry(2, b, "Search"),
+            entry(3, b, "Lookup"), entry(4, b, "Lookup", fired: false),
+            entry(5, nil, nil), entry(6, nil, nil)
+        ], calendar: utc)
+        XCTAssertEqual(groups.count, 1)
+        let lines = try XCTUnwrap(groups.first?.lines)
+        XCTAssertEqual(lines.map(\.count), [2, 1, 1, 1, 2])
+        XCTAssertEqual(lines.map(\.triggerID), [a, b, b, b, nil])
+        XCTAssertEqual(lines.map(\.title), ["Search", "Search", "Lookup", "⌘K", "⌘K"])
+        XCTAssertEqual(lines.map(\.detail), ["⌘K", "⌘K", "⌘K", nil, nil])
+        XCTAssertEqual(lines.map(\.status), ["Ran", "Ran", "Ran", "Detected", "Ran"])
+    }
+
+    func testCalendarRunsHonorExactEdgesReentryAndUnorderedInputs() {
+        let now = Date(timeIntervalSince1970: 1_800_001_800)
+        let times: [TimeInterval] = [-86401, -86400, -1430, -1801, -1800, -1, 0, 1, -5000, -86000]
+        let events = times.enumerated().map { index, time in
+            GestureEvent(gesture: "Key", timestamp: now.addingTimeInterval(time), fired: index != 5)
+        }
+        assertMatchesIndependentCounts(events: events, period: .day, now: now, calendar: utc)
+        assertMatchesIndependentCounts(events: events, period: .week, now: now, calendar: utc)
+        assertMatchesIndependentCounts(events: events, period: .all, now: now, calendar: utc)
+    }
+
+    func testSpringForwardAndRepeatedFallHoursStaySeparate() throws {
+        var local = utc
+        local.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let parser = ISO8601DateFormatter()
+        for date in ["2026-11-01T11:30:00Z", "2026-03-08T12:30:00Z"] {
+            let now = try XCTUnwrap(parser.date(from: date))
+            let events = stride(from: -86_401, through: 1, by: 90).map {
+                GestureEvent(gesture: "Tap", timestamp: now.addingTimeInterval(Double($0)), fired: true)
+            }
+            assertMatchesIndependentCounts(events: events, period: .day, now: now, calendar: local)
+            assertMatchesIndependentCounts(events: events, period: .week, now: now, calendar: local)
+        }
+    }
+
+    func testMonthAndYearBoundariesAndAnEmptyLog() {
+        let now = Date(timeIntervalSince1970: 1_800_001_800)
+        let history = (0...1000).map {
+            GestureEvent(gesture: "Click", timestamp: now.addingTimeInterval(-Double($0) * 86_400), fired: true)
+        }
+        for count in [0, 1, 90, 1001] {
+            assertMatchesIndependentCounts(events: Array(history.prefix(count)), period: .all, now: now, calendar: utc)
+        }
+    }
+
+    private func assertMatchesIndependentCounts(events: [GestureEvent], period: StatisticsView.Period, now: Date, calendar: Calendar,
+                                                file: StaticString = #filePath, line: UInt = #line) {
+        let result = StatisticsView.activitySeries(events: events, period: period, now: now, calendar: calendar)
+        let start = period.interval.map { now.addingTimeInterval(-$0) } ?? .distantPast
+        var expected: [Date: Int] = [:]
+        for event in events where event.fired && (start...now).contains(event.timestamp) {
+            if let bin = calendar.dateInterval(of: result.unit, for: event.timestamp) {
+                expected[bin.start, default: 0] += 1
+            }
+        }
+        let actual = result.buckets.filter { $0.runs > 0 }.map { ($0.start, $0.runs) }
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: actual), expected, file: file, line: line)
+        XCTAssertEqual(result.total, expected.values.reduce(0, +), file: file, line: line)
+    }
+}
