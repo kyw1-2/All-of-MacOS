@@ -30,16 +30,28 @@ enum AudioDeviceGroup: CaseIterable, Hashable {
     }
 }
 
+/// Select just the real alerts row in an isolated UI journey. The service
+/// supplies a failed read there, without running a script or writing defaults.
+private let previewAlertFailure: Bool = {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    let args = ProcessInfo.processInfo.arguments
+    return PresetManager.isUIPreview && args.contains("--aom-preview-journey") &&
+        args.contains("--aom-preview-alert-unavailable")
+#else
+    return false
+#endif
+}()
+
 /// The master is always the Mac's default output. The mixer and the device
 /// settings share that instrument, not a single long scroll position.
 struct AudioWorkspaceView: View {
     @ObservedObject private var service = AppAudioMixerService.shared
     @State private var searchText = ""
-    @State private var deviceSearch = ""
+    @State private var deviceSearch = previewAlertFailure ? "alerts" : ""
     @State private var pageVisible = false
     @State private var metering = false
     /// Reuse the existing preference; each pane retains its own filter.
-    @AppStorage("AOMAudioDevicesShown") private var devicesShown = false
+    @AppStorage("AOMAudioDevicesShown") private var devicesShown = previewAlertFailure
     /// Confirmations for the page and its rows (design-3.4.0 b.5).
     @StateObject private var toast = AOMToastModel()
     @StateObject private var outputs = AudioWorkspaceOutputs()
@@ -1520,7 +1532,7 @@ private struct SoundEffectsRow: View {
     @ObservedObject private var alerts = AudioAlertVolume.shared
     @State private var refreshID = 0
 
-    private var phase: AudioAlertVolume.State { PresetManager.isUIPreview ? .unavailable : alerts.state }
+    private var phase: AudioAlertVolume.State { alerts.state }
     private var isMuted: Bool { phase == .ready(0) }
     private var muteLabel: String { isMuted ? "Unmute system alerts" : "Mute system alerts" }
 
@@ -1536,13 +1548,20 @@ private struct SoundEffectsRow: View {
             case .reading:
                 ProgressView().controlSize(.small).accessibilityLabel("Reading system alert volume")
             case .unavailable, .unconfirmed:
-                Text(phase == .unavailable ? "Alert volume unavailable" : "Couldn’t confirm alert volume")
-                    .aomText(AOMFont.callout, AOMColor.warningText)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Read Again") { refreshID &+= 1 }
-                    .controlSize(.small)
-                    .accessibilityLabel("Read system alert volume again")
-                    .disabled(PresetManager.isUIPreview)
+                HStack(spacing: AOMSpace.x2) {
+                    Text(phase == .unavailable ? "Alert volume unavailable" : "Couldn’t confirm alert volume")
+                        .aomText(AOMFont.callout, AOMColor.warningText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Read Again") { refreshID &+= 1 }
+                        .controlSize(.small)
+                        .accessibilityLabel("Read system alert volume again")
+                }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                .aomPreviewSection("audio.alerts", [
+                    "unavailable": phase == .unavailable, "muteAvailable": alerts.muteTarget != nil,
+                    "applying": alerts.applying
+                ])
+#endif
             case .ready(let percent), .applying(let percent):
                 let help = isMuted && alerts.muteTarget == nil ? "Move the slider to unmute alerts" : muteLabel
                 MuteButton(symbol: alerts.applying ? "ellipsis" : isMuted ? "bell.slash.fill" : "bell.fill",
@@ -1571,7 +1590,7 @@ private struct SoundEffectsRow: View {
                 .disabled(PresetManager.isUIPreview)
         }
         .aomVisibleTask(id: scenePhase == .active ? refreshID : nil) {
-            guard !PresetManager.isUIPreview, scenePhase == .active else { return }
+            guard scenePhase == .active || PresetManager.isUIPreview else { return }
             await alerts.refresh()
         }
     }

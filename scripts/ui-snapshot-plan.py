@@ -175,6 +175,8 @@ FIXTURES = {
     "scroll-app-exceptions": scroll_setting("smoothing", dict(enabled=True, exceptions=["com.example.DAW"])),
     "scroll-horizontal": scroll_setting("horizontal",
                                         dict(mode=0, optionTitles=["Same as vertical", "Don't reverse", "Always reverse"])),
+    "audio-alert-unavailable": page(6, "Audio", SIZES[0], "audio.alerts",
+        dict(unavailable=True, muteAvailable=False, applying=False), "--aom-preview-alert-unavailable"),
     "audio-outputs": page(6, "Audio", SIZES[0], "audio.outputs",
         dict(count=2, sampleSpeakers=True, headphones=True)),
     "audio-mixing-off": page(6, "Audio", SIZES[0], "Audio Mixing",

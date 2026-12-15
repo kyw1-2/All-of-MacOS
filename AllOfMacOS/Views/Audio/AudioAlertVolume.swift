@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class AudioAlertVolume: ObservableObject {
     static let shared = AudioAlertVolume { requested in
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return nil }
         if let requested { return await AudioOutputService.setSystemAlertVolume(percent: requested) }
         return await AudioOutputService.loadSystemAlertVolumePercent()
     }
