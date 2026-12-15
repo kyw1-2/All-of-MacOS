@@ -107,6 +107,16 @@ class SnapshotPlanTests(unittest.TestCase):
         self.assertEqual(plan["extras"], "menubarpanel automation-inspector files-inspector tool-compare")
         self.assertEqual(len(self.enumerate(plan)), 20)
 
+    def test_unavailable_alert_preview_uses_the_minimum_audio_window_in_both_modes(self):
+        key = "audio-alert-unavailable"
+        plan = PLAN.plan({"SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": key})
+        self.assertEqual(self.enumerate(plan), [
+            f"{key}-{mode} 1 --aom-preview-tab 6 --aom-preview-size 980x652 --aom-preview-sample-data "
+            "--aom-preview-alert-unavailable --aom-preview-journey --aom-preview-activate"
+            for mode in ("light", "dark")])
+        self.assertEqual(PLAN.FIXTURES[key].section, "audio.alerts")
+        self.assertFalse(PLAN.FIXTURES[key].layout)
+
     def test_audio_mix_preview_separates_saved_and_live_states(self):
         plan = PLAN.plan({"SNAPSHOT_SCOPE": "full", "SNAPSHOT_TABS": "none",
                           "SNAPSHOT_EXTRAS": "audio-mixing-off audio-mixing-on"})
