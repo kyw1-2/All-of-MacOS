@@ -67,12 +67,44 @@ final class SharedImageStagingTests: XCTestCase {
         let second = try XCTUnwrap(batch.stage(png as NSData))
         let moved = folder.appendingPathComponent("kept.png")
         try fm.moveItem(at: original, to: moved)
-        try fm.copyItem(at: moved, to: original) // same bytes, name and copied marker; new inode
+        try fm.copyItem(at: moved, to: original) // same bytes and name; new inode
         XCTAssertThrowsError(try batch.handOff { _ in XCTFail("Replacement"); return true })
         batch.cancel()
         XCTAssertEqual(try Data(contentsOf: original), png)
         XCTAssertEqual(try Data(contentsOf: moved), png)
         XCTAssertFalse(fm.fileExists(atPath: second.path))
+    }
+
+    func testPendingBatchCannotExpireAndGetsAFullDayAfterAcceptance() throws {
+        let (folder, png) = try fixture()
+        let batch = try Request(directory: folder)
+        let pending = try XCTUnwrap(batch.stage(png as NSData))
+        let delayed = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded() + 3 * 86_400)
+        _ = try Request(directory: folder, now: delayed)
+        XCTAssertEqual(try Data(contentsOf: pending), png)
+        try batch.handOff(at: delayed) { _ in
+            // A second request before the first open has returned success.
+            XCTAssertNotNil(try? Request(directory: folder, now: delayed.addingTimeInterval(2 * 86_400)))
+            return fm.fileExists(atPath: pending.path)
+        }
+        _ = try Request(directory: folder, now: delayed.addingTimeInterval(86_399))
+        XCTAssertEqual(try Data(contentsOf: pending), png)
+        _ = try Request(directory: folder, now: delayed.addingTimeInterval(86_400))
+        XCTAssertFalse(fm.fileExists(atPath: pending.path))
+    }
+
+    func testFileProviderValidatesBytesAndCopiesFromTheBeginning() throws {
+        let (folder, png) = try fixture()
+        let batch = try Request(directory: folder)
+        let source = folder.deletingLastPathComponent().appendingPathComponent("sample.jpg")
+        try png.write(to: source)
+        let copy = try XCTUnwrap(batch.stage(source as NSURL))
+        XCTAssertEqual(copy.pathExtension, "png")
+        XCTAssertEqual(try Data(contentsOf: copy), png)
+        let text = folder.deletingLastPathComponent().appendingPathComponent("text.png")
+        try Data("not an image".utf8).write(to: text)
+        XCTAssertNil(try batch.stage(text as NSURL))
+        try batch.handOff { $0 == [copy] }
     }
 
     func testExpiryRequiresTheExactUnmodifiedSingleLinkReceipt() throws {
