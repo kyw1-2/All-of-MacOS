@@ -93,7 +93,6 @@ final class QuickAccessOverlayController {
     private var panel: NSPanel?
     private var hostingView: QuickAccessHostingView?
     private let swipeTracker = QuickAccessSwipeTracker()
-    private var sharePicker: NSSharingServicePicker?
     private var closeTimer: Task<Void, Never>?
     private var localMonitor: Any?
     private let entry: CaptureHistoryEntry
@@ -409,14 +408,13 @@ final class QuickAccessOverlayController {
 
     /// True when the capture has never been written to disk (Close All warns).
     var hasUnsavedMedia: Bool {
-        guard let url = entry.fileURL else { return true }
-        return !FileManager.default.fileExists(atPath: url.path)
+        entry.currentCaptureURL == nil
     }
 
     private func annotate() {
         if isVideo {
             guard let url = entry.playableVideoURL else {
-                GestureHUD.shared.show(title: "Recording Missing", detail: "The video file could not be found.")
+                GestureHUD.shared.show(title: "Recording Unavailable", detail: "Check the original MP4 in Finder.")
                 return
             }
             RecordingExportEditorController.shared.open(source: url)
@@ -517,7 +515,7 @@ final class QuickAccessOverlayController {
                 do {
                     if self.isVideo {
                         guard let source = self.entry.playableVideoURL else {
-                            throw CaptureError.captureFailed("Recording file is missing.")
+                            throw CaptureError.captureFailed("The recording is missing or could not be verified.")
                         }
                         if source != url { try FileManager.default.copyItem(at: source, to: url) }
                     } else {
@@ -575,7 +573,7 @@ final class QuickAccessOverlayController {
 
     private func showFileInfo() {
         let fileSize: String
-        if let url = entry.fileURL,
+        if let url = entry.currentCaptureURL,
            let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
             fileSize = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
         } else {
@@ -681,8 +679,6 @@ final class QuickAccessOverlayController {
 
     private func menuItem(for command: QuickAccessMenuCommand) -> NSMenuItem {
         switch command {
-        case .share:
-            return shareMenuItem()
         case .openWith:
             return openWithMenuItem()
         default:
@@ -709,7 +705,9 @@ final class QuickAccessOverlayController {
     private func perform(_ command: QuickAccessMenuCommand) {
         guard !mediaOperationInProgress else { return }
         switch command {
-        case .share, .openWith: break
+        case .share:
+            if let hostingView { CapturePreviewActions.share(entry, from: hostingView) }
+        case .openWith: break
         case .closeAll: CaptureCoordinator.shared.confirmCloseAllQuickAccess()
         case .saveAll: CaptureCoordinator.shared.saveAllQuickAccess()
         case .temporarilyHide: CaptureCoordinator.shared.toggleQuickAccessVisibility()
@@ -732,21 +730,6 @@ final class QuickAccessOverlayController {
         case .copyFile: copyFile()
         case .fileInfo: showFileInfo()
         }
-    }
-
-    private func shareMenuItem() -> NSMenuItem {
-        // Unsaved screenshots share their pixels; saved files and videos share the file.
-        let item: Any
-        if let url = entry.fileURL, FileManager.default.fileExists(atPath: url.path) {
-            item = url
-        } else {
-            item = NSImage(cgImage: entry.image, size: entry.pointSize)
-        }
-        let picker = NSSharingServicePicker(items: [item])
-        sharePicker = picker
-        let menuItem = picker.standardShareMenuItem
-        menuItem.image = NSImage(systemSymbolName: QuickAccessMenuCommand.share.symbol, accessibilityDescription: nil)
-        return menuItem
     }
 
     private func openWithMenuItem() -> NSMenuItem {
@@ -804,12 +787,30 @@ final class QuickAccessOverlayController {
 
     // MARK: - Files
 
+    /// Only a screenshot that never had a file can be discarded as history
+    /// alone. A missing or ambiguous association needs review in Capture.
+    enum TrashTarget: Equatable {
+        case historyOnly
+        case file(URL, identity: String, revision: Int)
+        case unavailable
+
+        init(_ entry: CaptureHistoryEntry) {
+            if let url = entry.currentCaptureURL, let identity = entry.fileIdentity {
+                self = .file(url, identity: identity, revision: entry.imageRevision)
+            } else {
+                self = entry.fileURL == nil && entry.kind != .videoRecording ? .historyOnly : .unavailable
+            }
+        }
+    }
+
     /// Hover trash button, ⌘⌫ and the menu item: one path. Recordings ask
     /// first (losing one is expensive); screenshots go straight away — the
     /// saved file to the Trash, an unsaved one out of Capture History.
     func trashFromOverlay() {
         guard !mediaOperationInProgress, !recycleInProgress else { return }
         if QuickAccessPolicy.confirmsTrash(isVideo: isVideo) {
+            let reviewed = TrashTarget(entry)
+            guard reviewed != .unavailable else { reportUnverifiedTrash(); return }
             pauseAutoClose()
             let alert = NSAlert()
             alert.messageText = "Move “\(entry.displayName)” to the Trash?"
@@ -819,13 +820,21 @@ final class QuickAccessOverlayController {
             AOMOverlayActivation.activateForOverlay()
             let response = alert.runModal()
             guard response == .alertFirstButtonReturn else { resumeAutoClose(); return }
+            guard reviewed == TrashTarget(entry) else { reportUnverifiedTrash(); return }
         }
         dismiss(deleteFile: true)
     }
 
+    private func reportUnverifiedTrash() {
+        GestureHUD.shared.show(title: "Nothing Removed", detail: "The saved file couldn't be verified. Review it in Capture.")
+        resumeAutoClose()
+    }
+
     private func moveToTrash() {
         guard !recycleInProgress else { return }
-        guard let url = entry.fileURL, FileManager.default.fileExists(atPath: url.path) else {
+        let target = TrashTarget(entry)
+        guard case let .file(url, identity, revision) = target else {
+            guard target == .historyOnly else { reportUnverifiedTrash(); return }
             CaptureHistory.shared.remove(entry)
             wasDeleted = true
             dismiss(deleteFile: false)
@@ -840,6 +849,12 @@ final class QuickAccessOverlayController {
                     GestureHUD.shared.show(title: "Move to Trash Failed", detail: error.localizedDescription)
                     return
                 }
+                guard self.entry.fileURL == url, self.entry.fileIdentity == identity,
+                      self.entry.imageRevision == revision else {
+                    GestureHUD.shared.show(title: "File Moved to Trash", detail: "The capture changed and remains in history.")
+                    self.resumeAutoClose()
+                    return
+                }
                 CaptureHistory.shared.remove(self.entry)
                 self.wasDeleted = true
                 self.dismiss(deleteFile: false)
@@ -848,9 +863,9 @@ final class QuickAccessOverlayController {
     }
 
     private func ensureFileAsync() async -> URL? {
-        if let url = entry.fileURL, FileManager.default.fileExists(atPath: url.path) { return url }
+        if let url = entry.currentCaptureURL { return url }
         guard !isVideo else {
-            GestureHUD.shared.show(title: "Video Unavailable", detail: "The recording file is missing.")
+            GestureHUD.shared.show(title: "Video Unavailable", detail: "The recording is missing or could not be verified.")
             return nil
         }
         do {
@@ -869,9 +884,9 @@ final class QuickAccessOverlayController {
     }
 
     private func ensureFile() -> URL? {
-        if let url = entry.fileURL, FileManager.default.fileExists(atPath: url.path) { return url }
+        if let url = entry.currentCaptureURL { return url }
         guard !isVideo else {
-            GestureHUD.shared.show(title: "Video Unavailable", detail: "The recording file is missing.")
+            GestureHUD.shared.show(title: "Video Unavailable", detail: "The recording is missing or could not be verified.")
             return nil
         }
         guard let url = try? ScreenCaptureService.shared.writeToDisk(currentResult()) else {

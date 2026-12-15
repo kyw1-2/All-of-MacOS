@@ -57,7 +57,7 @@ final class AnnotationEditorController {
             GestureHUD.shared.show(title: "Nothing to Annotate", detail: "Take a capture first.")
             return
         }
-        open(capture: entry, url: entry.fileURL)
+        open(capture: entry, url: entry.currentCaptureURL)
     }
 
     /// CleanShot "Open…": an image (or an AOM annotation project) from disk.

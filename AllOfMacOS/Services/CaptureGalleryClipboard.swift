@@ -8,13 +8,19 @@ import AOMCore
 struct CaptureGalleryClipboard {
     private struct Target: Equatable {
         let id: UUID
+        let object: ObjectIdentifier
         let revision: Int
+        let association: URL?
+        let fileIdentity: String?
         let url: URL?
 
         init(_ entry: CaptureHistoryEntry) {
             id = entry.id
+            object = ObjectIdentifier(entry)
             revision = entry.imageRevision
-            url = entry.fileURL
+            association = entry.fileURL
+            fileIdentity = entry.fileIdentity
+            url = entry.currentCaptureURL
         }
     }
 
@@ -26,6 +32,8 @@ struct CaptureGalleryClipboard {
         targets = entries.map(Target.init)
     }
 
+    /// Called immediately before committing to the pasteboard. Re-resolve
+    /// every file, including ones prepared before another image suspended.
     func matches(_ current: [CaptureHistoryEntry]) -> Bool {
         !targets.isEmpty && current.map(Target.init) == targets
     }
@@ -38,18 +46,14 @@ struct CaptureGalleryClipboard {
         var remaining = imageBudget
         let profile = CaptureSettings.colorProfile
         let tooLarge = CaptureError.captureFailed("Copy fewer captures at a time, or save them first.")
-        for entry in entries {
+        for (entry, target) in zip(entries, targets) {
             try Task.checkCancellation()
-            if entry.kind == .videoRecording {
-                guard let movie = entry.playableVideoURL else {
-                    throw CaptureError.captureFailed("A selected recording is missing. Nothing was copied.")
-                }
-                objects.append(movie as NSURL)
-                continue
-            }
-            if let url = entry.fileURL, url.isFileURL, FileManager.default.isReadableFile(atPath: url.path) {
+            if let url = target.url {
                 objects.append(url as NSURL)
                 continue
+            }
+            guard entry.kind != .videoRecording else {
+                throw CaptureError.captureFailed("A selected recording is missing or unverified. Nothing was copied.")
             }
             // One decoded capture must fit the history's default 192 MiB budget.
             guard remaining > 0, entry.pixelWidth > 0, entry.pixelHeight > 0,

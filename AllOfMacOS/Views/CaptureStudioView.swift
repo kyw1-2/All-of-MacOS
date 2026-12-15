@@ -124,7 +124,7 @@ struct CaptureStudioView: View {
     }
 
     private var fileKey: CaptureReadingKey? {
-        guard inspectorShown, selection.isEmpty, let entry = currentEntry, entry.fileURL != nil else { return nil }
+        guard inspectorShown, selection.isEmpty, let entry = currentEntry, entry.savedCaptureURL != nil else { return nil }
         return CaptureReadingKey(entry)
     }
 
@@ -200,9 +200,9 @@ struct CaptureStudioView: View {
         guard studioView, let entry = stageEntry else { stageImage = nil; missingStageFile = nil; return }
         let key = CaptureReadingKey(entry)
         missingStageFile = nil
-        if let url = key.file {
+        if key.file != nil {
             let missing = await Task.detached(priority: .userInitiated) {
-                !FileManager.default.fileExists(atPath: url.path)
+                key.verifiedSize == nil
             }.value
             guard !Task.isCancelled, stageKey == key else { return }
             if missing { missingStageFile = key }
@@ -214,10 +214,8 @@ struct CaptureStudioView: View {
     }
 
     private func readInspectorSize() async {
-        guard let key = fileKey, let url = key.file else { fileReading = nil; return }
-        let bytes = await Task.detached(priority: .utility) {
-            (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
-        }.value
+        guard let key = fileKey else { fileReading = nil; return }
+        let bytes = await Task.detached(priority: .utility) { key.verifiedSize }.value
         guard !Task.isCancelled, fileKey == key else { return }
         fileReading = (key, bytes)
     }
@@ -249,9 +247,6 @@ struct CaptureStudioView: View {
                              fileMissing: missingStageFile == key,
                              onEdit: { CapturePreviewActions.edit(entry) },
                              onCopy: { copy(entry) },
-                             onShowFolder: entry.fileURL.map { url -> () -> Void in
-                                 { _ = NSWorkspace.shared.open(url.deletingLastPathComponent()) }
-                             },
                              menu: AnyView(stageMenu(entry)),
                              actualSize: $stageActualSize, pan: $stagePan)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -330,14 +325,22 @@ struct CaptureStudioView: View {
         .frame(minHeight: AOMSize.rowStandard)
     }
 
+    private func reveal(_ entry: CaptureHistoryEntry, expected url: URL) {
+        guard entry.currentCaptureURL == url else {
+            toast.show("The capture file is missing or could not be verified.", tone: .warning)
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
     @ViewBuilder
     private func stageMenu(_ entry: CaptureHistoryEntry) -> some View {
         Button("Open in Window") { QuickAccessExpandedPreview.shared.open(entry: entry) }
-        if let url = entry.fileURL {
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        if let url = entry.savedCaptureURL {
+            Button("Show in Finder") { reveal(entry, expected: url) }
         }
         Button("Pin to Screen") {
-            PinnedScreenshotController.shared.pin(entry: entry, url: entry.fileURL)
+            PinnedScreenshotController.shared.pin(entry: entry, url: entry.currentCaptureURL)
             toast.show("Pinned to the screen")
         }
         Button(entry.isPinned ? "Don't Keep" : "Keep in History") { history.togglePin(entry) }
@@ -377,7 +380,7 @@ struct CaptureStudioView: View {
                     AOMInspectorRow("Kept", text: entry.isPinned ? "Yes — past the history limits" : "No")
                 }
                 AOMInspectorSection("File") {
-                    if let url = entry.fileURL {
+                    if let url = entry.savedCaptureURL {
                         AOMInspectorRow("Name") { Text(url.lastPathComponent).textSelection(.enabled) }
                         AOMInspectorRow("Format", text: url.pathExtension.uppercased())
                         AOMInspectorRow("Size") {
@@ -393,8 +396,14 @@ struct CaptureStudioView: View {
                                 .lineLimit(3)
                         }
                     } else {
-                        Text("Not saved to a file.")
-                            .aomText(AOMFont.callout, AOMColor.textGuide)
+                        if entry.fileURL != nil {
+                            Text("The saved file is missing or can't be verified.")
+                                .aomText(AOMFont.callout, AOMColor.textGuide)
+                            CaptureReviewFolderButton(entry: entry)
+                        } else {
+                            Text("Not saved to a file.")
+                                .aomText(AOMFont.callout, AOMColor.textGuide)
+                        }
                         if !studioView { saveHistoryImage(entry) }
                     }
                 }
@@ -409,8 +418,8 @@ struct CaptureStudioView: View {
                     }
                     HStack(spacing: AOMSpace.x2) {
                         Button("Copy") { copy(entry) }.help("Copy it (⌘C)")
-                        if let url = entry.fileURL {
-                            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                        if let url = entry.savedCaptureURL {
+                            Button("Show in Finder") { reveal(entry, expected: url) }
                         }
                     }
                 }
@@ -830,12 +839,8 @@ struct CaptureStudioView: View {
 #endif
             } else if let file = item.file {
                 Button("Show in Finder") {
-                    guard liveSelection(snapshot) != nil else { return }
-                    guard file.isFileURL, FileManager.default.isReadableFile(atPath: file.path) else {
-                        toast.show("The capture file is unavailable.", tone: .warning)
-                        return
-                    }
-                    NSWorkspace.shared.activateFileViewerSelecting([file])
+                    guard let entry = liveSelection(snapshot)?.first else { return }
+                    reveal(entry, expected: file)
                 }
                 .help(file.path)
             }
@@ -1115,8 +1120,8 @@ struct CaptureStudioView: View {
             Button("Copy") { copy(entry) }
             saveHistoryImage(entry)
             Button("Quick Look") { view(entry) }
-            if let url = entry.fileURL {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            if let url = entry.savedCaptureURL {
+                Button("Show in Finder") { reveal(entry, expected: url) }
             }
             Button(entry.isPinned ? "Don't Keep" : "Keep in History") { history.togglePin(entry) }
             Divider()
@@ -1145,9 +1150,9 @@ struct CaptureStudioView: View {
             onPreview: { QuickAccessExpandedPreview.shared.open(entry: entry) },
             onCopy: { copy(entry) },
             onSave: { save(entry) },
-            onShowInFinder: entry.fileURL.map { url in { NSWorkspace.shared.activateFileViewerSelecting([url]) } },
+            onShowInFinder: entry.savedCaptureURL.map { url in { reveal(entry, expected: url) } },
             onPin: {
-                PinnedScreenshotController.shared.pin(entry: entry, url: entry.fileURL)
+                PinnedScreenshotController.shared.pin(entry: entry, url: entry.currentCaptureURL)
                 toast.show("Pinned to the screen")
             },
             onToggleKeep: {
@@ -1495,10 +1500,11 @@ final class CaptureGallerySearch {
         /// built from; a file deleted in Finder moves it, so the scope and
         /// its count follow the badges.
         let copies: Int
+        let copyRevision: Int
 
         func represents(_ other: CaptureHistoryEntry) -> Bool {
             entry === other && file == other.fileURL && kept == other.isPinned
-                && copies == CaptureHistoryEntry.copyGeneration
+                && copies == CaptureHistoryEntry.copyGeneration && copyRevision == other.copyRevision
         }
     }
 
@@ -1533,7 +1539,7 @@ final class CaptureGallerySearch {
             indices.removeAll(keepingCapacity: true)
             for (index, entry) in entries.enumerated() {
                 sources.append(Source(entry: entry, file: entry.fileURL, kept: entry.isPinned,
-                                      copies: CaptureHistoryEntry.copyGeneration))
+                                      copies: CaptureHistoryEntry.copyGeneration, copyRevision: entry.copyRevision))
                 guard term.isEmpty
                     || entry.displayName.localizedStandardContains(term)
                     || entry.kind.displayName.localizedStandardContains(term)
@@ -1552,13 +1558,15 @@ final class CaptureGallerySearch {
     }
 }
 
-/// Metadata only: no file reads, thumbnail decoding, or retention of the
-/// capture objects. An in-place edit or a completed save changes the target.
+/// Use cached file status without reading media, decoding thumbnails, or
+/// retaining captures. Even an unavailable file association identifies a row.
 struct CaptureSelectionSnapshot {
     struct Item: Equatable {
         let id: UUID
         let identity: ObjectIdentifier
         let revision: Int
+        let association: URL?
+        let fileIdentity: String?
         let file: URL?
         let kept: Bool
         let recording: Bool
@@ -1568,7 +1576,9 @@ struct CaptureSelectionSnapshot {
             id = entry.id
             identity = ObjectIdentifier(entry)
             revision = entry.imageRevision
-            file = entry.fileURL
+            association = entry.fileURL
+            fileIdentity = entry.fileIdentity
+            file = entry.savedCaptureURL
             kept = entry.isPinned
             recording = entry.kind == .videoRecording
         }
@@ -1587,7 +1597,7 @@ struct CaptureSelectionSnapshot {
         items = rows
         if rows.count == 1 {
             title = first.displayName
-            detail = first.fileURL?.lastPathComponent
+            detail = rows.first?.file?.lastPathComponent
                 ?? (first.kind == .videoRecording ? "Recording file unavailable" : "Unsaved image")
         } else {
             title = "\(rows.count) selected"
@@ -1666,8 +1676,10 @@ enum CaptureGallerySelection {
 struct CaptureRemovalReview: Identifiable {
     private struct Target: Equatable {
         let id: UUID
+        let object: ObjectIdentifier
         let revision: Int
         let fileURL: URL?
+        let fileIdentity: String?
         /// 7.53.6: read again when the removal is confirmed — a file
         /// deleted while the question was open changes what is lost.
         let copy: CaptureHistoryEntry.SavedCopy
@@ -1675,8 +1687,10 @@ struct CaptureRemovalReview: Identifiable {
 
         init(_ entry: CaptureHistoryEntry) {
             id = entry.id
+            object = ObjectIdentifier(entry)
             revision = entry.imageRevision
             fileURL = entry.fileURL
+            fileIdentity = entry.fileIdentity
             copy = entry.currentSavedCopy
             pinned = entry.isPinned
         }
@@ -1699,6 +1713,11 @@ struct CaptureRemovalReview: Identifiable {
         targets = [Target(entry)]
         let time = entry.capturedAt.formatted(date: .abbreviated, time: .standard)
         let description = "“\(entry.displayName)” (\(time))"
+        if entry.kind == .videoRecording && entry.savedCopy != .external {
+            title = "Remove this recording from history?"
+            message = "\(description) has no verified MP4. History holds only a preview. Removing it can’t be undone. Cancel to review the original folder in Finder."
+            return
+        }
         switch (entry.savedCopy, entry.fileURL) {
         case (.external, let file?):
             title = "Remove this capture from history?"
@@ -2115,12 +2134,22 @@ struct CaptureReadingKey: Equatable {
     let object: ObjectIdentifier
     let revision: Int
     let file: URL?
+    let fileIdentity: String?
 
     init(_ entry: CaptureHistoryEntry) {
         id = entry.id
         object = ObjectIdentifier(entry)
         revision = entry.imageRevision
         file = entry.fileURL
+        fileIdentity = entry.fileIdentity
+    }
+
+    /// One off-main metadata lookup; don't attribute a replacement's size
+    /// or a symlink's target to this capture.
+    var verifiedSize: Int64? {
+        guard let file, file.isFileURL, let fileIdentity, let facts = CaptureHistoryEntry.facts(file.path),
+              facts.identity == fileIdentity, facts.isRegularFile, facts.size > 0 else { return nil }
+        return facts.size
     }
 }
 
@@ -2138,7 +2167,6 @@ private struct CaptureStage: View {
     let fileMissing: Bool
     let onEdit: () -> Void
     let onCopy: () -> Void
-    let onShowFolder: (() -> Void)?
     let menu: AnyView
     /// Fit (the whole capture on the mat) or actual size (100 %: one
     /// capture pixel per screen pixel), set by clicking, the control or keys.
@@ -2257,11 +2285,9 @@ private struct CaptureStage: View {
 
     private var missingNotice: some View {
         HStack(spacing: AOMSpace.x2) {
-            Label("The saved file was moved or deleted", systemImage: "exclamationmark.triangle")
+            Label("The saved file is missing or unverified", systemImage: "exclamationmark.triangle")
                 .aomText(AOMFont.callout.weight(.medium), .white)
-            if let onShowFolder {
-                Button("Show Folder", action: onShowFolder)
-            }
+            CaptureReviewFolderButton(entry: entry)
         }
         .padding(.horizontal, AOMSpace.x3)
         .padding(.vertical, AOMSpace.x2)
