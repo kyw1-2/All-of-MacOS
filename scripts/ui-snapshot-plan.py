@@ -140,7 +140,7 @@ class Fixture(NamedTuple):
 
     @property
     def windows(self):
-        return 2 if self.section.startswith(("settings.", "menu.editor.", "workspace.customize")) else 1
+        return 2 if self.section.startswith(("settings.", "menu.editor.", "workspace.customize", "selection.panel")) else 1
 
 
 def settings(width, section, expected, *args):
@@ -251,6 +251,9 @@ FIXTURES = {
         "--aom-preview-sidebar-shown", "--aom-preview-capture-selection", "--aom-preview-capture-list"),
     "capture-selection": page(4, "Capture", SIZES[0], "Capture", dict(singleUnsavedSelection=True),
         "--aom-preview-capture-selection", layout=True),
+    "selection-actions": Fixture(("--aom-preview-tab", "5", "--aom-preview-size", SIZES[0],
+        "--aom-preview-sample-data", "--aom-preview-clipboard-selection", "--aom-preview-actions"),
+        "", (), "selection.panel", dict(copy=True, deleteIsDestructive=True, unique=True)),
     "clipboard-facets": page(5, "Clipboard", SIZES[0], "clipboard.facets",
         dict(typeActive=True, appActive=True, dateActive=False, selected=True, matches=5),
         "--aom-preview-sidebar-shown", "--aom-preview-clipboard-selection", "--aom-preview-clipboard-facets"),
@@ -308,7 +311,7 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: not the actual Settings window")
     if key in ("workspace-customize", "workspace-paused", "settings-search-scope-800",
                "clipboard-facets", "launcher-quick-copy", "activity-peak", "menu-context-draft",
-               "capture-list") and not full_marker(facts):
+               "capture-list", "selection-actions") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
     if key == "workspace-customize":
         if info.get("sheetParent") != {"title": "Workspace", "frame": [1320, 860]}:
