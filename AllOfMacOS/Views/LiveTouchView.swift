@@ -3,7 +3,8 @@ import SwiftUI
 
 struct LiveTouchView: View {
     @ObservedObject private var touchState = LiveTouchState.shared
-    @EnvironmentObject var appState: AppState
+    // The drawer and its detached window both provide the app accent.
+    // Touch rendering must not require the main window's environment object.
 
     var body: some View {
         GeometryReader { geo in
@@ -15,7 +16,7 @@ struct LiveTouchView: View {
                         RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous)
                             .stroke(
                                 touchState.isPressed
-                                    ? appState.accentColorChoice.color.opacity(0.5)
+                                    ? AOMColor.accent.opacity(0.5)
                                     : Color.gray.opacity(0.3),
                                 lineWidth: touchState.isPressed ? 1.5 : 1
                             )
@@ -37,7 +38,7 @@ struct LiveTouchView: View {
                 TouchTrailsView(
                     trails: touchState.trails,
                     geoSize: geo.size,
-                    accentColor: appState.accentColorChoice.color
+                    accentColor: AOMColor.accent
                 )
 
                 // Touch points
@@ -46,7 +47,7 @@ struct LiveTouchView: View {
                         touch: touch,
                         geoSize: geo.size,
                         isPressed: touchState.isPressed,
-                        accentColor: appState.accentColorChoice.color
+                        accentColor: AOMColor.accent
                     )
                 }
 
@@ -60,7 +61,7 @@ struct LiveTouchView: View {
                                 .font(.system(.caption2, design: .monospaced, weight: .bold))
                                 .foregroundColor(
                                     touchState.isPressed
-                                        ? appState.accentColorChoice.color
+                                        ? AOMColor.accent
                                         : .secondary.opacity(0.5)
                                 )
                                 .padding(.horizontal, 5)
@@ -69,7 +70,7 @@ struct LiveTouchView: View {
                                     Capsule()
                                         .fill(
                                             touchState.isPressed
-                                                ? appState.accentColorChoice.color.opacity(0.15)
+                                                ? AOMColor.accent.opacity(0.15)
                                                 : Color.gray.opacity(0.1)
                                         )
                                 )
