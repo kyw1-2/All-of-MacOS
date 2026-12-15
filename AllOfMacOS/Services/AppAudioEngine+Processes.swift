@@ -304,7 +304,7 @@ extension AppAudioEngine {
         UserDefaults.standard.set(uid, forKey: AOMDefaultsKey.audioRoute(bundleID))
         for app in runningAudioApps() where app.bundleID == bundleID && app.pid > 0 {
             airPlayRecovery.cancel(pid: app.pid)
-            sessions[app.pid]?.neutralRelease.cancel()
+            sessions[app.pid]?.neutralRelease.processingDidChange()
             retryAfter.removeValue(forKey: app.pid)
             failedProcessIDs.removeValue(forKey: app.pid)
         }
@@ -325,7 +325,7 @@ extension AppAudioEngine {
               AppAudioPreferences.setBalance(value, bundleID: bundleID) else { return false }
         let stored = AppAudioPreferences.balance(bundleID: bundleID)
         for session in sessions.values where session.bundleID == bundleID {
-            if stored != 0 { session.neutralRelease.cancel() }
+            session.neutralRelease.balanceDidChange(stored)
             session.box.takeUnretainedValue().balance = stored
         }
         scheduleSync()
@@ -372,7 +372,7 @@ extension AppAudioEngine {
         let gain = Self.storedGain(bundleID: bundleID)
         let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID))
         for session in sessions.values where session.bundleID == bundleID {
-            if gain != 1 || muted { session.neutralRelease.cancel() }
+            session.neutralRelease.gainDidChange(gain, muted: muted)
             session.gain = gain
             session.muted = muted
             session.box.takeUnretainedValue().gain = gain
@@ -387,7 +387,7 @@ extension AppAudioEngine {
         let clamped = Mixer.clamp(gain)
         persistState(gain: clamped, muted: muted, pid: pid)
         if let session = sessions[pid] {
-            if clamped != 1 || muted { session.neutralRelease.cancel() }
+            session.neutralRelease.gainDidChange(clamped, muted: muted)
             session.box.takeUnretainedValue().gain = clamped
             session.box.takeUnretainedValue().muted = muted
             let changesKind = (session.muteOnly && !muted) || (session.isDirect && muted)
@@ -396,7 +396,7 @@ extension AppAudioEngine {
             sessions[pid] = session
             // Mute changes session kind; reaching unity can make a direct
             // stream unnecessary. Reconcile without a synchronous HAL sweep.
-            if changesKind || (session.isDirect && clamped == 1) { scheduleSync() }
+            if changesKind || (session.isDirect && clamped == 1 && AirPlayDirectNeutralRelease.isEnabled()) { scheduleSync() }
             return true
         }
         // Persist quiet-app settings and arm once process objects are available.
@@ -405,12 +405,13 @@ extension AppAudioEngine {
         return errors[pid] == nil
     }
 
-    func stop(pid: pid_t, afterTapDestroy: ((OSStatus) -> Void)? = nil) {
+    func stop(pid: pid_t, retiringTap: AirPlayRetiringTap? = nil,
+              afterTapDestroy: ((AirPlayRetiringTap.Result) -> Void)? = nil) {
         guard let session = sessions.removeValue(forKey: pid) else { return }
         // Audit checklist 1: make teardown→attach loops visible instead of
         // guessing. Frequent lines here mean the sync loop is still churning.
         GestureLog.shared.logFromAnyThread("Audio session stopped: pid \(pid) (\(session.bundleID))", level: .noMatch)
-        Self.destroy(session, afterTapDestroy: afterTapDestroy)
+        Self.destroy(session, retiringTap: retiringTap, afterTapDestroy: afterTapDestroy)
     }
 
     /// Bounded recovery of just the affected AirPlay receiver. Never flip the

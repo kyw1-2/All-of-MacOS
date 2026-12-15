@@ -193,67 +193,222 @@ enum AirPlayDirectPolicy {
     }
 }
 
-/// A fader can pass through 100% without the user choosing to leave it there.
-/// Confirm the same neutral route in two observations and let the existing
-/// tap keep playing in between. Only the exact pending check can fire.
-struct AirPlayDirectNeutralRelease {
+/// Control-queue timing only. Neither the schedule nor the clock runs in an IOProc.
+struct AirPlayLifecycleTiming {
+    let now: () -> TimeInterval
+    let after: (TimeInterval, @escaping () -> Void) -> Void
+
+    static let live = Self(now: { ProcessInfo.processInfo.systemUptime },
+                           after: { delay, work in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work) })
+}
+
+/// Keep the existing Direct path on. Returning a neutral Direct stream to
+/// native playback is a separate experiment, absent/off by default.
+final class AirPlayDirectNeutralRelease {
+    static let enabledKey = "AOMAudioAirPlayNeutralRelease"
     static let settle: TimeInterval = 1
+
+    static func isEnabled(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: enabledKey) as? Bool == true
+    }
+
     struct Check: Equatable {
         let ticket = UUID()
         let route: AudioOutputTarget
         let generation: UInt64
         let since: TimeInterval
     }
-    enum Decision: Equatable { case keep, recheck(Check), release }
+
+    private let timing: AirPlayLifecycleTiming
     private(set) var pending: Check?
+    private var scheduled: UUID?
 
-    mutating func cancel() { pending = nil }
+    init(timing: AirPlayLifecycleTiming = .live) { self.timing = timing }
 
-    mutating func observe(route: AudioOutputTarget?, generation: UInt64?, now: TimeInterval) -> Decision {
-        guard let route, let generation else { cancel(); return .keep }
-        if let pending, pending.route == route, pending.generation == generation {
-            guard now - pending.since >= Self.settle else { return .keep }
-            cancel()
-            return .release
+    func cancel() { pending = nil; scheduled = nil }
+
+    // The actual volume, mute, balance, route and effects setters share this
+    // cancellation boundary, even when an effect is turned on and off between sweeps.
+    func gainDidChange(_ gain: Float, muted: Bool) {
+        if gain != 1 || muted { cancel() }
+    }
+    func balanceDidChange(_ balance: Float) {
+        if balance != 0 { cancel() }
+    }
+    func processingDidChange() { cancel() }
+
+    /// Return true only after the same verified target stayed neutral for a
+    /// full hold. An early wake retains its original deadline.
+    func observe(route: AudioOutputTarget?, generation: UInt64?, recheck: @escaping () -> Void) -> Bool {
+        guard let route, let generation else { cancel(); return false }
+        let now = timing.now()
+        if let check = pending, check.route == route, check.generation == generation {
+            if now >= check.since + Self.settle { cancel(); return true }
+            schedule(check, recheck: recheck)
+            return false
         }
         let check = Check(route: route, generation: generation, since: now)
         pending = check
-        return .recheck(check)
+        schedule(check, recheck: recheck)
+        return false
+    }
+
+    private func schedule(_ check: Check, recheck: @escaping () -> Void) {
+        guard pending == check, scheduled != check.ticket else { return }
+        scheduled = check.ticket
+        timing.after(max(0, check.since + Self.settle - timing.now())) { [weak self] in
+            guard let self, self.pending == check, self.scheduled == check.ticket else { return }
+            self.scheduled = nil
+            guard self.timing.now() >= check.since + Self.settle else {
+                self.schedule(check, recheck: recheck)
+                return
+            }
+            recheck()
+        }
     }
 }
 
-/// Only neutral-release handoffs own these tickets. A later control sweep
-/// may want a new tap before the teardown queue has finished with the old one.
-struct AirPlayNeutralTeardowns {
+struct AirPlayRetiringTap: Equatable {
+    let objectID: AudioObjectID
+    let uid: UUID
+
+    enum Identity: Equatable { case exact, gone, unknown }
+    enum Result: Equatable { case gone, unconfirmed(OSStatus?) }
+
+    /// Unknown is not absence. Only a positive lookup for our exact UUID can
+    /// authorize a destructive retry, even if the numeric ID was recycled.
+    func retire(identify: (Self) -> Identity, destroy: (AudioObjectID) -> OSStatus) -> Result {
+        switch identify(self) {
+        case .gone: return .gone
+        case .unknown: return .unconfirmed(nil)
+        case .exact:
+            let status = destroy(objectID)
+            return status == noErr || status == kAudioHardwareBadObjectError ? .gone : .unconfirmed(status)
+        }
+    }
+}
+
+/// Main-control ownership of an experimental handoff. The tap stays fenced
+/// after timeout/failed retries; only evidence for the current ticket releases it.
+final class AirPlayNeutralTeardowns {
+    static let timeout: TimeInterval = 5
+
     struct Ticket: Equatable {
         let nonce = UUID()
         let pid: pid_t
         let bundleID: String
+        let launchedAt: Date?
+        let tap: AirPlayRetiringTap
     }
-    enum State: Equatable { case pending, failed(OSStatus) }
-    private var tickets: [pid_t: (Ticket, State)] = [:]
+    enum State: Equatable { case pending, timedOut, failed }
+    private final class Entry {
+        let ticket: Ticket
+        let retry: (Ticket, @escaping (AirPlayRetiringTap.Result) -> Void) -> Void
+        let changed: (State?) -> Void
+        var state = State.pending
+        var initialOutstanding = true
+        var automaticRetryUsed = false
+        var retryID: UUID?
+        init(ticket: Ticket, retry: @escaping (Ticket, @escaping (AirPlayRetiringTap.Result) -> Void) -> Void,
+             changed: @escaping (State?) -> Void) {
+            self.ticket = ticket; self.retry = retry; self.changed = changed
+        }
+    }
+    private let timing: AirPlayLifecycleTiming
+    private var entries: [pid_t: Entry] = [:]
+    var pids: Set<pid_t> { Set(entries.keys) }
 
-    mutating func begin(pid: pid_t, bundleID: String) -> Ticket {
-        let ticket = Ticket(pid: pid, bundleID: bundleID)
-        tickets[pid] = (ticket, .pending)
+    init(timing: AirPlayLifecycleTiming = .live) { self.timing = timing }
+
+    func begin(pid: pid_t, bundleID: String, launchedAt: Date?, tap: AirPlayRetiringTap,
+               retry: @escaping (Ticket, @escaping (AirPlayRetiringTap.Result) -> Void) -> Void,
+               changed: @escaping (State?) -> Void) -> Ticket? {
+        guard entries[pid] == nil else { return nil }
+        let ticket = Ticket(pid: pid, bundleID: bundleID, launchedAt: launchedAt, tap: tap)
+        let entry = Entry(ticket: ticket, retry: retry, changed: changed)
+        entries[pid] = entry
+        atTimeout(deadline: timing.now() + Self.timeout, ticket: ticket) { [weak self] entry in
+            guard let self, !entry.automaticRetryUsed else { return }
+            if entry.initialOutstanding { self.update(entry, .timedOut) }
+            self.startRetry(entry)
+        }
         return ticket
     }
 
     func state(pid: pid_t, bundleID: String) -> State? {
-        guard let (ticket, state) = tickets[pid], ticket.bundleID == bundleID else { return nil }
-        return state
+        guard let entry = entries[pid], entry.ticket.bundleID == bundleID else { return nil }
+        return entry.state
     }
 
+    func blocks(pid: pid_t) -> Bool { entries[pid] != nil }
+
     @discardableResult
-    mutating func finish(_ ticket: Ticket, status: OSStatus) -> Bool {
-        guard let (current, state) = tickets[ticket.pid], current == ticket, state == .pending else { return false }
-        if status == noErr || status == kAudioHardwareBadObjectError {
-            tickets[ticket.pid] = nil
-        } else {
-            // An unverified release must not get a second muting tap.
-            tickets[ticket.pid] = (ticket, .failed(status))
-        }
+    func finish(_ ticket: Ticket, result: AirPlayRetiringTap.Result) -> Bool {
+        guard let entry = entries[ticket.pid], entry.ticket == ticket, entry.initialOutstanding else { return false }
+        entry.initialOutstanding = false
+        apply(result, to: entry)
         return true
+    }
+
+    /// Reconnect only retries the same old tap. It never bypasses the fence.
+    @discardableResult
+    func reconnect(pid: pid_t, bundleID: String) -> Bool {
+        guard let entry = entries[pid], entry.ticket.bundleID == bundleID else { return false }
+        if !entry.initialOutstanding || entry.state == .timedOut { startRetry(entry) }
+        return true
+    }
+
+    func remove(terminated pids: Set<pid_t>) {
+        for pid in pids { entries[pid] = nil }
+    }
+
+    func removeTerminated(pid: pid_t, bundleID: String, launchedAt: Date?) {
+        guard let ticket = entries[pid]?.ticket, ticket.bundleID == bundleID,
+              let launchedAt, ticket.launchedAt == launchedAt else { return }
+        entries[pid] = nil
+    }
+
+    private func startRetry(_ entry: Entry) {
+        guard entries[entry.ticket.pid] === entry, entry.retryID == nil else { return }
+        let ticket = entry.ticket, retryID = UUID()
+        entry.automaticRetryUsed = true
+        entry.retryID = retryID
+        atTimeout(deadline: timing.now() + Self.timeout, ticket: ticket) { [weak self] entry in
+            guard entry.retryID == retryID else { return }
+            self?.update(entry, .timedOut)
+        }
+        entry.retry(ticket) { [weak self] result in
+            guard let self, let entry = self.entries[ticket.pid], entry.ticket == ticket,
+                  entry.retryID == retryID else { return }
+            entry.retryID = nil
+            self.apply(result, to: entry)
+        }
+    }
+
+    private func apply(_ result: AirPlayRetiringTap.Result, to entry: Entry) {
+        if result == .gone {
+            entries[entry.ticket.pid] = nil
+            entry.changed(nil)
+        } else {
+            update(entry, .failed)
+        }
+    }
+
+    private func update(_ entry: Entry, _ state: State) {
+        guard entries[entry.ticket.pid] === entry, entry.state != state else { return }
+        entry.state = state
+        entry.changed(state)
+    }
+
+    private func atTimeout(deadline: TimeInterval, ticket: Ticket, action: @escaping (Entry) -> Void) {
+        timing.after(max(0, deadline - timing.now())) { [weak self] in
+            guard let self, let entry = self.entries[ticket.pid], entry.ticket == ticket else { return }
+            guard self.timing.now() >= deadline else {
+                self.atTimeout(deadline: deadline, ticket: ticket, action: action)
+                return
+            }
+            action(entry)
+        }
     }
 }
 

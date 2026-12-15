@@ -39,7 +39,7 @@ final class AppAudioEngine {
         /// (`AirPlayDirectStream`): no transport, no shared-renderer source.
         var isDirect: Bool { stream != nil }
         var stream: AirPlayDirectStream?
-        var neutralRelease = AirPlayDirectNeutralRelease()
+        let neutralRelease = AirPlayDirectNeutralRelease()
         /// 7.38 (HomePod report): the receiver as incidents name it (a hash
         /// of its UID; no name or UID kept).
         var receiverKey: String { stream?.receiverKey ?? AudioReceiverKey.make(uid: outputUID) }
@@ -69,7 +69,7 @@ final class AppAudioEngine {
     }
     /// Main queue; a failed route read is not evidence of a transition.
     private var diagnosticDefaultOutput = AudioHALOverloadDefaultRoute()
-    private var neutralTeardowns = AirPlayNeutralTeardowns()
+    private let neutralTeardowns = AirPlayNeutralTeardowns()
     /// Until when sweeps read processes' input state (7.28).
     private var inputInterestUntil: TimeInterval = -.infinity
 
@@ -218,7 +218,12 @@ final class AppAudioEngine {
         diagnosticDefaultOutput.observe(AudioOutputOrigin.current)
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
-            sleepObservers.append(workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            sleepObservers.append(workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                if name == NSWorkspace.didTerminateApplicationNotification,
+                   let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication {
+                    self?.neutralTeardowns.removeTerminated(pid: app.processIdentifier,
+                                                          bundleID: app.bundleIdentifier ?? "", launchedAt: app.launchDate)
+                }
                 self?.invalidateAppIdentities()
                 Self.resetOwnerResolution()
                 self?.scheduleSync()
@@ -412,7 +417,7 @@ final class AppAudioEngine {
         request.includeIdentities = ProcessInfo.processInfo.systemUptime - appIdentitySnapshotAt >= Self.appIdentityTTL
         request.identityGeneration = identityGeneration
         request.knownPIDs = Set(appIdentities.map(\.pid))
-        request.sessionPIDs = Set(sessions.keys)
+        request.sessionPIDs = Set(sessions.keys).union(neutralTeardowns.pids)
         // 7.28 (audio review P1-1): only queued sessions read their tap's
         // format; direct and mute-only ones never use it.
         request.tapIDs = Set(sessions.values.filter { !$0.isDirect && !$0.muteOnly }.map(\.tapID))
@@ -545,6 +550,12 @@ final class AppAudioEngine {
         updatePlaybackListeners(objects: snapshot.processObjects)
         let objectsByOwner = snapshot.objectsByOwner
         let apps = appIdentities
+        // Only a verified process termination can prune an unresolved handoff.
+        let retiredExited = Set(snapshot.terminatedPIDs.intersection(neutralTeardowns.pids).filter { pid in
+            NSRunningApplication(processIdentifier: pid)?.isTerminated == true ||
+                (kill(pid, 0) == -1 && errno == ESRCH)
+        })
+        neutralTeardowns.remove(terminated: retiredExited)
         // Nothing playing and nothing captured: rebinding renderers for an
         // empty session list is pure overhead.
         if apps.isEmpty && sessions.isEmpty { return }
@@ -624,9 +635,10 @@ final class AppAudioEngine {
         retryAfter = retryAfter.filter { livePIDs.contains($0.key) }
         failedProcessIDs = failedProcessIDs.filter { livePIDs.contains($0.key) }
         var deviceGains: [String: Float] = [:]
+        let experimentalNeutralRelease = AirPlayDirectNeutralRelease.isEnabled()
         for app in apps where app.pid > 0 && app.pid != ProcessInfo.processInfo.processIdentifier {
             if let session = sessions[app.pid], session.bundleID != app.bundleID { stop(pid: app.pid) }
-            guard neutralTeardowns.state(pid: app.pid, bundleID: app.bundleID) == nil else { continue }
+            guard !neutralTeardowns.blocks(pid: app.pid) else { continue }
             let ids = objectsByOwner[app.pid] ?? []
             if let failed = failedProcessIDs[app.pid], failed != ids {
                 retryAfter.removeValue(forKey: app.pid)
@@ -658,7 +670,7 @@ final class AppAudioEngine {
                 let sameDevice = session.map { $0.outputUID == route?.uid && $0.stream?.deviceID == route?.id &&
                     $0.stream?.needsRebuild == false } ?? false
                 let neutralReady = session.map {
-                    let neutral = wantsDirect && sameDevice && !directNeedsProcessing && !muted
+                    let neutral = experimentalNeutralRelease && wantsDirect && sameDevice && !directNeedsProcessing && !muted
                     return readyForNativeBypass($0, route: neutral ? route : nil,
                                          generation: snapshot.verifiedDeviceGeneration)
                 } ?? false
@@ -912,7 +924,8 @@ final class AppAudioEngine {
         if let bundleID, let release = neutralTeardowns.state(pid: pid, bundleID: bundleID) {
             switch release {
             case .pending: return (.connecting, "Releasing audio processing…")
-            case .failed(let status): return (.error, "Could not release the app’s audio tap (\(status)). Reopen All of MacOS to retry.")
+            case .timedOut, .failed:
+                return (.error, "Couldn’t confirm that audio processing stopped. Choose Reconnect to try again.")
             }
         }
         if bypassedPIDs.contains(pid) || (airPlayBypassed && sessions[pid] == nil &&
@@ -956,6 +969,7 @@ final class AppAudioEngine {
         // before replacing it, rather than recovering only one app. An
         // explicit Reconnect reads the route fresh, not from the snapshot.
         let bundleID = self.bundleID(for: pid) ?? NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+        if neutralTeardowns.reconnect(pid: pid, bundleID: bundleID) { return }
         let remoteRoute = Self.targetOutputUID(for: bundleID).flatMap { uid in
             AudioOutputService.devices().first(where: { $0.uid == uid })
         }.flatMap { $0.canStart(isAirPlay: true) ? $0.uid : nil }
@@ -1046,37 +1060,64 @@ final class AppAudioEngine {
 
     private func readyForNativeBypass(_ session: Session, route: AudioOutputDevice?, generation: UInt64?) -> Bool {
         let target = route.flatMap { AudioOutputTarget(id: $0.id, uid: $0.uid) }
-        func matchesCurrentOutput() -> Bool {
-            target?.isCurrent == true && generation == AudioOutputService.deviceCacheGeneration
+        let settled = session.neutralRelease.observe(route: target, generation: generation) { [weak self, weak session] in
+            guard let self, let session, self.sessions[session.pid] === session,
+                  AirPlayDirectNeutralRelease.isEnabled() else { return }
+            self.scheduleGather(announce: false)
         }
-        switch session.neutralRelease.observe(route: target, generation: generation, now: ProcessInfo.processInfo.systemUptime) {
-        case .keep:
-            return false
-        case .recheck(let check):
-            DispatchQueue.main.asyncAfter(deadline: .now() + AirPlayDirectNeutralRelease.settle) { [weak self, weak session] in
-                guard let self, let session, self.sessions[session.pid] === session, session.neutralRelease.pending == check else { return }
-                self.scheduleGather(announce: false)
-            }
-            return false
-        case .release:
-            // Never tear down an active route because the hardware changed
-            // again after the verified gather. The listener will resync.
-            return matchesCurrentOutput()
-        }
+        // A verified gather can still race a device switch. Preserve the
+        // original tap if its durable identity or route is no longer known.
+        return settled && AirPlayDirectNeutralRelease.isEnabled() && session.tapDescription != nil && target?.isCurrent == true &&
+            generation == AudioOutputService.deviceCacheGeneration
     }
 
     private func releaseNeutralSession(_ session: Session) {
-        let ticket = neutralTeardowns.begin(pid: session.pid, bundleID: session.bundleID)
-        stop(pid: session.pid) { [weak self] status in
-            DispatchQueue.main.async {
-                guard let self, self.neutralTeardowns.finish(ticket, status: status) else { return }
-                // A tap destroy result ends the in-app handoff, not proof of
-                // the receiver's sample timing. Re-gather after the call,
-                // never attach from an observation taken during teardown.
+        guard let uid = session.tapDescription?.uuid else { return }
+        let tap = AirPlayRetiringTap(objectID: session.tapID, uid: uid)
+        let app = NSRunningApplication(processIdentifier: session.pid)
+        guard let ticket = neutralTeardowns.begin(pid: session.pid, bundleID: session.bundleID,
+                                                  launchedAt: app?.launchDate, tap: tap, retry: { ticket, finish in
+            // A blocked first destroy never races another destroy. Re-read
+            // its UUID before touching an object ID that may have been reused.
+            Self.directTeardown.async {
+                let result = Self.retireDirectTap(ticket.tap)
+                DispatchQueue.main.async { finish(result) }
+            }
+        }, changed: { [weak self] state in
+            guard let self else { return }
+            if state == nil {
+                // A tap destroy result ends this handoff, not proof of the
+                // receiver’s sample timing. Never attach from an older sweep.
                 self.syncGate.invalidate()
                 self.scheduleSync()
             }
+            NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
+        }) else { return }
+        stop(pid: session.pid, retiringTap: tap) { [weak self] result in
+            DispatchQueue.main.async { self?.neutralTeardowns.finish(ticket, result: result) }
         }
+    }
+
+    private static func retireDirectTap(_ tap: AirPlayRetiringTap) -> AirPlayRetiringTap.Result {
+        tap.retire(identify: { target in
+            var address = AudioOutputService.address(kAudioTapPropertyUID)
+            var uid: Unmanaged<CFString>?
+            var size = UInt32(MemoryLayout.size(ofValue: uid))
+            let status = AudioObjectGetPropertyData(target.objectID, &address, 0, nil, &size, &uid)
+            if status == noErr, let uid = uid?.takeRetainedValue(),
+               size == UInt32(MemoryLayout<Unmanaged<CFString>?>.size),
+               UUID(uuidString: uid as String) == target.uid { return .exact }
+            // The public HAL contract returns noErr + kAudioObjectUnknown
+            // only when the queried UID has no tap. A failed lookup is not that.
+            var qualifier = target.uid.uuidString as CFString
+            var mapped = AudioObjectID(kAudioObjectUnknown)
+            address = AudioOutputService.address(kAudioHardwarePropertyTranslateUIDToTap)
+            size = UInt32(MemoryLayout.size(ofValue: mapped))
+            let lookup = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
+                                                     UInt32(MemoryLayout.size(ofValue: qualifier)), &qualifier, &size, &mapped)
+            guard lookup == noErr, size == UInt32(MemoryLayout<AudioObjectID>.size) else { return .unknown }
+            return mapped == kAudioObjectUnknown ? .gone : .unknown
+        }, destroy: AudioHardwareDestroyProcessTap)
     }
 
     private func needsProcessing(_ bundleID: String, in snapshot: AudioControlSnapshot) -> Bool {
@@ -1173,7 +1214,7 @@ final class AppAudioEngine {
             SharedOutputRenderer.shared.setMasterBoostPreset(masterPreset)
         }
         for session in sessions.values {
-            session.neutralRelease.cancel()
+            session.neutralRelease.processingDidChange()
             let mixer = session.box.takeUnretainedValue()
             mixer.setEffects(
                 app: Self.appEQ(bundleID: session.bundleID, sampleRate: mixer.sampleRate),
@@ -1692,12 +1733,12 @@ final class AppAudioEngine {
         GestureLog.shared.logFromAnyThread(message, level: .error)
     }
 
-    static func destroy(_ session: Session, afterTapDestroy: ((OSStatus) -> Void)? = nil) {
+    static func destroy(_ session: Session, retiringTap: AirPlayRetiringTap? = nil,
+                        afterTapDestroy: ((AirPlayRetiringTap.Result) -> Void)? = nil) {
         if session.muteOnly {
             session.box.release()
-            let status = AudioHardwareDestroyProcessTap(session.tapID)
+            _ = AudioHardwareDestroyProcessTap(session.tapID)
             AudioEventLog.shared.record(.tapDetached, source: "app:" + session.bundleID, detail: "pid \(session.pid), mute-only tap")
-            afterTapDestroy?(status)
             return
         }
         if let stream = session.stream {
@@ -1712,10 +1753,12 @@ final class AppAudioEngine {
             directTeardown.async {
                 stream.stop()
                 AudioHardwareDestroyAggregateDevice(aggregateID)
-                let status = AudioHardwareDestroyProcessTap(tapID)
+                let result: AirPlayRetiringTap.Result?
+                if let retiringTap { result = Self.retireDirectTap(retiringTap) }
+                else { _ = AudioHardwareDestroyProcessTap(tapID); result = nil }
                 // The IOProc that used the mixer is gone.
                 box.release()
-                afterTapDestroy?(status)
+                if let result { afterTapDestroy?(result) }
             }
             return
         }
@@ -1737,8 +1780,7 @@ final class AppAudioEngine {
         session.transport = nil
         session.box.release()
         AudioHardwareDestroyAggregateDevice(session.aggregateID)
-        let status = AudioHardwareDestroyProcessTap(session.tapID)
-        afterTapDestroy?(status)
+        _ = AudioHardwareDestroyProcessTap(session.tapID)
     }
 }
 
