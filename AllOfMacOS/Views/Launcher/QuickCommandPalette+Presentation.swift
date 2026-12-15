@@ -25,15 +25,17 @@ extension QuickCommandPalette {
             Button("Stop") { ai.cancel() }
                 .keyboardShortcut(".", modifiers: .command).opacity(0).accessibilityHidden(true)
         }
-        if navigation.isRoot || navigation.current == .ai {
+        if inlineActionEditor == nil, navigation.isRoot || navigation.current == .ai {
             Button("Choose Model") { push(.aiModels) }
                 .keyboardShortcut("p", modifiers: .command).opacity(0).accessibilityHidden(true)
         }
-        // ⌘, opens Settings from the palette, as in Raycast.
-        Button("Settings") { close(); openAOMSettings() }
-            .keyboardShortcut(",", modifiers: .command)
-            .opacity(0)
-            .accessibilityHidden(true)
+        // An inline editor owns typing until it's saved or dismissed.
+        if inlineActionEditor == nil {
+            Button("Settings") { close(); openAOMSettings() }
+                .keyboardShortcut(",", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
     }
 
     @ViewBuilder var body: some View {
