@@ -19,6 +19,8 @@ struct AOMMenuCommand: Identifiable {
     let category: String
     /// A checkmark in the menu (a switch that is on now); nil: no state.
     var isOn: (@MainActor () -> Bool)? = nil
+    var compactTitle: String? = nil
+    var isEnabled = true
     let run: @MainActor () -> Void
 }
 
@@ -46,9 +48,21 @@ enum AOMMenuCommandCatalog {
         }
     }
 
+    /// Keep the layout ID even while collection is unavailable. Capture the
+    /// exact pause/resume action, not a toggle: the menu may stay open over
+    /// a storage failure, a timed resume or an engine change. Feature menus
+    /// revalidate that same intent at dispatch. Never substitute Open History.
+    static func historyCommand(_ features: [AOMFeatureCommand]?) -> AOMMenuCommand {
+        let change = features?.first { $0.id == "clipboard.pause" || $0.id == "clipboard.resume" }
+        return AOMMenuCommand(id: "clip.pause", title: change?.title ?? "Collect Copies",
+                              symbol: change?.symbol ?? "doc.on.clipboard", category: "Clipboard",
+                              compactTitle: change.map { $0.id == "clipboard.resume" ? "Resume Clips" : "Pause Clips" },
+                              isEnabled: change != nil) { change?.run() }
+    }
+
     /// Every command, in the editor's order. A real panel can also supply
     /// the snapshot used for its live rows, keeping both surfaces in sync.
-    static func all(panel: AOMMenuBarPanelModel? = nil) -> [AOMMenuCommand] {
+    static func all(panel: AOMMenuBarPanelModel? = nil, editing: Bool = false) -> [AOMMenuCommand] {
         let live = !PresetManager.isUIPreview && !PresetManager.isRunningTests
         let recording = panel?.recording ?? (live && ScreenRecordingService.shared.isRecording)
         let muted = panel?.micMuted ?? (live && MicMuteController.shared.isMuted)
@@ -79,10 +93,7 @@ enum AOMMenuCommandCatalog {
             AOMMenuCommand(id: "clip.stack", title: "Paste Stack", symbol: "square.stack.3d.down.right", category: "Clipboard") {
                 ClipboardPanelController.shared.showStack()
             },
-            AOMMenuCommand(id: "clip.pause", title: "Clipboard History", symbol: "pause.circle", category: "Clipboard",
-                           isOn: { !ClipboardStore.shared.paused }) {
-                ClipboardStore.shared.paused.toggle()
-            },
+            historyCommand(live && !editing ? AOMFeatureMenus.clipboard() : nil),
             AOMMenuCommand(id: "focus.awake", title: "Keep Awake", symbol: "cup.and.saucer", category: "Focus",
                            isOn: { KeepAwakeService.shared.isActive }) {
                 let service = KeepAwakeService.shared
@@ -155,8 +166,8 @@ enum AOMMenuCommandCatalog {
         }
     }
 
-    static func index(panel: AOMMenuBarPanelModel? = nil) -> [String: AOMMenuCommand] {
-        Dictionary(all(panel: panel).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    static func index(panel: AOMMenuBarPanelModel? = nil, editing: Bool = false) -> [String: AOMMenuCommand] {
+        Dictionary(all(panel: panel, editing: editing).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 }
 
@@ -331,6 +342,12 @@ final class AOMMenuCommandTarget: NSObject {
         let item = NSMenuItem(title: name, action: #selector(runCommand(_:)), keyEquivalent: "")
         item.target = self
         item.image = NSImage(systemSymbolName: command.symbol, accessibilityDescription: nil)
+        guard command.isEnabled else {
+            item.action = nil
+            item.isEnabled = false
+            item.toolTip = "Check Save Copies in the AOM panel."
+            return item
+        }
         item.representedObject = AOMMenuRunBox(command.run)
         if let isOn = command.isOn { item.state = isOn() ? NSControl.StateValue.on : NSControl.StateValue.off }
         return item

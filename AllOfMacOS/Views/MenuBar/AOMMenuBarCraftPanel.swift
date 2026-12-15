@@ -44,6 +44,7 @@ struct AOMMenuBarCraftPanel: View {
         let title: String
         let symbol: String
         var fullTitle: String? = nil
+        var isEnabled = true
         let onRun: () -> Void
     }
 
@@ -816,6 +817,7 @@ struct AOMMenuBarCraftPanel: View {
         let title: String
         let symbol: String
         var fullTitle: String? = nil
+        var isEnabled = true
         let run: () -> Void
     }
 
@@ -824,7 +826,7 @@ struct AOMMenuBarCraftPanel: View {
             ? idleChips.map { QuickItem(id: "start.\($0.id)", title: $0.title, symbol: $0.symbol, run: $0.run) } : []
         // 7.67: the person's own order first; a start fills a place they leave.
         return pinnedActions.map {
-            QuickItem(id: "action.\($0.id)", title: $0.title, symbol: $0.symbol, fullTitle: $0.fullTitle, run: $0.onRun)
+            QuickItem(id: "action.\($0.id)", title: $0.title, symbol: $0.symbol, fullTitle: $0.fullTitle, isEnabled: $0.isEnabled, run: $0.onRun)
         } + starts
     }
 
@@ -863,6 +865,7 @@ struct AOMMenuBarCraftPanel: View {
             ForEach(items.prefix(Self.quickVisible(count: items.count, columns: columns))) { item in
                 Button(action: item.run) { quickCell(symbol: item.symbol, title: item.title) }
                     .buttonStyle(AOMRowButtonStyle(radius: AOMMenuBarPanelStyle.rowRadius))
+                    .disabled(!item.isEnabled)
                     .help(item.fullTitle ?? item.title)
                     .accessibilityLabel(item.fullTitle ?? item.title)
             }

@@ -22,6 +22,7 @@ final class MenuBarWorkbenchTests: XCTestCase {
             (.locked, true, false, .retry), (.locked, true, true, .waiting),
             (.unreadable, true, false, .settings), (.loading, true, true, .waiting),
             (.saving, false, false, .settings), (.saving, true, true, .waiting),
+            (.paused(resumesSoon: false), true, true, .waiting),
             (.pausedWithAOM, true, false, .pausedWithAOM), (.paused(resumesSoon: true), true, false, .toggle)
         ]
         for (status, enabled, loading, control) in cases {

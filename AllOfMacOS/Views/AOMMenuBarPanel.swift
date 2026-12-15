@@ -241,10 +241,10 @@ final class AOMMenuBarPanelModel: ObservableObject {
         refresh()
     }
     func setClipboardSaving(_ enabled: Bool) {
-        let store = ClipboardStore.shared
-        guard store.settings.enabled, !store.isLoading, store.storageStatus == .ok,
-              appState?.globalEnabled != false, enabled == store.paused else { return }
-        if enabled { store.resume() } else { store.pause() }
+        let id = enabled ? "clipboard.resume" : "clipboard.pause"
+        guard appState?.globalEnabled == true,
+              let change = AOMFeatureMenus.clipboard().first(where: { $0.id == id }) else { return }
+        change.run()
         refresh()
     }
     func toggleAppAudio() {
@@ -287,7 +287,7 @@ struct AOMMenuBarPanel: View {
             toggles: tiles,
             quickActions: menuStore.panelCommands(panel: model).map { command in
                 AOMMenuBarCraftPanel.QuickAction(id: command.id, title: Self.shortTitle(command), symbol: command.symbol,
-                                                  fullTitle: Self.actionDescription(command)) {
+                                                  fullTitle: Self.actionDescription(command), isEnabled: command.isEnabled) {
                     actions.close()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { command.run() }
                 }
@@ -390,6 +390,7 @@ struct AOMMenuBarPanel: View {
         switch command.id {
         case "qa.captureArea": return "Area"
         case "qa.clipboardHistory": return "History"
+        case "clip.pause": return command.compactTitle ?? "Collect Copies"
         case "qa.captureWindow": return "Window"
         case "qa.recordScreen": return command.title == "Stop Recording" ? "Stop & Save" : "Record"
         case "qa.muteMicrophone": return command.title == "Unmute Microphone" ? "Unmute" : "Mute Mic"
@@ -401,6 +402,9 @@ struct AOMMenuBarPanel: View {
     }
 
     static func actionDescription(_ command: AOMMenuCommand) -> String {
+        if command.id == "clip.pause" && !command.isEnabled {
+            return "Collect Copies unavailable. Check Save Copies in the AOM panel."
+        }
         if command.id == "bar.revealAll", shortTitle(command) == "Show All" {
             return "Show All, including Always Hidden icons"
         }
@@ -544,7 +548,9 @@ struct AOMMenuBarPanel: View {
         case .waiting, .pausedWithAOM, .toggle:
             primary = nil
         }
-        let commands = AOMFeatureMenus.clipboard().filter { state.control == .toggle || $0.id == "clipboard.open" }
+        // An unavailable archive can still be collecting in memory. Keep
+        // Pause available there without presenting a misleading saving switch.
+        let commands = AOMFeatureMenus.clipboard()
         let toggle: (() -> Void)?
         if state.control == .toggle {
             toggle = { model.setClipboardSaving(!state.isSaving) }
@@ -655,8 +661,8 @@ struct AOMPanelClipboardState: Equatable {
             control = .waiting
             detail = "Unlocking history"
         case .paused:
-            control = .toggle
-            detail = status.tileStatus
+            control = loading ? .waiting : .toggle
+            detail = loading ? "Unlocking history" : status.tileStatus
         case .saving:
             control = loading ? .waiting : .toggle
             detail = AOMPanelTileState.clipboard(on: true, loading: loading, locked: false, expiring: expiring)

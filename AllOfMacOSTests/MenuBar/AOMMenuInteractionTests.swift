@@ -3,6 +3,34 @@ import XCTest
 
 @MainActor
 final class AOMMenuInteractionTests: XCTestCase {
+    func testSavedHistoryActionPreservesIntentOrDisablesWithoutOpeningHistory() {
+        var calls: [String] = []
+        func feature(_ id: String, _ title: String) -> AOMFeatureCommand {
+            AOMFeatureCommand(id: id, title: title, symbol: "circle") { calls.append(id) }
+        }
+        let open = feature("clipboard.open", "Open History")
+        let blocked = AOMMenuCommandCatalog.historyCommand([open])
+        XCTAssertEqual(blocked.id, "clip.pause")
+        XCTAssertFalse(blocked.isEnabled)
+        XCTAssertNil(blocked.isOn, "never claim a saving state with a checkmark")
+        let menu = AOMMenuCommandTarget.shared.item(blocked, title: "Custom")
+        XCTAssertFalse(menu.isEnabled)
+        XCTAssertNil(menu.action)
+        XCTAssertNil(menu.representedObject)
+        blocked.run()
+        XCTAssertEqual(calls, [])
+
+        let pause = AOMMenuCommandCatalog.historyCommand([open, feature("clipboard.pause", "Pause Collecting")])
+        let resume = AOMMenuCommandCatalog.historyCommand([open, feature("clipboard.resume", "Resume Collecting")])
+        XCTAssertEqual(pause.id, resume.id)
+        XCTAssertEqual(AOMMenuBarPanel.shortTitle(pause), "Pause Clips")
+        XCTAssertEqual(AOMMenuBarPanel.shortTitle(resume), "Resume Clips")
+        XCTAssertTrue(pause.isEnabled && resume.isEnabled)
+        pause.run()
+        resume.run()
+        XCTAssertEqual(calls, ["clipboard.pause", "clipboard.resume"])
+    }
+
     func testPreviewTracksTheRealGridAndDoesNotCountTheShelfTwice() {
         let ids = ["a", "b", "qa.dropShelf", "c", "d", "e", "f", "g", "h"]
         let idle = AOMPanelPreviewPlan(ids: ids, columns: 4, running: false)

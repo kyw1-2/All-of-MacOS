@@ -41,7 +41,7 @@ enum AOMMenuBarPanelSearch {
             scored.append((s, .init(id: "f." + command.id, title: command.title, subtitle: "Command", symbol: command.symbol,
                                     run: later(command.run))))
         }
-        for command in AOMMenuCommandCatalog.all() where seen.insert(command.title).inserted {
+        for command in AOMMenuCommandCatalog.all() where command.isEnabled && seen.insert(command.title).inserted {
             if command.id == "aom.engine" {
                 let wasOn = command.isOn?() ?? true
                 let title = wasOn ? "Pause Automation" : "Resume Automation"
