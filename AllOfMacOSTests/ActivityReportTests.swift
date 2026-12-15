@@ -28,6 +28,22 @@ final class ActivityReportTests: XCTestCase {
         XCTAssertEqual(lines.map(\.status), ["Ran", "Ran", "Ran", "Detected", "Ran"])
     }
 
+    func testAxisIncludesLatestDayForAnyNumberOfBars() {
+        let now = Date(timeIntervalSince1970: 1_800_001_800)
+        let events = [GestureEvent(gesture: "Key", timestamp: now, fired: true)]
+        for period in [StatisticsView.Period.week, .day, .all] {
+            let series = StatisticsView.activitySeries(events: events, period: period, now: now, calendar: utc)
+            for count in 1...10 {
+                let dates = series.axisDates(limit: count)
+                XCTAssertEqual(dates.count, min(count, series.buckets.count))
+                XCTAssertEqual(Set(dates).count, dates.count)
+                XCTAssertEqual(dates.last, series.buckets.last?.start)
+                if count > 1 { XCTAssertEqual(dates.first, series.buckets.first?.start) }
+            }
+            XCTAssertEqual(series.axisDates(limit: 0), [])
+        }
+    }
+
     func testCalendarRunsHonorExactEdgesReentryAndUnorderedInputs() {
         let now = Date(timeIntervalSince1970: 1_800_001_800)
         let times: [TimeInterval] = [-86401, -86400, -1430, -1801, -1800, -1, 0, 1, -5000, -86000]
