@@ -41,7 +41,22 @@ enum TextRecognitionService {
     }
 
     /// Full result (text, fused line geometry, detected language, engine info).
+    ///
+    /// 8.0.2: the same pixels with the same options are recognised once. A
+    /// second request while the first runs waits for it (Copy Text From Last
+    /// Capture pressed twice, the clipboard index and Quick Access reading the
+    /// same capture), and a recent result is reused.
     static func recognize(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
+        guard let key = OCRCacheKey(image: image, options: options) else { return try await recognizeUncached(image, options: options) }
+        return try await resultCache.value(for: key) { try await recognizeUncached(image, options: options) }
+    }
+
+    /// Forget cached results, for example after the recognition settings change.
+    static func clearCache() async { await resultCache.removeAll() }
+
+    private static let resultCache = CoalescingResultCache<OCRCacheKey, TextRecognitionResult>(countLimit: 12)
+
+    private static func recognizeUncached(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
         do {
             return try await TextRecognitionEngine.recognize(image, options: options)
         } catch let error as TextRecognitionEngine.EngineError {
@@ -92,5 +107,43 @@ enum TextRecognitionService {
         }.prefix(limit).map(\.box)
     }
 
+}
 
+/// What makes two OCR requests the same: the image's pixels and the options.
+struct OCRCacheKey: Hashable {
+    let width: Int
+    let height: Int
+    let bytesPerRow: Int
+    let pixelHash: Int
+    let byteCount: Int
+    let options: String
+
+    /// Nil when the pixels can't be read; the caller then skips the cache.
+    init?(image: CGImage, options: TextRecognitionOptions) {
+        guard let data = image.dataProvider?.data else { return nil }
+        width = image.width
+        height = image.height
+        bytesPerRow = image.bytesPerRow
+        byteCount = CFDataGetLength(data)
+        pixelHash = Self.hash(data)
+        self.options = String(reflecting: options)
+    }
+
+    init(width: Int, height: Int, bytesPerRow: Int, pixels: Data, options: String) {
+        self.width = width
+        self.height = height
+        self.bytesPerRow = bytesPerRow
+        byteCount = pixels.count
+        pixelHash = Self.hash(pixels as CFData)
+        self.options = options
+    }
+
+    private static func hash(_ data: CFData) -> Int {
+        var hasher = Hasher()
+        let length = CFDataGetLength(data)
+        if let bytes = CFDataGetBytePtr(data) {
+            hasher.combine(bytes: UnsafeRawBufferPointer(start: bytes, count: length))
+        }
+        return hasher.finalize()
+    }
 }

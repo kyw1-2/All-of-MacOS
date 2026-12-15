@@ -54,4 +54,47 @@ final class AOM802GhidraTests: XCTestCase {
         XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventDeltaAxis1), 3)
         XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventDeltaAxis2), -2)
     }
+
+    // MARK: N1 OCR request coalescing and result cache (TextSniper gate + cache)
+
+    func testConcurrentRequestsForOneKeyShareOneComputation() async throws {
+        let cache = CoalescingResultCache<String, Int>(countLimit: 4)
+        async let first = cache.value(for: "capture") {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            return 7
+        }
+        async let second = cache.value(for: "capture") {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            return 8
+        }
+        let results = try await [first, second]
+        // Whichever request reached the cache first did the work for both.
+        XCTAssertEqual(results[0], results[1])
+        let again = try await cache.value(for: "capture") { 9 }
+        XCTAssertEqual(again, results[0])
+        let computations = await cache.computations
+        XCTAssertEqual(computations, 1)
+    }
+
+    func testAFailedComputationIsNotCached() async throws {
+        struct Failure: Error {}
+        let cache = CoalescingResultCache<String, Int>(countLimit: 4)
+        do {
+            _ = try await cache.value(for: "capture") { throw Failure() }
+            XCTFail("expected the failure to reach the caller")
+        } catch {}
+        let value = try await cache.value(for: "capture") { 3 }
+        XCTAssertEqual(value, 3)
+        await cache.removeAll()
+        let fresh = try await cache.value(for: "capture") { 4 }
+        XCTAssertEqual(fresh, 4)
+    }
+
+    func testOCRKeyChangesWithPixelsAndOptions() {
+        let pixels = Data([1, 2, 3, 4])
+        let same = OCRCacheKey(width: 1, height: 1, bytesPerRow: 4, pixels: pixels, options: "a")
+        XCTAssertEqual(same, OCRCacheKey(width: 1, height: 1, bytesPerRow: 4, pixels: Data([1, 2, 3, 4]), options: "a"))
+        XCTAssertNotEqual(same, OCRCacheKey(width: 1, height: 1, bytesPerRow: 4, pixels: Data([1, 2, 3, 5]), options: "a"))
+        XCTAssertNotEqual(same, OCRCacheKey(width: 1, height: 1, bytesPerRow: 4, pixels: pixels, options: "b"))
+    }
 }
