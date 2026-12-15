@@ -2,6 +2,30 @@ import AOMCore
 import AppKit
 import UniformTypeIdentifiers
 
+/// Automatic uploads also depend on the folder and link policy, which can
+/// change without requiring a new Keychain entry.
+struct RemoteUploadScope: Equatable {
+    private let id: UUID
+    private let account: RemoteCredentialScope
+    private let folder: Data
+    private let publicBase: Data?
+    private let linkDays: Int?
+
+    init(_ connection: RemoteConnection) {
+        id = connection.id
+        account = RemoteCredentialScope(connection)
+        folder = Data(connection.rootPath.utf8)
+        publicBase = connection.publicBaseURL.map { Data($0.utf8) }
+        linkDays = connection.signedLinkDays
+    }
+
+    func isSelected(_ choice: String?, in profiles: [RemoteConnection]) -> Bool {
+        guard choice == id.uuidString else { return false }
+        let matches = profiles.filter { $0.id == id }
+        return matches.count == 1 && self == RemoteUploadScope(matches[0])
+    }
+}
+
 enum ShareUpload {
     static let captureDestinationKey = "AOMCaptureShareConnection"
     static let clipboardEnabledKey = "AOMCompressClipboardImages"
@@ -65,6 +89,11 @@ enum ShareUpload {
             defer { try? FileManager.default.removeItem(at: directory) }
             do {
                 let file = try await ScreenCaptureService.shared.writeToDiskAsync(capture, directory: directory)
+                // Encoding can outlive the user's choice. Recheck immediately
+                // before submitting; this does not revoke a transfer in progress.
+                guard RemoteUploadScope(destination).isSelected(
+                    UserDefaults.standard.string(forKey: captureDestinationKey),
+                    in: RemoteFilesModel.shared.connections) else { return }
                 let link = try await upload(file, connection: destination)
                 _ = TextActionPasteboard.copy(link.absoluteString)
                 GestureHUD.shared.show(title: "Capture Link Copied", detail: link.absoluteString)

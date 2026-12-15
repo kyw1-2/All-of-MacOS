@@ -8,6 +8,7 @@ final class RemoteProfileStoreTests: XCTestCase {
     private final class Fixture {
         var data: Data?
         var destination: String
+        var uploadAtWrite = [String]()
         var ignoreProfiles = false
         var ignoreUpload = false
         var denyInsert = false
@@ -21,7 +22,10 @@ final class RemoteProfileStoreTests: XCTestCase {
         }
 
         var store: RemoteProfileStore {
-            RemoteProfileStore(read: { self.data }, write: { if !self.ignoreProfiles { self.data = $0 } },
+            RemoteProfileStore(read: { self.data }, write: { value in
+                self.uploadAtWrite.append(self.destination)
+                if !self.ignoreProfiles { self.data = value }
+            },
                                upload: { self.destination }, selectUpload: { if !self.ignoreUpload { self.destination = $0 } },
                                setSecret: { profile, value in
                 if value == nil {
@@ -148,5 +152,40 @@ final class RemoteProfileStoreTests: XCTestCase {
         XCTAssertEqual(fixture.data, old)
         XCTAssertEqual(fixture.destination, original.id.uuidString)
         XCTAssertTrue(fixture.stored.isEmpty && fixture.removed.isEmpty)
+    }
+
+    func testNewUploadScopeRequiresReselectionButPreservesAuthentication() throws {
+        var folder = original, publicLink = original, signed = original
+        folder.rootPath = "/photos"
+        publicLink.publicBaseURL = "https://gallery.invalid"
+        signed.kind = .s3
+        signed.bucket = "pictures"
+        var lifetime = signed
+        lifetime.signedLinkDays = 3
+        for (source, draft) in [(original, folder), (original, publicLink), (signed, lifetime)] {
+            let fixture = try Fixture([source])
+            let receipt = try fixture.store.commit([source], original: source, draft: draft)
+            XCTAssertEqual(receipt.saved?.id, source.id)
+            XCTAssertTrue(fixture.stored.isEmpty && fixture.removed.isEmpty)
+            XCTAssertTrue(receipt.uploadDisabled)
+            XCTAssertEqual(fixture.destination, "")
+            XCTAssertEqual(fixture.uploadAtWrite, [""])
+            XCTAssertFalse(RemoteUploadScope(source).isSelected(source.id.uuidString, in: receipt.profiles))
+        }
+    }
+
+    func testCaptureRechecksExactlyOneApprovedDestinationAfterPreparation() {
+        let scope = RemoteUploadScope(original)
+        let id = original.id.uuidString
+        var rename = original, moved = original
+        rename.name = "Display name"
+        moved.user = "different"
+        XCTAssertTrue(scope.isSelected(id, in: [rename]))
+        XCTAssertFalse(scope.isSelected(nil, in: [original]))
+        XCTAssertFalse(scope.isSelected("", in: [original]))
+        XCTAssertFalse(scope.isSelected(UUID().uuidString, in: [original]))
+        XCTAssertFalse(scope.isSelected(id, in: []))
+        XCTAssertFalse(scope.isSelected(id, in: [original, original]))
+        XCTAssertFalse(scope.isSelected(id, in: [moved]))
     }
 }

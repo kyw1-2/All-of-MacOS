@@ -621,13 +621,17 @@ struct RemoteProfileStore {
                 staged = replacement
             }
             guard read() == previous else { throw Failure.stale }
-            write(encoded)
-            guard read() == encoded else { throw Failure.storage }
-            if let retired, upload() == retired.id.uuidString {
-                disabled = retired.id.uuidString
+            // A folder/link edit keeps its credential ID. Turn off its old
+            // automatic destination before publishing that ID with a new scope.
+            if let original, saved.map(RemoteUploadScope.init) != RemoteUploadScope(original),
+               upload() == original.id.uuidString {
+                disabled = original.id.uuidString
                 selectUpload("")
                 guard upload().isEmpty else { throw Failure.storage }
             }
+            guard read() == previous else { throw Failure.stale }
+            write(encoded)
+            guard read() == encoded else { throw Failure.storage }
             if let retired {
                 guard setSecret(retired, nil) else { throw Failure.credentials }
             } else if let replacement, staged == nil {
@@ -652,6 +656,7 @@ struct RemoteFilesView: View {
     @State private var editing: RemoteConnectionEdit?
     @State private var removing: RemoteConnection?
     @State private var connectionNotice: String?
+    @AppStorage(ShareUpload.captureDestinationKey) private var uploadChoice = ""
 
     private func save(original: RemoteConnection?, draft: RemoteConnection?, secret: String = "") throws {
         let disabled = try model.commit(original: original, draft: draft, secret: secret)
@@ -740,6 +745,9 @@ struct RemoteFilesView: View {
         // 7.40.1: a question about a row that is no longer listed here (another
         // server or folder, a refresh without it) is withdrawn, not answered.
         .onChange(of: model.location) { _, _ in pendingDelete = nil }
+        .onChange(of: uploadChoice) { _, choice in
+            if !choice.isEmpty { connectionNotice = nil }
+        }
         .onChange(of: model.items) { _, items in
             if let pending = pendingDelete, !items.contains(pending.item) { pendingDelete = nil }
         }
@@ -882,6 +890,11 @@ private struct RemoteConnectionEditor: View {
     @State private var problem: String?
 
     private var scope: RemoteCredentialScope { RemoteCredentialScope(connection) }
+    @AppStorage(ShareUpload.captureDestinationKey) private var uploadChoice = ""
+    private var resetsUpload: Bool {
+        guard let original, uploadChoice == original.id.uuidString else { return false }
+        return RemoteUploadScope(original) != RemoteUploadScope(connection)
+    }
     private var changed: Bool { original.map { RemoteCredentialScope($0) != scope } ?? false }
     private var input: Binding<String> {
         let target = scope
@@ -944,11 +957,11 @@ private struct RemoteConnectionEditor: View {
             }
             if let problem {
                 AOMNotice(.error, "Connection not saved", detail: problem)
-            } else if changed {
+            } else if changed || resetsUpload {
                 AOMNotice(.warning, "New connection target",
-                          detail: scope.needsSecret
-                          ? "Enter the new credential. Screenshot uploads will need a new selection."
-                          : "The old credential won’t be used. Choose this target again for screenshot uploads.")
+                          detail: (changed && scope.needsSecret ? "Enter the new credential. " : "")
+                          + (resetsUpload ? "Screenshot uploads will turn off until you choose a destination again."
+                             : "The previous credential won’t be used."))
             } else if original != nil, scope.needsSecret {
                 Text("Leave the secure field empty to keep the saved credential.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
