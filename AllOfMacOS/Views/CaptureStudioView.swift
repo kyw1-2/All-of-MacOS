@@ -15,6 +15,7 @@ struct CaptureStudioView: View {
         CaptureHistory.shared.aomChanges, ScreenRecordingService.shared.aomChanges, TextCaptureSettings.shared.aomChanges,
     ])
     @Environment(\.aomPageActivity) private var pageActivity
+    @Environment(\.aomReduceMotion) private var reduceMotion
     @State private var selectedFilter: CaptureFilter = .all
     /// The capture the keys act on (the anchor of a ⇧-click run).
     @State private var selectedEntryID: UUID?
@@ -134,7 +135,12 @@ struct CaptureStudioView: View {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 .task {
                     if let id = CapturePreviewSamples.seedIfRequested(into: history) {
-                        selectedEntryID = id
+                        if CommandLine.arguments.contains("--aom-preview-capture-list") {
+                            density = 3
+                            selectedEntryID = history.entries.first(where: \.isPinned)?.id ?? id
+                        } else {
+                            selectedEntryID = id
+                        }
                     }
                 }
 #endif
@@ -251,7 +257,7 @@ struct CaptureStudioView: View {
                              actualSize: $stageActualSize, pan: $stagePan)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                emptyGallery
+                emptyGallery(searchResults)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if !entries.isEmpty {
@@ -438,9 +444,15 @@ struct CaptureStudioView: View {
     /// Follow keyboard navigation in both gallery layouts. Mere focus (Tab
     /// or Esc) must not arm Return, Copy or Delete on an unselected capture.
     private var library: some View {
-        ScrollViewReader { proxy in
-            libraryPage
-                .onChange(of: libraryFocus, initial: true) { _, target in
+        // The factory checks every mutable history source. Do that once for
+        // this rendering pass, not again for the scope, focus, and strip.
+        // Commands deliberately still resolve the live history at execution.
+        let frame = gallerySearch.library(in: history.entries, query: query, scope: selectedFilter)
+        let focus = galleryFocused ? frame.focus(selectedEntryID) : nil
+        let chosen = chosenIDs
+        return ScrollViewReader { proxy in
+            libraryPage(frame, focus: focus, chosen: chosen)
+                .onChange(of: focus, initial: true) { _, target in
                     guard let target, AOMFocusVisibility.shared.keyboardDriven else { return }
                     // No anchor: scroll only as far as needed to reveal the item.
                     proxy.scrollTo(target.id)
@@ -448,14 +460,10 @@ struct CaptureStudioView: View {
         }
     }
 
-    private var libraryFocus: CaptureLibraryFocus? {
-        guard galleryFocused else { return nil }
-        return CaptureLibraryFocus.target(selected: selectedEntry?.id, first: filteredEntries.first?.id)
-    }
-
     /// The capture bar and the gallery's filters stay put while the captures
     /// scroll under them (CleanShot's history, Photos' toolbar).
-    private var libraryPage: some View {
+    private func libraryPage(_ frame: CaptureGallerySearch.Library, focus: CaptureLibraryFocus?,
+                             chosen: Set<UUID>) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 if recordingService.isRecording {
@@ -466,7 +474,7 @@ struct CaptureStudioView: View {
                     .accessibilityLabel("Capture tools")
                     .modifier(CaptureScreenAccessNotice())
                 if !history.entries.isEmpty {
-                    filterBar
+                    filterBar(frame.results)
                 }
             }
             .controlSize(.small)
@@ -484,7 +492,7 @@ struct CaptureStudioView: View {
                                   : "\(history.unavailableCount) captures unavailable",
                                   detail: "AOM kept the history records and will check again when you reopen it.")
                     }
-                    gallerySection
+                    gallerySection(frame, focus: focus, chosen: chosen)
                     // The ruler's settings come after the captures they sit beside.
                     ScreenRulerSection()
                 }
@@ -496,7 +504,7 @@ struct CaptureStudioView: View {
             }
             .scrollIndicators(.automatic)
             .aomScrollEdge()
-            if let snapshot = CaptureSelectionSnapshot(chosenEntries) {
+            if let snapshot = frame.selection(chosen) {
                 AOMDivider()
                 selectionStrip(snapshot)
                     .padding(.horizontal, AOMSpace.pageMargin)
@@ -518,7 +526,7 @@ struct CaptureStudioView: View {
         ToolbarItemGroup(placement: .automatic) {
             if !history.entries.isEmpty {
                 Button {
-                    withAnimation(AOMMotion.panel) { showsInspector.toggle() }
+                    withAnimation(reduceMotion ? nil : AOMMotion.panelCurve) { showsInspector.toggle() }
                 } label: {
                     Label(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
                 }
@@ -635,7 +643,7 @@ struct CaptureStudioView: View {
             ForEach(all.filter { visible.contains($0.id) }) { tool in
                 toolbarButton(tool, titled: titled || tool.id == "area")
             }
-            selfTimerMenu
+            selfTimerMenu(titled: titled)
             moreMenu(all, visible: visible, titled: titled)
             Spacer(minLength: AOMSpace.x2)
             if !recordingService.isRecording, let record = all.first(where: { $0.id == "record" }) {
@@ -673,12 +681,15 @@ struct CaptureStudioView: View {
 
     /// 7.48: the Self-Timer at the bar's end — a click counts down and captures
     /// an area, the arrow sets how long (Capture Settings' interval).
-    private var selfTimerMenu: some View {
+    private func selfTimerMenu(titled: Bool) -> some View {
         Menu {
             AOMPicker("Count Down", selection: $selfTimerInterval, SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
             .pickerStyle(.inline)
         } label: {
-            Label("Self-Timer", systemImage: "timer").labelStyle(.iconOnly)
+            HStack(spacing: AOMSpace.x1) {
+                Image(systemName: "timer")
+                if titled { Text("\(selfTimerInterval)s").monospacedDigit() }
+            }
         } primaryAction: {
             CaptureCoordinator.shared.captureWithSelfTimer()
         }
@@ -708,41 +719,66 @@ struct CaptureStudioView: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+        .tint(AOMColor.textGuide)
+        .accessibilityLabel("More capture tools")
         .help(visible.contains("text") ? "All-In-One, QR Code, Measure Screen and more"
               : "All-In-One, Scrolling, Text, QR Code, Measure Screen and more")
     }
 
-    /// Keep filters and density in place. Selecting captures must not push
-    /// scope names off screen or take the List switch away.
-    private var filterBar: some View {
-        let results = searchResults
+    /// One click per size or List, even at the minimum. Abbreviate the
+    /// sizes before the scopes; choosing a layout never changes the query.
+    private func filterBar(_ results: CaptureGallerySearch.Results) -> some View {
+        let items = CaptureFilter.allCases.map { filter in
+            AOMScopeItem(id: filter, title: filter.rawValue, symbol: filter.symbol, count: results.count(filter))
+        }
+        let canPreview = results.count(selectedFilter) > 0 && selection.isEmpty
         return HStack(spacing: AOMSpace.x3) {
-            AOMScopeBar(items: CaptureFilter.allCases.map { filter in
-                AOMScopeItem(id: filter, title: filter.rawValue, symbol: filter.symbol, count: results.count(filter))
-            }, selection: $selectedFilter, accessibilityLabel: "Show")
-            Button {
-                guard pageActivity.isActive, let current = stageEntry else { return }
-                view(current)
-            } label: {
-                Label("Studio", systemImage: "rectangle.bottomthird.inset.filled")
+            AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Show")
+                .layoutPriority(1)
+            previewButton(enabled: canPreview)
+            ViewThatFits(in: .horizontal) {
+                layoutPicker(compact: false)
+                layoutPicker(compact: true)
             }
-            .buttonStyle(AOMSoftButtonStyle())
-            .fixedSize()
-            .disabled(results.count(selectedFilter) == 0 || !selection.isEmpty)
-            .help("Open the selected or first capture above the filmstrip")
-            Picker("Thumbnail size", selection: $density) {
-                Image(systemName: "square.grid.3x3").tag(0).help("Small thumbnails")
-                Image(systemName: "square.grid.2x2").tag(1).help("Medium thumbnails")
-                Image(systemName: "rectangle.grid.1x2").tag(2).help("Large thumbnails")
-                Image(systemName: "list.bullet").tag(3).help("List")
-            }
-            .aomSegmented()
-            .labelsHidden()
-            .fixedSize()
-            .help("Thumbnail size")
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(minHeight: AOMSize.rowSingle)
+    }
+
+    private func previewButton(enabled: Bool) -> some View {
+        let explicit = enabled && selectedEntryID != nil
+        let hint = selection.isEmpty
+            ? (explicit ? "Preview the selected capture in Studio (Space)" : "Preview the first capture in Studio")
+            : "Select just one capture to preview"
+        return Button {
+            guard pageActivity.isActive, selection.isEmpty, let current = stageEntry else { return }
+            view(current)
+        } label: {
+            HStack(spacing: AOMSpace.x1) {
+                Label("Preview", systemImage: "eye")
+                if explicit { AOMKeycap(text: "Space").accessibilityHidden(true) }
+            }
+        }
+        .buttonStyle(AOMSoftButtonStyle())
+        .fixedSize()
+        .disabled(!enabled)
+        .help(hint)
+        .accessibilityLabel("Preview in Studio")
+        .accessibilityHint(hint)
+    }
+
+    private func layoutPicker(compact: Bool) -> some View {
+        Picker("Capture layout", selection: $density) {
+            Text(compact ? "S" : "Small").accessibilityLabel("Small thumbnails").tag(0)
+            Text(compact ? "M" : "Medium").accessibilityLabel("Medium thumbnails").tag(1)
+            Text(compact ? "L" : "Large").accessibilityLabel("Large thumbnails").tag(2)
+            Text("List").tag(3)
+        }
+        .aomSegmented()
+        .labelsHidden()
+        .controlSize(.regular)
+        .fixedSize()
+        .help("Small, medium or large thumbnails, or a list")
     }
 
     /// The gallery and list share a stationary action strip. A narrow window
@@ -947,15 +983,13 @@ struct CaptureStudioView: View {
     }
 
     @ViewBuilder
-    private var gallerySection: some View {
-        let library = gallerySearch.library(in: history.entries, query: query, scope: selectedFilter)
+    private func gallerySection(_ library: CaptureGallerySearch.Library, focus: CaptureLibraryFocus?,
+                                chosen: Set<UUID>) -> some View {
         let entries = library.entries
-        let focus = libraryFocus
         if entries.isEmpty {
-            emptyGallery
+            emptyGallery(library.results)
         } else {
             let timeline = library.timeline
-            let chosen = chosenIDs
             Group {
                 if showsList {
                     LazyVStack(spacing: 0) {
@@ -963,10 +997,10 @@ struct CaptureStudioView: View {
                             Section {
                                 ForEach(entries[group.range]) { entry in
                                     VStack(spacing: 0) {
-                                        listRow(entry, selected: chosen.contains(entry.id))
+                                        card(entry, chosen: chosen, asRow: true)
                                             .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.well)
                                         if entry.id != entries[group.range.upperBound - 1].id {
-                                            AOMRowDivider(inset: AOMSpace.rowInset + 64 + AOMSpace.x3)
+                                            AOMRowDivider(inset: AOMSpace.rowInset + CaptureGalleryMetrics.listWidth + AOMSpace.x3)
                                         }
                                     }
                                     .id(entry.id)
@@ -1012,8 +1046,7 @@ struct CaptureStudioView: View {
     }
 
     @ViewBuilder
-    private var emptyGallery: some View {
-        let results = searchResults
+    private func emptyGallery(_ results: CaptureGallerySearch.Results) -> some View {
         if let action = results.showAllAction(from: selectedFilter) {
             AOMEmptyState("No Matches in \(selectedFilter.rawValue)", systemImage: "magnifyingglass",
                           message: selectedFilter == .kept
@@ -1045,18 +1078,17 @@ struct CaptureStudioView: View {
             }
             .frame(maxWidth: .infinity, minHeight: CaptureGalleryMetrics.emptyMinHeight)
         } else if history.entries.isEmpty || selectedFilter == .all {
-            // 7.48: an invitation under the bar — the key that captures from
-            // any app, the one click that does it here, and an image to open.
+            // Capture Area already leads the toolbar; the first-run entry
+            // here opens an existing image without repeating that command.
             AOMEmptyState("Your captures appear here", systemImage: "camera.viewfinder",
                           message: emptyInvitation) {
-                Button("Capture Area") { CaptureCoordinator.shared.captureArea() }
+                Button("Open an Image…") { AnnotationEditorController.shared.chooseImageOrProject() }
+                    .help("Annotate an image you already have")
                     .buttonStyle(AOMSoftButtonStyle())
                     .focusable()
                     .focusEffectDisabled()
                     .focused($emptyActionFocused)
                     .aomFocusRing(emptyActionFocused, radius: AOMRadius.control)
-                Button("Open an Image…") { AnnotationEditorController.shared.chooseImageOrProject() }
-                    .help("Annotate an image you already have")
             }
             .frame(minHeight: CaptureGalleryMetrics.emptyMinHeight)
         } else {
@@ -1081,73 +1113,11 @@ struct CaptureStudioView: View {
         return "\(lead) Every capture lands here, ready to copy, annotate, pin or drag."
     }
 
-    /// 7.19 (D19): one capture as a list row.
-    private func listRow(_ entry: CaptureHistoryEntry, selected: Bool) -> some View {
-        HStack(spacing: AOMSpace.x3) {
-            Image(nsImage: entry.thumbnail)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: 64, height: 40)
-                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                    .strokeBorder(AOMColor.hairline, lineWidth: 0.5))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(entry.displayName).font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
-                Text("\(entry.kind.displayName) · \(entry.pixelWidth) × \(entry.pixelHeight)")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
-            }
-            Spacer(minLength: AOMSpace.x2)
-            if entry.isPinned {
-                Image(systemName: "bookmark.fill").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
-                    .accessibilityLabel("Kept")
-            }
-            Text(entry.capturedAt, style: .relative)
-                .font(AOMFont.timestamp).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
-                .frame(minWidth: 72, alignment: .trailing)
-        }
-        .padding(.horizontal, AOMSpace.rowInset)
-        .padding(.vertical, AOMSpace.x2)
-        .background {
-            if selected {
-                RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                    .fill(AOMColor.accent.opacity(galleryFocused ? 0.16 : 0.08))
-                    .padding(.horizontal, AOMSpace.x1)
-            }
-        }
-        .contentShape(Rectangle())
-        // As the cards: one click selects (⌘ and ⇧ add), a second annotates.
-        .onTapGesture {
-            let event = NSApp.currentEvent
-            if (event?.clickCount ?? 1) >= 2 { CapturePreviewActions.edit(entry) } else { select(entry, modifiers: event?.modifierFlags ?? []) }
-        }
-        .onDrag { CaptureItemActions.dragProvider(entry) }
-        .contextMenu {
-            Button(entry.kind == .videoRecording ? "Edit Recording" : "Annotate") { CapturePreviewActions.edit(entry) }
-            Button("Copy") { copy(entry) }
-            saveHistoryImage(entry)
-            Button("Quick Look") { view(entry) }
-            if let url = entry.savedCaptureURL {
-                Button("Show in Finder") { reveal(entry, expected: url) }
-            }
-            Button(entry.isPinned ? "Don't Keep" : "Keep in History") { history.togglePin(entry) }
-            Divider()
-            Button("Remove from History…", role: .destructive) { requestRemoval(entry) }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
-        // 7.40: select and preview without the pointer (VO-Space did nothing).
-        .accessibilityAction(.default) { selectedEntryID = entry.id; selection = []; galleryFocused = true }
-        .accessibilityAction(named: selected ? "Deselect" : "Add to Selection") {
-            select(entry, modifiers: .command)
-        }
-        .accessibilityAction(named: "Quick Look") { view(entry) }
-        .accessibilityActions { saveHistoryImage(entry) }
-    }
-
-    private func card(_ entry: CaptureHistoryEntry, chosen: Set<UUID>) -> some View {
+    /// Both representations expose the same commands and permission gates.
+    private func card(_ entry: CaptureHistoryEntry, chosen: Set<UUID>, asRow: Bool = false) -> some View {
         CaptureCard(
             entry: entry,
+            asRow: asRow,
             isSelected: chosen.contains(entry.id),
             isFocused: galleryFocused,
             showsCheck: chosen.count > 1 && chosen.contains(entry.id),
@@ -1296,7 +1266,7 @@ struct CaptureStudioView: View {
             if after == nil { after = entries.last(where: { !chosen.contains($0.id) }) }
             selection = []
             selectedEntryID = after?.id
-            withAnimation(AOMMotion.standard) { history.removeFromHistory(chosen) }
+            withAnimation(reduceMotion ? nil : AOMMotion.standardCurve) { history.removeFromHistory(chosen) }
             if after == nil {
                 galleryFocused = false
                 DispatchQueue.main.async { emptyActionFocused = true }
@@ -1320,7 +1290,7 @@ struct CaptureStudioView: View {
                                                     others: selection, order: entries.map(\.id))
         selectedEntryID = next.anchor
         selection = next.others
-        withAnimation(AOMMotion.standard) { history.remove(entry) }
+        withAnimation(reduceMotion ? nil : AOMMotion.standardCurve) { history.remove(entry) }
         // 7.36: the keyboard stays with the captures — on the neighbour now
         // selected, or on the empty state's action once none is left.
         if CaptureStageKeys.focusAfterDelete(remaining: entries.filter { $0.id != entry.id }.count) == .emptyAction {
@@ -1346,7 +1316,7 @@ struct CaptureStudioView: View {
         // 7.36: the stage's zoom from the keyboard (on the stage only).
         if studioView, let zoom = CaptureStageKeys.zoom(for: press.characters, key: press.key, modifiers: modifiers,
                                                        actualSize: stageActualSize) {
-            withAnimation(AOMMotion.standard) { stageActualSize = zoom }
+            withAnimation(reduceMotion ? nil : AOMMotion.standardCurve) { stageActualSize = zoom }
             if !zoom { stagePan = .zero }
             return .handled
         }
@@ -1523,17 +1493,36 @@ final class CaptureGallerySearch {
     // date, and changing query, scope, locale, or day can't reuse old ranges.
     private var periods: (scan: Int, scope: Scope, calendar: Calendar, day: Date, timeline: CaptureLibraryTimeline)?
 
+    /// One view evaluation owns a frame. It is never stored by the search
+    /// cache, so evicted media are not retained, and an action cannot use
+    /// this as a substitute for checking current history and file identity.
+    struct Library {
+        let results: Results
+        let entries: [CaptureHistoryEntry]
+        let timeline: CaptureLibraryTimeline
+
+        func focus(_ anchor: UUID?) -> CaptureLibraryFocus? {
+            let visible = anchor.flatMap { id in entries.contains(where: { $0.id == id }) ? id : nil }
+            return CaptureLibraryFocus.target(selected: visible, first: entries.first?.id)
+        }
+
+        func selection(_ chosen: Set<UUID>) -> CaptureSelectionSnapshot? {
+            guard !chosen.isEmpty else { return nil }
+            return CaptureSelectionSnapshot(entries.filter { chosen.contains($0.id) })
+        }
+    }
+
     func library(in entries: [CaptureHistoryEntry], query: String, scope: Scope,
-                 now: Date = Date(), calendar: Calendar = .current)
-        -> (entries: [CaptureHistoryEntry], timeline: CaptureLibraryTimeline) {
-        let shown = results(in: entries, query: query).entries(in: scope)
+                 now: Date = Date(), calendar: Calendar = .current) -> Library {
+        let results = results(in: entries, query: query)
+        let shown = results.entries(in: scope)
         let day = calendar.startOfDay(for: now)
         if let periods, periods.scan == scans, periods.scope == scope, periods.calendar == calendar, periods.day == day {
-            return (shown, periods.timeline)
+            return Library(results: results, entries: shown, timeline: periods.timeline)
         }
         let timeline = CaptureLibraryTimeline(shown, date: \.capturedAt, now: now, calendar: calendar)
         periods = (scans, scope, calendar, day, timeline)
-        return (shown, timeline)
+        return Library(results: results, entries: shown, timeline: timeline)
     }
 
     func results(in entries: [CaptureHistoryEntry], query: String) -> Results {
@@ -1814,6 +1803,8 @@ enum CaptureLibraryFocus: Equatable {
 /// its kind, size and time under it, and a menu that holds the same actions.
 private struct CaptureCard: View {
     let entry: CaptureHistoryEntry
+    let asRow: Bool
+    @Environment(\.controlActiveState) private var activeState
     @State private var isHovered = false
     let isSelected: Bool
     let isFocused: Bool
@@ -1835,13 +1826,11 @@ private struct CaptureCard: View {
     /// An image that is only in history can be saved from the card.
     private var canSave: Bool { !entry.hasExternalCopy && !isVideo }
 
-    // 7.38: built in typed steps (picture, footer, card, accessibility); one
-    // chain took 1.2–1.9 s to type-check.
     var body: some View {
-        card
+        interactiveObject
             .accessibilityElement(children: .contain)
             .accessibilityLabel(accessibilityText)
-            .accessibilityAddTraits(.aomSelected(isSelected))
+            .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
             .accessibilityAction(.default) { onSelect([]) }
             .accessibilityAction(named: isSelected ? "Deselect" : "Add to Selection") { onSelect(.command) }
             .accessibilityAction(named: "Copy", onCopy)
@@ -1852,22 +1841,28 @@ private struct CaptureCard: View {
             .accessibilityAction(named: "Remove from History…", onDelete)
     }
 
-    /// 7.41 (C2): the name, when it was taken and its size, so captures of
-    /// one kind are told apart (a localized key, as before).
     private var accessibilityText: LocalizedStringKey {
-        "\(entry.spokenName)\(entry.isPinned ? ", kept in history" : "")"
+        "\(entry.spokenName), \(storageLabel)\(entry.isPinned ? ", kept in history" : "")"
     }
 
-    /// The picture and footer as a card, with selection, clicks, drag and menu.
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            picture
-            footer
+    private var storageLabel: String {
+        if entry.hasExternalCopy { return "Saved" }
+        return isVideo ? "Recording unavailable" : "Unsaved"
+    }
+
+    private var interactiveObject: some View {
+        Group {
+            if asRow {
+                listRow
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    picture
+                    footer
+                }
+                .aomObjectCard(selected: isSelected, dimSelection: !isFocused, radius: AOMRadius.object)
+            }
         }
-        // 7.46: an object, not a block — the shared object card lifts on hover
-        // and carries the selection ring (grey while the search has the keys).
-        .aomObjectCard(selected: isSelected, dimSelection: !isFocused, radius: AOMRadius.object)
-        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: asRow ? AOMRadius.well : AOMRadius.object, style: .continuous))
         // One recogniser: the first click selects at once (⌘ and ⇧ add to
         // the selection), the second annotates.
         .onTapGesture {
@@ -1879,6 +1874,72 @@ private struct CaptureCard: View {
         .onDrag { CaptureItemActions.dragProvider(entry) }
         .help(details)
         .contextMenu { menuItems }
+    }
+
+    // A long or portrait capture must remain identifiable in List too.
+    // Saving a file and keeping it past the history limits are independent.
+    @ViewBuilder private var listRow: some View {
+        let active = isFocused && (activeState == .active || activeState == .key)
+        let ink = isSelected ? AOMColor.selectionInk(active: active) : AOMColor.text
+        let guide = isSelected && active ? AOMColor.selectionInkSecondary(active: true) : AOMColor.textGuide
+        let kind = entry.displayName == entry.kind.displayName ? nil : entry.kind.displayName
+        let secondary = [kind, pixelSizeText, storageLabel].compactMap { $0 }.aomMetaLine()
+        let row = HStack(spacing: AOMSpace.x3) {
+            listPicture
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(entry.displayName).aomText(AOMFont.headline, ink)
+                    .lineLimit(1).truncationMode(.middle)
+                Text(secondary).aomText(AOMFont.callout.monospacedDigit(), guide)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: AOMSpace.x2)
+            if entry.isPinned {
+                Label("Kept", systemImage: "bookmark.fill")
+                    .aomText(AOMFont.callout, ink)
+                    .fixedSize()
+                    .help("Kept in history beyond its usual limits")
+            }
+            Text(AOMRelativeTime.string(entry.capturedAt))
+                .aomText(AOMFont.timestamp.monospacedDigit(), guide)
+                .lineLimit(1)
+                .frame(minWidth: 72, alignment: .trailing)
+                .fixedSize()
+            actionsMenu(tint: ink)
+        }
+        .padding(.horizontal, AOMSpace.rowInset)
+        .padding(.vertical, AOMSpace.x2)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+            if isSelected {
+                shape.fill(AOMColor.selectionFill(active: active))
+            } else if isHovered {
+                shape.fill(AOMColor.rowHover)
+            }
+        }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if isSelected {
+            row.aomPreviewSection("capture.list", [
+                "listView": asRow, "selected": isSelected, "kept": entry.isPinned, "unsaved": canSave,
+            ])
+        } else {
+            row
+        }
+#else
+        row
+#endif
+    }
+
+    private var listPicture: some View {
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+        return Image(nsImage: entry.thumbnail)
+            .resizable()
+            .interpolation(.medium)
+            .aspectRatio(contentMode: .fit)
+            .frame(width: CaptureGalleryMetrics.listWidth, height: CaptureGalleryMetrics.listHeight)
+            .background(AOMColor.sunken, in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+            .accessibilityHidden(true)
     }
 
     /// The capture on its well, the badges, and the actions over it on hover.
@@ -1898,12 +1959,12 @@ private struct CaptureCard: View {
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.object, topTrailingRadius: AOMRadius.object,
                                           style: .continuous))
         .overlay(alignment: .topLeading) {
-            HStack(spacing: AOMSpace.x1) {
-                if isVideo { badge("Recording", "video.fill") }
-                if canSave && (isSelected || isHovered) { badge("History only", "tray.full") }
-                if entry.isPinned { badge("Kept in History", "bookmark.fill") }
+            ViewThatFits(in: .horizontal) {
+                badges(compact: false)
+                badges(compact: true)
             }
             .padding(AOMSpace.x2)
+            .padding(.trailing, showsCheck ? AOMIcon.hitArea : 0)
         }
         .overlay(alignment: .topTrailing) {
             if showsCheck {
@@ -1969,18 +2030,24 @@ private struct CaptureCard: View {
                 .help(metadataLine)
             }
             Spacer(minLength: AOMSpace.x1)
-            Menu {
-                menuItems
-            } label: { Image(systemName: "ellipsis") }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-            .tint(AOMColor.textSecondary)
-            .help("Actions")
-            .accessibilityLabel("Actions for \(entry.displayName)")
+            actionsMenu(tint: AOMColor.textGuide)
         }
         .padding(.leading, AOMSpace.x3)
         .padding(.trailing, AOMSpace.x1)
         .padding(.vertical, AOMSpace.x2)
+    }
+
+    private func actionsMenu(tint: Color) -> some View {
+        Menu {
+            menuItems
+        } label: {
+            Label("Actions", systemImage: "ellipsis").labelStyle(.iconOnly)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+        .tint(tint)
+        .help("Actions")
+        .accessibilityLabel("Actions for \(entry.displayName)")
     }
 
     /// The name above may already give the kind. Keep the age intact
@@ -2023,14 +2090,28 @@ private struct CaptureCard: View {
             .compactMap { $0 }.joined(separator: ", ")
     }
 
-    /// 7.48: a neutral plate with a white glyph (media chrome), not a coloured dot.
-    private func badge(_ title: String, _ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .aomText(AOMFont.badge.weight(.semibold), AOMFeatureColor.onMedia)
-            .frame(width: AOMFeatureSize.thumbnailBadge, height: AOMFeatureSize.thumbnailBadge)
-            .background(AOMFeatureColor.mediaControl(pressed: false, hovering: false), in: Circle())
-            .help(title)
-            .accessibilityLabel(title)
+    private func badges(compact: Bool) -> some View {
+        HStack(spacing: AOMSpace.x1) {
+            if isVideo { badge("Recording", "video.fill", compact: compact) }
+            if canSave && (isSelected || isHovered) { badge("Unsaved", "tray.full", compact: compact) }
+            if entry.isPinned { badge("Kept", "bookmark.fill", compact: compact) }
+        }
+        .fixedSize()
+    }
+
+    /// Opaque ink and backing stay legible over arbitrary capture pixels.
+    private func badge(_ title: String, _ symbol: String, compact: Bool) -> some View {
+        HStack(spacing: AOMSpace.x1) {
+            Image(systemName: symbol)
+            if !compact { Text(title) }
+        }
+        .aomText(AOMFont.caption.weight(.semibold), AOMColor.text)
+        .padding(.horizontal, compact ? 0 : AOMSpace.x2)
+        .frame(minWidth: AOMFeatureSize.thumbnailBadge, minHeight: AOMFeatureSize.thumbnailBadge)
+        .background(AOMColor.object, in: Capsule())
+        .overlay(Capsule().strokeBorder(AOMColor.hairline, lineWidth: 1))
+        .help(title == "Kept" ? "Kept in history" : title)
+        .accessibilityHidden(true)
     }
 
     private func hoverButton(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
@@ -2068,6 +2149,8 @@ private struct CaptureHoverActionStyle: ButtonStyle {
 
 /// Gallery sizes the shared scale has no token for.
 private enum CaptureGalleryMetrics {
+    static let listWidth: CGFloat = 64
+    static let listHeight: CGFloat = 40
     /// The thumbnail column minimum at the small, medium and large sizes
     /// (3.3.6: 128 / 164 / 240 → 160 / 220 / 320, so a 1320 pt window shows
     /// four medium thumbnails a row at a size you can read, as Photos' medium grid).
@@ -2311,6 +2394,7 @@ private struct CaptureStage: View {
 /// The other captures as one row of frames under the stage; the selected
 /// one is outlined in the accent and kept in view.
 private struct CaptureFilmstrip: View {
+    @Environment(\.aomReduceMotion) private var reduceMotion
     static let frameWidth: CGFloat = 110
     static let frameHeight: CGFloat = 62
     static let height = frameHeight + AOMSpace.x10
@@ -2340,7 +2424,7 @@ private struct CaptureFilmstrip: View {
             .scrollIndicators(.automatic)
             .onChange(of: selectedID, initial: true) { previous, id in
                 guard let id else { return }
-                if previous == id { proxy.scrollTo(id, anchor: .center) }
+                if previous == id || reduceMotion { proxy.scrollTo(id, anchor: .center) }
                 else { withAnimation(AOMMotion.quick) { proxy.scrollTo(id, anchor: .center) } }
             }
         }
@@ -2402,6 +2486,7 @@ private struct CaptureFilmstrip: View {
 /// a click returns to Fit. A double-click edits; in Fit the capture drags out
 /// to the Finder or an app.
 private struct CaptureStageCanvas<Picture: View>: View {
+    @Environment(\.aomReduceMotion) private var reduceMotion
     let entry: CaptureHistoryEntry
     @Binding var actualSize: Bool
     @Binding var pan: CGSize
@@ -2450,10 +2535,10 @@ private struct CaptureStageCanvas<Picture: View>: View {
             .onTapGesture(coordinateSpace: .local) { location in
                 if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { onEdit(); return }
                 if actualSize {
-                    withAnimation(AOMMotion.standard) { actualSize = false }
+                    withAnimation(reduceMotion ? nil : AOMMotion.standardCurve) { actualSize = false }
                 } else if let target = CaptureStageGeometry.panCentring(location, fit: fit, content: contentSize) {
                     pan = CaptureStageGeometry.clamped(target, content: contentSize, mat: mat)
-                    withAnimation(AOMMotion.standard) { actualSize = true }
+                    withAnimation(reduceMotion ? nil : AOMMotion.standardCurve) { actualSize = true }
                 }
             }
         }

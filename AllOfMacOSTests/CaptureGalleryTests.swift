@@ -13,6 +13,52 @@ final class CaptureGalleryTests: XCTestCase {
                                    capturedAt: Date(), windowTitle: title, fileURL: nil)
     }
 
+    func testOneLibraryFrameKeepsCountsFocusAndActionTargetsInDisplayOrder() throws {
+        let search = CaptureGallerySearch()
+        let note = try sample(.window, title: "회의록")
+        let kept = try sample(.area)
+        kept.isPinned = true
+        let movie = try sample(.videoRecording)
+        let history = [kept, movie, note]
+        let all = search.library(in: history, query: "", scope: .all)
+        XCTAssertEqual(all.results.count(.all), 3)
+        XCTAssertEqual(all.results.count(.unsaved), 2)
+        XCTAssertEqual(all.results.count(.kept), 1)
+        XCTAssertEqual(all.entries.map(\.id), history.map(\.id))
+        XCTAssertEqual(all.focus(nil), .placeholder(kept.id))
+        XCTAssertEqual(all.focus(note.id), .selected(note.id))
+        XCTAssertNil(all.selection([]), "A keyboard placeholder is not an action target")
+        let chosen: Set<UUID> = [note.id, kept.id]
+        let review = try XCTUnwrap(all.selection(chosen))
+        XCTAssertTrue(review.matches([kept, note]))
+        XCTAssertFalse(review.matches([note, kept]))
+        let pinned = search.library(in: history, query: "", scope: .kept)
+        XCTAssertEqual(pinned.focus(note.id), .placeholder(kept.id))
+        XCTAssertNil(pinned.selection([note.id]))
+        XCTAssertTrue(try XCTUnwrap(pinned.selection(chosen)).matches([kept]))
+        XCTAssertEqual(search.scans, 1, "Switching density or scope must not search again")
+        let none = search.library(in: history, query: "회의록", scope: .recordings)
+        XCTAssertNil(none.focus(note.id))
+        XCTAssertNil(none.selection(chosen))
+        XCTAssertTrue(none.timeline.groups.isEmpty)
+        XCTAssertEqual(none.results.showAllAction(from: .recordings), "See 1 match")
+        kept.isPinned = false
+        XCTAssertFalse(review.matches([kept, note]), "An open command must recheck the live history")
+        XCTAssertTrue(search.library(in: history, query: "", scope: .kept).entries.isEmpty)
+    }
+
+    func testLibraryCacheReleasesTheFrameAndItsMediaAfterUse() throws {
+        let search = CaptureGallerySearch()
+        weak var removed: CaptureHistoryEntry?
+        do {
+            let row = try sample()
+            removed = row
+            let page = search.library(in: [row], query: "", scope: .all)
+            XCTAssertEqual(page.entries.first?.id, row.id)
+        }
+        withExtendedLifetime(search) { XCTAssertNil(removed) }
+    }
+
     func testSearchScopesCountActualMatchesAndRecoverWithoutReselecting() throws {
         let search = CaptureGallerySearch()
         let a = try sample(.window, title: "Budget"), b = try sample(), movie = try sample(.videoRecording)
