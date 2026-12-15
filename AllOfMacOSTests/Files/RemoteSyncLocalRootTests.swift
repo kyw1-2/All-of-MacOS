@@ -1,4 +1,4 @@
-import AOMCore
+@testable import AOMCore
 import Foundation
 import XCTest
 
@@ -110,4 +110,102 @@ final class RemoteSyncLocalRootTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: staged), Data([3]))
         }
     }
+
+    private func preview(_ root: RemoteSyncLocalRoot, _ path: String, in folder: URL) throws -> RemoteSyncLocalRoot.FileVersion {
+        let url = folder.appendingPathComponent(path)
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let entry = FileSyncPlanner.Entry(size: Int64(try XCTUnwrap(values.fileSize)), modified: values.contentModificationDate)
+        return try XCTUnwrap(root.previewVersions([path: entry])[path])
+    }
+
+    func testUploadUsesPrivateBytesAndRejectsAReplacedReviewedFile() throws {
+        try withFolders { folder, sibling in
+            let files = FileManager.default
+            let report = folder.appendingPathComponent("report")
+            try Data([1]).write(to: report)
+            let root = try RemoteSyncLocalRoot(folder)
+            let version = try preview(root, "report", in: folder)
+            let snapshot = try root.snapshotForUpload("report", expected: version)
+            defer { withExtendedLifetime(snapshot) {} }
+            let modified = try report.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            try files.moveItem(at: report, to: sibling.appendingPathComponent("old"))
+            try Data([2]).write(to: report)
+            try files.setAttributes([.modificationDate: try XCTUnwrap(modified)], ofItemAtPath: report.path)
+            XCTAssertThrowsError(try root.snapshotForUpload("report", expected: version))
+            XCTAssertEqual(try Data(contentsOf: snapshot.file), Data([1]))
+            XCTAssertEqual(try Data(contentsOf: report), Data([2]))
+        }
+    }
+
+    func testFailedTrashRestoresTheSameFileAndLeavesNoRecoveryData() throws {
+        try withFolders { folder, _ in
+            let files = FileManager.default
+            let report = folder.appendingPathComponent("report")
+            try Data([8]).write(to: report)
+            try files.setAttributes([.posixPermissions: 0o640], ofItemAtPath: report.path)
+            let original = try files.attributesOfItem(atPath: report.path)
+            let root = try RemoteSyncLocalRoot(folder)
+            let version = try preview(root, "report", in: folder)
+            XCTAssertThrowsError(try root.stageAndTrash("report", expected: version) { reference in
+                let staged = try XCTUnwrap((reference as NSURL).filePathURL)
+                XCTAssertFalse(files.fileExists(atPath: report.path))
+                XCTAssertEqual(try Data(contentsOf: staged), Data([8]))
+                throw TestTrashFailure.unavailable
+            }) { error in
+                guard let failure = error as? RemoteSyncLocalRoot.Failure, case .trashRestored = failure else {
+                    return XCTFail("Expected restored original, got \(error)")
+                }
+            }
+            let restored = try files.attributesOfItem(atPath: report.path)
+            XCTAssertEqual(restored[.systemFileNumber] as? NSNumber, original[.systemFileNumber] as? NSNumber)
+            XCTAssertEqual(restored[.posixPermissions] as? NSNumber, original[.posixPermissions] as? NSNumber)
+            XCTAssertEqual(try files.contentsOfDirectory(atPath: folder.path), ["report"])
+        }
+    }
+
+    func testTrashFailureKeepsBothFilesIfOriginalPathWasReused() throws {
+        try withFolders { folder, _ in
+            let report = folder.appendingPathComponent("report")
+            try Data([8]).write(to: report)
+            let root = try RemoteSyncLocalRoot(folder)
+            let version = try preview(root, "report", in: folder)
+            XCTAssertThrowsError(try root.stageAndTrash("report", expected: version) { _ in
+                try Data([9]).write(to: report)
+                throw TestTrashFailure.unavailable
+            }) { error in
+                guard let failure = error as? RemoteSyncLocalRoot.Failure, case let .recovery(recovery) = failure else {
+                    return XCTFail("Expected staged recovery, got \(error)")
+                }
+                XCTAssertEqual(try Data(contentsOf: recovery.appendingPathComponent("report")), Data([8]))
+            }
+            XCTAssertEqual(try Data(contentsOf: report), Data([9]))
+        }
+    }
+
+    func testTrashFailureDoesNotRestoreIntoAChangedParent() throws {
+        try withFolders { folder, sibling in
+            let files = FileManager.default
+            let parent = folder.appendingPathComponent("nested")
+            try files.createDirectory(at: parent, withIntermediateDirectories: false)
+            try Data([8]).write(to: parent.appendingPathComponent("report"))
+            let root = try RemoteSyncLocalRoot(folder)
+            let version = try preview(root, "nested/report", in: folder)
+            let formerParent = sibling.appendingPathComponent("previous")
+            XCTAssertThrowsError(try root.stageAndTrash("nested/report", expected: version) { _ in
+                try files.moveItem(at: parent, to: formerParent)
+                try files.createDirectory(at: parent, withIntermediateDirectories: false)
+                throw TestTrashFailure.unavailable
+            }) { error in
+                guard let failure = error as? RemoteSyncLocalRoot.Failure, case let .recovery(recovery) = failure else {
+                    return XCTFail("Expected staged recovery, got \(error)")
+                }
+                XCTAssertEqual(try Data(contentsOf: recovery.appendingPathComponent("report")), Data([8]))
+            }
+            XCTAssertTrue(try files.contentsOfDirectory(atPath: parent.path).isEmpty)
+            XCTAssertTrue(try files.contentsOfDirectory(atPath: formerParent.path).isEmpty)
+        }
+    }
+
+    private enum TestTrashFailure: Error { case unavailable }
+
 }
