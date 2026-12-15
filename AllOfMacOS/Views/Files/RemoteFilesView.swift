@@ -35,6 +35,9 @@ final class RemoteFilesModel: ObservableObject {
     @Published private(set) var plan: FileSyncPlanner.Plan?
     /// 7.35 (P0-02): what the shown plan was made for; it runs only there.
     @Published private(set) var planContext: SyncContext?
+    private var planRoot: RemoteSyncLocalRoot?
+    private var syncRevision: UInt64 = 0
+    private var syncInFlight = false
 
     /// The connection (its settings, not just its id), both folders, the
     /// direction and the conflict policy a preview was made with.
@@ -49,10 +52,13 @@ final class RemoteFilesModel: ObservableObject {
         /// account or bucket starts without a baseline (its first sync copies
         /// what one side lacks and deletes nothing) instead of reading files
         /// the new server never had as deletions to repeat locally.
-        var baselineKey: String {
+        func baselineKey(for root: RemoteSyncLocalRoot) -> String {
             let c = connection
-            let server = Data("\(c.kind.rawValue)|\(c.address)|\(c.user)|\(c.bucket)|\(c.region)|\(c.port)|\(c.rootPath)".utf8)
-            return "\(c.id.uuidString)|\(localFolder.path)|\(remoteFolder)|\(server.sha256Hex.prefix(16))"
+            // Use length-delimited fields; servers and file names can contain separators.
+            let fields = [c.id.uuidString, c.kind.rawValue, c.address, c.user, c.bucket, c.region,
+                          String(c.port), c.rootPath, localFolder.path, remoteFolder, root.baselineIdentity]
+            let identity = fields.map { "\($0.utf8.count):\($0)" }.joined()
+            return "sync-v2:" + Data(identity.utf8).sha256Hex
         }
     }
 
@@ -96,15 +102,16 @@ final class RemoteFilesModel: ObservableObject {
 
     /// A plan whose folders or options changed is gone, not re-aimed.
     private func dropStalePlan() {
+        syncRevision &+= 1
         guard plan != nil, planContext != currentContext else { return }
         plan = nil
         planContext = nil
+        planRoot = nil
     }
     @Published private(set) var failures: [String] = []
     @Published private(set) var progress: (done: Int, total: Int) = (0, 0)
 
     private var localSnapshot: [String: FileSyncPlanner.Entry] = [:]
-    private var remoteSnapshot: [String: FileSyncPlanner.Entry] = [:]
 
     private init() {
         connections = UserDefaults.standard.decoded([RemoteConnection].self, forKey: Self.connectionsKey) ?? []
@@ -120,6 +127,7 @@ final class RemoteFilesModel: ObservableObject {
         selected = id
         plan = nil
         planContext = nil
+        planRoot = nil
         // 7.40.1: the old server's rows go at once (they stayed until the new
         // listing arrived, and a Delete… on one ran against the new server).
         items = []
@@ -129,7 +137,9 @@ final class RemoteFilesModel: ObservableObject {
         refresh()
     }
 
-    private func work(_ label: String, _ body: @escaping () async throws -> Void) {
+    private func work(_ label: String, isSync: Bool = false, _ body: @escaping () async throws -> Void) {
+        guard !syncInFlight else { return }
+        syncInFlight = isSync
         busy = label
         error = nil
         Task {
@@ -137,6 +147,12 @@ final class RemoteFilesModel: ObservableObject {
                 self.error = ConnectFailureReason.describe(error, host: self.connection.flatMap { URL(string: $0.address)?.host })
             }
             self.busy = nil
+            if isSync {
+                self.syncInFlight = false
+                // A navigation request during Sync invalidated the old plan
+                // but its refresh was deferred until no transfer was running.
+                if self.location != self.listedLocation || self.error == nil { self.refresh(preservingError: true) }
+            }
         }
     }
 
@@ -149,7 +165,8 @@ final class RemoteFilesModel: ObservableObject {
         }
     }
 
-    func refresh() {
+    func refresh(preservingError: Bool = false) {
+        let previousError = preservingError ? error : nil
         guard let location else { items = []; listedLocation = nil; return }
         work("Listing…") {
             let listed = try await RemoteClients.make(location.connection).list(location.folder)
@@ -159,6 +176,7 @@ final class RemoteFilesModel: ObservableObject {
             guard self.location == location else { return }
             self.items = Self.sorted(listed)
             self.listedLocation = location
+            if let previousError { self.error = previousError }
         }
     }
 
@@ -255,50 +273,86 @@ final class RemoteFilesModel: ObservableObject {
     }
 
     func preview() {
-        guard let context = currentContext else { return }
+        guard let context = currentContext, busy == nil else { return }
+        plan = nil
+        planContext = nil
+        planRoot = nil
+        let revision = syncRevision
         work("Comparing…") {
-            let local = await Task.detached { Self.scanLocal(context.localFolder) }.value
+            let root = try RemoteSyncLocalRoot(context.localFolder)
+            let local = await Task.detached { Self.scanLocal(root.folder) }.value
             let listing = try await RemoteClients.make(context.connection).listRecursively(context.remoteFolder)
             // 7.35 (P0-02): an answer for folders or options left since is dropped.
-            guard self.currentContext == context else { return }
+            guard self.syncRevision == revision, self.currentContext == context else { return }
+            try root.checkSelection()
             let remote = listing.items.mapValues { FileSyncPlanner.Entry(size: $0.size, modified: $0.modified) }
             self.localSnapshot = local.entries
-            self.remoteSnapshot = remote
             self.failures = []
-            self.plan = FileSyncPlanner.plan(local: local.entries, remote: remote, baseline: self.baselines(context.baselineKey),
+            self.plan = FileSyncPlanner.plan(local: local.entries, remote: remote, baseline: self.baselines(context.baselineKey(for: root)),
                                              direction: context.direction, policy: context.policy,
-                                             localComplete: local.complete, remoteComplete: listing.complete)
+                                             localComplete: local.complete, remoteComplete: listing.complete,
+                                             skippedUnsafeCount: listing.skippedUnsafeCount + local.skippedUnsafeCount)
             self.planContext = context
+            self.planRoot = root
         }
     }
 
     func runSync() {
-        guard let plan, let context = planContext else { return }
+        guard busy == nil, let plan, let context = planContext, let root = planRoot else { return }
         // 7.35 (P0-02): a plan runs only on the connection, folders and
         // options it was previewed with.
         guard context == currentContext else {
             self.plan = nil
             planContext = nil
+            planRoot = nil
             error = "The folders or options changed after the preview. Compare again before syncing."
             return
         }
+        let reviewedLocal = localSnapshot
+        let revision = syncRevision
+        // Never rerun a preview whose operations partially ran or whose root changed.
+        self.plan = nil
+        planContext = nil
+        planRoot = nil
         progress = (0, plan.operations.count)
-        work("Syncing…") {
+        work("Syncing…", isSync: true) {
+            try root.checkSelection()
             let client = try RemoteClients.make(context.connection)
             var failures: [String] = []
             var failed = Set<String>()
             for (index, operation) in plan.operations.enumerated() {
-                let local = context.localFolder.appendingPathComponent(operation.path)
-                let remote = RemotePath.join(context.remoteFolder, operation.path)
+                guard self.syncRevision == revision, self.currentContext == context else { throw RemoteSyncLocalRoot.Failure.contextChanged }
                 do {
+                    guard let remote = RemotePath.validatedJoin(context.remoteFolder, relative: operation.path) else {
+                        throw RemoteSyncLocalRoot.Failure.unsafePath
+                    }
                     try await Self.retrying {
+                        guard self.syncRevision == revision, self.currentContext == context else { throw RemoteSyncLocalRoot.Failure.contextChanged }
+                        let expected = reviewedLocal[operation.path]
+                        let local = try root.matchingFile(operation.path, expected: expected)
                         switch operation {
-                        case .upload: try await client.upload(local, to: remote)
-                        case .download: try await client.download(remote, to: local)
-                        case .deleteRemote: try await client.delete(remote)
-                        case .deleteLocal: try FileManager.default.trashItem(at: local, resultingItemURL: nil)
+                        case .upload:
+                            try await client.upload(local, to: remote)
+                        case .download:
+                            let stage = try root.makeDownloadStage()
+                            defer { try? FileManager.default.removeItem(at: stage) }
+                            let temporary = stage.appendingPathComponent("download")
+                            try await client.download(remote, to: temporary)
+                            guard self.syncRevision == revision, self.currentContext == context else { throw RemoteSyncLocalRoot.Failure.contextChanged }
+                            try root.commitDownload(temporary, relativePath: operation.path, expected: expected)
+                        case .deleteRemote:
+                            try root.checkSelection()
+                            try await client.delete(remote)
+                        case .deleteLocal:
+                            try FileManager.default.trashItem(at: local, resultingItemURL: nil)
                         }
                     }
+                } catch RemoteSyncLocalRoot.Failure.rootChanged {
+                    throw RemoteSyncLocalRoot.Failure.rootChanged
+                } catch RemoteSyncLocalRoot.Failure.contextChanged {
+                    throw RemoteSyncLocalRoot.Failure.contextChanged
+                } catch is CancellationError {
+                    throw CancellationError()
                 } catch {
                     failures.append("\(operation.path): \(ConnectFailureReason.describe(error))")
                     failed.insert(operation.path)
@@ -309,28 +363,35 @@ final class RemoteFilesModel: ObservableObject {
             // The new baseline: what both sides hold now, for the paths that
             // synced (a failed one keeps its old entry, so the next preview
             // offers it again), and nothing new when a side was read in part.
-            let local = await Task.detached { Self.scanLocal(context.localFolder) }.value
+            try root.checkSelection()
+            let local = await Task.detached { Self.scanLocal(root.folder) }.value
             let listing = try await client.listRecursively(context.remoteFolder)
+            guard self.syncRevision == revision, self.currentContext == context else { return }
+            try root.checkSelection()
             let remote = listing.items.mapValues { FileSyncPlanner.Entry(size: $0.size, modified: $0.modified) }
-            let baseline = FileSyncPlanner.nextBaseline(old: self.baselines(context.baselineKey), local: local.entries, remote: remote,
-                                                        failed: failed, complete: local.complete && listing.complete)
-            self.saveBaselines(baseline, key: context.baselineKey)
-            guard self.currentContext == context else { self.plan = nil; self.planContext = nil; return }
+            let baseline = FileSyncPlanner.nextBaseline(old: self.baselines(context.baselineKey(for: root)), local: local.entries, remote: remote,
+                                                        failed: failed.union(plan.conflicts).union(plan.held),
+                                                        complete: local.complete && listing.complete)
+            self.saveBaselines(baseline, key: context.baselineKey(for: root))
+            self.localSnapshot = local.entries
             self.plan = FileSyncPlanner.plan(local: local.entries, remote: remote, baseline: baseline,
                                              direction: context.direction, policy: context.policy,
-                                             localComplete: local.complete, remoteComplete: listing.complete)
+                                             localComplete: local.complete, remoteComplete: listing.complete,
+                                             skippedUnsafeCount: listing.skippedUnsafeCount + local.skippedUnsafeCount)
             self.planContext = context
-            self.refresh()
+            self.planRoot = root
         }
     }
 
     /// The local side of a sync (hidden files left out) and whether all of it
     /// was read (7.35, P0-01).
-    nonisolated static func scanLocal(_ root: URL) -> (entries: [String: FileSyncPlanner.Entry], complete: Bool) {
-        let scan = BackupEngine.scanReport(root)
-        let entries = scan.entries.filter { !$0.key.hasPrefix(".") && !$0.key.contains("/.") && !$0.key.hasSuffix(".DS_Store") }
+    nonisolated static func scanLocal(_ root: URL) -> (entries: [String: FileSyncPlanner.Entry], complete: Bool, skippedUnsafeCount: Int) {
+        let scan = BackupEngine.scanReport(root, rejectingSymlinks: true)
+        let visible = scan.entries.filter { !$0.key.hasPrefix(".") && !$0.key.contains("/.") && !$0.key.hasSuffix(".DS_Store") }
+        let entries = visible.filter { RemotePath.syncRelativePath($0.key) != nil }
             .mapValues { FileSyncPlanner.Entry(size: $0.size, modified: $0.modified) }
-        return (entries, scan.complete)
+        let skipped = scan.skippedSymlinks + visible.count - entries.count
+        return (entries, scan.complete && skipped == 0, skipped)
     }
 
     /// Three tries with 1 s and 2 s between them.
@@ -338,6 +399,7 @@ final class RemoteFilesModel: ObservableObject {
         var attempt = 1
         while true {
             do { try await body(); return } catch {
+                if error is RemoteSyncLocalRoot.Failure || error is CancellationError { throw error }
                 guard attempt < FileSyncPlanner.attempts else { throw error }
                 try await Task.sleep(nanoseconds: UInt64(FileSyncPlanner.backoff(attempt: attempt) * 1_000_000_000))
                 attempt += 1
@@ -522,12 +584,16 @@ struct RemoteFilesView: View {
             if model.busy == "Syncing…" {
                 ProgressView(value: Double(model.progress.done), total: Double(max(model.progress.total, 1)))
             }
+            if let plan = model.plan, plan.skippedUnsafeCount > 0 {
+                Text("Skipped unsafe paths: \(plan.skippedUnsafeCount). Missing or unsafe entries won't be used to infer deletions.")
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
+            }
             if let plan = model.plan, !plan.conflicts.isEmpty {
                 Text("Conflicts left alone: " + plan.conflicts.prefix(5).joined(separator: ", ") + (plan.conflicts.count > 5 ? " …" : ""))
                     .font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
             }
             if !model.failures.isEmpty {
-                Text("Failed after 3 tries: " + model.failures.prefix(4).joined(separator: "; "))
+                Text("Not synced: " + model.failures.prefix(4).joined(separator: "; "))
                     .font(AOMFont.caption).foregroundStyle(AOMColor.dangerText).lineLimit(4)
             }
             AOMFootnote("Two-way repeats deletions; local ones go to the Trash", detail: "Two-way remembers the last sync, so a file deleted on one side is deleted on the other; local deletions go to the Trash.")

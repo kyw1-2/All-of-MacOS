@@ -68,10 +68,14 @@ public struct RemoteItem: Equatable, Identifiable {
 }
 
 public enum RemoteError: LocalizedError {
-    case badAddress, http(Int, String), sftp(String), notFound
+    case badAddress, invalidPath, insecureTransport, unsafeRedirect, badHTTPResponse, http(Int, String), sftp(String), notFound
     public var errorDescription: String? {
         switch self {
         case .badAddress: return "The address isn't a valid URL."
+        case .invalidPath: return "The remote folder or file path isn't valid."
+        case .insecureTransport: return "Use HTTPS for WebDAV or S3. HTTP is allowed only on a numeric loopback address."
+        case .unsafeRedirect: return "The server redirected this request. Use its final WebDAV or S3 endpoint."
+        case .badHTTPResponse: return "The server didn't return an HTTP response."
         case .http(let code, let detail):
             // 7.62 (P1): 401/403, 429 and 5xx by their reason.
             let head = ConnectFailureReason.classify(status: code)?.title ?? "The server answered \(code)"
@@ -84,10 +88,57 @@ public enum RemoteError: LocalizedError {
 
 public protocol RemoteClient {
     func list(_ path: String) async throws -> [RemoteItem]
+    func listDirectory(_ path: String) async throws -> RemoteDirectoryListing
     func download(_ path: String, to local: URL) async throws
     func upload(_ local: URL, to path: String) async throws
     func delete(_ path: String) async throws
     func makeFolder(_ path: String) async throws
+}
+
+/// A one-level listing with evidence about entries that could not be trusted.
+/// Counts never include server-provided names or paths.
+public struct RemoteDirectoryListing {
+    public var items: [RemoteItem]
+    public var skippedUnsafeCount: Int
+    public var complete: Bool
+
+    public init(items: [RemoteItem] = [], skippedUnsafeCount: Int = 0, complete: Bool = true) {
+        self.items = items
+        self.skippedUnsafeCount = skippedUnsafeCount
+        self.complete = complete && skippedUnsafeCount == 0
+    }
+
+    func checked(in folder: String) -> Self {
+        var accepted: [String: RemoteItem] = [:]
+        var ambiguous = Set<String>()
+        var skipped = skippedUnsafeCount
+        let children = RemotePath.absoluteSegments(folder, allowsFolderSuffix: true)
+        guard let children else { return Self(skippedUnsafeCount: skipped + items.count, complete: false) }
+        for item in items {
+            guard let parts = RemotePath.absoluteSegments(item.path, allowsFolderSuffix: item.isFolder),
+                  parts.count == children.count + 1, RemotePath.starts(parts, with: children), let name = parts.last,
+                  RemotePath.syncRelativePath(name) != nil else {
+                skipped += 1
+                continue
+            }
+            var checked = item
+            checked.path = "/" + parts.joined(separator: "/")
+            checked.name = name
+            if ambiguous.contains(checked.path) { skipped += 1; continue }
+            if let previous = accepted[checked.path] {
+                // Same wire spelling and metadata can be a duplicated row.
+                // Conflicting paths or metadata must never choose a winner.
+                if previous.path.utf8.elementsEqual(checked.path.utf8) && previous == checked { continue }
+                accepted[checked.path] = nil
+                ambiguous.insert(checked.path)
+                skipped += 2
+                continue
+            }
+            accepted[checked.path] = checked
+        }
+        return Self(items: accepted.values.sorted { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) },
+                    skippedUnsafeCount: skipped, complete: complete)
+    }
 }
 
 /// 7.35 (P0-01): a recursive listing and the folders it didn't reach.
@@ -95,32 +146,53 @@ public struct RemoteListing {
     public var items: [String: RemoteItem] = [:]
     /// Folders left unlisted when the limit was reached.
     var unlisted: [String] = []
-    public var complete: Bool { unlisted.isEmpty }
+    public internal(set) var skippedUnsafeCount = 0
+    public var complete: Bool { unlisted.isEmpty && skippedUnsafeCount == 0 }
 }
 
 extension RemoteClient {
+    public func listDirectory(_ path: String) async throws -> RemoteDirectoryListing {
+        guard let folder = RemotePath.canonicalFolder(path) else { throw RemoteError.invalidPath }
+        return RemoteDirectoryListing(items: try await list(folder)).checked(in: folder)
+    }
+
     /// Every file under `path`, recursively, keyed by path relative to it.
     /// 7.35 (P0-01): at the limit it stops and says which folders it left,
     /// instead of returning a list that looks whole.
     public func listRecursively(_ path: String, limit: Int = 20_000) async throws -> RemoteListing {
+        guard let root = RemotePath.canonicalFolder(path),
+              let rootParts = RemotePath.absoluteSegments(root, allowsFolderSuffix: false) else { throw RemoteError.invalidPath }
         var listing = RemoteListing()
-        var folders = [path]
-        let base = RemotePath.folder(path)
+        var folders = [root]
+        var visited = 0
         while let folder = folders.popLast() {
-            if listing.items.count >= limit {
-                listing.unlisted = [folder] + folders
+            if listing.items.count >= limit || visited >= limit {
+                listing.unlisted += [folder] + folders
                 break
             }
-            let items: [RemoteItem]
-            do { items = try await list(folder) } catch RemoteError.notFound where folder == path {
-                // A folder that isn't there yet (the first sync into it) is empty.
-                return RemoteListing()
+            visited += 1
+            let page: RemoteDirectoryListing
+            do { page = try await listDirectory(folder).checked(in: folder) } catch RemoteError.notFound where folder == root {
+                // A missing or inaccessible root isn't evidence that both
+                // sides should mirror emptiness. Explicit upload can seed it.
+                listing.unlisted.append(root)
+                return listing
             }
-            for item in items {
-                if item.isFolder { folders.append(item.path) } else {
-                    listing.items[String(item.path.dropFirst(base.count))] = item
+            listing.skippedUnsafeCount += page.skippedUnsafeCount
+            if !page.complete { listing.unlisted.append(folder) }
+            var descendants: [String] = []
+            for item in page.items {
+                guard let parts = RemotePath.absoluteSegments(item.path, allowsFolderSuffix: false),
+                      parts.count > rootParts.count, RemotePath.starts(parts, with: rootParts),
+                      let relative = RemotePath.syncRelativePath(parts.dropFirst(rootParts.count).joined(separator: "/")) else {
+                    listing.skippedUnsafeCount += 1
+                    continue
                 }
+                if item.isFolder { descendants.append(item.path); continue }
+                guard listing.items.count < limit else { listing.unlisted.append(folder); break }
+                listing.items[relative] = item
             }
+            folders += descendants.reversed()
         }
         return listing
     }
@@ -128,8 +200,50 @@ extension RemoteClient {
 
 public enum RemotePath {
     /// "/a/b" → "/a/b/" (a folder prefix), "/" stays "/".
-    public static func folder(_ path: String) -> String { path.hasSuffix("/") ? path : path + "/" }
+    public static func folder(_ path: String) -> String { path.utf8.last == 47 ? path : path + "/" }
     public static func join(_ folder: String, _ name: String) -> String { self.folder(folder) + name }
+
+    /// Canonical sync coordinates are already decoded, never normalized.
+    /// Split on slash bytes so Unicode grapheme boundaries cannot hide a separator.
+    public static func syncRelativePath(_ path: String) -> String? {
+        guard pieces(path.utf8).allSatisfy(validSegment),
+              let archivePath = AOMArchive.safeRelativePath(path), archivePath.utf8.elementsEqual(path.utf8) else { return nil }
+        return path
+    }
+
+    public static func canonicalFolder(_ path: String) -> String? {
+        absoluteSegments(path, allowsFolderSuffix: true).map { "/" + $0.joined(separator: "/") }
+    }
+
+    public static func validatedJoin(_ folder: String, relative: String) -> String? {
+        guard let root = canonicalFolder(folder), let relative = syncRelativePath(relative) else { return nil }
+        return join(root, relative)
+    }
+
+    static func pieces<Bytes: Collection>(_ bytes: Bytes) -> [String] where Bytes.Element == UInt8 {
+        bytes.split(separator: 47, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    static func validSegment(_ part: String) -> Bool {
+        !part.isEmpty && part != "." && part != ".." &&
+            !part.utf8.contains(47) && !part.utf8.contains(92) &&
+            !part.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+    }
+
+    static func absoluteSegments(_ path: String, allowsFolderSuffix: Bool) -> [String]? {
+        let bytes = path.utf8
+        guard bytes.first == 47 else { return nil }
+        if bytes.count == 1 { return [] }
+        let body = bytes.dropFirst()
+        if !allowsFolderSuffix && body.last == 47 { return nil }
+        let parts = pieces(body.last == 47 ? body.dropLast() : body)
+        guard !parts.isEmpty, parts.allSatisfy(validSegment) else { return nil }
+        return parts
+    }
+
+    static func starts(_ parts: [String], with prefix: [String]) -> Bool {
+        parts.count >= prefix.count && zip(parts, prefix).allSatisfy { $0.0.utf8.elementsEqual($0.1.utf8) }
+    }
     /// The folders above a path, top down, without "/": "/a/b/c.txt" → ["/a", "/a/b"].
     static func ancestors(_ path: String) -> [String] {
         var result: [String] = []
@@ -139,9 +253,8 @@ public enum RemotePath {
     }
 
     public static func parent(_ path: String) -> String {
-        let trimmed = path.hasSuffix("/") && path.count > 1 ? String(path.dropLast()) : path
-        guard let slash = trimmed.lastIndex(of: "/"), slash != trimmed.startIndex else { return "/" }
-        return String(trimmed[..<slash])
+        guard let parts = absoluteSegments(path, allowsFolderSuffix: true), parts.count > 1 else { return "/" }
+        return "/" + parts.dropLast().joined(separator: "/")
     }
 }
 
@@ -167,16 +280,16 @@ public enum RemoteKeychain {
 
 public enum RemoteClients {
     public static func make(_ connection: RemoteConnection) throws -> RemoteClient {
-        let secret = RemoteKeychain.secret(for: connection.id) ?? ""
+        func secret() -> String { RemoteKeychain.secret(for: connection.id) ?? "" }
         switch connection.kind {
         case .webdav:
-            guard let url = URL(string: connection.address), url.scheme?.hasPrefix("http") == true else { throw RemoteError.badAddress }
-            return WebDAVClient(base: url, user: connection.user, password: secret)
+            let url = try RemoteHTTPPolicy.endpoint(connection.address)
+            return WebDAVClient(base: url, user: connection.user, password: secret())
         case .s3:
             let endpoint = connection.address.isEmpty ? "https://s3.\(connection.region.isEmpty ? "us-east-1" : connection.region).amazonaws.com" : connection.address
-            guard let url = URL(string: endpoint) else { throw RemoteError.badAddress }
+            let url = try RemoteHTTPPolicy.endpoint(endpoint)
             return S3Client(endpoint: url, bucket: connection.bucket, region: connection.region.isEmpty ? "us-east-1" : connection.region,
-                            accessKey: connection.user, secretKey: secret)
+                            accessKey: connection.user, secretKey: secret())
         case .sftp:
             guard SFTPClient.isSafeDestination(connection.address) else { throw RemoteError.badAddress }
             return SFTPClient(destination: connection.address, port: connection.port)
@@ -190,20 +303,29 @@ public struct WebDAVClient: RemoteClient {
     public let base: URL
     public let user: String
     public let password: String
-    public var session: URLSession = .shared
+    private var session: URLSession { RemoteHTTPPolicy.session(for: base, kind: .webdav) }
 
     public func url(_ path: String) -> URL {
-        let encoded = path.split(separator: "/", omittingEmptySubsequences: true)
-            .map { String($0).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? String($0) }
-            .joined(separator: "/")
-        var string = base.absoluteString
-        if string.hasSuffix("/") { string.removeLast() }
-        return URL(string: string + "/" + encoded + (path.hasSuffix("/") && !encoded.isEmpty ? "/" : "")) ?? base
+        validatedURL(path) ?? base
     }
 
-    private func request(_ method: String, _ path: String) -> URLRequest {
-        var request = URLRequest(url: url(path))
+    private func validatedURL(_ path: String) -> URL? {
+        guard let segments = RemotePath.absoluteSegments(path, allowsFolderSuffix: true),
+              var components = URLComponents(url: base, resolvingAgainstBaseURL: false),
+              components.query == nil, components.fragment == nil,
+              let baseSegments = WebDAVParser.segments(components.percentEncodedPath.isEmpty ? "/" : components.percentEncodedPath,
+                                                       allowsFolderSuffix: true) else { return nil }
+        let encoded = (baseSegments + segments).map(S3Signer.encode).joined(separator: "/")
+        components.percentEncodedPath = "/" + encoded + (path.utf8.last == 47 && !encoded.isEmpty ? "/" : "")
+        return components.url
+    }
+
+    func request(_ method: String, _ path: String) throws -> URLRequest {
+        guard let candidate = validatedURL(path) else { throw RemoteError.invalidPath }
+        let destination = try RemoteHTTPPolicy.destination(candidate, from: base)
+        var request = URLRequest(url: destination)
         request.httpMethod = method
+        request.httpShouldHandleCookies = false
         if !user.isEmpty {
             request.setValue("Basic " + Data("\(user):\(password)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
         }
@@ -212,23 +334,29 @@ public struct WebDAVClient: RemoteClient {
     }
 
     private func check(_ response: URLResponse, _ data: Data = Data()) throws {
-        guard let http = response as? HTTPURLResponse else { return }
+        guard let http = response as? HTTPURLResponse else { throw RemoteError.badHTTPResponse }
         guard (200..<300).contains(http.statusCode) else {
             if http.statusCode == 404 { throw RemoteError.notFound }
+            if (300..<400).contains(http.statusCode) { throw RemoteError.unsafeRedirect }
             throw RemoteError.http(http.statusCode, String(data: data.prefix(200), encoding: .utf8) ?? "")
         }
     }
 
     public func list(_ path: String) async throws -> [RemoteItem] {
-        var request = request("PROPFIND", RemotePath.folder(path))
+        try await listDirectory(path).items
+    }
+
+    public func listDirectory(_ path: String) async throws -> RemoteDirectoryListing {
+        guard let folder = RemotePath.canonicalFolder(path) else { throw RemoteError.invalidPath }
+        var request = try request("PROPFIND", RemotePath.folder(folder))
         request.setValue("1", forHTTPHeaderField: "Depth")
         request.setValue("application/xml", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data(#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>"#.utf8)
         let (data, response) = try await session.data(for: request)
         try check(response, data)
-        let basePath = base.path.hasSuffix("/") ? String(base.path.dropLast()) : base.path
-        return WebDAVParser.items(data, basePath: basePath)
-            .filter { RemotePath.folder($0.path) != RemotePath.folder(path) }
+        var listing = WebDAVParser.listing(data, base: base)
+        listing.items.removeAll { $0.isFolder && $0.path.utf8.elementsEqual(folder.utf8) }
+        return listing.checked(in: folder)
     }
 
     public func download(_ path: String, to local: URL) async throws {
@@ -266,21 +394,70 @@ public struct WebDAVClient: RemoteClient {
 /// Pure: a PROPFIND multistatus body → items.
 public enum WebDAVParser {
     public static func items(_ data: Data, basePath: String) -> [RemoteItem] {
+        guard let parts = RemotePath.absoluteSegments(basePath.isEmpty ? "/" : basePath, allowsFolderSuffix: true) else { return [] }
+        return parse(data, base: parts, origin: nil).items
+    }
+
+    static func listing(_ data: Data, base: URL) -> RemoteDirectoryListing {
+        guard let origin = URLComponents(url: base, resolvingAgainstBaseURL: false),
+              let parts = segments(origin.percentEncodedPath.isEmpty ? "/" : origin.percentEncodedPath,
+                                   allowsFolderSuffix: true) else { return RemoteDirectoryListing(complete: false) }
+        return parse(data, base: parts, origin: origin)
+    }
+
+    /// Split the encoded DAV path first; decoding a segment may never create
+    /// a new delimiter. In particular a literal percent in a name stays literal.
+    static func segments(_ encoded: String, allowsFolderSuffix: Bool) -> [String]? {
+        let bytes = encoded.utf8
+        guard bytes.first == 47 else { return nil }
+        if bytes.count == 1 { return [] }
+        let body = bytes.dropFirst()
+        if !allowsFolderSuffix && body.last == 47 { return nil }
+        let encodedParts = RemotePath.pieces(body.last == 47 ? body.dropLast() : body)
+        guard !encodedParts.isEmpty else { return nil }
+        var result: [String] = []
+        for segment in encodedParts {
+            guard let decoded = segment.removingPercentEncoding, RemotePath.validSegment(decoded) else { return nil }
+            result.append(decoded)
+        }
+        return result
+    }
+
+    private static func hrefPath(_ href: String, origin: URLComponents?) -> String? {
+        guard !href.utf8.contains(63), !href.utf8.contains(35), !href.utf8.contains(92),
+              !href.unicodeScalars.contains(where: CharacterSet.controlCharacters.union(.whitespacesAndNewlines).contains) else { return nil }
+        if href.utf8.first == 47 { return href }
+        guard let origin, let marker = href.range(of: "://", options: .literal) else { return nil }
+        let remainder = href[marker.upperBound...].utf8
+        guard let slash = remainder.firstIndex(of: 47) else { return nil }
+        let authority = String(href[..<marker.upperBound]) + String(decoding: remainder[..<slash], as: UTF8.self)
+        guard let supplied = URLComponents(string: authority), supplied.user == nil, supplied.password == nil,
+              let scheme = supplied.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              scheme == origin.scheme?.lowercased(), let host = supplied.host?.lowercased(), host == origin.host?.lowercased(),
+              (supplied.port ?? (scheme == "https" ? 443 : 80)) ==
+                  (origin.port ?? (scheme == "https" ? 443 : 80)) else { return nil }
+        return String(decoding: remainder[slash...], as: UTF8.self)
+    }
+
+    private static func parse(_ data: Data, base: [String], origin: URLComponents?) -> RemoteDirectoryListing {
         let delegate = Delegate()
         let parser = XMLParser(data: data)
         parser.shouldProcessNamespaces = true
+        parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
-        parser.parse()
-        return delegate.responses.compactMap { response in
-            guard var href = response.href.removingPercentEncoding ?? Optional(response.href) else { return nil }
-            if let url = URL(string: response.href), url.scheme != nil { href = url.path.removingPercentEncoding ?? url.path }
-            if !basePath.isEmpty, href.hasPrefix(basePath) { href = String(href.dropFirst(basePath.count)) }
-            if !href.hasPrefix("/") { href = "/" + href }
-            let path = href.count > 1 && href.hasSuffix("/") ? String(href.dropLast()) : href
-            let name = path.split(separator: "/").last.map(String.init) ?? "/"
+        guard parser.parse(), delegate.validRoot else { return RemoteDirectoryListing(complete: false) }
+        var skipped = 0
+        let items = delegate.responses.compactMap { response -> RemoteItem? in
+            guard let href = hrefPath(response.href, origin: origin),
+                  let parts = segments(href, allowsFolderSuffix: response.isCollection),
+                  RemotePath.starts(parts, with: base) else { skipped += 1; return nil }
+            let relative = parts.dropFirst(base.count)
+            let path = "/" + relative.joined(separator: "/")
+            let name = relative.last ?? "/"
             return RemoteItem(path: path, name: name, isFolder: response.isCollection, size: response.length,
                               modified: response.modified.flatMap(httpDate))
         }
+        return RemoteDirectoryListing(items: items, skippedUnsafeCount: skipped)
     }
 
     static func httpDate(_ string: String) -> Date? {
@@ -291,20 +468,25 @@ public enum WebDAVParser {
     private final class Delegate: NSObject, XMLParserDelegate {
         struct Response { var href = ""; var isCollection = false; var length: Int64 = 0; var modified: String? }
         var responses: [Response] = []
+        var validRoot = false
+        private var depth = 0
         private var current: Response?
         private var text = ""
 
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
                     attributes: [String: String] = [:]) {
+            if depth == 0 { validRoot = name == "multistatus" && namespaceURI == "DAV:" }
+            depth += 1
             text = ""
             if name == "response" { current = Response() }
             if name == "collection" { current?.isCollection = true }
         }
         func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
         func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+            defer { depth -= 1 }
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
             switch name {
-            case "href": if current?.href.isEmpty == true { current?.href = value }
+            case "href" where depth == 3: if current?.href.isEmpty == true { current?.href = text }
             case "getcontentlength": current?.length = Int64(value) ?? 0
             case "getlastmodified": current?.modified = value
             case "response": if let current { responses.append(current) }; current = nil
@@ -323,7 +505,7 @@ public struct S3Client: RemoteClient {
     public let region: String
     let accessKey: String
     let secretKey: String
-    public var session: URLSession = .shared
+    private var session: URLSession { RemoteHTTPPolicy.session(for: endpoint, kind: .s3) }
     public var now: () -> Date = Date.init
 
     /// Path-style: endpoint/bucket/key — works with AWS and S3-compatible stores.
@@ -338,42 +520,61 @@ public struct S3Client: RemoteClient {
     }
 
     public func shareURL(path: String, seconds: Int) -> URL? {
-        guard endpoint.scheme?.lowercased() == "https", !accessKey.isEmpty, !secretKey.isEmpty else { return nil }
-        let base = url(key: Self.key(path))
+        guard endpoint.scheme?.lowercased() == "https", !accessKey.isEmpty, !secretKey.isEmpty,
+              let base = try? RemoteHTTPPolicy.destination(url(key: Self.key(path)), from: endpoint) else { return nil }
         return S3Signer.presign(base, accessKey: accessKey, secretKey: secretKey, region: region, date: now(), seconds: seconds)
     }
 
-    private func signed(_ method: String, key: String, query: [(String, String)] = []) -> URLRequest {
-        var request = URLRequest(url: url(key: key, query: query))
+    func signed(_ method: String, key: String, query: [(String, String)] = []) throws -> URLRequest {
+        let destination = try RemoteHTTPPolicy.destination(url(key: key, query: query), from: endpoint)
+        var request = URLRequest(url: destination)
         request.httpMethod = method
+        request.httpShouldHandleCookies = false
         request.timeoutInterval = 120
         S3Signer.sign(&request, accessKey: accessKey, secretKey: secretKey, region: region, date: now())
         return request
     }
 
-    private static func key(_ path: String) -> String { path.hasPrefix("/") ? String(path.dropFirst()) : path }
+    private static func key(_ path: String) -> String {
+        path.utf8.first == 47 ? String(decoding: path.utf8.dropFirst(), as: UTF8.self) : path
+    }
 
     private func check(_ response: URLResponse, _ data: Data = Data()) throws {
-        guard let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) else { return }
+        guard let http = response as? HTTPURLResponse else { throw RemoteError.badHTTPResponse }
+        if (200..<300).contains(http.statusCode) { return }
         if http.statusCode == 404 { throw RemoteError.notFound }
+        if (300..<400).contains(http.statusCode) { throw RemoteError.unsafeRedirect }
         throw RemoteError.http(http.statusCode, S3ListParser.errorMessage(data) ?? "")
     }
 
     public func list(_ path: String) async throws -> [RemoteItem] {
-        var prefix = Self.key(RemotePath.folder(path))
-        if prefix == "/" || prefix.isEmpty { prefix = "" }
+        try await listDirectory(path).items
+    }
+
+    public func listDirectory(_ path: String) async throws -> RemoteDirectoryListing {
+        guard let folder = RemotePath.canonicalFolder(path) else { throw RemoteError.invalidPath }
+        let prefix = Self.key(RemotePath.folder(folder))
         var items: [RemoteItem] = []
         var token: String?
+        var seen = Set<String>()
+        var skipped = 0
+        var complete = true
         repeat {
             var query = [("list-type", "2"), ("delimiter", "/"), ("prefix", prefix)]
             if let token { query.append(("continuation-token", token)) }
             let (data, response) = try await session.data(for: signed("GET", key: "", query: query))
             try check(response, data)
-            let page = S3ListParser.parse(data)
-            items += page.items.filter { $0.path != "/" + prefix }
+            let page = S3ListParser.listing(data)
+            items += page.listing.items
+            skipped += page.listing.skippedUnsafeCount
+            complete = complete && page.listing.complete
             token = page.next
+            if let token, !seen.insert(token).inserted || seen.count >= 100 || items.count >= 20_000 {
+                complete = false
+                break
+            }
         } while token != nil
-        return items
+        return RemoteDirectoryListing(items: items, skippedUnsafeCount: skipped, complete: complete).checked(in: folder)
     }
 
     public func download(_ path: String, to local: URL) async throws {
@@ -396,14 +597,14 @@ public struct S3Client: RemoteClient {
 
     /// S3 has no folders; an empty "name/" object stands for one.
     public func makeFolder(_ path: String) async throws {
-        var request = signed("PUT", key: Self.key(RemotePath.folder(path)))
+        var request = try signed("PUT", key: Self.key(RemotePath.folder(path)))
         request.httpBody = Data()
         let (data, response) = try await session.data(for: request)
         try check(response, data)
     }
 }
 
-/// Pure: AWS Signature Version 4 for S3 (unsigned payload, over HTTPS).
+/// Pure: AWS Signature Version 4 for S3, with the same authenticated URL policy.
 public enum S3Signer {
     public static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
@@ -412,11 +613,17 @@ public enum S3Signer {
     }
 
     static func encodePath(_ key: String) -> String {
-        key.split(separator: "/", omittingEmptySubsequences: false).map { encode(String($0)) }.joined(separator: "/")
+        RemotePath.pieces(key.utf8).map(encode).joined(separator: "/")
     }
 
     public static func sign(_ request: inout URLRequest, accessKey: String, secretKey: String, region: String, date: Date) {
-        guard let url = request.url, let host = url.host else { return }
+        guard let url = request.url, (try? RemoteHTTPPolicy.origin(url)) != nil, let host = url.host else {
+            // A caller may have reused a request built for a previous URL.
+            request.setValue(nil, forHTTPHeaderField: "Authorization")
+            request.setValue(nil, forHTTPHeaderField: "x-amz-date")
+            request.setValue(nil, forHTTPHeaderField: "x-amz-content-sha256")
+            return
+        }
         let amzDate = timestamp(date)
         let day = String(amzDate.prefix(8))
         let hostHeader = url.port.map { "\(host):\($0)" } ?? host
@@ -439,10 +646,9 @@ public enum S3Signer {
     }
 
     static func presign(_ url: URL, accessKey: String, secretKey: String, region: String, date: Date, seconds: Int) -> URL? {
-        guard (1...604_800).contains(seconds), var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let host = components.host, !host.isEmpty, components.scheme == "https",
-              components.user == nil, components.password == nil,
-              components.query == nil, components.fragment == nil else { return nil }
+        guard (1...604_800).contains(seconds), let origin = try? RemoteHTTPPolicy.origin(url, endpoint: true),
+              origin.scheme == "https", var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let host = components.host else { return nil }
         let time = timestamp(date)
         let day = String(time.prefix(8))
         let scope = "\(day)/\(region)/s3/aws4_request"
@@ -479,21 +685,52 @@ public enum S3Signer {
 /// Pure: ListObjectsV2 results.
 public enum S3ListParser {
     public static func parse(_ data: Data) -> (items: [RemoteItem], next: String?) {
+        let result = listing(data)
+        return (result.listing.items, result.next)
+    }
+
+    static func listing(_ data: Data) -> (listing: RemoteDirectoryListing, next: String?) {
         let delegate = Delegate()
         let parser = XMLParser(data: data)
+        parser.shouldProcessNamespaces = true
+        parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
-        parser.parse()
+        guard parser.parse(), delegate.validRoot, delegate.encoding == nil || delegate.encoding == "url" else {
+            return (RemoteDirectoryListing(complete: false), nil)
+        }
+        // With no EncodingType, XMLParser has already decoded XML entities
+        // and percentages are literal key bytes. Only URL-encoded key and
+        // prefix fields have one extra decoding step; pagination tokens never do.
+        func key(_ raw: String) -> String? {
+            delegate.encoding == "url" ? raw.removingPercentEncoding : raw
+        }
+        var skipped = 0
         let iso = AOMFormatters.iso8601Fractional
-        var items = delegate.prefixes.map { prefix -> RemoteItem in
-            let path = "/" + (prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix)
-            return RemoteItem(path: path, name: path.split(separator: "/").last.map(String.init) ?? path, isFolder: true, size: 0, modified: nil)
+        func item(_ name: String, isFolder: Bool, size: Int64, modified: Date?) -> RemoteItem? {
+            guard !name.isEmpty, name.utf8.last == 47 || !isFolder,
+                  let parts = RemotePath.absoluteSegments("/" + name, allowsFolderSuffix: isFolder),
+                  let leaf = parts.last else { skipped += 1; return nil }
+            return RemoteItem(path: "/" + parts.joined(separator: "/"), name: leaf, isFolder: isFolder,
+                              size: size, modified: modified)
         }
-        items += delegate.objects.filter { !$0.key.hasSuffix("/") }.map { object in
-            let path = "/" + object.key
-            return RemoteItem(path: path, name: path.split(separator: "/").last.map(String.init) ?? path, isFolder: false,
-                              size: object.size, modified: iso.date(from: object.modified) ?? AOMFormatters.iso8601.date(from: object.modified))
+        var items = delegate.prefixes.compactMap { prefix -> RemoteItem? in
+            guard let decoded = key(prefix) else { skipped += 1; return nil }
+            return item(decoded, isFolder: true, size: 0, modified: nil)
         }
-        return (items, delegate.truncated ? delegate.next : nil)
+        for object in delegate.objects {
+            guard let decoded = key(object.key) else { skipped += 1; continue }
+            if decoded.utf8.last == 47 {
+                if object.size != 0 || RemotePath.absoluteSegments("/" + decoded, allowsFolderSuffix: true) == nil { skipped += 1 }
+                continue // A validated folder marker is not synced as a file.
+            }
+            if let entry = item(decoded, isFolder: false, size: object.size,
+                                modified: iso.date(from: object.modified) ?? AOMFormatters.iso8601.date(from: object.modified)) {
+                items.append(entry)
+            }
+        }
+        let next = delegate.truncated == true ? delegate.next.flatMap { $0.isEmpty ? nil : $0 } : nil
+        return (RemoteDirectoryListing(items: items, skippedUnsafeCount: skipped,
+                                       complete: delegate.truncated == false || next != nil), next)
     }
 
     public static func errorMessage(_ data: Data) -> String? {
@@ -506,30 +743,37 @@ public enum S3ListParser {
         struct Object { var key = ""; var size: Int64 = 0; var modified = "" }
         var objects: [Object] = []
         var prefixes: [String] = []
-        var truncated = false
+        var truncated: Bool?
         var next: String?
+        var encoding: String?
+        var validRoot = false
+        private var depth = 0
         private var current: Object?
         private var inPrefixes = false
         private var text = ""
 
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
                     attributes: [String: String] = [:]) {
+            if depth == 0 { validRoot = name == "ListBucketResult" }
+            depth += 1
             text = ""
             if name == "Contents" { current = Object() }
             if name == "CommonPrefixes" { inPrefixes = true }
         }
         func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
         func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+            depth -= 1
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
             switch name {
-            case "Key": current?.key = value
+            case "Key": current?.key = text
             case "Size": current?.size = Int64(value) ?? 0
             case "LastModified": current?.modified = value
             case "Contents": if let current { objects.append(current) }; current = nil
-            case "Prefix": if inPrefixes { prefixes.append(value) }
+            case "Prefix": if inPrefixes { prefixes.append(text) }
             case "CommonPrefixes": inPrefixes = false
-            case "IsTruncated": truncated = value == "true"
-            case "NextContinuationToken": next = value
+            case "IsTruncated": truncated = value == "true" ? true : (value == "false" ? false : nil)
+            case "NextContinuationToken": next = text
+            case "EncodingType": encoding = value
             default: break
             }
             text = ""
