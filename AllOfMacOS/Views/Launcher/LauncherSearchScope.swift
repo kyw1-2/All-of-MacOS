@@ -55,60 +55,35 @@ extension QuickCommandPalette {
         if scope == .all { queryChanged72() }
     }
 
-    /// Keep the query intact when switching sources. The keyboard shortcut
-    /// works with the field editor active, independently of plain Tab’s draft shortcut.
-    func scopeStrip(count: Int) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            ViewThatFits(in: .horizontal) {
-                scopeButtons(icons: true)
-                scopeButtons(icons: false)
-                Menu {
-                    ForEach(SearchScope.allCases, id: \.self) { scope in
-                        Button { selectScope(scope) } label: { Label(scope.rawValue, systemImage: scope.symbol) }
-                    }
-                } label: {
-                    Label(searchScope.rawValue, systemImage: searchScope.symbol)
-                }
-                .fixedSize()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .help("Change search scope (⌃⇥ or ⌃⇧⇥)")
-            if host == .launcher, AOMLauncherController.shared.panelSize.width >= 660 {
-                if isSearching {
-                    Text(count == 1 ? "1 result" : "\(count) results")
-                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
-                        .fixedSize()
-                } else {
-                    AOMCraftKeycap(text: "⌃⇥")
-                        .accessibilityLabel("Control Tab changes the search scope")
-                }
-            }
-        }
-        .padding(.horizontal, AOMSpace.x4)
-        .padding(.bottom, AOMSpace.x2)
-    }
-
-    private func scopeButtons(icons: Bool) -> some View {
-        HStack(spacing: AOMSpace.x1) {
+    /// 7.67 (redesign P1): the scope is a menu at the search line's end, so
+    /// the results start right under the search. The query stays when the
+    /// scope changes; ⌃⇥ and ⌃⇧⇥ still step through the scopes.
+    var scopeMenu: some View {
+        Menu {
             ForEach(SearchScope.allCases, id: \.self) { scope in
-                let active = searchScope == scope
-                Button { selectScope(scope) } label: {
-                    HStack(spacing: AOMSpace.x1) {
-                        if icons { Image(systemName: scope.symbol).accessibilityHidden(true) }
-                        Text(scope.rawValue)
-                    }
-                    .aomText(AOMFont.callout.weight(active ? .semibold : .regular), active ? AOMCraftColor.ink : AOMCraftColor.inkSecondary)
-                    .padding(.horizontal, AOMSpace.x2)
-                    .frame(minHeight: AOMSize.rowSingle)
-                    .background(active ? launcherSelection : Color.clear,
-                                in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                    .contentShape(Rectangle())
+                Toggle(isOn: Binding(get: { searchScope == scope }, set: { if $0 { selectScope(scope) } })) {
+                    Label(scope.rawValue, systemImage: scope.symbol)
                 }
-                .buttonStyle(.plain)
-                .aomCalmHover(radius: AOMRadius.control)
-                .accessibilityAddTraits(.aomSelected(active, base: .isButton))
             }
+        } label: {
+            HStack(spacing: AOMSpace.x1) {
+                Text(searchScope.rawValue)
+                    .aomText(AOMFont.callout.weight(.medium), searchScope == .all ? AOMCraftColor.inkSecondary : AOMCraftColor.ink)
+                Image(systemName: "chevron.down")
+                    .aomText(AOMFont.badge.weight(.semibold), AOMCraftColor.inkSecondary)
+            }
+            .padding(.horizontal, AOMSpace.x2)
+            .frame(minHeight: AOMSize.tokenHeight)
+            .background(searchScope == .all ? Color.clear : launcherSelection,
+                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .contentShape(Rectangle())
         }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .fixedSize()
+        .help("Search scope: \(searchScope.rawValue) (⌃⇥ or ⌃⇧⇥)")
+        .accessibilityLabel("Search scope")
+        .accessibilityValue(searchScope.rawValue)
     }
 }

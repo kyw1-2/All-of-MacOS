@@ -137,6 +137,7 @@ extension QuickCommandPalette {
         .help(tabDraft ? "Tab opens a draft with \(ai.model.title). Return sends it."
                        : "Draft a question for \(ai.model.title). Choose model with ⌘P.")
         .accessibilityHint("Opens a draft with \(ai.model.title) without sending")
+        scopeMenu
     }
 
     /// 6.7: "No search results" and "nothing to list" read differently,

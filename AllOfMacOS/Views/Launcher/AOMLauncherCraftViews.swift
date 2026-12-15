@@ -174,20 +174,12 @@ struct AOMLauncherFooterBar: View {
                     .aomText(AOMFont.badge.weight(.semibold), AOMCraftColor.inkSecondary)
                     .accessibilityHidden(true)
                 if compactSubject {
+                    // 7.67 (redesign P1): where the row is from; its name is
+                    // already highlighted above, so the footer doesn't repeat it.
                     Text(breadcrumbPath)
                         .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    if let target = subject?.target, !target.isEmpty {
-                        Image(systemName: "chevron.right")
-                            .aomText(AOMFont.caption, AOMCraftColor.inkSecondary)
-                            .accessibilityHidden(true)
-                        Text(target)
-                            .font(AOMFont.callout.weight(.medium))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .foregroundStyle(AOMCraftColor.ink)
-                    }
                 } else if let subject, status == nil {
                     Text(subject.verb)
                         .aomText(AOMFont.callout.weight(.semibold), AOMCraftColor.ink)

@@ -276,7 +276,6 @@ extension QuickCommandPalette {
     private func paletteContents(items: [PaletteItem], selected: PaletteItem?, header: RouteHeader?) -> some View {
         VStack(spacing: 0) {
             searchField(count: items.count)
-            if navigation.isRoot { scopeStrip(count: items.count) }
             AOMDivider()
             if navigation.current == .ai {
                 // 7.0: Raycast's Quick AI — the model on top, then the
