@@ -47,8 +47,13 @@ final class WorkspaceResumeTests: XCTestCase {
         service.pauseApp("local.example.three")
         service.pause(for: 10)
         let displayed = try XCTUnwrap(service.globalPause)
-        now.addTimeInterval(11)
+        let stored = service.pause
+        now.addTimeInterval(10)
+        XCTAssertNil(service.globalPause, "The exact deadline is already expired")
         XCTAssertFalse(service.resumeGlobalPause(matching: displayed))
+        XCTAssertEqual(service.pause, stored, "Rendering at expiry must not mutate a published value")
+        service.refresh()
+        XCTAssertNil(service.pause.until)
         XCTAssertTrue(service.isPaused(forApp: "local.example.three"))
         XCTAssertNil(service.globalPause)
     }
