@@ -23,7 +23,7 @@ MENU_STATES = ("menu-live", "menu-selection", "menu-customize")
 LAUNCHER_STATES = ("launcher-results", "launcher-detail", "launcher-actions")
 # 7.53: asked for by name only (it changes the input source while it runs).
 LAUNCHER_PROBES = ("launcher-inactive",)
-HUD_PROBE = ("feedback-hud",)
+HUD_PROBE = ("feedback-hud", "feedback-hud-textedit")
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"
 
 # Tab IDs are AOMMainTab.allCases, not the user's reordered sidebar. Extras
@@ -285,6 +285,22 @@ def check_hud(folder, mode):
           "main stayed key; no capture stream or external app was tested")
 
 
+def check_hud_textedit(folder, mode):
+    if mode not in ("light", "dark"):
+        raise ValueError("Unexpected appearance")
+    for path in folder.glob(f"feedback-hud-textedit-{mode}-w*.json"):
+        info = json.loads(path.read_text())
+        if info.get("requested") != [980, 652] or info.get("frame") != [980, 652]:
+            continue
+        facts = info.get("layout", {}).get("HUD TextEdit", {})
+        if (not path.with_suffix(".png").is_file() or any(facts.get(key) is not True for key in
+                ("frontmost", "hudVisible", "noHUDKey")) or facts.get("sampledSeconds", 0) < 1.2):
+            raise ValueError(f"TextEdit frontmost state was not maintained: {facts}")
+        print(f"TextEdit stayed frontmost for {facts['sampledSeconds']:.2f}s; actual HUD was visible and did not take key.")
+        return
+    raise ValueError("Missing the TextEdit focus fixture's main-window receipt")
+
+
 def plan(env, diff=changed_paths):
     scope = env.get("SNAPSHOT_SCOPE", "") or "full"
     if scope not in ("full", "changed", "smoke"):
@@ -331,6 +347,8 @@ if __name__ == "__main__":
             check_fixture(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
         elif len(sys.argv) == 4 and sys.argv[1] == "--check-hud":
             check_hud(Path(sys.argv[2]), sys.argv[3])
+        elif len(sys.argv) == 4 and sys.argv[1] == "--check-hud-textedit":
+            check_hud_textedit(Path(sys.argv[2]), sys.argv[3])
         elif len(sys.argv) == 1:
             for key, value in plan(os.environ).items():
                 print(f"{key}={value}")

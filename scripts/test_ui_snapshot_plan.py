@@ -203,6 +203,13 @@ class SnapshotPlanTests(unittest.TestCase):
                           f"--aom-preview-size 980x652 --aom-preview-activate" for mode in ("light", "dark")])
         self.assertFalse(any("feedback-hud" in row for row in self.enumerate(PLAN.plan({}))))
 
+    def test_textedit_focus_is_a_dedicated_hosted_probe(self):
+        plan = PLAN.plan({"SNAPSHOT_SCOPE": "smoke", "SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": "feedback-hud-textedit"})
+        self.assertEqual(self.enumerate(plan),
+                         ["feedback-hud-textedit-light 1 --aom-preview-hud-textedit --aom-preview-tab 3 "
+                          "--aom-preview-size 980x652 --aom-preview-activate"])
+        self.assertFalse(any("textedit" in row for row in self.enumerate(PLAN.plan({}))))
+
     def test_feedback_receipt_rejects_wrong_frame_focus_flags_or_a_different_panel_per_tick(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
