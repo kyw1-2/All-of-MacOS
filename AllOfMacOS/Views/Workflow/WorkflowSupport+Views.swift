@@ -71,7 +71,7 @@ struct HUDFeedbackView: View {
                 if let detail = content.detail, !detail.isEmpty {
                     Text(detail)
                         .font(AOMFont.caption)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .foregroundStyle(AOMColor.textGuide)
                         .lineLimit(content.value == nil ? 2 : 1)
                 }
                 if let value = content.value {
