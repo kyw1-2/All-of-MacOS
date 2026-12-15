@@ -733,14 +733,37 @@ final class FilesShelfPanelController: NSObject {
     /// file in the Trash instead of whatever took its name; one whose file
     /// is gone stays off.
     nonisolated static func itemsToRestore(_ removed: [(index: Int, item: FilesShelfItem)], trashed: [FilesTransfer.Move],
-                                           putBack: FilesTransfer) -> [(index: Int, item: FilesShelfItem)] {
-        removed.compactMap { entry in
-            let key = FilesPath.key(entry.item.path)
-            guard let move = trashed.first(where: { FilesPath.key($0.from.path) == key }) else { return entry }
-            if putBack.done.contains(where: { FilesPath.key($0.from.path) == FilesPath.key(move.to.path) }) { return entry }
+                                           putBack: FilesTransfer,
+                                           pathKey: (String) -> String = { FilesPath.key($0) }) -> [(index: Int, item: FilesShelfItem)] {
+        guard !removed.isEmpty, !trashed.isEmpty else { return removed }
+        // Resolving a path can consult the file system. Index one Undo only,
+        // retaining the first move for each source just as first(where:) did.
+        // A single removal can scan directly without allocating either index.
+        let indexed = removed.count > 1
+        var firstMove: [String: FilesTransfer.Move] = [:]
+        var returned = Set<String>()
+        if indexed {
+            firstMove.reserveCapacity(trashed.count)
+            for move in trashed {
+                let source = pathKey(move.from.path)
+                if firstMove[source] == nil { firstMove[source] = move }
+            }
+            returned.reserveCapacity(putBack.done.count)
+            for move in putBack.done { returned.insert(pathKey(move.from.path)) }
+        }
+        return removed.compactMap { entry in
+            let source = pathKey(entry.item.path)
+            let match = indexed ? firstMove[source] : trashed.first { pathKey($0.from.path) == source }
+            guard let move = match else { return entry }
+            if !putBack.done.isEmpty {
+                let trashPath = pathKey(move.to.path)
+                let restored = indexed ? returned.contains(trashPath) : putBack.done.contains { pathKey($0.from.path) == trashPath }
+                if restored { return entry }
+            }
+            // Never cache the live identity check, including repeated rows.
             guard isStill(move) else { return nil }
             var item = entry.item
-            item.path = FilesPath.key(move.to.path)
+            item.path = pathKey(move.to.path)
             return (entry.index, item)
         }
     }

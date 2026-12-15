@@ -177,6 +177,66 @@ final class AOM723Tests: XCTestCase {
                        "an item whose file is gone stays off")
     }
 
+    func testShelfRemovalLookupPreservesFirstMatchOrderAndLiveIdentity() throws {
+        let source = try touch("source"), alias = folder.appendingPathComponent("alias")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: source)
+        XCTAssertEqual(FilesPath.key(alias.path), FilesPath.key(source.path))
+        let kept = try touch("kept"), back = try touch("restored")
+        let replaced = try touch("different"), unknown = try touch("unknown"), unrelated = try touch("unrelated")
+        let firstID = try XCTUnwrap(FolderRulesSafety.identity(kept))
+        let done = folder.appendingPathComponent("done")
+        let missing = folder.appendingPathComponent("missing"), changed = folder.appendingPathComponent("changed")
+        let unchecked = folder.appendingPathComponent("unchecked")
+        let moved: [FilesTransfer.Move] = [
+            .init(from: alias, to: kept, identity: firstID),
+            .init(from: source, to: back), // the earlier equivalent source wins
+            .init(from: done, to: back),
+            .init(from: missing, to: folder.appendingPathComponent("gone")),
+            .init(from: changed, to: replaced, identity: firstID),
+            .init(from: unchecked, to: unknown, identity: nil)
+        ]
+        let receipt = FilesTransfer.Move(from: back, to: done)
+        let result = FilesTransfer(done: [receipt, receipt])
+        let rows = [done, source, unrelated, alias, missing, changed, unchecked].enumerated().map {
+            (index: 20 - $0.offset, item: FilesShelfItem(path: $0.element.path, added: Date(), received: $0.offset != 2))
+        }
+        let batch = FilesShelfPanelController.itemsToRestore(rows, trashed: moved, putBack: result)
+        let singles = rows.flatMap { FilesShelfPanelController.itemsToRestore([$0], trashed: moved, putBack: result) }
+        XCTAssertEqual(batch.map(\.index), [20, 19, 18, 17, 14])
+        XCTAssertEqual(batch.map(\.item.id), [0, 1, 2, 3, 6].map { rows[$0].item.id })
+        XCTAssertEqual(batch.map(\.item.path), [done.path, FilesPath.key(kept.path), unrelated.path,
+                                              FilesPath.key(kept.path), FilesPath.key(unknown.path)])
+        XCTAssertEqual(batch.map(\.item), singles.map(\.item))
+        XCTAssertEqual(batch.map(\.index), singles.map(\.index))
+        XCTAssertEqual(FilesShelfPanelController.itemsToRestore(rows, trashed: [], putBack: result).map(\.item),
+                       rows.map(\.item))
+        XCTAssertTrue(FilesShelfPanelController.itemsToRestore([], trashed: moved, putBack: result).isEmpty)
+    }
+
+    /// Already-canonical, inert URLs isolate the number of path resolutions.
+    /// No system Trash, real file metadata, timers or original quadratic runs.
+    func testLargeShelfRemovalUndoResolvesAtMostFourKeysPerReturnedRow() {
+        let time = Date(timeIntervalSince1970: 1)
+        for count in [1_000, 10_000, 50_000] {
+            let moves: [FilesTransfer.Move] = (0..<count).map { i in
+                .init(from: URL(fileURLWithPath: "/AOM-Test/Received/\(i)", isDirectory: false),
+                      to: URL(fileURLWithPath: "/AOM-Test/Trash/\(i)", isDirectory: false))
+            }
+            let rows = moves.reversed().enumerated().map {
+                (index: $0.offset * 2, item: FilesShelfItem(path: $0.element.from.path, added: time, received: true))
+            }
+            let returned = FilesTransfer(done: moves.map { .init(from: $0.to, to: $0.from) })
+            var calls = 0
+            let restored = FilesShelfPanelController.itemsToRestore(rows, trashed: moves, putBack: returned) {
+                calls += 1
+                return $0
+            }
+            XCTAssertTrue(restored.elementsEqual(rows) { $0.index == $1.index && $0.item == $1.item })
+            XCTAssertLessThanOrEqual(calls, 4 * count)
+            print("SHELF_UNDO_KEYS n=\(count) restored=\(restored.count) pathKeyCalls=\(calls)")
+        }
+    }
+
     // MARK: B06 — Convert Video reports a failed export
 
     /// A real ten-frame H.264 movie.
