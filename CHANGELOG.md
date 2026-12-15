@@ -1,3 +1,10 @@
+## [8.1.1] - 2026-12-16 — Clearer feedback, native sidebar and steadier audio
+
+- On-screen feedback: one shared HUD with Off, Failures Only (default) and All Feedback. Window moves and Space gestures show nothing by default, refusals and permission prompts stay up long enough to read, and AOM's own captures leave transient feedback out.
+- Design: the main window uses the native sidebar, read captions keep the 4.5:1 guide ink, Clipboard shows Pinned, Today and Archive sections and filters as you type, and the launcher action panel groups actions with inline shortcut and alias editors.
+- Audio: volume input no longer coalesces across a rejected step, mute recovery is serialized, virtual output snapshots are validated by identity, and an unmuted app leaves an output whose route changed.
+- Launcher: toggling it from the global shortcut keeps a hidden main window hidden.
+
 ## [8.1.0] - 2026-12-15 — Safer file operations and more reliable everyday controls
 
 - Launcher and System Tools: View › Search opens the launcher without raising the main window. Awake While App Runs keeps its choices in one menu. The detached touch diagnostics view no longer depends on an open main window.

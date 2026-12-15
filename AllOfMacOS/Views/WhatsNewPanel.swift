@@ -29,6 +29,19 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.1.1
+        Item(version: "8.1.1", symbol: "bubble.left", title: "Clearer On-Screen Feedback",
+             detail: "Choose Off, Failures Only or All Feedback. Window moves and Space gestures stay quiet, and failures stay up long enough to read.",
+             note: "Improved"),
+        Item(version: "8.1.1", symbol: "sidebar.left", title: "Native Sidebar and Launcher Actions",
+             detail: "The main window uses the system sidebar. The launcher's action panel groups and searches actions, and you can set shortcuts and aliases inline.",
+             note: "New"),
+        Item(version: "8.1.1", symbol: "speaker.wave.2", title: "Steadier Volume and Mute",
+             detail: "Volume keys no longer merge across a rejected step, mute recovery runs one at a time, and an app moves off an output that changed.",
+             module: .audio, note: "Fixed"),
+        Item(version: "8.1.1", symbol: "command", title: "Launcher Keeps the Main Window Hidden",
+             detail: "Toggling the launcher with its shortcut no longer brings back a hidden main window.",
+             note: "Fixed"),
         // 8.1.0
         Item(version: "8.1.0", symbol: "magnifyingglass", title: "Open Search, Not the Main Window",
              detail: "View › Search opens the launcher on its own. Awake While App Runs keeps the app choices together in one menu.",

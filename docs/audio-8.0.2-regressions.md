@@ -1,6 +1,6 @@
 # 8.0.1 audio control regression follow-up
 
-Scope: `fix/8.0.2-audio-regressions`, based on signed 8.0.1 (`80e6818b`). No release or install from this branch. Build and test on CI, not on the user's MacBook.
+Scope: `fix/8.0.2-audio-regressions`, based on signed 8.0.1 (`80e6818b`). Released in 8.1.1 through the reviewed integration branch. Build and test on CI, not on the user's MacBook.
 
 The HomePod crackle plan (`AOM-오디오-크랙-근본해결-명세서.md`) concerns missed real-time IO, competing clocks, render-buffer underruns, and tap topology. B12 concerns *pending UI/media-key commands*, not that PCM queue. B1 changes only explicit volume intent; B2 changes snapshot freshness, not the Output Runner topology. Leave the experimental overrun logging, tap retirement and eventual Output Runner on their separate workstream.
 
