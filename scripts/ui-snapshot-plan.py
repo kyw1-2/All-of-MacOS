@@ -210,6 +210,8 @@ FIXTURES = {
     "audio-mixing-on": page(6, "Audio", SIZES[0], "Audio Mixing",
         dict(enabled=True, savedPreview=False, master="Applied", masterAdjustable=True, rows=5,
              liveMeters=2, appliedRows=3), "--aom-preview-mix-on", layout=True),
+    "automation-filtered": page(2, "Automation", SIZES[0], "automation.filters",
+        dict(scope=False, input=True, results=1, selected=False, preview=True), "--aom-preview-automation-filter"),
     "activity-peak": page(8, "Activity", SIZES[0], "activity.scope",
         dict(focused=True, runsOnly=False, hasDetections=True, hasRuns=True, events=50),
         "--aom-preview-insights-sample", "--aom-preview-activity-peak"),
@@ -313,7 +315,7 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: not the actual Settings window")
     if key in ("workspace-customize", "workspace-paused", "settings-search-scope-800",
                "clipboard-facets", "launcher-quick-copy", "activity-peak", "menu-context-draft",
-               "capture-list", "selection-actions", "files-recent") and not full_marker(facts):
+               "capture-list", "selection-actions", "files-recent", "automation-filtered") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
     if key == "audio-channels":
         strip = info.get("sections", {}).get("audio.lastChannel", {})
