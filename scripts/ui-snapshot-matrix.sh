@@ -19,6 +19,11 @@ TABS="${4:-$(seq 1 13)}"
 EXTRAS="${SNAPSHOT_EXTRAS:-all}"
 LIST_ONLY="${SNAPSHOT_LIST_ONLY:-0}"
 wants() { [[ "$EXTRAS" = all || " $EXTRAS " = *" $1 "* ]]; }
+if [[ "$LIST_ONLY" != 1 && "$EXTRAS" != all ]] && wants feedback-hud-textedit &&
+   [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  echo "TextEdit focus fixture runs only on GitHub-hosted macOS." >&2
+  exit 1
+fi
 DOMAIN=AllOfMacOS
 SAMPLES=unused
 if [ "$LIST_ONLY" != 1 ]; then
@@ -341,6 +346,14 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     if [ "$LIST_ONLY" != 1 ]; then
       python3 -I "$planner" --check-hud "$OUT" "$mode" ||
         echo "feedback-hud-$mode: HUD window, passive focus or replay not verified" >> "$OUT/failures.txt"
+    fi
+  fi
+  if [ "$EXTRAS" != all ] && wants feedback-hud-textedit; then
+    shot "feedback-hud-textedit-$mode" --aom-preview-hud-textedit --aom-preview-tab 3 \
+      --aom-preview-size 980x652 --aom-preview-activate
+    if [ "$LIST_ONLY" != 1 ]; then
+      python3 -I "$planner" --check-hud-textedit "$OUT" "$mode" ||
+        echo "feedback-hud-textedit-$mode: TextEdit focus was not verified" >> "$OUT/failures.txt"
     fi
   fi
   if wants settings; then

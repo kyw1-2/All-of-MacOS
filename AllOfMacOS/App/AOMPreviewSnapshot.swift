@@ -32,7 +32,9 @@ enum AOMPreviewSnapshot {
                 AOMPreviewWindowFrame.applySettingsWidthIfRequested()
                 DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
                     MainActor.assumeIsolated {
-                        if args.contains("--aom-preview-hud") {
+                        if args.contains("--aom-preview-hud-textedit") {
+                            Task { await captureTextEditFocus(to: folder) }
+                        } else if args.contains("--aom-preview-hud") {
                             captureHUD(to: folder)
                         } else {
                             write(to: folder)
@@ -57,6 +59,73 @@ enum AOMPreviewSnapshot {
                 write(to: folder, hudFocus: focus)
                 focus.finish()
             }
+        }
+    }
+
+    /// Only on an isolated hosted runner. Launch the stock editor with one
+    /// generated document, never send keystrokes or query its UI via AX.
+    private static func captureTextEditFocus(to folder: URL) async {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["GITHUB_ACTIONS"] == "true", environment["RUNNER_ENVIRONMENT"] == "github-hosted" else { return }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let document = folder.appendingPathComponent("AOM-HUD-focus.txt")
+            try "Synthetic TextEdit focus fixture\n".write(to: document, atomically: true, encoding: .utf8)
+            let workspace = NSWorkspace.shared
+            let runningBefore = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.TextEdit")
+                .map(\.processIdentifier))
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            configuration.addsToRecentItems = false
+            configuration.createsNewApplicationInstance = true
+            let editor = try await workspace.open([document], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"),
+                                                  configuration: configuration)
+            guard !runningBefore.contains(editor.processIdentifier), editor.bundleIdentifier == "com.apple.TextEdit" else {
+                AOMPreviewLayoutReport.note("HUD TextEdit", ["frontmost": false, "freshInstance": false])
+                write(to: folder)
+                return
+            }
+            defer { _ = editor.terminate() }
+            func editorIsFrontmost() -> Bool {
+                let front = workspace.frontmostApplication
+                return !NSApp.isActive && front?.bundleIdentifier == "com.apple.TextEdit"
+                    && front?.processIdentifier == editor.processIdentifier
+            }
+
+            for _ in 0..<80 {
+                if editorIsFrontmost() { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            guard editorIsFrontmost() else {
+                AOMPreviewLayoutReport.note("HUD TextEdit", ["frontmost": false])
+                write(to: folder)
+                return
+            }
+            let focus = HUDPreviewFocus()
+            defer { focus.finish() }
+            let start = ProcessInfo.processInfo.systemUptime
+            HUDPresenter.shared.showPreview()
+            var remainedFrontmost = true
+            var visibleHUD = false
+            var hudWasKey = false
+            for _ in 0..<26 {
+                remainedFrontmost = remainedFrontmost && editorIsFrontmost()
+                if let window = NSApp.windows.first(where: { $0.identifier == HUDPresenter.windowIdentifier }) {
+                    visibleHUD = visibleHUD || (window.isVisible && window.alphaValue > 0.99)
+                    hudWasKey = hudWasKey || window.isKeyWindow
+                }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            AOMPreviewLayoutReport.note("HUD TextEdit", [
+                "frontmost": remainedFrontmost && editorIsFrontmost(),
+                "hudVisible": visibleHUD,
+                "noHUDKey": !hudWasKey && focus.keptOwnWindowsInactive,
+                "sampledSeconds": ProcessInfo.processInfo.systemUptime - start
+            ])
+            write(to: folder)
+        } catch {
+            AOMPreviewLayoutReport.note("HUD TextEdit", ["frontmost": false, "fixtureOpeningFailed": true])
+            write(to: folder)
         }
     }
 
@@ -162,6 +231,7 @@ private final class HUDPreviewFocus {
     private let activeBefore: Bool
     private var keyChanges = 0
     private var mainResignations = 0
+    private var appActivations = 0
     private var observers = [NSObjectProtocol]()
 
     init() {
@@ -176,6 +246,10 @@ private final class HUDPreviewFocus {
                 self.keyChanges += 1
             }
         })
+        observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                             object: NSApp, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.appActivations += 1 }
+        })
         if let initialKey {
             observers.append(center.addObserver(forName: NSWindow.didResignKeyNotification,
                                                  object: initialKey, queue: .main) { [weak self] _ in
@@ -183,6 +257,8 @@ private final class HUDPreviewFocus {
             })
         }
     }
+
+    var keptOwnWindowsInactive: Bool { !activeBefore && !NSApp.isActive && keyChanges == 0 && appActivations == 0 }
 
     func finish() {
         observers.forEach(NotificationCenter.default.removeObserver)
