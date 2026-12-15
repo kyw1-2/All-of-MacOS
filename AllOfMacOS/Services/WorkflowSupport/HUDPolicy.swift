@@ -58,10 +58,11 @@ struct HUDPreferences: Equatable {
     var completionsEnabled = true
 
     static func read(defaults: UserDefaults = .standard) -> Self {
-        let legacyDisabled = defaults.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool == false
-        return Self(
-            mode: defaults.string(forKey: modeKey).flatMap(HUDFeedbackMode.init(rawValue:))
-                ?? (legacyDisabled ? .off : .failuresOnly),
+        // The legacy AOMHUDEnabled switch only silenced gesture banners, so
+        // turning it off maps to Failures Only, never to Off: refusals and
+        // permission prompts kept showing under the old toggle.
+        Self(
+            mode: defaults.string(forKey: modeKey).flatMap(HUDFeedbackMode.init(rawValue:)) ?? .failuresOnly,
             placement: defaults.string(forKey: positionKey).flatMap(HUDPlacement.init(rawValue:))
                 ?? (defaults.bool(forKey: legacyNotchKey) ? .topCenter : .menuItem),
             size: defaults.string(forKey: sizeKey).flatMap(HUDSize.init(rawValue:)) ?? .standard,

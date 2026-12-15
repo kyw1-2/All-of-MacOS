@@ -46,8 +46,11 @@ final class HUDPolicyTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertEqual(HUDPreferences.read(defaults: defaults).mode, .failuresOnly)
+        // The legacy toggle only silenced gesture banners: failures stay visible.
         defaults.set(false, forKey: AOMDefaultsKey.hudEnabled)
-        XCTAssertEqual(HUDPreferences.read(defaults: defaults).mode, .off)
+        XCTAssertEqual(HUDPreferences.read(defaults: defaults).mode, .failuresOnly)
+        XCTAssertFalse(HUDPolicy.allows(.gesture, preferences: HUDPreferences.read(defaults: defaults)))
+        XCTAssertTrue(HUDPolicy.allows(.failure, preferences: HUDPreferences.read(defaults: defaults)))
         defaults.set(true, forKey: HUDPreferences.legacyNotchKey)
         XCTAssertEqual(HUDPreferences.read(defaults: defaults).placement, .topCenter)
         XCTAssertTrue(HUDPreferences.keys.allSatisfy(PresetManager.isBackedUpSetting))
