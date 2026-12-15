@@ -230,7 +230,7 @@ struct StatisticsView: View {
 
     struct ActivityBucket: Identifiable, Equatable {
         let start: Date
-        let runs: Int
+        var runs: Int
         var id: Date { start }
     }
 
@@ -274,31 +274,34 @@ struct StatisticsView: View {
         case .week: .day
         case .all: days <= 1 ? .hour : (days <= 31 ? .day : (days <= 730 ? .month : .year))
         }
-        // Input bursts usually land in the same calendar interval. Resolve it
-        // once per consecutive span, not once per event. Both edges are
-        // checked: a clock correction or imported record may move backward,
-        // and DateInterval.contains would count the next bin's start twice.
-        var counts: [Date: Int] = [:]
-        var span: DateInterval?
-        var runCount = 0
-        for event in events where event.fired && event.timestamp >= since && event.timestamp <= now {
-            if let span, event.timestamp >= span.start && event.timestamp < span.end {
-                runCount += 1
-                continue
-            }
-            if let span { counts[span.start, default: 0] += runCount }
-            span = calendar.dateInterval(of: unit, for: event.timestamp)
-            runCount = 1
-        }
-        if let span { counts[span.start, default: 0] += runCount }
-        guard !counts.isEmpty, var bin = calendar.dateInterval(of: unit, for: since) else {
+        // The axis already needs every real calendar boundary. Build these
+        // once (including DST transitions) and count directly into those
+        // same half-open intervals. No per-event calendar calls or date keys.
+        guard let first = events.firstIndex(where: { $0.fired && $0.timestamp >= since && $0.timestamp <= now }),
+              var bin = calendar.dateInterval(of: unit, for: since) else {
             return ActivitySeries(buckets: [], unit: unit)
         }
         var buckets: [ActivityBucket] = []
         while bin.start <= now {
-            buckets.append(ActivityBucket(start: bin.start, runs: counts[bin.start, default: 0]))
-            guard let next = calendar.dateInterval(of: unit, for: bin.end), next.start > bin.start else { break }
+            buckets.append(ActivityBucket(start: bin.start, runs: 0))
+            guard bin.end <= now, let next = calendar.dateInterval(of: unit, for: bin.end),
+                  next.start > bin.start else { break }
             bin = next
+        }
+        var index = 0
+        for event in events[first...] where event.fired && event.timestamp >= since && event.timestamp <= now {
+            let time = event.timestamp
+            if time < buckets[index].start || (index + 1 < buckets.count && time >= buckets[index + 1].start) {
+                // Clock corrections and restored records can go backward.
+                // Keep the common same-bin path constant and seek otherwise.
+                var low = 0, high = buckets.count
+                while high - low > 1 {
+                    let middle = (low + high) / 2
+                    if buckets[middle].start <= time { low = middle } else { high = middle }
+                }
+                index = low
+            }
+            buckets[index].runs += 1
         }
         return ActivitySeries(buckets: buckets, unit: unit)
     }
