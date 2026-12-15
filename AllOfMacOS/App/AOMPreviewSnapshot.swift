@@ -171,6 +171,10 @@ enum AOMPreviewSnapshot {
         ]
         let sections = AOMPreviewSection.read(in: view)
         if !sections.isEmpty { info["sections"] = sections }
+        if AOMPreviewSection.enabled, let parent = window.sheetParent {
+            info["sheetParent"] = ["title": parent.title,
+                                   "frame": [Double(parent.frame.width), Double(parent.frame.height)]] as [String: Any]
+        }
         let replay = AOMLauncherPreviewReplay.shared
         if replay.stage != "idle" { info["launcherReplayStage"] = replay.stage }
         if !replay.inactive.isEmpty { info["launcherInactive"] = replay.inactive }

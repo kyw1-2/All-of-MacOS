@@ -140,7 +140,7 @@ class Fixture(NamedTuple):
 
     @property
     def windows(self):
-        return 2 if self.section.startswith(("settings.", "menu.editor.")) else 1
+        return 2 if self.section.startswith(("settings.", "menu.editor.", "workspace.customize")) else 1
 
 
 def settings(width, section, expected, *args):
@@ -173,6 +173,9 @@ FIXTURES = {
                                          "--aom-preview-settings-query", "런처 단축키"),
     "settings-search-quick": settings(920, "hit.quickEntryShortcut", dict(selected=True),
                                       "--aom-preview-settings-query", "빠른 입력"),
+    "settings-search-scope-800": settings(800, "scope",
+        dict(scope="general", hasAlternatives=True, narrowed=True, inPane=True),
+        "--aom-preview-settings-query", "런처", "--aom-preview-settings-scope", "general"),
     "settings-access-partial": settings(800, "access", access(False),
         "--aom-preview-settings-pane", "permissions", "--aom-preview-access-partial"),
     "settings-access-ready": settings(1100, "access", access(True, True),
@@ -192,6 +195,8 @@ FIXTURES = {
                                         dict(mode=0, optionTitles=["Same as vertical", "Don't reverse", "Always reverse"])),
     "audio-alert-unavailable": page(6, "Audio", SIZES[0], "audio.alerts",
         dict(unavailable=True, muteAvailable=False, applying=False), "--aom-preview-alert-unavailable"),
+    "launcher-quick-copy": Fixture(("--aom-preview-launcher", "--aom-preview-palette-query", "2+2"),
+        "All of MacOS Launcher", (), "launcher.quick", dict(kind="copy", key="⌘↩")),
     "launcher-toggle-hidden": page(1, "Workspace", SIZES[0], "Launcher Toggle",
         dict(initiallyHidden=True, coldKeptMainHidden=True, rapidReopenKeptMainHidden=True, closedWithMainHidden=True,
              transientReopenBlocked=True, warmReopenKeptMainHidden=True, settledWithMainHidden=True,
@@ -205,6 +210,19 @@ FIXTURES = {
     "audio-mixing-on": page(6, "Audio", SIZES[0], "Audio Mixing",
         dict(enabled=True, savedPreview=False, master="Applied", masterAdjustable=True, rows=5,
              liveMeters=2, appliedRows=3), "--aom-preview-mix-on", layout=True),
+    "activity-peak": page(8, "Activity", SIZES[0], "activity.scope",
+        dict(focused=True, runsOnly=False, hasDetections=True, hasRuns=True, events=50),
+        "--aom-preview-insights-sample", "--aom-preview-activity-peak"),
+    "audio-channels": page(6, "Audio", SIZES[0], "Audio Mixing",
+        dict(enabled=True, savedPreview=False, master="Applied", masterAdjustable=True, rows=5,
+             liveMeters=2, appliedRows=3, channelStrips=5),
+        "--aom-preview-audio-channels", "--aom-preview-mix-on", layout=True),
+    "workspace-paused": page(1, "Workspace", SIZES[0], "workspace.status",
+        dict(state="paused", overview=True), "--aom-preview-workspace-paused"),
+    # The receipt belongs to the sheet. Its parent, not the sheet, was asked for 1320×860.
+    "workspace-customize": Fixture(("--aom-preview-tab", "1", "--aom-preview-size", SIZES[1],
+        "--aom-preview-sample-data", "--aom-preview-workspace-customize"), "", (),
+        "workspace.customize", dict(toolGroups=False, recent=True)),
     "menu-editor-draft": Fixture(("--aom-preview-menu-editor",), "Edit AOM Menu", (),
         "menu.editor.panel.controls", dict(selected="clip.stack", included=True, inclusionEnabled=True,
              moveEarlierEnabled=True, moveLaterEnabled=True, draftOnly=True,
@@ -227,6 +245,9 @@ FIXTURES = {
         dict(sample=True, count=2, selected=1, hasDraft=True), "--aom-preview-displays"),
     "capture-selection": page(4, "Capture", SIZES[0], "Capture", dict(singleUnsavedSelection=True),
         "--aom-preview-capture-selection", layout=True),
+    "clipboard-facets": page(5, "Clipboard", SIZES[0], "clipboard.facets",
+        dict(typeActive=True, appActive=True, dateActive=False, selected=True, matches=5),
+        "--aom-preview-sidebar-shown", "--aom-preview-clipboard-selection", "--aom-preview-clipboard-facets"),
     "clipboard-selection": page(5, "Clipboard", SIZES[0], "Clipboard", dict(selectedActionBar=True),
         "--aom-preview-clipboard-selection", layout=True),
     "files-missing": page(11, "Files", SIZES[1], "Files", dict(missingInspector=True),
@@ -279,6 +300,12 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: wrong appearance, empty or horizontally clipped section: {facts}")
         if item.section.startswith("settings.") and "settings.window" not in info["sections"]:
             raise ValueError(f"{prefix}: not the actual Settings window")
+    if key in ("workspace-customize", "workspace-paused", "settings-search-scope-800",
+               "clipboard-facets", "launcher-quick-copy", "activity-peak") and not full_marker(facts):
+        raise ValueError(f"{prefix}: clipped primary control: {facts}")
+    if key == "workspace-customize":
+        if info.get("sheetParent") != {"title": "Workspace", "frame": [1320, 860]}:
+            raise ValueError(f"{prefix}: expected the actual Workspace customization sheet at wide size")
     if item.section == "sidebar.layout":
         check_sidebar(info, selected=item.title == "Activity", mode=mode, shown=True)
         if key.endswith("-contrast"):
