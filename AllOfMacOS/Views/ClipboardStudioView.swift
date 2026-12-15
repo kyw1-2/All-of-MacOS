@@ -292,7 +292,7 @@ struct ClipboardStudioView: View {
                 .help("Turn on clipboard history in Clipboard Settings")
         case .locked, .unreadable, .loading:
             AOMStatusPill(state.status == .loading ? "Loading" : "Not saving",
-                          tone: state.status.tone ?? .neutral, symbol: "lock")
+                          tone: state.status.tone ?? .neutral, symbol: state.status == .loading ? "hourglass" : "lock")
         case .saving, .paused:
             Toggle("Save History", isOn: Binding(get: { saving.status.isSaving }, set: { setSaving($0) }))
                 .toggleStyle(.switch)
@@ -658,7 +658,7 @@ struct ClipboardStudioView: View {
         }
         var actions = Self.selectionActions(gallery: key.gallery, copy: { plain in
             guard resolve() != nil else { return }
-            copy(expecting: item.id, plainText: plain, version: item.version)
+            copy(item, plainText: plain)
         }, preview: {
             guard gridLayout, resolve() != nil else { return }
             galleryFocused = true
@@ -973,7 +973,7 @@ struct ClipboardStudioView: View {
     private func copyFromSelection(_ press: KeyPress? = nil) -> KeyPress.Result {
         if let press, press.modifiers != .command && press.modifiers != [.command, .shift] { return .ignored }
         guard let entry = liveEntry() else { return .ignored }
-        copy(expecting: entry.id, version: entry.contentVersion)
+        copy(ClipboardLibraryIntent(entry))
         return .handled
     }
 
@@ -1071,7 +1071,7 @@ struct ClipboardStudioView: View {
         .help(ClipboardSecretDisplay.title(entry))
         .tag(entry.id)
         .simultaneousGesture(TapGesture(count: 2).onEnded {
-            copy(addressedTo: entry.id, version: entry.contentVersion)
+            copy(ClipboardLibraryIntent(entry), fromRow: true)
         })
         .onDrag {
             ClipboardLibraryIntent(entry).resolve(liveEntry(addressedTo: entry.id))
@@ -1101,15 +1101,15 @@ struct ClipboardStudioView: View {
             item.resolve(liveEntry(expecting: expected, addressedTo: addressed), matchingBoards: true)
         }
         if fromRow {
-            Button("Copy") { copy(addressedTo: entry.id, version: entry.contentVersion) }
+            Button("Copy") { copy(item, fromRow: true) }
         } else {
-            Button("Copy") { copy(expecting: entry.id, version: entry.contentVersion) }
+            Button("Copy") { copy(item) }
                 .aomShortcut("c", modifiers: [.command, .shift])
         }
         Button("Add to Paste Stack") { queueForLater(ClipboardLibraryIntent(entry), current: resolve()) }
         if entry.kind == .text || entry.kind == .link {
             Button("Copy as Plain Text") {
-                copy(expecting: expected, addressedTo: addressed, plainText: true, version: entry.contentVersion)
+                copy(item, fromRow: fromRow, plainText: true)
             }
         }
         if entry.kind == .link, !ClipboardSecretDisplay.conceals(entry) {
@@ -1360,7 +1360,7 @@ struct ClipboardStudioView: View {
             // name just that visible row. Once selected, Copy and Stack live in
             // the action bar and the reader exposes Pinboards instead.
             if target.selected != entry.id {
-                Button { copy(addressedTo: entry.id, version: entry.contentVersion) } label: {
+                Button { copy(ClipboardLibraryIntent(entry), fromRow: true) } label: {
                     Label("Copy", systemImage: "doc.on.doc")
                 }
                 .buttonStyle(AOMSoftButtonStyle())
@@ -1459,7 +1459,7 @@ struct ClipboardStudioView: View {
         ClipboardStudioCard(entry: entry, revision: store.revision, cardSide: side,
             concealed: ClipboardSecretDisplay.conceals(entry), query: search.query,
             isSelected: target.selected == entry.id, keyboardHere: galleryFocused, boards: store.boards,
-            onCopy: { copy(addressedTo: entry.id, version: entry.contentVersion) },
+            onCopy: { copy(ClipboardLibraryIntent(entry), fromRow: true) },
             onQueue: { queueForLater(ClipboardLibraryIntent(entry), current: liveEntry(addressedTo: entry.id)) }, onPreview: {
                 guard liveEntry(addressedTo: entry.id)?.contentVersion == entry.contentVersion else { return }
                 target.selected = entry.id
@@ -1479,7 +1479,7 @@ struct ClipboardStudioView: View {
                 guard liveEntry(addressedTo: entry.id)?.contentVersion == entry.contentVersion else { return }
                 target.selected = entry.id
                 galleryFocused = true
-                if NSApp.currentEvent?.clickCount == 2 { copy(addressedTo: entry.id, version: entry.contentVersion) }
+                if NSApp.currentEvent?.clickCount == 2 { copy(ClipboardLibraryIntent(entry), fromRow: true) }
             }
             .accessibilityAddTraits(.aomSelected(target.selected == entry.id))
             .accessibilityAction(named: Text("Select Item")) {
@@ -1724,27 +1724,29 @@ struct ClipboardStudioView: View {
         controller.showStack(startCollecting: false)
     }
 
-    private func copy(expecting id: UUID? = nil, addressedTo row: UUID? = nil, plainText: Bool = false,
-                      version: UUID? = nil) {
-        guard !PresetManager.isUIPreview,
-              let entry = liveEntry(expecting: id, addressedTo: row),
-              version == nil || version == entry.contentVersion else { return }
+    private func copy(_ item: ClipboardLibraryIntent, fromRow: Bool = false, plainText: Bool = false) {
+        let id = fromRow ? nil : item.id
+        let row = fromRow ? item.id : nil
+        guard !PresetManager.isUIPreview, item.resolve(liveEntry(expecting: id, addressedTo: row)) != nil else { return }
         let pageGeneration = pageActivity.generation
         Task {
+            guard pageGeneration == pageActivity.generation,
+                  item.resolve(liveEntry(expecting: id, addressedTo: row)) != nil else { return }
             var admitted = false
+            var copiedTitle = ""
             do {
-                _ = try await store.writeAsync(entryIDs: [entry.id], plainText: plainText, playSound: true,
+                _ = try await store.writeAsync(entryIDs: [item.id], plainText: plainText, playSound: true,
                     shouldCommit: {
                         // The store asks again after its own sort for Paste Once.
                         // Once admitted, a successful copy's own mutation is not a cancellation.
                         if admitted { return true }
                         guard pageGeneration == pageActivity.generation,
-                              let current = liveEntry(expecting: id, addressedTo: row),
-                              current.id == entry.id, current.contentVersion == entry.contentVersion else { return false }
+                              let current = item.resolve(liveEntry(expecting: id, addressedTo: row)) else { return false }
+                        copiedTitle = String(ClipboardSecretDisplay.title(current).prefix(40))
                         admitted = true
                         return true
                     })
-                toast.show("Copied “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
+                toast.show("Copied “\(copiedTitle)”")
             } catch is CancellationError {
                 return
             } catch { toast.show("Couldn't copy because \(error.localizedDescription)", tone: .danger) }

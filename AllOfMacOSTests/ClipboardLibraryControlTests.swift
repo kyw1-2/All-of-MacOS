@@ -1,4 +1,5 @@
 import AOMCore
+import AppKit
 import XCTest
 @testable import AllOfMacOS
 
@@ -55,6 +56,31 @@ final class ClipboardLibraryControlTests: XCTestCase {
         current.id = UUID()
         XCTAssertNil(action.resolve(current))
         XCTAssertNil(action.resolve(nil))
+    }
+
+    func testPasteOnceEnabledWhilePreparingACopyDoesNotConsumeOrWriteIt() async throws {
+        let board = NSPasteboard(name: .init("AOMLibraryCommit.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ClipboardStore(directory: folder, pasteboard: board)
+        await store.ready()
+        let sample = try XCTUnwrap(store.createTextItem("Synthetic clip"))
+        let reviewed = ClipboardLibraryIntent(sample)
+        let before = board.changeCount
+        do {
+            _ = try await store.writeAsync(entryIDs: [sample.id], playSound: false, shouldCommit: {
+                // No timers: emulate a second window changing lifetime after
+                // preparation and immediately before the board would be cleared.
+                store.setLifetime(.pasteOnce, entryIDs: [sample.id])
+                return reviewed.resolve(store.entries.first { $0.id == sample.id }) != nil
+            })
+            XCTFail("A stale copy must not consume a newly single-use item")
+        } catch is CancellationError { }
+        XCTAssertEqual(board.changeCount, before)
+        XCTAssertTrue(store.entries.contains { $0.id == sample.id && $0.pastesOnce })
+        XCTAssertNil(store.lastBurnReceipt)
+        await store.flush()
     }
 
     func testHistoryActionRejectsExpiryAndPasteOnceChangeEvenWithTheSameID() {
