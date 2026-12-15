@@ -153,7 +153,9 @@ final class HUDPresenter {
         let status = Self.statusItemAnchor?()
         let context = contextOverride ?? liveContext(menuOpen: status?.menuOpen ?? false, app: app)
         guard HUDPolicy.allows(kind, preferences: preferences, context: context) else {
-            dismiss()
+            // Hide what is up only if this context would hide it too, so a
+            // later tick over full screen doesn't take down a refusal.
+            if displayed.map({ context.suppresses($0.kind) }) ?? true { dismiss() }
             return false
         }
 
@@ -226,10 +228,12 @@ final class HUDPresenter {
     private func liveContext(menuOpen: Bool, app: NSApplication) -> HUDPresentationContext {
         let presentation = app.currentSystemPresentationOptions
         return HUDPresentationContext(
-            // A locked session owns Secure Event Input. Read that on every
-            // offer, but don't repeat a synchronous WindowServer session
-            // query for an already visible key-repeat burst.
-            secureInput: IsSecureEventInputEnabled() || (panel?.isVisible != true && ScreenLock.isLocked),
+            // Read Secure Event Input on every offer, but don't repeat a
+            // synchronous WindowServer session query for an already visible
+            // key-repeat burst. A locked session hides every kind; secure
+            // input alone still lets a refusal or countdown through.
+            secureInput: IsSecureEventInputEnabled(),
+            locked: panel?.isVisible != true && ScreenLock.isLocked,
             fullScreen: presentation.contains(.fullScreen) || app.keyWindow?.styleMask.contains(.fullScreen) == true,
             recording: sources.contains(.stillCapture) || sources.contains(.recording),
             screenSharing: sources.contains(.screenSharing),

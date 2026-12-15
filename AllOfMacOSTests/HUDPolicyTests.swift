@@ -20,17 +20,34 @@ final class HUDPolicyTests: XCTestCase {
         XCTAssertFalse(HUDPolicy.isAudioOverload(title: "Audio Mix Warning", detail: "Original tracks kept"))
     }
 
-    func testSensitiveContextsOverrideAllFeedbackIncludingFailure() {
+    func testCaptureAndLockContextsOverrideAllFeedbackIncludingFailure() {
         let all = HUDPreferences(mode: .all)
         let contexts: [HUDPresentationContext] = [
-            .init(secureInput: true), .init(fullScreen: true), .init(recording: true),
-            .init(screenSharing: true), .init(presenting: true), .init(menuOpen: true), .init(ownToggle: true)
+            .init(locked: true), .init(recording: true), .init(screenSharing: true),
+            .init(presenting: true), .init(ownToggle: true), .init(secureInput: true, recording: true)
         ]
         for context in contexts {
-            for kind: HUDFeedbackKind in [.failure, .volume, .completed, .progress] {
-                XCTAssertFalse(HUDPolicy.allows(kind, preferences: all, context: context))
+            for kind: HUDFeedbackKind in [.failure, .permission, .volume, .completed, .progress, .explicit] {
+                XCTAssertFalse(HUDPolicy.allows(kind, preferences: all, context: context), kind.rawValue)
             }
         }
+    }
+
+    func testForegroundContextsKeepCountdownRefusalsAndPermissionPrompts() {
+        let all = HUDPreferences(mode: .all)
+        let contexts: [HUDPresentationContext] = [.init(secureInput: true), .init(fullScreen: true), .init(menuOpen: true)]
+        for context in contexts {
+            for kind: HUDFeedbackKind in [.progress, .permission, .failure] {
+                XCTAssertTrue(HUDPolicy.allows(kind, preferences: HUDPreferences(), context: context), kind.rawValue)
+                XCTAssertTrue(HUDPolicy.allows(kind, preferences: all, context: context), kind.rawValue)
+            }
+            for kind: HUDFeedbackKind in [.volume, .brightness, .gesture, .completed, .explicit] {
+                XCTAssertFalse(HUDPolicy.allows(kind, preferences: all, context: context), kind.rawValue)
+            }
+        }
+        // The countdown is user-directed output, so it passes even with Off.
+        XCTAssertTrue(HUDPolicy.allows(.progress, preferences: HUDPreferences(mode: .off), context: .init(fullScreen: true)))
+        XCTAssertFalse(HUDPolicy.allows(.failure, preferences: HUDPreferences(mode: .off), context: .init(fullScreen: true)))
     }
 
     func testAllModeHasSeparateValueGestureAndCompletionSwitches() {

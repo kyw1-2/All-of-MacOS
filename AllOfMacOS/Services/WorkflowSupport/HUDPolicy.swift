@@ -98,6 +98,11 @@ enum HUDFeedbackKind: String, Equatable {
 
     var isFailure: Bool { self == .failure || self == .permission || self == .unsupported }
 
+    /// A capture countdown, a refusal or a permission prompt explains what
+    /// just happened, so it still shows over full screen, secure input or an
+    /// open menu. Capture and recording exclusion still hides it.
+    var passesForegroundGuard: Bool { self == .progress || self == .permission || self == .failure }
+
     /// A completion, gesture, value or countdown tick is a glance.
     static let acknowledgementDuration: TimeInterval = 1.2
     static let longestDuration: TimeInterval = 8
@@ -119,6 +124,7 @@ enum HUDFeedbackKind: String, Equatable {
 
 struct HUDPresentationContext: Equatable {
     var secureInput = false
+    var locked = false
     var fullScreen = false
     var recording = false
     var screenSharing = false
@@ -126,15 +132,25 @@ struct HUDPresentationContext: Equatable {
     var menuOpen = false
     var ownToggle = false
 
-    var suppressesFeedback: Bool {
-        secureInput || fullScreen || recording || screenSharing || presenting || menuOpen || ownToggle
+    /// A locked session, AOM's own capture or recording, or a presentation:
+    /// nothing shows, whatever the kind.
+    var hidesAllFeedback: Bool { locked || recording || screenSharing || presenting || ownToggle }
+
+    /// Secure input, full screen or an open menu: automatic feedback waits,
+    /// but kinds that pass the foreground guard still show.
+    var guardsForeground: Bool { secureInput || fullScreen || menuOpen }
+
+    var suppressesFeedback: Bool { hidesAllFeedback || guardsForeground }
+
+    func suppresses(_ kind: HUDFeedbackKind) -> Bool {
+        hidesAllFeedback || (guardsForeground && !kind.passesForegroundGuard)
     }
 }
 
 enum HUDPolicy {
     static func allows(_ kind: HUDFeedbackKind, preferences: HUDPreferences = .read(),
                        context: HUDPresentationContext = .init()) -> Bool {
-        guard !context.suppressesFeedback else { return false }
+        guard !context.suppresses(kind) else { return false }
         // An opt-in countdown or explicit Show HUD action is its own output,
         // not an automatically generated success acknowledgement.
         // Off suppresses automatic feedback only (docs/design-hud-cleanup.md).
