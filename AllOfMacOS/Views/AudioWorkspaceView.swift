@@ -24,10 +24,10 @@ struct AudioWorkspaceView: View {
     @AppStorage("AOMAudioInspector") private var showsInspector = true
     @State private var inspectorFits = false
     @State private var selectedBundleID: String?
-    /// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §06, SoundSource): the apps as
-    /// a bank of vertical channel strips; Rows is the table it replaced, and
-    /// the bank falls back to it when fewer than three strips fit.
-    @AppStorage("AOMAudioChannels") private var prefersChannels = true
+    /// 7.66 (redesign P0): the apps as a table by default — app, output,
+    /// volume, options in columns; Channels (7.34, SoundSource's strips) stays
+    /// a saved choice, and falls back to the table when fewer than three fit.
+    @AppStorage("AOMAudioChannels") private var prefersChannels = false
     @State private var mixerWidth: CGFloat = 0
     /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
     @State private var findRequest = false
@@ -309,13 +309,13 @@ struct AudioWorkspaceView: View {
                 }
                 Spacer(minLength: AOMSpace.x2)
                 Picker("Mixer", selection: $prefersChannels) {
-                    Text("Channels").tag(true)
                     Text("Rows").tag(false)
+                    Text("Channels").tag(true)
                 }
                 .aomSegmented()
                 .labelsHidden()
                 .fixedSize()
-                .help("Channels: a strip per app. Rows: a table")
+                .help("Rows: a table. Channels: a strip per app")
                 Toggle("Show All Apps", isOn: $service.showAllApps)
                     .toggleStyle(.checkbox)
                     .font(AOMFont.callout)
@@ -443,7 +443,7 @@ struct AudioWorkspaceView: View {
 /// controls line up. No design token covers them.
 /// 7.19 (D17): the titles of the app rows' columns, laid out with the same
 /// fixed widths and spacing as `ApplicationAudioRow`, so each title sits over
-/// its column (app · mute · volume · Magic Boost · effects).
+/// its column (7.66: app · output · volume · options).
 private struct AudioMixerHeader: View {
     var inspectorShown: Bool
 
@@ -452,13 +452,13 @@ private struct AudioMixerHeader: View {
             title("Application")
                 .frame(minWidth: AudioRowMetrics.nameMinWidth + AOMIcon.row + AOMSpace.x2, alignment: .leading)
             Spacer(minLength: AOMSpace.x2)
-            title("Mute").frame(width: AudioRowMetrics.buttonWidth)
+            title("Output").frame(width: AudioRowMetrics.routeWidth, alignment: .leading)
             title("Volume")
-                .frame(minWidth: AudioRowMetrics.sliderMinWidth, maxWidth: AudioRowMetrics.sliderMaxWidth, alignment: .leading)
+                .frame(minWidth: AudioRowMetrics.buttonWidth + AOMSpace.x3 + AudioRowMetrics.sliderMinWidth,
+                       maxWidth: AudioRowMetrics.buttonWidth + AOMSpace.x3 + AudioRowMetrics.sliderMaxWidth, alignment: .leading)
             Color.clear.frame(width: AOMRowControlMetrics.valueWidth, height: 1)
-            title("Magic Boost")
-                .frame(width: AudioRowMetrics.buttonWidth + AOMSpace.x3 + AudioBoostPresetPicker.menuWidth, alignment: .leading)
-            Color.clear.frame(width: AudioRowMetrics.buttonWidth, height: 1)
+            title("Options")
+                .frame(width: AudioRowMetrics.buttonWidth * 2 + AOMSpace.x3, alignment: .leading)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
@@ -485,6 +485,8 @@ private enum AudioRowMetrics {
     static let deviceTitleWidth = AOMSpace.x12
     /// An app's name column never narrows below this.
     static let nameMinWidth: CGFloat = 150
+    /// 7.66: an app row's saved-output menu.
+    static let routeWidth: CGFloat = 132
     /// The label column of an expanded row's settings ("Volume Overdrive" fits).
     static let panelLabelWidth: CGFloat = 112
     /// Magic Boost, its preset and the disclosure on the output and app rows.
@@ -750,15 +752,7 @@ private struct AudioMasterLine: View {
                 AOMInlineEmpty(symbol: "hifispeaker", message: "No output found. Connect a device, then refresh.",
                                actionTitle: "Refresh") { refresh() }
             } else {
-                let layout = parallelOutputs ? AnyLayout(HStackLayout(spacing: AOMSpace.x4))
-                                             : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x3))
-                layout {
-                    masterControls
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    outputDevices
-                        .frame(width: parallelOutputs ? CGFloat(directory.devices.count) * 176 : nil, alignment: .leading)
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { outputWidth = $0 }
+                masterControls
             }
             if let issue {
                 AOMNotice(.warning, "Check System Output", detail: issue) {
@@ -793,41 +787,19 @@ private struct AudioMasterLine: View {
         }
     }
 
-    @State private var outputWidth: CGFloat = 0
-
-    private var parallelOutputs: Bool {
-        directory.devices.count <= 3 && outputWidth >= 338 + CGFloat(directory.devices.count) * 176
-    }
-
-    private var outputDevices: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 154, maximum: 226), spacing: AOMSpace.x2)],
-                  alignment: .leading, spacing: AOMSpace.x2) {
-            ForEach(directory.devices) { device in
-                let isCurrent = device == directory.current
-                AudioOutputTile(device: device, isCurrent: isCurrent,
-                                name: directory.name(device),
-                                state: switching == device ? "Switching…" : (isCurrent ? level.label : "Available"),
-                                action: { choose(device) })
-                    .disabled(switching != nil || muting || interaction.busy)
-            }
-        }
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("audio.outputs", [
-            "count": directory.devices.count,
-            "sampleSpeakers": directory.current?.uid == "sample.speakers",
-            "headphones": directory.devices.contains(where: { $0.uid == "sample.headphones" })
-        ])
-#endif
-    }
-
+    /// 7.66 (redesign P0): the default output on one line — the device as a
+    /// menu, Mute, the volume and its figure (the Sound menu's order). The
+    /// device cards, which cut long names in the middle, are gone.
     private var masterControls: some View {
         HStack(spacing: AOMSpace.x3) {
+            outputMenu
             Button(action: toggleMute) {
-                Label(isMuted ? "Unmute" : "Mute", systemImage: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .foregroundStyle(isMuted ? AOMColor.dangerText : AOMColor.text)
-                    .frame(minWidth: 68, minHeight: AOMIcon.hitArea)
+                Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .foregroundStyle(isMuted ? AOMColor.dangerText : AOMColor.textSecondary)
+                    .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                     .contentShape(Rectangle())
             }
+            .buttonStyle(.borderless)
             .disabled(!canMute)
             .accessibilityLabel(isMuted ? "Unmute output" : "Mute output")
             .help(isMuted ? "Unmute output" : "Mute output")
@@ -837,17 +809,15 @@ private struct AudioMasterLine: View {
                     if editing { interaction.beginDrag(current) }
                     else { interaction.endDrag(); refresh() }
                 })
-                .controlSize(.large)
                 .frame(minWidth: 96, maxWidth: .infinity)
                 .disabled(switching != nil || muting)
                 .accessibilityLabel("Output volume for \(directory.name(current))")
                 .accessibilityValue("\(Int(volume.rounded())) percent")
                 .onDisappear { interaction.endDrag() }
                 Text("\(Int(volume.rounded()))%")
-                    .aomText(AOMFont.focusNumber, isMuted ? AOMColor.textGuide : AOMColor.text)
-                    .monospacedDigit()
+                    .aomText(AOMFont.headline.monospacedDigit(), isMuted ? AOMColor.textGuide : AOMColor.text)
                     .contentTransition(.numericText())
-                    .frame(minWidth: 66, alignment: .trailing)
+                    .frame(minWidth: AOMRowControlMetrics.valueWidth, alignment: .trailing)
                     .accessibilityHidden(true)
             } else {
                 Text(directory.current == nil ? "No current output" :
@@ -856,11 +826,66 @@ private struct AudioMasterLine: View {
                 if directory.current == nil || level.writable {
                     Button("Refresh") { refresh() }.controlSize(.small)
                 }
+                Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, AOMSpace.x4)
-        .frame(minHeight: 64)
+        .padding(.horizontal, AOMSpace.x3)
+        .padding(.vertical, AOMSpace.x2)
         .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+    }
+
+    /// The current output, with the others to switch the Mac's default to.
+    /// Apps with a saved output keep it.
+    private var outputMenu: some View {
+        let current = directory.current
+        return Menu {
+            ForEach(directory.devices) { device in
+                Toggle(isOn: Binding(get: { device == directory.current }, set: { if $0 { choose(device) } })) {
+                    Label(directory.name(device), systemImage: AudioOutputSymbol.symbol(for: device.name))
+                }
+            }
+            Divider()
+            Button("Sound Settings…") { AudioSystemSettings.openSound() }
+                .disabled(PresetManager.isUIPreview)
+        } label: {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: AudioOutputSymbol.symbol(for: current?.name ?? ""))
+                    .font(AOMFont.title)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(AOMColor.textSecondary)
+                    .frame(width: AOMIcon.identityCard)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: AOMSpace.x1) {
+                        Text(current.map(directory.name) ?? "No output")
+                            .aomText(AOMFont.headline, AOMColor.text)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .aomText(AOMFont.badge, AOMColor.textSecondary)
+                    }
+                    Text(switching.map { "Switching to \(directory.name($0))…" }
+                         ?? (current == nil ? "Choose an output" : isMuted ? "Default output, muted" : "Default output"))
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
+                        .lineLimit(1)
+                }
+            }
+            .fixedSize()
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(switching != nil || muting || interaction.busy)
+        .accessibilityLabel("System output")
+        .accessibilityValue(current.map(directory.name) ?? "None")
+        .help("The Mac's default output. Apps with a saved output keep it.")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("audio.outputs", [
+            "count": directory.devices.count,
+            "sampleSpeakers": directory.current?.uid == "sample.speakers",
+            "headphones": directory.devices.contains(where: { $0.uid == "sample.headphones" })
+        ])
+#endif
     }
 
     private func stillCurrent(_ device: AudioOutputDevice) -> Bool {
@@ -951,51 +976,7 @@ private struct AudioMasterLine: View {
     }
 }
 
-/// One output device as an object: its symbol, name and state in words; the
-/// current output is the selected card.
-private struct AudioOutputTile: View {
-    let device: AudioOutputDevice
-    let isCurrent: Bool
-    let name: String
-    let state: String
-    let action: () -> Void
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: AudioOutputSymbol.symbol(for: device.name))
-                    .font(AOMFont.title)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(isCurrent ? AOMColor.accent : AOMColor.textSecondary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text(name)
-                        .aomText(AOMFont.headline, AOMColor.text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(isCurrent ? "Output, \(state)" : state)
-                        .aomText(AOMFont.caption, AOMColor.textGuide)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(AOMSpace.x3)
-            .aomObjectCard(selected: isCurrent)
-            .aomFocusRing(focused, radius: AOMRadius.object)
-            .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .focused($focused)
-        .help(isCurrent ? "Current output: \(name)" : "Send the sound to \(name)")
-        .accessibilityLabel(name)
-        .accessibilityValue(isCurrent ? "Output, \(state)" : state)
-        .accessibilityAddTraits(.aomSelected(isCurrent))
-    }
-}
-
-/// The symbol a device's tile wears, read from its name (AirPods, HomePod,
+/// The symbol an output wears, read from its name (AirPods, HomePod,
 /// headphones, a display); a plain speaker otherwise.
 enum AudioOutputSymbol {
     static func symbol(for name: String) -> String {
@@ -1389,6 +1370,9 @@ private struct ApplicationAudioRow: View {
                     .frame(minWidth: AudioRowMetrics.nameMinWidth, alignment: .leading)
                 }
                 Spacer(minLength: AOMSpace.x2)
+                // 7.66 (redesign P0): where the app's sound goes, in the row.
+                AudioAppRouteMenu(app: app, compact: true)
+                    .frame(width: AudioRowMetrics.routeWidth, alignment: .leading)
                 MuteButton(symbol: app.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", muted: app.muted) {
                     _ = service.toggleMute(bundleID: app.bundleID)
                 }
@@ -1421,9 +1405,6 @@ private struct ApplicationAudioRow: View {
                 MagicBoostButton(isOn: app.magicBoost, label: "Magic Boost for \(app.name)") {
                     service.toggleMagicBoost(bundleID: app.bundleID)
                 }
-                // This app's Magic Boost preset, next to its switch.
-                AudioBoostPresetPicker(bundleID: app.bundleID, style: .menu)
-                    .disabled(!app.magicBoost || app.bundleID.isEmpty)
                 if inspectorShown {
                     // D18: the effects are in the inspector; this shows them there.
                     Button(action: onSelect) {
@@ -1723,6 +1704,17 @@ private struct ApplicationAudioEffects: View {
                     .help("Equal left and right")
                 if !stacked { Spacer(minLength: 0) }
             }
+            row("Magic Boost") {
+                Toggle("Magic Boost for \(app.name)", isOn: Binding(get: { app.magicBoost }, set: { on in
+                    if on != app.magicBoost { service.toggleMagicBoost(bundleID: app.bundleID) }
+                }))
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .disabled(app.bundleID.isEmpty)
+                // 7.66: the app's preset, moved here from the row.
+                AudioBoostPresetPicker(bundleID: app.bundleID, style: .menu)
+                    .disabled(!app.magicBoost || app.bundleID.isEmpty)
+                Spacer(minLength: 0)
+            }
             row("Equalizer") {
                 Toggle("Equalizer for \(app.name)", isOn: Binding(get: { service.appEQEnabled(app.bundleID) },
                                                                     set: { service.setAppEQEnabled($0, bundleID: app.bundleID) }))
@@ -2006,10 +1998,6 @@ struct AudioChannelStrip: View {
                     .foregroundStyle(!service.soundEnabled || app.muted ? AOMColor.textSecondary
                                      : (volume > 1.0001 ? AOMColor.warningText : AOMColor.text))
                     .contentTransition(.numericText())
-                if !service.soundEnabled {
-                    Text("Saved")
-                        .aomText(AOMFont.caption, AOMColor.textGuide)
-                }
             }
             .accessibilityElement(children: .combine)
             .help(service.soundEnabled ? "" : "Saved; applies when App Audio is on")
