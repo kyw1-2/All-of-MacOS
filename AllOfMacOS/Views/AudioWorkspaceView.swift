@@ -413,7 +413,7 @@ struct AudioWorkspaceView: View {
     @ViewBuilder
     private func applicationsContent(_ lists: AudioMixerListing, visible: [AppAudioState],
                                      inspecting: Bool, width: CGFloat, compact: Bool, previewDetail: Bool) -> some View {
-        let channelsFit = width == 0 || width >= AudioChannelStrip.minimumBankWidth
+        let channelsFit = width == 0 || width >= AudioChannelLayout.minimumBankWidth
         if !service.isSupported {
             AOMInlineEmpty(symbol: "exclamationmark.triangle",
                            message: "Per-app volume and effects need macOS 14.2 or newer. The system devices above work on this Mac.")
@@ -430,7 +430,7 @@ struct AudioWorkspaceView: View {
                                actionTitle: "Show All Running Apps") { service.appScope = .all }
             }
         } else if channelSelection.wrappedValue && channelsFit && !previewDetail && !Self.previewFlags.contains("--aom-preview-compact-audio") {
-            channelBank(visible, inspecting: inspecting)
+            channelBank(visible, inspecting: inspecting, available: width)
         } else {
             VStack(spacing: 0) {
                 // 7.19 (D17): the mixer reads as a table — every column
@@ -454,19 +454,24 @@ struct AudioWorkspaceView: View {
     /// The channel bank: one strip per app, side by side, scrolling sideways
     /// when there are more than fit. Only the strips on screen exist, so only
     /// their meters update.
-    private func channelBank(_ visible: [AppAudioState], inspecting: Bool) -> some View {
+    private func channelBank(_ visible: [AppAudioState], inspecting: Bool, available: CGFloat) -> some View {
+        let width = AudioChannelLayout.stripWidth(available: available, count: visible.count)
         return ScrollView(.horizontal) {
             // 7.46: each app is an object of its own, so the strips sit apart
             // with room for the selection ring around their edges.
-            LazyHStack(alignment: .top, spacing: AOMSpace.x2) {
+            LazyHStack(alignment: .top, spacing: AudioChannelLayout.gutter) {
                 ForEach(visible) { app in
                     AudioChannelStrip(app: app, isSelected: selectedBundleID == app.bundleID,
-                                      inspectorShown: inspecting, showsMeters: showsMeters,
+                                      inspectorShown: inspecting, showsMeters: showsMeters, width: width,
                                       onSelect: { selectedBundleID = app.bundleID })
                         .id(app.id + ":" + app.bundleID)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                        .aomPreviewSection(app.id == visible.last?.id ? "audio.lastChannel" : "",
+                                           ["isLast": app.id == visible.last?.id, "total": visible.count])
+#endif
                 }
             }
-            .padding(AOMSpace.x2)
+            .padding(AudioChannelLayout.gutter)
         }
         .scrollIndicators(.automatic)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -2434,18 +2439,32 @@ private struct EqualizerSheet: View {
 
 // MARK: - Channel strips (7.34)
 
+/// Reserve the same space for the outer selection rings as for the gaps.
+/// At 980 pt with the inspector, a 124 pt × 5 bank would cut off the
+/// last channel. Beyond five, scroll instead of squeezing the controls.
+enum AudioChannelLayout {
+    static let gutter = AOMSpace.x2
+    static let minimum: CGFloat = 116
+    static let preferred: CGFloat = 124
+    static let minimumBankWidth = 3 * minimum + 4 * gutter
+
+    static func stripWidth(available: CGFloat, count: Int) -> CGFloat {
+        guard available > 0, available.isFinite, count > 0 else { return preferred }
+        let columns = CGFloat(min(count, 5))
+        let fit = ((available - (columns + 1) * gutter) / columns).rounded(.down)
+        return min(preferred, max(minimum, fit))
+    }
+}
+
 /// One app as a mixer channel: its name and where its sound goes, a vertical
 /// fader on AOM's volume scale (the lower 60 % up to 100 %, the rest
 /// Overdrive to 400 %, with the 100 % line at the same height on every
 /// strip), its live peak beside the track, the figure, and Mute.
 struct AudioChannelStrip: View {
-    // Five strips still fit at 980 pt, including the saved-output menus.
-    static let width: CGFloat = 124
+    let width: CGFloat
     /// 7.34 (review): short enough that the strips' Mute buttons show at the
     /// window's smallest size without scrolling.
     static let faderHeight: CGFloat = 120
-    /// Three strips and their dividers, the least the bank is shown at.
-    static let minimumBankWidth: CGFloat = width * 3 + AOMSpace.x2 * 2
 
     @EnvironmentObject private var updates: AudioMixerSurface
     private var service: AppAudioMixerService { updates.service }
@@ -2461,8 +2480,9 @@ struct AudioChannelStrip: View {
     let onSelect: () -> Void
     @State private var volume: Double
 
-    init(app: AppAudioState, isSelected: Bool, inspectorShown: Bool, showsMeters: Bool,
+    init(app: AppAudioState, isSelected: Bool, inspectorShown: Bool, showsMeters: Bool, width: CGFloat,
          onSelect: @escaping () -> Void) {
+        self.width = width
         self.app = app
         self.isSelected = isSelected
         self.inspectorShown = inspectorShown
@@ -2560,7 +2580,7 @@ struct AudioChannelStrip: View {
         }
         .padding(.vertical, AOMSpace.x3)
         .padding(.horizontal, AOMSpace.x1)
-        .frame(width: Self.width)
+        .frame(width: width)
         .aomObjectCard(selected: isSelected)
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { onSelect() })

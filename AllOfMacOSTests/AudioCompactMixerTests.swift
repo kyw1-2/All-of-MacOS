@@ -12,6 +12,22 @@ final class AudioCompactMixerTests: XCTestCase {
                       isPlaying: playing, processing: processing)
     }
 
+    func testChannelBankPreservesTheLastVisibleCardAndBothSelectionGutters() {
+        let width: CGFloat = 632 // 980 minus inspector, divider allowance and page margins
+        let gutter = AudioChannelLayout.gutter
+        let previous = 5 * AudioChannelLayout.preferred + 6 * gutter
+        let five = AudioChannelLayout.stripWidth(available: width, count: 5)
+        XCTAssertGreaterThan(previous, width)
+        XCTAssertLessThanOrEqual(5 * five + 6 * gutter, width)
+        XCTAssertGreaterThanOrEqual(five, AudioChannelLayout.minimum)
+        XCTAssertEqual(AudioChannelLayout.stripWidth(available: width, count: 30), five,
+                       "Additional apps scroll, they do not shrink the visible strips")
+        XCTAssertEqual(AudioChannelLayout.stripWidth(available: 1100, count: 5), AudioChannelLayout.preferred)
+        let narrow = AudioChannelLayout.minimumBankWidth
+        XCTAssertEqual(AudioChannelLayout.stripWidth(available: narrow, count: 3) * 3 + 4 * gutter, narrow)
+        XCTAssertEqual(AudioChannelLayout.stripWidth(available: 0, count: 0), AudioChannelLayout.preferred)
+    }
+
     func testRecentKeepsCurrentFavoritesSelectionMuteAndDiagnostics() {
         let apps = [app(1, "favorite"), app(2, "playing", playing: true),
                     app(3, "recent"), app(4, "inspected"), app(5, "muted", muted: true),
