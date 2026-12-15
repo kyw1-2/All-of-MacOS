@@ -12,6 +12,38 @@ final class AudioCompactMixerTests: XCTestCase {
                       isPlaying: playing, processing: processing)
     }
 
+    func testEffectAdjustmentsKeepEveryMarkAndSuppressDuplicateDragWrites() {
+        let cases: [(AudioAdjustmentScale, Int)] = [(.appBalance, 200), (.outputBalance, 40), (.overdrive, 60)]
+        for (scale, stops) in cases {
+            let bounds = scale.bounds
+            let span = bounds.upperBound - bounds.lowerBound
+            var previous = bounds.lowerBound
+            var changes: [Double] = [previous]
+            // Multiple pointer locations can map to the same stored mark.
+            for i in 0...6000 {
+                let raw = bounds.lowerBound + span * Double(i) / 6000
+                if let next = scale.change(raw, from: previous) {
+                    changes.append(next)
+                    previous = Double(Float(next))
+                }
+            }
+            XCTAssertEqual(changes.count, stops + 1)
+            XCTAssertEqual(changes.last, bounds.upperBound)
+            for (index, value) in changes.enumerated() {
+                let readback = Double(Float(value))
+                XCTAssertEqual(scale.snapped(readback), value)
+                XCTAssertEqual(scale.adjacent(readback, up: true), changes[min(index + 1, stops)])
+                XCTAssertEqual(scale.adjacent(readback, up: false), changes[max(index - 1, 0)])
+            }
+            XCTAssertNil(scale.change(.nan, from: 0))
+            XCTAssertNil(scale.change(.infinity, from: 0))
+        }
+        XCTAssertEqual(AudioAdjustmentScale.outputBalance.adjacent(-0.03, up: true), 0)
+        XCTAssertEqual(AudioAdjustmentScale.outputBalance.adjacent(-0.03, up: false), -0.05)
+        XCTAssertEqual(AudioAdjustmentScale.overdrive.snapped(9), 4)
+        XCTAssertEqual(AudioAdjustmentScale.overdrive.snapped(.nan), 1)
+    }
+
     func testChannelBankPreservesTheLastVisibleCardAndBothSelectionGutters() {
         let width: CGFloat = 632 // 980 minus inspector, divider allowance and page margins
         let gutter = AudioChannelLayout.gutter
