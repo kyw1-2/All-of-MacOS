@@ -108,7 +108,7 @@ final class AudioHALOverloadCapture {
     let ioFrames: AudioAtomicCounter
     private var cursor: UInt64 = 0 // diagnostics queue only
 
-    init(ioFrames: AudioAtomicCounter = AudioAtomicCounter(), state: AudioHALOverloadState = .shared, capacity: Int = 32) {
+    init(ioFrames: AudioAtomicCounter = AudioAtomicCounter(), state: AudioHALOverloadState = .shared, capacity: Int = 64) {
         self.ioFrames = ioFrames
         self.state = state
         ring = AudioEventRing(capacity: capacity)
@@ -183,11 +183,16 @@ struct AudioHALOverloadSource {
     }
 
     func confirmedOutput(uid: (AudioObjectID) -> String, transport: (AudioDeviceID) -> UInt32?) -> String? {
-        guard objectID != kAudioObjectUnknown, !objectUID.isEmpty, let output,
-              (scope == .physicalDevice ? objectID == output.id && objectUID == output.uid : objectID != output.id),
-              uid(objectID) == objectUID,
-              uid(output.id) == output.uid, transport(output.id) == kAudioDeviceTransportTypeAirPlay,
-              uid(objectID) == objectUID, uid(output.id) == output.uid else { return nil }
+        guard objectID != kAudioObjectUnknown, !objectUID.isEmpty, let output else { return nil }
+        let physical = scope == .physicalDevice
+        guard physical ? objectID == output.id && objectUID == output.uid : objectID != output.id else { return nil }
+        func matchesExpectedUIDs() -> Bool {
+            // Physical scope already proved the listener and output are the same
+            // pair, so one UID read on each side of the transport check suffices.
+            (physical || uid(objectID) == objectUID) && uid(output.id) == output.uid
+        }
+        guard matchesExpectedUIDs(), transport(output.id) == kAudioDeviceTransportTypeAirPlay,
+              matchesExpectedUIDs() else { return nil }
         return privateOutput
     }
 
@@ -261,7 +266,25 @@ final class AudioHALOverloadSubscription {
         guard !stopped else { return }
         stopped = true
         capture.disarm()
-        let status = AudioHALOverloadRemoval.attempt(holdsOriginalObject: {
+        // Normal stop removes synchronously on the owner's control queue,
+        // while the private aggregate still exists.
+        let status = Self.removeListener(source, listener: listener)
+        AudioHALOverloadDiagnostics.shared.unregister(capture) { status }
+    }
+
+    deinit {
+        guard !stopped else { return }
+        capture.disarm()
+        // If an owner drops its token without stop(), no HAL call is made on
+        // the final-release thread. Keep only the exact block and identity.
+        AudioHALOverloadDiagnostics.shared.unregister(capture) { [source, listener] in
+            AudioHALOverloadSubscription.removeListener(source, listener: listener)
+        }
+    }
+
+    private static func removeListener(_ source: AudioHALOverloadSource,
+                                       listener: @escaping AudioObjectPropertyListenerBlock) -> AudioHALOverloadRemoval {
+        AudioHALOverloadRemoval.attempt(holdsOriginalObject: {
             source.holdsOriginalObject(uid: AudioHALOverloadDiagnostics.uid)
         }, remove: {
             var address = Self.address()
@@ -269,7 +292,6 @@ final class AudioHALOverloadSubscription {
             // and exact address cannot remove another listener. No retry.
             return AudioObjectRemovePropertyListenerBlock(source.objectID, &address, nil, listener)
         })
-        AudioHALOverloadDiagnostics.shared.unregister(capture, status: status)
     }
 }
 
@@ -291,7 +313,9 @@ final class AudioHALOverloadDiagnostics {
             captures[ObjectIdentifier(capture)] = (capture, source)
             guard timer == nil else { return }
             let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now() + .milliseconds(500), repeating: .milliseconds(500), leeway: .milliseconds(100))
+            // Context is captured at notice time; a single coalescible drain
+            // for all active listeners is not a realtime or recovery clock.
+            timer.schedule(deadline: .now() + .seconds(3), repeating: .seconds(3), leeway: .milliseconds(500))
             timer.setEventHandler { [weak self] in
                 guard let self else { return }
                 for (capture, source) in self.captures.values { self.drain(capture, source: source) }
@@ -301,13 +325,15 @@ final class AudioHALOverloadDiagnostics {
         }
     }
 
-    func unregister(_ capture: AudioHALOverloadCapture, status: AudioHALOverloadRemoval) {
+    func unregister(_ capture: AudioHALOverloadCapture, removal: @escaping () -> AudioHALOverloadRemoval) {
         queue.async { [self] in
-            guard let (capture, source) = captures.removeValue(forKey: ObjectIdentifier(capture)) else { return }
+            let entry = captures.removeValue(forKey: ObjectIdentifier(capture))
+            if captures.isEmpty { timer?.cancel(); timer = nil }
+            let status = removal()
+            guard let (capture, source) = entry else { return }
             // Disarmed regardless of the HAL removal result. Its object may
             // no longer be provable, in which case the final output is null.
             drainRetired(capture, source: source, status: status, retries: 8)
-            if captures.isEmpty { timer?.cancel(); timer = nil }
         }
     }
 
@@ -334,7 +360,9 @@ final class AudioHALOverloadDiagnostics {
         let batch = capture.read()
         guard !batch.records.isEmpty || batch.missing > 0 else { return }
         let now = Date(), host = mach_continuous_time()
-        let output = source.confirmedOutput(uid: Self.uid) { id in
+        // Lost-context counts are never attributed, so a batch with only
+        // loss does not call HAL or look up an identity it cannot report.
+        let output = batch.records.isEmpty ? nil : source.confirmedOutput(uid: Self.uid) { id in
             AOMCoreAudio.get(id, kAudioDevicePropertyTransportType, as: UInt32.self)
         }
         for record in batch.records {

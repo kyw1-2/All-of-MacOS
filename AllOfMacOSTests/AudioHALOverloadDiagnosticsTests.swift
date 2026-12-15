@@ -137,6 +137,42 @@ final class AudioHALOverloadDiagnosticsTests: XCTestCase {
         XCTAssertNil(physical.confirmedOutput(uid: { uids[$0] ?? "" }, transport: { _ in kAudioDeviceTransportTypeAirPlay }))
     }
 
+    func testDeviceIdentityChecksBracketTransportWithoutDuplicatePhysicalReads() {
+        let physical = AudioHALOverloadSource(objectID: 7, outputID: 7, outputUID: "receiver", scope: .physicalDevice,
+                                              objectUID: "receiver")
+        let aggregate = AudioHALOverloadSource(objectID: 9, outputID: 7, outputUID: "receiver", scope: .privateAggregate,
+                                               objectUID: "aggregate")
+        var reads: [String] = []
+        var uids: [AudioObjectID: String] = [7: "receiver", 9: "aggregate"]
+        func uid(_ id: AudioObjectID) -> String {
+            reads.append("uid-\(id)")
+            return uids[id] ?? ""
+        }
+
+        XCTAssertNotNil(physical.confirmedOutput(uid: uid) { id in
+            reads.append("transport-\(id)")
+            return kAudioDeviceTransportTypeAirPlay
+        })
+        XCTAssertEqual(reads, ["uid-7", "transport-7", "uid-7"])
+
+        reads.removeAll()
+        XCTAssertNotNil(aggregate.confirmedOutput(uid: uid) { id in
+            reads.append("transport-\(id)")
+            return kAudioDeviceTransportTypeAirPlay
+        })
+        XCTAssertEqual(reads, ["uid-9", "uid-7", "transport-7", "uid-9", "uid-7"])
+
+        XCTAssertNil(physical.confirmedOutput(uid: uid) { _ in
+            uids[7] = "recycled"
+            return kAudioDeviceTransportTypeAirPlay
+        })
+        uids[7] = "receiver"
+        XCTAssertNil(aggregate.confirmedOutput(uid: uid) { _ in
+            uids[9] = "recycled"
+            return kAudioDeviceTransportTypeAirPlay
+        })
+    }
+
     func testLostContextHasCountButNotInventedAttribution() throws {
         let now = Date(timeIntervalSince1970: 1_797_325_277)
         let reading = AudioHALOverloadDiagnostics.Reading(context: nil, count: 18, output: nil,
