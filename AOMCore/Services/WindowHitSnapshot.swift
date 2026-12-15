@@ -7,15 +7,30 @@ import Foundation
 /// on-screen windows instead of asking the window server on every pointer
 /// move.
 public struct WindowHitSnapshot {
-    public struct Candidate: Equatable, Sendable {
+    public struct Identity: Equatable, Sendable {
         public let windowID: UInt32
+        public let ownerPID: Int32
+
+        public init(windowID: UInt32, ownerPID: Int32) {
+            self.windowID = windowID
+            self.ownerPID = ownerPID
+        }
+
+        public func matches(windowID: UInt32, ownerPID: Int32?) -> Bool {
+            self.windowID == windowID && self.ownerPID == ownerPID
+        }
+    }
+
+    public struct Candidate: Equatable, Sendable {
+        public let identity: Identity
+        public var windowID: UInt32 { identity.windowID }
         /// Global, top-left-origin (ScreenCaptureKit) coordinates.
         public let frame: CGRect
         public let appName: String
         public let title: String
 
-        public init(windowID: UInt32, frame: CGRect, appName: String, title: String) {
-            self.windowID = windowID
+        public init(identity: Identity, frame: CGRect, appName: String, title: String) {
+            self.identity = identity
             self.frame = frame
             self.appName = appName
             self.title = title
@@ -41,11 +56,15 @@ public struct WindowHitSnapshot {
             // Read numbers through NSNumber: the window server hands back
             // NSNumber, and a plain Swift Int does not cast to CGWindowID.
             guard (info[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
-                  info[kCGWindowOwnerPID as String] is NSNumber,
+                  let number = info[kCGWindowNumber as String] as? NSNumber,
+                  let windowID = UInt32(exactly: number.int64Value), windowID != 0,
+                  let owner = info[kCGWindowOwnerPID as String] as? NSNumber,
+                  let ownerPID = Int32(exactly: owner.int64Value), ownerPID > 0,
                   let bounds = info[kCGWindowBounds as String] as? [String: Any],
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                  rect.width.isFinite, rect.height.isFinite, rect.origin.x.isFinite, rect.origin.y.isFinite,
                   rect.width >= 50, rect.height >= 50 else { return nil }
-            return Candidate(windowID: (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? 0, frame: rect,
+            return Candidate(identity: Identity(windowID: windowID, ownerPID: ownerPID), frame: rect,
                              appName: (info[kCGWindowOwnerName as String] as? String) ?? "Application",
                              title: (info[kCGWindowName as String] as? String) ?? "")
         }
@@ -54,6 +73,14 @@ public struct WindowHitSnapshot {
     /// The frontmost window containing `point`.
     public func hit(_ point: CGPoint) -> Candidate? {
         candidates.first { $0.frame.contains(point) }
+    }
+
+    /// A hover snapshot only paints. Commit needs a fresh hit matching the
+    /// window and frame the person saw, not a new topmost window at that point.
+    public static func confirmed(_ shown: Candidate?, freshlyHit: Candidate?) -> Candidate? {
+        guard let shown, let freshlyHit, shown.identity == freshlyHit.identity,
+              shown.frame == freshlyHit.frame else { return nil }
+        return freshlyHit
     }
 
     public func isFresh(at now: TimeInterval) -> Bool {

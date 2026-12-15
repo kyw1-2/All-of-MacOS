@@ -454,6 +454,16 @@ final class ScreenCaptureService {
         }
     }
 
+    /// Resolve a confirmed overlay choice against fresh ScreenCaptureKit
+    /// metadata. Reuse of a window number by another app is not a match.
+    func capturableWindow(matching selection: WindowHitSnapshot.Identity) async throws -> SCWindow {
+        let windows = try await capturableWindows()
+        guard let window = windows.first(where: {
+            selection.matches(windowID: $0.windowID, ownerPID: $0.owningApplication?.processID)
+        }) else { throw CaptureError.noWindowFound }
+        return window
+    }
+
     // MARK: - Capture primitive
 
     private func capture(filter: SCContentFilter, config: SCStreamConfiguration) async throws -> CGImage {

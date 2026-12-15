@@ -3,7 +3,7 @@ import Foundation
 import Combine
 
 /// Which recogniser Capture Text uses.
-enum TextRecognitionEngineMode: String, CaseIterable, Identifiable {
+enum TextRecognitionEngineMode: String, CaseIterable, Identifiable, Hashable {
     /// Vision multi-pass per script group, cross-checked by Live Text.
     case automatic
     /// VisionKit Live Text transcript first (TextSniper's CJK path).

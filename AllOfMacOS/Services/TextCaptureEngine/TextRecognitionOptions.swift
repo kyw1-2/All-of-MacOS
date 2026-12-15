@@ -7,7 +7,7 @@ import NaturalLanguage
 
 /// Per-capture recognition options. `fromSettings` mirrors the user's
 /// Text Recognition preferences.
-struct TextRecognitionOptions: Equatable {
+struct TextRecognitionOptions: Hashable {
     /// Explicit language priority (Vision codes). Empty uses the settings.
     var languages: [String] = []
     var keepsLineBreaks = true

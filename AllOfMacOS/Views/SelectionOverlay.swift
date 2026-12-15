@@ -41,7 +41,7 @@ final class SelectionOverlayController {
     private let state = SelectionState()
     private var localKeyMonitor: Any?
     var selectedMode: IntegratedCaptureMode { state.captureMode }
-    var selectedWindowID: CGWindowID? { state.hoveredWindow?.windowID }
+    var selectedWindow: WindowHitSnapshot.Identity? { state.confirmedWindow }
     private let completion: (CGRect?) -> Void
     private var didFinish = false
     private var globalKeyMonitor: Any?
@@ -501,10 +501,8 @@ enum SelectionOverlayMode {
     case window
 }
 
-struct WindowCandidate: Equatable {
-    let windowID: CGWindowID
-    let sckRect: CGRect      // Global rect in ScreenCaptureKit coordinates
-    let localRect: CGRect    // View-local rect on this screen
+private struct WindowCandidate {
+    let localRect: CGRect
     let appName: String
     let title: String
 }
@@ -514,7 +512,8 @@ private final class SelectionState: ObservableObject {
     @Published var captureMode: IntegratedCaptureMode = .area
     var integrated = false
     @Published var mode: SelectionOverlayMode = .area
-    @Published var hoveredWindow: WindowCandidate?
+    @Published var hoveredWindow: WindowHitSnapshot.Candidate?
+    var confirmedWindow: WindowHitSnapshot.Identity?
     @Published var anchor: CGPoint?
     @Published var current: CGPoint?
     @Published var isDragging = false
@@ -625,7 +624,7 @@ private struct SelectionView: View {
     }
     private var hoveredTarget: WindowCandidate? {
         guard let target = state.hoveredWindow else { return nil }
-        return WindowCandidate(windowID: target.windowID, sckRect: target.sckRect, localRect: localRect(for: target.sckRect), appName: target.appName, title: target.title)
+        return WindowCandidate(localRect: localRect(for: target.frame), appName: target.appName, title: target.title)
     }
     private var showsToolbar: Bool { state.integrated && state.activeDisplayID == screen.displayID }
     private var showsCrosshair: Bool {
@@ -695,10 +694,8 @@ private struct SelectionView: View {
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
             .gesture(state.mode == .area ? dragGesture : nil)
-            .onTapGesture {
-                if state.mode == .window, let target = hoveredTarget {
-                    onCommit(target.sckRect)
-                }
+            .onTapGesture(coordinateSpace: .local) { point in
+                if state.mode == .window { confirmWindowUnderPointer(localPoint: point) }
             }
             .onContinuousHover { phase in
                 switch phase {
@@ -1045,26 +1042,33 @@ private struct SelectionView: View {
     // MARK: - Window Detection (CleanShot X style)
 
     private func detectWindowUnderPointer(localPoint: CGPoint) {
-        let globalPt = globalRect(for: CGRect(origin: localPoint, size: .zero)).origin
-        // 8.0.2: hover reads a snapshot of the window list taken at most half
-        // a second ago, not a fresh CGWindowListCopyWindowInfo per move.
+        let global = globalRect(for: CGRect(origin: localPoint, size: .zero)).origin
         let now = ProcessInfo.processInfo.systemUptime
         if windowSnapshot.map({ !$0.isFresh(at: now) }) ?? true {
-            windowSnapshot = WindowHitSnapshot.current(at: now)
+            // A failed query clears the highlight, and still observes the
+            // hover rate limit instead of retrying on every pointer event.
+            windowSnapshot = WindowHitSnapshot.current(at: now) ?? .init(candidates: [], takenAt: now)
         }
-        guard let hit = windowSnapshot?.hit(globalPt) else {
-            if state.hoveredWindow != nil { state.hoveredWindow = nil }
-            return
-        }
-        // Publish only a change, so the overlay doesn't redraw per pointer move.
-        if let current = state.hoveredWindow, current.windowID == hit.windowID, current.sckRect == hit.frame { return }
-        state.hoveredWindow = WindowCandidate(
-            windowID: hit.windowID,
-            sckRect: hit.frame,
-            localRect: localRect(for: hit.frame),
-            appName: hit.appName,
-            title: hit.title
-        )
+        updateHoveredWindow(windowSnapshot?.hit(global))
+    }
+
+    private func confirmWindowUnderPointer(localPoint: CGPoint) {
+        let shown = state.hoveredWindow
+        let global = globalRect(for: CGRect(origin: localPoint, size: .zero)).origin
+        let now = ProcessInfo.processInfo.systemUptime
+        let fresh = WindowHitSnapshot.current(at: now) ?? .init(candidates: [], takenAt: now)
+        windowSnapshot = fresh
+        let hit = fresh.hit(global)
+        updateHoveredWindow(hit)
+        // If another window replaced the highlight, show it without acting.
+        // A new click is required for that different target.
+        guard let selected = WindowHitSnapshot.confirmed(shown, freshlyHit: hit) else { return }
+        state.confirmedWindow = selected.identity
+        onCommit(selected.frame)
+    }
+
+    private func updateHoveredWindow(_ hit: WindowHitSnapshot.Candidate?) {
+        if state.hoveredWindow != hit { state.hoveredWindow = hit }
     }
 
     private func localRect(for sck: CGRect) -> CGRect {
