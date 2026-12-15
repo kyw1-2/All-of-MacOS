@@ -61,7 +61,27 @@ struct AOMHomeView: View {
     /// 6.7: Workspace opens on Now — what is running, what needs you, what
     /// you did last (the Codex report, p. 3) — and All Tools is the
     /// directory. The choice is remembered.
-    @AppStorage("AOMWorkspaceShowsNow") private var showsOverview = true
+    @AppStorage("AOMWorkspaceShowsNow") private var savedOverview = true
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    // Setup Guide selects All Tools. A real preview must not write that
+    // choice into the user's preferences or the next window's fixture.
+    @State private var previewOverview = true
+#endif
+    private var showsOverview: Bool {
+        get {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            if PresetManager.isUIPreview { return previewOverview }
+#endif
+            return savedOverview
+        }
+        nonmutating set {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            if PresetManager.isUIPreview { previewOverview = newValue; return }
+#endif
+            savedOverview = newValue
+        }
+    }
+
     /// Which summary to show below recent work, in either size class.
     @AppStorage("AOMWorkspaceRailPart") private var railPart = AOMWorkspaceLayout.Part.today.rawValue
     @State private var micMuted = false
@@ -129,7 +149,7 @@ struct AOMHomeView: View {
             // views in a toolbar", not in the main window area): Now / All
             // Tools is the page's view switch, where Finder keeps its own.
             ToolbarItem(placement: .primaryAction) {
-                Picker("Workspace view", selection: $showsOverview) {
+                Picker("Workspace view", selection: Binding(get: { showsOverview }, set: { showsOverview = $0 })) {
                     Text("Now").tag(true)
                     Text("All Tools").tag(false)
                 }
