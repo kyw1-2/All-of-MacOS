@@ -67,13 +67,14 @@ struct MenuBarLayoutEditor: View {
                 permissionNotice
             } else {
                 let lanes = model.lanes
+                let artwork = model.artwork
                 let labels = MenuBarMap.accessibilityIndex(lanes, review: model.positionReview)
                 header(lanes, labels: labels)
                 // A reported position isn't a saved preference. Show the
                 // map together with scan evidence and temporary reveal.
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     MenuBarMap(lanes: lanes, selectedID: $selectedID, cursorID: $cursorID, focused: $mapFocused,
-                               ink: laneInk, bar: laneColor, review: model.positionReview, move: keyboardMove,
+                               artwork: artwork, review: model.positionReview, move: keyboardMove,
                                declined: { toast.show($0, tone: .info) }, indexedLabels: labels)
                     if let review = model.positionReview {
                         MenuBarScanDetails(review: review, lanes: lanes, sample: model.isSample, select: jump)
@@ -84,12 +85,12 @@ struct MenuBarLayoutEditor: View {
                 .aomObjectCard()
                 // Don't make someone scroll past a page of unrelated
                 // icons to move the one they found with Search.
-                selectedItemPanel(lanes)
+                selectedItemPanel(lanes, artwork: artwork)
                 placementBar
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(MenuBarSection.allCases) { section in
                         if section != .shown { AOMRowDivider() }
-                        strip(section, items: lanes[section] ?? [], labels: labels)
+                        strip(section, items: lanes[section] ?? [], labels: labels, artwork: artwork)
                     }
                 }
                 .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
@@ -478,7 +479,8 @@ struct MenuBarLayoutEditor: View {
 
     /// Wrap whole icons instead of cropping the leading apps behind a
     /// trailing scroll anchor. The map still shows the physical bar order.
-    private func strip(_ section: MenuBarSection, items: [MenuBarLayoutItem], labels: [String: String]) -> some View {
+    private func strip(_ section: MenuBarSection, items: [MenuBarLayoutItem], labels: [String: String],
+                       artwork: MenuBarArtwork) -> some View {
         let isTarget = targeted == section && !model.busy && !model.mirrorReadOnly && MenuBarMap.allows(section, hiderOn: hiderOn)
         let targetText = isTarget ? "Drop in \(section.title)" : (model.busy ? "Wait for the scan" : "Placement unavailable")
         let arrangement = wideBoard
@@ -509,7 +511,7 @@ struct MenuBarLayoutEditor: View {
             } else {
                 AOMFlowLayout(spacing: AOMSpace.x1 + AOMSpace.x0_5, lineSpacing: AOMSpace.x1) {
                     ForEach(items) { entry in
-                        icon(entry, accessibility: labels[entry.id] ?? entry.item.displayName)
+                        icon(entry, accessibility: labels[entry.id] ?? entry.item.displayName, artwork: artwork)
                             #if DEBUG || AOM_INTERNAL_PREVIEWS
                             .background {
                                 if model.isSample {
@@ -573,14 +575,14 @@ struct MenuBarLayoutEditor: View {
     /// the same moves as dragging it, for the keyboard and VoiceOver.
     /// The selected item and its destinations share one row when there is
     /// room. Expanding an inspector must not bury the last drag destination.
-    @ViewBuilder private func selectedItemPanel(_ lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> some View {
+    @ViewBuilder private func selectedItemPanel(_ lanes: [MenuBarSection: [MenuBarLayoutItem]], artwork: MenuBarArtwork) -> some View {
         if let id = selectedID, let entry = model.items.first(where: { $0.id == id }) {
             let row = wideBoard
                 ? AnyLayout(HStackLayout(spacing: AOMSpace.x3))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x2))
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 row {
-                    selectionIdentity(entry, position: MenuBarMap.positionText(entry, in: lanes))
+                    selectionIdentity(entry, position: MenuBarMap.positionText(entry, in: lanes), artwork: artwork)
                     selectionActions(entry)
                 }
                 if let reason = entry.lockedReason {
@@ -608,14 +610,14 @@ struct MenuBarLayoutEditor: View {
         }
     }
 
-    private func selectionIdentity(_ entry: MenuBarLayoutItem, position: String) -> some View {
+    private func selectionIdentity(_ entry: MenuBarLayoutItem, position: String, artwork: MenuBarArtwork) -> some View {
         let name = entry.item.displayName
         let owner = entry.item.layoutOwnerName
         return HStack(spacing: AOMSpace.x2) {
-            MenuBarItemPicture(entry: entry, height: 24, ink: laneInk)
+            artwork.picture(entry, height: 24)
                 .padding(.horizontal, AOMSpace.x2)
                 .frame(minWidth: AOMSpace.x10, minHeight: AOMSpace.x10)
-                .background(laneColor, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                .background(artwork.background, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack(spacing: AOMSpace.x2) {
@@ -685,12 +687,9 @@ struct MenuBarLayoutEditor: View {
         .fixedSize(horizontal: true, vertical: false)
     }
 
-    private var laneColor: Color { model.laneColor }
-    private var laneInk: Color { model.ink }
-
     /// Retain the sampled background only under the icon's picture. The
     /// editable name is ordinary high-contrast text, not part of the image.
-    private func icon(_ entry: MenuBarLayoutItem, accessibility: String) -> some View {
+    private func icon(_ entry: MenuBarLayoutItem, accessibility: String, artwork: MenuBarArtwork) -> some View {
         let lit = hovered == entry.id
         let sibling = !lit && MenuBarNativeHiding.isAvailable && hoveredApp == entry.item.ownerBundleID
         let selected = selectedID == entry.id
@@ -703,10 +702,10 @@ struct MenuBarLayoutEditor: View {
         // 7.67 (redesign P1): picture and name side by side at every width,
         // so the three lanes stay short and Always Hidden stays in view.
         return HStack(spacing: AOMSpace.x1) {
-            MenuBarItemPicture(entry: entry, height: 21, ink: laneInk)
+            artwork.picture(entry, height: 21)
                 .padding(.horizontal, AOMSpace.x1)
                 .frame(minWidth: AOMSpace.x8, minHeight: 28)
-                .background(laneColor, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                .background(artwork.background, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             if showNames {
                 HStack(spacing: AOMSpace.x1) {
                     if entry.lockedReason != nil {
@@ -743,7 +742,7 @@ struct MenuBarLayoutEditor: View {
                 hoveredApp = inside ? entry.item.ownerBundleID : (hovered == nil ? nil : hoveredApp)
             }
             .help(helpText)
-            .modifier(DraggableUnlessLocked(id: entry.id, locked: entry.lockedReason != nil || model.busy || model.mirrorReadOnly, preview: { MenuBarItemPicture(entry: entry, height: 22, ink: laneInk) }))
+            .modifier(DraggableUnlessLocked(id: entry.id, locked: entry.lockedReason != nil || model.busy || model.mirrorReadOnly, preview: { artwork.picture(entry, height: 22) }))
             .contextMenu { MenuBarItemMenu(entry: entry, rename: { renaming = entry.id }) }
             .popover(isPresented: Binding(get: { renaming == entry.id }, set: { if !$0 { renaming = nil } }), arrowEdge: .bottom) {
                 MenuBarItemAliasEditor(item: entry.item) { renaming = nil }
@@ -772,40 +771,58 @@ extension MenuBarSection {
 }
 
 extension MenuBarLayoutModel {
-    /// The menu bar's sampled colour (the window's colour until it is read).
-    var laneColor: Color {
-        laneNSColor.map { Color(nsColor: MenuBarLaneColor.calmed($0)) } ?? Color(nsColor: .windowBackgroundColor)
+    /// The parent already observes layout changes. Resolve the bar and all
+    /// image keys from one revision, once per board, not once per icon.
+    var artwork: MenuBarArtwork {
+        MenuBarArtwork(images: images, bar: MenuBarLaneColor.lane(bar: barColor, iconLuminance: pictureLuminance))
+    }
+}
+
+struct MenuBarArtwork {
+    let images: [String: NSImage]
+    let background: Color
+    let ink: Color
+
+    init(images: [String: NSImage], bar: NSColor?) {
+        self.images = images
+        guard let bar else {
+            background = Color(nsColor: .windowBackgroundColor)
+            ink = AOMColor.text
+            return
+        }
+        let swatch = MenuBarLaneColor.calmed(bar)
+        background = Color(nsColor: swatch)
+        // Reuse the card renderer’s linear-light calculation. In particular,
+        // mid-grey sampled bars can need black ink even in a dark window.
+        ink = Self.prefersDarkInk(on: swatch) ? .black : .white
     }
 
-    /// 7.24: the read bar colour, or a slate when only light pictures are cached.
-    var laneNSColor: NSColor? {
-        MenuBarLaneColor.lane(bar: barColor, iconLuminance: pictureLuminance)
+    static func prefersDarkInk(on swatch: NSColor) -> Bool {
+        let value = ClipboardBannerStyle.luminance(swatch) + 0.05
+        return value / 0.05 >= 1.05 / value
     }
 
-    /// Ink that reads on `laneColor` (Gemini 7.10: white glyphs vanished on light bars).
-    var ink: Color {
-        guard let color = laneNSColor.map(MenuBarLaneColor.calmed)?.usingColorSpace(.sRGB) else { return AOMColor.text }
-        let luminance = 0.2126 * color.redComponent + 0.7152 * color.greenComponent + 0.0722 * color.blueComponent
-        return luminance > 0.55 ? .black : .white
+    @MainActor func picture(_ entry: MenuBarLayoutItem, height: CGFloat) -> MenuBarItemPicture {
+        MenuBarItemPicture(entry: entry, image: images[entry.imageKey], height: height, ink: ink)
     }
 }
 
 /// The icon's own picture, or its glyph until a picture is taken.
 struct MenuBarItemPicture: View {
     let entry: MenuBarLayoutItem
-    var height: CGFloat = 20
-    var ink: Color = AOMColor.text
-    @ObservedObject private var model = MenuBarLayoutModel.shared
+    let image: NSImage?
+    let height: CGFloat
+    let ink: Color
 
     var body: some View {
-        if let image = model.images[entry.imageKey], image.size.height > 0 {
+        if let image, image.size.height > 0 {
             // Its own width at this height (a fixed frame: `.fit` with a max
             // width spread the icons across the strip).
             let width = min(height * 4, max(height * 0.6, height * image.size.width / image.size.height))
             Image(nsImage: image).resizable().interpolation(.high)
                 .frame(width: width, height: height)
         } else {
-            MenuBarItemGlyph(item: entry.item, size: height * 0.85).foregroundStyle(ink)
+            MenuBarItemGlyph(item: entry.item, size: height * 0.85, ink: ink)
         }
     }
 }
@@ -991,10 +1008,11 @@ struct MenuBarItemSettingsList: View {
     }
 
     private func itemRow(_ entry: MenuBarLayoutItem) -> some View {
-        HStack(spacing: 10) {
+        let artwork = model.artwork
+        return HStack(spacing: AOMSpace.rowInset) {
             ZStack {
-                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).fill(model.laneColor)
-                MenuBarItemPicture(entry: entry, height: 16, ink: model.ink)
+                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).fill(artwork.background)
+                artwork.picture(entry, height: 16)
             }
             .frame(width: 40, height: 24)
             VStack(alignment: .leading, spacing: 1) {
@@ -1049,25 +1067,26 @@ struct MenuBarBarPreview: View {
 
     var body: some View {
         let entries = MenuBarStripController.shared.entries
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let artwork = model.artwork
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
         HStack(spacing: 6) {
             if entries.isEmpty {
-                Text("Nothing hidden").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).padding(.horizontal, 8)
+                Text("Nothing hidden").aomText(AOMFont.caption, artwork.ink).padding(.horizontal, AOMSpace.x2)
             }
             ForEach(entries.prefix(12)) { entry in
-                MenuBarItemPicture(entry: entry, height: 18, ink: model.ink).help(entry.item.displayName)
+                artwork.picture(entry, height: 18).help(entry.item.displayName)
             }
             if entries.count > 12 {
-                Text("+\(entries.count - 12)").font(AOMFont.badge.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+                Text("+\(entries.count - 12)").aomText(AOMFont.badge.weight(.semibold), artwork.ink)
             }
-            Rectangle().fill(model.ink.opacity(0.25)).frame(width: 1, height: 16)
+            Rectangle().fill(artwork.ink.opacity(0.25)).frame(width: 1, height: 16)
             ForEach(["eye", "magnifyingglass", "gearshape"], id: \.self) { symbol in
-                Image(systemName: symbol).font(AOMFont.caption).foregroundStyle(model.ink.opacity(0.85))
+                Image(systemName: symbol).font(AOMFont.caption).foregroundStyle(artwork.ink.opacity(0.85))
             }
         }
         .padding(.horizontal, 10)
         .frame(height: 30)
-        .background(model.barColor.map { Color(nsColor: $0.withAlphaComponent(1)) } ?? AOMColor.sunken, in: shape)
+        .background(artwork.background, in: shape)
         .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Bar preview, \(entries.count) hidden icons")
@@ -1088,8 +1107,10 @@ struct MenuBarMap: View {
     /// 7.37 (D4): the icon the arrow keys are on while the map has the keyboard.
     @Binding var cursorID: String?
     var focused: FocusState<Bool>.Binding
-    let ink: Color
-    let bar: Color
+    let artwork: MenuBarArtwork
+    @Environment(\.aomContrast) private var contrast
+    @Environment(\.controlActiveState) private var windowState
+    private var ink: Color { artwork.ink }
     var review: MenuBarPositionReview? = nil
     let move: (MenuBarLayoutItem, MenuBarSection) -> Void
     let declined: (String) -> Void
@@ -1227,7 +1248,7 @@ struct MenuBarMap: View {
                     Image(systemName: "apple.logo")
                     Text("App menus").italic()
                 }
-                .aomText(AOMFont.callout, ink.opacity(0.6))
+                .aomText(AOMFont.callout, ink.opacity(contrast == .increased ? 1 : 0.78))
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, AOMSpace.x3)
@@ -1243,7 +1264,7 @@ struct MenuBarMap: View {
         }
         .padding(.trailing, AOMSpace.x2)
         .background(alignment: .top) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(bar)
+            RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(artwork.background)
                 .frame(height: Self.barHeight)
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5))
@@ -1256,7 +1277,7 @@ struct MenuBarMap: View {
             HStack(spacing: 0) {
                 if items.isEmpty {
                     // 7.36: an empty section says so; "None" read as a setting.
-                    Text("Empty").font(AOMFont.caption).foregroundStyle(ink.opacity(0.5))
+                    Text("Empty").aomText(AOMFont.caption, ink.opacity(contrast == .increased ? 1 : 0.78))
                         .padding(.horizontal, AOMSpace.x2)
                 }
                 ForEach(items) { entry in icon(entry, section: section) }
@@ -1281,20 +1302,22 @@ struct MenuBarMap: View {
         let selected = selectedID == entry.id
         let cursor = focused.wrappedValue && cursorID == entry.id
         let label = indexedLabels[entry.id] ?? Self.accessibilityName(entry, in: lanes, review: review)
-        return MenuBarItemPicture(entry: entry, height: 23, ink: ink)
+        return artwork.picture(entry, height: 23)
             .padding(.horizontal, AOMSpace.x1)
             .frame(height: Self.barHeight - 4)
-            .opacity(Self.faintness(section))
+            .opacity(Self.faintness(section, increasedContrast: contrast == .increased))
             .overlay {
                 if selected {
-                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                        .strokeBorder(windowState == .inactive ? ink.opacity(0.75) : AOMColor.accent, lineWidth: 2)
                 }
             }
             // 7.37 (D4): where the keyboard is, in the system's focus colour
             // (the selection keeps the accent ring inside it).
             .overlay {
                 if cursor {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(AOMColor.focusRing, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: AOMRadius.control + AOMSpace.x0_5, style: .continuous)
+                        .strokeBorder(AOMColor.focusRing, lineWidth: 2)
                         .padding(-2)
                 }
             }
@@ -1323,11 +1346,13 @@ struct MenuBarMap: View {
     }
 
     /// How faint a section's icons are drawn: out of sight in the real bar.
-    static func faintness(_ section: MenuBarSection) -> Double {
+    static func faintness(_ section: MenuBarSection, increasedContrast: Bool = false) -> Double {
+        // Zone labels still distinguish hidden groups without reducing contrast.
+        if increasedContrast { return 1 }
         switch section {
         case .shown: return 1
-        case .hidden: return 0.7
-        case .alwaysHidden: return 0.5
+        case .hidden: return 0.82
+        case .alwaysHidden: return 0.66
         }
     }
 

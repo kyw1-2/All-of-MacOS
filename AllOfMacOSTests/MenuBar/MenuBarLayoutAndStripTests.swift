@@ -11,6 +11,37 @@ final class AOM79Tests: XCTestCase {
                          frame: CGRect(x: x, y: 0, width: 28, height: 24), axDescription: name)
     }
 
+    func testPictureRevisionFollowsStableIdentityAndNotAReusedOrdinal() {
+        let shown = MenuBarLayoutItem(item: item("Player", x: 20, id: "player"), section: .shown)
+        let moved = MenuBarLayoutItem(item: item("Now playing", x: 40, id: "player"), section: .hidden)
+        let other = MenuBarLayoutItem(item: item("VPN", x: 20, id: "vpn"), section: .shown)
+        let first = NSImage(size: NSSize(width: 16, height: 16))
+        let next = NSImage(size: NSSize(width: 20, height: 16))
+        var images = [shown.imageKey: first]
+        let old = MenuBarArtwork(images: images, bar: nil)
+        images[moved.imageKey] = next
+        let current = MenuBarArtwork(images: images, bar: nil)
+        XCTAssertEqual(shown.id, other.id)
+        XCTAssertTrue(old.picture(shown, height: 20).image === first)
+        XCTAssertTrue(current.picture(moved, height: 20).image === next)
+        XCTAssertNil(current.picture(other, height: 20).image)
+    }
+
+    func testFallbackInkReadsAgainstSampledGreysAndContrastKeepsIconsOpaque() {
+        for percent in 0...100 {
+            let component = CGFloat(percent) / 100
+            let swatch = NSColor(srgbRed: component, green: component, blue: component, alpha: 1)
+            let value = ClipboardBannerStyle.luminance(swatch) + 0.05
+            let ratio = MenuBarArtwork.prefersDarkInk(on: swatch) ? value / 0.05 : 1.05 / value
+            XCTAssertGreaterThanOrEqual(ratio, 4.5)
+        }
+        for section in MenuBarSection.allCases {
+            XCTAssertEqual(MenuBarMap.faintness(section, increasedContrast: true), 1)
+        }
+        XCTAssertGreaterThan(MenuBarMap.faintness(.shown), MenuBarMap.faintness(.hidden))
+        XCTAssertGreaterThan(MenuBarMap.faintness(.hidden), MenuBarMap.faintness(.alwaysHidden))
+    }
+
     func testMapCursorDoesNotFollowAnOrdinalReusedByAnotherItem() {
         let first = MenuBarLayoutItem(item: item("VPN", x: 20, id: "vpn"), section: .shown)
         let moved = MenuBarLayoutItem(item: item("VPN Connected", x: 50, id: "vpn"), section: .hidden)

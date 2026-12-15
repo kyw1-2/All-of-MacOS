@@ -294,15 +294,17 @@ struct MenuBarHotkeysPane: View {
     }
 
     private func itemLabel(_ key: String, fallback: String) -> some View {
-        HStack(spacing: 8) {
-            if let entry = entry(for: key) {
+        let item = entry(for: key)
+        return HStack(spacing: AOMSpace.x2) {
+            if let item {
+                let artwork = model.artwork
                 ZStack {
-                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).fill(model.laneColor)
-                    MenuBarItemPicture(entry: entry, height: 14, ink: model.ink)
+                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).fill(artwork.background)
+                    artwork.picture(item, height: 14)
                 }
                 .frame(width: 34, height: 22)
             }
-            Text(entry(for: key)?.item.displayName ?? fallback).font(AOMFont.callout).lineLimit(1)
+            Text(item?.item.displayName ?? fallback).font(AOMFont.callout).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
