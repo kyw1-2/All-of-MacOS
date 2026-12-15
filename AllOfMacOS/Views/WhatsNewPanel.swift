@@ -29,6 +29,19 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.2.0
+        Item(version: "8.2.0", symbol: "rectangle.3.group", title: "Workspace Leads with Recent Work",
+             detail: "Workspace opens on recent work with explicit commands and live destinations, and sidebar customization now has undo.",
+             note: "Improved"),
+        Item(version: "8.2.0", symbol: "speaker.wave.2", title: "Mute Does What It Shows",
+             detail: "Output and mute are rechecked when you click, so a stale menu never reverses a change made by a key or another app.",
+             module: .audio, note: "Fixed"),
+        Item(version: "8.2.0", symbol: "doc.on.clipboard", title: "Safer Clipboard Actions",
+             detail: "Send To, Paste Once and saved collections check the clip you see when you act, and the library filters beside the search field.",
+             module: .clipboard, note: "Improved"),
+        Item(version: "8.2.0", symbol: "play.circle", title: "Resume Only What You Paused",
+             detail: "Resume buttons end only the pause they show, keep per-app pauses, and tell AOM pauses apart from automation pauses.",
+             note: "Fixed"),
         // 8.1.1
         Item(version: "8.1.1", symbol: "bubble.left", title: "Clearer On-Screen Feedback",
              detail: "Choose Off, Failures Only or All Feedback. Window moves and Space gestures stay quiet, and failures stay up long enough to read.",

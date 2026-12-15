@@ -1,3 +1,12 @@
+## [8.2.0] - 2026-12-16 — Workspace, menu, audio and clipboard refinements
+
+- Workspace and shell: Workspace leads with recent work, explicit commands and live destinations; sidebar customization has undo, and Recent Work is fenced against deleted, edited or superseded clips and captures.
+- Menu bar and audio: every sound command is paired with the output actually shown; mute and output are rechecked on click; the mixer fits five channels beside the inspector at minimum width, and saved destinations stay read-only.
+- Launcher and Settings search: launcher targets, clips and captures are revalidated after dismissal; delayed Settings reveals are bound to the displayed query, pane and catalog.
+- Clipboard: Send To, Paste Once and collection actions resolve the visible clip at review and dispatch; filters sit beside search; navigation reuses only the issued list order.
+- Activity and Capture: chart axis labels sit on sampled bars and fall-back hours are distinguished; Capture honors multi-selection on keyboard and pointer paths.
+- Pause and resume: Resume ends only the pause it shows, keeps per-app and macro restrictions, and Selection Bar and Click Hints tell AOM and automation resumes apart.
+
 ## [8.1.1] - 2026-12-16 — Clearer feedback, native sidebar and steadier audio
 
 - On-screen feedback: one shared HUD with Off, Failures Only (default) and All Feedback. Window moves and Space gestures show nothing by default, refusals and permission prompts stay up long enough to read, and AOM's own captures leave transient feedback out.
