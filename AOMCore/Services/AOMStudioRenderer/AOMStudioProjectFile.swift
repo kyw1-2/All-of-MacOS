@@ -75,6 +75,16 @@ public struct AOMStudioProjectFile {
         }
     }
 
+    /// Export can bypass autosave (unchanged draft or protected sidecar).
+    /// Always recheck the movie itself before handing it back to AVFoundation.
+    public mutating func checkRecording() throws {
+        guard problem != .sourceChanged, let sourceRevision,
+              (try? Revision.at(source)) == sourceRevision else {
+            problem = .sourceChanged
+            throw Problem.sourceChanged
+        }
+    }
+
     /// A copy always needs a new name. Only a successful commit adopts the
     /// new destination; subsequent autosaves never switch back to the original.
     public mutating func save(_ project: AOMStudioProject, as copy: URL? = nil) throws {
@@ -101,10 +111,7 @@ public struct AOMStudioProjectFile {
         let revision = try Revision.of(fd)
         try handle.close()
 
-        guard (try? Revision.at(source)) == sourceRevision else {
-            problem = .sourceChanged
-            throw Problem.sourceChanged
-        }
+        try checkRecording()
         if copy == nil, let expected {
             guard (try? Revision.at(target)) == expected else {
                 problem = .changed
