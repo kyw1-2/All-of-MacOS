@@ -92,22 +92,6 @@ private final class ClipboardLibraryEngine: ObservableObject {
     }
 }
 
-/// Temporary pause is separate from disabling history in Settings. Pausing
-/// in-memory collection is still possible if writing the archive is blocked.
-struct ClipboardLibrarySaving {
-    let status: ClipboardSavingStatus
-    let canPause: Bool
-    let canResume: Bool
-
-    init(engineOn: Bool, enabled: Bool, paused: Bool, resumesSoon: Bool, loading: Bool,
-         storage: ClipboardStore.StorageStatus) {
-        status = ClipboardSavingStatus.resolve(engineOn: engineOn, enabled: enabled, paused: paused,
-                                              resumesSoon: resumesSoon, loading: loading, storage: storage)
-        canPause = engineOn && enabled && !paused
-        canResume = engineOn && enabled && paused && !loading && storage == .ok
-    }
-}
-
 /// An already-visible action can outlive a payload edit, a Pin → Unpin
 /// transition in another window or a changed expiration. Keep no clip data.
 struct ClipboardLibraryIntent: Equatable {
