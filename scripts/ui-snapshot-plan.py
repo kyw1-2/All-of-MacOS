@@ -140,7 +140,7 @@ class Fixture(NamedTuple):
 
     @property
     def windows(self):
-        return 2 if self.section.startswith(("settings.", "menu.editor.", "workspace.customize")) else 1
+        return 2 if self.section.startswith(("settings.", "menu.editor.", "workspace.customize", "selection.panel")) else 1
 
 
 def settings(width, section, expected, *args):
@@ -210,6 +210,8 @@ FIXTURES = {
     "audio-mixing-on": page(6, "Audio", SIZES[0], "Audio Mixing",
         dict(enabled=True, savedPreview=False, master="Applied", masterAdjustable=True, rows=5,
              liveMeters=2, appliedRows=3), "--aom-preview-mix-on", layout=True),
+    "automation-filtered": page(2, "Automation", SIZES[0], "automation.filters",
+        dict(scope=False, input=True, results=1, selected=False, preview=True), "--aom-preview-automation-filter"),
     "activity-peak": page(8, "Activity", SIZES[0], "activity.scope",
         dict(focused=True, runsOnly=False, hasDetections=True, hasRuns=True, events=50),
         "--aom-preview-insights-sample", "--aom-preview-activity-peak"),
@@ -251,11 +253,16 @@ FIXTURES = {
         "--aom-preview-sidebar-shown", "--aom-preview-capture-selection", "--aom-preview-capture-list"),
     "capture-selection": page(4, "Capture", SIZES[0], "Capture", dict(singleUnsavedSelection=True),
         "--aom-preview-capture-selection", layout=True),
+    "selection-actions": Fixture(("--aom-preview-tab", "5", "--aom-preview-size", SIZES[0],
+        "--aom-preview-sample-data", "--aom-preview-clipboard-selection", "--aom-preview-actions"),
+        "", (), "selection.panel", dict(copy=True, deleteIsDestructive=True, unique=True)),
     "clipboard-facets": page(5, "Clipboard", SIZES[0], "clipboard.facets",
         dict(typeActive=True, appActive=True, dateActive=False, selected=True, matches=5),
         "--aom-preview-sidebar-shown", "--aom-preview-clipboard-selection", "--aom-preview-clipboard-facets"),
     "clipboard-selection": page(5, "Clipboard", SIZES[0], "Clipboard", dict(selectedActionBar=True),
         "--aom-preview-clipboard-selection", layout=True),
+    "files-recent": page(11, "Files", SIZES[0], "files.recent",
+        dict(selected=True, sourceInHeader=True, hasSize=True, isFolder=False), "--aom-preview-files-recent"),
     "files-missing": page(11, "Files", SIZES[1], "Files", dict(missingInspector=True),
         "--aom-preview-files-missing", layout=True),
     "tiling-profile": page(3, "Window Tiling", SIZES[1], "Window Tiling",
@@ -308,8 +315,13 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: not the actual Settings window")
     if key in ("workspace-customize", "workspace-paused", "settings-search-scope-800",
                "clipboard-facets", "launcher-quick-copy", "activity-peak", "menu-context-draft",
-               "capture-list") and not full_marker(facts):
+               "capture-list", "selection-actions", "files-recent", "automation-filtered") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
+    if key == "audio-channels":
+        strip = info.get("sections", {}).get("audio.lastChannel", {})
+        if (strip.get("isLast") is not True or strip.get("total") != 5 or strip.get("appearance") != mode
+                or not full_marker(strip)):
+            raise ValueError(f"{prefix}: final channel is missing, clipped or in the wrong state")
     if key == "workspace-customize":
         if info.get("sheetParent") != {"title": "Workspace", "frame": [1320, 860]}:
             raise ValueError(f"{prefix}: expected the actual Workspace customization sheet at wide size")

@@ -11,7 +11,7 @@ def require(value, message):
         raise ValueError(message)
 
 
-def check_lanes(info, selection=False):
+def check_lanes(info, selection=False, mode=None):
     data = info["layout"]
     sample = info["menuBarSample"]
     lanes = [sample[k] for k in ("shown", "hidden", "alwaysHidden")]
@@ -21,6 +21,18 @@ def check_lanes(info, selection=False):
     require(board["names"] and 0 < width <= info["contentLayoutRect"][0] and height > 0, "unexpected board size")
     if selection:
         require(board.get("selected") == lanes[0][0], "KakaoTalk inspector missing")
+        # Every icon can lie inside its local lane while the entire last lane
+        # is below the scroll viewport. Require the live board itself as well.
+        marker = info.get("sections", {}).get("menu.placementBoard", {})
+        require(marker.get("groups") == len(lanes) and marker.get("selected") is True
+                and mode in ("light", "dark") and marker.get("appearance") == mode,
+                "missing selected board or wrong appearance")
+        for label in ("size", "visible"):
+            measured = marker.get(label)
+            require(isinstance(measured, list) and len(measured) == 2
+                    and all(type(n) in (int, float) and math.isfinite(n) and n > 0 for n in measured)
+                    and all(abs(actual - expected) <= 1 for actual, expected in zip(measured, (width, height))),
+                    f"configured lanes clipped in the menu viewport: {label} {measured} vs {width}x{height}")
     frames = data["Menu Bar Lanes"]
     require(len(frames) == 18 and set(frames) == {key for lane in lanes for key in lane}, "incomplete icon frames")
     for key, (x, y, w, h) in frames.items():
@@ -53,7 +65,7 @@ def check(folder, prefix):
             preview = info["layout"]["Menu Bar Customization"]
             require(3 <= preview["columns"] <= 5 and 0 < preview["visible"] <= preview["slots"], "no preset keys")
         elif prefix.startswith(("tab13-", "menu-selection-")):
-            check_lanes(info, selection=prefix.startswith("menu-selection-"))
+            check_lanes(info, selection=prefix.startswith("menu-selection-"), mode=prefix.rsplit("-", 1)[-1])
     print(f"{prefix}: {len(reports)} {expected} frame(s) verified")
 
 
