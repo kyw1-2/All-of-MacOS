@@ -41,7 +41,7 @@ final class FolderRulesPageModel: ObservableObject {
 
     /// The preview answers for a different version of the rule.
     var isPreviewStale: Bool {
-        preview != nil && FolderRulesPreviewFreshness.isStale(previewFor: previewRule, draft: draft)
+        preview != nil && (previewConfig != config || FolderRulesPreviewFreshness.isStale(previewFor: previewRule, draft: draft))
     }
 
     /// Items picked from the preview may run only while it is current and
@@ -61,6 +61,10 @@ final class FolderRulesPageModel: ObservableObject {
     /// 6.7 (Codex report A1): the exact rule `turnOnPreview` was made for;
     /// an edit after the preview needs a new one before Turn On.
     private var turnOnPreviewRule: FolderRule?
+    private var turnOnConfig: FolderRulesConfig?
+    private var turnOnTicket = 0
+    private var previewConfig: FolderRulesConfig?
+    private var previewTicket = 0
     /// 6.7 (report A2): only the latest test may show its result.
     private var testTicket = 0
     let toast = AOMToastModel()
@@ -113,6 +117,9 @@ final class FolderRulesPageModel: ObservableObject {
     /// The draft differs from the saved rule (only kept for rules that are on).
     var hasUnappliedChanges: Bool { draft != nil && draft != draftBase }
 
+    /// Don't silently transfer an external Always Allow to different draft actions.
+    var hasConflict: Bool { hasUnappliedChanges && selectedRule != draftBase }
+
     // MARK: Selection and drafts
 
     func selectDefault() {
@@ -145,15 +152,17 @@ final class FolderRulesPageModel: ObservableObject {
             draftBase = nil
             return
         }
-        // Keep the person's unapplied edits; otherwise follow the saved rule
-        // (the list's switch, the loop guard, Always Allow).
-        if draft == draftBase || draft == nil {
+        if turnOnConfig != nil, turnOnConfig != config { cancelTurnOn() }
+        if draft == draftBase || draft == nil || draft == saved {
             draft = saved
             draftBase = saved
-        } else {
+        } else if var base = draftBase {
+            // Follow just an on/off change. Any other external edit requires
+            // reloading instead of merging permissions into different actions.
+            base.isEnabled = saved.isEnabled
+            guard base == saved else { return }
             draftBase = saved
             draft?.isEnabled = saved.isEnabled
-            draft?.runWithoutAsking = saved.runWithoutAsking
         }
     }
 
@@ -163,6 +172,7 @@ final class FolderRulesPageModel: ObservableObject {
         guard var rule = draft else { return }
         change(&rule)
         guard rule != draft else { return }
+        cancelTurnOn()
         draft = rule
         if draftBase?.isEnabled != true { scheduleCommit() }
     }
@@ -188,14 +198,19 @@ final class FolderRulesPageModel: ObservableObject {
 
     private func commitDraft() {
         commitWork = nil
-        guard let rule = draft, rule != draftBase, draftBase?.isEnabled != true else { return }
+        guard let rule = draft, rule != draftBase, draftBase?.isEnabled != true,
+              engine.config.rules.first(where: { $0.id == rule.id }) == draftBase else { return }
         draftBase = rule
         engine.update(rule)
         refreshPreview()
     }
 
     func applyChanges() {
-        guard let rule = draft else { return }
+        guard let rule = draft, let base = draftBase, base == selectedRule, rule.id == base.id else {
+            toast.show("The saved rule changed. Reload it before applying edits.", tone: .warning)
+            return
+        }
+        if let problem = engine.savesBlocked { toast.show(problem, tone: .danger); return }
         if !rule.problems.isEmpty {
             toast.show("Fix the rule first: \(rule.problems[0])", tone: .danger)
             return
@@ -207,6 +222,7 @@ final class FolderRulesPageModel: ObservableObject {
     }
 
     func revertChanges() {
+        cancelTurnOn()
         loadDraft()
         refreshPreview()
     }
@@ -215,9 +231,9 @@ final class FolderRulesPageModel: ObservableObject {
 
     /// The rule's switch: on shows the preview in place first.
     func setEnabled(_ on: Bool) {
+        cancelTurnOn()
         guard let rule = draft else { return }
         if !on {
-            turnOnPreview = nil
             engine.setRule(rule.id, enabled: false)
             return
         }
@@ -225,24 +241,31 @@ final class FolderRulesPageModel: ObservableObject {
             toast.show("Can't turn it on yet: \(problem)", tone: .danger)
             return
         }
+        flushCommit()
+        guard !hasConflict, selectedRule == draftBase else {
+            toast.show("Reload the saved rule before turning it on.", tone: .warning)
+            return
+        }
+        let ticket = turnOnTicket
+        let source = config
         Task { [weak self] in
-            guard let self else { return }
+            guard let self, ticket == turnOnTicket else { return }
             let result = await engine.preview(rule)
-            if draft?.id == rule.id {
-                turnOnPreview = result
-                turnOnPreviewRule = rule
-            }
+            guard ticket == turnOnTicket, draft == rule, config == source else { return }
+            turnOnPreview = result
+            turnOnPreviewRule = rule
+            turnOnConfig = source
         }
     }
 
     /// Turn On after the preview: the listed items run without asking again.
     func confirmTurnOn() {
         guard let rule = draft, let shown = turnOnPreview, shown.ruleID == rule.id else { return }
-        guard rule == turnOnPreviewRule else {
+        guard shown.folderState.problem == nil, rule.problems.isEmpty,
+              rule == turnOnPreviewRule, turnOnConfig == config, draftBase == selectedRule else {
             // The conditions or actions changed after the list was made:
             // approving it would let the new rule act on the old list.
-            turnOnPreview = nil
-            turnOnPreviewRule = nil
+            cancelTurnOn()
             toast.show("The rule changed after the preview. Check the new list before turning it on.", tone: .warning)
             setEnabled(true)
             return
@@ -253,18 +276,24 @@ final class FolderRulesPageModel: ObservableObject {
         }
         let keys = Set(shown.willRun.map(\.id))
         engine.setRule(rule.id, enabled: true, approving: keys)
-        turnOnPreview = nil
-        turnOnPreviewRule = nil
+        cancelTurnOn()
         let count = shown.willRun.count
         toast.show(count == 0 ? "“\(rule.name)” is on" : "“\(rule.name)” is on and handles \(count) \(count == 1 ? "item" : "items") now")
     }
 
-    func cancelTurnOn() { turnOnPreview = nil; turnOnPreviewRule = nil }
+    func cancelTurnOn() {
+        turnOnTicket &+= 1
+        turnOnPreview = nil
+        turnOnPreviewRule = nil
+        turnOnConfig = nil
+    }
 
     // MARK: Preview and test
 
     func refreshPreview() {
         previewTask?.cancel()
+        previewTicket &+= 1
+        previewConfig = config
         guard let rule = draft else { preview = nil; previewRule = nil; previewLoading = false; return }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         if FolderRulesPageSamples.enabled {
@@ -299,11 +328,26 @@ final class FolderRulesPageModel: ObservableObject {
         pickedPreviewItems = on ? Set((preview?.willRun ?? []).map(\.id)) : []
     }
 
-    func runPicked() {
-        guard let rule = draft, canRunPicked else { return }
-        let items = pickedItems
-        guard !items.isEmpty else { return }
-        engine.runSelected(rule, items: items)
+    /// A preview refresh can reuse the same IDs with different files or steps.
+    struct RunReview {
+        let rule: FolderRule
+        let items: [FolderRulePreviewItem]
+        fileprivate let ticket: Int
+    }
+
+    func reviewPicked() -> RunReview? {
+        guard let rule = draft, canRunPicked, !hasConflict, !engine.isRunning,
+              rule.problems.isEmpty, preview?.folderState.problem == nil else { return nil }
+        return RunReview(rule: rule, items: pickedItems, ticket: previewTicket)
+    }
+
+    func runPicked(_ review: RunReview) {
+        guard let current = reviewPicked(), current.ticket == review.ticket,
+              current.rule == review.rule, current.items == review.items else {
+            toast.show("The preview or selection changed. Review it again.", tone: .warning)
+            return
+        }
+        engine.runSelected(review.rule, items: review.items)
         pickedPreviewItems = []
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refreshPreview() }
     }
@@ -475,8 +519,8 @@ final class FolderRulesPageModel: ObservableObject {
 
 /// Workbench 2 (D27): whether a Folder Rules preview still describes the rule
 /// being edited. Only what changes the answer counts — the folder, the match,
-/// the conditions, the actions, subfolders and scan recognition — not the
-/// name or the switch.
+/// the conditions, the actions, subfolders, scan recognition and approval
+/// policy — not the name or the on/off switch.
 enum FolderRulesPreviewFreshness {
     static func isStale(previewFor made: FolderRule?, draft: FolderRule?) -> Bool {
         guard let made, let draft else { return false }
@@ -484,6 +528,7 @@ enum FolderRulesPreviewFreshness {
         return made.folderID != draft.folderID || made.match != draft.match
             || made.conditions != draft.conditions || made.actions != draft.actions
             || made.includeSubfolders != draft.includeSubfolders || made.recognizesScans != draft.recognizesScans
+            || made.runWithoutAsking != draft.runWithoutAsking
     }
 
     /// Run Selected: something picked, the preview current and not refreshing.

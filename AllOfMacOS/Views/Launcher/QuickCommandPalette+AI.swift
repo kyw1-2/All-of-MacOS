@@ -55,7 +55,8 @@ extension QuickCommandPalette {
         let front = frontAppForAI
         Task { @MainActor in
             let selection = command.needsSelection ? await PaletteAICommand.selectedText(in: front) : nil
-            let clipboard = NSPasteboard.general.string(forType: .string)
+            // A selection-only command has no reason to read the clipboard.
+            let clipboard = command.template.contains("{clipboard}") ? NSPasteboard.general.string(forType: .string) : nil
             guard let prompt = PaletteAICommand.fill(command.template, selection: selection, clipboard: clipboard) else {
                 screens.show(command.needsSelection ? "Select some text in \(front?.localizedName ?? "an app") first" : "The clipboard has no text")
                 if navigation.current != .ai { push(.ai) }
@@ -82,14 +83,18 @@ extension QuickCommandPalette {
         let write = {
             let board = NSPasteboard.general
             board.clearContents()
-            board.setString(answer, forType: .string)
+            return board.setString(answer, forType: .string)
         }
-        guard host == .launcher, let target, AXIsProcessTrusted() else { write(); screens.show("Answer copied"); return }
+        guard host == .launcher, let target, AXIsProcessTrusted() else {
+            screens.show(write() ? "Answer copied" : "Couldn't copy the answer")
+            return
+        }
         AOMLauncherController.shared.dismiss(restoringFocus: true) {
-            write()
-            Self.paste(into: target, triesLeft: 10) { pasted in
-                if !pasted { GestureHUD.shared.show(title: "Answer Copied", detail: "Press ⌘V in \(target.localizedName ?? "the app").") }
+            guard write() else {
+                GestureHUD.shared.show(title: "Couldn't Copy", detail: "The answer wasn't pasted.")
+                return
             }
+            Self.paste(into: target)
         }
     }
 

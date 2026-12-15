@@ -3,8 +3,9 @@ import AppKit
 import SwiftUI
 
 /// The command palette, after Raycast's root search and Action Panel: one
-/// field that is focused on open, ↑↓ to move, ↩ for the primary action, ⌘↩
-/// for the first secondary, ⌘K (or Actions) for every action of the row,
+/// field that is focused on open, ↑↓ (or ⌃N ⌃P) to move, ↩ for the primary
+/// action, ⌘↩ for the first secondary, ⇧↩ for the second, ⌘K (or Actions)
+/// for every action of the row,
 /// Esc to back out one level. With an empty query results are grouped by
 /// kind; while searching they are one ranked list with the calculator and a
 /// matched quicklink pinned on top and web and file searches as fallbacks
@@ -46,6 +47,7 @@ struct QuickCommandPalette: View {
     @State var showsActions = false
     @State var rootPreviewVisible = false
     @State var actionIndex = 0
+    @State var actionTargetID: String?
     @State var editingQuicklinks = false
     @State var editingLinkRouter = false
     /// Bumped when a suggestion is forgotten, so the list redraws.
@@ -139,7 +141,7 @@ struct QuickCommandPalette: View {
         var isSuggestion = false
         var shortcut: String?
         let primary: PaletteAction
-        /// ⌘↩ runs the first; all of them are in the Actions panel (⌘K).
+        /// ⌘↩ runs the first, ⇧↩ the second; all of them are in the Actions panel (⌘K).
         private(set) var secondaries: [PaletteAction]
         var keywords: String = ""
         var placement: Placement = .ranked
@@ -190,9 +192,21 @@ struct QuickCommandPalette: View {
             self.placement = placement
             // 7.18 (D32): a dimmed row says why on the row itself, not only
             // in the footer once it is selected.
-            self.accessory = accessory ?? (isDimmed ? (id.hasPrefix("kill.") ? "Protected" : "Unavailable") : nil)
+            self.accessory = accessory
             self.image = image
             self.isDimmed = isDimmed
+            if isDimmed, accessory == nil { self.accessory = disabledLabel }
+        }
+
+        /// A new key binding must never turn a saved-search deletion or a
+        /// bulk clear into a one-keystroke shortcut.
+        var shiftReturnAction: PaletteAction? {
+            guard secondaries.indices.contains(1), !secondaries[1].isDestructive else { return nil }
+            return secondaries[1]
+        }
+
+        var disabledLabel: String {
+            id.hasPrefix("kill.") || id.hasPrefix("proc.") ? "Protected" : "Unavailable"
         }
 
         /// The primary action first, then the secondaries.

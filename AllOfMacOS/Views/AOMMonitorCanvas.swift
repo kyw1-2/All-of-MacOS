@@ -80,16 +80,14 @@ struct AOMMonitorCanvas: View {
     var onEditZones: (Int) -> Void
     /// 7.36 (spec §03): Window Tiling gives the map over half its height.
     var height: CGFloat = AOMMonitorCanvas.canvasHeight
-    /// 7.38: while there are no zones, the sets to start from, offered on
-    /// the selected display itself (the review: the guide inside the empty
-    /// display and the starter cards under the map were a screen apart).
-    /// Empty: no offer.
+    /// A genuinely empty preset may offer sets under the display.
+    /// Previously disabled zones are never an empty preset.
     var starters: [CustomSnapZone.Collection] = []
     var onStarter: (CustomSnapZone.Collection) -> Void = { _ in }
     @State private var monitors: [AOMMonitorInfo] = []
     /// Inspect overlapping zones without replacing the set or moving a window.
     @State private var previewedZoneID: UUID?
-    /// 7.67 (redesign P2): the starter set picked under the map. The
+    /// 7.68 (redesign P2): the starter set picked under the map. The
     /// empty display draws its zones full size; nothing is saved until Use.
     @State private var chosenStarter: CustomSnapZone.Collection? = nil
     static let canvasHeight: CGFloat = 180
@@ -159,8 +157,8 @@ struct AOMMonitorCanvas: View {
                     let placed = AOMMonitorCanvasGeometry.layout(monitors, in: proxy.size, padding: AOMSpace.x2)
                     ZStack(alignment: .topLeading) {
                         if placed.count == monitors.count {
-                            ForEach(monitors.indices, id: \.self) { index in
-                                display(monitors[index], placed[index], enabled: enabled, preview: preview, targetID: targetID)
+                            ForEach(Array(zip(monitors, placed)), id: \.0.id) { monitor, placement in
+                                display(monitor, placement, enabled: enabled, preview: preview, targetID: targetID)
                             }
                         }
                     }
@@ -169,7 +167,7 @@ struct AOMMonitorCanvas: View {
                 .frame(height: height)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Display arrangement")
-                if !starters.isEmpty, !zones.contains(where: \.isEnabled), selected != nil { starterRow }
+                if !starters.isEmpty, zones.isEmpty, selected != nil { starterRow }
                 if let monitor = selected {
                     if let preview, let target = monitors.first(where: { $0.id == targetID }) {
                         HStack(spacing: AOMSpace.x2) {
@@ -252,11 +250,12 @@ struct AOMMonitorCanvas: View {
                         .frame(width: drop.width, height: drop.height)
                         .offset(x: drop.minX, y: drop.minY)
                 }
-            } else if isSelected {
-                if enabled.isEmpty {
-                    emptyZones(in: usable)
-                }
-                ForEach(enabled) { zone in
+            } else {
+                if isSelected && enabled.isEmpty { emptyZones(in: usable) }
+                // All Zones uses the same destinations as a single-zone preview.
+                ForEach(enabled.filter {
+                    AOMMonitorCanvasGeometry.exampleDestination($0.targetDisplay, from: selectedID, monitors: monitors) == monitor.id
+                }) { zone in
                     let rect = AOMMonitorCanvasGeometry.zone(x: zone.targetX, y: zone.targetY, width: zone.targetWidth,
                                                              height: zone.targetHeight, in: usable)
                     Rectangle()
@@ -301,7 +300,7 @@ struct AOMMonitorCanvas: View {
 
     private var shownStarter: CustomSnapZone.Collection { chosenStarter ?? starters.first ?? .essentials }
 
-    /// 7.67 (redesign P2): the sets under the map, not floating inside the
+    /// 7.68 (redesign P2): the sets under the map, not floating inside the
     /// empty display — the display shows the picked set's zones full size,
     /// and only Use saves them (and turns on Drag to Snap).
     private var starterRow: some View {
@@ -328,9 +327,9 @@ struct AOMMonitorCanvas: View {
     }
 
     private func starterNote(_ set: CustomSnapZone.Collection) -> some View {
-        Text("\(set.layouts.count) zones, shown on the display")
+        Text("\(set.layouts.count) zones. Turns on Drag to Snap.")
             .aomText(AOMFont.callout, AOMColor.textGuide)
-            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func starterUse(_ set: CustomSnapZone.Collection) -> some View {
@@ -345,19 +344,16 @@ struct AOMMonitorCanvas: View {
         set.layouts.filter { $0 != .nextDisplay }.map { $0.zone() }
     }
 
-    /// 7.36 (frontend-design: an empty screen is an invitation to act): no
-    /// zones yet — the zones a first set adds, dashed. 7.38: the set under
-    /// the pointer in the offer, else the first one offered.
+    /// Dashed shapes preview the selected starter only, never a disabled layout.
     private func emptyZones(in usable: CGRect) -> some View {
-        let zones = Self.ghostZones(shownStarter)
-        let offered = !starters.isEmpty
+        let previews = starters.isEmpty ? [] : Self.ghostZones(shownStarter)
         return ZStack(alignment: .topLeading) {
-            ForEach(Array(zones.enumerated()), id: \.offset) { _, zone in
+            ForEach(Array(previews.enumerated()), id: \.offset) { _, zone in
                 let rect = AOMMonitorCanvasGeometry.zone(x: zone.targetX, y: zone.targetY, width: zone.targetWidth,
                                                          height: zone.targetHeight, in: usable).insetBy(dx: 3, dy: 3)
                 let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
-                shape.fill(offered ? Color.accentColor.opacity(0.08) : Color.clear)
-                    .overlay(shape.strokeBorder(offered ? Color.accentColor.opacity(0.55) : AOMColor.textTertiary,
+                shape.fill(Color.accentColor.opacity(0.08))
+                    .overlay(shape.strokeBorder(Color.accentColor.opacity(0.55),
                                                 style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                     .frame(width: max(0, rect.width), height: max(0, rect.height))
                     .offset(x: rect.minX, y: rect.minY)
@@ -365,9 +361,9 @@ struct AOMMonitorCanvas: View {
             // With no offer (a snap profile is active), where the sets are.
             if starters.isEmpty {
                 VStack(spacing: AOMSpace.x0_5) {
-                    Text("No zones on this display")
+                    Text(zones.isEmpty ? "No zones on this display" : "All zones are off")
                         .aomText(AOMFont.callout.weight(.medium), AOMColor.textSecondary)
-                    Text("Choose a set below to add them")
+                    Text(zones.isEmpty ? "Choose a set below to add them" : "Edit Snap Zones to turn them on")
                         .aomText(AOMFont.caption, AOMColor.textGuide)
                 }
                 .lineLimit(1)

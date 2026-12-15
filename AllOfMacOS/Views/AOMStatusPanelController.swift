@@ -29,6 +29,10 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     private weak var button: NSStatusBarButton?
     /// The status item's frame on screen while the panel is open.
     private var anchor: CGRect = .null
+    /// Hold the icon's display for the whole presentation. A screen change
+    /// closes the panel; a search or an expanded tile does not change screens.
+    private var iconBounds: CGRect = .infinite
+    var widthLimit: CGFloat { max(0, iconBounds.width - 16) }
     /// 7.11 (spec §4): a press on the icon itself can close the panel before
     /// its click arrives (the panel resigns key on mouse-down); that click
     /// must not open it again. Uptime until which a reopen is refused.
@@ -62,8 +66,9 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     static func frame(size: CGSize, under button: CGRect, visible: CGRect) -> CGRect {
         let width = min(size.width, max(visible.width - 16, 0))
         let x = min(max(visible.minX + 8, button.midX - width / 2), visible.maxX - width - 8)
-        let y = max(visible.minY + 8, button.minY - 6 - size.height)
-        return CGRect(x: x.rounded(), y: y.rounded(), width: width, height: size.height)
+        let height = min(size.height, maxHeight(visible: visible, under: button))
+        let y = max(visible.minY + 8, min(button.minY, visible.maxY) - 6 - height)
+        return CGRect(x: x.rounded(), y: y.rounded(), width: width, height: height)
     }
 
     /// 7.24.1 (agy §6.1-2): the app in front when the panel opened — where a
@@ -102,6 +107,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         // The first SwiftUI layout must use this icon's display, even when
         // the previous panel was on a taller external monitor.
         let visible = Self.iconScreen(buttonWindow.screen, anchor: anchor)?.visibleFrame ?? .zero
+        iconBounds = visible.isEmpty ? .infinite : visible
         heightLimit = Self.maxHeight(visible: visible, under: anchor)
         let hosting = NSHostingView(rootView: content)
         var size = hosting.fittingSize
@@ -119,7 +125,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         panel.title = "AOM Menu Bar Panel"
         panel.delegate = self
         panel.contentView = hosting
-        panel.setFrame(Self.frame(size: size, under: anchor, visible: visible.isEmpty ? .infinite : visible), display: true)
+        panel.setFrame(Self.frame(size: size, under: anchor, visible: iconBounds), display: true)
         AOMHUDWindow.present(panel, makeKey: true)
         self.panel = panel
         // The icon reads as pressed while its panel is open. After this
@@ -155,10 +161,10 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         guard let panel, let hosting = panel.contentView else { return }
         var size = hosting.fittingSize
         size.height = min(size.height, heightLimit)
-        guard abs(size.height - panel.frame.height) > 0.5 else { return }
-        var frame = panel.frame
-        frame.origin.y += frame.height - size.height
-        frame.size = size
+        // fittingSize can return the full 360 pt even on a 300 pt screen.
+        // Clamp the SwiftUI content and the window on every resize, not just show.
+        let frame = Self.frame(size: size, under: anchor, visible: iconBounds)
+        guard abs(frame.height - panel.frame.height) > 0.5 || abs(frame.width - panel.frame.width) > 0.5 else { return }
         // 7.55: the panel grows and shrinks under its top edge, like Control
         // Center's modules (it jumped); Reduce Motion keeps the jump.
         guard panel.isVisible, !AOMMotion.systemReduceMotion else {
@@ -195,6 +201,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
             reopenBlockedUntil = ProcessInfo.processInfo.systemUptime + 0.8
         }
         anchor = .null
+        iconBounds = .infinite
         overlay.release()
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }

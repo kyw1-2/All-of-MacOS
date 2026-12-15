@@ -257,7 +257,7 @@ struct AOMMenuBarCraftPanel: View {
             if let openMenu, !ids.contains(openMenu) { toggleMenu(nil) }
         }
         .padding(AOMMenuBarPanelStyle.inset)
-        .frame(width: Self.width)
+        .frame(width: min(Self.width, AOMStatusPanelController.shared.widthLimit))
         .onChange(of: openMenu) { _, _ in DispatchQueue.main.async { onResize() } }
         .onChange(of: openCommands?.map(\.id)) { _, ids in
             guard let selectedOptionID else { return }

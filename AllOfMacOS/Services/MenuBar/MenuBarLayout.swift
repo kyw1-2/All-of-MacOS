@@ -47,6 +47,18 @@ struct MenuBarLayoutItem: Identifiable, Equatable {
 
 /// Pure rules, for tests.
 enum MenuBarLayoutPolicy {
+    /// An ordinal can belong to a different icon after a rescan. A retry
+    /// needs one unique, live match from the original process.
+    static func match(_ item: AOMMenuShelfItem, in items: [AOMMenuShelfItem]) -> AOMMenuShelfItem? {
+        let sameApp = items.filter { $0.pid == item.pid && $0.ownerBundleID == item.ownerBundleID }
+        if let key = item.stableKey {
+            let matches = sameApp.filter { $0.stableKey == key }
+            return matches.count == 1 ? matches.first : nil
+        }
+        guard item.siblings == 1, sameApp.count == 1, sameApp.first?.siblings == 1 else { return nil }
+        return sameApp.first
+    }
+
     /// Which lane an item is in, from where it sits against AOM's dividers.
     /// Without the Hider everything is Shown; without a position, Hidden.
     /// Edges, not centres: a collapsed divider is 10,000 pt wide, its
@@ -302,6 +314,10 @@ final class MenuBarLayoutModel: ObservableObject {
         let neighbor: AOMMenuShelfItem?
     }
     @Published private(set) var lastMove: MoveUndo?
+    /// A single physical move can be outstanding. Retry only after the user
+    /// asks, and never infer the target or its neighbour from a reused row.
+    @Published private(set) var unconfirmedMove: MoveUndo?
+    private var assignmentRevision = 0
     @Published private(set) var lastRefresh: Date?
     @Published private(set) var scanNotice: String?
     @Published private(set) var positionReview: MenuBarPositionReview?
@@ -566,6 +582,7 @@ final class MenuBarLayoutModel: ObservableObject {
         }
         let target = entry.item
         let neighborItem = neighbor.flatMap { key in items.first { $0.id == key }?.item }
+        let request = MoveUndo(item: target, section: section, neighbor: neighborItem)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
             guard let self else { return }
             let frames = hider.axFrames()
@@ -577,15 +594,16 @@ final class MenuBarLayoutModel: ObservableObject {
                 let snapshot = AOMMenuShelfProbe.snapshot(apps: apps, deadline: 1.5)
                 func fresh(_ item: AOMMenuShelfItem?) -> CGRect? {
                     guard let item else { return nil }
-                    let live = snapshot.items.filter { $0.pid == item.pid }
-                    if let key = item.stableKey { return live.first { $0.stableKey == key }?.frame }
-                    return live.first { $0.ordinal == item.ordinal && $0.siblings == item.siblings }?.frame
+                    return MenuBarLayoutPolicy.match(item, in: snapshot.items)?.frame
                 }
                 let from = fresh(target)
-                let to = MenuBarLayoutPolicy.dropPoint(section: section, before: fresh(neighborItem), toggle: frames.toggle,
+                let before = fresh(neighborItem)
+                let to = MenuBarLayoutPolicy.dropPoint(section: section, before: before, toggle: frames.toggle,
                                                        divider: frames.divider, always: frames.always)
                 var moved = false
-                if let from, let to, from.width > 0, MenuBarLayoutPolicy.isVisible(from, displays: displays) {
+                if let from, let to, from.width > 0, (neighbor == nil || before != nil),
+                   MenuBarLayoutPolicy.isVisible(from, displays: displays),
+                   before.map({ MenuBarLayoutPolicy.isVisible($0, displays: displays) }) ?? true {
                     MenuBarCommandDrag.perform(from: CGPoint(x: from.midX, y: from.midY), to: to)
                     moved = true
                 }
@@ -595,6 +613,7 @@ final class MenuBarLayoutModel: ObservableObject {
                     self.busy = false
                     if !moved {
                         hider.endInspection()
+                        if neighbor == nil || neighborItem != nil { self.unconfirmedMove = request }
                         self.status = "\(target.displayName) isn't on screen (behind the notch?). ⌘-drag it yourself, then Refresh."
                         return
                     }
@@ -606,10 +625,16 @@ final class MenuBarLayoutModel: ObservableObject {
                         guard let self, current else { return }
                         self.busy = false
                         self.lastRefresh = Date()
-                        if self.entry(for: target)?.section == section {
+                        let placed = self.entry(for: target)
+                        let neighbor = neighborItem.flatMap { self.entry(for: $0) }
+                        let orderConfirmed = neighborItem == nil || (neighbor?.section == section &&
+                            (placed?.item.frame?.midX ?? .infinity) < (neighbor?.item.frame?.midX ?? -.infinity))
+                        if placed?.section == section && placed?.item.frame != nil && orderConfirmed {
+                            self.unconfirmedMove = nil
                             self.status = "Moved \(target.displayName) to \(section.title)."
                             self.lastMove = undo
                         } else {
+                            self.unconfirmedMove = request
                             self.status = "macOS didn't move \(target.displayName). Hold ⌘ and drag it in the menu bar, then Refresh."
                         }
                     }
@@ -618,18 +643,32 @@ final class MenuBarLayoutModel: ObservableObject {
         }
     }
 
+    func retryMove() {
+        guard !busy, !isSample, let request = unconfirmedMove else { return }
+        let neighbor = request.neighbor.flatMap { self.entry(for: $0) }
+        guard let entry = self.entry(for: request.item), request.neighbor == nil || neighbor?.section == request.section,
+              !MenuBarTriggers.shared.settling, NSEvent.pressedMouseButtons == 0 else {
+            status = "The icons changed. Read the icons again and select the one to move."
+            return
+        }
+        move(entry.id, to: request.section, before: neighbor?.id)
+    }
+
     /// Puts the last moved icon back: its old lane, left of the icon that
     /// was right of it (both found again after the rescans).
     func undoLastMove() {
         guard let undo = lastMove, let moved = self.entry(for: undo.item) else { lastMove = nil; return }
-        move(moved.id, to: undo.section, before: undo.neighbor.flatMap { self.entry(for: $0)?.id }, undoable: false)
+        let neighbor = undo.neighbor.flatMap { self.entry(for: $0) }
+        guard undo.neighbor == nil || neighbor?.section == undo.section else {
+            status = "The neighboring icon changed. Read the icons again."
+            return
+        }
+        move(moved.id, to: undo.section, before: neighbor?.id, undoable: false)
     }
 
-    /// An item from an earlier scan in this one: by its stable key, else by
-    /// app and name (row IDs carry ordinals, which move with the icons).
     private func entry(for item: AOMMenuShelfItem) -> MenuBarLayoutItem? {
-        items.first { $0.item.stableKey != nil && $0.item.stableKey == item.stableKey }
-            ?? items.first { $0.item.pid == item.pid && $0.item.baseName == item.baseName }
+        guard let match = MenuBarLayoutPolicy.match(item, in: items.map(\.item)) else { return nil }
+        return items.first { $0.item == match }
     }
 
     /// The icon right of `entry` in its lane, as the last scan placed them.
@@ -642,6 +681,9 @@ final class MenuBarLayoutModel: ObservableObject {
     /// 7.10 (macOS 27): an app's section is a setting, applied at once —
     /// all of its icons move together, nothing is dragged in the menu bar.
     func assign(_ bundle: String, to section: MenuBarSection, name: String) {
+        assignmentRevision &+= 1
+        let ticket = assignmentRevision
+        let arrangement = MenuBarTriggers.shared.arrangementRevision
         MenuBarSectionStore.set(section, for: bundle)
         positionReview = positionReview?.invalidated()
         for index in items.indices where items[index].item.ownerBundleID == bundle && items[index].lockedReason == nil {
@@ -652,18 +694,25 @@ final class MenuBarLayoutModel: ObservableObject {
         // Gemini 7.10: with icons showing, a move to Hidden changed nothing you
         // could see — hide now, as Bartender does when you drop it there.
         if section != .shown, hider.isRunning, !hider.isCollapsed, !MenuBarTriggers.shared.wideHold {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MenuBarHider.shared.collapse(quiet: true) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                let triggers = MenuBarTriggers.shared
+                guard self?.assignmentRevision == ticket, triggers.arrangementRevision == arrangement,
+                      !triggers.settling, !triggers.wideHold, NSEvent.pressedMouseButtons == 0,
+                      MenuBarSectionStore.all[bundle] == section, hider.isRunning, !hider.isCollapsed else { return }
+                hider.collapse(quiet: true)
+            }
         }
         switch section {
         case .shown: status = "\(name) stays in the menu bar."
-        case .hidden: status = hider.isRunning ? "\(name) hides; ❮ or the Bar shows it." : "\(name) will hide once Hide icons is on."
-        case .alwaysHidden: status = hider.isRunning ? "\(name) shows only with ⌥-click or Show All." : "\(name) will hide once Hide icons is on."
+        case .hidden: status = hider.isRunning ? "\(name) assigned to Hidden. Use ❮ or the Bar to reveal it." : "\(name) will hide once Hide icons is on."
+        case .alwaysHidden: status = hider.isRunning ? "\(name) assigned to Always Hidden. Use ⌥-click or Show All." : "\(name) will hide once Hide icons is on."
         }
     }
 
     /// A preset changed every app's section: the lanes follow at once.
     func reloadSections() {
         guard !isSample else { return }
+        assignmentRevision &+= 1
         let sections = MenuBarSectionStore.all
         positionReview = positionReview?.invalidated()
         for index in items.indices where items[index].lockedReason == nil {

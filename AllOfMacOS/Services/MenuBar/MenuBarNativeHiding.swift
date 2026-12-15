@@ -1,6 +1,7 @@
 import AOMCore
 import AOMMenuBarNative
 import AppKit
+import Combine
 import os
 
 private let menuBarLog = AOMApp.log("menu-bar")
@@ -62,8 +63,25 @@ enum MenuBarSectionStore {
     }
 }
 
+/// A rejection can be transient during display changes or launch. Four
+/// attempts in all; never replay a physical drag or change the user's choice.
+enum MenuBarMoveRecovery {
+    static func retryDelay(after attempt: Int) -> TimeInterval? {
+        switch attempt {
+        case 1: return 0.45
+        case 2: return 0.9
+        case 3: return 1.8
+        default: return nil
+        }
+    }
+
+    static func affected(_ items: [MenuBarLayoutItem], sections: Set<MenuBarSection>) -> Int {
+        items.filter { $0.lockedReason == nil && sections.contains($0.section) }.count
+    }
+}
+
 @MainActor
-final class MenuBarNativeHiding {
+final class MenuBarNativeHiding: ObservableObject {
     static let shared = MenuBarNativeHiding()
 
     /// macOS 27 or later with the restriction available, running from an
@@ -80,6 +98,7 @@ final class MenuBarNativeHiding {
     private var assertion: AnyObject?
     private(set) var allowed: [String]?
     private var generation = 0
+    @Published private(set) var rejectedSections: Set<MenuBarSection> = []
     private var launchObserver: NSKeyValueObservation?
     private var launchWork: DispatchWorkItem?
     /// The sections the current hold hides (to re-hold when apps start).
@@ -91,6 +110,10 @@ final class MenuBarNativeHiding {
 
     /// Hides the apps in these sections; nil leaves everything visible.
     func hide(_ sections: Set<MenuBarSection>, completion: ((Bool) -> Void)? = nil) {
+        apply(sections, attempt: 1, completion: completion)
+    }
+
+    private func apply(_ sections: Set<MenuBarSection>, attempt: Int, completion: ((Bool) -> Void)?) {
         // A lift whose request this one replaces never started its timer.
         if let lift, lift.timer == nil { self.lift = nil }
         hiding = sections
@@ -102,7 +125,39 @@ final class MenuBarNativeHiding {
         let list = MenuBarSectionStore.allowed(running: running, sections: placed, hiding: sections,
                                                own: Bundle.main.bundleIdentifier ?? AOMApp.bundleID)
         // The same list again (a helper process started) changes nothing.
-        if isHolding, list == allowed { completion?(true) } else { activate(list, completion: completion) }
+        if isHolding, list == allowed {
+            generation &+= 1 // supersede a different list still awaiting macOS
+            rejectedSections = []
+            completion?(true)
+        } else {
+            let revision = MenuBarTriggers.shared.arrangementRevision
+            activate(list) { [weak self] ok in
+                guard let self else { return }
+                if ok {
+                    self.rejectedSections = []
+                    completion?(true)
+                    return
+                }
+                guard let delay = MenuBarMoveRecovery.retryDelay(after: attempt) else {
+                    self.rejectedSections = sections
+                    completion?(false)
+                    return
+                }
+                let ticket = self.generation
+                let screens = MenuBarPositionReview.currentScreens()
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self, self.generation == ticket, self.hiding == sections else { return }
+                    let triggers = MenuBarTriggers.shared
+                    guard triggers.arrangementRevision == revision, !triggers.settling,
+                          NSEvent.pressedMouseButtons == 0, screens == MenuBarPositionReview.currentScreens() else {
+                        self.rejectedSections = sections
+                        completion?(false)
+                        return
+                    }
+                    self.apply(sections, attempt: attempt + 1, completion: completion)
+                }
+            }
+        }
         watchLaunches()
     }
 
@@ -110,6 +165,7 @@ final class MenuBarNativeHiding {
     func release() {
         generation &+= 1
         hiding = []
+        rejectedSections = []
         endLift()
         if let assertion { AOMMenuBarNativeInvalidate(assertion) }
         assertion = nil

@@ -57,6 +57,12 @@ final class KeepAwakeService: ObservableObject {
         return battery.percent
     }
 
+    /// 7.69 (Ghidra spec #3, as KeepingYouAwake): Low Power Mode ends a
+    /// session and refuses a new one while the rule is on.
+    var blockedByLowPower: () -> Bool = {
+        KeepAwakeRules.shared.stopsInLowPowerMode && ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
     @Published private(set) var current: Assertion?
 
     /// Why the current assertion exists: the user, or a rule that also ends it.
@@ -91,6 +97,11 @@ final class KeepAwakeService: ObservableObject {
         if let percent = blockedBatteryPercent() {
             clearCurrent()
             GestureHUD.shared.show(title: "Keep Awake Off", detail: "Battery at \(percent)%")
+            return false
+        }
+        if blockedByLowPower() {
+            clearCurrent()
+            GestureHUD.shared.show(title: "Keep Awake Off", detail: "Low Power Mode is on")
             return false
         }
         // Acquire the replacement first so a refusal leaves a live session intact.
@@ -156,6 +167,7 @@ final class KeepAwakeRules {
     static let externalDisplayKey = "AOMKeepAwakeWhileExternalDisplay"
     static let batteryFloorKey = "AOMKeepAwakeBatteryFloor"
     static let batteryFloors = [10, 20, 30, 50]
+    static let lowPowerKey = "AOMKeepAwakeStopsInLowPowerMode"
 
     private var observers: [NSObjectProtocol] = []
     private var powerSource: UUID? // 7.27: AOMPowerSourceMonitor token
@@ -163,6 +175,12 @@ final class KeepAwakeRules {
     var whileExternalDisplay: Bool {
         get { UserDefaults.standard.bool(forKey: Self.externalDisplayKey) }
         set { UserDefaults.standard.set(newValue, forKey: Self.externalDisplayKey); evaluateDisplays() }
+    }
+
+    /// On unless turned off: Low Power Mode lets the Mac sleep again.
+    var stopsInLowPowerMode: Bool {
+        get { UserDefaults.standard.object(forKey: Self.lowPowerKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.lowPowerKey); evaluateLowPower() }
     }
 
     /// 0: never stop for the battery.
@@ -201,6 +219,10 @@ final class KeepAwakeRules {
             forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { KeepAwakeRules.shared.evaluateDisplays() }
             })
+        observers.append(NotificationCenter.default.addObserver(
+            forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { KeepAwakeRules.shared.evaluateLowPower() }
+            })
         // Power changes re-check the display rule too (Codex D01): after a
         // low-battery stop, plugging in brings an external display's
         // session back without waiting for a display event.
@@ -221,7 +243,8 @@ final class KeepAwakeRules {
         let battery = SystemStatus.battery()
         let lowBattery = Self.shouldStopForBattery(floor: batteryFloor, percent: battery?.percent,
                                                    onBattery: battery.map { !$0.onPower } ?? false)
-        let wanted = Self.wantsDisplayAssertion(enabled: whileExternalDisplay, builtInFlags: flags) && !lowBattery
+        let wanted = Self.wantsDisplayAssertion(enabled: whileExternalDisplay, builtInFlags: flags)
+            && !lowBattery && !awake.blockedByLowPower()
         if wanted, !awake.isActive {
             awake.start(minutes: nil, keepDisplay: false, origin: .externalDisplay)
         } else if !wanted, awake.isActive, awake.origin == .externalDisplay {
@@ -232,6 +255,18 @@ final class KeepAwakeRules {
     }
 
     func evaluateBattery() { evaluateBattery(battery: SystemStatus.battery()) }
+
+    func evaluateLowPower() {
+        let awake = KeepAwakeService.shared
+        guard awake.blockedByLowPower() else {
+            // Only the display rule can start again, never a cancelled manual timer.
+            if whileExternalDisplay { evaluateDisplays() }
+            return
+        }
+        guard awake.hasAssertion else { return }
+        awake.stop()
+        GestureHUD.shared.show(title: "Keep Awake Off", detail: "Low Power Mode is on")
+    }
 
     func evaluateBattery(battery: SystemStatus.Battery?) {
         let awake = KeepAwakeService.shared

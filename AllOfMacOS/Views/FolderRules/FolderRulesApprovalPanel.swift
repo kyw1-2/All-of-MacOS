@@ -5,8 +5,8 @@ import SwiftUI
 
 /// The floating "ask first" card: when a rule wants to move something to the
 /// Trash, optimize, compress, extract or install, it asks here without taking
-/// focus from the app in front. Skip and the approve button act at once;
-/// Review… opens the page. Closing the card keeps the question waiting on
+/// focus from the app in front. A batch or a lasting permission gets an
+/// explicit review. Review… opens the page. Closing the card keeps the question waiting on
 /// the page and in the status menu.
 @MainActor
 final class FolderRulesApprovalPanel {
@@ -107,9 +107,13 @@ struct FolderRulesApprovalCard: View {
                     close()
                 }
                 Spacer(minLength: AOMSpace.x2)
-                Button("Skip") { engine.skip(approval) }
+                Button(FolderRulesDecision.title(approval, skip: true)) {
+                    FolderRulesDecision.choose(approval, engine: engine, skip: true)
+                }
                     .help("Leaves these items alone; the rule won't ask about them again")
-                Button(approval.verb) { engine.approve(approval, alwaysAllow: alwaysAllow) }
+                Button(FolderRulesDecision.title(approval, alwaysAllow: alwaysAllow)) {
+                    FolderRulesDecision.choose(approval, engine: engine, alwaysAllow: alwaysAllow)
+                }
                     .aomPrimaryButton()
             }
         }
@@ -128,5 +132,50 @@ struct FolderRulesApprovalCard: View {
         }
         if remaining > 0 { text += ". \(remaining) more \(remaining == 1 ? "question waits" : "questions wait") on the page." }
         return text
+    }
+}
+
+/// The compact card can only name a few files. Review every path before a
+/// batch decision or a permanent grant, keeping the displayed requests fixed.
+@MainActor
+enum FolderRulesDecision {
+    static func title(_ approval: FolderRuleApproval, skip: Bool = false, alwaysAllow: Bool = false) -> String {
+        let verb = skip ? "Skip" : approval.verb
+        return approval.requests.count > 1 || alwaysAllow ? verb + "…" : verb
+    }
+
+    static func choose(_ approval: FolderRuleApproval, engine: FolderRulesEngine, skip: Bool = false, alwaysAllow: Bool = false) {
+        if approval.requests.count > 1 || alwaysAllow {
+            let alert = NSAlert()
+            alert.messageText = skip ? "Skip these \(approval.requests.count) items?" : approval.question
+            var detail = "“\(approval.ruleName)” in \(approval.folderName)."
+            if skip { detail += " The rule won't ask about these items again." }
+            else {
+                detail += " \(approval.steps)"
+                if alwaysAllow { detail += "\nFuture matches will also run without asking. Replacing an installed app still asks." }
+            }
+            alert.informativeText = detail
+            let list = ScrollView {
+                LazyVStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    ForEach(approval.requests) { request in
+                        Text(verbatim: FolderRulesSafety.display(request.info.url))
+                            .font(AOMFont.callout)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                }
+                .padding(AOMSpace.x2)
+            }.frame(width: 360, height: CGFloat(min(6, approval.requests.count)) * 38)
+            let view = NSHostingView(rootView: list)
+            view.frame.size = view.fittingSize
+            alert.accessoryView = view
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: skip ? "Skip" : (alwaysAllow ? "Run and Always Allow" : approval.verb))
+            AOMOverlayActivation.activateForOverlay()
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
+        // The engine checks full equality, not just an approval group UUID.
+        if skip { engine.skip(approval) } else { engine.approve(approval, alwaysAllow: alwaysAllow) }
     }
 }

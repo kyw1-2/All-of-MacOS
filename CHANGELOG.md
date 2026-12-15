@@ -1,3 +1,13 @@
+## [7.69.0] - 2026-12-15 — Clearer controls and safer follow-through
+
+- Launcher: keyboard movement respects active text entry, reserved actions don't repeat, and typed Keep Awake durations work in English and Korean.
+- Files and Folder Rules: removal identifies what it affects, preview and apply stay distinct, and changing permission for a running rule waits for Apply.
+- Audio: keyboard and VoiceOver volume steps advance consistently around 100%, including fractional readback.
+- Clipboard: show a file clip's items together in Finder. Text previews show character count and keep metadata behind Details on narrow layouts. RGB literals and hex colors use swatches with contrasting labels.
+- Settings and Battery: the capture shortcut recorder names conflicts without replacing the old binding. Charge Limit distinguishes a pending request from what macOS last confirmed.
+- Capture and Recording: recording controls keep a stable Pause button, and the region outline is only shown when AOM is excluded from the stream.
+- The 7.68 Focus, Window Tiling, System Tools, Activity and Appearance redesigns are included.
+
 ## [7.68.0] - 2026-12-15 — The redesign's five P2 screens
 
 - Window Tiling: with no zones yet, the zone sets are a segmented choice under the display map instead of cards floating in the empty display; the picked set is drawn full size on the display, its count beside the choice, and only Use saves it. Require ⌥ Option and Show snap preview show only while Drag to Snap is on.

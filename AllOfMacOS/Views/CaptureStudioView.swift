@@ -421,6 +421,7 @@ struct CaptureStudioView: View {
                 captureToolbar
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Capture tools")
+                    .modifier(CaptureScreenAccessNotice())
                 if !history.entries.isEmpty {
                     filterBar
                 }

@@ -15,6 +15,7 @@ struct ShortcutsSettingsView: View {
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
     @State private var recordingAction: CaptureShortcutAction? = nil
     @State private var eventMonitor: Any? = nil
+    @State private var recordingConflict: String?
 
     /// Derived from the enum's own category metadata, so a new action can
     /// never ship registered-but-invisible again (the audit's completeness gap:
@@ -107,9 +108,17 @@ struct ShortcutsSettingsView: View {
 
     // MARK: - Shortcut Row
 
+    @ViewBuilder
     private func shortcutRow(for action: CaptureShortcutAction) -> some View {
         AOMInlineSettingRow(action.displayName, detail: subtitle(for: action), symbol: action.iconName) {
             shortcutRecorder(for: action)
+        }
+        if recordingAction == action, let recordingConflict {
+            Label(recordingConflict, systemImage: "exclamationmark.circle")
+                .aomText(AOMFont.callout, AOMColor.warningText)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, AOMSpace.rowInset)
+                .accessibilityAddTraits(.updatesFrequently)
         }
     }
 
@@ -180,28 +189,39 @@ struct ShortcutsSettingsView: View {
         KeyboardMonitor.beginShortcutRecording()
 
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
-            // ESC cancels recording
-            if event.keyCode == 53 {
+            guard !event.isARepeat else { return nil }
+            // ESC always cancels; only bare Delete clears the previous value.
+            if event.keyCode == UInt16(kVK_Escape) {
                 stopRecording()
                 return nil
             }
 
-            // Backspace or Delete clears shortcut
-            if event.keyCode == 51 || event.keyCode == 117 {
+            let shortcut = KeyboardShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags)
+            if shortcut.modifiers.isEmpty, event.keyCode == UInt16(kVK_Delete) || event.keyCode == UInt16(kVK_ForwardDelete) {
                 shortcuts.setShortcut(nil, for: action)
                 stopRecording()
                 return nil
             }
-
-            let cleanMods = event.modifierFlags.intersection([.command, .option, .control, .shift, .function])
-            // Only accept when at least one modifier key is pressed
-            if !cleanMods.isEmpty {
-                let shortcut = KeyboardShortcut(keyCode: event.keyCode, modifiers: cleanMods)
-                shortcuts.setShortcut(shortcut, for: action)
-                stopRecording()
+            guard !shortcut.modifiers.subtracting(.function).isEmpty else { return nil }
+            let currentOwners = CaptureShortcutAction.allCases.compactMap { other -> String? in
+                guard other != action, shortcuts.shortcut(for: other) == shortcut else { return nil }
+                return other.displayName
+            }
+            let preset = AppState.current?.currentPreset
+            let uses = PaletteHotkeyStore.shared.usages(of: shortcut, triggers: preset?.triggers ?? [],
+                                                        groups: preset?.activationGroups ?? [])
+            let otherOwners = uses.compactMap { usage -> String? in
+                guard usage.kind != .aomShortcut, usage.isEnabled else { return nil }
+                return usage.title
+            }
+            let textOwner = TextCaptureShortcuts.shared.matchingAction(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers)
+            let owners = currentOwners + otherOwners + [textOwner?.displayName].compactMap { $0 }
+            guard owners.isEmpty else {
+                recordingConflict = "\(shortcut.displayString) is in use: \(owners.formatted(.list(type: .and)))."
                 return nil
             }
-
+            shortcuts.setShortcut(shortcut, for: action)
+            stopRecording()
             return nil
         }
     }
@@ -213,6 +233,7 @@ struct ShortcutsSettingsView: View {
             eventMonitor = nil
         }
         recordingAction = nil
+        recordingConflict = nil
     }
 
     // MARK: - Helpers

@@ -47,9 +47,29 @@ final class AOMLauncherUninstallSafetyTests: XCTestCase {
     }
 
     func testAnUninstallOrConfirmationCannotConsumeHeldReturn() {
-        XCTAssertTrue(QuickCommandPalette.blocksRepeatedReturn(on: .uninstallApps))
-        XCTAssertTrue(QuickCommandPalette.blocksRepeatedReturn(on: .uninstallReview(app)))
-        XCTAssertTrue(QuickCommandPalette.blocksRepeatedReturn(on: .confirm))
-        XCTAssertFalse(QuickCommandPalette.blocksRepeatedReturn(on: nil))
+        // The guard runs before route dispatch; the root and every review share it.
+        for code: UInt16 in [36, 76] {
+            XCTAssertTrue(QuickCommandPalette.blocksRepeatedReturn(code: code, isRepeat: true, multiline: false))
+            XCTAssertFalse(QuickCommandPalette.blocksRepeatedReturn(code: code, isRepeat: false, multiline: false))
+            XCTAssertFalse(QuickCommandPalette.blocksRepeatedReturn(code: code, isRepeat: true, multiline: true))
+        }
+        XCTAssertFalse(QuickCommandPalette.blocksRepeatedReturn(code: 125, isRepeat: true, multiline: false))
+    }
+
+    func testShiftReturnNeverFallsThroughToADeletionOrThePrimary() {
+        typealias Action = QuickCommandPalette.PaletteAction
+        var calls: [String] = []
+        func row(_ actions: [Action]) -> QuickCommandPalette.PaletteItem {
+            .init(id: "fixture", title: "Fixture", subtitle: "", icon: "doc", section: .commands,
+                  primary: Action(title: "Open") { calls.append("open") }, secondaries: actions)
+        }
+        let first = Action(title: "First") { calls.append("first") }
+        let second = Action(title: "Second") { calls.append("second") }
+        let remove = Action(title: "Remove", isDestructive: true) { calls.append("remove") }
+        row([]).shiftReturnAction?.run()
+        row([first]).shiftReturnAction?.run()
+        row([first, remove]).shiftReturnAction?.run()
+        row([first, second]).shiftReturnAction?.run()
+        XCTAssertEqual(calls, ["second"])
     }
 }

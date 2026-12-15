@@ -206,7 +206,9 @@ extension AppAudioEngine {
             let recovering = !recoveringAirPlayUIDs.isEmpty &&
                 controlSnapshot.targetOutputUID(for: state.bundleID, defaults: d).map { recoveringAirPlayUIDs.contains($0) } == true
             state.error = airPlayBypassed || !isEnabled || recovering ? nil : errors[state.pid]
-            state.processingStatus = status(pid: state.pid, bundleID: sessions[state.pid]?.bundleID ?? state.bundleID)
+            let status = self.status(pid: state.pid, bundleID: sessions[state.pid]?.bundleID ?? state.bundleID)
+            state.processing = status.phase
+            state.processingStatus = status.detail
             // Meters have their own observable model. Do not invalidate an
             // entire application list for a changing sample peak.
             state.peakLevel = 0

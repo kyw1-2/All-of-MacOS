@@ -93,7 +93,13 @@ extension QuickCommandPalette {
                                      // loop, because SwiftUI runs ↩ inside a view update and
                                      // publishing there is undefined behaviour (the CI probe
                                      // logged it on every question).
+                                     let requestedQuery = query
                                      DispatchQueue.main.async {
+                                         guard navigation.current == .killProcess, query == requestedQuery,
+                                               isPresented, !showsActions,
+                                               (selectedID ?? results.first?.id) == entry.id,
+                                               screens.processes?.contains(where: { $0.id == entry.id && !$0.isProtected }) == true
+                                         else { return }
                                          // 7.53.3: the question pins the selection to its
                                          // process, so a reorder moves the selection with it.
                                          selectedID = entry.id
@@ -433,12 +439,7 @@ extension QuickCommandPalette {
                            icon: entry.kind.symbol, group: nil, section: .clipboard,
                            primary: PaletteAction(title: pasteTitle, symbol: "doc.on.clipboard") {
                                guard copyEntry(entry.id, plainText: false), canPaste, let target else { return }
-                               Self.paste(into: target, triesLeft: 10) { pasted in
-                                   if !pasted {
-                                       GestureHUD.shared.show(title: "Copied",
-                                                              detail: "\(target.localizedName ?? "The app") didn't come back in time — press ⌘V there.")
-                                   }
-                               }
+                               Self.paste(into: target)
                            },
                            secondaries: secondaries)
             item.keywords = entry.sourceName ?? ""
@@ -447,15 +448,28 @@ extension QuickCommandPalette {
         }
     }
 
-    /// ⌘V to the app once it is frontmost again (the panel gave focus back).
-    static func paste(into target: NSRunningApplication, triesLeft: Int, done: @escaping (Bool) -> Void = { _ in }) {
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier {
-            done(ClipboardStackPasteMonitor.sendPaste(to: target))
-        } else if triesLeft > 0, !target.isTerminated {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { paste(into: target, triesLeft: triesLeft - 1, done: done) }
-        } else {
-            done(false)
+    /// Wait for the original app, never for a different clipboard or a
+    /// second launcher presentation. Do not retry an attempted paste.
+    static func paste(into target: NSRunningApplication) {
+        let board = NSPasteboard.general
+        let change = board.changeCount
+        let launcher = AOMLauncherController.shared
+        let ticket = launcher.presentation
+        func attempt(_ remaining: Int) {
+            guard launcher.presentation == ticket, !launcher.isVisible, !ScreenLock.isLocked,
+                  board.changeCount == change else {
+                GestureHUD.shared.show(title: "Paste Cancelled", detail: "The clipboard or active window changed.")
+                return
+            }
+            if !target.isTerminated, NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier {
+                if ClipboardStackPasteMonitor.sendPaste(to: target) { return }
+            } else if remaining > 0, !target.isTerminated {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { attempt(remaining - 1) }
+                return
+            }
+            GestureHUD.shared.show(title: "Copied", detail: "Press ⌘V in \(target.localizedName ?? "the original app").")
         }
+        attempt(10)
     }
 
     // Window Management: every layout WindowManager performs, grouped.
@@ -505,6 +519,14 @@ extension QuickCommandPalette {
             item.aliases = choice.aliases
             items.append(item)
         }
+        let stops = rules.stopsInLowPowerMode
+        items.append(screenRow("awake.lowPower", "Let the Mac Sleep in Low Power Mode",
+                         awake.blockedByLowPower() ? "Blocking new sessions now" : "Ends a session when Low Power Mode starts",
+                         icon: "battery.25percent", group: "Rules",
+                         primary: PaletteAction(title: stops ? "Turn Off Rule" : "Turn On Rule", effect: .stay) {
+                             rules.stopsInLowPowerMode.toggle()
+                             screens.show(rules.stopsInLowPowerMode ? "Low Power Mode stops Keep Awake" : "Low Power Mode rule off")
+                         }, accessory: stops ? "On" : "Off"))
         items.append(screenRow("awake.rule", "While a Display Is Connected", "Turn Keep Awake on whenever an external display is connected",
                          icon: "display.2", group: "Rules",
                          primary: PaletteAction(title: rules.whileExternalDisplay ? "Turn Off Rule" : "Turn On Rule", effect: .stay) {

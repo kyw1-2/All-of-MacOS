@@ -27,6 +27,48 @@ final class TextCaptureHUDController {
     private var duration: TimeInterval = 6
     private(set) var currentModel: TextCaptureHUDModel?
 
+    private var recognitionTask: Task<Void, Never>?
+    private var recognitionPanel: NSPanel?
+    private var firstRecognition = true
+
+    /// Never flash a window for fast selections. A slow read gets its own
+    /// click-through panel, not a key window or a copy of the captured text.
+    func beginRecognition() {
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        recognitionTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled, let self, NSApp != nil, !ScreenLock.isLocked else { return }
+            let first = self.firstRecognition
+            let view = HStack(spacing: AOMSpace.x3) {
+                ProgressView().controlSize(.small)
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    Text("Recognizing Text").font(AOMFont.body.weight(.medium))
+                    if first {
+                        Text("The first scan can take longer.").font(AOMFont.callout).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(AOMSpace.x3)
+            .aomFloatingGlass()
+            .fixedSize()
+            let host = NSHostingView(rootView: view)
+            let size = host.fittingSize
+            let panel = AOMHUDWindow.passivePanel(size: size, level: .statusBar)
+            panel.contentView = host
+            panel.setFrameOrigin(Self.origin(for: size, anchor: nil))
+            self.recognitionPanel = panel
+            AOMHUDWindow.present(panel)
+        }
+    }
+
+    func endRecognition() {
+        firstRecognition = false
+        recognitionTask?.cancel()
+        recognitionTask = nil
+        recognitionPanel?.orderOut(nil)
+        recognitionPanel = nil
+    }
+
     /// Builds the panel and lays out a sample result once, off screen, so the
     /// first real result appears without SwiftUI's cold-start cost.
     func prewarm() {

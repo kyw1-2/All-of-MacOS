@@ -256,14 +256,20 @@ struct FolderRulesNotices: View {
     var body: some View {
         ForEach(engine.approvals) { approval in
             AOMNotice(.info, approval.question, detail: approvalDetail(approval)) {
-                Button("Skip") { engine.skip(approval) }
+                Button(FolderRulesDecision.title(approval, skip: true)) {
+                    FolderRulesDecision.choose(approval, engine: engine, skip: true)
+                }
                     .help("Leaves these items alone; the rule won't ask about them again")
-                Button(approval.verb) { engine.approve(approval) }
+                Button(FolderRulesDecision.title(approval)) {
+                    FolderRulesDecision.choose(approval, engine: engine)
+                }
                     .aomPrimaryButton()
                     .help("Runs the rule on these items now")
             }
             .contextMenu {
-                Button("Always Allow for This Rule") { engine.approve(approval, alwaysAllow: true) }
+                Button("Always Allow for This Rule…") {
+                    FolderRulesDecision.choose(approval, engine: engine, alwaysAllow: true)
+                }
                 Button("Show Rule") { model.selection = .rule(approval.ruleID) }
             }
         }

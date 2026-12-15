@@ -505,7 +505,12 @@ final class SystemToolsModel: ObservableObject {
             for (title, minutes) in durations {
                 menu.addItem(SystemToolMenuItem(title: title) {
                     if awake.start(minutes: minutes, keepDisplay: keepDisplay) { self.succeed(.keepAwake, "Keeping awake \(awake.remainingDescription ?? "")") }
-                    else { self.fail(.keepAwake, "Keep Awake Didn't Start", "Check the battery stop rule and macOS power availability.") }
+                    else {
+                        let reason = awake.blockedByLowPower()
+                            ? "Low Power Mode is on. Review the rule under Keep Awake → Automatically."
+                            : "Check the battery stop rule and macOS power availability."
+                        self.fail(.keepAwake, "Keep Awake Didn't Start", reason)
+                    }
                 })
             }
             if !keepDisplay { menu.addItem(.separator()) }
@@ -523,15 +528,21 @@ final class SystemToolsModel: ObservableObject {
         let battery = NSMenuItem(title: "Let the Mac Sleep on Low Battery", action: nil, keyEquivalent: "")
         let floors = NSMenu()
         for floor in [0] + KeepAwakeRules.batteryFloors {
-            let item = SystemToolMenuItem(title: floor == 0 ? "Never" : "Below \(floor)%") {
+            let item = SystemToolMenuItem(title: floor == 0 ? "Never" : "At or Below \(floor)%") {
                 rules.batteryFloor = floor
-                self.succeed(.keepAwake, floor == 0 ? "Keeps awake at any battery level" : "Turns off below \(floor)% battery")
+                self.succeed(.keepAwake, floor == 0 ? "Keeps awake at any battery level" : "Turns off at or below \(floor)% battery")
             }
             item.state = rules.batteryFloor == floor ? .on : .off
             floors.addItem(item)
         }
         battery.submenu = floors
         menu.addItem(battery)
+        let lowPower = SystemToolMenuItem(title: "Let the Mac Sleep in Low Power Mode") {
+            rules.stopsInLowPowerMode.toggle()
+            self.succeed(.keepAwake, rules.stopsInLowPowerMode ? "Turns off in Low Power Mode" : "Keeps awake in Low Power Mode")
+        }
+        lowPower.state = rules.stopsInLowPowerMode ? .on : .off
+        menu.addItem(lowPower)
         popUp(menu)
     }
 

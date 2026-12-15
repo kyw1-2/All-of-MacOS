@@ -234,7 +234,12 @@ struct FilesShelfSection: View {
                     Toggle("How the Shelf Opens", isOn: $openingShown)
                     if !items.isEmpty {
                         Divider()
-                        Button("Clear Shelf", role: .destructive) { remove(items) }
+                        let ids = Set(items.filter { !$0.isPinned }.map(\.id))
+                        let title = ids.count == items.count ? "Clear Shelf" : "Clear Unpinned Items"
+                        Button(FilesShelfPanelController.shared.removalTitle(title, ids: ids), role: .destructive) {
+                            guard !PresetManager.isUIPreview else { return }
+                            FilesShelfPanelController.shared.clearUnpinned(ids, page: toast)
+                        }.disabled(ids.isEmpty)
                     }
                 } label: {
                     Image(systemName: openingShown ? "gearshape.fill" : "gearshape")
@@ -262,7 +267,9 @@ struct FilesShelfSection: View {
                                     return
                                 }
                                 quickLook(urls, selected)
-                            }, remove: { remove([item]) })
+                            }, remove: { remove([item]) }, togglePin: {
+                                if !PresetManager.isUIPreview { shelf.toggleItemPin(item.id) }
+                            })
                         }
                     }
                     .padding(.horizontal, AOMSpace.x1)
@@ -320,10 +327,7 @@ struct FilesShelfSection: View {
         let controller = FilesShelfPanelController.shared
         let ids = Set(items.map(\.id))
         guard !PresetManager.isUIPreview, ids.isSubset(of: Set(shelf.items.map(\.id))) else { return }
-        controller.remove(ids)
-        let removedAll = shelf.items.isEmpty
-        toast.show(removedAll && items.count > 1 ? "Cleared the shelf" : "Removed \(FilesShelfPanelController.count(items.count)) from the shelf",
-                   action: { controller.model.undo?() })
+        controller.remove(ids, page: toast)
     }
 }
 
@@ -374,15 +378,21 @@ struct FilesShelfItemRow: View {
     let item: FilesShelfItem
     let quickLook: () -> Void
     let remove: () -> Void
+    let togglePin: () -> Void
     static let height: CGFloat = 112
 
     var body: some View {
         let exists = item.exists
         let name = item.name
-        let detail = exists ? FilesShelfView.detail(item) : "Not found"
+        let detail = exists ? FilesShelfView.detail(item) : "Original missing"
         VStack(spacing: AOMSpace.x1) {
-            FilesThumbnail(url: item.url, size: AOMFeatureSize.fileIconLarge)
-                .opacity(exists ? 1 : 0.4)
+            if exists {
+                FilesThumbnail(url: item.url, size: AOMFeatureSize.fileIconLarge)
+            } else {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(AOMFont.title).foregroundStyle(AOMColor.warningText)
+                    .frame(width: AOMFeatureSize.fileIconLarge, height: AOMFeatureSize.fileIconLarge)
+            }
             Text(name).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                 .lineLimit(1).truncationMode(.middle)
             Text(detail)
@@ -396,10 +406,10 @@ struct FilesShelfItemRow: View {
                 .padding(AOMSpace.x1)
         }
         .overlay(alignment: .topLeading) {
-            if exists {
-                AOMIconButton("eye", label: "Quick Look", action: quickLook)
-                    .padding(AOMSpace.x1)
-            }
+            VStack(spacing: 0) {
+                if exists { AOMIconButton("eye", label: "Quick Look", action: quickLook) }
+                AOMIconButton(item.isPinned ? "pin.fill" : "pin", label: item.isPinned ? "Unpin" : "Pin", action: togglePin)
+            }.padding(AOMSpace.x1)
         }
         .aomObjectCard(selected: false, dimSelection: false, radius: AOMRadius.object)
         .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
@@ -411,7 +421,7 @@ struct FilesShelfItemRow: View {
         .contextMenu { shelfActions(exists: exists) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
-        .accessibilityValue(detail)
+        .accessibilityValue(item.isPinned ? "Pinned, \(detail)" : detail)
         .accessibilityActions { shelfActions(exists: exists) }
     }
 
@@ -431,7 +441,8 @@ struct FilesShelfItemRow: View {
         }
         Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
         Divider()
-        Button("Remove from Shelf", role: .destructive, action: remove)
+        Button(item.isPinned ? "Unpin" : "Pin", action: togglePin)
+        Button(item.received ? "Remove from Shelf…" : "Remove from Shelf", role: .destructive, action: remove)
     }
 }
 

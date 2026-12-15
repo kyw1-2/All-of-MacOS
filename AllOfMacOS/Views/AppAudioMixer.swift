@@ -263,13 +263,13 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
               ProcessInfo.processInfo.arguments.contains("--aom-preview-sample-data") else { return nil }
         return [
             AppAudioState(pid: 0, name: "Music", bundleID: "com.apple.Music", gain: 0.8, muted: false, tapped: false,
-                          magicBoost: true, isPlaying: true, processingStatus: "Processing · Magic Boost"),
+                          magicBoost: true, isPlaying: true, processingStatus: "Processing · Magic Boost", processing: .applied("sample.speakers")),
             AppAudioState(pid: 0, name: "Safari", bundleID: "com.apple.Safari", gain: 1, muted: false, tapped: false,
-                          overdrive: 1.5, isPlaying: true, processingStatus: "Processing · Overdrive 150%"),
+                          overdrive: 1.5, isPlaying: true, processingStatus: "Processing · Overdrive 150%", processing: .applied("sample.headphones")),
             AppAudioState(pid: 0, name: "Zoom", bundleID: "us.zoom.xos", gain: 0.6, muted: true, tapped: false,
-                          isPlaying: true, processingStatus: "Muted"),
+                          isPlaying: true, processingStatus: "Muted", processing: .applied("sample.speakers")),
             AppAudioState(pid: 0, name: "Spotify", bundleID: "com.spotify.client", gain: 0.45, muted: false, tapped: false,
-                          isPlaying: true, processingStatus: "Connecting…"),
+                          isPlaying: true, processingStatus: "Connecting…", processing: .connecting),
             AppAudioState(pid: 0, name: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", gain: 1, muted: false, tapped: false,
                           isPlaying: true, error: "Can't reach the output device"),
         ]

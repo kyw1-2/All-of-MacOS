@@ -103,6 +103,7 @@ final class KeepAwakePresetTests: XCTestCase {
     @MainActor
     func testSwitchingThirtyToSixtyMinutesAcquiresBeforeReleasing() {
         let service = KeepAwakeService()
+        service.blockedByLowPower = { false }
         service.blockedBatteryPercent = { nil }
         var next: UInt32 = 1
         var log: [String] = []

@@ -116,6 +116,14 @@ struct BatteryCareSection: View {
                 .disabled(model.busy || !model.nativeAvailable)
                 Spacer()
             }
+            if let request = model.pendingNativeLimit {
+                let confirmed = model.nativeLimit.map { "Last confirmed: \($0)%" } ?? model.nativeStatus
+                Text("Applying \(request) · \(confirmed)").aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if !model.nativeAvailable {
+                Text(model.nativeStatus).aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: AOMSpace.x2) {
                 Button { model.holdHere() } label: { Label("Hold Here", systemImage: "pause.circle") }
                     .help("Stop charging at this level (5% steps, 80% at least) and run on the adapter")

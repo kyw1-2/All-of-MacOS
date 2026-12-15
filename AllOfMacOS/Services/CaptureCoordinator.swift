@@ -34,7 +34,7 @@ final class CaptureCoordinator {
 
     /// Guards against a second capture starting while the first is still up —
     /// two selection overlays fighting over the same click is unrecoverable.
-    private var isCapturing = false
+    private var gate = CaptureRequestGate()
     private var selectionOverlay: SelectionOverlayController?
     /// 7.27: what the last selection chose, kept so the overlay itself (and
     /// its frozen full-resolution screen images) is released as soon as the
@@ -226,8 +226,7 @@ final class CaptureCoordinator {
                 return (result, .area)
             case .text:
                 let result = try await ScreenCaptureService.shared.captureArea(rect)
-                try await self.deliverRecognizedText(result, keepsLineBreaks: TextCaptureSettings.shared.keepsLineBreaks)
-                deliveredWithoutImage = true
+                deliveredWithoutImage = try await self.deliverRecognizedText(result, keepsLineBreaks: TextCaptureSettings.shared.keepsLineBreaks)
                 return nil
             case .area, .fullscreen:
                 let result = try await ScreenCaptureService.shared.captureArea(rect)
@@ -448,17 +447,33 @@ final class CaptureCoordinator {
     static let textLog = AOMApp.log("capture-text")
 
     /// Shared tail of every screen text capture (menu, shortcut, All-In-One).
-    private func deliverRecognizedText(_ result: CaptureResult, keepsLineBreaks: Bool) async throws {
+    private func deliverRecognizedText(_ result: CaptureResult, keepsLineBreaks: Bool) async throws -> Bool {
         guard try await TextCaptureController.shared.deliver(image: result.image, keepsLineBreaks: keepsLineBreaks,
-                                                             anchor: result.globalRect) != nil else { return }
+                                                             anchor: result.globalRect) != nil else { return false }
         let added = Date()
         CaptureHistory.shared.add(result, url: nil)
         Self.textLog.info("history add=\(Int(Date().timeIntervalSince(added) * 1000), privacy: .public)ms")
+        return true
     }
 
-    /// "Capture Text from Clipboard Image" (no selection needed).
+    /// No screen permission is needed for a clipboard image, but this entry
+    /// point must reserve the same slot as screen OCR before its first await.
     func captureTextFromClipboardImage() {
-        TextCaptureController.shared.captureFromClipboardImage()
+        guard beginCaptureRequest() else { return }
+        let controller = TextCaptureController.shared
+        let revision = controller.pasteboard.changeCount
+        Task { @MainActor in
+            defer { gate.end() }
+            await controller.captureFromClipboardImage(revision: revision)
+        }
+    }
+
+    private func beginCaptureRequest() -> Bool {
+        guard gate.begin() else {
+            GestureHUD.shared.show(title: "Capture In Progress", detail: "Finish or cancel the current capture first.")
+            return false
+        }
+        return true
     }
 
     /// "Read QR / Barcode": select an area, copy every code payload in it.
@@ -498,25 +513,21 @@ final class CaptureCoordinator {
                      afterCaptureOverride: AfterCaptureAction? = nil, completion: ((Bool) -> Void)? = nil,
                      succeededWithoutImage: @escaping () -> Bool = { false },
                      _ body: @escaping () async throws -> (CaptureResult, CaptureKind)?) {
-        guard !isCapturing else {
-            GestureHUD.shared.show(title: "Capture In Progress", detail: "Finish or cancel the current capture first.")
-            completion?(false)
-            return
-        }
+        guard beginCaptureRequest() else { completion?(false); return }
         guard ScreenCaptureService.hasPermission else {
             ScreenCaptureService.requestPermission()
+            gate.end()
             GestureHUD.shared.show(title: "Screen Recording Needed",
-                                   detail: "Grant All of MacOS access in System Settings › Privacy & Security.")
+                                   detail: "Allow All of MacOS in System Settings › Privacy & Security › \(AOMPermission.screenRecording.title).")
             completion?(false)
             return
         }
 
-        isCapturing = true
         AOMOverlayActivation.beginCapture()
         Task { @MainActor in
             var succeeded = false
             defer {
-                isCapturing = false
+                gate.end()
                 completion?(succeeded)
             }
             do {
@@ -630,8 +641,18 @@ final class CaptureCoordinator {
         case .showOverlay:
             showOverlay(for: stored)
         }
-        ShareUpload.afterCapture(result)
+        // OCR is a text-only command. Never send its raw pixels or replace
+        // the result with a link. Unedited annotation inputs are local too.
+        if Self.allowsAutomaticUpload(action: action, override: actionOverride) {
+            ShareUpload.afterCapture(result)
+        }
         return true
+    }
+
+    nonisolated static func allowsAutomaticUpload(action: AfterCaptureAction, override: AfterCaptureAction?) -> Bool {
+        // An ordinary screenshot may have a separately configured upload
+        // even when the user's default local action is Do Nothing.
+        action != .openAnnotate && override != .doNothing
     }
 
     /// CleanShot's "Automatically apply preset to all screenshots": the
@@ -815,4 +836,16 @@ extension ScreenCaptureService {
     func shareableContentDisplays() async throws -> [SCDisplay] {
         try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true).displays
     }
+}
+
+/// Shared by the menu and shortcut entry points, including clipboard OCR.
+/// Reserve on the main actor before scheduling any asynchronous work.
+struct CaptureRequestGate {
+    private var busy = false
+    mutating func begin() -> Bool {
+        guard !busy else { return false }
+        busy = true
+        return true
+    }
+    mutating func end() { busy = false }
 }

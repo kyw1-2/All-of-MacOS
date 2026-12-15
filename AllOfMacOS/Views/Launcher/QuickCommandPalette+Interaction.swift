@@ -44,7 +44,7 @@ extension QuickCommandPalette {
         return Self.rootTabAction(query: query, atRoot: navigation.isRoot, fieldFocused: isFieldFocused,
                                   actionsVisible: showsActions, nativeNavigation: nativeNavigation,
                                   modifiers: event?.modifierFlags ?? [],
-                                  composing: (event?.window?.firstResponder as? NSTextView)?.hasMarkedText() == true,
+                                  composing: ((event?.window ?? NSApp.keyWindow)?.firstResponder as? NSTextView)?.hasMarkedText() == true,
                                   isRepeat: event?.isARepeat == true)
     }
 
@@ -137,8 +137,12 @@ extension QuickCommandPalette {
             return true
         }
         // ⌥↩: Send To (LaunchBar's Instant Send).
-        if [36, 76].contains(event.keyCode), mods == .option, !showsActions, let selected, selected.sendText != nil {
-            if !event.isARepeat, let payload = sendPayload(for: selected) { push(.sendTo(payload)) }
+        if [36, 76].contains(event.keyCode), mods == .option, let selected, selected.sendText != nil {
+            guard !showsActions || selected.id == actionTargetID else { showsActions = false; return true }
+            if !event.isARepeat, let payload = sendPayload(for: selected) {
+                showsActions = false
+                push(.sendTo(payload))
+            }
             return true
         }
         // ⌘- and ⌘=: row density.
@@ -157,6 +161,13 @@ extension QuickCommandPalette {
             showsQuickRunHints = false
             selectedID = item.id
             perform(item.primary, of: item)
+            return true
+        }
+        // 7.69 (Ghidra spec #1, as menew): ⌃N and ⌃P move like ↓ and ↑.
+        if mods == .control, [45, 35].contains(event.keyCode) {
+            if let editor = event.window?.firstResponder as? NSTextView,
+               !editor.isFieldEditor || (!isFieldFocused && !showsActions) { return false }
+            moveSelection(event.keyCode == 45 ? 1 : -1, in: items, selected: selected)
             return true
         }
         return false
@@ -375,11 +386,17 @@ extension QuickCommandPalette {
         if text.count > 600 {
             let board = NSPasteboard.general
             board.clearContents()
-            board.setString(text, forType: .string)
-            Self.paste(into: target, triesLeft: 10) { pasted in
-                if !pasted { GestureHUD.shared.show(title: "Copied", detail: "Press ⌘V in \(target.localizedName ?? "the app").") }
+            guard board.setString(text, forType: .string) else {
+                GestureHUD.shared.show(title: "Couldn't Copy", detail: "The text wasn't pasted.")
+                return
             }
+            Self.paste(into: target)
         } else {
+            guard !target.isTerminated, !AOMLauncherController.shared.isVisible,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else {
+                GestureHUD.shared.show(title: "Input Cancelled", detail: "The original app is no longer in front.")
+                return
+            }
             ActionExecutor.typeReplacementText(text) { typed in
                 if !typed { DispatchQueue.main.async { copyToClipboard(text, announce: "Couldn't type it — copied instead") } }
             }
@@ -401,7 +418,7 @@ extension QuickCommandPalette {
                             PaletteAction(title: "Remove from Recent Searches", symbol: "xmark", effect: .stay) {
                                 PaletteRecentQueryStore.shared.remove(entry.text)
                             },
-                            PaletteAction(title: "Clear Recent Searches", symbol: "trash", effect: .stay) {
+                            PaletteAction(title: "Clear Recent Searches", symbol: "trash", effect: .stay, isDestructive: true) {
                                 PaletteRecentQueryStore.shared.clear()
                             },
                         ])

@@ -31,9 +31,12 @@ struct FolderRulesRuleEditor: View {
                 } else if model.showsInlinePreview {
                     FolderRulesInspector(model: model, engine: engine, inline: true)
                 }
-                if savedEnabled(rule) && model.hasUnappliedChanges {
-                    AOMNotice(.info, "Changes take effect when you apply them",
-                              detail: "The rule is on, so edits wait until you're done.") {
+                if model.hasConflict {
+                    AOMNotice(.warning, "The saved rule changed", detail: "Your edits are still here. Reloading discards them and shows the current permissions.") {
+                        Button("Reload Saved Rule") { model.revertChanges() }
+                    }
+                } else if savedEnabled(rule) && model.hasUnappliedChanges {
+                    AOMNotice(.info, "Changes take effect when you apply them", detail: applyDetail(rule)) {
                         Button("Revert") { model.revertChanges() }
                         Button("Apply Changes") { model.applyChanges() }.aomPrimaryButton()
                     }
@@ -227,6 +230,19 @@ struct FolderRulesRuleEditor: View {
         }
     }
 
+    /// 7.69 (7.66 review #2): Apply names the rule and, when the switch
+    /// changed, what stops (or starts) asking first — Run without asking
+    /// waits for Apply like every other edit to a rule that is on.
+    private func applyDetail(_ rule: FolderRule) -> String {
+        let waits = "“\(model.draftBase?.name ?? rule.name)” is on, so edits wait until you apply them."
+        guard rule.runWithoutAsking != model.draftBase?.runWithoutAsking else { return waits }
+        let steps = rule.actionsNeedingApproval.map(\.stepTitle).joined(separator: ", then ")
+        guard !steps.isEmpty else { return waits + " These steps don't require approval." }
+        return waits + (rule.runWithoutAsking
+            ? " Future matches will run without asking: \(steps)."
+            : " Future matches will ask first: \(steps).")
+    }
+
     // MARK: Options
 
     private func options(_ rule: FolderRule) -> some View {
@@ -234,15 +250,8 @@ struct FolderRulesRuleEditor: View {
             AOMToggleRow("Look inside subfolders", detail: "Also checks items in folders inside \(engine.config.folder(rule.folderID)?.name ?? "the folder"), never inside apps or other packages",
                          isOn: model.binding(\.includeSubfolders, fallback: rule.includeSubfolders))
             AOMToggleRow("Run without asking",
-                         detail: "Moving to the Trash, optimizing, compressing and installing won't ask first. Replacing an installed app always asks.",
-                         isOn: Binding(get: { model.draft?.runWithoutAsking ?? false },
-                                       set: { value in
-                                           model.edit { $0.runWithoutAsking = value }
-                                           if model.draftBase?.isEnabled == true, var saved = model.draftBase {
-                                               saved.runWithoutAsking = value
-                                               engine.update(saved)
-                                           }
-                                       }))
+                         detail: "Trash, optimization and installs won't ask first. Neither will compression or extraction that trashes the original. Replacing an installed app always asks.",
+                         isOn: model.binding(\.runWithoutAsking, fallback: rule.runWithoutAsking))
             // 7.12 (Codex NEW-2): only rules that read a PDF's text show this.
             if (model.draft ?? rule).readsPDFText {
                 AOMToggleRow("Recognize scanned PDFs",
@@ -275,7 +284,7 @@ struct FolderRulesTurnOnPreview: View {
             if let problem = preview.folderState.problem {
                 AOMInlineEmpty(symbol: "exclamationmark.triangle", message: problem)
             } else if ready.isEmpty {
-                AOMInlineEmpty(symbol: "checkmark.circle", message: "Nothing in the folder matches right now. New items are handled as they arrive.")
+                AOMInlineEmpty(symbol: "checkmark.circle", message: "Nothing is ready to run right now.")
             } else {
                 ForEach(ready.prefix(expanded ? ready.count : 8)) { item in
                     FolderRulesPreviewRow(item: item)
@@ -308,7 +317,13 @@ struct FolderRulesTurnOnPreview: View {
         if waiting > 0 { parts.append("\(waiting) still changing, handled once \(waiting == 1 ? "it settles" : "they settle").") }
         let earlier = preview.items.filter { if case .earlierRule = $0.state { return true } else { return false } }.count
         if earlier > 0 { parts.append("\(earlier) go to an earlier rule.") }
-        return parts.isEmpty ? "Turning it on approves these items; later ones that change or remove files still ask first." : parts.joined(separator: " ")
+        let uncertain = preview.items.filter { if case .needsReview = $0.state { return true } else { return false } }.count
+        if uncertain > 0 { parts.append("\(uncertain) need review.") }
+        if !preview.willRun.isEmpty { parts.append("Turning it on approves the listed items.") }
+        if let rule = model.draft, !rule.actionsNeedingApproval.isEmpty {
+            parts.append(rule.needsApproval ? "Future matches ask first." : "Future matches run without asking. Replacing an installed app still asks.")
+        }
+        return parts.joined(separator: " ")
     }
 }
 
@@ -869,7 +884,7 @@ struct FolderRulesResultTable: View {
     @ObservedObject var engine: FolderRulesEngine
     let rule: FolderRule
     @State private var page = 0
-    @State private var confirmation: Set<String>?
+    @State private var confirmation: FolderRulesPageModel.RunReview?
 
     var body: some View {
         AOMSection("Preview", detail: model.preview.map(FolderRulesText.previewSummary)) {
@@ -931,7 +946,7 @@ struct FolderRulesResultTable: View {
     private func selectionBar(_ readyCount: Int) -> some View {
         let count = model.pickedPreviewItems.count
         let all = count == readyCount
-        let available = model.canRunPicked && !engine.isRunning && rule.problems.isEmpty
+        let available = model.canRunPicked && !model.hasConflict && !engine.isRunning && rule.problems.isEmpty
         return HStack(spacing: AOMSpace.x2) {
             Button(all ? "Deselect All" : "Select All (\(readyCount))") { model.pickAll(!all) }
                 .buttonStyle(.link)
@@ -940,20 +955,17 @@ struct FolderRulesResultTable: View {
             // 7.67 (redesign P1): the preview is the review; running is its
             // own step, with a last look that gives the counts and the clashes.
             Button(count == 0 ? "Run Selected…" : "Run on \(count) Selected…", systemImage: "play") {
-                confirmation = model.pickedPreviewItems
+                confirmation = model.reviewPicked()
             }
             .disabled(!available)
             .help("Shows what will happen to the checked items, then runs the rule on them")
             .confirmationDialog(count == 1 ? "Run “\(rule.name)” on 1 item?" : "Run “\(rule.name)” on \(count) items?",
                                 isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
-                                titleVisibility: .visible, presenting: confirmation) { ids in
-                Button("Run") {
-                    guard available, ids == model.pickedPreviewItems, model.draft == rule else { return }
-                    model.runPicked()
-                }
+                                titleVisibility: .visible, presenting: confirmation) { review in
+                Button("Run") { model.runPicked(review) }
                 Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text(Self.runReview(model.pickedItems, approves: !rule.actionsNeedingApproval.isEmpty))
+            } message: { review in
+                Text(Self.runReview(review.items, approves: !review.rule.actionsNeedingApproval.isEmpty))
             }
         }
         .padding(AOMSpace.rowInset)

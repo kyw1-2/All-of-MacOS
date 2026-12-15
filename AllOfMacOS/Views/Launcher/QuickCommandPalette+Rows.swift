@@ -288,6 +288,7 @@ extension QuickCommandPalette {
                          tint: item.isDimmed ? Color.gray.opacity(0.55)
                              : item.primary.isDestructive && navigation.current == .confirm ? AOMColor.danger : nil,
                          plain: item.section == .calculator) {
+            if showsActions { showsActions = false; return }
             // 6.8 (Codex review K1): inside a screen a click selects and a
             // second click (or ↩) acts — one click never quits or trashes.
             if !navigation.isRoot, !selected {
@@ -518,7 +519,7 @@ extension QuickCommandPalette {
         let path = navigation.current.map { _ in navigation.breadcrumb.joined(separator: " › ") }
             ?? item.map { sectionTitle($0.section) } ?? "All of MacOS"
         let status: String? = item == nil ? (isSearching ? "No match" : nil)
-            : item!.isDimmed ? (item!.id.hasPrefix("kill.") ? "Protected" : "Unavailable") : nil
+            : item!.isDimmed ? item!.disabledLabel : nil
         // 7.36 (§15): the verb and what it acts on at the left, the keys at the right.
         let subject = item.flatMap { $0.isDimmed ? nil : Self.footerSubject(verb: $0.primary.title, target: $0.title) }
         return AOMLauncherFooterBar(
@@ -596,6 +597,7 @@ extension QuickCommandPalette {
     private func actionPanelRow(_ action: PaletteAction, index: Int, of item: PaletteItem) -> some View {
         let isCurrent = index == actionIndex
         return Button {
+            guard showsActions, actionTargetID == item.id else { showsActions = false; return }
             showsActions = false
             perform(action, of: item)
         } label: {
@@ -610,6 +612,7 @@ extension QuickCommandPalette {
                 Spacer(minLength: AOMSpace.x3)
                 if index == 0 { AOMCraftKeycap(text: "↩") }
                 if index == 1, !item.secondaries.isEmpty { AOMCraftKeycap(text: "⌘↩") }
+                if index == 2, item.shiftReturnAction != nil { AOMCraftKeycap(text: "⇧↩") }
                 if action.title == "Send To…" { AOMCraftKeycap(text: "⌥↩") }
             }
             .padding(.horizontal, AOMSpace.x2 + 2)

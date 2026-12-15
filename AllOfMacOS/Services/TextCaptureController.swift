@@ -49,26 +49,32 @@ final class TextCaptureController {
     /// was found (after telling the user).
     @discardableResult
     func deliver(image: CGImage, keepsLineBreaks: Bool? = nil, anchor: CGRect? = nil,
-                 allowsAdditive: Bool = true) async throws -> Outcome? {
+                 clipboardRevision: Int? = nil) async throws -> Outcome? {
         let options = TextRecognitionOptions.fromSettings(settings, keepsLineBreaks: keepsLineBreaks)
         let started = Date()
-        let clipboardBefore = pasteboard.changeCount
+        let clipboardBefore = clipboardRevision ?? pasteboard.changeCount
+        let hud = TextCaptureHUDController.shared
+        hud.beginRecognition()
+        defer { hud.endRecognition() }
         let readsBarcodes = settings.readsBarcodes
         async let codes: [String] = readsBarcodes
             ? ((try? await TextRecognitionService.detectBarcodes(image)) ?? []).map(\.payload) : []
         let result = try await TextCaptureInstant.recognize(image, options: options)
         let barcodes = await codes
+        guard !Task.isCancelled, !ScreenLock.isLocked else { return nil }
+        guard clipboardRevision != nil || ScreenCaptureService.hasPermission else { throw CaptureError.permissionDenied }
         CaptureCoordinator.textLog.info("recognition=\(Int(Date().timeIntervalSince(started) * 1000), privacy: .public)ms passes=\(result.passCount, privacy: .public) live=\(result.usedLiveText, privacy: .public)")
         let output = Self.composeOutput(text: result.text, barcodes: barcodes)
         guard !output.isEmpty else {
             if settings.playsSound { AOMSystemSound.play("Funk") }
-            GestureHUD.shared.show(title: "No Text Detected", detail: "The selection contained no recognizable text.")
+            GestureHUD.shared.show(title: "No Text Detected", detail: "Select another area to try again.")
             return nil
         }
         guard clipboardUnchanged(since: clipboardBefore) else { return nil }
         let existing = pasteboard.string(forType: .string)
         let clip = Self.clipboardText(for: output, existing: existing,
-                                      additive: allowsAdditive && settings.additiveClipboard)
+                                      additive: clipboardRevision == nil && settings.additiveClipboard)
+        guard clipboardUnchanged(since: clipboardBefore) else { return nil }
         pasteboard.clearContents()
         guard pasteboard.setString(clip.text, forType: .string) else {
             throw CaptureError.captureFailed("The recognized text could not be copied to the clipboard.")
@@ -120,6 +126,7 @@ final class TextCaptureController {
     func deliverBarcodes(image: CGImage, anchor: CGRect? = nil) async -> [String] {
         let clipboardBefore = pasteboard.changeCount
         let codes = ((try? await TextRecognitionService.detectBarcodes(image)) ?? []).map(\.payload)
+        guard !Task.isCancelled, !ScreenLock.isLocked, ScreenCaptureService.hasPermission else { return [] }
         guard !codes.isEmpty else {
             if settings.playsSound { AOMSystemSound.play("Funk") }
             GestureHUD.shared.show(title: "No QR/Bar Code Detected", detail: "Try a larger selection.")
@@ -185,18 +192,17 @@ final class TextCaptureController {
     }
 
     /// "Capture Text from Clipboard Image".
-    func captureFromClipboardImage() {
+    func captureFromClipboardImage(revision: Int) async {
+        guard !ScreenLock.isLocked, clipboardUnchanged(since: revision) else { return }
         guard let image = Self.clipboardImage(from: pasteboard) else {
             GestureHUD.shared.show(title: "No Image on Clipboard", detail: "Copy an image or an image file first.")
             return
         }
-        Task { @MainActor in
-            do {
-                // The clipboard held the image itself, so there is no text to append to.
-                try await deliver(image: image, allowsAdditive: false)
-            } catch {
-                GestureHUD.shared.show(title: "Text Recognition Failed", detail: error.localizedDescription)
-            }
+        guard clipboardUnchanged(since: revision) else { return }
+        do {
+            try await deliver(image: image, clipboardRevision: revision)
+        } catch {
+            GestureHUD.shared.show(title: "Text Recognition Failed", detail: error.localizedDescription)
         }
     }
 }

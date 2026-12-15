@@ -13,16 +13,7 @@ struct ScreenRulerSection: View {
     @AppStorage(ScreenRulerSettings.guideColorKey) private var guideColorHex: String?
     @AppStorage(ScreenRulerSettings.showsColorKey) private var showsColor = false
     @AppStorage(ScreenRulerSettings.hidesCursorKey) private var hidesCursor = false
-    @State private var permissionGranted: Bool
     @Environment(\.openSettings) private var openSettings
-    @Environment(\.aomPageActivity) private var pageActivity
-    /// Fixed by the visual review; nil reads the real permission.
-    private let permissionOverride: Bool?
-
-    init(permissionOverride: Bool? = nil) {
-        self.permissionOverride = permissionOverride
-        _permissionGranted = State(initialValue: permissionOverride ?? AOMPermissionCache.screenRecordingGranted)
-    }
 
     private var shortcut: KeyboardShortcut? { shortcuts.shortcut(for: .measureScreen) }
     private var copyFormat: ScreenRulerCopyFormat { ScreenRulerCopyFormat(rawValue: copyFormatRaw) ?? .times }
@@ -41,16 +32,6 @@ struct ScreenRulerSection: View {
                 measuringSection
             }
         }
-        // Read again each time Capture is selected, and on return to AOM.
-        .aomPageLifecycle(onActivate: refreshPermission)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if pageActivity.isActive { refreshPermission() }
-        }
-    }
-
-    private func refreshPermission() {
-        let granted = permissionOverride ?? AOMPermissionCache.screenRecordingGranted
-        if granted != permissionGranted { permissionGranted = granted }
     }
 
     /// Each card's width when the two sit side by side (wider pages give them more).
@@ -59,17 +40,6 @@ struct ScreenRulerSection: View {
     private var rulerSection: some View {
         AOMSection("Screen Ruler", help: Self.help,
                    footer: "⇧ keeps a measurement, ⌘C copies it, Space switches pt and px, the arrow keys move one pixel, and Esc or a right-click ends.") {
-            if !permissionGranted {
-                AOMNotice(.warning, "Screen Recording is off",
-                          detail: "The ruler reads the screen to find edges.") {
-                    Button("Open System Settings…") {
-                        if !ScreenCaptureService.requestPermission() {
-                            _ = AOMPermission.screenRecording.openSettings()
-                        }
-                    }
-                }
-                .padding(AOMSpace.x3)
-            }
             AOMSettingRow("Measure screen", detail: "Freeze every display and measure on it", symbol: "ruler") {
                 Button("Measure Now") { ScreenRulerModule.measure() }
                     .help(shortcut.map { "Measure the screen (\($0.displayString))" } ?? "Measure the screen")

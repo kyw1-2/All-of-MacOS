@@ -119,7 +119,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     private var hiding = false
     /// 6.8 (Codex review): bumped by every show, so a close animation that
     /// ends after a new open never hides or empties the new panel.
-    private var presentation = 0
+    private(set) var presentation = 0
     private var keyboardHandoff: LauncherKeyboardHandoff?
     private var activationObserver: NSObjectProtocol?
     private var frontObserver: NSObjectProtocol?
@@ -334,10 +334,11 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     /// Hides the panel; with `restoringFocus` the app that was in front is
     /// activated again before `then` runs, so window and menu actions reach it.
     func dismiss(restoringFocus: Bool, then: (() -> Void)? = nil) {
-        guard let panel, panel.isVisible, !hiding else {
-            // 7.37 (C3): nothing on screen ends this showing now; a fade
-            // already running ends it when it finishes.
-            if !hiding { overlay.release() }
+        // A second activation while fading must not bypass the pending
+        // dismissal and run against the launcher or run the command twice.
+        guard !hiding else { return }
+        guard let panel, panel.isVisible else {
+            overlay.release()
             then?(); return
         }
         hiding = true
@@ -357,8 +358,10 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
             panel.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {
-                // Reopened during the fade: the new panel stays.
-                guard self?.presentation == ticket else { then?(); return }
+                // Reopened during the fade: the new panel stays, and the
+                // action meant for the app behind it is dropped (7.69,
+                // Ghidra spec #2) — it would land in the launcher instead.
+                guard self?.presentation == ticket else { return }
                 panel.orderOut(nil)
                 // 7.37 (C3): Esc, a click outside or an action ends the
                 // showing here; during the fade another surface still hides
@@ -387,7 +390,10 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                     }
                 }
                 if let then {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + (target == nil ? 0 : 0.06), execute: then)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (target == nil ? 0 : 0.06)) { [weak self] in
+                        guard self?.presentation == ticket else { return }
+                        then()
+                    }
                 }
             }
         })

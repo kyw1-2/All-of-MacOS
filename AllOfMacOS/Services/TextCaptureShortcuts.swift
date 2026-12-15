@@ -103,7 +103,7 @@ final class TextCaptureShortcuts: ObservableObject {
         case .captureTextToggledLineBreaks:
             CaptureCoordinator.shared.captureText(keepsLineBreaks: !TextCaptureSettings.shared.keepsLineBreaks)
         case .captureTextFromClipboard:
-            TextCaptureController.shared.captureFromClipboardImage()
+            CaptureCoordinator.shared.captureTextFromClipboardImage()
         case .readQRCode:
             CaptureCoordinator.shared.captureQRCode()
         }

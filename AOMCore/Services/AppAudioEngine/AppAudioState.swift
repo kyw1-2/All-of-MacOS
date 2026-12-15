@@ -27,6 +27,13 @@ public struct AppAudioState: Identifiable, Equatable {
     public var isPlaying: Bool = false
     public var error: String? = nil
     public var peakLevel: Float = 0
+    /// Evidence from the same engine observation as processingStatus. A saved
+    /// preference or the existence of a tap is not proof of the active route.
+    public enum Processing: Equatable {
+        case off, idle, native, connecting, error
+        case reconnecting(String), overloaded(String), applied(String)
+    }
+    public var processing: Processing = .idle
     public var processingStatus: String = "Ready"
     public var id: String { pid > 0 ? "pid:\(pid)" : "app:\(bundleID)" }
 
@@ -39,16 +46,17 @@ public struct AppAudioState: Identifiable, Equatable {
         lhs.tapped == rhs.tapped &&
         lhs.outputDeviceUID == rhs.outputDeviceUID &&
         lhs.magicBoost == rhs.magicBoost && lhs.overdrive == rhs.overdrive && lhs.balance == rhs.balance &&
-        lhs.isPlaying == rhs.isPlaying && lhs.error == rhs.error && lhs.peakLevel == rhs.peakLevel && lhs.processingStatus == rhs.processingStatus
+        lhs.isPlaying == rhs.isPlaying && lhs.error == rhs.error && lhs.peakLevel == rhs.peakLevel &&
+        lhs.processing == rhs.processing && lhs.processingStatus == rhs.processingStatus
     }
 
     public init(pid: pid_t, name: String, bundleID: String = "", icon: NSImage? = nil, gain: Float, muted: Bool,
                 tapped: Bool, outputDeviceUID: String? = nil, magicBoost: Bool = false, overdrive: Float = 1,
                 balance: Float = 0, isPlaying: Bool = false, error: String? = nil, peakLevel: Float = 0,
-                processingStatus: String = "Ready") {
+                processingStatus: String = "Ready", processing: Processing = .idle) {
         self.pid = pid; self.name = name; self.bundleID = bundleID; self.icon = icon; self.gain = gain
         self.muted = muted; self.tapped = tapped; self.outputDeviceUID = outputDeviceUID; self.magicBoost = magicBoost
         self.overdrive = overdrive; self.balance = balance; self.isPlaying = isPlaying; self.error = error
-        self.peakLevel = peakLevel; self.processingStatus = processingStatus
+        self.peakLevel = peakLevel; self.processingStatus = processingStatus; self.processing = processing
     }
 }

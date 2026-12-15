@@ -28,7 +28,16 @@ struct AudioWorkspaceView: View {
     /// volume, options in columns; Channels (7.34, SoundSource's strips) stays
     /// a saved choice, and falls back to the table when fewer than three fit.
     @AppStorage("AOMAudioChannels") private var prefersChannels = false
-    @State private var mixerWidth: CGFloat = 0
+    @State private var availableWidth: CGFloat = 0
+
+    /// Measure the viewport, not a table already forced wider by its columns.
+    private var mixerWidth: CGFloat {
+        let inspector = inspectorShown ? AOMSize.inspectorIdeal + AOMWorkbenchPolicy.dividerAllowance : 0
+        return max(0, availableWidth - inspector - 2 * AOMSpace.pageMargin)
+    }
+
+    private var compactRows: Bool { mixerWidth < AudioRowMetrics.tableMinimum }
+
     /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
     @State private var findRequest = false
 
@@ -132,6 +141,7 @@ struct AudioWorkspaceView: View {
     private static let mixerMinimum: CGFloat = 600
 
     private func updateInspectorFits(_ width: CGFloat) {
+        availableWidth = width
         let fits = AOMWorkbenchPolicy.sideBySide(
             available: width, minimum: Self.mixerMinimum + AOMSize.inspectorIdeal + AOMWorkbenchPolicy.dividerAllowance,
             current: inspectorFits)
@@ -150,7 +160,7 @@ struct AudioWorkspaceView: View {
         AOMInspector {
             if let app = selectedApp {
                 AOMInspectorSection(app.name, showsDivider: false) {
-                    AOMInspectorRow("Status", text: app.muted ? "Muted" : (app.isPlaying ? "Playing" : "Silent"))
+                    AOMInspectorRow("Status", text: outputs.status(for: app, enabled: service.soundEnabled).rawValue)
                     AOMInspectorRow("Volume", text: "\(Int((min(max(app.gain, 0), 1) * app.overdrive * 100).rounded()))%")
                     AOMInspectorRow("Magic Boost", text: app.magicBoost ? "On" : "Off")
                     AOMInspectorRow("Output preference", text: outputs.route(for: app).detail)
@@ -262,14 +272,6 @@ struct AudioWorkspaceView: View {
                 Button("Quit SoundSource & Reconnect") { service.quitCompetingMixer() }
             }
         }
-        if service.airPlayRecovering {
-            AOMNotice(.info, "Reconnecting HomePod", detail: "Playback continues natively until the receiver answers again.")
-        }
-        if let error = service.lastError, !service.airPlayRecovering {
-            AOMNotice(.warning, "Audio needs attention", detail: error) {
-                Button("Reconnect") { service.reconnectAll() }
-            }
-        }
     }
 
     // MARK: System devices
@@ -349,16 +351,10 @@ struct AudioWorkspaceView: View {
             VStack(spacing: 0) {
                 // 7.19 (D17): the mixer reads as a table — every column
                 // is titled once, above rows that share its widths.
-                AudioMixerHeader(inspectorShown: inspectorShown)
-                AOMRowDivider()
-                Color.clear.frame(height: 0)
-                    .background {
-                        GeometryReader { proxy in
-                            Color.clear
-                                .onAppear { mixerWidth = proxy.size.width }
-                                .onChange(of: proxy.size.width) { _, width in mixerWidth = width }
-                        }
-                    }
+                if !compactRows {
+                    AudioMixerHeader()
+                    AOMRowDivider()
+                }
                 section("Favorites", lists.favorites)
                 section(lists.favorites.isEmpty ? nil : "Playing & adjusted", lists.active)
                 section("Other running apps", lists.other)
@@ -374,32 +370,24 @@ struct AudioWorkspaceView: View {
     /// when there are more than fit. Only the strips on screen exist, so only
     /// their meters update.
     private func channelBank(_ apps: [AppAudioState]) -> some View {
-        // 7.38: read only while App Audio is off, when macOS's own path is
-        // the one to name; on, the engine names AOM's path for each app.
-        let outputIsAirPlay = !service.soundEnabled && outputs.directory.currentIsAirPlay
         // Show All includes a separate hidden pool. Search already merges
         // hidden matches into the main list, so none is shown twice.
         let visible = apps + service.hiddenListed(matching: searchText)
+        let inspecting = inspectorShown
         return ScrollView(.horizontal) {
             // 7.46: each app is an object of its own, so the strips sit apart
             // with room for the selection ring around their edges.
             LazyHStack(alignment: .top, spacing: AOMSpace.x2) {
                 ForEach(visible) { app in
                     AudioChannelStrip(app: app, isSelected: selectedBundleID == app.bundleID,
-                                      outputIsAirPlay: outputIsAirPlay,
+                                      inspectorShown: inspecting,
                                       onSelect: { selectedBundleID = app.bundleID })
+                        .id(app.id + ":" + app.bundleID)
                 }
             }
             .padding(AOMSpace.x2)
         }
         .scrollIndicators(.automatic)
-        .background {
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear { mixerWidth = proxy.size.width }
-                    .onChange(of: proxy.size.width) { _, width in mixerWidth = width }
-            }
-        }
     }
 
     @ViewBuilder
@@ -414,9 +402,12 @@ struct AudioWorkspaceView: View {
                     .padding(.bottom, AOMSpace.x1)
                     .accessibilityAddTraits(.isHeader)
             }
+            let inspecting = inspectorShown
+            let compact = compactRows
             ForEach(rows) { app in
-                ApplicationAudioRow(app: app, isSelected: selectedBundleID == app.bundleID, inspectorShown: inspectorShown,
-                                    onSelect: { selectedBundleID = app.bundleID })
+                ApplicationAudioRow(app: app, isSelected: selectedBundleID == app.bundleID, inspectorShown: inspecting,
+                                    compact: compact, onSelect: { selectedBundleID = app.bundleID })
+                    .id(app.id + ":" + app.bundleID)
                 if app.id != rows.last?.id { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
             }
         }
@@ -445,8 +436,6 @@ struct AudioWorkspaceView: View {
 /// fixed widths and spacing as `ApplicationAudioRow`, so each title sits over
 /// its column (7.66: app · output · volume · options).
 private struct AudioMixerHeader: View {
-    var inspectorShown: Bool
-
     var body: some View {
         HStack(spacing: AOMSpace.x3) {
             title("Application")
@@ -474,6 +463,9 @@ private struct AudioMixerHeader: View {
 }
 
 private enum AudioRowMetrics {
+    /// Name + icon, route, three buttons, fader, percent and their insets.
+    /// Below this, move the volume controls together to a second line.
+    static let tableMinimum: CGFloat = 700
     /// Mute, Magic Boost and disclosure buttons: the icon-button hit width
     /// and a small control's height, so rows stay one control tall.
     static let buttonWidth = AOMIcon.hitArea
@@ -632,6 +624,73 @@ struct AudioWorkspaceDirectory: Equatable {
     }
 }
 
+/// 7.69: one status in the same place on every app row and channel. A
+/// fallback can render audio, but that does not apply a disconnected route.
+enum AudioRouteState: String {
+    case error = "Error", reconnecting = "Reconnecting", overloaded = "Overloaded"
+    case applied = "Applied", connecting = "Connecting", off = "Off"
+    case idle = "Idle", native = "Native"
+
+    static func application(_ app: AppAudioState, enabled: Bool,
+                            route: AudioWorkspaceDirectory.Route, currentUID: String?) -> Self {
+        guard enabled, app.processing != .off else { return .off }
+        if app.error != nil || app.processing == .error { return .error }
+        guard !route.missing, let target = route.uid ?? currentUID, !target.isEmpty else { return .reconnecting }
+        switch app.processing {
+        case .reconnecting(let uid): return uid == target ? .reconnecting : .connecting
+        case .overloaded(let uid): return uid == target ? .overloaded : .connecting
+        case .applied(let uid): return uid == target ? .applied : .connecting
+        case .connecting: return .connecting
+        case .idle: return .idle
+        case .native: return .native
+        case .off: return .off
+        case .error: return .error
+        }
+    }
+
+    /// The system device is still active with mixing off. Only a recovery
+    /// or load warning for that exact output belongs on its master line.
+    static func system(uid: String?, issue: Bool, switching: Bool, apps: [AppAudioState]) -> Self {
+        if issue { return .error }
+        guard let uid, !uid.isEmpty else { return .reconnecting }
+        if apps.contains(where: { $0.processing == .reconnecting(uid) }) { return .reconnecting }
+        if apps.contains(where: { $0.processing == .overloaded(uid) }) { return .overloaded }
+        return switching ? .connecting : .applied
+    }
+
+    var color: Color {
+        switch self {
+        case .error: return AOMColor.dangerText
+        case .reconnecting, .overloaded: return AOMColor.warningText
+        default: return AOMColor.textGuide
+        }
+    }
+}
+
+private struct AudioAppStatusLabel: View {
+    @EnvironmentObject private var outputs: AudioWorkspaceOutputs
+    let app: AppAudioState
+    let enabled: Bool
+
+    var body: some View {
+        let route = outputs.route(for: app)
+        let state = AudioRouteState.application(app, enabled: enabled, route: route, currentUID: outputs.directory.current?.uid)
+        let detail: String = switch state {
+        case .off: outputs.directory.currentIsAirPlay ? "AirPlay by macOS. Mix saved." : "System output. Mix saved."
+        case .error: app.error ?? app.processingStatus
+        case .reconnecting where route.missing: route.detail
+        case .reconnecting where route.uid == nil && outputs.directory.current == nil: "Waiting for a system output."
+        case .connecting where app.processing != .connecting: "Waiting for the selected output."
+        default: app.processingStatus
+        }
+        Text(state.rawValue)
+            .aomText(AOMFont.caption, state.color)
+            .lineLimit(1)
+            .help(detail)
+            .accessibilityHint(Text(detail))
+    }
+}
+
 /// One directory per Audio page, published only when the master line’s
 /// existing refresh sees a change. Never poll a device from each app strip.
 @MainActor
@@ -640,6 +699,10 @@ private final class AudioWorkspaceOutputs: ObservableObject {
 
     func update(_ next: AudioWorkspaceDirectory) {
         if next != directory { directory = next }
+    }
+
+    func status(for app: AppAudioState, enabled: Bool) -> AudioRouteState {
+        AudioRouteState.application(app, enabled: enabled, route: route(for: app), currentUID: directory.current?.uid)
     }
 
     func route(for app: AppAudioState) -> AudioWorkspaceDirectory.Route {
@@ -760,6 +823,12 @@ private struct AudioMasterLine: View {
                     Button("Sound Settings…") { AudioSystemSettings.openSound() }
                         .disabled(PresetManager.isUIPreview)
                 }
+            } else if service.soundEnabled, let error = service.lastError {
+                AOMNotice(.warning, "Audio needs attention", detail: error) {
+                    Button("Reconnect") { service.reconnectAll() }
+                }
+            } else if service.soundEnabled && service.airPlayRecovering {
+                AOMNotice(.info, "Reconnecting HomePod", detail: "Playback continues natively until the receiver answers again.")
             } else if let changedOutput {
                 AOMNotice(.info, "System Output Changed", detail: changedOutput) {
                     Button("Dismiss") { self.changedOutput = nil }
@@ -793,6 +862,7 @@ private struct AudioMasterLine: View {
     private var masterControls: some View {
         HStack(spacing: AOMSpace.x3) {
             outputMenu
+                .frame(minWidth: 116, alignment: .leading)
             Button(action: toggleMute) {
                 Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .foregroundStyle(isMuted ? AOMColor.dangerText : AOMColor.textSecondary)
@@ -838,6 +908,8 @@ private struct AudioMasterLine: View {
     /// Apps with a saved output keep it.
     private var outputMenu: some View {
         let current = directory.current
+        let status = AudioRouteState.system(uid: current?.uid, issue: issue != nil || (level.writable && level.percent == nil),
+                                            switching: switching != nil, apps: service.soundEnabled ? service.apps : [])
         return Menu {
             ForEach(directory.devices) { device in
                 Toggle(isOn: Binding(get: { device == directory.current }, set: { if $0 { choose(device) } })) {
@@ -862,23 +934,21 @@ private struct AudioMasterLine: View {
                         Image(systemName: "chevron.down")
                             .aomText(AOMFont.badge, AOMColor.textSecondary)
                     }
-                    Text(switching.map { "Switching to \(directory.name($0))…" }
-                         ?? (current == nil ? "Choose an output" : isMuted ? "Default output, muted" : "Default output"))
-                        .aomText(AOMFont.caption, AOMColor.textGuide)
+                    Text(status.rawValue)
+                        .aomText(AOMFont.caption, status.color)
                         .lineLimit(1)
                 }
             }
-            .fixedSize()
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .fixedSize()
         .disabled(switching != nil || muting || interaction.busy)
         .accessibilityLabel("System output")
-        .accessibilityValue(current.map(directory.name) ?? "None")
-        .help("The Mac's default output. Apps with a saved output keep it.")
+        .accessibilityValue("\(current.map(directory.name) ?? "None"), \(status.rawValue)")
+        .help(switching.map { "Switching to \(directory.name($0))" }
+              ?? "The Mac's default output. Apps with a saved output keep it.")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("audio.outputs", [
             "count": directory.devices.count,
@@ -1338,133 +1408,141 @@ private struct ApplicationAudioRow: View {
     let app: AppAudioState
     /// D18: the app shown in the page's inspector, and whether the inspector
     /// is on screen (then the chevron selects instead of expanding).
-    var isSelected = false
-    var inspectorShown = false
-    var onSelect: () -> Void = {}
-    @State private var gain: Float
+    let isSelected: Bool
+    let inspectorShown: Bool
+    let compact: Bool
+    let onSelect: () -> Void
+    @State private var volume: Double
     @State private var expanded = false
 
-    init(app: AppAudioState, isSelected: Bool = false, inspectorShown: Bool = false, onSelect: @escaping () -> Void = {}) {
+    init(app: AppAudioState, isSelected: Bool, inspectorShown: Bool, compact: Bool, onSelect: @escaping () -> Void) {
         self.app = app
         self.isSelected = isSelected
         self.inspectorShown = inspectorShown
         self.onSelect = onSelect
-        _gain = State(initialValue: min(max(app.gain, 0), 1))
+        self.compact = compact
+        _volume = State(initialValue: Double(min(max(app.gain, 0), 1)) * Double(app.overdrive))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: AOMSpace.x3) {
-                HStack(spacing: AOMSpace.x2) {
-                    appIcon
-                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                        HStack(spacing: AOMSpace.x1) {
-                            Text(app.name).font(AOMFont.headline).lineLimit(1)
-                            if app.isPlaying {
-                                Image(systemName: "waveform").font(AOMFont.badge).foregroundStyle(AOMColor.success)
-                                    .accessibilityLabel("Playing")
-                            }
-                        }
-                        detailLine
-                    }
-                    .frame(minWidth: AudioRowMetrics.nameMinWidth, alignment: .leading)
-                }
-                Spacer(minLength: AOMSpace.x2)
-                // 7.66 (redesign P0): where the app's sound goes, in the row.
-                AudioAppRouteMenu(app: app, compact: true)
-                    .frame(width: AudioRowMetrics.routeWidth, alignment: .leading)
-                MuteButton(symbol: app.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", muted: app.muted) {
-                    _ = service.toggleMute(bundleID: app.bundleID)
-                }
-                .accessibilityLabel(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
-                .disabled(!service.soundEnabled || app.bundleID.isEmpty)
-                .help(service.timedMuteEnds[app.bundleID].map { "Muted until \($0.formatted(date: .omitted, time: .standard))" }
-                      ?? (app.muted ? "Unmute" : "Mute"))
-                // 7.0: SoundSource's single track — volume to the 100 % detent,
-                // Volume Overdrive in amber up to 400 %.
-                AOMOverdriveSlider(value: Binding(get: { Double(gain) * Double(app.overdrive) }, set: { setCombinedVolume($0) }),
-                                   isMuted: app.muted)
-                // 7.32 (Audio Hijack's on-face meters, SoundSource 6): the
-                // app's live level runs inside its own volume track.
-                .overlay {
-                    if (app.tapped || PresetManager.isUIPreview && app.isPlaying && service.soundEnabled) && !app.muted {
-                        AppAudioOnFaceMeter(pid: app.pid, volume: Double(gain) * Double(app.overdrive),
-                                            previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil)
+            row
+                .audioRowPadding()
+                .contentShape(Rectangle())
+                .background {
+                    if inspectorShown && isSelected {
+                        RoundedRectangle(cornerRadius: AOMCraftRadius.row, style: .continuous)
+                            .fill(AOMColor.accent.opacity(0.10))
                     }
                 }
-                .frame(height: 18)
-                .frame(minWidth: AudioRowMetrics.sliderMinWidth, maxWidth: AudioRowMetrics.sliderMaxWidth)
-                .disabled(app.bundleID.isEmpty)
-                .accessibilityLabel("Volume for \(app.name)")
-                // 7.33: the figure is text, so the slider's amber becomes the 4.5:1 warning text.
-                // 7.38 (review): with App Audio off the figure is saved, not heard.
-                RowValue(text: volumeLabel,
-                         tint: service.soundEnabled && app.overdrive > 1.0001 ? AOMColor.warningText : AOMColor.textSecondary)
-                    .help(!service.soundEnabled ? "Saved; applies when App Audio is on"
-                          : app.overdrive > 1.0001 ? "Volume Overdrive \(Int((app.overdrive * 100).rounded()))%" : "Volume")
-                MagicBoostButton(isOn: app.magicBoost, label: "Magic Boost for \(app.name)") {
-                    service.toggleMagicBoost(bundleID: app.bundleID)
-                }
-                if inspectorShown {
-                    // D18: the effects are in the inspector; this shows them there.
-                    Button(action: onSelect) {
-                        Image(systemName: "sidebar.trailing")
-                            .foregroundStyle(isSelected ? AOMColor.accent : AOMColor.textSecondary)
-                            .frame(width: AudioRowMetrics.buttonWidth, height: AudioRowMetrics.buttonHeight)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Effects for \(app.name) in the inspector")
-                    .help("Show \(app.name)'s effects in the inspector")
-                } else {
-                    DisclosureButton(expanded: $expanded, label: "Effects for \(app.name)")
-                }
-            }
-            .audioRowPadding()
-            .contentShape(Rectangle())
-            .background {
-                if inspectorShown && isSelected {
-                    RoundedRectangle(cornerRadius: AOMCraftRadius.row, style: .continuous)
-                        .fill(AOMColor.accent.opacity(0.10))
-                }
-            }
-            .aomCalmHover(radius: AOMCraftRadius.row)
-            // Clicking a row (or a control on it) makes it the inspected app.
-            .simultaneousGesture(TapGesture().onEnded { if inspectorShown { onSelect() } })
-            .contextMenu { contextMenu }
-            .accessibilityAddTraits(.aomSelected(inspectorShown && isSelected))
+                .aomCalmHover(radius: AOMCraftRadius.row)
+                // Clicking a row (or a control on it) makes it the inspected app.
+                .simultaneousGesture(TapGesture().onEnded { if inspectorShown { onSelect() } })
+                .contextMenu { contextMenu }
+                .accessibilityAddTraits(.aomSelected(inspectorShown && isSelected))
 
-            if expanded && !inspectorShown { ApplicationAudioEffects(app: app) }
+            if expanded && !inspectorShown {
+                ApplicationAudioEffects(app: app, stacked: compact)
+                    .padding(compact ? AOMSpace.x2 : 0)
+            }
         }
-        .onChange(of: app.gain) { _, value in gain = min(max(value, 0), 1) }
+        .onChange(of: app.gain) { _, _ in volume = combined }
+        .onChange(of: app.overdrive) { _, _ in volume = combined }
     }
 
-    /// 0…4 split as "Set App Volume" does: volume up to 1, overdrive beyond (5 % steps).
+    @ViewBuilder private var row: some View {
+        if compact {
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                HStack(spacing: AOMSpace.x3) { identityAndRoute }
+                HStack(spacing: AOMSpace.x3) { volumeControls }
+            }
+        } else {
+            HStack(spacing: AOMSpace.x3) { identityAndRoute; volumeControls }
+        }
+    }
+
+    @ViewBuilder private var identityAndRoute: some View {
+        HStack(spacing: AOMSpace.x2) {
+            appIcon
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                HStack(spacing: AOMSpace.x1) {
+                    Text(app.name).font(AOMFont.headline).lineLimit(1)
+                    if app.isPlaying {
+                        Image(systemName: "waveform").font(AOMFont.badge).foregroundStyle(AOMColor.success)
+                            .accessibilityLabel("Playing")
+                    }
+                }
+                AudioAppStatusLabel(app: app, enabled: service.soundEnabled)
+            }
+            .frame(minWidth: AudioRowMetrics.nameMinWidth, alignment: .leading)
+        }
+        Spacer(minLength: AOMSpace.x2)
+        // 7.66 (redesign P0): where the app's sound goes, in the row.
+        AudioAppRouteMenu(app: app, compact: true)
+            .frame(width: AudioRowMetrics.routeWidth, alignment: .leading)
+    }
+
+    @ViewBuilder private var volumeControls: some View {
+        MuteButton(symbol: app.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", muted: app.muted) {
+            _ = service.toggleMute(bundleID: app.bundleID)
+        }
+        .accessibilityLabel(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
+        .disabled(!service.soundEnabled || app.bundleID.isEmpty)
+        .help(service.timedMuteEnds[app.bundleID].map { "Muted until \($0.formatted(date: .omitted, time: .standard))" }
+              ?? (app.muted ? "Unmute" : "Mute"))
+        // 7.0: SoundSource's single track — volume to the 100 % detent,
+        // Volume Overdrive in amber up to 400 %.
+        AOMOverdriveSlider(value: Binding(get: { volume }, set: { setCombinedVolume($0) }),
+                           isMuted: app.muted)
+        // 7.32 (Audio Hijack's on-face meters, SoundSource 6): the
+        // app's live level runs inside its own volume track.
+        .overlay {
+            if (app.tapped || PresetManager.isUIPreview && app.isPlaying && service.soundEnabled) && !app.muted {
+                AppAudioOnFaceMeter(pid: app.pid, volume: volume,
+                                    previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil)
+            }
+        }
+        .frame(height: 18)
+        .frame(minWidth: AudioRowMetrics.sliderMinWidth, maxWidth: compact ? .infinity : AudioRowMetrics.sliderMaxWidth)
+        .disabled(app.bundleID.isEmpty)
+        .accessibilityLabel("Volume for \(app.name)")
+        .accessibilityValue(service.soundEnabled ? volumeLabel : "\(volumeLabel), saved")
+        // 7.33: the figure is text, so the slider's amber becomes the 4.5:1 warning text.
+        // 7.38 (review): with App Audio off the figure is saved, not heard.
+        RowValue(text: volumeLabel,
+                 tint: service.soundEnabled && app.overdrive > 1.0001 ? AOMColor.warningText : AOMColor.textSecondary)
+            .help(!service.soundEnabled ? "Saved; applies when App Audio is on"
+                  : app.overdrive > 1.0001 ? "Volume Overdrive \(Int((app.overdrive * 100).rounded()))%" : "Volume")
+        MagicBoostButton(isOn: app.magicBoost, label: "Magic Boost for \(app.name)") {
+            service.toggleMagicBoost(bundleID: app.bundleID)
+        }
+        if inspectorShown {
+            // D18: the effects are in the inspector; this shows them there.
+            Button(action: onSelect) {
+                Image(systemName: "sidebar.trailing")
+                    .foregroundStyle(isSelected ? AOMColor.accent : AOMColor.textSecondary)
+                    .frame(width: AudioRowMetrics.buttonWidth, height: AudioRowMetrics.buttonHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Effects for \(app.name) in the inspector")
+            .help("Show \(app.name)'s effects in the inspector")
+        } else {
+            DisclosureButton(expanded: $expanded, label: "Effects for \(app.name)")
+        }
+    }
+
+    private var combined: Double { Double(min(max(app.gain, 0), 1)) * Double(app.overdrive) }
+
+    /// Keep the next arrow or VoiceOver action based on this gesture's
+    /// saved value, even before the next engine snapshot arrives.
     private func setCombinedVolume(_ value: Double) {
-        gain = service.setVolume(value, bundleID: app.bundleID)
-    }
-
-    /// Under the name: the live level while AOM processes the app, otherwise
-    /// its status. While App Audio is off the page header already says so,
-    /// so only an error is shown then.
-    @ViewBuilder private var detailLine: some View {
-        if let error = app.error {
-            // 7.36 (Codex Audio P1): the whole reason, without the pointer.
-            Text(error)
-                .aomText(AOMFont.caption, AOMColor.warningText)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .help(error)
-        } else if service.soundEnabled {
-            Text(app.processingStatus)
-                .aomText(AOMFont.caption, AOMColor.textSecondary)
-                .lineLimit(1)
-                .help(app.processingStatus)
-        }
+        volume = AOMVolumeScale.stored(value)
+        service.setVolume(value, bundleID: app.bundleID)
     }
 
     private var volumeLabel: String {
-        let percent = Int((gain * app.overdrive * 100).rounded())
+        let percent = Int((volume * 100).rounded())
         return "\(percent)%"
     }
 
@@ -1595,7 +1673,7 @@ private struct AudioAppRouteMenu: View {
             HStack(spacing: AOMSpace.x1) {
                 if hidden { Image(systemName: "eye.slash") }
                 else if route.missing { Image(systemName: "exclamationmark.triangle") }
-                Text(compact ? route.label : route.detail)
+                Text(compact ? (route.missing ? "Saved output" : route.label) : route.detail)
                     .lineLimit(1).truncationMode(.middle)
                 Image(systemName: "chevron.down")
             }
@@ -1739,23 +1817,13 @@ private struct ApplicationAudioEffects: View {
             if stacked {
                 HStack(spacing: AOMSpace.x2) { commands; Spacer(minLength: 0) }
             }
-            if let error = app.error {
-                HStack(spacing: AOMSpace.x2) {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .aomText(AOMFont.caption, AOMColor.warningText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: AOMSpace.x2)
-                    Button("Reconnect") {
-                        service.reconnect(pid: app.pid)
-                        toast.show("Reconnecting \(app.name)", tone: .info)
-                    }
-                    .controlSize(.small)
-                    .disabled(app.pid <= 0 || !service.soundEnabled)
+            if app.error != nil, service.soundEnabled, app.pid > 0 {
+                Button("Reconnect") {
+                    service.reconnect(pid: app.pid)
+                    toast.show("Reconnecting \(app.name)", tone: .info)
                 }
-            } else if service.soundEnabled {
-                Text(app.processingStatus)
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .controlSize(.small)
+                .accessibilityLabel("Reconnect \(app.name)")
             }
         }
         .padding(.leading, stacked ? 0 : AOMSpace.rowSymbolInset)
@@ -1914,35 +1982,20 @@ struct AudioChannelStrip: View {
     @ObservedObject private var service = AppAudioMixerService.shared
     let app: AppAudioState
     let isSelected: Bool
-    /// The system output is a HomePod (read by the bank while App Audio is off).
-    let outputIsAirPlay: Bool
+    let inspectorShown: Bool
+    @State private var showsEffects = false
     let onSelect: () -> Void
     @State private var volume: Double
 
-    init(app: AppAudioState, isSelected: Bool, outputIsAirPlay: Bool = false, onSelect: @escaping () -> Void) {
+    init(app: AppAudioState, isSelected: Bool, inspectorShown: Bool, onSelect: @escaping () -> Void) {
         self.app = app
         self.isSelected = isSelected
-        self.outputIsAirPlay = outputIsAirPlay
+        self.inspectorShown = inspectorShown
         self.onSelect = onSelect
         _volume = State(initialValue: Double(min(max(app.gain, 0), 1)) * Double(app.overdrive))
     }
 
     private var combined: Double { Double(min(max(app.gain, 0), 1)) * Double(app.overdrive) }
-
-    /// Where the sound goes, or why it can't.
-    private var routing: String {
-        Self.routing(error: app.error, soundEnabled: service.soundEnabled, status: app.processingStatus,
-                     outputIsAirPlay: outputIsAirPlay)
-    }
-
-    /// 7.38 (review: "App audio is off" over strips reading 150 %): with App
-    /// Audio off macOS plays every app itself — to the system output, or by
-    /// its own AirPlay to a HomePod — and the figures are saved, not heard.
-    /// On, the engine's status names AOM's path (direct or queued stream).
-    static func routing(error: String?, soundEnabled: Bool, status: String, outputIsAirPlay: Bool) -> String {
-        if soundEnabled { return error ?? status }
-        return outputIsAirPlay ? "AirPlay by macOS" : "System output"
-    }
 
     var body: some View {
         VStack(spacing: AOMSpace.x2) {
@@ -1973,17 +2026,10 @@ struct AudioChannelStrip: View {
                 .accessibilityAddTraits(.aomSelected(isSelected))
                 AudioAppRouteMenu(app: app, compact: true)
                     .frame(maxWidth: .infinity)
-                // 7.36 (Web Interface Guidelines, content handling): two lines
-                // kept on every strip, so "Can't reach the output device"
-                // reads whole and the faders still line up.
-                Text(routing)
-                    .aomText(AOMFont.caption, (!service.soundEnabled || app.error == nil) ? AOMColor.textGuide : AOMColor.warningText)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2, reservesSpace: true)
-                    .help(routing)
+                AudioAppStatusLabel(app: app, enabled: service.soundEnabled)
             }
             AudioChannelFader(volume: Binding(get: { volume }, set: { newValue in
-                                  volume = newValue
+                                  volume = AOMVolumeScale.stored(newValue)
                                   _ = service.setVolume(newValue, bundleID: app.bundleID)
                               }),
                               muted: app.muted, live: service.soundEnabled, pid: app.pid,
@@ -1993,7 +2039,7 @@ struct AudioChannelStrip: View {
                 .frame(height: Self.faderHeight)
                 .disabled(!service.soundEnabled || app.bundleID.isEmpty)
             VStack(spacing: 0) {
-                Text(app.muted ? "Muted" : "\(Int((volume * 100).rounded()))%")
+                Text("\(Int((volume * 100).rounded()))%")
                     .font(AOMFont.metricLarge)
                     .foregroundStyle(!service.soundEnabled || app.muted ? AOMColor.textSecondary
                                      : (volume > 1.0001 ? AOMColor.warningText : AOMColor.text))
@@ -2001,10 +2047,34 @@ struct AudioChannelStrip: View {
             }
             .accessibilityElement(children: .combine)
             .help(service.soundEnabled ? "" : "Saved; applies when App Audio is on")
-            Button(app.muted ? "Unmute" : "Mute") { _ = service.toggleMute(bundleID: app.bundleID) }
-                .controlSize(.regular)
-                .disabled(!service.soundEnabled || app.bundleID.isEmpty)
-                .accessibilityLabel(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
+            HStack(spacing: AOMSpace.x1) {
+                Button(app.muted ? "Unmute" : "Mute") { _ = service.toggleMute(bundleID: app.bundleID) }
+                    .controlSize(.regular)
+                    .disabled(!service.soundEnabled || app.bundleID.isEmpty)
+                    .accessibilityLabel(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
+                if !inspectorShown {
+                    Button {
+                        onSelect()
+                        showsEffects = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(app.bundleID.isEmpty)
+                    .help("Effects for \(app.name)")
+                    .accessibilityLabel("Effects for \(app.name)")
+                    .popover(isPresented: $showsEffects) {
+                        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                            Text(app.name).font(AOMFont.headline).lineLimit(1)
+                            ApplicationAudioEffects(app: app, stacked: true)
+                        }
+                        .padding(AOMSpace.x3)
+                        .frame(width: AOMSize.inspectorIdeal + AOMSpace.x3 * 2)
+                    }
+                }
+            }
         }
         .padding(.vertical, AOMSpace.x3)
         .padding(.horizontal, AOMSpace.x1)
@@ -2022,7 +2092,7 @@ struct AudioChannelStrip: View {
 
 /// A vertical fader that follows the pointer (drag anywhere on the strip's
 /// track), with the 100 % line, the fill in the accent (amber beyond 100 %),
-/// and VoiceOver's adjustable action in 5 % steps.
+/// and the same keyboard and VoiceOver steps as the table.
 private struct AudioChannelFader: View {
     @FocusState private var faderFocused: Bool
     @Binding var volume: Double
@@ -2087,32 +2157,33 @@ private struct AudioChannelFader: View {
             })
         }
         // 7.35 (review): the keyboard moves it too — Tab to the fader, then
-        // ↑/↓ in 5 % steps (as VoiceOver's increment), Home/End to 0 and 100 %.
+        // ↑/↓ (as VoiceOver's increment), Home/End to 0 and 100 %. 7.69: the
+        // steps are the table's — 1 % up to 100 %, then 5 %.
         .focusable(isEnabled)
         // 7.46: AOM's ring, keyboard-only — a click no longer draws the system ring.
         .focusEffectDisabled()
         .focused($faderFocused)
         .aomFocusRing(faderFocused, radius: AOMRadius.well)
-        .onKeyPress(.upArrow) { step(0.05) }
-        .onKeyPress(.downArrow) { step(-0.05) }
-        .onKeyPress(.home) { volume = 0; return .handled }
-        .onKeyPress(.end) { volume = 1; return .handled }
+        .onKeyPress(.upArrow) { step(up: true) }
+        .onKeyPress(.downArrow) { step(up: false) }
+        .onKeyPress(.home) { guard isEnabled else { return .ignored }; volume = 0; return .handled }
+        .onKeyPress(.end) { guard isEnabled else { return .ignored }; volume = 1; return .handled }
         .accessibilityElement()
-        .help("↑ and ↓ change volume by 5%. Home sets 0%, End sets 100%.")
+        .help("↑ and ↓ change volume by 1% up to 100%, then by 5%. Home sets 0%, End sets 100%.")
         .accessibilityLabel("Volume for \(name)")
         .accessibilityValue("\(Int((volume * 100).rounded())) percent\(live ? "" : ", saved")")
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: volume = AOMVolumeScale.clamped(volume + 0.05)
-            case .decrement: volume = AOMVolumeScale.clamped(volume - 0.05)
+            case .increment: _ = step(up: true)
+            case .decrement: _ = step(up: false)
             @unknown default: break
             }
         }
     }
 
-    private func step(_ delta: Double) -> KeyPress.Result {
+    private func step(up: Bool) -> KeyPress.Result {
         guard isEnabled else { return .ignored }
-        volume = AOMVolumeScale.clamped(volume + delta)
+        volume = AOMVolumeScale.stepped(volume, up: up)
         return .handled
     }
 }

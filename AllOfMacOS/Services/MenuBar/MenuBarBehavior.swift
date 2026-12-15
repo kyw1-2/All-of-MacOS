@@ -289,6 +289,12 @@ final class MenuBarTriggers {
     private var revealedByHover = false
     /// ⌘-drag in progress with every section shown.
     private var arranging = false
+    private var settleUntil: TimeInterval = 0
+    /// Don't let an older scheduled collapse undo a user's new drag.
+    private(set) var arrangementRevision = 0
+    var settling: Bool {
+        arranging || ProcessInfo.processInfo.systemUptime < settleUntil
+    }
     private var lastScroll: TimeInterval = 0
     /// Shown everything because the display is wide.
     private(set) var wideHold = false
@@ -327,6 +333,8 @@ final class MenuBarTriggers {
         hoverHideWork?.cancel()
         revealedByHover = false
         arranging = false
+        settleUntil = 0
+        arrangementRevision &+= 1
         wideHold = false
     }
 
@@ -389,6 +397,8 @@ final class MenuBarTriggers {
         case .leftMouseDown:
             guard inBar(point) else { return }
             if flags.contains(.command) {
+                arrangementRevision &+= 1
+                settleUntil = ProcessInfo.processInfo.systemUptime + 1.2
                 if MenuBarPrefs.commandDragShowsAll { beginArranging() }
                 return
             }
@@ -470,6 +480,7 @@ final class MenuBarTriggers {
 
     private func endArranging() {
         arranging = false
+        settleUntil = ProcessInfo.processInfo.systemUptime + 1.2
         // A moment for macOS to settle the drop, then back to how it was
         // (a second ⌘-drag in that moment cancels it).
         let work = DispatchWorkItem { MenuBarHider.shared.endArranging() }

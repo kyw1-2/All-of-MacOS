@@ -157,8 +157,26 @@ final class KeepAwakeRulesTests: XCTestCase {
     }
 
     @MainActor
+    func testLowPowerRuleReleasesTheOldAssertionAndRefusesANewOne() {
+        let service = KeepAwakeService()
+        service.blockedBatteryPercent = { nil }
+        service.blockedByLowPower = { false }
+        var released: [UInt32] = []
+        service.releaseAssertion = { released.append($0) }
+        service.createAssertion = { minutes, display in .init(id: 7, minutes: minutes, keepDisplay: display, endsAt: nil) }
+        XCTAssertTrue(service.start(minutes: 45, keepDisplay: false))
+        service.blockedByLowPower = { true }
+        service.createAssertion = { _, _ in XCTFail("Must not acquire in Low Power Mode"); return nil }
+        XCTAssertFalse(service.start(minutes: 60, keepDisplay: true))
+        XCTAssertFalse(service.start(minutes: nil, keepDisplay: false, origin: .externalDisplay))
+        XCTAssertEqual(released, [7])
+        XCTAssertFalse(service.hasAssertion)
+    }
+
+    @MainActor
     func testRuleOriginIsClearedWhenTheAssertionGoes() {
         let service = KeepAwakeService()
+        service.blockedByLowPower = { false }
         service.blockedBatteryPercent = { nil }
         service.createAssertion = { minutes, display in .init(id: 7, minutes: minutes, keepDisplay: display, endsAt: nil) }
         service.releaseAssertion = { _ in }
@@ -264,6 +282,7 @@ final class AOM64IntegrationRegressionTests: XCTestCase {
     @MainActor
     func testFailedReplacementKeepsTheOriginalAssertion() {
         let service = KeepAwakeService()
+        service.blockedByLowPower = { false }
         service.blockedBatteryPercent = { nil }
         var released: [UInt32] = []
         service.releaseAssertion = { released.append($0) }
@@ -281,6 +300,7 @@ final class AOM64IntegrationRegressionTests: XCTestCase {
     @MainActor
     func testBatteryFloorAppliesAtManualStart() {
         let service = KeepAwakeService()
+        service.blockedByLowPower = { false }
         service.blockedBatteryPercent = { 15 }
         service.createAssertion = { _, _ in XCTFail("Must not start at the battery floor"); return nil }
         XCTAssertFalse(service.toggle(minutes: 30, keepDisplay: true))

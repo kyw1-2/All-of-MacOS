@@ -21,6 +21,7 @@ final class HardwareCareModel: ObservableObject {
     /// The native macOS limit, nil when off; `nativeAvailable` once probed.
     @Published private(set) var nativeLimit: Int?
     @Published private(set) var nativeAvailable = false
+    @Published private(set) var pendingNativeLimit: String?
     /// Discharging to this level through the helper (adapter cut).
     @Published private(set) var dischargeTarget: Int?
     /// Topping up to 100 %; the limit to put back afterwards.
@@ -265,6 +266,7 @@ final class HardwareCareModel: ObservableObject {
     func setLimit(_ percent: Int?, endingTopUp: Bool = true, done: ((String) -> Void)? = nil) {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { done?("Not available in previews"); return }
         guard !busy else { done?("Another battery change is still running"); return }
+        pendingNativeLimit = percent.map { "\($0)%" } ?? "Off"
         busy = true
         worker.async {
             if !self.nativeChecked { self.native = NativeChargeLimit(); self.nativeChecked = true }
@@ -287,6 +289,7 @@ final class HardwareCareModel: ObservableObject {
                 case .failure(let error):
                     self.message = error.localizedDescription
                 }
+                self.pendingNativeLimit = nil
                 done?(self.message)
                 self.sampleNow()
             }

@@ -165,8 +165,10 @@ final class FilesShelfPanelController: NSObject {
     /// Deletes a shelf. Received files only it names go to the Trash;
     /// files of yours stay where they are. Undo brings both back.
     func deleteShelf(_ id: UUID) {
-        guard let shelf = store.shelf(id) else { return }
-        let received = Self.receivedToTrash(store.receivedOnlyIn(id), receivedFolder: FilesStorage.receivedFolder)
+        guard store.shelves.count > 1, let shelf = store.shelf(id),
+              let review = reviewRemoval(shelf.items, shelfID: id, deletingShelf: true),
+              store.shelf(id) == shelf else { return }
+        let received = review.urls
         guard let entry = store.deleteShelf(id) else {
             model.show("The last shelf can't be deleted — Clear Shelf empties it", tone: .neutral)
             return
@@ -180,7 +182,7 @@ final class FilesShelfPanelController: NSObject {
             return
         }
         Task { [self] in
-            let trash = await FilesFileActions.trash(received)
+            let trash = await trashReceived(review)
             // 7.13 (GPT F18): the message counts what really went to the Trash.
             let shown = Self.trashSummary(trash.failures, moved: trash.trashed.count,
                                           success: "Deleted “\(shelf.name)” and moved \(Self.count(trash.trashed.count)) AOM received to the Trash")
@@ -296,9 +298,13 @@ final class FilesShelfPanelController: NSObject {
         var frame = panel.frame
         let height = currentHeight
         guard abs(frame.height - height) > 0.5 else { return }
-        // The top edge stays where it is; the shelf grows or shrinks downward.
+        // Keep the top edge fixed unless growing there would hide the actions.
         frame.origin.y += frame.height - height
         frame.size.height = height
+        if let visible = panel.screen?.visibleFrame {
+            frame.size.height = min(frame.height, visible.height)
+            frame.origin.y = max(visible.minY, min(frame.minY, visible.maxY - frame.height))
+        }
         panel.setFrame(frame, display: true, animate: false)
     }
 
@@ -589,30 +595,102 @@ final class FilesShelfPanelController: NSObject {
         }
     }
 
-    /// Takes items off the shelf (their files stay where they are). Files the
-    /// shelf received itself go to the Trash with them; Undo brings both back.
-    func remove(_ ids: Set<UUID>? = nil) {
-        let targets = ids ?? (model.selection.isEmpty ? Set(store.items.map(\.id)) : model.selection)
+    /// One review for Delete, Clear, a row's minus button, VoiceOver and
+    /// Delete Shelf. Only AOM's last reference to a received file can trash it.
+    struct ReceivedReview: Equatable, Sendable {
+        let urls: [URL]
+        let identities: [URL: String]
+
+        init?(urls: [URL]) {
+            var identities: [URL: String] = [:]
+            for url in urls {
+                guard let identity = FolderRulesSafety.identity(url), !AOMPathPolicy.isSymlink(url) else { return nil }
+                identities[url] = identity
+            }
+            self.urls = urls
+            self.identities = identities
+        }
+
+        func stillMatches(_ url: URL, in folder: URL) -> Bool {
+            guard let expected = identities[url] else { return false }
+            return FolderRulesSafety.isInside(url, folder) && FolderRulesSafety.identity(url) == expected
+        }
+    }
+
+    private func receivedFiles(_ items: [FilesShelfItem], shelfID: UUID) -> [URL] {
+        let received = items.filter(\.received)
+        guard !received.isEmpty else { return [] }
+        let otherPaths = Set(store.library.shelves.filter { $0.id != shelfID }
+            .flatMap { $0.items.map { FilesPath.key($0.path) } })
+        return Self.receivedToTrash(received.filter { !otherPaths.contains(FilesPath.key($0.path)) },
+                                    receivedFolder: FilesStorage.receivedFolder)
+    }
+
+    private func reviewRemoval(_ items: [FilesShelfItem], shelfID: UUID, deletingShelf: Bool = false) -> ReceivedReview? {
+        guard store.activeID == shelfID, let shelf = store.shelf(shelfID),
+              let review = ReceivedReview(urls: receivedFiles(items, shelfID: shelfID)) else { return nil }
+        guard !review.urls.isEmpty else { return review }
+        let alert = NSAlert()
+        let files = review.urls.count == 1 ? "1 received file" : "\(review.urls.count) received files"
+        alert.messageText = deletingShelf ? "Delete “\(shelf.name)” and move \(files) to the Trash?"
+            : "Remove \(Self.count(items.count)) from “\(shelf.name)” and move \(files) to the Trash?"
+        let names = review.urls.prefix(3).map(\.lastPathComponent).joined(separator: ", ")
+        let more = review.urls.count > 3 ? " and \(review.urls.count - 3) more" : ""
+        alert.informativeText = "\(names)\(more). Other files stay where they are."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
+        AOMOverlayActivation.activateForOverlay()
+        guard alert.runModal() == .alertSecondButtonReturn else { return nil }
+        guard store.activeID == shelfID, store.shelf(shelfID) == shelf,
+              ReceivedReview(urls: receivedFiles(items, shelfID: shelfID)) == review else {
+            model.show("The shelf changed. Review the items again.", tone: .neutral)
+            return nil
+        }
+        return review
+    }
+
+    private func trashReceived(_ review: ReceivedReview) async -> (trashed: [FilesTransfer.Move], failures: [FilesTransfer.Failure]) {
+        await FilesFileActions.trash(review.urls) { [store] url in
+            guard review.stillMatches(url, in: FilesStorage.receivedFolder) else { return false }
+            let key = FilesPath.key(url.path)
+            return !store.library.shelves.contains { $0.items.contains { FilesPath.key($0.path) == key } }
+        }
+    }
+
+    /// The page and the floating panel share this operation's undo, not
+    /// whichever action happens to occupy the panel when the button is clicked.
+    private func showRemoval(_ text: String, tone: AOMTone = .success, page: AOMToastModel?, undo: @escaping () -> Void) {
+        var performed = false
+        let once = {
+            guard !performed else { return }
+            performed = true
+            undo()
+        }
+        model.show(text, tone: tone, undoTitle: "Undo", undo: once)
+        page?.show(text, tone: tone, action: once)
+    }
+
+    /// No selection is never an implicit Clear Shelf.
+    func remove(_ targets: Set<UUID>, page: AOMToastModel? = nil) {
         guard !targets.isEmpty else { return }
-        let removed = store.remove(targets)
-        model.selection.subtract(targets)
-        // 7.3 (Codex probe): only a received file still in the Received
-        // folder goes to the Trash. One moved to a folder of yours — or a
-        // different file that took its name there — stays where it is.
-        // 7.12 (NEW-1): a received file another shelf still names stays.
         let shelfID = store.activeID
-        let received = Self.receivedToTrash(removed.map(\.item).filter { !store.isReferenced($0.path, outside: shelfID) },
-                                            receivedFolder: FilesStorage.receivedFolder)
-        let text = removed.count == store.items.count + removed.count && removed.count > 1 ? "Cleared the shelf" : "Removed \(Self.count(removed.count))"
-        guard !received.isEmpty else {
-            model.show(text, undoTitle: "Undo") { [weak self] in self?.store.restore(removed, to: shelfID) }
+        let items = store.items(targets)
+        guard items.count == targets.count,
+              let review = reviewRemoval(items, shelfID: shelfID) else { return }
+        let removed = store.remove(targets, from: shelfID)
+        guard !removed.isEmpty else { return }
+        model.selection.subtract(targets)
+        let text = store.items.isEmpty && removed.count > 1 ? "Cleared the shelf" : "Removed \(Self.count(removed.count))"
+        guard !review.urls.isEmpty else {
+            showRemoval(text, page: page) { [weak self] in self?.store.restore(removed, to: shelfID) }
             return
         }
         Task { [self] in
-            let trash = await FilesFileActions.trash(received)
+            let trash = await trashReceived(review)
             // 7.13 (Gemini 7.12.1 #14): a file the Trash refused is named, not hidden.
-            let shown = Self.trashSummary(trash.failures, moved: trash.trashed.count, success: text)
-            model.show(shown.text, tone: shown.tone, undoTitle: "Undo") { [weak self] in
+            let shown = Self.trashSummary(trash.failures, moved: trash.trashed.count,
+                                          success: "\(text) and moved \(Self.count(trash.trashed.count)) AOM received to the Trash")
+            showRemoval(shown.text, tone: shown.tone, page: page) { [weak self] in
                 guard let self else { return }
                 Task {
                     let back = await FilesFileActions.moveBack(trash.trashed)
@@ -667,7 +745,16 @@ final class FilesShelfPanelController: NSObject {
         }
     }
 
-    func clear() { remove(Set(store.items.map(\.id))) }
+    /// No disk probes while drawing menus. The action checks live references
+    /// and file identities and asks about the exact number going to the Trash.
+    func removalTitle(_ base: String, ids: Set<UUID>) -> String {
+        store.items.contains { ids.contains($0.id) && $0.received } ? "\(base)…" : base
+    }
+
+    func clearUnpinned(_ reviewed: Set<UUID>, page: AOMToastModel? = nil) {
+        guard reviewed == Set(store.items.filter { !$0.isPinned }.map(\.id)) else { return }
+        remove(reviewed, page: page)
+    }
 
     func selectAll() { model.selection = Set(store.items.map(\.id)) }
 
@@ -702,13 +789,32 @@ final class FilesShelfPanelController: NSObject {
         return item.exists ? [item.url] : []
     }
 
-    private func handleKey(_ event: NSEvent) -> Bool {
+    func handleKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         switch event.keyCode {
+        case 125, 126:                                                          // ↓, ↑
+            guard flags.isEmpty, !store.items.isEmpty else { return false }
+            let down = event.keyCode == 125
+            let anchor = store.items.firstIndex { model.selection.contains($0.id) }
+            let next = anchor.map { $0 + (down ? 1 : -1) } ?? (down ? 0 : store.items.count - 1)
+            model.selection = [store.items[min(max(0, next), store.items.count - 1)].id]
+            return true
         case 49 where flags.isEmpty: quickLook(); return true                      // Space
-        case 51, 117: remove(); return true                                       // Delete, Forward Delete
+        case 51, 117:                                                            // Delete, Forward Delete
+            guard flags.isEmpty else { return false }
+            guard !event.isARepeat, !model.selection.isEmpty else { return true }
+            remove(model.selection)
+            return true
         case 0 where flags == .command: selectAll(); return true                 // ⌘A
-        case 8 where flags == .command: FilesFileActions.copyFiles(targetURLs); return true // ⌘C
+        case 8 where flags == .command:                                           // ⌘C
+            let requested = requestedItems
+            let urls = requested.filter(\.exists).map(\.url)
+            guard !urls.isEmpty, urls.count == requested.count else {
+                model.show("Select available files to copy. The clipboard hasn't changed.", tone: .neutral)
+                return true
+            }
+            if !FilesFileActions.copyFiles(urls) { model.show("Couldn't copy the files.", tone: .danger) }
+            return true
         case 6 where flags == .command:                                           // ⌘Z
             guard model.message?.undoTitle == "Undo", let undo = model.undo else { return true }
             // Taken before it runs, as the button does: one ⌘Z, one undo.
@@ -788,6 +894,7 @@ struct FilesShelfView: View {
     let controller: FilesShelfPanelController
     @ObservedObject var store: FilesShelfStore
     @ObservedObject var model: FilesShelfViewModel
+    @State private var hoveredItem: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -880,9 +987,7 @@ struct FilesShelfView: View {
                 }
                 .disabled(store.items.isEmpty)
                 Divider()
-                // 7.40: no ellipsis — deleting asks nothing more and offers Undo;
-                // the last shelf can't go, so the item is off rather than a refusal toast.
-                Button("Delete “\(active.name)”", role: .destructive) { controller.deleteShelf(active.id) }
+                Button(controller.removalTitle("Delete “\(active.name)”", ids: Set(active.items.map(\.id))), role: .destructive) { controller.deleteShelf(active.id) }
                     .disabled(store.shelves.count < 2)
             }
         } label: {
@@ -921,12 +1026,17 @@ struct FilesShelfView: View {
             .padding(AOMSpace.x4)
             .frame(maxWidth: .infinity, minHeight: 132)
         } else {
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(store.items) { item in row(item) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(store.items) { item in row(item).id(item.id) }
+                    }
+                    .padding(.vertical, AOMSpace.x1)
+                    .padding(.horizontal, AOMSpace.x1)
                 }
-                .padding(.vertical, AOMSpace.x1)
-                .padding(.horizontal, AOMSpace.x1)
+                .onChange(of: model.selection) { _, selected in
+                    if selected.count == 1, let id = selected.first { proxy.scrollTo(id) }
+                }
             }
             .frame(maxHeight: .infinity)
         }
@@ -939,47 +1049,59 @@ struct FilesShelfView: View {
         let exists = item.exists
         return shelfRowContent(item, selected: selected, exists: exists)
             .aomHoverHighlight(radius: AOMRadius.control, enabled: !selected)
+            .onHover { inside in
+                if inside { hoveredItem = item.id } else if hoveredItem == item.id { hoveredItem = nil }
+            }
             .contentShape(Rectangle())
             .background { FilesFileDragSource(urls: { controller.dragURLs(from: item) }, onEnd: { controller.dragEnded(delivered: $0) }) }
             .onTapGesture {
                 // One tap handler: a second click of a double-click opens, so a
                 // single click selects at once instead of waiting.
-                if NSApp.currentEvent?.clickCount == 2 { FilesFileActions.open([item.url]) }
+                if NSApp.currentEvent?.clickCount == 2, item.exists { FilesFileActions.open([item.url]) }
                 else { controller.select(item, modifiers: NSEvent.modifierFlags) }
             }
             .help(item.path)
             .contextMenu { shelfRowMenu(item, exists: exists) }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(item.name)
-            .accessibilityValue(exists ? (selected ? "Selected" : "") : "Not found")
+            .accessibilityValue([item.isPinned ? "Pinned" : "", selected ? "Selected" : "", exists ? "" : "Original missing"]
+                .filter { !$0.isEmpty }.joined(separator: ", "))
             .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
             // 7.40: select and open without the pointer (both were click-only).
             .accessibilityAction(.default) { controller.select(item, modifiers: []) }
-            .accessibilityAction(named: "Open") { FilesFileActions.open([item.url]) }
-            .accessibilityAction(named: "Quick Look") { model.selection = [item.id]; controller.quickLook() }
-            .accessibilityAction(named: "Remove from Shelf") { controller.remove([item.id]) }
+            .accessibilityActions { shelfRowMenu(item, exists: exists) }
     }
 
     private func shelfRowContent(_ item: FilesShelfItem, selected: Bool, exists: Bool) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            Image(nsImage: FilesIcons.icon(item.path))
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 28, height: 28)
-                .opacity(exists ? 1 : 0.4)
-                .accessibilityHidden(true)
+            if exists {
+                Image(nsImage: FilesIcons.icon(item.path))
+                    .resizable().interpolation(.high)
+                    .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(selected ? Color.white : AOMColor.warningText)
+                    .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.name)
                     .aomText(AOMFont.body, selected ? Color.white : AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(exists ? FilesShelfView.detail(item) : "Not found")
+                Text(exists ? FilesShelfView.detail(item) : "Original missing")
                     .font(AOMFont.caption)
                     .foregroundStyle(selected ? Color.white.opacity(0.85) : (exists ? AOMColor.textSecondary : AOMColor.warningText))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             Spacer(minLength: 0)
+            if selected || hoveredItem == item.id {
+                rowButtons(item, exists: exists)
+            } else if item.isPinned {
+                Image(systemName: "pin.fill").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, AOMSpace.x2)
         .frame(height: Self.rowHeight)
@@ -989,9 +1111,26 @@ struct FilesShelfView: View {
         }
     }
 
+    private func rowButtons(_ item: FilesShelfItem, exists: Bool) -> some View {
+        HStack(spacing: 0) {
+            AOMIconButton(item.isPinned ? "pin.slash" : "pin", label: item.isPinned ? "Unpin" : "Pin") {
+                store.toggleItemPin(item.id)
+            }
+            AOMIconButton("eye", label: "Quick Look") {
+                guard item.exists else { return }
+                model.selection = [item.id]
+                controller.quickLook()
+            }.disabled(!exists)
+            AOMIconButton("minus.circle", label: "Remove from Shelf") { controller.remove([item.id]) }
+        }
+        .fixedSize()
+        .background(AOMColor.raised, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+    }
+
     @ViewBuilder
     private func shelfRowMenu(_ item: FilesShelfItem, exists: Bool) -> some View {
-        Button("Open") { FilesFileActions.open([item.url]) }.disabled(!exists)
+        Button(item.isPinned ? "Unpin" : "Pin") { store.toggleItemPin(item.id) }
+        Button("Open") { if item.exists { FilesFileActions.open([item.url]) } }.disabled(!exists)
         Button("Quick Look") { model.selection = [item.id]; controller.quickLook() }.disabled(!exists)
         Button("Show in Finder") { FilesFileActions.reveal([item.url]) }.disabled(!exists)
         Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
@@ -999,7 +1138,7 @@ struct FilesShelfView: View {
             Button("Extract Files…") { AOMFileToolsLauncher.openZip(item.url) }.disabled(!exists)
         }
         Divider()
-        Button("Remove from Shelf", role: .destructive) { controller.remove([item.id]) }
+        Button(item.received ? "Remove from Shelf…" : "Remove from Shelf", role: .destructive) { controller.remove([item.id]) }
     }
 
     static func detail(_ item: FilesShelfItem) -> String {
@@ -1099,8 +1238,16 @@ struct FilesShelfView: View {
                     if model.selection.isEmpty { controller.selectAll() } else { model.selection = [] }
                 }
                 Divider()
-                Button("Remove from Shelf") { controller.remove() }.disabled(model.selection.isEmpty)
-                Button("Clear Shelf", role: .destructive) { controller.clear() }.disabled(store.items.isEmpty)
+                let selected = model.selection
+                let all = Set(store.items.filter { !$0.isPinned }.map(\.id))
+                let clearTitle = all.count == store.items.count ? "Clear Shelf" : "Clear Unpinned Items"
+                Button(controller.removalTitle("Remove from Shelf", ids: selected), role: .destructive) {
+                    controller.remove(selected)
+                }.disabled(selected.isEmpty)
+                Button(controller.removalTitle(clearTitle, ids: all), role: .destructive) {
+                    controller.clearUnpinned(all)
+                }
+                    .disabled(all.isEmpty)
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .aomText(AOMFont.body.weight(.medium), AOMColor.textSecondary)

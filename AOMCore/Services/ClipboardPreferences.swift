@@ -107,7 +107,25 @@ public final class ClipboardColorEditor: NSObject {
         let components = [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
         return "#" + components.map { String(format: "%02X", Int((min(1, max(0, $0)) * 255).rounded())) }.joined()
     }
+    /// A standalone CSS rgb() literal with three 8-bit channels; the
+    /// original clipboard contents are left unchanged.
+    public nonisolated static func rgbColor(_ text: String) -> NSColor? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.utf8.count <= 40, trimmed.lowercased().hasPrefix("rgb("),
+              trimmed.hasSuffix(")") else { return nil }
+        let parts = trimmed.dropFirst(4).dropLast().split(separator: ",", omittingEmptySubsequences: false)
+        let channels = parts.compactMap { part -> CGFloat? in
+            let token = part.trimmingCharacters(in: .whitespaces)
+            guard !token.isEmpty, token.utf8.allSatisfy({ (48...57).contains($0) }),
+                  let number = UInt8(token) else { return nil }
+            return CGFloat(number) / 255
+        }
+        guard parts.count == 3, channels.count == 3 else { return nil }
+        return NSColor(srgbRed: channels[0], green: channels[1], blue: channels[2], alpha: 1)
+    }
+
     public nonisolated static func color(_ hex: String) -> NSColor? {
+        if let rgb = rgbColor(hex) { return rgb }
         var value = hex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
         if [3, 4].contains(value.count) { value = value.map { "\($0)\($0)" }.joined() }
         guard [6, 8].contains(value.count), let number = UInt64(value, radix: 16) else { return nil }

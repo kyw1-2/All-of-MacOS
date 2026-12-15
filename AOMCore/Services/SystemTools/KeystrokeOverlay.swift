@@ -102,6 +102,8 @@ public final class KeystrokeOverlay: ObservableObject {
     private var host: NSHostingView<KeystrokeOverlayView>?
     private var hideWork: DispatchWorkItem?
     private var generation = 0
+    private var contextObservers: [NSObjectProtocol] = []
+    private var privacyTimer: Timer?
 
     /// False when macOS refused the key monitor (no Accessibility).
     @discardableResult
@@ -118,8 +120,15 @@ public final class KeystrokeOverlay: ObservableObject {
             return event
         }
         isActive = globalMonitor != nil
-        if !isActive { stop() }
-        return isActive
+        guard isActive else { stop(); return false }
+        // Never join text or leave a shortcut from one app over the next.
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            contextObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.clearPresentation() }
+            })
+        }
+        return true
     }
 
     public func stop() {
@@ -127,6 +136,13 @@ public final class KeystrokeOverlay: ObservableObject {
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         globalMonitor = nil; localMonitor = nil
         isActive = false
+        for observer in contextObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        contextObservers.removeAll()
+        clearPresentation()
+    }
+
+    private func clearPresentation() {
+        privacyTimer?.invalidate(); privacyTimer = nil
         hideWork?.cancel(); hideWork = nil
         generation += 1
         entries = []
@@ -134,7 +150,8 @@ public final class KeystrokeOverlay: ObservableObject {
     }
 
     private func handle(_ event: NSEvent) {
-        guard isActive, !IsSecureEventInputEnabled() else { return }
+        guard isActive else { return }
+        guard !IsSecureEventInputEnabled() else { clearPresentation(); return }
         guard let press = KeystrokeFormatter.press(
             keyCode: Int(event.keyCode), characters: event.characters,
             baseCharacters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags,
@@ -163,6 +180,17 @@ public final class KeystrokeOverlay: ObservableObject {
         }
         panel.alphaValue = 1
         panel.orderFrontRegardless()
+        // Secure Input may start in the same app and withhold every subsequent
+        // key. Check only while content is visible, never while the HUD is idle.
+        if privacyTimer == nil {
+            let timer = Timer(timeInterval: 0.125, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if IsSecureEventInputEnabled() { self?.clearPresentation() }
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            privacyTimer = timer
+        }
         hideWork?.cancel()
         generation += 1
         let token = generation
@@ -175,8 +203,7 @@ public final class KeystrokeOverlay: ObservableObject {
                 } completionHandler: {
                     MainActor.assumeIsolated {
                         guard self.generation == token else { return }
-                        panel.orderOut(nil)
-                        self.entries = []
+                        self.clearPresentation()
                     }
                 }
             }

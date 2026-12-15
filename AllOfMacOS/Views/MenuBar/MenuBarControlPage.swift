@@ -59,6 +59,7 @@ enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
 struct MenuBarControlPage: View {
     @ObservedObject private var modules = AOMModuleSwitches.shared
     @ObservedObject private var layout = MenuBarLayoutModel.shared
+    @ObservedObject private var native = MenuBarNativeHiding.shared
     @AppStorage(MenuBarSettingsTab.key) private var tabRaw = MenuBarSettingsTab.layout.rawValue
     @State private var setup = false
     /// 7.18: the first visit shows a banner, not a sheet over the page.
@@ -119,9 +120,30 @@ struct MenuBarControlPage: View {
         return !AXIsProcessTrusted() || (layout.lastRefresh != nil && !layout.lastScanComplete) ? .warning : .neutral
     }
 
+    @ViewBuilder private var moveFailure: some View {
+        if !layout.isSample, !native.rejectedSections.isEmpty {
+            let count = MenuBarMoveRecovery.affected(layout.items, sections: native.rejectedSections)
+            let title = count == 0 ? "Couldn’t apply the icon layout" :
+                "Couldn’t apply the layout to \(count) icon\(count == 1 ? "" : "s")"
+            AOMNotice(.warning, title, detail: "macOS didn’t accept the hide list. Your choices are still saved.") {
+                Button("Retry") {
+                    let hider = MenuBarHider.shared
+                    guard !MenuBarTriggers.shared.settling else { NSSound.beep(); return }
+                    if native.rejectedSections.contains(.hidden) && !hider.isCollapsed { hider.collapse(quiet: true) }
+                    else { hider.reapply() }
+                }.disabled(layout.busy || !modules.isOn(.menuBarHider))
+            }
+        } else if !layout.isSample, let request = layout.unconfirmedMove {
+            AOMNotice(.warning, "1 icon move unconfirmed", detail: "\(request.item.displayName) to \(request.section.title)") {
+                Button("Retry") { layout.retryMove() }.disabled(layout.busy || layout.mirrorReadOnly)
+            }
+        }
+    }
+
     var body: some View {
         AOMPage(spacing: AOMSpace.x2) {
             pageHeader
+            moveFailure
             if tab == .layout && !setupDone && !bannerDismissed && !PresetManager.isUIPreview {
                 AOMNotice(.info, "Set up the menu bar", detail: "A short guide shows Shown, Hidden and Always Hidden and how to move icons.") {
                     Button("Set Up…") { setup = true }.controlSize(.small)

@@ -193,6 +193,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             RecordingCameraBubble.shared.show(recording: globalRect)
         }
         let content = try await SCShareableContent.current
+        let processID = ProcessInfo.processInfo.processIdentifier
+        let ownApp = content.applications.first { $0.processID == processID }
         let displays = content.displays.filter { !$0.frame.intersection(globalRect).isEmpty }
         guard !displays.isEmpty else { throw CaptureError.noDisplays }
         guard globalRect.width >= 20, globalRect.height >= 20 else { throw CaptureError.areaTooSmall }
@@ -283,9 +285,12 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             if CaptureSettings.recordingKeystrokeOverlay { startKeyOverlay() }
             for (index, display) in displays.enumerated() {
                 let piece = globalRect.intersection(display.frame)
-                let filter = SCContentFilter(display: display, excludingWindows: content.windows.filter {
-                    $0.owningApplication?.processID == ProcessInfo.processInfo.processIdentifier
-                })
+                // The border and controls may open after the stream starts.
+                // Exclude AOM as an app, not just the windows in this snapshot.
+                let filter = ownApp.map { SCContentFilter(display: display, excludingApplications: [$0], exceptingWindows: []) }
+                    ?? SCContentFilter(display: display, excludingWindows: content.windows.filter {
+                        $0.owningApplication?.processID == processID
+                    })
                 let config = SCStreamConfiguration()
                 config.sourceRect = piece.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
                 config.width = max(2, Int(piece.width * effectiveScale))
@@ -321,6 +326,9 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             startCursorSampling()
             startClickMonitoring()
             startTimer(); ScreenRecordingBarController.shared.show()
+            if ownApp != nil {
+                ScreenRecordingBarController.shared.showRegionBorder(globalRect)
+            }
             GestureHUD.shared.show(title: "Recording Started", detail: "\(Int(globalRect.width)) × \(Int(globalRect.height))")
         } catch {
             for stream in streams { try? await stream.stopCapture() }

@@ -29,6 +29,16 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 7.69.0
+        Item(version: "7.69.0", symbol: "zzz", title: "Keep Awake From Search",
+             detail: "Type a duration such as awake 45m or 깨우기 30분 to start a timer from the launcher.",
+             module: .systemTools, note: "New"),
+        Item(version: "7.69.0", symbol: "tray", title: "Clearer File and Rule Actions",
+             detail: "The shelf names what removal affects, and a running rule keeps its applied settings until you apply the draft.",
+             module: .folderRules, note: "Safer"),
+        Item(version: "7.69.0", symbol: "paintpalette", title: "Quieter Clipboard Details",
+             detail: "See a text clip's character count, show a file clip in Finder, and read swatch labels with clearer contrast.",
+             module: .clipboard, note: "Changed"),
         // 7.68.0
         Item(version: "7.68.0", symbol: "timer", title: "Your Next Break, Large",
              detail: "While a break reminder is on, Focus starts with the next one and the time left. With both off, it says what an eye break does and turns them on in one click.",

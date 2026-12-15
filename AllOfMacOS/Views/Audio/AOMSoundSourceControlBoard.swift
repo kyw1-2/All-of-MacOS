@@ -26,6 +26,7 @@ struct AOMPeakMeterView: View {
 
 struct AOMOverdriveSlider: View {
     @FocusState private var sliderFocused: Bool
+    @Environment(\.isEnabled) private var isEnabled
     @Binding var value: Double // 0.0 ... 4.0
     let isMuted: Bool
 
@@ -67,6 +68,7 @@ struct AOMOverdriveSlider: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
+                        guard isEnabled else { return }
                         let next = AOMVolumeScale.volume(for: drag.location.x / max(1, w))
                         if (value <= 1.0 && next > 1.0) || (value > 1.0 && next == 1.0) {
                             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
@@ -75,11 +77,12 @@ struct AOMOverdriveSlider: View {
                     }
             )
         }
-        .focusable()
+        .focusable(isEnabled)
         .focusEffectDisabled()
         .focused($sliderFocused)
         .aomFocusRing(sliderFocused, radius: AOMRadius.control)
         .onMoveCommand { direction in
+            guard isEnabled else { return }
             switch direction {
             case .left, .down: value = AOMVolumeScale.stepped(value, up: false)
             case .right, .up: value = AOMVolumeScale.stepped(value, up: true)
@@ -90,6 +93,7 @@ struct AOMOverdriveSlider: View {
         .accessibilityLabel("Volume")
         .accessibilityValue(Text("\(Int((AOMVolumeScale.clamped(value) * 100).rounded()))%"))
         .accessibilityAdjustableAction { direction in
+            guard isEnabled else { return }
             switch direction {
             case .increment: value = AOMVolumeScale.stepped(value, up: true)
             case .decrement: value = AOMVolumeScale.stepped(value, up: false)
@@ -104,13 +108,25 @@ enum AOMVolumeScale {
         value.isFinite ? max(0, min(4, value)) : 0
     }
 
-    /// 7.61 (line audit W15): one arrow-key or VoiceOver step — 1 % up to
-    /// 100 %, then the 5 % steps Volume Overdrive keeps. A 1 % step past
-    /// 100 % was stored as 100 % again, so the keys never got above it.
+    /// Start from the displayed percent, not a Float readback like
+    /// 104.999995%. One percent up to unity; the next five-percent mark
+    /// beyond it. The table, channel fader and VoiceOver all use this.
     static func stepped(_ value: Double, up: Bool) -> Double {
-        let v = clamped(value)
-        guard up ? v >= 1 : v > 1 else { return clamped(v + (up ? 0.01 : -0.01)) }
-        return clamped((v * 20).rounded(up ? .down : .up) / 20 + (up ? 0.05 : -0.05))
+        let percent = Int((clamped(value) * 100).rounded())
+        let next: Int
+        if up {
+            next = percent < 100 ? percent + 1 : (percent / 5 + 1) * 5
+        } else {
+            next = percent <= 100 ? percent - 1 : (percent - 1) / 5 * 5
+        }
+        return clamped(Double(next) / 100)
+    }
+
+    /// A drag between boost marks must show the same value the mixer keeps,
+    /// even if it rounds to the existing setting and no reload is sent.
+    static func stored(_ value: Double) -> Double {
+        let split = AppAudioMixerService.volumeSplit(value)
+        return Double(split.gain) * Double(split.overdrive)
     }
 
     /// 0~100%가 트랙의 60%, 100~400% 오버드라이브가 우측 40%를 차지하는 비선형 매핑

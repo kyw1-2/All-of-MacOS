@@ -118,7 +118,8 @@ struct ClipboardStudioView: View {
     @FocusState private var renameFocused: Bool
     /// Characters, words and lines (or pixels) for the detail, read off the
     /// main thread by the preview cache.
-    @State private var detailSummary: [UUID: String] = [:]
+    @State private var expandedDetails = false
+    @State private var detailContent: (version: UUID, summary: String, count: Int?)?
     /// The history revision `boardCounts` was counted from.
     @State private var boardCountsRevision: Int?
     /// 7.40.2: Edit › Find… (⌘F) focuses the search through this.
@@ -806,9 +807,7 @@ struct ClipboardStudioView: View {
             Button("Open Link") { openLink(resolve()) }
         }
         if !entry.fileURLs.isEmpty, !ClipboardSecretDisplay.conceals(entry) {
-            Button("Show in Finder") {
-                if let files = resolve()?.fileURLs, !files.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(files) }
-            }
+            Button("Show in Finder") { revealFiles(resolve(), version: entry.contentVersion) }
         }
         if !gridLayout {
             Button("Rename") { if let now = resolve() { beginRename(now) } }
@@ -833,6 +832,12 @@ struct ClipboardStudioView: View {
         NSWorkspace.shared.open(url)
     }
 
+    private func revealFiles(_ entry: ClipboardEntry?, version: UUID) {
+        guard !PresetManager.isUIPreview, let entry, entry.contentVersion == version,
+              !ClipboardSecretDisplay.conceals(entry), !entry.fileURLs.isEmpty else { return }
+        NSWorkspace.shared.activateFileViewerSelecting(entry.fileURLs)
+    }
+
     /// The selected item, readable (design-3.4.0 b.2 detail): its title
     /// (click to rename), what it is and where it came from, the actions, the
     /// content made for its kind, then the details.
@@ -848,9 +853,22 @@ struct ClipboardStudioView: View {
                     .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                     .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                     .onDrag { liveEntry(expecting: entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
+                if !ClipboardSecretDisplay.conceals(entry) {
+                    if !entry.fileURLs.isEmpty {
+                        Button("Show in Finder", systemImage: "folder") {
+                            revealFiles(liveEntry(addressedTo: entry.id), version: entry.contentVersion)
+                        }
+                        .buttonStyle(AOMSoftButtonStyle())
+                    } else if entry.kind == .text, detailContent?.version == entry.contentVersion,
+                              let count = detailContent?.count {
+                        Text(count == 1 ? "1 character" : "\(count.formatted()) characters")
+                            .aomText(AOMFont.callout, AOMColor.textSecondary)
+                            .monospacedDigit()
+                    }
+                }
                 // In the inspector when it is beside the preview (D15).
                 if !(showsInspector && inspectorBeside) {
-                    AOMSection("Details") {
+                    DisclosureGroup("Details", isExpanded: $expandedDetails) {
                         ForEach(details(entry)) { row in detailRow(row.label, row.value) }
                     }
                 }
@@ -862,9 +880,10 @@ struct ClipboardStudioView: View {
         .background(AOMPageTint())
         .id(entry.id)
         .task(id: entry.contentVersion) {
+            guard !ClipboardSecretDisplay.conceals(entry) else { return }
             let content = await ClipboardPreviewCache.shared.content(for: entry)
-            guard !Task.isCancelled else { return }
-            detailSummary[entry.id] = content.summary
+            guard !Task.isCancelled, liveEntry(addressedTo: entry.id)?.contentVersion == entry.contentVersion else { return }
+            detailContent = (entry.contentVersion, content.summary, content.characterCount)
         }
     }
 
@@ -880,7 +899,8 @@ struct ClipboardStudioView: View {
         [DetailRow(label: "Kind", value: entry.kind.displayName),
          DetailRow(label: "From", value: entry.sourceName ?? "Unknown app"),
          DetailRow(label: "Copied", value: entry.lastCopiedAt.formatted(date: .abbreviated, time: .shortened)),
-         DetailRow(label: "Contents", value: ClipboardSecretDisplay.conceals(entry) ? "Hidden" : (detailSummary[entry.id] ?? "…")),
+         DetailRow(label: "Contents", value: ClipboardSecretDisplay.conceals(entry) ? "Hidden" :
+            (detailContent?.version == entry.contentVersion ? detailContent?.summary ?? "…" : "…")),
          DetailRow(label: "Pinboards", value: pinboardNames(entry) ?? "None")]
     }
 
@@ -1480,7 +1500,8 @@ private struct ClipboardRowLead: View {
         if concealed {
             symbol("lock")
         } else if entry.kind == .color, let hex = entry.text {
-            shape.fill(Color(hex: hex)).overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+            shape.fill(Color(nsColor: ClipboardColorEditor.color(hex) ?? .black))
+                .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
         } else if entry.kind == .image {
             Group {
                 if let image = decoded?.revision == entry.contentVersion ? decoded?.image : nil {
@@ -1785,13 +1806,16 @@ extension ClipboardStudioCard {
             switch entry.kind {
             case .color:
                 let hex = entry.text ?? "#000000"
-                Rectangle().fill(Color(hex: hex))
+                let swatch = ClipboardColorEditor.color(hex) ?? .black
+                let opaque = swatch.withAlphaComponent(1)
+                Rectangle().fill(Color(nsColor: swatch))
                     .frame(minHeight: large ? AOMSize.tileMin : nil)
                     .overlay {
                         Text(hex.uppercased())
                             .font(AOMFont.mono.weight(.semibold))
+                            .foregroundStyle(AOMSwatchContrast.prefersBlack(opaque) ? Color.black : Color.white)
                             .padding(.horizontal, AOMSpace.x2).padding(.vertical, AOMSpace.x0_5)
-                            .aomMediaBadge(radius: AOMRadius.panel)
+                            .background(Color(nsColor: opaque), in: RoundedRectangle(cornerRadius: AOMRadius.panel))
                     }
             case .image:
                 if let image = thumbnail?.image {
@@ -1919,32 +1943,6 @@ enum ClipboardStudioDrag {
             return NSItemProvider(object: url as NSURL)
         }
         return NSItemProvider(object: (entry.text ?? entry.title) as NSString)
-    }
-}
-
-private extension Color {
-    init(hex: String) {
-        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        var int: UInt64 = 0
-        Scanner(string: hex).scanHexInt64(&int)
-        let a, r, g, b: UInt64
-        switch hex.count {
-        case 3: // RGB (12-bit)
-            (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
-        case 6: // RGB (24-bit)
-            (a, r, g, b) = (255, int >> 16, int >> 8 & 0xFF, int & 0xFF)
-        case 8: // ARGB (32-bit)
-            (a, r, g, b) = (int >> 24, int >> 16 & 0xFF, int >> 8 & 0xFF, int & 0xFF)
-        default:
-            (a, r, g, b) = (255, 0, 0, 0)
-        }
-        self.init(
-            .sRGB,
-            red: Double(r) / 255,
-            green: Double(g) / 255,
-            blue:  Double(b) / 255,
-            opacity: Double(a) / 255
-        )
     }
 }
 

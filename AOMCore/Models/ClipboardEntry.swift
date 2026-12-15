@@ -166,7 +166,7 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
             entry.title = "Image"
         } else if let text {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.range(of: "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", options: .regularExpression) != nil {
+            if trimmed.range(of: "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", options: .regularExpression) != nil || ClipboardColorEditor.rgbColor(trimmed) != nil {
                 entry.kind = .color
             } else if let url = URL(string: trimmed), ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? ""),
                       !trimmed.contains(where: \.isWhitespace) {

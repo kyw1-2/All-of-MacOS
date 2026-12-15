@@ -386,6 +386,11 @@ public final class FolderRulesEngine: ObservableObject {
     /// Runs the approved items; `alwaysAllow` makes the rule run without asking from now on.
     public func approve(_ reviewed: FolderRuleApproval, alwaysAllow: Bool = false) {
         guard let index = indexOfReviewedApproval(reviewed) else { return }
+        guard moduleOn, config.isEnabled,
+              activeRules.contains(where: { $0.id == reviewed.ruleID }) else {
+            message = FolderRulesMessage(text: "The rule is off. Turn it on before approving these items.", tone: .warning)
+            return
+        }
         let approval = approvals.remove(at: index)
         // 7.53.6: only the steps the card showed. A rule edited (or removed)
         // since is asked about again with what it does now.
@@ -442,8 +447,16 @@ public final class FolderRulesEngine: ObservableObject {
         }
         let keys = Set(requests.map(\.key))
         for index in approvals.indices.reversed() where approvals[index].ruleID == rule.id {
-            approvals[index].requests.removeAll { keys.contains($0.key) }
-            if approvals[index].requests.isEmpty { approvals.remove(at: index) }
+            var remaining = approvals[index]
+            guard let pinned = remaining.rule, pinned.sameBehaviour(as: rule) else { continue }
+            remaining.requests.removeAll { keys.contains($0.key) }
+            guard remaining.requests.count != approvals[index].requests.count else { continue }
+            if remaining.requests.isEmpty {
+                approvals.remove(at: index)
+            } else {
+                Self.describe(&remaining, rule: pinned)
+                approvals[index] = remaining
+            }
         }
         let runner = self.runner
         let store = self.store

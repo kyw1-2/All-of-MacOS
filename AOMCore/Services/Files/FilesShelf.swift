@@ -10,6 +10,9 @@ public struct FilesShelfItem: Codable, Identifiable, Equatable {
     /// AOM received this file from an app that promised it (an image dragged
     /// out of Safari); it lives in the module's Received folder.
     public var received: Bool
+    /// Absent in existing shelves. A pin belongs to this row, not the source file.
+    fileprivate var pinned: Bool?
+    public var isPinned: Bool { pinned == true }
 
     public init(id: UUID = UUID(), path: String, added: Date, received: Bool = false) {
         self.id = id
@@ -227,6 +230,14 @@ public final class FilesShelfStore: ObservableObject {
             commit()
         }
         return added
+    }
+
+    public func toggleItemPin(_ id: UUID) {
+        guard let shelf = index(of: nil),
+              let row = library.shelves[shelf].items.firstIndex(where: { $0.id == id }) else { return }
+        let pinned = library.shelves[shelf].items[row].isPinned
+        library.shelves[shelf].items[row].pinned = pinned ? nil : true
+        commit()
     }
 
     /// Removes items; returns them with their positions so Undo can put them back.
@@ -469,11 +480,17 @@ public enum FilesFileActions {
 
     /// Moves files to the Trash (Finder's Put Back works); returns where each
     /// one went so Undo can bring it back.
-    public static func trash(_ urls: [URL]) async -> (trashed: [FilesTransfer.Move], failures: [FilesTransfer.Failure]) {
+    public static func trash(_ urls: [URL], canTrash: (@MainActor @Sendable (URL) -> Bool)? = nil) async -> (trashed: [FilesTransfer.Move], failures: [FilesTransfer.Failure]) {
         await Task.detached(priority: .userInitiated) {
             var trashed: [FilesTransfer.Move] = []
             var failures: [FilesTransfer.Failure] = []
             for url in urls {
+                // A shelf item may have been replaced or added back while a
+                // previous file was moving. Never transfer the old approval.
+                if let canTrash, !(await canTrash(url)) {
+                    failures.append(.init(url: url, reason: "the file or its shelf references changed"))
+                    continue
+                }
                 var resulting: NSURL?
                 do {
                     try FileManager.default.trashItem(at: url, resultingItemURL: &resulting)
@@ -513,9 +530,11 @@ public enum FilesFileActions {
 
     /// Copies the files themselves, like ⌘C in the Finder.
     @MainActor
-    public static func copyFiles(_ urls: [URL]) {
+    @discardableResult
+    public static func copyFiles(_ urls: [URL]) -> Bool {
+        guard !urls.isEmpty else { return false }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects(urls as [NSURL])
+        return NSPasteboard.general.writeObjects(urls as [NSURL])
     }
 
     @MainActor

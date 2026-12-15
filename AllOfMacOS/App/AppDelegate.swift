@@ -679,6 +679,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func removeMenuBarIcon() {
         MainActor.assumeIsolated {
+            AOMStatusPanelController.shared.close()
             scheduleLiveStatusRefresh(false)
             StatsReadout.shared.configure(.none)
         }

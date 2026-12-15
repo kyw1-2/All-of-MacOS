@@ -838,35 +838,39 @@ final class AppAudioEngine {
         direct ? "Direct stream → HomePod" : "Queued stream → HomePod"
     }
 
-    func status(pid: pid_t, bundleID: String?) -> String {
-        if !isEnabled { return "Audio processing off — settings saved" }
+    func status(pid: pid_t, bundleID: String?) -> (phase: AppState.Processing, detail: String) {
+        if !isEnabled { return (.off, "Audio processing off — settings saved") }
         if bypassedPIDs.contains(pid) || (airPlayBypassed && sessions[pid] == nil) {
             // 7.38 (review): macOS's own AirPlay, not AOM's direct stream.
-            return "AirPlay by macOS — volume, EQ and boost saved for local output"
+            return (.native, "AirPlay by macOS — volume, EQ and boost saved for local output")
         }
-        if pendingAirPlayPIDs.contains(pid) { return "Preparing HomePod output — current playback continues" }
+        if pendingAirPlayPIDs.contains(pid) { return (.connecting, "Preparing HomePod output — current playback continues") }
         if !recoveringAirPlayUIDs.isEmpty, let bundleID,
            let uid = controlSnapshot.targetOutputUID(for: bundleID), recoveringAirPlayUIDs.contains(uid) {
-            return "Reconnecting HomePod — native playback continues meanwhile"
+            return (.reconnecting(uid), "Reconnecting HomePod — native playback continues meanwhile")
         }
-        if let error = errors[pid] { return error }
-        if let session = sessions[pid], session.muteOnly { return "Muted · HomePod" }
+        if let error = errors[pid] { return (.error, error) }
+        if let session = sessions[pid], session.muteOnly { return (.applied(session.outputUID), "Muted · HomePod") }
         guard let session = sessions[pid], let transport = session.capture else {
-            if pid <= 0 { return "App closed — settings saved" }
-            return needsProcessing(bundleID ?? "", in: controlSnapshot) ? "Waiting for app audio" : "Native playback — no effects applied"
+            if pid <= 0 { return (.idle, "App closed — settings saved") }
+            return needsProcessing(bundleID ?? "", in: controlSnapshot)
+                ? (.idle, "Waiting for app audio") : (.native, "Native playback — no effects applied")
         }
         let activity = transport.activity
         if activity.captured == 0 || !activity.recent {
-            return "Ready — waiting for app playback"
+            return (.idle, "Ready — waiting for app playback")
         }
-        if !activity.rendering { return "Waiting for output device…" }
+        if !activity.rendering { return (.connecting, "Waiting for output device…") }
         if session.isAirPlay {
-            if session.muted { return "Muted · HomePod" }
+            if session.muted { return (.applied(session.outputUID), "Muted · HomePod") }
             // 6.5: name what makes a HomePod crackle when it is not AOM.
             // 7.38 (review): else which of AOM's two paths carries it.
-            return AudioSystemLoad.summary(AudioSystemLoad.current()) ?? Self.airPlayPath(direct: session.isDirect)
+            if let warning = AudioSystemLoad.summary(AudioSystemLoad.current()) {
+                return (.overloaded(session.outputUID), warning)
+            }
+            return (.applied(session.outputUID), Self.airPlayPath(direct: session.isDirect))
         }
-        return session.muted ? "Muted" : "Processing audio"
+        return (.applied(session.outputUID), session.muted ? "Muted" : "Processing audio")
     }
 
     func retry(pid: pid_t) {

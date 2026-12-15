@@ -8,7 +8,10 @@ import SwiftUI
 struct ModernWindowSnappingView: View {
     @EnvironmentObject var appState: AppState
     @State private var manualTiling = false
-    @State private var hoveredLayout: CustomSnapZone.Layout?
+    @State private var pointerLayout: CustomSnapZone.Layout?
+    @State private var focusedLayout: CustomSnapZone.Layout?
+    @State private var zoneReview: SnapZoneStarters.Review?
+    private var previewLayout: CustomSnapZone.Layout? { pointerLayout ?? focusedLayout }
     @StateObject private var toast = AOMToastModel()
     @ObservedObject private var placements = WindowManager.shared
     @State private var selectedDisplayID: Int?
@@ -237,14 +240,14 @@ struct ModernWindowSnappingView: View {
         let controls = inspector == nil && width >= 560
             ? AnyLayout(HStackLayout(alignment: .top, spacing: AOMSpace.x4))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.sectionGap))
-        let startsEmpty = !appState.effectiveSnapZones.contains(where: \.isEnabled) && appState.activeSnapProfile == nil
+        let target = zoneTarget
         return VStack(alignment: .leading, spacing: AOMSpace.x3) {
             arrangement {
                 AOMMonitorCanvas(zones: appState.effectiveSnapZones, selectedID: $selectedDisplayID,
                                  onEditZones: { editZones(for: $0) },
                                  height: Self.mapHeight(for: size.height),
-                                 starters: startsEmpty ? SnapZoneStarters.sets : [],
-                                 onStarter: { SnapZoneStarters.apply($0, to: appState) })
+                                 starters: target.isStarter ? SnapZoneStarters.sets : [],
+                                 onStarter: { applyZones(.init($0, target: target), replacing: false) })
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 controls {
                     profileSection
@@ -259,7 +262,7 @@ struct ModernWindowSnappingView: View {
                 }
                 #endif
             }
-            if !startsEmpty { zoneSetStrip }
+            if !target.isStarter { zoneSetStrip(target) }
         }
     }
 
@@ -307,13 +310,21 @@ struct ModernWindowSnappingView: View {
     }
 
     /// The zone sets as a strip under the map; the current one is marked.
-    private var zoneSetStrip: some View {
+    private func zoneSetStrip(_ target: SnapZoneStarters.Target) -> some View {
         let selected = currentCollection
         return ScrollView(.horizontal) {
             HStack(spacing: AOMSpace.x2) {
                 ForEach(CustomSnapZone.Collection.allCases) { collection in
                     let current = selected == collection
-                    Button { applyCollection(collection) } label: {
+                    Button {
+                        guard !current else { return }
+                        let review = SnapZoneStarters.Review(collection, target: target)
+                        if review.removed == 0 && review.reenabled == 0 && review.fits {
+                            applyZones(review, replacing: false)
+                        } else {
+                            zoneReview = review
+                        }
+                    } label: {
                         // 7.36 (frontend-design: no middle-dot meta strings):
                         // the set's name, its zone count quieter beside it.
                         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
@@ -340,11 +351,21 @@ struct ModernWindowSnappingView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(collection.rawValue), \(collection.layouts.count) zones")
                     .accessibilityAddTraits(.aomSelected(current, base: .isButton))
-                    .help("Use the \(collection.rawValue) zones")
+                    .disabled(target.selectedID == nil || current)
+                    .help(current ? "Current zone set" : "Add missing zones or review a replacement")
                 }
             }
             .padding(.vertical, AOMSpace.x0_5)
         }
+        .confirmationDialog("Use “\(zoneReview?.set.rawValue ?? "")” zones?", isPresented: Binding(
+            get: { zoneReview != nil }, set: { if !$0 { zoneReview = nil } }
+        ), titleVisibility: .visible, presenting: zoneReview) { review in
+            if review.fits && !review.additions.isEmpty {
+                Button("Add \(review.additions.count) and Keep Existing") { applyZones(review, replacing: false) }
+            }
+            Button("Replace Existing Zones", role: .destructive) { applyZones(review, replacing: true) }
+            Button("Cancel", role: .cancel) { zoneReview = nil }
+        } message: { review in Text(review.message) }
     }
 
     private var header: some View {
@@ -363,7 +384,7 @@ struct ModernWindowSnappingView: View {
             .labelsHidden()
             .fixedSize()
             .help("Set up automatic snapping or place the front window once")
-            .onChange(of: manualTiling) { _, _ in hoveredLayout = nil }
+            .onChange(of: manualTiling) { _, _ in pointerLayout = nil; focusedLayout = nil }
             if let run = snapUndoCommand.run {
                 Button("Undo Last Snap", action: run)
                     .help("Return the last window AOM snapped to its previous position")
@@ -771,7 +792,7 @@ struct ModernWindowSnappingView: View {
             AOMToggleRow("Drag to Snap",
                          isOn: Binding(get: { appState.currentPreset.snappingEnabled },
                                        set: { appState.setSnappingEnabled($0) }))
-            // 7.67 (redesign P2): the drag options only while Drag to Snap is
+            // 7.68 (redesign P2): the drag options only while Drag to Snap is
             // on — the column holds what can be changed, not a disabled list.
             if on {
                 AOMToggleRow("Require ⌥ Option", indent: true, isOn: Binding(
@@ -820,10 +841,14 @@ struct ModernWindowSnappingView: View {
                                         layout: entry.layout,
                                         title: entry.label,
                                         compact: compact,
-                                        isHovered: hoveredLayout == entry.layout,
+                                        isHovered: previewLayout == entry.layout,
                                         onHover: { hovering in
-                                            if hovering { hoveredLayout = entry.layout }
-                                            else if hoveredLayout == entry.layout { hoveredLayout = nil }
+                                            if hovering { pointerLayout = entry.layout }
+                                            else if pointerLayout == entry.layout { pointerLayout = nil }
+                                        },
+                                        onFocus: { focused in
+                                            if focused { focusedLayout = entry.layout; pointerLayout = nil }
+                                            else if focusedLayout == entry.layout { focusedLayout = nil }
                                         },
                                         onExecute: { executeSnap(entry.layout) }
                                     )
@@ -839,7 +864,7 @@ struct ModernWindowSnappingView: View {
     }
 
     private var layoutPreview: some View {
-        let layout = hoveredLayout ?? .leftHalf
+        let layout = previewLayout ?? .leftHalf
         return GeometryReader { geometry in
             let size = geometry.size
             let screen = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
@@ -856,16 +881,16 @@ struct ModernWindowSnappingView: View {
                 // 7.46: the region is a window-sized object on the screen, lit
                 // with a fill while a layout is pointed at, never outlined.
                 RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                    .fill(hoveredLayout == nil ? AOMColor.raised : Color.accentColor.opacity(0.22))
-                    .shadow(color: .black.opacity(hoveredLayout == nil ? 0.10 : 0.04), radius: 2, y: 1)
+                    .fill(previewLayout == nil ? AOMColor.raised : Color.accentColor.opacity(0.22))
+                    .shadow(color: .black.opacity(previewLayout == nil ? 0.10 : 0.04), radius: 2, y: 1)
                     .overlay {
                         Image(systemName: layout == .nextDisplay ? "display.2" : "macwindow")
-                            .aomText(AOMFont.title.weight(.light), hoveredLayout == nil ? AOMColor.textTertiary : Color.accentColor)
+                            .aomText(AOMFont.title.weight(.light), previewLayout == nil ? AOMColor.textTertiary : Color.accentColor)
                     }
                     .frame(width: max(0, region.width), height: max(0, region.height))
                     .offset(x: inset + region.minX, y: inset + bar + region.minY)
-                    .animation(AOMMotion.panel, value: hoveredLayout)
-                Text(hoveredLayout.map { $0 == .nextDisplay ? "Moves to the next display" : "Click to apply · \($0.rawValue)" }
+                    .animation(AOMMotion.panel, value: previewLayout)
+                Text(previewLayout.map { $0 == .nextDisplay ? "Maximize on the next display" : "Click to apply · \($0.rawValue)" }
                      ?? "Point at a layout to preview it")
                     .aomText(AOMFont.caption, AOMColor.textSecondary)
                     .padding(.horizontal, AOMSpace.x2)
@@ -877,7 +902,7 @@ struct ModernWindowSnappingView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(hoveredLayout.map { "Preview: \($0.rawValue)" } ?? "Layout preview")
+        .accessibilityLabel(previewLayout.map { "Preview: \($0.rawValue)" } ?? "Layout preview")
     }
 
     // MARK: - Presets
@@ -999,20 +1024,35 @@ struct ModernWindowSnappingView: View {
                                     profileID: appState.activeSnapProfile?.id)
     }
 
-    private func applyCollection(_ collection: CustomSnapZone.Collection) {
-        let newZones = collection.replacing(appState.effectiveSnapZones)
-        appState.updateSnapSettings(
-            zones: newZones,
-            enabled: appState.currentPreset.snappingEnabled,
-            requiresOption: appState.activeSnapProfile?.requiresOption ?? appState.currentPreset.snappingRequiresOption,
-            showsPreview: appState.activeSnapProfile?.showsPreview ?? appState.currentPreset.snappingShowsPreview,
-            profileID: appState.activeSnapProfile?.id
-        )
-        guard appState.effectiveSnapZones == newZones else {
+    private var zoneTarget: SnapZoneStarters.Target {
+        .init(presetID: appState.currentPreset.id, profileID: appState.activeSnapProfile?.id,
+              displayIDs: appState.displayIDs, selectedID: selectedDisplayID,
+              zones: appState.effectiveSnapZones, drag: appState.currentPreset.snappingEnabled)
+    }
+
+    private func applyZones(_ review: SnapZoneStarters.Review, replacing: Bool) {
+        let target = review.target
+        guard let display = target.selectedID, AOMMonitorCanvas.isConnected(display),
+              DisplayTopology.currentIDs == target.displayIDs,
+              let zones = review.result(replacing: replacing, current: zoneTarget) else {
+            toast.show("Displays or zones changed. Review the set again.", tone: .warning)
+            return
+        }
+        let drag = target.isStarter || target.drag
+        guard appState.updateSnapSettings(zones: zones, enabled: drag, requiresOption: requiresOption,
+                                         showsPreview: showsPreview, profileID: target.profileID, presetID: target.presetID),
+              appState.effectiveSnapZones == zones, appState.currentPreset.snappingEnabled == drag else {
             toast.show("Couldn’t update the zones. Check the current display profile.", tone: .warning)
             return
         }
-        showToast("Selected “\(collection.rawValue)” zones")
+        appState.flushPendingWrites()
+        guard appState.lastPresetSaveError == nil else {
+            toast.show("Zones changed in AOM but couldn’t be saved.", tone: .warning)
+            return
+        }
+        let count = review.additions.count
+        showToast(replacing ? "Selected “\(review.set.rawValue)” zones" :
+                  "Added \(count) zone\(count == 1 ? "" : "s")" + (target.isStarter ? " and turned on Drag to Snap" : ""))
     }
 
     /// The action can fail or be cancelled after it has been queued. Show
@@ -1033,7 +1073,7 @@ struct ModernWindowSnappingView: View {
         }
         switch layout {
         case .center: return ("Centered the front window", .success)
-        case .nextDisplay: return ("Moved the front window to the next display", .success)
+        case .nextDisplay: return ("Maximized the front window on the next display", .success)
         default: return ("Tiled the front window: \(layout.rawValue)", .success)
         }
     }
@@ -1064,6 +1104,7 @@ private struct SnapLayoutChip: View {
     var compact = false
     let isHovered: Bool
     let onHover: (Bool) -> Void
+    let onFocus: (Bool) -> Void
     let onExecute: () -> Void
     /// Keyboard focus previews the layout too (b.4: nothing only on hover).
     @FocusState private var focused: Bool
@@ -1097,9 +1138,9 @@ private struct SnapLayoutChip: View {
         .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control))
         .focused($focused)
         .onHover { onHover($0) }
-        .onChange(of: focused) { _, isFocused in onHover(isFocused) }
+        .onChange(of: focused) { _, isFocused in onFocus(isFocused) }
         .contextMenu {
-            Button(layout == .nextDisplay ? "Move Front Window to Next Display" : "Tile Front Window", action: onExecute)
+            Button(layout == .nextDisplay ? "Maximize on Next Display" : "Tile Front Window", action: onExecute)
         }
         .help("Move the front window: \(layout.rawValue)")
         .accessibilityLabel("Tile front window: \(layout.rawValue)")

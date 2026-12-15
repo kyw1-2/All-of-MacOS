@@ -29,7 +29,7 @@ extension QuickCommandPalette {
     /// A rule's session comes back at the next display or power change.
     private var keepAwakeSubtitle: String {
         let awake = KeepAwakeService.shared
-        guard awake.isActive else { return "Hold a prevent-idle-sleep power assertion" }
+        guard awake.isActive else { return "Keep the Mac awake while the display can sleep" }
         return awake.origin == .externalDisplay
             ? "Started by the external display rule; it turns on again at the next display or power change"
             : "Let the Mac sleep again"
@@ -178,7 +178,8 @@ extension QuickCommandPalette {
             return applicationItems().map(withHotkey)
         case .commands:
             let related = isSearching ? menuItems() + scriptRootItems() : []
-            return (commandItems() + navigationItems() + related).map(withHotkey)
+            let commands = keepAwakeDurationItems() + commandItems()
+            return (commands + navigationItems() + related).map(withHotkey)
         case .automations:
             return automationItems().map(withHotkey)
         case .files:
@@ -191,7 +192,8 @@ extension QuickCommandPalette {
         items += upNextItems()
         items += emojiRootItems()
         items += calculatorItems()
-        items += sentenceItems()
+        let duration = keepAwakeDurationItems()
+        items += duration.isEmpty ? sentenceItems() : duration
         items += quicklinkItems()
         items += commandItems()
         items += automationItems()
@@ -246,6 +248,37 @@ extension QuickCommandPalette {
                 item.sendText = result.display
                 return item
             }
+    }
+
+    /// 7.69 (UI/UX spec from the Ghidra pass, item 3; KeepingYouAwake's
+    /// duration menu): "깨우기 45분", "awake 2h" or "잠자기 방지 1시간 반"
+    /// is that session, pinned above the results like the calculator.
+    /// Return starts it; it replaces a running session the way the 30-minute
+    /// row does. The end time is read when the row is built.
+    private func keepAwakeDurationItems() -> [PaletteItem] {
+        guard isSearching, let request = KeepAwakeDurationQuery.parse(trimmed) else { return [] }
+        let span = KeepAwakeDurationQuery.title(minutes: request.minutes)
+        let title = request.keepDisplay ? "Keep Display On for \(span)" : "Keep Awake for \(span)"
+        if KeepAwakeService.shared.blockedByLowPower() {
+            return [PaletteItem(
+                id: "system.keepAwake.custom", title: title,
+                subtitle: "Blocked by the Low Power Mode rule", icon: "battery.25percent", section: .commands,
+                primary: PaletteAction(title: "Review Rules", effect: .push(.keepAwake)) {},
+                placement: .pinned, accessory: "Off")]
+        }
+        let ends = Date().addingTimeInterval(TimeInterval(request.minutes * 60))
+            .formatted(date: .omitted, time: .shortened)
+        let subtitle = request.keepDisplay ? "The display stays on until \(ends) · 화면 계속 켜기"
+                                           : "Until \(ends) · Display may sleep · 잠자기 방지"
+        var row = PaletteItem(
+            id: "system.keepAwake.custom", title: title, subtitle: subtitle, icon: "timer", section: .commands,
+            primary: PaletteAction(title: "Start") {
+                close()
+                KeepAwakeService.shared.start(minutes: request.minutes, keepDisplay: request.keepDisplay)
+            },
+            placement: .pinned, accessory: KeepAwakeService.shared.isActive ? "Replaces session" : nil)
+        row.usesCatalogCaption = true
+        return [row]
     }
 
     /// 7.23 (DeepSeek design reference §2.2, Fantastical): a sentence with a

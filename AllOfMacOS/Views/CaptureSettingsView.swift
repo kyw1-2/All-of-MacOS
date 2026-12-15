@@ -89,7 +89,6 @@ struct CaptureSettingsView: View {
     @State private var microphones: [RecordingInputDevice] = []
 
     @State private var saveDirectory: String = CaptureSettings.saveDirectory.path
-    @State private var permissionGranted = AOMPermissionCache.screenRecordingGranted
 
     private var format: CaptureFormat { CaptureFormat(rawValue: formatRaw) ?? .png }
     private var afterAction: AfterCaptureAction { AfterCaptureAction(rawValue: afterActionRaw) ?? .showOverlay }
@@ -101,8 +100,7 @@ struct CaptureSettingsView: View {
 
     var body: some View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
-            if !permissionGranted { permissionNotice }
-            formatGroup
+            formatGroup.modifier(CaptureScreenAccessNotice())
             captureGroup
             selectingGroup
             recordingGroup
@@ -119,28 +117,12 @@ struct CaptureSettingsView: View {
             pinnedGroup
         }
         .onAppear {
-            permissionGranted = ScreenCaptureService.hasPermission
             // Listing devices opens nothing and needs no permission.
             cameras = RecordingInputDevice.cameras()
             if #available(macOS 15, *) { microphones = RecordingInputDevice.microphones() }
         }
         .onChange(of: historyCapacity) { _, _ in CaptureHistory.shared.applyRetention() }
         .onChange(of: historyRetentionDays) { _, _ in CaptureHistory.shared.applyRetention() }
-    }
-
-    // MARK: - Permission
-
-    private var permissionNotice: some View {
-        AOMNotice(.warning, "Screen Recording is off", detail: "All of MacOS needs it to capture the screen.") {
-            Button("Request Access") {
-                ScreenCaptureService.requestPermission()
-                // The grant is applied by the system, so the state can only be
-                // re-read after the user has answered the prompt.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    permissionGranted = ScreenCaptureService.hasPermission
-                }
-            }
-        }
     }
 
     // MARK: - Format
@@ -718,4 +700,41 @@ enum CaptureHistoryChoices {
         ("1 Day", 1), ("3 Days", 3), ("7 Days", 7), ("14 Days", 14), ("30 Days", 30),
         ("90 Days", 90), ("Until Capacity Limit", 0)
     ]
+}
+
+/// One notice for Capture and its settings. Refresh from the live grant on
+/// return from System Settings, not the pre-change permission cache.
+struct CaptureScreenAccessNotice: ViewModifier {
+    @Environment(\.aomPageActivity) private var pageActivity
+    @State private var granted = AOMPermissionCache.screenRecordingGranted
+    @State private var refreshID = 0
+
+    func body(content: Content) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            if !granted {
+                AOMNotice(.warning, "Screen Recording is off",
+                          detail: "Allow screen access to capture, recognize text or measure the screen.") {
+                    Button("Open System Settings…") {
+                        if !ScreenCaptureService.hasPermission && !ScreenCaptureService.requestPermission() {
+                            _ = AOMPermission.screenRecording.openSettings()
+                        }
+                        refreshID &+= 1
+                    }
+                }
+            }
+            content
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if pageActivity.isActive { refreshID &+= 1 }
+        }
+        .aomVisibleTask(id: refreshID) {
+            guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
+            for attempt in 0...4 {
+                if attempt > 0 { try? await Task.sleep(nanoseconds: 900_000_000) }
+                guard !Task.isCancelled else { return }
+                granted = ScreenCaptureService.hasPermission
+                if granted { return }
+            }
+        }
+    }
 }

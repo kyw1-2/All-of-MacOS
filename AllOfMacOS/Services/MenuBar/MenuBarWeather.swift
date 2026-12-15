@@ -141,6 +141,8 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
 
     /// Moves the weather into AOM's icon or back to its own.
     func setShowsInAOMIcon(_ on: Bool) {
+        guard on != Self.showsInAOMIcon else { return }
+        AOMStatusPanelController.shared.close()
         Self.showsInAOMIcon = on
         guard running else { return }
         stop()

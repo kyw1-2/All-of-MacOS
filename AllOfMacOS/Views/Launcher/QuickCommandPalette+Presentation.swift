@@ -77,8 +77,10 @@ extension QuickCommandPalette {
             .background(alignment: .topLeading) { hiddenKeyButtons(selected) }
         }
         .background(PaletteNavigationKeys(handle: { event in
-            if [36, 76].contains(event.keyCode), event.isARepeat,
-               Self.blocksRepeatedReturn(on: navigation.current) { return true }
+            // 7.69 (Ghidra spec #1, as Homerow): a held Return runs a row
+            // once, on every screen; only a multi-line editor gets the repeats.
+            if Self.blocksRepeatedReturn(code: event.keyCode, isRepeat: event.isARepeat,
+                                         multiline: (event.window?.firstResponder as? NSTextView)?.isFieldEditor == false) { return true }
             return handleKey(event, items: items, selected: selected)
         }, flagsChanged: { flags in
             commandFlagsChanged(flags)
@@ -104,6 +106,9 @@ extension QuickCommandPalette {
         .onReceive(session.objectWillChange) { _ in sourcesChanged() }
         .onReceive(recentFiles.objectWillChange) { _ in sourcesChanged() }
         .onReceive(KeepAwakeService.shared.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            if navigation.isRoot || navigation.current == .keepAwake { sourcesChanged() }
+        }
         .onReceive(appState.objectWillChange) { _ in sourcesChanged() }
         .onReceive(screens.objectWillChange) { _ in sourcesChanged() }
         .onReceive(PaletteUninstallFlow.recentDidChange) { _ in sourcesChanged() }
@@ -142,6 +147,7 @@ extension QuickCommandPalette {
             // When it is no longer the one asked about (a refresh reordered
             // the list under an implicit first-row selection, the row left,
             // another was picked), the question is withdrawn.
+            if showsActions, id != actionTargetID { showsActions = false }
             if let armed = screens.killConfirmation.armed, armed != id { screens.cancelForceQuit() }
         }
         .onChange(of: query) { _, _ in
@@ -194,9 +200,7 @@ extension QuickCommandPalette {
             // 7.36 (§15): a Return that commits Korean (or any marked) input
             // only commits it, on every screen — never the selected row too.
             if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
-            // A repeated key must not activate another row after the
-            // uninstall review or its confirmation appears.
-            if Self.blocksRepeatedReturn(on: navigation.current), NSApp.currentEvent?.isARepeat == true { return .handled }
+            if NSApp.currentEvent?.isARepeat == true { return .handled }
             // Only a deliberate Return in the composer submits a question.
             // The Actions panel and keyboard-focused controls keep their Return.
             if navigation.current == .ai, !trimmed.isEmpty, !showsActions, !press.modifiers.contains(.command) {
@@ -206,17 +210,29 @@ extension QuickCommandPalette {
                 return .handled
             }
             guard let item = selected else { return .handled }
-            if showsActions {
+            guard !showsActions || actionTargetID == item.id else {
+                showsActions = false
+                return .handled
+            }
+            // The keycaps in the Actions panel keep their meaning while
+            // it is open. A missing secondary must never fall back to ↩.
+            let modifiers = press.modifiers.intersection([.command, .shift, .control, .option])
+            let action: PaletteAction?
+            if modifiers == .command {
+                action = item.secondaries.first
+            } else if modifiers == .shift {
+                action = item.shiftReturnAction
+            } else if !modifiers.isEmpty {
+                return .ignored
+            } else if showsActions {
                 let actions = panelActions(item)
-                let action = actions.indices.contains(actionIndex) ? actions[actionIndex] : nil
+                action = actions.indices.contains(actionIndex) ? actions[actionIndex] : nil
+            } else {
+                action = item.primary
+            }
+            if let action {
                 showsActions = false
                 perform(action, of: item)
-            } else if press.modifiers.contains(.command) {
-                // ⌘↩ keeps running the first secondary, as before. A
-                // confirmation has none: ⌘↩ never skips its Cancel row.
-                perform(item.secondaries.first, of: item)
-            } else {
-                perform(item.primary, of: item)
             }
             return .handled
         }
@@ -228,11 +244,9 @@ extension QuickCommandPalette {
         }
     }
 
-    static func blocksRepeatedReturn(on route: PaletteRoute?) -> Bool {
-        switch route {
-        case .killProcess?, .uninstallApps?, .uninstallReview?, .confirm?: true
-        default: false
-        }
+
+    static func blocksRepeatedReturn(code: UInt16, isRepeat: Bool, multiline: Bool) -> Bool {
+        isRepeat && !multiline && (code == 36 || code == 76)
     }
 
     /// Pure: what the AI rows depend on (not the streamed text).
@@ -301,7 +315,7 @@ extension QuickCommandPalette {
                 if let header {
                     routeHeaderView(header, fills: items.isEmpty)
                     if !items.isEmpty { AOMDivider() }
-                } else if let notice = screens.notice, !navigation.isRoot {
+                } else if let notice = screens.notice {
                     noticeLine(notice)
                 }
                 if case .scriptOutput = navigation.current, let run = data.scriptRun {
@@ -473,7 +487,8 @@ extension QuickCommandPalette {
 
     func toggleActions(_ item: PaletteItem?) {
         if showsActions { showsActions = false; return }
-        guard hasAdditionalActions(item) else { return }
+        guard let item, hasAdditionalActions(item) else { return }
+        actionTargetID = item.id
         actionIndex = 0
         showsActions = true
     }
