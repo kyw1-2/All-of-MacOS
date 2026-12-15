@@ -148,6 +148,24 @@ public struct RemoteSyncLocalRoot: Sendable {
         return url
     }
 
+    /// A preview either saw no file or captured the exact local version.
+    /// Never turn an incomplete snapshot into permission to replace a file.
+    public func checkDownloadDestination(_ relativePath: String, expected: FileSyncPlanner.Entry?,
+                                         reviewedVersion: FileVersion?) throws {
+        switch (expected, reviewedVersion) {
+        case (nil, nil):
+            _ = try matchingFile(relativePath, expected: nil)
+        case let (entry?, version?):
+            guard version.matchesEntry(entry) else { throw Failure.fileChanged }
+            _ = try matchingFile(relativePath, expected: entry)
+            let coordinate = try Coordinate(relativePath)
+            let parent = try openParent(coordinate, root: openRoot())
+            try verifyFile(coordinate, parent, version)
+        default:
+            throw Failure.fileChanged
+        }
+    }
+
     /// The remote client must not write to the destination after awaiting
     /// network IO. Give it a private temporary path on the selected volume.
     public func makeDownloadStage() throws -> URL {
@@ -159,8 +177,9 @@ public struct RemoteSyncLocalRoot: Sendable {
     /// Same-volume atomic replacement. Walk with directory descriptors so
     /// a directory replaced by a symlink after validation isn't followed by
     /// mkdir/rename. A failed download or commit leaves any old file in place.
-    public func commitDownload(_ stagedFile: URL, relativePath: String, expected: FileSyncPlanner.Entry?) throws {
-        _ = try matchingFile(relativePath, expected: expected)
+    public func commitDownload(_ stagedFile: URL, relativePath: String, expected: FileSyncPlanner.Entry?,
+                               reviewedVersion: FileVersion?) throws {
+        try checkDownloadDestination(relativePath, expected: expected, reviewedVersion: reviewedVersion)
         guard let relative = RemotePath.syncRelativePath(relativePath) else { throw Failure.unsafePath }
         let parts = relative.split(separator: "/").map(String.init)
         guard let leaf = parts.last else { throw Failure.unsafePath }
@@ -184,7 +203,12 @@ public struct RemoteSyncLocalRoot: Sendable {
             guard next >= 0 else { throw Failure.unsafePath }
             _ = Darwin.close(directory)
             directory = next
+            var parent = stat()
+            guard fstat(directory, &parent) == 0, parent.st_dev == device else { throw Failure.unsafePath }
         }
+        var status = stat()
+        guard lstat(stagedFile.path, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
+              status.st_dev == device else { throw Failure.pathUnavailable }
         let destination = try matchingFile(relativePath, expected: expected)
         var currentParent = stat(), heldParent = stat()
         guard lstat(destination.deletingLastPathComponent().path, &currentParent) == 0,
@@ -192,18 +216,17 @@ public struct RemoteSyncLocalRoot: Sendable {
               currentParent.st_dev == heldParent.st_dev, currentParent.st_ino == heldParent.st_ino else {
             throw Failure.unsafePath
         }
-        if expected != nil {
+        if let reviewedVersion {
+            // Check the old destination, not the newly downloaded bytes.
+            // renameat is atomic replacement, not an inode compare-and-swap.
             var pathFile = stat(), heldFile = stat()
             guard lstat(destination.path, &pathFile) == 0,
+                  FileVersion(pathFile) == reviewedVersion,
                   fstatat(directory, leaf, &heldFile, AT_SYMLINK_NOFOLLOW) == 0,
-                  heldFile.st_mode & S_IFMT == S_IFREG,
-                  pathFile.st_dev == heldFile.st_dev, pathFile.st_ino == heldFile.st_ino else {
+                  FileVersion(heldFile) == reviewedVersion else {
                 throw Failure.fileChanged
             }
         }
-        var status = stat()
-        guard lstat(stagedFile.path, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
-              status.st_dev == device else { throw Failure.pathUnavailable }
         let statusCode = expected == nil
             ? renameatx_np(AT_FDCWD, stagedFile.path, directory, leaf, UInt32(RENAME_EXCL))
             : renameat(AT_FDCWD, stagedFile.path, directory, leaf)

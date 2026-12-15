@@ -360,13 +360,14 @@ final class RemoteFilesModel: ObservableObject {
                             try root.checkSelection()
                             try await client.upload(snapshot.file, to: remote)
                         case .download:
-                            _ = try root.matchingFile(operation.path, expected: expected)
+                            try root.checkDownloadDestination(operation.path, expected: expected, reviewedVersion: version)
                             let stage = try root.makeDownloadStage()
                             defer { try? FileManager.default.removeItem(at: stage) }
                             let temporary = stage.appendingPathComponent("download")
                             try await client.download(remote, to: temporary)
                             guard self.syncRevision == revision, self.currentContext == context else { throw RemoteSyncLocalRoot.Failure.contextChanged }
-                            try root.commitDownload(temporary, relativePath: operation.path, expected: expected)
+                            try root.commitDownload(temporary, relativePath: operation.path, expected: expected,
+                                                    reviewedVersion: version)
                         case .deleteRemote:
                             _ = try root.matchingFile(operation.path, expected: nil)
                             try await client.delete(remote)
