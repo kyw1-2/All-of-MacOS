@@ -326,7 +326,7 @@ struct WorkspaceActivityRow: View {
             HStack(spacing: AOMSpace.x1) {
                 Button(action: event.open) {
                     HStack(spacing: AOMSpace.rowInset) {
-                        Image(systemName: event.module.tab.identity.outlineSymbol)
+                        Image(systemName: AOMSidebarRoutes.symbol(for: event.module.tab))
                             .aomText(AOMFont.section, AOMColor.textGuide)
                             .frame(width: AOMIcon.identityRow)
                             .accessibilityHidden(true)

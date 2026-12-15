@@ -87,11 +87,18 @@ struct AOMFeatureDirectory: View {
     /// its search finds either.
     private static let language = SetupGuideLanguage.preferred(Locale.preferredLanguages)
 
+    private var searchPrompt: String {
+        if scope == .setup {
+            return Self.language == .korean ? "설정 가이드 검색" : "Search Setup Guide"
+        }
+        return Self.language == .korean ? "도구 및 설정 검색" : "Search tools and settings"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary)
-                TextField("Filter the tools below — try OCR, volume, or 창 배치", text: $query)
+                TextField(searchPrompt, text: $query)
                     .textFieldStyle(.plain).focusEffectDisabled().focused($searchFocused).accessibilityLabel("Find a tool or task")
                     .onSubmit {
                         let results = scope == .setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group)
@@ -120,26 +127,30 @@ struct AOMFeatureDirectory: View {
             let results = scope == .setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group)
             let settings = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? [] : SettingsCategory.allCases.filter { $0.matchesDiscovery(query) }
-            if results.isEmpty && settings.isEmpty && topics.isEmpty {
+            let matchedTopics = topics
+            if results.isEmpty && settings.isEmpty && matchedTopics.isEmpty {
                 AOMEmptyState("No matching tools", systemImage: "magnifyingglass",
                               message: "Try a task like screenshot, clipboard or audio, or browse all tools.") {
                     Button("Show All Tools") { query = ""; scope = .all }
                 }
             } else {
                 if !results.isEmpty {
-                // 6.0: one grouped list in two columns (System Settings,
-                // Raycast Store) instead of a grid of hue-washed cards.
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: AOMSpace.x1),
-                                    GridItem(.flexible(), spacing: AOMSpace.x1)],
-                          alignment: .leading, spacing: AOMSpace.x1) {
-                    ForEach(results) { tab in AOMFeatureCard(tab: tab) { appState.selectedMainTab = tab } }
+                    // Reserve space for the shortcut but let useful detail wrap.
+                    // Two columns still show all twelve routes at minimum size.
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: AOMSpace.x1),
+                                        GridItem(.flexible(), spacing: AOMSpace.x1)],
+                              alignment: .leading, spacing: AOMSpace.x1) {
+                        ForEach(results) { tab in AOMFeatureCard(tab: tab) { appState.selectedMainTab = tab } }
+                    }
+                    .padding(AOMSpace.x1 + AOMSpace.x0_5)
+                    .aomCard(padding: 0)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                    .aomPreviewSection("workspace.tools", ["count": results.count, "filtered": !query.isEmpty])
+#endif
                 }
-                .padding(AOMSpace.x1 + AOMSpace.x0_5)
-                .aomCard(padding: 0)
-                }
-                if !topics.isEmpty {
-                    AOMSection("Setup Guide") {
-                        ForEach(topics) { route in setupRow(route) }
+                if !matchedTopics.isEmpty {
+                    AOMSection(scope == .setup ? nil : "Setup Guide") {
+                        ForEach(matchedTopics) { route in setupRow(route) }
                     }
                 }
                 if !settings.isEmpty {
@@ -202,7 +213,10 @@ struct AOMFeatureDirectory: View {
     private func scopeButton(_ title: String, value: AOMDirectoryScope) -> some View {
         // 6.0: a segmented row of words — the selected one on a raised
         // plate, the rest plain (Linear's view tabs).
-        Button { scope = value } label: {
+        Button {
+            scope = value
+            if value == .setup { searchFocused = true }
+        } label: {
             Text(title).font(AOMFont.callout.weight(scope == value ? .semibold : .regular))
                 .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5).frame(height: 26)
                 .foregroundStyle(scope == value ? AOMColor.text : AOMColor.textSecondary)
@@ -231,9 +245,9 @@ private struct AOMFeatureCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(tab.title).font(AOMFont.headline).foregroundStyle(AOMColor.text).lineLimit(1)
                     Text(tab.subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                        .lineLimit(1).truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: AOMSpace.x2)
+                Spacer(minLength: AOMSpace.x1)
                 if let key = tab.pageShortcutLabel {
                     Text(key)
                         .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textTertiary)
@@ -243,8 +257,8 @@ private struct AOMFeatureCard: View {
                     .aomText(AOMFont.caption.weight(.semibold), hovering ? AOMColor.textSecondary : AOMColor.textTertiary)
             }
             .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-            .frame(height: 50)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, AOMSpace.x1)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail + AOMSpace.x3, alignment: .leading)
             .background(hovering ? AOMColor.rowHover : Color.clear,
                         in: RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))

@@ -181,6 +181,7 @@ struct AOMHomeView: View {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("--aom-preview-setup-guide") { showGuide() }
             guard AOMPreviewSection.enabled else { return }
+            if args.contains("--aom-preview-workspace-tools") { showsOverview = false }
             if args.contains("--aom-preview-workspace-paused") {
                 // Isolated in-memory state; do not run or persist an engine command.
                 appState.globalEnabled = false
@@ -289,20 +290,12 @@ struct AOMHomeView: View {
                 AOMLauncherField()
                     .frame(maxWidth: .infinity)
             }
-            HStack(spacing: AOMSpace.x3) {
-                WorkspaceStatusLine(state: state) { heroAction(state) }
-                if !showsOverview && directoryScope != .setup {
-                    Button(action: showGuide) {
-                        Label("Setup Guide", systemImage: "book")
-                    }
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .help("Find settings for menu bar stats, icons, shortcuts and more")
-                }
-            }
-            .frame(width: inline ? statusWidth : nil)
-            .frame(minHeight: inline ? AOMSize.commandField : nil)
+            // In All Tools the adjacent Setup Guide scope already owns that route.
+            WorkspaceStatusLine(state: state) { heroAction(state) }
+                .frame(width: inline ? statusWidth : nil)
+                .frame(minHeight: inline ? AOMSize.commandField : nil)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-            .aomPreviewSection("workspace.status", ["state": state.previewName, "overview": showsOverview])
+                .aomPreviewSection("workspace.status", ["state": state.previewName, "overview": showsOverview])
 #endif
         }
     }
@@ -327,16 +320,25 @@ struct AOMHomeView: View {
                         Button(action: link.action) { Label(link.title, systemImage: link.symbol) }
                     }
                 } label: {
-                    Text("More").font(AOMFont.callout.weight(.medium))
+                    HStack(spacing: AOMSpace.x0_5) {
+                        Text("More")
+                        Image(systemName: "chevron.down").imageScale(.small)
+                    }
+                    .aomText(AOMFont.callout.weight(.medium), AOMColor.textSecondary)
+                    .padding(.horizontal, AOMSpace.x2)
+                    .frame(minHeight: AOMIcon.row + AOMSpace.x0_5)
+                    .contentShape(Capsule())
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .tint(AOMColor.textSecondary)
                 .fixedSize()
                 .help("Open Setup Guide, Menu Bar or another utility")
                 .accessibilityLabel("More links and utilities")
             }
             AOMDivider()
             WorkspaceDestinationKey(title: "Displays", symbol: "display") { DisplayMenu.present() }
-            WorkspaceDestinationKey(title: "Audio Mixer", symbol: "slider.vertical.3", action: openAudio)
+            WorkspaceDestinationKey(title: "Audio · Mixer", symbol: AOMSidebarRoutes.symbol(for: .audio), action: openAudio)
                 .help("Open Audio on the Mixer tab")
             WorkspaceDestinationKey(title: "Keyboard Shortcuts", symbol: "keyboard") { openSettingsTarget("shortcuts") }
         }
@@ -514,7 +516,11 @@ struct AOMHomeView: View {
                 }
                 .help("Pause every gesture, shortcut, snap and clipboard capture")
                 Divider()
-                Button("All Tools", systemImage: "square.grid.2x2") { showsOverview = false }
+                if showsOverview {
+                    Button("All Tools", systemImage: "square.grid.2x2") { showsOverview = false }
+                } else {
+                    Button("Now", systemImage: "clock") { showsOverview = true }
+                }
                 Button("Activity", systemImage: "chart.bar") { appState.selectedMainTab = .insights }
             } label: {
                 Label("Status", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
@@ -522,7 +528,7 @@ struct AOMHomeView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Pause AOM, or open All Tools or Activity")
+            .help(showsOverview ? "Pause AOM, or open All Tools or Activity" : "Pause AOM, or open Now or Activity")
             .accessibilityLabel("Status menu")
         case .paused:
             Button {
