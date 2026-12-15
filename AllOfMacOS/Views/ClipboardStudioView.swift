@@ -596,6 +596,8 @@ struct ClipboardStudioView: View {
                 .onKeyPress(characters: .init(charactersIn: "c")) { press in copyFromSelection(press) }
                 .aomPageDeleteCommand { if let entry = liveEntry() { delete(entry) } }
                 .accessibilityLabel("Clipboard items")
+                // 7.66: switching from the list keeps the same item in view.
+                .task { if let id = target.selected { proxy.scrollTo(id, anchor: .center) } }
             }
         }
     }
@@ -614,24 +616,28 @@ struct ClipboardStudioView: View {
                 AOMListDetail(listWidth: $listWidth, showsInspector: $showsInspector, narrowInspector: .inDetail,
                               onArrangementChange: { inspectorBeside = $0.showsInspectorBeside }) {
                     AOMListColumn(rows: {
-                        List(selection: $target.selected) {
-                            ForEach(entries) { entry in
-                                libraryRow(entry, matching: terms)
-                                    .listRowBackground(target.selected == nil && previewID == entry.id
-                                                       ? AOMColor.track : Color.clear)
+                        ScrollViewReader { proxy in
+                            List(selection: $target.selected) {
+                                ForEach(entries) { entry in
+                                    libraryRow(entry, matching: terms)
+                                        .listRowBackground(target.selected == nil && previewID == entry.id
+                                                           ? AOMColor.track : Color.clear)
+                                }
                             }
+                            // 7.66: switching from the gallery keeps the same item in view.
+                            .task { if let id = target.selected { proxy.scrollTo(id, anchor: .center) } }
+                            // Plain rows with hairlines: alternating fills also striped
+                            // the empty space under a short history.
+                            .listStyle(.inset(alternatesRowBackgrounds: false))
+                            .focused($listFocused)
+                            .scrollContentBackground(.hidden)
+                            // Two-line rows (title over source and time), as Mail.
+                            .environment(\.defaultMinListRowHeight, AOMSize.listRowDouble)
+                            .onKeyPress(.return) { copyFromSelection() }
+                            .onKeyPress(characters: .init(charactersIn: "c")) { press in copyFromSelection(press) }
+                            .aomPageDeleteCommand { if let entry = liveEntry() { delete(entry) } }
+                            .accessibilityLabel("Clipboard items")
                         }
-                        // Plain rows with hairlines: alternating fills also striped
-                        // the empty space under a short history.
-                        .listStyle(.inset(alternatesRowBackgrounds: false))
-                        .focused($listFocused)
-                        .scrollContentBackground(.hidden)
-                        // Two-line rows (title over source and time), as Mail.
-                        .environment(\.defaultMinListRowHeight, AOMSize.listRowDouble)
-                        .onKeyPress(.return) { copyFromSelection() }
-                        .onKeyPress(characters: .init(charactersIn: "c")) { press in copyFromSelection(press) }
-                        .aomPageDeleteCommand { if let entry = liveEntry() { delete(entry) } }
-                        .accessibilityLabel("Clipboard items")
                     }, footer: {
                         AOMAddRemoveBar(addLabel: "New Text Item", add: {
                             newText = ""
