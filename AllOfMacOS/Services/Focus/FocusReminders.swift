@@ -71,6 +71,15 @@ final class FocusReminderController {
         moduleOn && (kind == .eyes ? settings.settings.eyeBreaksEnabled : settings.settings.standBreaksEnabled)
     }
 
+    /// 7.68 (redesign P2): when a reminder that is on is next due, for the
+    /// Focus page, which reads it once a minute — no timer of its own.
+    func nextDue(_ kind: FocusReminderKind) -> Date? {
+        guard isEnabled(kind), let reminderClock = clocks[kind] else { return nil }
+        return reminderClock.lastRestAt.addingTimeInterval(interval(for: kind))
+    }
+
+    var isPaused: Bool { system.isAOMPaused }
+
     /// Starts or stops each reminder to match the settings.
     func refresh() {
         let now = clock()

@@ -10,13 +10,15 @@ struct FocusIdleAppsSection: View {
     @ObservedObject var settings: FocusSettingsStore
     let remove: (FocusIdleRule) -> Void
 
-    static let help = "Never touched: Finder, All of MacOS, the app in front, and apps playing or recording audio. Quitting asks the app to quit the normal way, so it can ask to save changes; nothing is force quit."
+    static let help = "An app is idle while it isn't the app in front; times count from when Focus began watching. Quitting asks the app to quit the normal way, so it can ask to save changes; nothing is force quit."
 
     var body: some View {
         let options = settings.settings
         let rules = lists.lists.idleRules
         AOMSection("Idle Apps", detail: rules.isEmpty ? nil : "\(rules.count)", help: Self.help,
-                   footer: "An app is idle while it isn't the app in front. Times count from when Focus began watching.") {
+                   // 7.68 (redesign P2): what is never touched and the
+                   // wait after waking, under the rules rather than behind ⓘ.
+                   footer: "Never touched: Finder, All of MacOS, the app in front, and apps playing or recording audio. Nothing is hidden or quit in the first \(Int(FocusIdleAppsController.wakeGrace / 60)) minutes after the Mac wakes.") {
             AOMToggleRow("Hide or quit idle apps", detail: "Only the apps listed here, after the time you set",
                          symbol: "moon.zzz", isOn: $settings.settings.idleAppsEnabled)
             if FocusSystemProbes.isAudioCheckUnsupported {

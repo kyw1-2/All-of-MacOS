@@ -27,6 +27,7 @@ struct FocusPage: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
                 }
             }
+            FocusNextBreak(settings: settings, reminders: FocusModule.environment.reminders)
             FocusRemindersSection(settings: settings)
             FocusIdleAppsSection(idle: idle, lists: lists, settings: settings, remove: removeIdleRule)
                 .id("focus.idle")
@@ -52,6 +53,89 @@ struct FocusPage: View {
             lists.insertIdleRule(rule, at: index)
         })
         toast.show("Removed \(rule.name)", action: { undoManager?.undo() })
+    }
+}
+
+/// 7.68 (redesign P2): the next break, large, while a reminder is on; with
+/// both off, what a reminder does and the switch to start one. Read once a
+/// minute from the reminders' own schedule.
+struct FocusNextBreak: View {
+    @ObservedObject var settings: FocusSettingsStore
+    let reminders: FocusReminderController
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            content(now: context.date)
+                .padding(AOMSpace.x4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .aomObjectCard()
+        }
+    }
+
+    @ViewBuilder private func content(now: Date) -> some View {
+        let due = Self.due(settings.settings, moduleOn: reminders.moduleOn, now: now) { reminders.nextDue($0) }
+        if let next = due.first {
+            HStack(alignment: .center, spacing: AOMSpace.x3) {
+                Image(systemName: next.kind.symbol)
+                    .font(AOMFont.title)
+                    .foregroundStyle(AOMColor.textSecondary)
+                    .frame(width: AOMIcon.hitArea)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text(next.kind == .eyes ? "Next eye break" : "Next stand-up")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                    Text(reminders.isPaused ? "Waiting while AOM is paused" : Self.remaining(next.date, now: now))
+                        .font(reminders.isPaused ? AOMFont.section : AOMFont.focusNumber)
+                        .monospacedDigit()
+                    if let later = due.dropFirst().first, !reminders.isPaused {
+                        Text("\(later.kind == .eyes ? "Eye break" : "Stand-up") \(Self.remaining(later.date, now: now))")
+                            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+            }
+        } else {
+            HStack(spacing: AOMSpace.x3) {
+                Image(systemName: "eye")
+                    .font(AOMFont.title)
+                    .foregroundStyle(AOMColor.textGuide)
+                    .frame(width: AOMIcon.hitArea)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text("No break reminders").font(AOMFont.section)
+                    Text("Every 20 minutes at the screen, look 20 feet away for 20 seconds.")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: AOMSpace.x2)
+                if reminders.moduleOn {
+                    Button("Turn On Eye Breaks") { settings.settings.eyeBreaksEnabled = true }
+                        .aomPrimaryButton()
+                }
+            }
+        }
+    }
+
+    /// The reminders that are on, soonest first. One whose schedule hasn't
+    /// been read yet counts from now. Pure.
+    static func due(_ options: FocusSettings, moduleOn: Bool, now: Date,
+                    next: (FocusReminderKind) -> Date?) -> [(kind: FocusReminderKind, date: Date)] {
+        guard moduleOn else { return [] }
+        return FocusReminderKind.allCases.compactMap { kind -> (kind: FocusReminderKind, date: Date)? in
+            let on = kind == .eyes ? options.eyeBreaksEnabled : options.standBreaksEnabled
+            guard on else { return nil }
+            let interval = kind == .eyes ? FocusReminderController.eyeInterval : TimeInterval(options.standMinutes) * 60
+            return (kind, next(kind) ?? now.addingTimeInterval(interval))
+        }
+        .sorted { $0.date < $1.date }
+    }
+
+    /// "in 12 min", "in 1 h 5 min", "now".
+    static func remaining(_ date: Date, now: Date) -> String {
+        let minutes = Int((date.timeIntervalSince(now) / 60).rounded(.up))
+        guard minutes > 0 else { return "now" }
+        return minutes < 60 ? "in \(minutes) min" : "in \(minutes / 60) h \(minutes % 60) min"
     }
 }
 
