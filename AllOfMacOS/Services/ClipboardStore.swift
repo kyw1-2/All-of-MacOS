@@ -928,8 +928,24 @@ final class ClipboardStore: ObservableObject {
             }
             return
         }
-        let versions = Dictionary(live.lazy.map { ($0.id, $0.contentVersion) }, uniquingKeysWith: { first, _ in first })
-        for value in computed where versions[value.id] == value.version { cache[value.id] = value.digest }
+        // Restore prepends the batch. Index only the requested IDs and stop
+        // as soon as their first live occurrences are found. New copies may
+        // have moved or removed entries while digests were being computed.
+        var positions = Dictionary(computed.lazy.map { ($0.id, live.endIndex) },
+                                   uniquingKeysWith: { first, _ in first })
+        var remaining = positions.count
+        for index in live.indices {
+            let id = live[index].id
+            guard positions[id] == live.endIndex else { continue }
+            positions[id] = index
+            remaining -= 1
+            if remaining == 0 { break }
+        }
+        for value in computed {
+            guard let index = positions[value.id], index != live.endIndex,
+                  live[index].contentVersion == value.version else { continue }
+            cache[value.id] = value.digest
+        }
     }
 
     /// The entry a fresh copy should be credited to. Among existing entries
