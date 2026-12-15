@@ -156,6 +156,12 @@ struct AOMMenuEditorView: View {
         _target = State(initialValue: target)
     }
 
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    static var showsPanelDraftFixture: Bool {
+        PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-menu-editor")
+    }
+#endif
+
     @State private var target: Target
     @State private var previewRunning = false
     @FocusState private var searchFocused: Bool
@@ -559,6 +565,9 @@ struct AOMMenuEditorView: View {
                     .draggable(AOMPanelDraftOps.dragValue(id, editor: panelEditorID))
                     .help("Drag to reorder \(command.title)")
                     .accessibilityHidden(true) // The selected action has Move buttons.
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                    .aomPreviewSection("menu.editor.panel.drag." + id, ["command": id])
+#endif
             }
         }
         .aomDropTarget(panelDropTarget == id && !followsWorkspace, radius: AOMRadius.control)
@@ -593,6 +602,15 @@ struct AOMMenuEditorView: View {
         }
         .controlSize(.small)
         .disabled(followsWorkspace)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("menu.editor.panel.controls", [
+            "selected": id, "included": list.contains(id),
+            "inclusionEnabled": !followsWorkspace,
+            "moveEarlierEnabled": !followsWorkspace && list.contains(id) && id != list.first,
+            "moveLaterEnabled": !followsWorkspace && list.contains(id) && id != list.last,
+            "draftOrder": list, "draftOnly": store.layout.panel != draft.panel,
+        ])
+#endif
     }
 
     private func resetPanelDrag() {
@@ -650,6 +668,12 @@ struct AOMMenuEditorView: View {
         panelSelection = nil
         resetPanelDrag()
         hiddenPanelPositions = [:]
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if inWindow && target == .panel && Self.showsPanelDraftFixture {
+            draft.panel = ["aom.launcher", "clip.stack", "focus.awake"]
+            panelSelection = "clip.stack"
+        }
+#endif
     }
 
     private func edit(_ change: ([AOMStatusMenuLayout.Entry]) -> [AOMStatusMenuLayout.Entry]) {
@@ -687,6 +711,10 @@ struct AOMMenuEditorView: View {
     }
 
     private func apply() {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        // The fixture may be inspected and adjusted, but can never save.
+        if Self.showsPanelDraftFixture { return }
+#endif
         var next = draft
         // Editing panel pins must not silently replace the default right-click menu.
         if target == .menu && !isDirty && next.menu == nil && !restoringDefaults { next.menu = menuEntries }
