@@ -64,7 +64,11 @@ final class AppAudioEngine {
         }
     }
 
-    var sessions: [pid_t: Session] = [:]
+    var sessions: [pid_t: Session] = [:] {
+        didSet { AudioHALOverloadState.shared.setTrackedTapCount(sessions.count) }
+    }
+    /// Main queue; a failed route read is not evidence of a transition.
+    private var diagnosticDefaultOutput: AudioOutputOrigin?
     private var neutralTeardowns = AirPlayNeutralTeardowns()
     /// Until when sweeps read processes' input state (7.28).
     private var inputInterestUntil: TimeInterval = -.infinity
@@ -210,6 +214,8 @@ final class AppAudioEngine {
     private var sleepObservers: [NSObjectProtocol] = []
 
     private init() {
+        AudioHALOverloadState.shared.setTrackedTapCount(0)
+        diagnosticDefaultOutput = AudioOutputOrigin.current
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             sleepObservers.append(workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -230,6 +236,7 @@ final class AppAudioEngine {
         sleepObservers.append(workspaceCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 guard let self else { return }
+                AudioHALOverloadState.shared.noteWake()
                 // Stay suspended across *all* sync paths, including HAL
                 // callbacks, inline user actions and a pre-sleep gather.
                 self.syncGate.suspend()
@@ -259,8 +266,13 @@ final class AppAudioEngine {
                     AudioOutputService.invalidateDeviceCache()
                     // 3.3.3 (A03): route and device changes in the event log.
                     if selector == kAudioHardwarePropertyDefaultOutputDevice {
+                        let current = AudioOutputOrigin.current
+                        if let previous = self?.diagnosticDefaultOutput, let current, previous != current {
+                            AudioHALOverloadState.shared.noteDefaultChange()
+                        }
+                        self?.diagnosticDefaultOutput = current
                         AudioEventLog.shared.record(.defaultOutputChanged, source: "system",
-                                                    detail: Self.defaultOutputDeviceUID() ?? "none")
+                                                    detail: current?.device?.uid ?? (current == nil ? "unknown" : "none"))
                     } else {
                         AudioEventLog.shared.record(.deviceListChanged, source: "system")
                     }

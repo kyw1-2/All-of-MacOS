@@ -35,6 +35,8 @@ jobs:
           fetch-depth: 0
       - name: Exercise compiler cache validation and reconstruction
         run: python3 -B scripts/test_aom_build_cache.py
+      - name: Validate sanitized Core Audio overload reports
+        run: python3 -B scripts/test_audio_overloads.py
       - name: The classification holds for the four kinds of change
         run: |
           set -euo pipefail

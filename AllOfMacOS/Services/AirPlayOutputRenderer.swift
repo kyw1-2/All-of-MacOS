@@ -42,6 +42,7 @@ final class AirPlayOutputRenderer {
     private var configuredRate: Double = 0
     private var configuredFrames: UInt32 = 0
     private var configuredChannels: UInt32 = 0
+    private let overloadCapture = AudioHALOverloadCapture()
     /// What the device itself reported right after the format was applied
     /// (crackle audit 3.3.2, follow-up). Notifications compare against these
     /// readings, like with like: comparing the nominal rate with a rate taken
@@ -204,6 +205,7 @@ final class AirPlayOutputRenderer {
         }
         configuredRate = format.mSampleRate
         configuredFrames = deviceFrames
+        overloadCapture.ioFrames.store(UInt64(deviceFrames))
         configuredChannels = hardware.mChannelsPerFrame
         baseline = observedBaseline(unit: instance, appliedRate: format.mSampleRate)
         bridge.configure(outputRate: format.mSampleRate, deviceFrames: Int(deviceFrames))
@@ -230,6 +232,7 @@ final class AirPlayOutputRenderer {
            deviceFrames > 0, deviceFrames <= maximum,
            Double(deviceFrames) * 48000 / format.mSampleRate <= 32000 {
             configuredFrames = deviceFrames
+            overloadCapture.ioFrames.store(UInt64(deviceFrames))
             bridge.updateDeviceFrames(Int(deviceFrames))
         }
         GestureLog.shared.logFromAnyThread("AirPlay output: \(Int(format.mSampleRate)) Hz, \(configuredFrames)-frame IO",
@@ -257,14 +260,19 @@ final class AirPlayOutputRenderer {
         // 3.3.3 (A01): the HAL's own word for an IO cycle that ran past its
         // deadline (kAudioDeviceProcessorOverload, documented in
         // AudioHardware.h; sent from the IO thread, delivered here on the
-        // device queue). Counted beside the sample-time gaps it explains.
+        // listener synchronously in IO context). Use no dispatch queue for
+        // this atomic-only listener: teardown must not await an IO callback
+        // that is itself awaiting our device queue.
         var overloadAddress = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload,
             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        let overloadListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            self?.processorOverloaded()
+        let capture = overloadCapture
+        let overloadListener: AudioObjectPropertyListenerBlock = { count, addresses in
+            if AudioHALOverloadCapture.containsNotice(count, addresses) { capture.notice() }
         }
-        if AudioObjectAddPropertyListenerBlock(deviceID, &overloadAddress, queue, overloadListener) == noErr {
+        if AudioObjectAddPropertyListenerBlock(deviceID, &overloadAddress, nil, overloadListener) == noErr {
             listeners.append((overloadAddress, overloadListener))
+            AudioHALOverloadDiagnostics.shared.register(capture, source: AudioHALOverloadSource(
+                objectID: deviceID, outputID: deviceID, outputUID: uid, scope: .physicalDevice, objectUID: uid))
         }
         // The share of the IO cycle's client portion the HAL gives this
         // process (kAudioDevicePropertyIOCycleUsage, 0…1). 1, the default,
@@ -362,17 +370,9 @@ final class AirPlayOutputRenderer {
     /// In-place format changes survived (diagnostics; written on the device queue).
     let reconfigurations = AudioAtomicCounter()
     /// kAudioDeviceProcessorOverload notifications (device queue).
-    let processorOverloads = AudioAtomicCounter()
+    private var processorOverloads: AudioAtomicCounter { overloadCapture.count }
     /// kAudioDevicePropertyIOCycleUsage read at start (Float32 bits; 0: unread).
     private let ioCycleUsageBits = AudioAtomicCounter()
-
-    private func processorOverloaded() {
-        guard !stopped else { return }
-        processorOverloads.add()
-        AudioEventLog.shared.record(.overload, source: eventName, detail: AudioSystemLoad.overloadDetail())
-        // Health polling correlates sustained faults; one notification must
-        // not schedule an immediate output/tap teardown.
-    }
 
     private func configurationChanged(confirmed: Bool = false) {
         guard !stopped, !failureDelivered, let unit else { return }
@@ -409,6 +409,7 @@ final class AirPlayOutputRenderer {
                 fail("AirPlay buffer size unsupported. Native playback restored."); return
             }
             configuredFrames = size
+            overloadCapture.ioFrames.store(UInt64(size))
             bridge.updateDeviceFrames(Int(size))
             AudioEventLog.shared.record(.bufferSize, source: eventName, value: Int64(size), detail: "IO buffer size changed")
             // A smaller buffer is diagnostic; preserve the running stream.
@@ -511,6 +512,7 @@ final class AirPlayOutputRenderer {
         guard AudioUnitInitialize(unit) == noErr, AudioOutputUnitStart(unit) == noErr else { return false }
         configuredRate = rate
         configuredFrames = frames
+        overloadCapture.ioFrames.store(UInt64(frames))
         configuredChannels = hardware.mChannelsPerFrame
         // The readings the next notification is compared with, taken now
         // that the unit runs the new format.
@@ -639,6 +641,7 @@ final class AirPlayOutputRenderer {
     }
 
     private func tearDown() {
+        overloadCapture.disarm()
         // The mixer thread exits before the bus or bridge can be released.
         let running = mixer
         mixer = nil
@@ -653,9 +656,11 @@ final class AirPlayOutputRenderer {
         timer?.cancel(); timer = nil
         for entry in listeners {
             var address = entry.0
-            AudioObjectRemovePropertyListenerBlock(deviceID, &address, queue, entry.1)
+            let delivery = address.mSelector == kAudioDeviceProcessorOverload ? nil : queue
+            AudioObjectRemovePropertyListenerBlock(deviceID, &address, delivery, entry.1)
         }
         listeners.removeAll()
+        AudioHALOverloadDiagnostics.shared.unregister(overloadCapture)
         if let unit {
             AudioOutputUnitStop(unit)
             AudioUnitUninitialize(unit)

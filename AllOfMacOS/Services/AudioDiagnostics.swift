@@ -196,6 +196,7 @@ final class AudioEventLog {
         /// "": unknown) and the direct stream's session number (0: none).
         var receiver: String = ""
         var session: UInt64 = 0
+        var halOverload: AudioHALOverloadDiagnostics.Reading? = nil
 
         private static let formatter = AOMFormatters.iso8601FractionalLocal
 
@@ -231,6 +232,7 @@ final class AudioEventLog {
             if !detail.isEmpty { result["detail"] = detail }
             if !receiver.isEmpty { result["receiver"] = receiver }
             if session != 0 { result["session"] = session }
+            if let halOverload { result["halOverload"] = halOverload.fields }
             return result
         }
     }
@@ -277,6 +279,12 @@ final class AudioEventLog {
                 detail: String = "", at time: Date = Date()) {
         lock.lock(); defer { lock.unlock() }
         append(Event(time: time, kind: kind, source: source, value: value, detail: detail, receiver: receiver, session: session))
+    }
+
+    func recordHALOverload(_ reading: AudioHALOverloadDiagnostics.Reading, receiver: String = "") {
+        lock.lock(); defer { lock.unlock() }
+        append(Event(time: reading.time, kind: .overload, source: "HAL", value: Int64(clamping: reading.count),
+                     receiver: receiver, session: reading.streamSession ?? 0, halOverload: reading), occurrences: reading.count)
     }
 
     @discardableResult
@@ -376,8 +384,8 @@ final class AudioEventLog {
     }
 
     /// Under the lock.
-    private func append(_ event: Event) {
-        totals["events.\(event.kind.name)", default: 0] += 1
+    private func append(_ event: Event, occurrences: UInt64 = 1) {
+        totals["events.\(event.kind.name)", default: 0] += occurrences
         if events.count < Self.capacity {
             events.append(event)
         } else {
