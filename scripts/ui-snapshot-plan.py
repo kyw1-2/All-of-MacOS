@@ -5,6 +5,7 @@ Full is the default. Smoke is an explicit, narrow developer check; changed
 compares against a supplied commit or the branch point and fails open to
 the entire matrix when the change is shared, unknown, or cannot be read.
 """
+import html
 import json
 import os
 import re
@@ -15,6 +16,16 @@ from typing import NamedTuple
 
 TABS = tuple(str(n) for n in range(1, 14))
 SIZES = ("980x652", "1320x860")
+MIN_CONTENT = (980, 600)
+MIN_FRAME = (980, 652)
+ACCESSIBILITY = {
+    "standard": (False, False, False),
+    "reduce-transparency": (True, False, False),
+    "increase-contrast": (False, True, False),
+    "reduce-motion": (False, False, True),
+    "combined": (True, True, True),
+}
+AX_KEYS = ("reduceTransparency", "increaseContrast", "reduceMotion")
 EXTRAS = ("settings", "launcher", "menubarpanel", "automation-inspector",
           "folderrules-inspector", "files-inspector", "tool-archives", "tool-convert",
           "tool-compare", "tool-pdf-empty", "tool-cheat-empty", "tool-twofactor")
@@ -23,6 +34,7 @@ MENU_STATES = ("menu-live", "menu-selection", "menu-customize")
 LAUNCHER_STATES = ("launcher-results", "launcher-detail", "launcher-actions")
 # 7.53: asked for by name only (it changes the input source while it runs).
 LAUNCHER_PROBES = ("launcher-inactive",)
+DESIGN_LAUNCHER_STATES = ("launcher-actions-filter", "launcher-actions-hotkey", "launcher-actions-alias")
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"
 
 # Tab IDs are AOMMainTab.allCases, not the user's reordered sidebar. Extras
@@ -190,6 +202,18 @@ FIXTURES = {
     "audio-mixing-on": page(6, "Audio", SIZES[0], "Audio Mixing",
         dict(enabled=True, savedPreview=False, master="Applied", masterAdjustable=True, rows=5,
              liveMeters=2, appliedRows=3), "--aom-preview-mix-on", layout=True),
+    "sidebar-workspace": page(1, "Workspace", SIZES[0], "sidebar.layout", dict(narrow=True, shown=True),
+        "--aom-preview-sidebar-shown"),
+    "sidebar-activity": page(8, "Activity", SIZES[0], "sidebar.layout", dict(narrow=True, shown=True),
+        "--aom-preview-sidebar-shown"),
+    "clipboard-ages": page(5, "Clipboard", SIZES[0], "clipboard.ages", dict(pinned=2, today=2, archive=2),
+        "--aom-preview-clipboard-age-sections"),
+    "audio-effects-saved": page(6, "Audio", SIZES[0], "Audio Mixing",
+        dict(enabled=False, compactRows=True, effectsDetail="Saved"),
+        "--aom-preview-compact-audio", "--aom-preview-audio-effects", layout=True),
+    "audio-effects-applied": page(6, "Audio", SIZES[0], "Audio Mixing",
+        dict(enabled=True, compactRows=True, effectsDetail="Applied"),
+        "--aom-preview-compact-audio", "--aom-preview-audio-effects", "--aom-preview-mix-on", layout=True),
     "display-draft": page(7, "System Tools", SIZES[1], "display.draft",
         dict(sample=True, count=2, selected=1, hasDraft=True), "--aom-preview-displays"),
     "capture-selection": page(4, "Capture", SIZES[0], "Capture", dict(singleUnsavedSelection=True),
@@ -202,7 +226,9 @@ FIXTURES = {
         dict(profileMatched=True, displayCount=2, zoneCount=2, status="Not listening", sideBySide=True),
         "--aom-preview-tiling-profile", layout=True),
 }
-NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + LAUNCHER_PROBES + SETUP_STATES + MENU_STATES + tuple(FIXTURES)
+NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + LAUNCHER_PROBES + SETUP_STATES + MENU_STATES + tuple(FIXTURES) + DESIGN_LAUNCHER_STATES
+DESIGN_EXTRAS = ("sidebar-workspace", "sidebar-activity", "clipboard-ages", "audio-effects-saved",
+                 "audio-effects-applied", "launcher-actions") + DESIGN_LAUNCHER_STATES
 
 
 def fixture_rows(raw):
@@ -244,6 +270,8 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: wrong appearance, empty or horizontally clipped section: {facts}")
         if item.windows == 2 and "settings.window" not in info["sections"]:
             raise ValueError(f"{prefix}: not the actual Settings window")
+    if key in ("sidebar-workspace", "sidebar-activity"):
+        check_sidebar(info, selected=key == "sidebar-activity", mode=mode, shown=True)
     for field, value in item.expected.items():
         actual = facts.get(field)
         if type(actual) is not type(value) or actual != value:
@@ -251,10 +279,147 @@ def check_fixture(folder, key, mode):
     print(f"{prefix}: {item.section} visible at {frame}, state verified")
 
 
+def exact_minimum(info):
+    frame = info.get("frame")
+    scale = info.get("backingScaleFactor")
+    if (info.get("reached") is not True or frame != list(MIN_FRAME) or info.get("requested") != list(MIN_FRAME)
+            or info.get("contentLayoutRect") != list(MIN_CONTENT) or not isinstance(scale, (int, float)) or scale <= 0
+            or any(abs(pixel - pt * scale) > 1 for pixel, pt in zip(info.get("png", []), frame))
+            or len(info.get("png", [])) != 2):
+        raise ValueError("not captured at the exact minimum window and content sizes")
+
+
+def check_sidebar(info, selected, mode, shown):
+    exact_minimum(info)
+    sections = info.get("sections", {})
+    layout = sections.get("sidebar.layout", {})
+    row, footer = sections.get("sidebar.activity", {}), sections.get("sidebar.footer", {})
+    if layout.get("appearance") != mode or layout.get("narrow") is not True or layout.get("shown") is not shown:
+        raise ValueError(f"expected the minimum-size sidebar {'open' if shown else 'collapsed'}: {layout}")
+    if not shown:
+        if row or footer:
+            raise ValueError("the collapsed sidebar still has visible content")
+        return
+    if (row.get("appearance") != mode or footer.get("appearance") != mode
+            or row.get("last") is not True or row.get("hittable") is not True
+            or row.get("selected") is not selected or row.get("nativeSelected") is not selected
+            or row.get("rowHeight", 0) <= 0 or row.get("visibleHeight", 0) + 0.5 < row["rowHeight"]
+            or row.get("bottom", 0) - footer.get("top", MIN_FRAME[1]) < 8):
+        raise ValueError(f"last sidebar row clipped, blocked or not selected as expected: {row}, {footer}")
+    print(f"{mode}: Activity {row['rowHeight']} pt hittable, selected={selected}, "
+          f"clearance {row['bottom'] - footer['top']} pt")
+
+
+def main_capture(folder, prefix):
+    reports = []
+    for path in folder.glob(prefix + "-w*.json"):
+        info = json.loads(path.read_text())
+        if info.get("requested") is not None:
+            image = path.with_suffix(".png")
+            if not image.is_file() or image.stat().st_size == 0:
+                raise ValueError(f"{prefix}: missing PNG")
+            reports.append((info, image.name))
+    if len(reports) != 1:
+        raise ValueError(f"{prefix}: expected one main frame, got {len(reports)}")
+    return reports[0]
+
+
+def check_accessibility(info, case, mode):
+    requested = dict(zip(AX_KEYS, ACCESSIBILITY[case]))
+    report = info.get("accessibility", {})
+    source, system = report.get("source"), report.get("system", {})
+    section = info.get("sections", {}).get("accessibility", {})
+    if (report.get("requested") != case or source not in ("system", "app-fixture")
+            or any(type(system.get(key)) is not bool for key in AX_KEYS) or section.get("appearance") != mode):
+        raise ValueError(f"missing accessibility evidence: {report}, {section}")
+    expected = (dict(requested, reduceTransparency=True)
+                if requested["increaseContrast"] and system["reduceTransparency"] and source == "system"
+                else requested)
+    effective = {key: section.get(key) for key in AX_KEYS}
+    if (any(effective.get(key) is not value for key, value in expected.items())
+            or (source == "system" and system != effective)
+            or (case == "standard" and source != "system")):
+        raise ValueError(f"requested {requested}, received {effective}; {source} system={system}")
+    return source, system, effective
+
+
+def check_design(folder, case):
+    if case not in ACCESSIBILITY:
+        raise ValueError("Unknown accessibility case")
+    count = {"system": 0, "app-fixture": 0}
+    for mode in ("light", "dark"):
+        for tab in TABS:
+            tag = f"tab{int(tab):02d}-{SIZES[0]}-{mode}"
+            info, image = main_capture(folder, tag)
+            exact_minimum(info)
+            source, system, effective = check_accessibility(info, case, mode)
+            if tab in ("1", "8"):
+                check_sidebar(info, selected=tab == "8", mode=mode, shown=False)
+            count[source] += 1
+            print(f"{image}: {source}, OS={system}, AOM={effective}")
+    print(f"{case}: {count['system']} native, {count['app-fixture']} AOM fixtures")
+    return count
+
+
+def compare_design(folder, baseline, candidate):
+    if not all(re.fullmatch(r"[0-9a-fA-F]{40}", sha) for sha in (baseline, candidate)):
+        raise ValueError("Comparison requires exact commit SHAs")
+    pairs = []
+    for mode in ("light", "dark"):
+        for tab in TABS:
+            tag = f"tab{int(tab):02d}-{SIZES[0]}-{mode}"
+            old, old_image = main_capture(folder / "baseline", tag)
+            new, new_image = main_capture(folder / "standard", tag)
+            exact_minimum(old)
+            exact_minimum(new)
+            if any(old.get(key) != new.get(key) for key in ("title", "frame", "png", "backingScaleFactor")):
+                raise ValueError(f"{tag}: incomparable baseline/candidate")
+            check_accessibility(new, "standard", mode)
+            pairs.append(dict(page=new["title"], tab=int(tab), appearance=mode, frame=new["frame"], png=new["png"],
+                              baseline="baseline/" + old_image, candidate="standard/" + new_image))
+    (folder / "comparison.json").write_text(json.dumps(dict(baseline=baseline, candidate=candidate, pairs=pairs), indent=2) + "\n")
+    pictures = []
+    for pair in pairs:
+        heading = f"{pair['page']} · {pair['appearance'].title()}"
+        sides = "".join(f'<a href="{html.escape(pair[key])}"><figure>'
+                        f'<img loading="lazy" src="{html.escape(pair[key])}" alt="{html.escape(heading)} {label}">'
+                        f'<figcaption>{label}</figcaption></figure></a>'
+                        for key, label in (("baseline", "Before"), ("candidate", "After")))
+        pictures.append(f"<section><h2>{html.escape(heading)}</h2><div>{sides}</div></section>")
+    (folder / "comparison.html").write_text(
+        '<!doctype html><html lang="en"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        "<title>AOM minimum window comparison</title>"
+        "<style>body{font:1rem system-ui;margin:1.5rem;color-scheme:light dark}section{margin:2rem 0}"
+        "section>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(25rem,100%),1fr));gap:1rem}"
+        "img{width:100%;height:auto}figure{margin:0}</style>"
+        "<h1>AOM minimum window comparison</h1>"
+        f"<p>980 × 652 pt · <code>{baseline[:12]}</code> → <code>{candidate[:12]}</code></p>"
+        + "".join(pictures), encoding="utf-8")
+    print(f"{baseline} → {candidate}: {len(pairs)} matched before/after screenshots")
+
+
 def plan(env, diff=changed_paths):
     scope = env.get("SNAPSHOT_SCOPE", "") or "full"
     if scope not in ("full", "changed", "smoke"):
         raise ValueError("Expected full, changed or smoke")
+    accessibility = env.get("SNAPSHOT_ACCESSIBILITY", "").strip() or "none"
+    compare = env.get("SNAPSHOT_COMPARE", "").strip().lower()
+    if accessibility not in ("none", "individual", "combined"):
+        raise ValueError("Accessibility must be none, individual or combined")
+    if compare and not re.fullmatch(r"[0-9a-fA-F]{40}", compare):
+        raise ValueError("compare_sha must be a full 40-character commit SHA")
+    if accessibility != "none" or compare:
+        if (scope != "full" or env.get("SNAPSHOT_BASE", "").strip()
+                or env.get("SNAPSHOT_TABS", "").strip()
+                or env.get("SNAPSHOT_SIZES", "").strip() not in ("", SIZES[0])):
+            raise ValueError("Design review uses all 13 tabs at 980x652 in both appearances")
+        requested_extras = env.get("SNAPSHOT_EXTRAS", "").strip()
+        extras = select(requested_extras, EXTRAS if requested_extras == "all" else NAMED_EXTRAS, DESIGN_EXTRAS)
+        cases = list(ACCESSIBILITY)[: {"none": 1, "individual": 4, "combined": 5}[accessibility]]
+        count = 2 * (len(TABS) * (len(cases) + bool(compare)) + len(extras))
+        return {"scope": "design", "tabs": " ".join(TABS), "sizes": SIZES[0], "extras": " ".join(extras) or "none",
+                "modes": json.dumps(["light", "dark"]), "count": count, "cases": " ".join(cases), "compare": compare}
     smoke = scope == "smoke"
     sizes = env.get("SNAPSHOT_SIZES", "").split() or list(SIZES[:1] if smoke else SIZES)
     if len(sizes) > 8 or any(not re.fullmatch(r"[1-9][0-9]{2,3}x[1-9][0-9]{2,3}", s) for s in sizes):
@@ -295,10 +460,14 @@ if __name__ == "__main__":
                 print("\t".join(row))
         elif len(sys.argv) == 5 and sys.argv[1] == "--check-fixture":
             check_fixture(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
+        elif len(sys.argv) == 4 and sys.argv[1] == "--check-design":
+            check_design(Path(sys.argv[2]), sys.argv[3])
+        elif len(sys.argv) == 5 and sys.argv[1] == "--compare-design":
+            compare_design(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
         elif len(sys.argv) == 1:
             for key, value in plan(os.environ).items():
                 print(f"{key}={value}")
         else:
-            sys.exit("Expected a plan, --fixture-args names or --check-fixture folder name mode")
+            sys.exit("Expected a plan, --fixture-args, --check-fixture, --check-design or --compare-design")
     except ValueError as error:
         sys.exit(str(error))
