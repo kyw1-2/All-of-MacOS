@@ -66,8 +66,96 @@ final class AudioRouteAndVolumeTests: XCTestCase {
         XCTAssertEqual(AudioRouteState.system(uid: "A", issue: true, switching: false, apps: apps), .error)
         XCTAssertEqual(AudioRouteState.system(uid: "A", issue: false, switching: false, apps: apps), .reconnecting)
         XCTAssertEqual(AudioRouteState.system(uid: "A", issue: false, switching: false, apps: [warning]), .overloaded)
-        XCTAssertEqual(AudioRouteState.system(uid: "B", issue: false, switching: false, apps: apps), .applied)
+        XCTAssertEqual(AudioRouteState.system(uid: "B", issue: false, switching: false, apps: apps), .native)
         XCTAssertEqual(AudioRouteState.system(uid: "B", issue: false, switching: true, apps: apps), .connecting)
         XCTAssertEqual(AudioRouteState.system(uid: nil, issue: false, switching: false, apps: []), .reconnecting)
+    }
+
+    func testNativeSystemOutputCannotClaimAnUnconfirmedMix() {
+        func status(_ apps: [AppAudioState], switching: Bool = false) -> AudioRouteState {
+            AudioRouteState.system(uid: "speakers", issue: false, switching: switching, apps: apps)
+        }
+        var app = AppAudioState(pid: 12, name: "Music", bundleID: "music", gain: 0.8,
+                                muted: false, tapped: true, isPlaying: true, processing: .native)
+        XCTAssertEqual(status([]), .native, "Having a default device alone is not evidence of a mix")
+        XCTAssertEqual(status([app]), .native)
+        app.processing = .applied("headphones")
+        XCTAssertEqual(status([app]), .native)
+        app.processing = .applied("speakers")
+        XCTAssertEqual(status([app]), .applied)
+        XCTAssertEqual(status([app], switching: true), .connecting)
+        app.outputDeviceUID = "headphones"
+        XCTAssertEqual(status([app]), .native, "The previous route is still draining")
+        app.outputDeviceUID = "speakers"
+        app.error = "Unavailable"
+        XCTAssertEqual(status([app]), .native)
+    }
+
+    func testMixOffSuppressesStaleTapPlaybackAndAdjustmentsWithoutChangingTheSavedValue() {
+        let device = AudioOutputDevice(id: 1, uid: "speaker", name: "Speakers")
+        let directory = AudioWorkspaceDirectory(devices: [device], currentID: device.id)
+        var app = AppAudioState(pid: 42, name: "Music", bundleID: "music", gain: 0.8, muted: false,
+                                tapped: true, magicBoost: true, isPlaying: true, processing: .applied(device.uid))
+        func display(_ enabled: Bool, simulated: Bool = false) -> AudioMixPresentation {
+            AudioMixPresentation(app: app, enabled: enabled, route: directory.route(for: app.outputDeviceUID),
+                                 currentUID: directory.current?.uid, simulatedSignal: simulated)
+        }
+
+        XCTAssertTrue(display(true).showsMeter)
+        XCTAssertTrue(display(true).showsPlayback)
+        XCTAssertTrue(display(true).canEdit)
+        XCTAssertEqual(display(true).volumeValue("80%"), "80%")
+        let off = display(false, simulated: true)
+        XCTAssertEqual(off.status, .off)
+        XCTAssertFalse(off.showsMeter)
+        XCTAssertFalse(off.showsPlayback)
+        XCTAssertFalse(off.canEdit)
+        XCTAssertEqual(off.volumeValue("80%"), "Mixing off, saved value 80%")
+        XCTAssertEqual(app.gain, 0.8)
+        XCTAssertTrue(app.magicBoost)
+
+        app.muted = true
+        XCTAssertFalse(display(true, simulated: true).showsMeter)
+        XCTAssertFalse(display(true).showsPlayback)
+        app.muted = false
+        app.processing = .connecting
+        XCTAssertFalse(display(true).showsMeter)
+        XCTAssertEqual(display(true).volumeValue("80%"), "Connecting, saved value 80%")
+        app.processing = .applied(device.uid)
+        app.outputDeviceUID = "disconnected"
+        XCTAssertFalse(display(true).showsMeter)
+        app.outputDeviceUID = nil
+        app.tapped = false
+        XCTAssertFalse(display(true).showsMeter)
+        XCTAssertTrue(display(true, simulated: true).showsMeter)
+        app.bundleID = "pid-42"
+        XCTAssertFalse(display(true).canEdit)
+    }
+
+    func testMuteAllAbsorbsOnlyItsTimedMutesAndPreservesExistingMutes() {
+        func sample(_ key: String, muted: Bool) -> AppAudioState {
+            AppAudioState(pid: 42, name: key, bundleID: key, gain: 1, muted: muted, tapped: false)
+        }
+        let rows = [sample("timed", muted: true), sample("manual", muted: true),
+                    sample("open", muted: false), sample("manual", muted: false),
+                    sample("pid-4", muted: false), sample("", muted: false)]
+        let saved = AppAudioMixerService.muteAllSnapshot(rows, timed: ["timed", "not-listed"])
+        XCTAssertEqual(saved, ["timed": false, "manual": true, "open": false])
+    }
+
+    func testMicrophoneAndBalanceGestureRejectsReusedIDsAndRestoredDevicesUntilRelease() {
+        let headphones = AudioOutputDevice(id: 33, uid: "A", name: "Device")
+        let replacement = AudioOutputDevice(id: 33, uid: "B", name: "Device")
+        var gesture = AudioDeviceGesture()
+        XCTAssertTrue(gesture.allows(headphones))
+        gesture.begin(headphones)
+        XCTAssertFalse(gesture.allows(replacement))
+        gesture.deviceChanged()
+        gesture.begin(replacement)
+        XCTAssertFalse(gesture.allows(replacement))
+        XCTAssertFalse(gesture.allows(headphones))
+        gesture.end()
+        XCTAssertTrue(gesture.allows(replacement))
+        XCTAssertFalse(gesture.allows(AudioOutputDevice(id: 33, uid: "", name: "Device")))
     }
 }

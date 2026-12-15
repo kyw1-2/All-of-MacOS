@@ -1,7 +1,6 @@
 import AOMCore
 import AppKit
 import Combine
-import CoreAudio
 import SwiftUI
 
 // AOM 6.0 menu bar panel. A click on AOM's menu bar icon used to open a
@@ -60,7 +59,9 @@ final class AOMMenuBarPanelModel: ObservableObject {
     @Published var muted = false
     /// 7.53.7 (A31): the output a drag started on. A drag never moves to
     /// another output that became current mid-drag (AirPods connecting).
-    private var volumeDragUID: String?
+    private var shownOutput: AudioOutputDevice?
+    private var volumeDragTarget: AudioOutputTarget?
+    private var volumeRevision: UInt64 = 0
     @Published var volumeIssue: String?
     let appState: AppState?
 
@@ -129,12 +130,15 @@ final class AOMMenuBarPanelModel: ObservableObject {
     func refreshSound() {
         let devices = AudioOutputService.devices()
         let current = AudioOutputService.currentDeviceID()
-        let device = devices.first { $0.id == current }
+        let candidate = devices.first { $0.id == current }
+        let reading = candidate.flatMap { AudioOutputService.readback(for: $0) }
+        let device = reading == nil ? nil : candidate
+        shownOutput = device
         set(\.outputName, device?.name ?? "Output")
         set(\.outputUID, device?.uid)
         set(\.outputs, devices.map { .init(id: $0.uid, name: $0.name) })
-        set(\.volume, AudioOutputService.currentVolume().map { Double($0) })
-        set(\.muted, AudioOutputService.isOutputMuted())
+        set(\.volume, reading?.level.map { Double($0) })
+        set(\.muted, reading?.mute ?? (reading?.level == 0))
     }
 
     /// 7.53.8 (A32): the switch's own answer is used. While it runs the
@@ -166,29 +170,31 @@ final class AOMMenuBarPanelModel: ObservableObject {
         "Couldn’t switch to \(label). Still on \(current); try again or open the Mixer."
     }
 
-    /// Writes the volume straight to the output (the keys' path), so the
-    /// slider follows the pointer; outputs without one keep theirs.
+    /// The panel uses the same hardware, DDC or software fader it displays.
+    /// The device in the original view and the drag must both still match.
     func setVolume(_ level: Double) {
-        let uid = AudioOutputService.currentDeviceID().map { AudioOutputService.string($0, kAudioDevicePropertyDeviceUID) }
-        switch Self.volumeDrag(pinned: volumeDragUID, current: uid) {
-        case .stop:
-            if volumeIssue == nil {
-                volumeIssue = "The output changed. Release the slider and try again."
-                refreshSound()
-            }
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
+        guard let shownOutput, let live = AudioOutputTarget.current, live.matches(shownOutput),
+              Self.volumeDrag(pinned: volumeDragTarget?.uid, current: live.uid) == .write(pin: live.uid),
+              volumeDragTarget == nil || volumeDragTarget == live else {
+            volumeIssue = "The output changed. Release the slider and try again."
+            refreshSound()
             return
-        case .write(let pin):
-            volumeDragUID = pin
         }
-        if ContinuousTargetIO.setSystemVolume(level) {
-            set(\.volume, level)
-            if level > 0 { set(\.muted, false) }
+        volumeDragTarget = live
+        volumeRevision &+= 1
+        let revision = volumeRevision
+        set(\.volume, level)
+        AudioOutputService.shared.setVolume(percent: level * 100, expected: shownOutput) { [weak self] ok in
+            guard let self, self.volumeRevision == revision else { return }
+            self.volumeIssue = ok ? nil : "Volume wasn’t confirmed. Check the selected output."
+            if !ok || self.volumeDragTarget == nil { self.refreshSound() }
         }
     }
 
     func endVolumeDrag() {
-        volumeDragUID = nil
-        if volumeIssue != nil { volumeIssue = nil; refreshSound() }
+        volumeDragTarget = nil
+        refreshSound()
     }
 
     enum VolumeDrag: Equatable { case write(pin: String), stop }
@@ -202,8 +208,14 @@ final class AOMMenuBarPanelModel: ObservableObject {
     }
 
     func toggleMute() {
-        AOMPanelOutputMute.set(!muted)
-        refreshSound()
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests, let shownOutput else { return }
+        volumeRevision &+= 1
+        let revision = volumeRevision
+        AudioOutputService.shared.toggleOutputMute(expected: shownOutput) { [weak self] ok in
+            guard let self, self.volumeRevision == revision else { return }
+            self.volumeIssue = ok ? nil : "Mute wasn’t confirmed. Check the output or set a level."
+            self.refreshSound()
+        }
     }
 
     private func set<Value: Equatable>(_ key: ReferenceWritableKeyPath<AOMMenuBarPanelModel, Value>, _ value: Value) {

@@ -61,7 +61,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var airPlayPreparing = false
     @Published var airPlayProcessingEnabled: Bool {
         didSet {
-            guard airPlayProcessingEnabled != oldValue else { return }
+            guard !PresetManager.isUIPreview, airPlayProcessingEnabled != oldValue else { return }
             if #available(macOS 14.2, *) {
                 AppAudioEngine.shared.setAirPlayProcessingEnabled(airPlayProcessingEnabled)
             }
@@ -70,7 +70,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
     @Published var stableAirPlayDynamics: Bool {
         didSet {
-            guard stableAirPlayDynamics != oldValue else { return }
+            guard !PresetManager.isUIPreview, stableAirPlayDynamics != oldValue else { return }
             UserDefaults.standard.set(stableAirPlayDynamics, forKey: AppAudioRenderBus.stableDynamicsKey)
             SharedOutputRenderer.shared.setAirPlayStableDynamics(stableAirPlayDynamics)
             refresh()
@@ -78,19 +78,22 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
     let meters = AppAudioMeters()
     private var meterClients = 0
+    private var panelMetering = false
     private var reloadScheduled = false
     @Published var soundEnabled: Bool {
         didSet {
-            guard soundEnabled != oldValue else { return }
-            if #available(macOS 14.2, *) {
+            guard soundEnabled != oldValue, !PresetManager.isUIPreview else { return }
+            // Engine notifications also mirror this property. Do not echo
+            // them into a second teardown/sync or post a second notification.
+            if #available(macOS 14.2, *), AppAudioEngine.shared.isEnabled != soundEnabled {
                 AppAudioEngine.shared.isEnabled = soundEnabled
             }
-            refresh()
+            requestReload()
         }
     }
     @Published var allAppsBoostEnabled: Bool {
         didSet {
-            guard allAppsBoostEnabled != oldValue else { return }
+            guard !PresetManager.isUIPreview, allAppsBoostEnabled != oldValue else { return }
             UserDefaults.standard.set(allAppsBoostEnabled, forKey: AOMDefaultsKey.audioMasterBoost)
             applyEQ()
         }
@@ -115,12 +118,14 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     @Published var eqGains: [Float] = AudioEQ.presets["Flat"]!
     @Published var eqEnabled: Bool {
         didSet {
+            guard !PresetManager.isUIPreview else { return }
             UserDefaults.standard.set(eqEnabled, forKey: AOMDefaultsKey.audioEQEnabled)
             applyEQ()
         }
     }
     @Published var eqPreset: String = "Flat" {
         didSet {
+            guard !PresetManager.isUIPreview else { return }
             if let gains = AudioEQ.presets[eqPreset] { eqGains = gains }
             UserDefaults.standard.set(eqPreset, forKey: "AOMAudioEQPreset")
             UserDefaults.standard.set(eqGains.map(Double.init), forKey: "AOMAudioEQGains")
@@ -144,10 +149,14 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
 
     private override init() {
         _soundEnabled = Published(initialValue: {
+            if PresetManager.isUIPreview {
+                // UI evidence only; never set a default, start a tap or sync the engine.
+                return Self.previewSamples != nil && ProcessInfo.processInfo.arguments.contains("--aom-preview-mix-on")
+            }
             if #available(macOS 14.2, *) {
                 return AppAudioEngine.shared.isEnabled
             }
-            return true
+            return false
         }())
         _airPlayProcessingEnabled = Published(initialValue:
             UserDefaults.standard.object(forKey: "AOMAudioAirPlayProcessingEnabled") as? Bool ?? true)
@@ -163,6 +172,10 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
             _eqGains = Published(initialValue: AudioEQ(gains: saved.map(Float.init)).gains)
         }
         super.init()
+        if PresetManager.isUIPreview {
+            if let samples = Self.previewSamples { apps = samples }
+            return
+        }
         updateCompetingMixer()
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
@@ -190,7 +203,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func refresh() {
-        guard #available(macOS 14.2, *) else { return }
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return }
         AppAudioEngine.shared.requestSync()
         requestReload()
     }
@@ -206,15 +219,8 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     private func reloadApps() {
-        // 7.19: isolated previews with sample data show five made-up apps
-        // (no process, no tap), so the mixer can be reviewed on CI.
-        if let samples = Self.previewSamples {
-            if apps != samples { apps = samples }
-            let now = Date()
-            for app in samples where app.isPlaying { lastActive[app.bundleID] = now }
-            return
-        }
-        guard #available(macOS 14.2, *) else { return }
+        // Previews are seeded once in init and never consult a live engine.
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return }
         let engine = AppAudioEngine.shared
         let updated = engine.runningAudioApps()
         if apps != updated { apps = updated }
@@ -309,13 +315,13 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
             AppAudioState(pid: 0, name: "Music", bundleID: "com.apple.Music", gain: 0.8, muted: false, tapped: false,
                           magicBoost: true, isPlaying: true, processingStatus: "Processing · Magic Boost", processing: .applied("sample.speakers")),
             AppAudioState(pid: 0, name: "Safari", bundleID: "com.apple.Safari", gain: 1, muted: false, tapped: false,
-                          overdrive: 1.5, isPlaying: true, processingStatus: "Processing · Overdrive 150%", processing: .applied("sample.headphones")),
+                          outputDeviceUID: "sample.headphones", overdrive: 1.5, isPlaying: true, processingStatus: "Processing · Overdrive 150%", processing: .applied("sample.headphones")),
             AppAudioState(pid: 0, name: "Zoom", bundleID: "us.zoom.xos", gain: 0.6, muted: true, tapped: false,
                           isPlaying: true, processingStatus: "Muted", processing: .applied("sample.speakers")),
             AppAudioState(pid: 0, name: "Spotify", bundleID: "com.spotify.client", gain: 0.45, muted: false, tapped: false,
                           isPlaying: true, processingStatus: "Connecting…", processing: .connecting),
             AppAudioState(pid: 0, name: "카카오톡", bundleID: "com.kakao.KakaoTalkMac", gain: 1, muted: false, tapped: false,
-                          isPlaying: true, error: "Can't reach the output device"),
+                          outputDeviceUID: "sample.missing", isPlaying: true, error: "Can't reach the output device"),
         ]
     }
 
@@ -344,7 +350,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     @discardableResult
     func setVolume(_ value: Double, bundleID: String) -> Float {
         let split = Self.volumeSplit(value)
-        guard #available(macOS 14.2, *) else { return split.gain }
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return split.gain }
         if abs(AppAudioEngine.storedGain(bundleID: bundleID) - split.gain) > 0.0005 {
             setGain(split.gain, bundleID: bundleID)
         }
@@ -355,7 +361,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func setOverdrive(_ value: Float, bundleID: String) {
-        guard #available(macOS 14.2, *), AppAudioPreferences.setOverdrive(value, bundleID: bundleID) else { return }
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *), AppAudioPreferences.setOverdrive(value, bundleID: bundleID) else { return }
         objectWillChange.send()
         AppAudioEngine.shared.updateEffects()
         requestReload()
@@ -365,7 +371,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
 
     /// Per-app stereo balance, -1 (left) … +1 (right); 0 removes the setting.
     func setBalance(_ value: Float, bundleID: String) {
-        guard #available(macOS 14.2, *), AppAudioEngine.shared.setBalance(value, bundleID: bundleID) else { return }
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *), AppAudioEngine.shared.setBalance(value, bundleID: bundleID) else { return }
         objectWillChange.send()
         requestReload()
     }
@@ -373,7 +379,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     /// Only a mute applied by this timer may be released by it. An extension
     /// gets a new ticket, so even an already enqueued callback is harmless.
     func timedMute(bundleID: String, seconds: TimeInterval) {
-        guard #available(macOS 14.2, *), soundEnabled, !bundleID.isEmpty, seconds.isFinite, seconds > 0 else { return }
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *), soundEnabled, !bundleID.isEmpty, seconds.isFinite, seconds > 0 else { return }
         let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID))
         if muted && muteOwners[bundleID] == nil { return }
         if !muted && !toggleMute(bundleID: bundleID) { return }
@@ -407,13 +413,21 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func refreshMeters() {
-        guard #available(macOS 14.2, *) else { return }
+        guard soundEnabled, !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return }
         var levels: [pid_t: Float] = [:]
-        for app in apps where app.tapped {
+        for app in apps where app.tapped && !app.muted {
             let level = AppAudioEngine.shared.level(pid: app.pid)
             levels[app.pid] = (max(0, min(1, level)) * 100).rounded() / 100
         }
         if meters.levels != levels { meters.levels = levels }
+    }
+
+    /// The panel can be destroyed by a window delegate before SwiftUI emits
+    /// onDisappear. Its lease must never outlive the panel or end the page's.
+    fileprivate func setPanelMetering(_ needed: Bool) {
+        guard panelMetering != needed else { return }
+        panelMetering = needed
+        if needed { beginMetering() } else { endMetering() }
     }
 
     func beginMetering() {
@@ -435,12 +449,12 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func reconnect(pid: pid_t) {
-        guard #available(macOS 14.2, *), pid > 0 else { return }
+        guard soundEnabled, !PresetManager.isUIPreview, #available(macOS 14.2, *), pid > 0 else { return }
         AppAudioEngine.shared.retry(pid: pid)
         reloadApps()
     }
     func reconnectAll() {
-        guard #available(macOS 14.2, *) else { return }
+        guard soundEnabled, !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return }
         AppAudioEngine.shared.retryAll()
         reloadApps()
     }
@@ -457,17 +471,32 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
 
+    /// A temporary mute can only be armed from an unmuted state. Hand
+    /// ownership to Mute All without unmuting a live app even for one frame.
+    nonisolated static func muteAllSnapshot(_ apps: [AppAudioState], timed: Set<String>) -> [String: Bool] {
+        var snapshot: [String: Bool] = [:]
+        for app in apps where !app.bundleID.isEmpty && !app.bundleID.hasPrefix("pid-") {
+            guard snapshot[app.bundleID] == nil else { continue }
+            snapshot[app.bundleID] = timed.contains(app.bundleID) ? false : app.muted
+        }
+        return snapshot
+    }
+
     func perform(_ action: TriggerAction) -> Bool {
-        guard #available(macOS 14.2, *) else { return false }
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return false }
         if action.actionType == .toggleMuteAllApps {
-            for id in Array(muteOwners.keys) { cancelTimedMute(bundleID: id) }
             if let saved = muteSnapshot {
-                for (bundle, muted) in saved { UserDefaults.standard.set(muted, forKey: AOMDefaultsKey.audioMute(bundle)) }
+                // Do not override a later, explicitly requested timed mute.
+                for (bundle, muted) in saved where muteOwners[bundle] == nil {
+                    UserDefaults.standard.set(muted, forKey: AOMDefaultsKey.audioMute(bundle))
+                }
                 muteSnapshot = nil
             } else {
-                let currentApps = AppAudioEngine.shared.runningAudioApps()
-                muteSnapshot = Dictionary(currentApps.filter { !$0.bundleID.isEmpty }.map { ($0.bundleID, $0.muted) }, uniquingKeysWith: { first, _ in first })
-                for bundle in muteSnapshot?.keys ?? Dictionary<String, Bool>().keys {
+                let current = AppAudioEngine.shared.runningAudioApps()
+                let saved = Self.muteAllSnapshot(current, timed: Set(muteOwners.keys))
+                muteSnapshot = saved
+                for bundle in saved.keys {
+                    discardTimedMute(bundle)
                     UserDefaults.standard.set(true, forKey: AOMDefaultsKey.audioMute(bundle))
                 }
             }
@@ -509,7 +538,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
 
     /// Applies app effects and the shared output effects without resetting playback.
     func applyEQ() {
-        guard #available(macOS 14.2, *) else { return }
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return }
         AppAudioEngine.shared.updateEffects()
         requestReload()
     }
@@ -525,6 +554,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         UserDefaults.standard.string(forKey: "AOMAudioAppEQPreset_\(bundleID)") ?? "Flat"
     }
     func setAppEQEnabled(_ enabled: Bool, bundleID: String) {
+        guard !PresetManager.isUIPreview else { return }
         objectWillChange.send()
         UserDefaults.standard.set(enabled, forKey: "AOMAudioAppEQEnabled_\(bundleID)")
         applyEQ()
@@ -540,6 +570,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         saveAppEQ(gains, preset: "Custom", bundleID: bundleID)
     }
     private func saveAppEQ(_ gains: [Float], preset: String, bundleID: String) {
+        guard !PresetManager.isUIPreview else { return }
         objectWillChange.send()
         let d = UserDefaults.standard
         d.set(gains.map(Double.init), forKey: "AOMAudioAppEQGains_\(bundleID)")
@@ -579,7 +610,6 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         isShowing = true
         panel.orderFrontRegardless()
         refresh()
-        beginMetering()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.isShowing, event.keyCode == 53,
                   let panel = self.panel, event.window === panel else { return event }
@@ -591,7 +621,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) { hide() }
 
     func hide() {
-        if isShowing { endMetering() }
+        setPanelMetering(false)
         if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
         panel?.orderOut(nil)
         panel = nil
@@ -600,7 +630,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
 
     /// Keep the intended app identity even when rows refresh during a drag.
     func setGain(_ gain: Float, bundleID: String) {
-        guard #available(macOS 14.2, *), bundleID != Bundle.main.bundleIdentifier,
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *), bundleID != Bundle.main.bundleIdentifier,
               AppAudioPreferences.setGain(gain, bundleID: bundleID) else { return }
         AppAudioEngine.shared.refreshGainAndMute(bundleID: bundleID)
         requestReload()
@@ -608,7 +638,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
 
     @discardableResult
     func toggleMute(bundleID: String) -> Bool {
-        guard #available(macOS 14.2, *), bundleID != Bundle.main.bundleIdentifier,
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *), bundleID != Bundle.main.bundleIdentifier,
               AppAudioPreferences.toggleMute(bundleID: bundleID) != nil else { return false }
         discardTimedMute(bundleID)
         AppAudioEngine.shared.refreshGainAndMute(bundleID: bundleID)
@@ -623,13 +653,13 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func setOutputRoute(uid: String?, bundleID: String) {
-        guard #available(macOS 14.2, *) else { return }
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return }
         AppAudioEngine.shared.setRoute(uid: uid, bundleID: bundleID)
         refresh()
     }
 
     func toggleMagicBoost(bundleID: String) {
-        guard #available(macOS 14.2, *) else { return }
+        guard !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return }
         let current = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID))
         AppAudioEngine.shared.setMagicBoost(!current, bundleID: bundleID)
         refresh()
@@ -648,6 +678,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func addCustomApp(url: URL) {
+        guard !PresetManager.isUIPreview else { return }
         guard let bundle = Bundle(url: url), let bundleID = bundle.bundleIdentifier else { return }
         if #available(macOS 14.2, *) {
             AppAudioEngine.shared.addCustomApp(bundleID: bundleID)
@@ -668,7 +699,7 @@ struct AppAudioLevelMeter: View {
     let pid: pid_t
     @ObservedObject private var meters = AppAudioMixerService.shared.meters
     var body: some View {
-        // 7.0: SoundSource's segmented peak meter (12 cells, amber, then red).
+        // One accent, with a warning for peaks in the final two cells.
         let level = meters.levels[pid] ?? 0
         AOMPeakMeterView(level: Double(level))
             .frame(width: 60, height: 8)
@@ -681,6 +712,8 @@ struct AppAudioLevelMeter: View {
 
 private struct AppAudioMixerView: View {
     @ObservedObject var service: AppAudioMixerService
+    @StateObject private var outputs = AudioWorkspaceOutputs()
+    @StateObject private var toast = AOMToastModel()
     /// Natural height of the output and effect controls. They keep the top of
     /// the panel and scroll only when the panel is too short for them and the
     /// app list's minimum together.
@@ -695,19 +728,17 @@ private struct AppAudioMixerView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "slider.horizontal.3").foregroundStyle(.tint)
+                Image(systemName: "slider.horizontal.3").foregroundStyle(AOMColor.textSecondary)
                     .accessibilityHidden(true)
                 Text("App Audio").font(AOMFont.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x2)
                 if service.isSupported {
-                    // The title beside it names the switch; VoiceOver hears the page's words.
-                    Toggle("App audio", isOn: $service.soundEnabled)
-                        .labelsHidden()
+                    Toggle("Enable mixing", isOn: $service.soundEnabled)
                         .toggleStyle(.switch)
                         .controlSize(.small)
                         .help(service.soundEnabled ? "Turn off app audio processing" : "Turn on app audio processing")
-                        .accessibilityLabel("App audio processing")
+                        .accessibilityLabel("Enable mixing")
                 }
                 Button { service.hide() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textSecondary) }
                     .buttonStyle(.plain)
@@ -715,90 +746,97 @@ private struct AppAudioMixerView: View {
                     .accessibilityLabel("Close mixer")
             }
             .padding(AOMSpace.x3)
-            if !service.soundEnabled {
-                // Off is a state, in the Audio page's words, with one way back.
-                AOMEmptyState("App audio is off", systemImage: "speaker.slash",
-                              message: "Apps play directly. Your app and effect settings are kept.") {
-                    Button("Turn On App Audio") { service.soundEnabled = true }
-                        .aomPrimaryButton()
-                }
-            } else {
-                ScrollView {
-                    controls
-                        .background(GeometryReader { proxy in
-                            Color.clear.preference(key: MixerControlsHeightKey.self, value: proxy.size.height)
-                        })
-                }
-                .frame(maxHeight: controlsHeight > 0 ? controlsHeight : nil)
-                .layoutPriority(1)
-                .onPreferenceChange(MixerControlsHeightKey.self) { controlsHeight = $0 }
-                Divider()
-                appList
-                    .frame(minHeight: Self.appListMinimum)
+            ScrollView {
+                controls
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: MixerControlsHeightKey.self, value: proxy.size.height)
+                    })
             }
+            .frame(maxHeight: controlsHeight > 0 ? controlsHeight : nil)
+            .layoutPriority(1)
+            .onPreferenceChange(MixerControlsHeightKey.self) { controlsHeight = $0 }
+            Divider()
+            appList.frame(minHeight: Self.appListMinimum)
         }
+        .environmentObject(outputs)
+        .environmentObject(toast)
+        .aomToast(toast)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onChange(of: needsMetering, initial: true) { _, needed in service.setPanelMetering(needed) }
+    }
+
+    private var needsMetering: Bool {
+        service.isShowing && service.soundEnabled && service.apps.contains {
+            $0.tapped && outputs.presentation(for: $0, enabled: true).showsMeter
+        }
     }
 
     private var controls: some View {
         VStack(spacing: 0) {
-            if let competitor = service.competingMixer {
+            if service.soundEnabled, let competitor = service.competingMixer {
                 AOMNotice(.warning, "SoundSource is also changing app audio",
                           detail: "Two per-app mixers on the same audio fight each other. Quit \(competitor.localizedName ?? "SoundSource") to use AOM's, or turn App Audio off.") {
                     Button("Quit SoundSource") { service.quitCompetingMixer() }
                 }
                 .padding(AOMSpace.x3)
             }
-            if let error = service.lastError {
-                AOMNotice(.error, "Some app audio isn't processed", detail: error) {
-                    Button("Reconnect Audio") { service.reconnectAll() }
-                }
-                .padding(AOMSpace.x3)
-            }
-            MixerOutputSection(isVisible: service.isShowing)
-            // SoundSource keeps the output's effects folded under the output
-            // so the applications get the room; 3.4 does the same.
-            Button {
-                withAnimation(AOMMotion.standard) { showsOutputEffects.toggle() }
-            } label: {
-                HStack(spacing: AOMSpace.x2) {
-                    Image(systemName: "chevron.right")
-                        .imageScale(.small)
-                        .rotationEffect(.degrees(showsOutputEffects ? 90 : 0))
-                        .foregroundStyle(AOMColor.textSecondary)
-                    Text("Output effects").font(AOMFont.headline)
-                    Text(outputEffectsSummary).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
-                    Spacer(minLength: 0)
-                }
+            AudioMasterLine(service: service, floating: true)
                 .padding(.horizontal, AOMSpace.x3)
-                .frame(minHeight: AOMSize.rowStandard)
-                .contentShape(Rectangle())
+            if !service.soundEnabled {
+                Text(service.isSupported ? "Mixing off. Saved values apply when you enable mixing." :
+                        "App mixing requires macOS 14.2 or newer.")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(AOMSpace.x3)
+            } else {
+                outputEffects
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Output effects")
-            .accessibilityValue(showsOutputEffects ? "Expanded" : "Collapsed")
-            .help("HomePod and AirPlay effects, EQ and an Audio Unit for this output")
-            if showsOutputEffects {
-                Divider()
-                AirPlayProcessingControls(service: service)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(AOMSpace.x3)
-                Divider()
-                MasterBoostControls(service: service)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(AOMSpace.x3)
-                Divider()
-                EQSection(service: service)
-                // Per-output curves and the Audio Unit effect follow the equalizer.
-                Divider()
-                HeadphoneEQCard(style: .panel)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(AOMSpace.x3)
-                Divider()
-                AudioUnitEffectCard(style: .panel)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(AOMSpace.x3)
+        }
+    }
+
+    @ViewBuilder private var outputEffects: some View {
+        // SoundSource keeps the output's effects folded under the output
+        // so the applications get the room; 3.4 does the same.
+        Button {
+            withAnimation(AOMMotion.standard) { showsOutputEffects.toggle() }
+        } label: {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: "chevron.right")
+                    .imageScale(.small)
+                    .rotationEffect(.degrees(showsOutputEffects ? 90 : 0))
+                    .foregroundStyle(AOMColor.textSecondary)
+                Text("Output effects").font(AOMFont.headline)
+                Text(outputEffectsSummary).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(minHeight: AOMSize.rowStandard)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Output effects")
+        .accessibilityValue(showsOutputEffects ? "Expanded" : "Collapsed")
+        .help("HomePod and AirPlay effects, EQ and an Audio Unit for this output")
+        if showsOutputEffects {
+            Divider()
+            AirPlayProcessingControls(service: service)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(AOMSpace.x3)
+            Divider()
+            MasterBoostControls(service: service)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(AOMSpace.x3)
+            Divider()
+            EQSection(service: service)
+            // Per-output curves and the Audio Unit effect follow the equalizer.
+            Divider()
+            HeadphoneEQCard(style: .panel)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(AOMSpace.x3)
+            Divider()
+            AudioUnitEffectCard(style: .panel)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(AOMSpace.x3)
         }
     }
 
@@ -868,6 +906,7 @@ private struct AppAudioMixerView: View {
             }
             ForEach(apps) { app in
                 MixerAppRow(service: service, app: app)
+                    .id(app.id + ":" + app.bundleID)
                 if app.id != apps.last?.id { AOMRowDivider(inset: AOMSpace.rowSymbolInset, trailingInset: 0) }
             }
         }
@@ -901,7 +940,7 @@ struct MasterBoostControls: View {
                 }
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .tint(AOMColor.indigo)
+                .tint(AOMColor.accent)
                 .accessibilityLabel("Magic Boost for the output")
                 .help("Raise quiet passages without overdriving loud ones")
                 Text(service.allAppsBoostEnabled
@@ -915,104 +954,6 @@ struct MasterBoostControls: View {
                 .disabled(!service.allAppsBoostEnabled)
         }
         .disabled(!service.isSupported)
-    }
-}
-
-/// Master surface: the current output device, its volume and mute — the
-/// SoundSource header row. Uses AudioOutputService, which exists on every
-/// supported macOS version (no 14.2 gate).
-struct MixerOutputSection: View {
-    // This mixer lives in an NSHostingView/nonactivating NSPanel, outside a
-    // SwiftUI Scene. Its explicit visibility is authoritative, not scenePhase.
-    var isVisible = true
-    @State private var devices: [AudioOutputDevice] = []
-    @State private var volume: Double = 50
-    @State private var muted = false
-    @State private var isSwitchingOutput = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack(spacing: AOMSpace.x2) {
-                Text("Output").aomSectionCaps()
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: AOMSpace.x2)
-                Picker("Output device", selection: Binding(
-                    get: { currentUID },
-                    set: { uid in
-                        // This picker drives the machine-wide default output, and
-                        // SwiftUI re-syncs a picker on its own whenever its items
-                        // change. AirPlay reconnects with a fresh UID, which made
-                        // the control snap to it and push every other app's audio
-                        // onto AirPlay — the video-stalling default that survives
-                        // quitting AOM. Only a real user choice may act.
-                        guard !isSwitchingOutput, uid != currentUID, !uid.isEmpty,
-                              let device = devices.first(where: { $0.uid == uid }) else { return }
-                        isSwitchingOutput = true
-                        AudioOutputService.shared.select(name: device.name, uid: device.uid, completion: { _ in
-                            isSwitchingOutput = false
-                            refresh()
-                        })
-                    })) {
-                    ForEach(devices) { device in
-                        Text(device.name).tag(device.uid)
-                    }
-                }
-                .labelsHidden()
-                .controlSize(.small)
-                // Capped like the Headphone EQ pickers below; long names truncate.
-                .frame(maxWidth: AOMSize.tileMin)
-            }
-            HStack(spacing: AOMSpace.x2) {
-                Button {
-                    AudioOutputService.shared.adjustVolume(percentagePoints: -5, completion: { _ in refresh() })
-                } label: { Image(systemName: "speaker.minus") }
-                    .buttonStyle(.plain)
-                    .help("Volume down 5%")
-                    .accessibilityLabel("Volume down")
-                Slider(value: Binding(get: { volume }, set: { newValue in
-                    volume = newValue
-                    AudioOutputService.shared.setVolume(percent: newValue, completion: { _ in })
-                }), in: 0...100, step: 1)
-                    .controlSize(.small)
-                    .accessibilityLabel("Output volume")
-                    .accessibilityValue("\(Int(volume)) percent")
-                Button {
-                    AudioOutputService.shared.adjustVolume(percentagePoints: 5, completion: { _ in refresh() })
-                } label: { Image(systemName: "speaker.plus") }
-                    .buttonStyle(.plain)
-                    .help("Volume up 5%")
-                    .accessibilityLabel("Volume up")
-                Text("\(Int(volume))%")
-                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
-                    .frame(width: AOMRowControlMetrics.valueWidth, alignment: .trailing)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, AOMSpace.x3)
-        .padding(.bottom, AOMSpace.x3)
-        .task(id: isVisible) {
-            guard isVisible else { return }
-            refresh()
-            do {
-                while !Task.isCancelled {
-                    try await Task.sleep(nanoseconds: 2_000_000_000)
-                    try Task.checkCancellation()
-                    refresh()
-                }
-            } catch { /* Hidden or inactive audio controls stop polling hardware. */ }
-        }
-    }
-
-    private var currentUID: String {
-        guard let id = AudioOutputService.currentDeviceID(),
-              let current = devices.first(where: { $0.id == id }) else { return "" }
-        return current.uid
-    }
-
-    private func refresh() {
-        devices = AudioOutputService.devices()
-        volume = Double(AudioOutputService.currentVolume() ?? 0.5) * 100
-        muted = false
     }
 }
 
@@ -1055,19 +996,22 @@ struct EQSection: View {
 /// the two always agree.
 struct MixerAppRow: View {
     @ObservedObject var service: AppAudioMixerService
+    @EnvironmentObject private var outputs: AudioWorkspaceOutputs
     let app: AppAudioState
-    @State private var gain: Float
+    @State private var volume: Double
     @State private var balance: Float
     @State private var expanded = false
 
     init(service: AppAudioMixerService, app: AppAudioState) {
         self.service = service
         self.app = app
-        _gain = State(initialValue: min(max(app.gain, 0), 1))
+        _volume = State(initialValue: Double(min(max(app.gain, 0), 1)) * Double(app.overdrive))
         _balance = State(initialValue: AudioBalance.clamp(app.balance))
     }
 
-    private var hasBundle: Bool { !app.bundleID.isEmpty && !app.bundleID.hasPrefix("pid-") }
+    private var presentation: AudioMixPresentation { outputs.presentation(for: app, enabled: service.soundEnabled) }
+    private var combined: Double { Double(min(max(app.gain, 0), 1)) * Double(app.overdrive) }
+    private var volumeLabel: String { "\(Int((volume * 100).rounded()))%" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1080,7 +1024,7 @@ struct MixerAppRow: View {
                             Image(systemName: "star.fill").imageScale(.small).foregroundStyle(AOMColor.warning)
                                 .accessibilityLabel("Favorite")
                         }
-                        if let ends = service.timedMuteEnds[app.bundleID] {
+                        if service.soundEnabled, let ends = service.timedMuteEnds[app.bundleID] {
                             Text("muted until \(ends.formatted(date: .omitted, time: .shortened))")
                                 .font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1)
                         }
@@ -1097,36 +1041,21 @@ struct MixerAppRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!hasBundle)
+                .disabled(!presentation.canEdit)
                 .help(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
                 .accessibilityLabel(app.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
-                // 7.0: one track for 0–400 % (SoundSource): volume up to the
-                // 100 % detent, Volume Overdrive in amber beyond it.
-                AOMOverdriveSlider(value: Binding(get: { Double(gain) * Double(app.overdrive) }, set: { newValue in
-                    setCombinedVolume(newValue)
-                }), isMuted: app.muted)
+                AOMOverdriveSlider(value: Binding(get: { volume }, set: setCombinedVolume), isMuted: app.muted)
                     .frame(width: 150, height: 18)
-                    .disabled(!hasBundle)
-                    .opacity(hasBundle ? 1 : 0.5)
+                    .disabled(!presentation.canEdit)
                     .accessibilityLabel("Volume for \(app.name)")
-                Text("\(Int((gain * app.overdrive * 100).rounded()))%")
-                    .font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(app.overdrive > 1.0001 ? AOMCraftColor.overdriveAmber : AOMColor.textSecondary)
-                    .frame(width: AOMRowControlMetrics.valueWidth, alignment: .trailing)
-                    .help(app.overdrive > 1.0001 ? "Volume Overdrive \(Int((app.overdrive * 100).rounded()))%" : "Volume")
-                    .accessibilityHidden(true)
-                Button { service.toggleMagicBoost(bundleID: app.bundleID) } label: {
-                    Image(systemName: app.magicBoost ? "sparkles" : "sparkle")
-                        .foregroundStyle(app.magicBoost ? AOMColor.indigo : AOMColor.textSecondary)
-                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                        .contentShape(Rectangle())
+                    .accessibilityValue(presentation.volumeValue(volumeLabel))
+                AudioVolumeValue(label: volumeLabel, boosted: volume > 1.0001)
+                MagicBoostButton(isOn: app.magicBoost, label: "Magic Boost for \(app.name)") {
+                    service.toggleMagicBoost(bundleID: app.bundleID)
                 }
-                .buttonStyle(.plain)
-                .disabled(!hasBundle)
-                .help(app.magicBoost ? "Turn off Magic Boost for \(app.name)" : "Magic Boost: lift quiet passages of \(app.name)")
-                .accessibilityLabel("Magic Boost for \(app.name)")
-                .accessibilityValue(app.magicBoost ? "On" : "Off")
-                outputMenu
+                .disabled(!presentation.canEdit)
+                AudioAppRouteMenu(app: app, compact: true, iconOnly: true)
+                    .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                 Button { withAnimation(AOMCraftMotion.resolve(AOMCraftMotion.inlineFold, reduceMotion: AOMMotion.systemReduceMotion)) { expanded.toggle() } } label: {
                     Image(systemName: "chevron.right")
                         .rotationEffect(.degrees(expanded ? 90 : 0))
@@ -1135,7 +1064,7 @@ struct MixerAppRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!hasBundle)
+                .disabled(!presentation.canEdit)
                 .help(expanded ? "Hide effects" : "Effects: Volume Overdrive, balance, equalizer, timed mute")
                 .accessibilityLabel("Effects for \(app.name)")
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
@@ -1147,16 +1076,24 @@ struct MixerAppRow: View {
             // 7.0: the row's fill answers the pointer in 80 ms; nothing moves.
             .aomCalmHover(radius: AOMCraftRadius.row)
             .contextMenu { contextMenu }
-            if expanded { effects }
+            if expanded && presentation.canEdit { effects }
         }
-        .onChange(of: app.gain) { _, value in gain = min(max(value, 0), 1) }
+        .saturation(service.soundEnabled ? 1 : 0)
+        .onChange(of: app.gain) { _, _ in volume = combined }
+        .onChange(of: app.overdrive) { _, _ in volume = combined }
+        .onChange(of: service.soundEnabled) { _, enabled in
+            volume = combined
+            if !enabled { expanded = false }
+        }
         .onChange(of: app.balance) { _, value in balance = AudioBalance.clamp(value) }
     }
 
     /// 0…4: up to 1 is the app's volume, above it Volume Overdrive (as the
     /// "Set App Volume" action splits it), in 5 % steps for the effect.
     private func setCombinedVolume(_ value: Double) {
-        gain = service.setVolume(value, bundleID: app.bundleID)
+        guard service.soundEnabled, presentation.canEdit else { return }
+        volume = AOMVolumeScale.stored(value)
+        _ = service.setVolume(value, bundleID: app.bundleID)
     }
 
     @ViewBuilder private var icon: some View {
@@ -1170,73 +1107,17 @@ struct MixerAppRow: View {
         }
     }
 
-    /// The live level while AOM processes the app; otherwise what it's doing
-    /// (SoundSource's outlined meter for "made noise in the last minute").
     @ViewBuilder private var activityLine: some View {
-        if app.tapped {
+        if presentation.showsMeter {
             AppAudioLevelMeter(pid: app.pid)
-        } else if let error = app.error {
-            // 7.36 (Codex Audio P1): the whole reason, without the pointer.
+        } else if presentation.status == .error, let error = app.error {
             Text(error).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true).help(error)
-        } else if app.isPlaying {
-            Label("Playing", systemImage: "waveform").font(AOMFont.caption).foregroundStyle(AOMColor.successText)
-        } else if app.pid <= 0 {
+        } else if presentation.status == .idle && app.pid <= 0 {
             Text("Not open, settings kept").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-        } else if service.isActive(app) {
-            Capsule().strokeBorder(AOMColor.textTertiary, lineWidth: 1)
-                .frame(width: AppAudioLevelMeter.maxWidth, height: 5)
-                .help("Played in the last minute")
-                .accessibilityLabel("Played in the last minute")
         } else {
-            Text("Silent").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            AudioAppStatusLabel(app: app, enabled: service.soundEnabled)
         }
-    }
-
-    // MARK: Output (SoundSource: per-app output redirection)
-
-    private var routeName: String {
-        guard let uid = app.outputDeviceUID else { return "System Output" }
-        return AudioOutputService.devices().first(where: { $0.uid == uid })?.name ?? "Disconnected device"
-    }
-
-    /// AirPlay outputs take one app only through AOM's buffered HomePod
-    /// sender; with HomePod / AirPlay effects off they can't be chosen here
-    /// (the app would silently stay on the Mac's output).
-    private var outputMenu: some View {
-        let devices = AudioOutputService.devices()
-        let current = app.outputDeviceUID
-        return Menu {
-            Toggle("System Output (Follows the Mac)", isOn: Binding(get: { current == nil }, set: { on in
-                if on, current != nil { service.setOutputRoute(uid: nil, bundleID: app.bundleID) }
-            }))
-            if let current, !devices.contains(where: { $0.uid == current }) {
-                Text("Chosen output is disconnected; using System Output")
-            }
-            Divider()
-            ForEach(devices) { device in
-                let airPlay = AudioOutputRestore.transportType(of: device.id) == kAudioDeviceTransportTypeAirPlay
-                Toggle(device.name, isOn: Binding(get: { current == device.uid }, set: { on in
-                    if on, current != device.uid { service.setOutputRoute(uid: device.uid, bundleID: app.bundleID) }
-                }))
-                .disabled(airPlay && !service.airPlayProcessingEnabled)
-            }
-            if !service.airPlayProcessingEnabled, devices.contains(where: { AudioOutputRestore.transportType(of: $0.id) == kAudioDeviceTransportTypeAirPlay }) {
-                Divider()
-                Text("AirPlay needs HomePod / AirPlay effects (Output effects)")
-            }
-        } label: {
-            Image(systemName: current == nil ? "hifispeaker" : "hifispeaker.fill")
-                .foregroundStyle(current == nil ? AOMColor.textSecondary : AOMColor.accent)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-        .disabled(!hasBundle)
-        .help("Plays to: \(routeName)")
-        .accessibilityLabel("Output for \(app.name)")
-        .accessibilityValue(routeName)
     }
 
     // MARK: Effects
@@ -1341,7 +1222,9 @@ struct MixerAppRow: View {
 
     @ViewBuilder private var contextMenu: some View {
         Button(app.muted ? "Unmute" : "Mute") { service.toggleMute(bundleID: app.bundleID) }
+            .disabled(!presentation.canEdit)
         Menu("Timed Mute") { timedMuteItems }
+            .disabled(!presentation.canEdit)
         Button(service.isFavorite(app.bundleID) ? "Remove from Favorites" : "Add to Favorites") {
             service.toggleFavorite(app.bundleID)
         }
@@ -1349,12 +1232,12 @@ struct MixerAppRow: View {
             service.toggleHidden(app.bundleID)
         }
         Divider()
-        Button("Reset Effects") { resetEffects() }
+        Button("Reset Effects") { resetEffects() }.disabled(!presentation.canEdit)
         Button("Reconnect") { service.reconnect(pid: app.pid) }.disabled(app.pid <= 0 || !service.soundEnabled)
     }
 
     private func resetEffects() {
-        gain = 1
+        volume = 1
         balance = 0
         service.resetEffects(bundleID: app.bundleID, magicBoost: app.magicBoost)
     }

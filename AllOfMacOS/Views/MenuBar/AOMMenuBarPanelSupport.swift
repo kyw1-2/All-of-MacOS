@@ -1,6 +1,5 @@
 import AOMCore
 import AppKit
-import CoreAudio
 
 // 7.24 (menu bar spec 2026-11-28 §2.3): what the panel's search, recent
 // copies and mute button do.
@@ -135,22 +134,6 @@ enum AOMMenuBarPanelClips {
             } else {
                 GestureHUD.shared.show(title: "Clipboard Changed", detail: "Select the item again.")
             }
-        }
-    }
-}
-
-/// The output's mute, written to the device (all channels that have one).
-enum AOMPanelOutputMute {
-    static func set(_ muted: Bool) {
-        guard let device = AudioOutputService.currentDeviceID() else { return }
-        var value: UInt32 = muted ? 1 : 0
-        for element in [kAudioObjectPropertyElementMain, 1, 2] {
-            var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeOutput,
-                                                     mElement: element)
-            var writable: DarwinBoolean = false
-            guard AudioObjectHasProperty(device, &address),
-                  AudioObjectIsPropertySettable(device, &address, &writable) == noErr, writable.boolValue else { continue }
-            AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value)
         }
     }
 }

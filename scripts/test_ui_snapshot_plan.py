@@ -107,6 +107,15 @@ class SnapshotPlanTests(unittest.TestCase):
         self.assertEqual(plan["extras"], "menubarpanel automation-inspector files-inspector tool-compare")
         self.assertEqual(len(self.enumerate(plan)), 20)
 
+    def test_audio_mix_preview_separates_saved_and_live_states(self):
+        plan = PLAN.plan({"SNAPSHOT_SCOPE": "full", "SNAPSHOT_TABS": "none",
+                          "SNAPSHOT_EXTRAS": "audio-mixing-off audio-mixing-on"})
+        cases = self.enumerate(plan)
+        self.assertEqual(len(cases), 4)
+        for row in cases:
+            self.assertIn("--aom-preview-sample-data", row)
+            self.assertEqual("--aom-preview-mix-on" in row, row.startswith("audio-mixing-on-"))
+
     def test_explicit_previews_and_legacy_inputs(self):
         plan = PLAN.plan({"SNAPSHOT_EXTRAS": "tool-compare", "SNAPSHOT_TABS": "none"})
         self.assertTrue(all("--aom-preview-file-tool compare:" in row for row in self.enumerate(plan)))

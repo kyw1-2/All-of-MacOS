@@ -14,7 +14,7 @@ struct AOMPeakMeterView: View {
             ForEach(0..<segments, id: \.self) { idx in
                 let threshold = Double(idx + 1) / Double(segments)
                 let lit = level >= threshold - 0.05
-                let color: Color = idx >= 10 ? .red : (idx >= 8 ? AOMCraftColor.overdriveAmber : .green)
+                let color: Color = idx >= 10 ? AOMColor.warning : AOMColor.accent
                 RoundedRectangle(cornerRadius: 1, style: .continuous)
                     .fill(lit ? color : Color.primary.opacity(0.09))
             }
@@ -22,7 +22,7 @@ struct AOMPeakMeterView: View {
     }
 }
 
-// MARK: - 3. 100% Detent 틱 + 101~400% 앰버 오버드라이브 슬라이더
+// MARK: - 3. Single-accent volume with a 100% detent and labeled boost range
 
 struct AOMOverdriveSlider: View {
     @FocusState private var sliderFocused: Bool
@@ -35,33 +35,29 @@ struct AOMOverdriveSlider: View {
             let w = geo.size.width
             let pos = AOMVolumeScale.position(for: value)
             let fillW = w * pos
-            let isBoosted = value > 1
 
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(Color.primary.opacity(0.10))
                     .frame(height: 6)
 
-                // 100% 기준선 Detent 마크
-                Rectangle()
-                    .fill(Color.primary.opacity(0.28))
-                    .frame(width: 1.5, height: 10)
-                    .offset(x: w * 0.6)
-
                 Capsule()
-                    .fill(
-                        isMuted ? AnyShapeStyle(Color.secondary.opacity(0.4)) :
-                        (isBoosted
-                            ? AnyShapeStyle(LinearGradient(colors: [.accentColor, AOMCraftColor.overdriveAmber, AOMCraftColor.overdriveHot], startPoint: .leading, endPoint: .trailing))
-                            : AnyShapeStyle(Color.accentColor))
-                    )
+                    .fill(isMuted || !isEnabled ? AOMColor.textTertiary : AOMColor.accent)
                     .frame(width: fillW, height: 6)
 
-                Circle()
-                    .fill(Color.white)
-                    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
-                    .frame(width: 14, height: 14)
-                    .offset(x: max(0, min(w - 14, w * pos - 7)))
+                // Draw the unity marker last so a boosted fill cannot obscure it.
+                Rectangle()
+                    .fill(AOMColor.textSecondary)
+                    .frame(width: 1.5, height: 12)
+                    .offset(x: w * 0.6)
+
+                if isEnabled {
+                    Circle()
+                        .fill(Color.white)
+                        .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+                        .frame(width: 14, height: 14)
+                        .offset(x: max(0, min(w - 14, w * pos - 7)))
+                }
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())

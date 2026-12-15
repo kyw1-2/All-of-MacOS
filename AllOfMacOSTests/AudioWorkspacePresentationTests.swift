@@ -26,6 +26,25 @@ final class AudioWorkspacePresentationTests: XCTestCase {
         XCTAssertNil(AudioWorkspaceDirectory(devices: [a], currentID: b.id).current)
     }
 
+    func testDuplicateOutputLabelsUseConnectionsBeforeStableOrdinals() {
+        let c = AudioOutputDevice(id: 3, uid: "three", name: a.name)
+        let types: [String: UInt32] = [a.uid: kAudioDeviceTransportTypeHDMI, b.uid: kAudioDeviceTransportTypeUSB,
+                                       c.uid: kAudioDeviceTransportTypeHDMI]
+        let pair = AudioWorkspaceDirectory(devices: [b, a], currentID: a.id, transports: types)
+        XCTAssertEqual(pair.name(a), "Studio Display (HDMI)")
+        XCTAssertEqual(pair.name(b), "Studio Display (USB)")
+        XCTAssertEqual(pair.route(for: b.uid).uid, b.uid)
+        for devices in [[a, b, c], [c, a, b]] {
+            let group = AudioWorkspaceDirectory(devices: devices, currentID: a.id, transports: types)
+            XCTAssertEqual(group.name(a), "1. Studio Display (HDMI)")
+            XCTAssertEqual(group.name(b), "Studio Display (USB)")
+            XCTAssertEqual(group.name(c), "2. Studio Display (HDMI)")
+        }
+        let remaining = AudioWorkspaceDirectory(devices: [a], currentID: a.id, transports: types)
+        XCTAssertEqual(remaining.name(a), "Studio Display")
+        XCTAssertTrue(remaining.route(for: b.uid).missing)
+    }
+
     func testAppMenuRejectsStaleOrUnsupportedOutputs() {
         let directory = AudioWorkspaceDirectory(devices: [a, b], currentID: a.id)
         XCTAssertEqual(directory.choice(for: a, observedUID: b.uid, transport: kAudioDeviceTransportTypeBuiltIn,
