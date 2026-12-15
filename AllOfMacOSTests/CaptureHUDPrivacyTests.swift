@@ -36,4 +36,21 @@ final class CaptureHUDPrivacyTests: XCTestCase {
         model.hidesCodePreview = false
         XCTAssertEqual(model.previewText, payload)
     }
+
+    func testTextCaptureWithCodeHidesOnlyThePayload() throws {
+        let payload = "https://example.invalid/share?token=fixture"
+        let ocr = "Meeting notes\nSee docs.example.com/agenda"
+        let output = TextCaptureController.composeOutput(text: ocr, barcodes: [payload])
+        let printed = try XCTUnwrap(URL(string: "https://docs.example.com/agenda"))
+        let coded = try XCTUnwrap(URL(string: payload))
+        let model = TextCaptureHUDModel(title: "Text Copied", subtitle: "", text: output, links: [printed, coded],
+                                        barcodes: [payload], languageCode: nil, symbol: "checkmark.circle.fill",
+                                        visibleText: TextCaptureController.composeOutput(text: ocr, barcodes: []))
+        XCTAssertTrue(model.text.contains(payload))
+        XCTAssertEqual(model.previewText, ocr)
+        XCTAssertFalse(model.previewText.contains("token"))
+        XCTAssertEqual(model.linkLabel(printed), "docs.example.com")
+        XCTAssertEqual(model.linkLabel(coded), "Open detected link")
+        XCTAssertFalse(model.linkHelp(coded).contains("token"))
+    }
 }

@@ -112,11 +112,14 @@ final class TextCaptureController {
             details.append(Locale.current.localizedString(forLanguageCode: code) ?? code)
         }
         if result.usedLiveText { details.append("Live Text") }
+        // Draw the recognized text and its links; leave out only payloads
+        // that came from a QR or barcode alone (the copy still has them).
+        let recognized = outcome.barcodes.isEmpty ? nil : Self.composeOutput(text: result.text, barcodes: [])
         let model = TextCaptureHUDModel(title: title, subtitle: details.joined(separator: " · "),
                                         text: outcome.copiedText, links: outcome.links,
                                         barcodes: outcome.barcodes, languageCode: result.detectedLanguage,
                                         symbol: outcome.appended ? "text.badge.plus" : "checkmark.circle.fill",
-                                        hidesCodePreview: !outcome.barcodes.isEmpty)
+                                        hidesCodePreview: recognized?.isEmpty == true, visibleText: recognized)
         TextCaptureHUDController.shared.show(model, anchor: anchor, duration: settings.hudDuration)
     }
 

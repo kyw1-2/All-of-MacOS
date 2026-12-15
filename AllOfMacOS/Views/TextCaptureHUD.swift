@@ -14,8 +14,29 @@ struct TextCaptureHUDModel: Equatable {
     /// A QR code can contain a bearer link or other private payload. Keep
     /// explicit actions working without drawing it in a passive preview.
     var hidesCodePreview = false
+    /// What the passive preview draws when it differs from `text`: the
+    /// recognized text without payloads that came only from a QR or barcode.
+    /// Copy, Edit, Speak and Share still use `text`.
+    var visibleText: String?
 
-    var previewText: String { hidesCodePreview ? "Code preview hidden. Open Edit to view." : text }
+    var previewText: String { hidesCodePreview ? "Code preview hidden. Open Edit to view." : visibleText ?? text }
+
+    /// A link's host shows when the preview shows it too; a link that came
+    /// only from a code payload opens on a press without drawing its address.
+    func linkLabel(_ url: URL) -> String {
+        let name = url.host ?? url.absoluteString
+        return previewShows(name) ? name : "Open detected link"
+    }
+
+    func linkHelp(_ url: URL) -> String {
+        previewShows(url.absoluteString) ? url.absoluteString : "Open the link in your browser"
+    }
+
+    private func previewShows(_ part: String) -> Bool {
+        guard !hidesCodePreview else { return false }
+        guard let visibleText else { return true }
+        return visibleText.localizedCaseInsensitiveContains(part)
+    }
 }
 
 /// TextSniper confirms with a small emoji + label HUD that fades on its own.
@@ -271,11 +292,11 @@ struct TextCaptureHUDView: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5 + 1) {
                     ForEach(model.links.prefix(3), id: \.self) { url in
                         Button { onOpen(url) } label: {
-                            Label(model.hidesCodePreview ? "Open detected link" : url.host ?? url.absoluteString, systemImage: "link")
+                            Label(model.linkLabel(url), systemImage: "link")
                                 .font(AOMFont.caption).lineLimit(1)
                         }
                         .buttonStyle(.link)
-                        .help(model.hidesCodePreview ? "Open the link in your browser" : url.absoluteString)
+                        .help(model.linkHelp(url))
                     }
                     // Count codes without rendering their payload, even on hover.
                     let more = max(0, model.links.count - 3) + model.barcodes.count
