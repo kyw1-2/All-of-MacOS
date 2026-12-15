@@ -905,10 +905,26 @@ struct AudioMixPresentation: Equatable {
          currentUID: String?, simulatedSignal: Bool = false, airPlayBypass: Bool = false) {
         status = AudioRouteState.application(app, enabled: enabled, route: route, currentUID: currentUID)
         effectMode = status == .applied ? .applied : status == .native && airPlayBypass ? .bypassed : .saved
-        canInspect = !app.bundleID.isEmpty && !app.bundleID.hasPrefix("pid-")
-        canEdit = enabled && status != .off && canInspect
+        canInspect = Self.hasPreferences(app)
+        canEdit = Self.editable(app, enabled: enabled)
         showsPlayback = status == .applied && app.isPlaying && !app.muted
         showsMeter = showsPlayback && (app.tapped || simulatedSignal)
+    }
+
+    private static func hasPreferences(_ app: AppAudioState) -> Bool {
+        !app.bundleID.isEmpty && !app.bundleID.hasPrefix("pid-")
+    }
+
+    static func editable(_ app: AppAudioState, enabled: Bool) -> Bool {
+        enabled && app.processing != .off && hasPreferences(app)
+    }
+
+    /// A menu may outlive a disable/re-enable, a route change or a reused PID.
+    /// Never reinterpret the earlier selection against the new source.
+    static func canRoute(_ source: AppAudioState, live: AppAudioState, enabled: Bool) -> Bool {
+        source.id == live.id && source.bundleID == live.bundleID &&
+            source.outputDeviceUID == live.outputDeviceUID &&
+            editable(source, enabled: enabled) && editable(live, enabled: enabled)
     }
 
     func volumeValue(_ percent: String) -> String {
@@ -2137,7 +2153,7 @@ struct AudioAppRouteMenu: View {
 
     var body: some View {
         Group {
-            if service.soundEnabled && !app.bundleID.isEmpty && !app.bundleID.hasPrefix("pid-") {
+            if AudioMixPresentation.editable(app, enabled: service.soundEnabled) {
                 picker
             } else {
                 // A disabled native Menu can keep its blue title, a misleading
@@ -2198,10 +2214,9 @@ struct AudioAppRouteMenu: View {
 
     private func choice(_ device: AudioOutputDevice?) -> Binding<Bool> {
         Binding(get: { route.uid == device?.uid }, set: { selected in
-            guard selected, service.soundEnabled, !PresetManager.isUIPreview, !app.bundleID.isEmpty,
-                  !app.bundleID.hasPrefix("pid-"), device?.uid != route.uid else { return }
+            guard selected, service.soundEnabled, !PresetManager.isUIPreview, device?.uid != route.uid else { return }
             guard service.apps.contains(where: {
-                $0.id == app.id && $0.bundleID == app.bundleID && $0.outputDeviceUID == app.outputDeviceUID
+                AudioMixPresentation.canRoute(app, live: $0, enabled: service.soundEnabled)
             }) else {
                 toast.show("The app changed. Open its output menu again.", tone: .info)
                 return

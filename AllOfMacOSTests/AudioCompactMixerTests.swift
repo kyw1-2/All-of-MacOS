@@ -124,6 +124,22 @@ final class AudioCompactMixerTests: XCTestCase {
         XCTAssertEqual(verified.rowStatus(muted: true, timed: true), "Timed Mute")
     }
 
+    func testRouteMenuRequiresTheSameEditableAppAtOpenAndDispatch() {
+        let source = app(10, "music", processing: .applied("studio"), output: "studio")
+        let idle = app(10, "music", processing: .idle, output: "studio")
+        XCTAssertTrue(AudioMixPresentation.canRoute(source, live: idle, enabled: true))
+        XCTAssertFalse(AudioMixPresentation.canRoute(source, live: source, enabled: false))
+        for stale in [app(10, "music", processing: .off, output: "studio"),
+                      app(10, "different", output: "studio"), app(11, "music", output: "studio"),
+                      app(10, "music", output: "other")] {
+            XCTAssertFalse(AudioMixPresentation.canRoute(source, live: stale, enabled: true))
+            XCTAssertFalse(AudioMixPresentation.canRoute(stale, live: source, enabled: true))
+        }
+        for unsupported in [app(9, ""), app(9, "pid-9")] {
+            XCTAssertFalse(AudioMixPresentation.canRoute(unsupported, live: unsupported, enabled: true))
+        }
+    }
+
     func testLiveSystemOutputAndSilentAppUseDifferentEvidence() {
         XCTAssertEqual(AudioRouteState.native.systemLabel(airPlay: false, muted: false), "System Output")
         XCTAssertEqual(AudioRouteState.native.systemLabel(airPlay: true, muted: true), "AirPlay by macOS · Muted")
