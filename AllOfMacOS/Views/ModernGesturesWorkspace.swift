@@ -34,6 +34,7 @@ struct ModernGesturesWorkspace: View {
     @State private var expandedDeviceGroups: Set<String> = []
     @State private var searchPresented = false
     @FocusState private var listFocused: Bool
+    @FocusState private var tableFocused: Bool
     @State private var runStates: [AutomationEditorID: AOMRunState] = [:]
     /// 7.0: the steps drawn as a recipe (kept per Mac).
     @AppStorage("AOMAutomationShowsRecipe") private var showsRecipe = false
@@ -770,6 +771,7 @@ struct ModernGesturesWorkspace: View {
             .aomFocusRing(listFocused, radius: AOMRadius.control)
             .onKeyPress(.downArrow) { moveSelection(1, in: visible, proxy: proxy); return .handled }
             .onKeyPress(.upArrow) { moveSelection(-1, in: visible, proxy: proxy); return .handled }
+            .onKeyPress(phases: .down) { press in filterFromCollection(press, focused: listFocused) }
             .onChange(of: selectedID ?? appState.selectedTrigger?.id) { _, id in
                 if let id {
                     if let trigger = current.first(where: { $0.id == id }), let group = Self.deviceGroup(for: trigger) {
@@ -879,6 +881,8 @@ struct ModernGesturesWorkspace: View {
             .width(min: 140, ideal: 220)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .focused($tableFocused)
+        .onKeyPress(phases: .down) { press in filterFromCollection(press, focused: tableFocused) }
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: UUID.self) { ids in
             if let id = ids.first, let trigger = appState.currentPreset.triggers.first(where: { $0.id == id }) {
@@ -888,6 +892,15 @@ struct ModernGesturesWorkspace: View {
             if ids.first != nil { compactShowsEditor = true }
         }
         .accessibilityLabel("Automations")
+    }
+
+    private func filterFromCollection(_ press: KeyPress, focused: Bool) -> KeyPress.Result {
+        guard pageActivity.isActive, !nameFieldFocused, !checkingShortcut,
+              let seed = AOMListTypeToFilter.seed(press, listFocused: focused,
+                                                 recording: appState.keyboardMonitor.isMonitoring) else { return .ignored }
+        if searchPresented { searchQuery += seed } else { searchQuery = seed }
+        searchPresented = true
+        return .handled
     }
 
     /// Flat, no shortcuts, unavailable items hidden (b.4). Delete doesn't
