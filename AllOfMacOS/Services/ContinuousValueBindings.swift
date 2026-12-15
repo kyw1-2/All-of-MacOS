@@ -72,7 +72,7 @@ struct PressureStageTracker {
 /// Where a binding's value lands, resolved on the main thread when the value
 /// arrives (frontmost app, display under the pointer).
 enum ContinuousTargetRef: Hashable {
-    case systemVolume(AudioOutputTarget)
+    case systemVolume(AudioOutputTarget, generation: UInt64 = 0)
     case appVolume(bundleID: String)
     case displayBrightness(displayID: CGDirectDisplayID)
 
@@ -112,13 +112,16 @@ final class ContinuousValueSink {
     private var lastAttempt: [ContinuousTargetRef: TimeInterval] = [:]
     /// The level each target is known to hold, and the device that holds it.
     private var lastWritten: [ContinuousTargetRef: (value: Double, device: AnyHashable?)] = [:]
+    private var mostRecentSystemTarget: ContinuousTargetRef?
     private var scheduled = Set<ContinuousTargetRef>()
+    private var inFlight: [ContinuousTargetRef: UInt64] = [:]
+    private var sequence: UInt64 = 0
     /// Targets whose scheduled flush is the automatic retry of a failed write.
     private var retrying = Set<ContinuousTargetRef>()
     private let clock: () -> TimeInterval
     private let schedule: (TimeInterval, @escaping () -> Void) -> Void
     private let device: (ContinuousTargetRef) -> AnyHashable?
-    private let apply: (ContinuousTargetRef, Double) -> Bool
+    private let apply: (ContinuousTargetRef, Double, @escaping (Bool) -> Void) -> Void
 
     /// `device` names what a target lands on when the target itself does not
     /// (the default output for system volume); nil when the target is enough.
@@ -127,7 +130,7 @@ final class ContinuousValueSink {
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          schedule: ((TimeInterval, @escaping () -> Void) -> Void)? = nil,
          device: @escaping (ContinuousTargetRef) -> AnyHashable? = { _ in nil },
-         apply: @escaping (ContinuousTargetRef, Double) -> Bool) {
+         apply: @escaping (ContinuousTargetRef, Double, @escaping (Bool) -> Void) -> Void) {
         self.minimumInterval = max(0, minimumInterval)
         self.clock = clock
         self.device = device
@@ -141,9 +144,18 @@ final class ContinuousValueSink {
     func submit(_ value: Double, to target: ContinuousTargetRef) {
         guard value.isFinite else { return }
         lock.lock()
+        if case .systemVolume = target, mostRecentSystemTarget != target {
+            if let old = mostRecentSystemTarget {
+                pending[old] = nil
+                lastAttempt[old] = nil
+                lastWritten[old] = nil
+                retrying.remove(old)
+            }
+            mostRecentSystemTarget = target
+        }
         pending[target] = ContinuousValueBinding.unit(value)
         retrying.remove(target) // a new value earns its own retry
-        guard scheduled.insert(target).inserted else { lock.unlock(); return }
+        guard inFlight[target] == nil, scheduled.insert(target).inserted else { lock.unlock(); return }
         let delay = lastAttempt[target].map { max(0, $0 + minimumInterval - clock()) } ?? 0
         lock.unlock()
         schedule(delay) { [weak self] in self?.flush(target) }
@@ -154,24 +166,52 @@ final class ContinuousValueSink {
         lock.lock()
         scheduled.remove(target)
         let isRetry = retrying.remove(target) != nil
-        guard let value = pending.removeValue(forKey: target) else { lock.unlock(); return }
+        guard inFlight[target] == nil, let value = pending.removeValue(forKey: target) else { lock.unlock(); return }
         if let last = lastWritten[target], last.device == output, abs(last.value - value) < 0.0005 { lock.unlock(); return }
         lastAttempt[target] = clock()
-        // Capture the requested route for this write and its one retry.
-        lastWritten[target] = (value, output)
+        sequence &+= 1
+        let token = sequence
+        inFlight[target] = token
         lock.unlock()
-        let ok = apply(target, value)
-        if ok, device(target) == output { return }
-        // Failed, or the device changed under the write: the level is unknown.
-        lock.lock()
-        lastWritten[target] = nil
-        // One more try, unless a newer value is waiting or this was the retry.
-        let retry = !ok && !isRetry && pending[target] == nil && scheduled.insert(target).inserted
-        if retry { pending[target] = value; retrying.insert(target) }
-        lock.unlock()
-        if retry { schedule(max(minimumInterval, Self.retryDelay)) { [weak self] in self?.flush(target) } }
+        apply(target, value) { [weak self] ok in
+            guard let self else { return }
+            // A hardware completion can arrive on main. Keep follow-on HAL
+            // queries and drains on the sink's queue, with no synchronous wait.
+            self.schedule(0) {
+                self.finished(target, value: value, output: output, token: token, isRetry: isRetry, ok: ok)
+            }
+        }
     }
 
+    private func finished(_ target: ContinuousTargetRef, value: Double, output: AnyHashable?,
+                          token: UInt64, isRetry: Bool, ok: Bool) {
+        let observed = device(target)
+        lock.lock()
+        guard inFlight[target] == token else { lock.unlock(); return }
+        inFlight[target] = nil
+        let valid: Bool
+        if case .systemVolume = target { valid = mostRecentSystemTarget == target }
+        else { valid = true }
+        // Do not mark it written at enqueue or use a retired output's result.
+        if ok, valid, observed == output { lastWritten[target] = (value, output) }
+        else { lastWritten[target] = nil }
+        guard valid else { lock.unlock(); return }
+        let delay = lastAttempt[target].map { max(0, $0 + minimumInterval - clock()) } ?? 0
+        let next: TimeInterval
+        if pending[target] != nil {
+            next = delay  // a newer value takes precedence over a retry
+        } else if !ok, !isRetry, observed == output {
+            pending[target] = value
+            retrying.insert(target)
+            next = max(delay, Self.retryDelay)
+        } else {
+            lock.unlock()
+            return
+        }
+        guard scheduled.insert(target).inserted else { lock.unlock(); return }
+        lock.unlock()
+        schedule(next) { [weak self] in self?.flush(target) }
+    }
 }
 
 // MARK: - Engine
@@ -254,7 +294,7 @@ enum ContinuousTargetIO {
 
     static func resolve(_ binding: ContinuousValueBinding) -> ContinuousTargetRef? {
         switch binding.target {
-        case .systemVolume: return AudioOutputTarget.current.map(ContinuousTargetRef.systemVolume)
+        case .systemVolume: return currentSystemTarget
         case .appVolume:
             let wanted = binding.appBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
             let id = wanted.isEmpty ? (NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "") : wanted
@@ -270,8 +310,8 @@ enum ContinuousTargetIO {
 
     static func currentLevel(_ target: ContinuousTargetRef) -> Double? {
         switch target {
-        case .systemVolume(let route):
-            guard let level = AudioOutputService.currentVolume(), route.isCurrent else { return nil }
+        case .systemVolume(let route, let generation):
+            guard let level = AudioOutputService.currentVolume(), isCurrent(route, generation: generation) else { return nil }
             return Double(level)
         case .appVolume(let id):
             guard #available(macOS 14.2, *) else { return nil }
@@ -285,47 +325,55 @@ enum ContinuousTargetIO {
     /// not taken for another's. Nil under XCTest, where `apply` writes nothing.
     static func device(_ target: ContinuousTargetRef) -> AnyHashable? {
         guard case .systemVolume = target, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return nil }
-        return AudioOutputTarget.current.map { AnyHashable($0) }
+        return currentSystemTarget.map { AnyHashable($0) }
     }
 
-    static func apply(_ target: ContinuousTargetRef, _ level: Double) -> Bool {
-        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return false }
-        let ok: Bool
+    private static var currentSystemTarget: ContinuousTargetRef? {
+        let generation = AudioOutputService.outputRouteGeneration
+        guard let route = AudioOutputTarget.current, generation == AudioOutputService.outputRouteGeneration else { return nil }
+        return .systemVolume(route, generation: generation)
+    }
+
+    private static func isCurrent(_ route: AudioOutputTarget, generation: UInt64) -> Bool {
+        generation == AudioOutputService.outputRouteGeneration && route.isCurrent
+            && generation == AudioOutputService.outputRouteGeneration
+    }
+
+    static func apply(_ target: ContinuousTargetRef, _ level: Double, completion: @escaping (Bool) -> Void) {
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { completion(false); return }
+        func done(_ ok: Bool) {
+            report(target, ok)
+            completion(ok)
+        }
         switch target {
-        case .systemVolume(let route):
-            ok = setSystemVolume(level, target: route)
+        case .systemVolume(let route, let generation):
+            // Serialize scalar confirmation and unmute with discrete controls.
+            AudioOutputService.shared.setContinuousHardwareVolume(level, target: route, generation: generation,
+                                                                  completion: done)
         case .appVolume(let id):
-            if #available(macOS 14.2, *) {
-                // The mixer's sessions live on the main thread; the write is
-                // still rate-limited by the sink.
-                DispatchQueue.main.async {
-                    guard AppAudioPreferences.setGain(Float(level), bundleID: id) else { return }
-                    AppAudioEngine.shared.refreshGainAndMute(bundleID: id)
-                }
-                ok = true
-            } else { ok = false }
+            guard #available(macOS 14.2, *) else { done(false); return }
+            // The mixer owns its sessions on main. A saved change counts only
+            // after the preference accepts the value and the refresh is sent.
+            DispatchQueue.main.async {
+                guard AppAudioPreferences.setGain(Float(level), bundleID: id) else { done(false); return }
+                AppAudioEngine.shared.refreshGainAndMute(bundleID: id)
+                done(true)
+            }
         case .displayBrightness(let display):
             let hardware = DisplayControlService.supportsHardwareBrightness(display)
-            ok = DisplayControlService.setBrightness(display, ExtendedActions.brightnessValue(percent: level * 100, hardware: hardware))
+            done(DisplayControlService.setBrightness(display, ExtendedActions.brightnessValue(percent: level * 100, hardware: hardware)))
         }
-        report(target, ok)
-        return ok
-    }
-
-    /// Writes the output's volume scalar directly (no read-back loop, no log
-    /// line per write). Outputs without a writable volume, such as AirPlay or
-    /// outputs that only have AOM's software volume, are refused.
-    private static func setSystemVolume(_ level: Double, target: AudioOutputTarget) -> Bool {
-        guard level.isFinite,
-              var address = AudioOutputService.volumeProperty(target.id), target.isCurrent else { return false }
-        // Like the mixer fader, never expose a muted output's old level.
-        var value = Float32(ContinuousValueBinding.unit(level))
-        return AudioObjectSetPropertyData(target.id, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value) == noErr
     }
 
     /// One log line when a target starts failing, one when it recovers.
     private static func report(_ target: ContinuousTargetRef, _ ok: Bool) {
         lock.lock()
+        if case .systemVolume = target {
+            failing = failing.filter { old in
+                if case .systemVolume = old { return old == target }
+                return true
+            }
+        }
         let changed = ok ? failing.remove(target) != nil : failing.insert(target).inserted
         lock.unlock()
         guard changed else { return }

@@ -274,13 +274,45 @@ public final class MonitorControls {
             }
             lock.unlock()
         }
-        let ok = bus?.send(key.feature.request(value: pending.target), to: control.port) == true
+        let acknowledged = bus?.send(key.feature.request(value: pending.target), to: control.port) == true
+        // For a readable system output, an I2C acknowledgement is not a
+        // confirmed fader level. One Get VCP shares the existing watchdog.
+        // Generic and write-only controls keep their existing semantics.
+        let requiresReadback = key.feature == .volume && control.readable && pending.verifyOutput != nil
+        var readback: MonitorVCP.Reading?
+        if acknowledged, requiresReadback {
+            // DDC/CI 1.1 §4.4: wait at least 50 ms after Set VCP before
+            // issuing another message. This worker is dedicated per display.
+            Thread.sleep(forTimeInterval: 0.05)
+            let stillPending = lock.withLock {
+                generation == revision && controls[key]?.pending === pending &&
+                    outputRevision == pending.outputRevision && output?.display == key.id
+            }
+            if stillPending, pending.verifyOutput?() == true,
+               let reported = bus?.probe(.volume, on: control.port), reported.maximum > 0,
+               reported.current <= reported.maximum {
+                readback = reported
+            }
+        }
+        let verified = readback?.current == pending.target && readback?.maximum == control.reading.maximum
+        let ok = acknowledged && (!requiresReadback || verified)
+        let routeStillValid = pending.verifyOutput?() != false
         timeout.cancel()
         lock.lock()
         guard generation == revision, let latest = controls[key]?.pending else { lock.unlock(); return }
         controls[key]?.inFlight = nil
+        if pending.verifyOutput != nil,
+           !routeStillValid || outputRevision != pending.outputRevision || output?.display != key.id {
+            if latest === pending { controls[key]?.pending = nil; pending.cancel() }
+            else { enqueue(key, revision, control.queue) }
+            lock.unlock()
+            return
+        }
+        if let readback { controls[key]?.reading = readback }
         if ok {
-            controls[key]?.reading = .init(current: pending.target, maximum: control.reading.maximum)
+            if !requiresReadback {
+                controls[key]?.reading = .init(current: pending.target, maximum: control.reading.maximum)
+            }
             if key.feature == .inputSource && !control.readable {
                 requestedInputs[key.id] = pending.target
             }
@@ -291,6 +323,15 @@ public final class MonitorControls {
             }
             controls[key]?.pending = nil
             controls[key]?.failures = 0
+        } else if acknowledged && requiresReadback {
+            // The observed value (if readable) is already in the cache.
+            // An unconfirmed level is not proof the monitor lost the control.
+            if latest !== pending {
+                enqueue(key, revision, control.queue)
+                lock.unlock()
+                return
+            }
+            controls[key]?.pending = nil
         } else {
             if key.feature == .inputSource { requestedInputs.removeValue(forKey: key.id) }
             // 7.27: one transient I2C failure no longer disables the control

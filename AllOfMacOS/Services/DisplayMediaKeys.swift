@@ -21,6 +21,7 @@ final class DisplayMediaKeys: NSObject {
     private var outputRoute: AudioOutputTarget?
     private var beforeMute: [String: Float] = [:]
     private var listener: AudioObjectPropertyListenerBlock?
+    private let routeListenerQueue = DispatchQueue(label: "aom.audio.default-route")
     private var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
         mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     /// 7.27: a ManagedEventTap (disable, invalidate and source removal in one place).
@@ -34,13 +35,18 @@ final class DisplayMediaKeys: NSObject {
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(reconfigure),
             name: NSWorkspace.didWakeNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(invalidateRoute),
+            name: NSWorkspace.willSleepNotification, object: nil)
         for name in [PermissionWatchdog.accessibilityLost, PermissionWatchdog.accessibilityRecovered] {
             NotificationCenter.default.addObserver(self, selector: #selector(updateTap), name: name, object: nil)
         }
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.updateOutput() }
+            // Advance the route epoch even if main is blocked in a driver
+            // write; only the existing DDC binding update needs main.
+            AudioOutputService.invalidateOutputRoute()
+            DispatchQueue.main.async { self?.updateOutput() }
         }
-        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block) == noErr {
+        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, routeListenerQueue, block) == noErr {
             listener = block
         }
         reconfigure()
@@ -50,7 +56,7 @@ final class DisplayMediaKeys: NSObject {
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         if let listener {
-            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, routeListenerQueue, listener)
             self.listener = nil
         }
         removeTap()
@@ -65,7 +71,11 @@ final class DisplayMediaKeys: NSObject {
         updateTap()
     }
 
+    @objc private func invalidateRoute() { AudioOutputService.invalidateOutputRoute() }
+
     @objc private func reconfigure() {
+        // A same-UID output can retain its handle across display reset/wake.
+        invalidateRoute()
         let next = DisplayControlService.displays().filter { !$0.isBuiltIn }
         for old in displays where !next.contains(where: { $0.displayID == old.displayID && $0.id == old.id }) {
             DisplayControlService.discardSoftwareDim(old.displayID)
@@ -169,11 +179,13 @@ final class DisplayMediaKeys: NSObject {
         return true
     }
 
-    func setOutputVolume(target: AudioOutputTarget, level: Float, completion: @escaping (Bool) -> Void) {
-        guard outputRoute == target, target.isCurrent,
+    func setOutputVolume(target: AudioOutputTarget, level: Float, isCurrent: @escaping () -> Bool,
+                         completion: @escaping (Bool) -> Void) {
+        guard outputRoute == target, isCurrent(),
               let display = displays.first(where: { $0.displayID == output }),
               MonitorControls.shared.outputLevel(device: target.id, uid: target.uid) != nil,
-              setVolume(display, level, feedback: false, manualFor: target, completion: completion) else {
+              setVolume(display, level, feedback: false, manualFor: target,
+                        verifyOutput: isCurrent, completion: completion) else {
             completion(false)
             return
         }
@@ -181,10 +193,15 @@ final class DisplayMediaKeys: NSObject {
 
     @discardableResult
     func setVolume(_ display: DisplayTarget, _ level: Float, feedback: Bool,
-                   manualFor route: AudioOutputTarget? = nil, completion: ((Bool) -> Void)? = nil) -> Bool {
-        let verify: (() -> Bool)? = route.map { target in { target.isCurrent } }
+                   manualFor route: AudioOutputTarget? = nil, verifyOutput: (() -> Bool)? = nil,
+                   completion: ((Bool) -> Void)? = nil) -> Bool {
+        let epoch = AudioOutputService.outputRouteGeneration
+        let verify: (() -> Bool)? = verifyOutput ?? route.map { target in
+            { AudioOutputService.outputRouteGeneration == epoch && target.isCurrent &&
+              AudioOutputService.outputRouteGeneration == epoch }
+        }
         return MonitorControls.shared.request(display.displayID, .volume, level, verifyOutput: verify) { [weak self] result in
-            let ok = result == .applied && route?.isCurrent != false
+            let ok = result == .applied && verify?() != false
             defer { completion?(ok) }
             guard let self, result != .cancelled else { return }
             AudioEventLog.shared.record(.displayVolume, source: display.id, value: Int64((level * 100).rounded()),

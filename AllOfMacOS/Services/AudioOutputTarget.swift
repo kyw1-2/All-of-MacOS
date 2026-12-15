@@ -58,32 +58,149 @@ enum AudioOutputOrigin: Equatable {
     }
 }
 
-/// The queue owns the in-flight request at index zero. A drag may supersede
-/// its own waiting value, never a mute, step or another output's request.
+/// One volume intent, or adjacent same-direction intents with one confirmed
+/// result. Callbacks are flat and counted by the service admission limit.
 struct AudioVolumeRequest {
     enum Change: Equatable {
         case set(Double), step(Double), toggleMute
     }
-    let target: AudioOutputTarget
-    let change: Change
-    let completion: (Bool) -> Void
+    private struct Member {
+        let points: Double
+        let submittedAt: TimeInterval
+        let complete: (Bool) -> Void
+    }
 
-    /// Return the superseded callback *after* updating the queue: an action
-    /// completion can re-enter this service synchronously.
-    func enqueue(in pending: inout [Self]) -> ((Bool) -> Void)? {
-        if case .set = change, pending.count >= 2, let waiting = pending.last,
-           target == waiting.target, case .set = waiting.change {
-            pending[pending.count - 1] = self
-            return waiting.completion
+    let id = UUID()
+    let target: AudioOutputTarget
+    let routeGeneration: UInt64
+    let nativeOnly: Bool
+    private(set) var change: Change
+    private var members: [Member]
+    var hasMembers: Bool { !members.isEmpty }
+
+    init(target: AudioOutputTarget, change: Change, routeGeneration: UInt64, nativeOnly: Bool = false,
+         submittedAt: TimeInterval = ProcessInfo.processInfo.systemUptime, completion: @escaping (Bool) -> Void) {
+        self.target = target
+        self.change = change
+        self.routeGeneration = routeGeneration
+        self.nativeOnly = nativeOnly
+        let points: Double
+        if case let .step(amount) = change { points = amount }
+        else { points = 0 }
+        self.members = [.init(points: points, submittedAt: submittedAt, complete: completion)]
+    }
+
+    var completion: (Bool) -> Void {
+        let members = members
+        return { applied in members.forEach { $0.complete(applied) } }
+    }
+
+    func matches(target: AudioOutputTarget?, generation: UInt64) -> Bool {
+        self.target == target && routeGeneration == generation
+    }
+
+    var isCurrent: Bool {
+        // A fresh ID/UID read is required even before a HAL listener arrives.
+        guard AudioOutputService.outputRouteGeneration == routeGeneration else { return false }
+        return matches(target: AudioOutputTarget.current, generation: AudioOutputService.outputRouteGeneration)
+    }
+
+    fileprivate mutating func mergeSteps(_ next: Self, points: Double) -> Bool {
+        guard members.count + next.members.count <= AudioVolumeAdmission.capacity else { return false }
+        // Clamp a monotonic run to the full 0–100% range. Never net
+        // direction changes: +10, -5 from 98% must leave 95%.
+        change = .step(Self.bounded(points))
+        members.append(contentsOf: next.members)
+        return true
+    }
+
+    fileprivate mutating func expireSteps(at now: TimeInterval) -> [(Bool) -> Void] {
+        guard case .step = change else { return [] }
+        var fresh: [Member] = []
+        var expired: [(Bool) -> Void] = []
+        var points = 0.0
+        for member in members {
+            if now - member.submittedAt >= AudioVolumeQueue.maximumStepAge {
+                expired.append(member.complete)
+            } else {
+                fresh.append(member)
+                points += member.points
+            }
         }
-        pending.append(self)
+        if !expired.isEmpty {
+            members = fresh
+            change = .step(Self.bounded(points))
+        }
+        return expired
+    }
+
+    private static func bounded(_ points: Double) -> Double { max(-100, min(100, points)) }
+}
+
+/// The waiting queue alone may coalesce. Once dispatched, its request and
+/// completion set are immutable, even if another event arrives mid-readback.
+struct AudioVolumeQueue {
+    static let maximumWaiting = 6
+    static let maximumStepAge = 1.5
+    private(set) var waiting: [AudioVolumeRequest] = []
+    private(set) var active: AudioVolumeRequest?
+    var hasWaiting: Bool { !waiting.isEmpty }
+
+    /// Return the rejected or replaced callback after mutating, so that a
+    /// synchronous external completion can safely re-enter the service.
+    mutating func enqueue(_ request: AudioVolumeRequest) -> ((Bool) -> Void)? {
+        if let last = waiting.indices.last,
+           let end = waiting.last, request.nativeOnly == end.nativeOnly,
+           request.matches(target: end.target, generation: end.routeGeneration) {
+            switch (end.change, request.change) {
+            case (.set, .set):
+                waiting[last] = request
+                return end.completion
+            case let (.step(queued), .step(next)) where queued > 0 && next > 0 || queued < 0 && next < 0:
+                if waiting[last].mergeSteps(request, points: queued + next) { return nil }
+                return request.completion
+            default:
+                break
+            }
+        }
+        guard waiting.count < Self.maximumWaiting else { return request.completion }
+        waiting.append(request)
         return nil
     }
 
-    /// No switch and no known level: require the user to choose a level
-    /// rather than unmuting a newly connected output at an invented volume.
-    static func unmutePercent(_ saved: Double?) -> Double? {
-        guard let saved, saved.isFinite, saved > 0, saved <= 1 else { return nil }
-        return saved * 100
+    mutating func beginNext(at now: TimeInterval = ProcessInfo.processInfo.systemUptime)
+        -> (request: AudioVolumeRequest, expired: [(Bool) -> Void])? {
+        guard active == nil, !waiting.isEmpty else { return nil }
+        var next = waiting.removeFirst()
+        let expired = next.expireSteps(at: now)
+        active = next
+        return (next, expired)
+    }
+
+    /// A timeout/late completion must never consume a newer active request.
+    mutating func complete(_ id: UUID) -> Bool {
+        guard active?.id == id else { return false }
+        active = nil
+        return true
+    }
+}
+
+/// Limit accepted callbacks before dispatching to main. Even a producer on a
+/// background queue cannot enqueue unlimited blocks while main is occupied.
+final class AudioVolumeAdmission {
+    static let capacity = 32
+    private let lock = NSLock()
+    private var outstanding = 0
+
+    func reserve() -> Bool {
+        lock.withLock {
+            guard outstanding < Self.capacity else { return false }
+            outstanding += 1
+            return true
+        }
+    }
+
+    func release() {
+        lock.withLock { outstanding -= 1 }
     }
 }
