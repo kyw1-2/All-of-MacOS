@@ -73,40 +73,42 @@ final class SettingsWindowSearchTests: XCTestCase {
     }
 
     func testRepeatedSelectionUsesOneRankingPassWithIdenticalDestinations() {
-        // Both paths start with the same indexed, real catalog. 128 alternating
-        // moves include cold ranking, grouping, collecting and selecting rows.
-        // Timing is evidence for this operation, not a UI frame-rate assertion.
         let items = SettingsCatalog.items(sheet: .constant(nil))
-        let previous = SettingsSearch.Index(items)
         let query = "런처"
-        let moves = 128
-        let firstTwo = Array(previous.sections(query: query, category: .general).flatMap(\.items).prefix(2))
-        XCTAssertEqual(firstTwo.count, 2)
-        func sample(_ sections: () -> [SettingsSectionGroup]) -> (ns: UInt64, trail: [String]) {
-            var selected: String?
-            var trail: [String] = []
-            trail.reserveCapacity(moves)
-            let start = DispatchTime.now().uptimeNanoseconds
-            for step in 0..<moves {
-                let hits = sections().flatMap(\.items)
-                selected = Navigation.row(in: hits, selected: selected, step: step.isMultiple(of: 2) ? 1 : -1)?.id
-                trail.append(selected ?? "")
-            }
-            return (DispatchTime.now().uptimeNanoseconds - start, trail)
-        }
-        var before: [UInt64] = []
-        var after: [UInt64] = []
-        for round in 0..<3 {
+        let expected = SettingsSearch.Index(items).sections(query: query, category: .general).flatMap(\.items).map(\.id)
+        guard expected.count >= 2 else { return XCTFail("Expected several launcher controls") }
+
+        // The pane behind the search cannot change its order. Check every
+        // movement, not wall-clock limits or just the final highlighted row.
+        for pane: SettingsCategory in [.general, .shortcuts, .clipboard] {
             let window = Window(items)
-            let old = { previous.sections(query: query, category: .general) }
-            let new = { window.results(query: query, category: .general, scope: nil).sections }
-            let pair = round.isMultiple(of: 2) ? (sample(old), sample(new)) : (sample(new), sample(old))
-            XCTAssertEqual(pair.0.trail, pair.1.trail)
-            XCTAssertEqual(Set(pair.0.trail), Set(firstTwo.map(\.id)))
+            var selected: String?
+            for move in 0..<128 {
+                let hits = window.results(query: query, category: pane, scope: nil).sections.flatMap(\.items)
+                XCTAssertEqual(hits.map(\.id), expected)
+                let down = move.isMultiple(of: 2)
+                selected = Navigation.row(in: hits, selected: selected, step: down ? 1 : -1)?.id
+                XCTAssertEqual(selected, expected[down ? 1 : 0])
+            }
             XCTAssertEqual(window.rankingPasses, 1)
-            before.append(round.isMultiple(of: 2) ? pair.0.ns : pair.1.ns)
-            after.append(round.isMultiple(of: 2) ? pair.1.ns : pair.0.ns)
         }
-        print("AOM811_SETTINGS items=\(items.count) moves=\(moves) scans=\(moves)->1 before_ns=\(before) after_ns=\(after)")
+    }
+
+    func testEachPaneProjectsTheCurrentGlobalRankingIncludingMissingPanes() {
+        let items = SettingsCatalog.items(sheet: .constant(nil))
+        let window = Window(items)
+        let index = SettingsSearch.Index(items)
+        let queries = ["launcher", "런처", "캡처 단축키", "cmd + space", "⌃⌥N", "typing", "CPU/RAM", "없는항목", "+/,"]
+        for query in queries {
+            let all = index.sections(query: query, category: .general).flatMap(\.items)
+            for pane in SettingsCategory.allCases {
+                let scoped = window.results(query: query, category: .about, scope: pane)
+                let expected = all.filter { $0.category == pane }.map(\.id)
+                XCTAssertEqual(scoped.sections.flatMap(\.items).map(\.id), expected)
+                XCTAssertEqual(scoped.count, expected.count)
+                XCTAssertEqual(scoped.total, all.count)
+            }
+        }
+        XCTAssertEqual(window.rankingPasses, queries.count)
     }
 }
