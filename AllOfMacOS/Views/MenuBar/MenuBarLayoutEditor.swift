@@ -38,7 +38,8 @@ struct MenuBarLayoutEditor: View {
     @State private var naming = false
     /// 7.40.2: Delete Preset asks first, says what it did and can be undone.
     @State private var deleting: MenuBarPresets.Preset?
-    @StateObject private var toast = AOMToastModel()
+    /// The page owns the overlay so it remains visible at any scroll position.
+    let toast: AOMToastModel
     @State private var presetName = ""
     /// Selecting on the map brings its controls next to the map.
     @State private var selectedID: String?
@@ -52,6 +53,10 @@ struct MenuBarLayoutEditor: View {
     @State private var matchSection: MenuBarSection?
     @FocusState private var findFocused: Bool
     @AppStorage("AOMMenuBarShowNames") private var showNames = true
+
+    init(toast: AOMToastModel) {
+        self.toast = toast
+    }
 
     private var hiderOn: Bool { modules.isOn(.menuBarHider) || model.isSample }
 
@@ -69,7 +74,7 @@ struct MenuBarLayoutEditor: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     MenuBarMap(lanes: lanes, selectedID: $selectedID, cursorID: $cursorID, focused: $mapFocused,
                                ink: laneInk, bar: laneColor, review: model.positionReview, move: keyboardMove,
-                               indexedLabels: labels)
+                               declined: { toast.show($0, tone: .info) }, indexedLabels: labels)
                     if let review = model.positionReview {
                         MenuBarScanDetails(review: review, lanes: lanes, sample: model.isSample, select: jump)
                     }
@@ -125,10 +130,15 @@ struct MenuBarLayoutEditor: View {
         // Row IDs include an ordinal. A rescan can reuse that row for a
         // different menu; require a new selection rather than retargeting it.
         .onChange(of: model.items) { previous, current in
-            guard let id = selectedID, let prior = previous.first(where: { $0.id == id }) else { return }
-            let next = current.first { $0.id == id }
-            if prior.item.axIdentifier != next?.item.axIdentifier || prior.item.identifierIsUnique != next?.item.identifierIsUnique {
-                selectedID = nil
+            if let selectedID, !MenuBarMapCursor.retained(selectedID, from: previous, to: current) {
+                self.selectedID = nil
+            }
+            if let cursorID, !MenuBarMapCursor.retained(cursorID, from: previous, to: current) {
+                self.cursorID = nil
+                if mapFocused {
+                    mapFocused = false
+                    toast.show("Icons changed. Select the icon again.", tone: .info)
+                }
             }
         }
         .sheet(isPresented: $naming) { presetSheet }
@@ -142,7 +152,6 @@ struct MenuBarLayoutEditor: View {
                  ? "It holds the places of \(preset.sections.count) icons and is applied now: the menu bar goes back to the layout you had before it."
                  : "It holds the places of \(preset.sections.count) icons. The current menu bar doesn't change.")
         }
-        .aomToast(toast)
         // 7.37 (D4): a rename started from the selected item ends back on the map.
         .onChange(of: renaming) { old, new in
             if let old, new == nil, old == selectedID { returnToMap(old) }
@@ -238,8 +247,11 @@ struct MenuBarLayoutEditor: View {
 
     /// ⌥← and ⌥→ on the map: the same move as dragging, one section along the bar.
     private func keyboardMove(_ entry: MenuBarLayoutItem, to section: MenuBarSection) {
-        guard !model.busy, !model.mirrorReadOnly, entry.lockedReason == nil,
-              MenuBarMap.allows(section, hiderOn: hiderOn) else { NSSound.beep(); return }
+        if let reason = MenuBarMap.moveBlocker(section, current: model.items.contains(entry),
+                                               locked: entry.lockedReason, state: placementState) {
+            toast.show(reason, tone: .info)
+            return
+        }
         model.move(entry.id, to: section)
         selectedID = entry.id
         returnToMap(entry.id)
@@ -608,9 +620,8 @@ struct MenuBarLayoutEditor: View {
                             .help("On the map, ⌥← and ⌥→ move it too")
                         ForEach(MenuBarSection.allCases) { section in
                             Button(section.title) {
-                                guard selectedID == entry.id, model.items.contains(entry), !model.busy,
-                                      !model.mirrorReadOnly, MenuBarMap.allows(section, hiderOn: hiderOn) else { return }
-                                model.move(entry.id, to: section); returnToMap(entry.id)
+                                guard selectedID == entry.id else { return }
+                                keyboardMove(entry, to: section)
                             }
                                 .controlSize(.small)
                                 .disabled(section == entry.section || !MenuBarMap.allows(section, hiderOn: hiderOn))
@@ -1039,7 +1050,8 @@ struct MenuBarMap: View {
     let ink: Color
     let bar: Color
     var review: MenuBarPositionReview? = nil
-    var move: ((MenuBarLayoutItem, MenuBarSection) -> Void)? = nil
+    let move: (MenuBarLayoutItem, MenuBarSection) -> Void
+    let declined: (String) -> Void
     var indexedLabels: [String: String] = [:]
 
     static let barHeight: CGFloat = 38
@@ -1070,11 +1082,19 @@ struct MenuBarMap: View {
             if now { moveCursor(to: MenuBarMapCursor.landing(cursor: cursorID, selected: selectedID, in: lanes)) }
         }
         .onKeyPress(keys: [.leftArrow, .rightArrow, .home, .end]) { press in
-            if press.modifiers == .option, press.key == .leftArrow || press.key == .rightArrow, let move {
+            if press.modifiers == .option, press.key == .leftArrow || press.key == .rightArrow {
                 guard let entry = MenuBarMapCursor.order(lanes).first(where: { $0.id == (cursorID ?? selectedID) }),
-                      let index = Self.order.firstIndex(of: entry.section) else { return .handled }
+                      let index = Self.order.firstIndex(of: entry.section) else {
+                    declined("Select a menu bar icon before moving it.")
+                    return .handled
+                }
                 let next = index + (press.key == .leftArrow ? -1 : 1)
-                if Self.order.indices.contains(next) { move(entry, Self.order[next]) } else { NSSound.beep() }
+                if Self.order.indices.contains(next) {
+                    move(entry, Self.order[next])
+                } else {
+                    let other = press.key == .leftArrow ? "⌥→" : "⌥←"
+                    declined("Already in \(entry.section.title). Use \(other) to move the other way.")
+                }
                 return .handled
             }
             let step: MenuBarMapCursor.Step
@@ -1308,6 +1328,16 @@ struct MenuBarMap: View {
     static func allows(_ section: MenuBarSection, hiderOn: Bool) -> Bool {
         hiderOn || section == .shown
     }
+
+    static func moveBlocker(_ destination: MenuBarSection, current: Bool, locked: String?,
+                            state: MenuBarPlacementState) -> String? {
+        if !current { return "Icons changed. Select the icon again." }
+        if state.readOnly { return "Turn off display mirroring, then read the icons again." }
+        if state.reading { return "Wait for the menu bar scan to finish." }
+        if let locked { return locked }
+        if !allows(destination, hiderOn: state.hidingOn) { return "Turn on hiding to use \(destination.title)." }
+        return nil
+    }
 }
 
 /// Search never filters the actual drag map. In particular, the count on
@@ -1365,6 +1395,16 @@ enum MenuBarMapCursor {
         }
         let ids = Set(leading.map(\.id))
         return leading + hits.filter { !ids.contains($0.id) }
+    }
+
+    /// Ordinals can be reused by a different item in the same process.
+    /// Keep neither the keyboard cursor nor selection on a new target.
+    static func retained(_ id: String, from previous: [MenuBarLayoutItem], to current: [MenuBarLayoutItem]) -> Bool {
+        guard let before = previous.first(where: { $0.id == id })?.item,
+              let after = current.first(where: { $0.id == id })?.item,
+              before.axIdentifier == after.axIdentifier, before.identifierIsUnique == after.identifierIsUnique else { return false }
+        if let stable = before.stableKey { return stable == after.stableKey }
+        return after.stableKey == nil && before.siblings == after.siblings && before.baseName == after.baseName
     }
 
     /// Left to right, as in the menu bar and the map.

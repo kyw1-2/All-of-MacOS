@@ -11,6 +11,16 @@ final class AOM79Tests: XCTestCase {
                          frame: CGRect(x: x, y: 0, width: 28, height: 24), axDescription: name)
     }
 
+    func testMapCursorDoesNotFollowAnOrdinalReusedByAnotherItem() {
+        let first = MenuBarLayoutItem(item: item("VPN", x: 20, id: "vpn"), section: .shown)
+        let moved = MenuBarLayoutItem(item: item("VPN Connected", x: 50, id: "vpn"), section: .hidden)
+        let replacement = MenuBarLayoutItem(item: item("Music", x: 20, id: "music"), section: .shown)
+        XCTAssertEqual(first.id, replacement.id, "Both share an ordinal in one process")
+        XCTAssertTrue(MenuBarMapCursor.retained(first.id, from: [first], to: [moved]))
+        XCTAssertFalse(MenuBarMapCursor.retained(first.id, from: [first], to: [replacement]))
+        XCTAssertFalse(MenuBarMapCursor.retained(first.id, from: [first], to: []))
+    }
+
     func testMapActivationDoesNotSelectAStaleOrUnrelatedIconAfterRefresh() {
         let a = MenuBarLayoutItem(item: item("VPN", x: 20, id: "vpn"), section: .hidden)
         let b = MenuBarLayoutItem(item: item("Music", x: 70, id: "music"), section: .shown)

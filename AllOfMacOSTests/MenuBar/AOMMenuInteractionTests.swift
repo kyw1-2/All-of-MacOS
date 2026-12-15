@@ -16,6 +16,76 @@ final class AOMMenuInteractionTests: XCTestCase {
         XCTAssertEqual(AOMPanelPreviewPlan(ids: [], columns: 1, running: true).columns, 3)
     }
 
+    func testPanelPreviewModelsDedicatedSessionAndNeverCountsAnIdleShortcutAsOverflow() {
+        let commands = ["a", "focus.awake", "qa.dropShelf", "scene:awake", "b"]
+        let idle = AOMPanelPreviewPlan(ids: commands, columns: 4, running: false)
+        XCTAssertEqual(idle.visibleCount, 4)
+        XCTAssertEqual(idle.searchOnlyCount, 0)
+        XCTAssertEqual(idle.location(of: "focus.awake"), "Shown")
+        let active = AOMPanelPreviewPlan(ids: commands + ["c", "d"], columns: 3, running: true)
+        XCTAssertEqual(active.ids, ["a", "scene:awake", "b", "c", "d"])
+        XCTAssertEqual(active.searchOnlyCount, 2)
+        XCTAssertEqual(active.location(of: "focus.awake"), "Session row")
+        XCTAssertEqual(active.location(of: "scene:awake"), "Shown")
+        XCTAssertEqual(active.location(of: "qa.dropShelf"), "Shelf row")
+        XCTAssertEqual(active.location(of: "c"), "Search only")
+    }
+
+    func testCommandLibraryKeepsFirstIdentityAndGroupOrderWithoutRunningActions() {
+        func command(_ id: String, _ title: String, _ category: String) -> AOMMenuCommand {
+            AOMMenuCommand(id: id, title: title, symbol: "circle", category: category) {
+                XCTFail("Editing or searching the catalog must not run a command")
+            }
+        }
+        let library = AOMMenuEditorLibrary([
+            command("a", "Record Screen", "Capture"), command("b", "녹음", "Audio"),
+            command("c", "Window", "Capture"), command("b", "Another title", "Duplicate")
+        ])
+        let all = library.matching("  ")
+        XCTAssertEqual(all.map(\.id), ["Capture", "Audio"])
+        XCTAssertEqual(all.first?.commands.map(\.id), ["a", "c"])
+        XCTAssertEqual(library.index["b"]?.title, "녹음")
+        XCTAssertEqual(library.matching(" capTURE ").first?.commands.map(\.id), ["a", "c"])
+        XCTAssertEqual(library.matching("SCREEN").first?.commands.map(\.id), ["a"])
+        XCTAssertEqual(library.matching("녹음").first?.commands.map(\.id), ["b"])
+        XCTAssertTrue(library.matching("unknown").isEmpty)
+    }
+
+    func testMenuOrderDisablesBoundariesWithinTheActualGroup() {
+        typealias Entry = AOMStatusMenuLayout.Entry
+        let first = Entry.command("a"), last = Entry.group("Other")
+        let target = Entry.group("New Group")
+        let child = Entry.command("child"), line = Entry.separator
+        var entries = AOMMenuDraftOps.insert(target, after: first.id, in: [first, last])
+        XCTAssertEqual(AOMMenuDraftOps.locate(target.id, in: entries)?.top, 1)
+        entries = AOMMenuDraftOps.insert(child, after: target.id, in: entries)
+        entries = AOMMenuDraftOps.insert(line, after: child.id, in: entries)
+        XCTAssertFalse(AOMMenuDraftOps.canMove(first.id, by: -1, in: entries))
+        XCTAssertFalse(AOMMenuDraftOps.canMove(child.id, by: -1, in: entries))
+        XCTAssertFalse(AOMMenuDraftOps.canMove(line.id, by: 1, in: entries))
+        XCTAssertFalse(AOMMenuDraftOps.canMove(last.id, by: 1, in: entries))
+        XCTAssertFalse(AOMMenuDraftOps.canMove(nil, by: -1, in: entries))
+        XCTAssertTrue(AOMMenuDraftOps.canMove(child.id, by: 1, in: entries))
+        entries = AOMMenuDraftOps.move(child.id, by: 1, in: entries)
+        XCTAssertEqual(AOMMenuDraftOps.locate(child.id, in: entries)?.child, 1)
+        XCTAssertTrue(AOMMenuDraftOps.canMove(child.id, by: -1, in: entries))
+        XCTAssertFalse(AOMMenuDraftOps.canMove(child.id, by: 1, in: entries))
+    }
+
+    func testMenuMoveExplainsRejectionAndHonorsHidingAndMirroring() {
+        let off = MenuBarPlacementState(hidingOn: false, reading: false, readOnly: false)
+        let reading = MenuBarPlacementState(hidingOn: true, reading: true, readOnly: false)
+        let mirror = MenuBarPlacementState(hidingOn: true, reading: false, readOnly: true)
+        let ready = MenuBarPlacementState(hidingOn: true, reading: false, readOnly: false)
+        XCTAssertNil(MenuBarMap.moveBlocker(.shown, current: true, locked: nil, state: off))
+        XCTAssertNotNil(MenuBarMap.moveBlocker(.hidden, current: true, locked: nil, state: off))
+        XCTAssertNotNil(MenuBarMap.moveBlocker(.shown, current: true, locked: nil, state: reading))
+        XCTAssertNotNil(MenuBarMap.moveBlocker(.shown, current: true, locked: nil, state: mirror))
+        XCTAssertEqual(MenuBarMap.moveBlocker(.hidden, current: true, locked: "Pinned", state: ready), "Pinned")
+        XCTAssertNotNil(MenuBarMap.moveBlocker(.hidden, current: false, locked: nil, state: ready))
+        XCTAssertNil(MenuBarMap.moveBlocker(.alwaysHidden, current: true, locked: nil, state: ready))
+    }
+
     func testEveryPaneHasExactlyOneNavigationEntry() {
         let entries = MenuBarSettingsTab.quickPanes + MenuBarSettingsTab.otherPanes
         XCTAssertEqual(entries.count, MenuBarSettingsTab.allCases.count)

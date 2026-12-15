@@ -59,6 +59,7 @@ struct MenuBarControlPage: View {
     @ObservedObject private var native = MenuBarNativeHiding.shared
     @AppStorage(MenuBarSettingsTab.key) private var tabRaw = MenuBarSettingsTab.layout.rawValue
     @State private var setup = false
+    @StateObject private var feedback = AOMToastModel()
     @AppStorage(MenuBarPrefs.setupKey) private var setupDone = false
 
     private var tab: MenuBarSettingsTab { MenuBarSettingsTab(rawValue: tabRaw) ?? .layout }
@@ -68,7 +69,7 @@ struct MenuBarControlPage: View {
         switch tab {
         case .general: MenuBarGeneralPane()
         case .layout:
-            MenuBarLayoutEditor()
+            MenuBarLayoutEditor(toast: feedback)
         case .items:
             AOMSection("Icons by App", padding: 14) { MenuBarItemSettingsList() }
         case .bar: MenuBarBarPane()
@@ -132,7 +133,10 @@ struct MenuBarControlPage: View {
             AOMNotice(.warning, title, detail: "macOS didn’t accept the hide list. Your choices are still saved.") {
                 Button("Retry") {
                     let hider = MenuBarHider.shared
-                    guard !MenuBarTriggers.shared.settling else { NSSound.beep(); return }
+                    guard !MenuBarTriggers.shared.settling else {
+                        feedback.show("The menu bar is still moving. Try again in a moment.", tone: .info)
+                        return
+                    }
                     if native.rejectedSections.contains(.hidden) && !hider.isCollapsed { hider.collapse(quiet: true) }
                     else { hider.reapply() }
                 }.disabled(layout.busy || !modules.isOn(.menuBarHider))
@@ -167,6 +171,7 @@ struct MenuBarControlPage: View {
         }
         .id(tab)
         .aomPage("Menu Bar")
+        .aomToast(feedback)
         .sheet(isPresented: $setup) { MenuBarSetupGuide { setup = false } }
         .onReceive(NotificationCenter.default.publisher(for: .aomMenuBarSetup)) { _ in setup = true }
         .onAppear {

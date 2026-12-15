@@ -588,12 +588,12 @@ struct MenuBarAOMMenuPane: View {
         // 7.42.2 (7.42.1 menu bar report): one running state and one chosen
         // value beside AOM's icon; idle, the icon alone.
         AOMSection("Beside AOM's Icon") {
-            AOMToggleRow("Show what is running",
-                         detail: "One at a time: recording, a muted mic, paused gestures, the next meeting, then timed Keep Awake. Not repeated when it has its own icon",
-                         symbol: "dot.radiowaves.left.and.right", isOn: liveStatus.binding)
-            AOMSettingRow("Always show", detail: "After what is running. Weather is the same switch as Weather › Inside AOM's icon",
-                          symbol: "pin") {
-                AOMPicker("Always show", selection: pinned.binding, AOMMenuBarStatus.Pinned.allCases) { Text($0.title).tag($0) }
+            AOMToggleRow("Show live status", detail: "One active item at a time. Separate icons aren't repeated.",
+                         symbol: "dot.radiowaves.left.and.right", isOn: liveStatus.binding,
+                         help: "Priority: recording, muted microphone, paused gestures, next meeting, then timed Keep Awake.")
+            AOMSettingRow("Pinned value", detail: "Stays beside the icon even when nothing is running.",
+                          symbol: "pin", help: "Choosing Weather also turns on Inside AOM's Icon in Weather.") {
+                AOMPicker("Pinned value", selection: pinned.binding, AOMMenuBarStatus.Pinned.allCases) { Text($0.title).tag($0) }
                 .labelsHidden().fixedSize()
             }
         }
@@ -611,10 +611,14 @@ struct MenuBarAOMMenuPane: View {
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Picker("Preview", selection: $running) {
                 Text("Idle").tag(false)
-                Text("In Session").tag(true)
+                Text("Keep Awake").tag(true)
             }
             .aomSegmented()
             .controlSize(.small)
+            if running {
+                Label("Keep Awake has its own session row", systemImage: "cup.and.saucer")
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
+            }
             if plan.ids.isEmpty {
                 Text("Use Edit Panel to add a quick action.")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
@@ -634,7 +638,7 @@ struct MenuBarAOMMenuPane: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Quick actions preview")
             }
-            let extra = plan.ids.count - plan.visibleCount
+            let extra = plan.searchOnlyCount
             Text(extra > 0 ? "\(extra) more by search · Drop Shelf has its own row" : "Drop Shelf has its own row")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
