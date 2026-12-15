@@ -176,7 +176,12 @@ final class RemoteSyncLocalRootTests: XCTestCase {
                 guard let failure = error as? RemoteSyncLocalRoot.Failure, case let .recovery(recovery) = failure else {
                     return XCTFail("Expected staged recovery, got \(error)")
                 }
-                XCTAssertEqual(try Data(contentsOf: recovery.appendingPathComponent("report")), Data([8]))
+                do {
+                    let preserved = try Data(contentsOf: recovery.appendingPathComponent("report"))
+                    XCTAssertEqual(preserved, Data([8]))
+                } catch {
+                    XCTFail("Expected to read the staged original: \(error)")
+                }
             }
             XCTAssertEqual(try Data(contentsOf: report), Data([9]))
         }
@@ -199,7 +204,12 @@ final class RemoteSyncLocalRootTests: XCTestCase {
                 guard let failure = error as? RemoteSyncLocalRoot.Failure, case let .recovery(recovery) = failure else {
                     return XCTFail("Expected staged recovery, got \(error)")
                 }
-                XCTAssertEqual(try Data(contentsOf: recovery.appendingPathComponent("report")), Data([8]))
+                do {
+                    let preserved = try Data(contentsOf: recovery.appendingPathComponent("report"))
+                    XCTAssertEqual(preserved, Data([8]))
+                } catch {
+                    XCTFail("Expected to read the staged original: \(error)")
+                }
             }
             XCTAssertTrue(try files.contentsOfDirectory(atPath: parent.path).isEmpty)
             XCTAssertTrue(try files.contentsOfDirectory(atPath: formerParent.path).isEmpty)
