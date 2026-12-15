@@ -65,4 +65,23 @@ final class TextActionsSamplePreviewTests: XCTestCase {
         XCTAssertNil(TextActionsPage.reorderStep(.downArrow, modifiers: [.shift, .option]))
         XCTAssertNil(TextActionsPage.reorderStep(.return, modifiers: .option))
     }
+
+    func testResumeInTextActionsAndClickHintsPreservesIndependentPauses() throws {
+        let service = TriggerSuppression(defaults: TriggerSuppression.defaultsForCurrentProcess(tag: "TextActionsPause"),
+                                         schedulesExpiry: false)
+        service.pauseApp("local.example.paused")
+        service.pauseUntilResumed()
+        let displayed = try XCTUnwrap(service.globalPause)
+        let recording = try XCTUnwrap(service.snapshotOfGlobalPause(recordingMacro: true))
+        XCTAssertFalse(TextActionsPauseNotice.resume(displayed, masterOn: false, in: service))
+        XCTAssertFalse(TextActionsPauseNotice.resume(recording, masterOn: true, in: service))
+        XCTAssertEqual(service.globalPause, displayed)
+        service.endIndefinitePause()
+        service.pauseUntilResumed()
+        XCTAssertFalse(TextActionsPauseNotice.resume(displayed, masterOn: true, in: service))
+        let current = try XCTUnwrap(service.globalPause)
+        XCTAssertTrue(TextActionsPauseNotice.resume(current, masterOn: true, in: service))
+        XCTAssertNil(service.globalPause)
+        XCTAssertTrue(service.isPaused(forApp: "local.example.paused"))
+    }
 }

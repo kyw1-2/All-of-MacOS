@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import SwiftUI
 
 // The detail column of the Text Actions page: the bar itself, the excluded
@@ -20,14 +21,15 @@ struct TextActionsStatusNotices: View {
                           detail: "Allow All of MacOS in Privacy & Security › Accessibility.") {
                     Button("Allow…") { _ = AOMPermission.accessibility.openSettings() }
                 }
-            } else if isOn && (!appState.globalEnabled || suppression.pause.isGloballyPaused) {
+            } else if isOn && !appState.globalEnabled {
                 AOMNotice(.info, "AOM is paused, so the bar doesn't appear.",
-                          detail: Self.pauseDetail(suppression.pause)) {
-                    Button("Resume") {
+                          detail: suppression.pause.isGloballyPaused ? "Automations have a separate pause." : nil) {
+                    Button("Resume AOM") {
                         if !appState.globalEnabled { appState.toggleGlobalEnabled() }
-                        TriggerSuppression.shared.resume()
                     }
                 }
+            } else if isOn && suppression.pause.isGloballyPaused {
+                TextActionsPauseNotice(message: "Automations are paused, so the bar doesn't appear.")
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: PermissionWatchdog.accessibilityLost)) { _ in trusted = false }
@@ -38,16 +40,43 @@ struct TextActionsStatusNotices: View {
             if now != trusted { trusted = now }
         })
     }
+}
 
-    /// The timed pause's end, read without touching the pause state (a view
-    /// update must not publish).
-    static func pauseDetail(_ pause: TriggerSuppression.PauseState) -> String? {
-        if pause.indefinite { return "Paused until resumed" }
-        return pause.until.map { TriggerSuppressionReason.paused(until: $0).description }
+/// Both tools respect a separate automation pause. Keep the notice tied to
+/// the displayed pause, not whatever pause happens to be live on click.
+@MainActor
+struct TextActionsPauseNotice: View {
+    let message: String
+    @ObservedObject private var suppression = TriggerSuppression.shared
+    @State private var recordingMacro = MacroRecorder.shared.isRecording
+
+    var body: some View {
+        Group {
+            if let shown = suppression.snapshotOfGlobalPause(recordingMacro: recordingMacro) {
+                AOMNotice(.info, message, detail: shown.detail) {
+                    if !shown.recordingMacro {
+                        Button("Resume Automations") {
+                            Self.resume(shown, masterOn: AutomationGate.isOn, in: suppression)
+                        }
+                    }
+                }
+            }
+        }
+        // Subscribe only while paused and only to the recording edge, not
+        // to each event added to the macro.
+        .onReceive(MacroRecorder.shared.$isRecording.removeDuplicates()) { value in
+            if recordingMacro != value { recordingMacro = value }
+        }
+    }
+
+    @discardableResult
+    static func resume(_ shown: TriggerSuppression.GlobalPause, masterOn: Bool,
+                       in suppression: TriggerSuppression) -> Bool {
+        masterOn && suppression.resumeGlobalPause(matching: shown)
     }
 }
 
-/// "Selection Bar": the master switch, the live preview, the triggers, the
+/// "Selection Bar": the master switch, the sample preview, the triggers, the
 /// timing and placement, the Copy fallback and the shortcut.
 struct TextActionsBarDetail: View {
     @Binding var settings: TextActionsSettings
