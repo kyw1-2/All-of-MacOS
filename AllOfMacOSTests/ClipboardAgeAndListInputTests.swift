@@ -54,6 +54,23 @@ final class ClipboardAgeAndListInputTests: XCTestCase {
         XCTAssertEqual(Set(shifted.flatMap(\.rows).map(\.id)), Set(entries.map(\.id)))
     }
 
+    @MainActor
+    func testAgeCacheRebuildsWhenTheSameRevisionIsReordered() {
+        let now = Date()
+        func entry(pin: Bool) -> ClipboardEntry {
+            .init(title: "Clip", kind: .text, createdAt: now, lastCopiedAt: now,
+                  pinboardIDs: pin ? [UUID()] : [], items: [])
+        }
+        let pinned = entry(pin: true), plain = entry(pin: false)
+        let cache = ClipboardLibraryAgeCache()
+        _ = cache.sections([pinned, plain], revision: 7, age: .oneDay, now: now)
+        // A promoted suggestion moves rows without a new store revision.
+        let reordered = [plain, pinned]
+        let sections = cache.sections(reordered, revision: 7, age: .oneDay, now: now)
+        XCTAssertEqual(sections.first { $0.id == .pinned }?.rows.map(\.id), [pinned.id])
+        XCTAssertTrue(ClipboardLibraryAgeCache.addresses(sections, reordered))
+    }
+
     func testCaptureOverlaySupportsReturnAndKeypadEnterButNotCommandEnter() {
         XCTAssertEqual(QuickAccessPolicy.shortcut(keyCode: 36, command: false), .save)
         XCTAssertEqual(QuickAccessPolicy.shortcut(keyCode: 76, command: false), .save)

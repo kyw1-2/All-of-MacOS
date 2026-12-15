@@ -77,9 +77,17 @@ final class ClipboardLibraryAgeCache {
                   now: Date = Date(), calendar: Calendar = .current) -> [ClipboardLibraryAge.Section] {
         let range = age.sectionRange(now: now, calendar: calendar)
         let key = Key(revision: revision, count: entries.count, today: range.today, recentStart: range.recentStart)
-        if let cached, cached.key == key { return cached.sections }
+        // Suggestions reorder the same history without a new revision or
+        // count, so a hit must still address the same identities.
+        if let cached, cached.key == key, Self.addresses(cached.sections, entries) { return cached.sections }
         let result = ClipboardLibraryAge.sections(entries, today: range.today, recentStart: range.recentStart)
         cached = (key, result)
         return result
+    }
+
+    nonisolated static func addresses(_ sections: [ClipboardLibraryAge.Section], _ entries: [ClipboardEntry]) -> Bool {
+        sections.allSatisfy { section in
+            section.rows.allSatisfy { entries.indices.contains($0.offset) && entries[$0.offset].id == $0.id }
+        }
     }
 }
