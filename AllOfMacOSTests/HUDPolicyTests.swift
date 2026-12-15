@@ -55,6 +55,16 @@ final class HUDPolicyTests: XCTestCase {
         XCTAssertEqual(HUDPreferences.toggleQuickMode(defaults: defaults), .off)
         XCTAssertEqual(HUDPreferences.toggleQuickMode(defaults: defaults), .all)
     }
+    func testOffStillShowsUserDirectedOutputButNoAutomaticFeedback() {
+        let off = HUDPreferences(mode: .off)
+        XCTAssertTrue(HUDPolicy.allows(.explicit, preferences: off))
+        XCTAssertTrue(HUDPolicy.allows(.progress, preferences: off))
+        for kind: HUDFeedbackKind in [.failure, .permission, .unsupported, .completed, .gesture, .volume] {
+            XCTAssertFalse(HUDPolicy.allows(kind, preferences: off), kind.rawValue)
+        }
+        XCTAssertFalse(HUDPolicy.allows(.explicit, preferences: off, context: .init(menuOpen: true)))
+    }
+
     func testUntypedRefusalsStayVisibleWithFailuresOnly() {
         let refusals: [(String, String?, HUDFeedbackKind)] = [
             ("Accessibility Needed", "Allow All of MacOS in Privacy & Security › Accessibility.", .permission),

@@ -118,10 +118,11 @@ enum HUDPolicy {
         guard !context.suppressesFeedback else { return false }
         // An opt-in countdown or explicit Show HUD action is its own output,
         // not an automatically generated success acknowledgement.
-        if kind == .progress { return true }
+        // Off suppresses automatic feedback only (docs/design-hud-cleanup.md).
+        if kind == .progress || kind == .explicit { return true }
         switch preferences.mode {
         case .off: return false
-        case .failuresOnly: return kind.isFailure || kind == .explicit
+        case .failuresOnly: return kind.isFailure
         case .all:
             switch kind {
             case .volume, .brightness: return preferences.valuesEnabled
