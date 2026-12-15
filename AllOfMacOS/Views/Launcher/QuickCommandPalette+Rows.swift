@@ -555,7 +555,7 @@ extension QuickCommandPalette {
     /// the selected result. Only the matching action list becomes flat.
     func actionPanel(_ item: PaletteItem, actions: [PaletteAction]) -> some View {
         let rows = LauncherActionPanel.rows(actions, query: actionQuery)
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
                 if inlineActionEditor != nil {
                     Button { finishInlineActionEditor() } label: {
