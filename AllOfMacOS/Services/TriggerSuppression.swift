@@ -288,9 +288,13 @@ final class TriggerSuppression: ObservableObject {
     }
 
     @MainActor func snapshotOfGlobalPause(recordingMacro: Bool) -> GlobalPause? {
-        guard isPaused else { return nil }
+        // SwiftUI can read this while rendering a notice. isPaused calls
+        // refresh(), which may publish a change during that update. Ignore
+        // elapsed deadlines here and let the normal expiry path clear them.
+        let until = pause.until.flatMap { $0 > now() ? $0 : nil }
+        guard pause.indefinite || until != nil else { return nil }
         return GlobalPause(service: ObjectIdentifier(self), revision: pauseRevision,
-                           until: pause.until, recordingMacro: recordingMacro)
+                           until: until, recordingMacro: recordingMacro)
     }
 
     @MainActor @discardableResult
