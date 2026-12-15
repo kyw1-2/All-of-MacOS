@@ -137,7 +137,7 @@ class Fixture(NamedTuple):
 
     @property
     def windows(self):
-        return 2 if self.section.startswith("settings.") else 1
+        return 2 if self.section.startswith(("settings.", "menu.editor.")) else 1
 
 
 def settings(width, section, expected, *args):
@@ -202,6 +202,10 @@ FIXTURES = {
     "audio-mixing-on": page(6, "Audio", SIZES[0], "Audio Mixing",
         dict(enabled=True, savedPreview=False, master="Applied", masterAdjustable=True, rows=5,
              liveMeters=2, appliedRows=3), "--aom-preview-mix-on", layout=True),
+    "menu-editor-draft": Fixture(("--aom-preview-menu-editor",), "Edit AOM Menu", (),
+        "menu.editor.panel.controls", dict(selected="clip.stack", included=True, inclusionEnabled=True,
+             moveEarlierEnabled=True, moveLaterEnabled=True, draftOnly=True,
+             draftOrder=["aom.launcher", "clip.stack", "focus.awake"])),
     "sidebar-workspace": page(1, "Workspace", SIZES[0], "sidebar.layout", dict(narrow=True, shown=True),
         "--aom-preview-sidebar-shown"),
     "sidebar-activity": page(8, "Activity", SIZES[0], "sidebar.layout", dict(narrow=True, shown=True),
@@ -228,7 +232,7 @@ FIXTURES = {
 }
 NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + LAUNCHER_PROBES + SETUP_STATES + MENU_STATES + tuple(FIXTURES) + DESIGN_LAUNCHER_STATES
 DESIGN_EXTRAS = ("sidebar-workspace", "sidebar-activity", "clipboard-ages", "audio-effects-saved",
-                 "audio-effects-applied", "launcher-actions") + DESIGN_LAUNCHER_STATES
+                 "audio-effects-applied", "launcher-actions", "menu-editor-draft") + DESIGN_LAUNCHER_STATES
 
 
 def fixture_rows(raw):
@@ -268,10 +272,22 @@ def check_fixture(folder, key, mode):
         if (facts.get("appearance") != mode or min(facts["visible"]) <= 0 or
                 facts["visible"][0] + 1 < facts["size"][0]):
             raise ValueError(f"{prefix}: wrong appearance, empty or horizontally clipped section: {facts}")
-        if item.windows == 2 and "settings.window" not in info["sections"]:
+        if item.section.startswith("settings.") and "settings.window" not in info["sections"]:
             raise ValueError(f"{prefix}: not the actual Settings window")
     if key in ("sidebar-workspace", "sidebar-activity"):
         check_sidebar(info, selected=key == "sidebar-activity", mode=mode, shown=True)
+    if key == "menu-editor-draft":
+        if info.get("contentLayoutRect") != [960, 600]:
+            raise ValueError(f"{prefix}: wrong menu editor content size")
+        drag = info["sections"].get("menu.editor.panel.drag.clip.stack", {})
+        if (drag.get("command") != "clip.stack" or not drag.get("visible") or
+                any(shown <= 0 or abs(shown - size) > 1
+                    for shown, size in zip(drag["visible"], drag["size"]))):
+            raise ValueError(f"{prefix}: the selected draft drag handle is not visible")
+        timed = info.get("layout", {}).get("Menu Bar Timed Keep Awake", {})
+        if (timed.get("fixture") is not True or timed.get("title", "").strip() != "Awake 18m" or
+                timed.get("accessibilityLabel") != "All of MacOS, Keep Awake, 18 minutes remaining"):
+            raise ValueError(f"{prefix}: timed menu item receipt missing")
     for field, value in item.expected.items():
         actual = facts.get(field)
         if type(actual) is not type(value) or actual != value:

@@ -400,6 +400,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     self.previewPanelWindow = window
                 }
             }
+            if AOMMenuEditorView.showsPanelDraftFixture {
+                MainActor.assumeIsolated { AOMMenuEditorNavigation.open(target: .panel) }
+            }
             if PresetManager.isUIPreview {
                 AOMLauncherPreviewReplay.shared.startIfRequested()
                 AOMLauncherPreviewReplay.shared.startInactiveIfRequested()
@@ -1190,23 +1193,42 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// update the badge and its tooltip together in updateStatusIcon().
     @MainActor private func updateStatusTitle() {
         guard let button = statusItem?.button else { return }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if AOMMenuEditorView.showsPanelDraftFixture {
+            // Exercise the real status button, without a wake assertion,
+            // preference writes or scheduling a status timer in the fixture.
+            var inputs = AOMMenuBarStatus.Inputs()
+            let now = Date(timeIntervalSince1970: 0)
+            inputs.keepAwakeMinutesLeft = KeepAwakeService.remainingMinutes(
+                until: now.addingTimeInterval(17 * 60 + 1), now: now)
+            applyStatusTitle(to: button, live: AOMMenuBarStatus.live(inputs), pinned: nil, spokenReading: nil)
+            AOMPreviewLayoutReport.note("Menu Bar Timed Keep Awake", [
+                "title": button.title, "accessibilityLabel": button.accessibilityLabel() ?? "", "fixture": true,
+            ])
+            return
+        }
+#endif
         let live = AOMMenuBarStatus.showsLive ? AOMMenuBarStatus.live(AOMMenuBarStatus.currentInputs()) : nil
         let pinned = AOMMenuBarStatus.pinned
         let changed = StatsReadout.shared.configure(pinned)
         let pinnedText = AOMMenuBarStatus.pinnedText(pinned)
-        let title = AOMMenuBarStatus.title(live: live, pinned: pinnedText)
         if changed { scheduleLiveStatusRefresh(false) }
         scheduleLiveStatusRefresh(AOMMenuBarStatus.needsTimer(live: live, pinned: pinned), stats: pinned.isStat)
+        applyStatusTitle(to: button, live: live, pinned: pinnedText, spokenReading: StatsReadout.shared.value?.spoken)
+    }
+
+    @MainActor private func applyStatusTitle(to button: NSStatusBarButton, live: AOMMenuBarStatus.Live?,
+                                            pinned: String?, spokenReading: String?) {
+        let title = AOMMenuBarStatus.title(live: live, pinned: pinned)
         if title.isEmpty {
             if button.imagePosition != .imageOnly { button.imagePosition = .imageOnly }
         } else if button.imagePosition != .imageLeading {
             button.imagePosition = .imageLeading
         }
         if button.title != title { button.title = title }
-        let reading = StatsReadout.shared.value?.spoken
-        let tips = [live?.spoken, reading, statusExpiryTip].compactMap { $0 }
+        let tips = [live?.spoken, spokenReading, statusExpiryTip].compactMap { $0 }
         button.toolTip = tips.isEmpty ? nil : tips.joined(separator: " · ")
-        button.setAccessibilityLabel(["All of MacOS", live?.spoken, reading].compactMap { $0 }.joined(separator: ", "))
+        button.setAccessibilityLabel(["All of MacOS", live?.spoken, spokenReading].compactMap { $0 }.joined(separator: ", "))
     }
 
     /// 7.42.2: the recording's minutes, a mic muted or unmuted and the
