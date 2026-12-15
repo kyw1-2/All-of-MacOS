@@ -102,8 +102,6 @@ struct ClipboardStudioView: View {
     @State private var sources: [ClipboardStore.AppSource] = []
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var showingSettings = false
-    /// Start compact, but never hide a restored type filter on a fresh visit.
-    @State private var filterDisclosure: Bool?
     @State private var showingNewBoardSheet = false
     @State private var pendingHistoryErase: ClipboardStore.HistoryEraseReview?
     @State private var showingRecoverConfirmation = false
@@ -216,16 +214,38 @@ struct ClipboardStudioView: View {
         "\(subtitle).\n\nAOM keeps what you copy, encrypted on this Mac, so you can search it and paste it again. Pinboards keep items past the history limit. Open the shelf with \(ClipboardShortcuts.shared.shortcut(for: .history)?.displayString ?? "its shortcut") to paste without leaving your app."
     }
 
-    /// Search is the first stop, not a caption in between two toolbars.
-    /// The Library controls keep their own width as the matches change.
+    /// A query and its scope belong together. The field stays mounted when
+    /// type labels collapse to a picker, including during IME composition.
     private func header(count: Int?) -> some View {
+        HStack(spacing: AOMSpace.x3) {
+            searchBar(count: count)
+                .frame(minWidth: 220, maxWidth: .infinity)
+            ClipboardFilterMenus(kind: $search.kind, source: $search.source, recentDays: $search.recentDays,
+                                 sources: sources, onClear: { search.clear(.filters) })
+                .layoutPriority(1)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                .aomPreviewSection("clipboard.facets", [
+                    "typeActive": search.kind != nil, "appActive": search.source != nil,
+                    "dateActive": search.recentDays != 0,
+                    "selected": target.selected.map { search.displayedIDs.contains($0) } ?? false,
+                    "matches": count ?? -1,
+                ])
+#endif
+        }
+        .frame(minHeight: ClipboardSearchBar.height)
+    }
+
+    /// A pinboard is a place, not a filter. Changing facets above never
+    /// displaces a drop target or opens another row over the results.
+    private var boardBar: some View {
         let status = historyStatus
         return HStack(spacing: AOMSpace.x3) {
-            searchBar(count: count)
-                .frame(minWidth: 200, maxWidth: .infinity)
+            boardTabs
+                .frame(minWidth: 250, maxWidth: .infinity, alignment: .leading)
+            AOMDivider(axis: .vertical).frame(height: AOMIcon.row)
             HStack(spacing: AOMSpace.x2) {
-                Toggle("History", isOn: Binding(get: { !store.paused },
-                                                set: { $0 ? store.resume() : store.pause() }))
+                Toggle("Save History", isOn: Binding(get: { !store.paused },
+                                                     set: { $0 ? store.resume() : store.pause() }))
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .help(store.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
@@ -255,7 +275,8 @@ struct ClipboardStudioView: View {
             .accessibilityLabel("Open Shelf")
             .help("Browse and paste recent copies without leaving your app")
         }
-        .frame(minHeight: ClipboardSearchBar.height)
+        .padding(.horizontal, AOMSpace.pageMargin)
+        .padding(.bottom, AOMSpace.x2)
     }
 
     // 7.38: the page's column is a method of its own; as one chain the body
@@ -265,8 +286,8 @@ struct ClipboardStudioView: View {
             header(count: snapshot?.entries.count)
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.pageTop)
-                .padding(.bottom, AOMSpace.x3)
-            filterBar
+                .padding(.bottom, AOMSpace.x2)
+            boardBar
             AOMDivider()
             // Copies made while storage is blocked are listed but not saved:
             // the library says so above the list, with the way to fix it.
@@ -425,6 +446,10 @@ struct ClipboardStudioView: View {
             samples.entries = (Array(pinned) + others).sorted { $0.lastCopiedAt > $1.lastCopiedAt }
         }
         store.seedWorkbenchPreview(entries: samples.entries, boards: samples.boards)
+        if CommandLine.arguments.contains("--aom-preview-clipboard-facets") {
+            search.kind = .text
+            search.source = "com.apple.Notes"
+        }
         if CommandLine.arguments.contains("--aom-preview-clipboard-selection"),
            let sample = samples.entries.dropFirst().first, store.entries.contains(where: { $0.id == sample.id }) {
             target.selected = sample.id
@@ -662,7 +687,7 @@ struct ClipboardStudioView: View {
                     return .handled
                 }
                 .onKeyPress(.return) { copyFromSelection() }
-                .onKeyPress(characters: .init(charactersIn: "c")) { press in copyFromSelection(press) }
+                .onKeyPress(characters: .init(charactersIn: "cC")) { press in copyFromSelection(press) }
                 .aomPageDeleteCommand { if let entry = liveEntry() { delete(entry) } }
                 .accessibilityLabel("Clipboard items")
                 // 7.66: switching from the list keeps the same item in view.
@@ -752,7 +777,7 @@ struct ClipboardStudioView: View {
             .environment(\.defaultMinListRowHeight, AOMSize.listRowDouble)
         let interactive = styled
             .onKeyPress(.return) { copyFromSelection() }
-            .onKeyPress(characters: .init(charactersIn: "c")) { press in copyFromSelection(press) }
+            .onKeyPress(characters: .init(charactersIn: "cC")) { press in copyFromSelection(press) }
             .onKeyPress(phases: .down) { press in filterFromList(press) }
             .onChange(of: historyGrouping) { _, _ in
                 if let id = target.selected { proxy.scrollTo(id, anchor: .center) }
@@ -844,7 +869,7 @@ struct ClipboardStudioView: View {
     }
 
     private func copyFromSelection(_ press: KeyPress? = nil) -> KeyPress.Result {
-        if let press, press.modifiers != .command { return .ignored }
+        if let press, press.modifiers != .command && press.modifiers != [.command, .shift] { return .ignored }
         guard let entry = liveEntry() else { return .ignored }
         copy(expecting: entry.id, version: entry.contentVersion)
         return .handled
@@ -867,8 +892,6 @@ struct ClipboardStudioView: View {
                         showingNewTextSheet = true
                     }
                     .aomPrimaryButton()
-                    Button("Open Shelf") { ClipboardPanelController.shared.show() }
-                        .buttonStyle(AOMSoftButtonStyle())
                 }
             }
         } else if store.entries.isEmpty {
@@ -936,7 +959,9 @@ struct ClipboardStudioView: View {
         .accessibilityElement(children: .combine)
         .help(ClipboardSecretDisplay.title(entry))
         .tag(entry.id)
-        .simultaneousGesture(TapGesture(count: 2).onEnded { copy(addressedTo: entry.id) })
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            copy(addressedTo: entry.id, version: entry.contentVersion)
+        })
         .onDrag { liveEntry(addressedTo: entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
         .contextMenu { entryMenu(entry) }
     }
@@ -952,15 +977,27 @@ struct ClipboardStudioView: View {
         return nil
     }
 
-    /// Flat, no shortcuts, unavailable items hidden (b.4).
+    /// A row explicitly names its target. The selected reader menu instead
+    /// follows the action bar, and cannot act after the selection has changed.
     @ViewBuilder private func entryMenu(_ entry: ClipboardEntry, fromRow: Bool = true) -> some View {
         let expected = fromRow ? nil : entry.id
         let addressed = fromRow ? entry.id : nil
-        let resolve: () -> ClipboardEntry? = { liveEntry(expecting: expected, addressedTo: addressed) }
-        Button("Copy") { copy(expecting: expected, addressedTo: addressed) }
+        let resolve: () -> ClipboardEntry? = {
+            guard let current = liveEntry(expecting: expected, addressedTo: addressed),
+                  current.contentVersion == entry.contentVersion else { return nil }
+            return current
+        }
+        if fromRow {
+            Button("Copy") { copy(addressedTo: entry.id, version: entry.contentVersion) }
+        } else {
+            Button("Copy") { copy(expecting: entry.id, version: entry.contentVersion) }
+                .aomShortcut("c", modifiers: [.command, .shift])
+        }
         Button("Add to Paste Stack") { queueForLater(entry, current: resolve()) }
         if entry.kind == .text || entry.kind == .link {
-            Button("Copy as Plain Text") { copy(expecting: expected, addressedTo: addressed, plainText: true) }
+            Button("Copy as Plain Text") {
+                copy(expecting: expected, addressedTo: addressed, plainText: true, version: entry.contentVersion)
+            }
         }
         if entry.kind == .link, !ClipboardSecretDisplay.conceals(entry) {
             Button("Open Link") { openLink(resolve()) }
@@ -971,17 +1008,24 @@ struct ClipboardStudioView: View {
         if !gridLayout {
             Button("Rename") { if let now = resolve() { beginRename(now) } }
         }
-        if !store.boards.isEmpty {
-            Menu("Pinboards") {
-                ForEach(store.boards) { board in
-                    Button(entry.pinboardIDs.contains(board.id) ? "Unpin from \(board.name)" : "Pin to \(board.name)") {
-                        if let now = resolve() { togglePin(now, boardID: board.id) }
-                    }
-                }
-            }
+        if !store.boards.isEmpty, fromRow || ClipboardSecretDisplay.conceals(entry) {
+            Menu("Pinboards") { pinboardChoices(entry, resolve: resolve) }
         }
         Divider()
         Button("Delete", role: .destructive) { if let now = resolve() { delete(now) } }
+    }
+
+    /// Keep a menu that was already open from turning an intended Pin
+    /// into an Unpin after another window updates the same board.
+    private func pinboardChoices(_ entry: ClipboardEntry, resolve: @escaping () -> ClipboardEntry?) -> some View {
+        ForEach(store.boards) { board in
+            let pinned = entry.pinboardIDs.contains(board.id)
+            Button(pinned ? "Unpin from \(board.name)" : "Pin to \(board.name)") {
+                guard let current = resolve(), current.contentVersion == entry.contentVersion,
+                      current.pinboardIDs.contains(board.id) == pinned else { return }
+                togglePin(current, boardID: board.id)
+            }
+        }
     }
 
     private func openLink(_ entry: ClipboardEntry?) {
@@ -1175,15 +1219,22 @@ struct ClipboardStudioView: View {
                         .onChange(of: renameFocused) { _, focused in if !focused { commitRename(entry.id) } }
                         .accessibilityLabel("Title")
                 } else {
-                    Text(title)
-                        .aomText(AOMFont.section, AOMColor.text)
-                        .lineLimit(2)
+                    Button { beginRename(entry) } label: {
+                        HStack(spacing: AOMSpace.x1) {
+                            Text(title)
+                                .aomText(AOMFont.section, AOMColor.text)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Image(systemName: "pencil")
+                                .aomText(AOMFont.callout, AOMColor.textGuide)
+                        }
+                        .frame(minHeight: AOMIcon.hitArea)
                         .contentShape(Rectangle())
-                        .onTapGesture { beginRename(entry) }
-                        .help("Click to rename")
-                        .accessibilityLabel("Title, \(title)")
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { beginRename(entry) }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(unavailable)
+                    .help("Rename this item")
+                    .accessibilityLabel("Rename title, \(title)")
                 }
                 Text([kind, entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)]
                         .compactMap { $0 }.aomMetaLine())
@@ -1192,27 +1243,40 @@ struct ClipboardStudioView: View {
             }
             .layoutPriority(1)
             Spacer(minLength: AOMSpace.x2)
-            // The section's one prominent action (design-336 b.6).
-            // 7.19: pressing Copy on the item you are looking at is an explicit
-            // choice of that item, so it works on an auto-highlighted preview too
-            // (it still resolves the live, visible row by id).
-            Button { copy(addressedTo: entry.id, version: entry.contentVersion) } label: {
-                Label("Copy", systemImage: "doc.on.doc")
-            }
-            .buttonStyle(AOMSoftButtonStyle())
-            .fixedSize()
-            .disabled(unavailable)
-            .aomShortcut("c", modifiers: [.command, .shift])
-            .help("Copy this item (⇧⌘C, or press Return in the list)")
-            // A selected row already has Add to Paste Stack in the action bar.
+            // An automatic preview is not a selection; these explicit controls
+            // name just that visible row. Once selected, Copy and Stack live in
+            // the action bar and the reader exposes Pinboards instead.
             if target.selected != entry.id {
+                Button { copy(addressedTo: entry.id, version: entry.contentVersion) } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(AOMSoftButtonStyle())
+                .fixedSize()
+                .disabled(unavailable)
+                .aomShortcut("c", modifiers: [.command, .shift])
+                .help("Copy this item (⇧⌘C, or press Return in the list)")
                 AOMIconButton("square.stack", label: "Add to Paste Stack") {
                     queueForLater(entry, current: liveEntry(addressedTo: entry.id))
                 }
                 .help("Add to Paste Stack without starting collection")
+                .disabled(unavailable)
+            } else if !hidden, !store.boards.isEmpty {
+                Menu {
+                    pinboardChoices(entry) { liveEntry(expecting: entry.id) }
+                } label: {
+                    Label(entry.pinboardIDs.isEmpty ? "Pin" : "Pinned",
+                          systemImage: entry.pinboardIDs.isEmpty ? "pin" : "pin.fill")
+                }
+                .menuStyle(.button)
+                .buttonStyle(AOMSoftButtonStyle())
+                .fixedSize()
+                .disabled(unavailable)
+                .help("Choose pinboards for this item")
+                .accessibilityLabel("Pinboards for this item")
+                .accessibilityValue(pinboardNames(entry) ?? "Not pinned")
             }
             Menu {
-                entryMenu(entry, fromRow: true)
+                entryMenu(entry, fromRow: target.selected != entry.id)
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -1403,45 +1467,7 @@ struct ClipboardStudioView: View {
         }
     }
 
-    // MARK: - Filter bar (pinboards first, then the quiet filters)
-
-    /// Places have the full width for drag-and-drop. Filters are a separate
-    /// scope, so choosing a type never moves the pinboard under the pointer.
-    private var filterBar: some View {
-        let expanded = filterDisclosure ?? search.hasFacetFilters
-        let active = (search.kind == nil ? 0 : 1) + (search.source == nil ? 0 : 1) + (search.recentDays == 0 ? 0 : 1)
-        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            HStack(spacing: AOMSpace.x3) {
-                boardTabs
-                AOMDivider(axis: .vertical).frame(height: AOMIcon.row)
-                Button {
-                    filterDisclosure = !expanded
-                } label: {
-                    HStack(spacing: AOMSpace.x1) {
-                        Image(systemName: active > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                        Text(active == 0 ? "Filters" : "Filters (\(active))").monospacedDigit()
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down").font(AOMFont.caption)
-                    }
-                }
-                .buttonStyle(AOMSoftButtonStyle())
-                .fixedSize()
-                .accessibilityLabel(expanded ? "Hide Filters" : "Show Filters")
-                .accessibilityValue("\(active) active")
-                .help("Filter by type, app or date")
-                if !expanded && active > 0 {
-                    AOMIconButton("xmark.circle.fill", label: "Clear Filters") { search.clear(.filters) }
-                        .help("Keep the search and pinboard")
-                }
-            }
-            if expanded {
-                ClipboardFilterMenus(kind: $search.kind, source: $search.source, recentDays: $search.recentDays,
-                                     sources: sources, narrowed: search.hasFacetFilters,
-                                     onClear: { search.clear(.filters) })
-            }
-        }
-        .padding(.horizontal, AOMSpace.pageMargin)
-        .padding(.bottom, AOMSpace.x2)
-    }
+    // MARK: - Pinboards
 
     private var boardTabs: some View {
         ClipboardPinboardTabs(boards: store.boards, counts: boardCounts, historyCount: store.entries.count,
