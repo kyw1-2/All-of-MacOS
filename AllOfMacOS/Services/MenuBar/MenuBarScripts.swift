@@ -37,12 +37,16 @@ struct MenuBarScriptOutput: Equatable {
         return result
     }
 
-    /// 8.0.2 (Ghidra, SwiftBar's plugin content setter, 0002800 row 69,
-    /// compares the old and new output and updates only on a change): what a
-    /// run printed, its failure and the appearance. An equal signature means
-    /// the item and its menu are already right and aren't rebuilt.
-    static func signature(stdout: String, failure: String?, dark: Bool) -> String {
-        (dark ? "D" : "L") + "\u{1}" + (failure ?? "") + "\u{1}" + stdout
+    /// Keep the comparison unambiguous even when plugin output contains
+    /// control characters, and distinguish no error from an empty error.
+    struct Signature: Equatable {
+        let stdout: String
+        let failure: String?
+        let dark: Bool
+    }
+
+    static func signature(stdout: String, failure: String?, dark: Bool) -> Signature {
+        Signature(stdout: stdout, failure: failure, dark: dark)
     }
 
     /// Pure: `key=value` pairs; a value in single or double quotes may hold spaces.
@@ -77,24 +81,87 @@ struct MenuBarScriptOutput: Equatable {
 struct MenuBarStreamBuffer: Equatable {
     static let separator = "~~~"
     static let lineLimit = 500
+    static let byteLimit = 256 * 1024
     private(set) var lines: [String] = []
-    /// How many `~~~` separators were read.
+    private(set) var bytes = 0
     private(set) var resets = 0
 
     var content: String { lines.joined(separator: "\n") }
 
-    mutating func append(_ line: String) {
+    @discardableResult
+    mutating func append(_ line: String) -> Bool {
+        // Do not truncate an action line into a different command.
+        let byteCount = line.utf8.count
+        guard byteCount <= Self.byteLimit else { return false }
         if line.trimmingCharacters(in: .whitespaces) == Self.separator {
-            lines = []
-            resets += 1
-        } else if lines.count < Self.lineLimit {
-            lines.append(line)
+            let changed = !lines.isEmpty
+            lines.removeAll()
+            bytes = 0
+            resets &+= 1
+            return changed
         }
+        let cost = byteCount + (lines.isEmpty ? 0 : 1)
+        guard lines.count < Self.lineLimit, bytes + cost <= Self.byteLimit else { return false }
+        lines.append(line)
+        bytes += cost
+        return true
     }
 
     /// Pure: SwiftBar's metadata tag in the script's first lines.
     static func isStreamable(header: String) -> Bool {
         header.range(of: "<swiftbar.type>streamable</swiftbar.type>", options: .caseInsensitive) != nil
+    }
+}
+
+/// Consume the pipe on its own queue. One pending main-thread draw per
+/// session; the UI does not receive a closure for each output line.
+final class MenuBarStreamInbox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffer = MenuBarStreamBuffer()
+    private var dirty = false
+    private var scheduled = false
+    private var closed = false
+
+    func receive(_ line: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed, buffer.append(line) else { return false }
+        dirty = true
+        guard !scheduled else { return false }
+        scheduled = true
+        return true
+    }
+
+    func drain() -> MenuBarStreamBuffer? {
+        lock.lock()
+        defer { lock.unlock() }
+        scheduled = false
+        guard !closed, dirty else { return nil }
+        dirty = false
+        return buffer
+    }
+
+    func finish() -> MenuBarStreamBuffer {
+        lock.lock()
+        defer { lock.unlock() }
+        closed = true
+        let last = buffer
+        buffer = MenuBarStreamBuffer()
+        return last
+    }
+}
+
+/// One retirement per running command; repeated Refresh replaces the
+/// pending request, while revocation supersedes any queued restart.
+struct MenuBarStreamRetirement<Request> {
+    private(set) var isRetiring = false
+    private(set) var next: Request?
+
+    mutating func request(_ restart: Request?) -> Bool {
+        next = restart
+        guard !isRetiring else { return false }
+        isRetiring = true
+        return true
     }
 }
 
@@ -119,10 +186,17 @@ final class MenuBarScripts: NSObject, ObservableObject {
         /// 8.0.2: runs until stopped and redraws on each `~~~` block; ignores `interval`.
         var isStreamable = false
         var id: String { url.path }
+        // An old interval approval did not authorize a seven-day process.
+        var approvalKey: String { isStreamable ? "streamable:" + id : id }
+    }
+
+    struct Approval {
+        let script: Script
+        let fingerprint: String
     }
 
     enum Status: Equatable {
-        case needsApproval, changed, running, shown, failed(String)
+        case needsApproval, changed, running, shown, finished, failed(String)
     }
 
     @Published private(set) var scripts: [Script] = []
@@ -135,16 +209,35 @@ final class MenuBarScripts: NSObject, ObservableObject {
         var menu = NSMenu()
         let presenter = StatusMenuPresenter()
         /// 8.0.2: what the item shows now (`MenuBarScriptOutput.signature`).
-        var signature: String?
+        var signature: MenuBarScriptOutput.Signature?
+        var menuRevision = UUID()
     }
 
     private var shown: [String: Shown] = [:]
     private var timers: [String: Timer] = [:]
     private var inFlight: Set<String> = []
-    /// 8.0.2: running streamable scripts, their output so far and pending redraws.
-    private var streams: [String: StreamingCommand] = [:]
-    private var streamBuffers: [String: MenuBarStreamBuffer] = [:]
-    private var pendingStreamDraws: Set<String> = []
+    private var afterIntervalRun: [String: Script] = [:]
+    @MainActor private final class LiveScript {
+        let script: Script
+        let command: StreamingCommand
+        let inbox = MenuBarStreamInbox()
+        var watcher: DispatchSourceFileSystemObject?
+        var retirement = MenuBarStreamRetirement<Script>()
+
+        init(script: Script, command: StreamingCommand) {
+            self.script = script
+            self.command = command
+        }
+
+        func cancelWatch() {
+            watcher?.cancel()
+            watcher = nil
+        }
+    }
+
+    private var streams: [String: LiveScript] = [:]
+    /// Do not relaunch an exited/failed revision on an unrelated folder change.
+    private var attemptedStreams: [String: String] = [:]
     /// A streamable script runs at most this long before Refresh starts it again.
     static let streamTimeout: TimeInterval = 7 * 86_400
     private var watcher: DispatchSourceFileSystemObject?
@@ -164,14 +257,21 @@ final class MenuBarScripts: NSObject, ObservableObject {
         watch()
         let found = Self.scan(Self.folder)
         if found != scripts { scripts = found }
-        for path in Set(shown.keys).union(timers.keys).union(streams.keys)
-        where !found.contains(where: { $0.id == path && trusted($0) }) {
-            remove(path)
+        let recognized = Dictionary(uniqueKeysWithValues: found.map { ($0.id, $0) })
+        for path in Set(shown.keys).union(timers.keys).union(streams.keys) {
+            if let script = recognized[path], trusted(script) { continue }
+            if let previous = streams[path]?.script, !trusted(previous) { revokeChanged(previous) }
+            else { remove(path) }
         }
         for script in found {
-            guard trusted(script) else { setStatus(trustStatus(script), script); continue }
+            guard trusted(script) else {
+                if statuses[script.id] != .changed { setStatus(trustStatus(script), script) }
+                continue
+            }
             if script.isStreamable {
-                if streams[script.id] == nil { run(script) }
+                if let approved = trustTable[script.approvalKey], attemptedStreams[script.id] != approved {
+                    run(script)
+                }
                 continue
             }
             if let interval = script.interval, timers[script.id] == nil {
@@ -186,10 +286,20 @@ final class MenuBarScripts: NSObject, ObservableObject {
         }
     }
 
-    func approve(_ script: Script) {
-        guard let print = PaletteScripts.fingerprint(script.url) else { return }
+    func approval(for script: Script) -> Approval? {
+        guard let fingerprint = PaletteScripts.fingerprint(script.url) else { return nil }
+        return Approval(script: script, fingerprint: fingerprint)
+    }
+
+    func approve(_ review: Approval) {
+        let script = review.script
+        guard PaletteScripts.fingerprint(script.url) == review.fingerprint,
+              MenuBarStreamBuffer.isStreamable(header: Self.header(script.url)) == script.isStreamable else {
+            revokeChanged(script)
+            return
+        }
         var table = trustTable
-        table[script.id] = print
+        table[script.approvalKey] = review.fingerprint
         UserDefaults.standard.set(table, forKey: Self.trustKey)
         refresh()
     }
@@ -197,6 +307,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
     func revoke(_ script: Script) {
         var table = trustTable
         table[script.id] = nil
+        table[script.approvalKey] = nil
         UserDefaults.standard.set(table, forKey: Self.trustKey)
         remove(script.id)
         setStatus(.needsApproval, script)
@@ -204,9 +315,19 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     /// Runs `script` now unless a run is under way; its output replaces the item's.
     func run(_ script: Script) {
-        guard !inFlight.contains(script.id) else { return }
-        // An edit since the approval stops it here, before it runs.
-        guard trusted(script) else { remove(script.id); setStatus(trustStatus(script), script); return }
+        guard isEnabled else { return }
+        // Do not use a UI fingerprint cache as execution authorization.
+        guard trusted(script, fresh: true) else { revokeChanged(script); return }
+        if let previous = streams[script.id] {
+            // Cancel is asynchronous. Start a replacement only after this
+            // exact command reports termination and drains its pipes.
+            retire(previous, restart: script)
+            return
+        }
+        if inFlight.contains(script.id) {
+            if script.isStreamable { afterIntervalRun[script.id] = script }
+            return
+        }
         if script.isStreamable { startStream(script); return }
         inFlight.insert(script.id)
         if shown[script.id] == nil { setStatus(.running, script) }
@@ -216,63 +337,128 @@ final class MenuBarScripts: NSObject, ObservableObject {
             do { result = try await command.run(onLine: nil) }
             catch { result = .init(status: -1, stdout: "", stderr: error.localizedDescription, timedOut: false, cancelled: false) }
             self.inFlight.remove(script.id)
+            if let pending = self.afterIntervalRun.removeValue(forKey: script.id) {
+                self.run(pending)
+                return
+            }
             // Turned off, revoked or edited meanwhile: nothing to show.
             guard self.isEnabled, self.trusted(script) else { return }
             self.show(script, result: result)
         }
     }
 
-    /// 8.0.2: starts (or restarts, from Refresh) a streamable script. Each
-    /// `~~~` block it prints replaces the item; lines arriving together are
-    /// drawn once.
     private func startStream(_ script: Script) {
-        streams.removeValue(forKey: script.id)?.cancel()
-        streamBuffers[script.id] = MenuBarStreamBuffer()
+        guard let fingerprint = trustTable[script.approvalKey] else { return }
+        attemptedStreams[script.id] = fingerprint
+        let command = Self.command(script.url, arguments: [], timeout: Self.streamTimeout,
+                                   captureLimit: 64 * 1024, liveLineLimit: 64 * 1024)
+        let session = LiveScript(script: script, command: command)
+        session.watcher = watchStream(session)
+        guard session.watcher != nil else {
+            setStatus(.failed("Could not watch the script for changes."), script)
+            return
+        }
+        guard trusted(script, fresh: true) else {
+            session.cancelWatch()
+            revokeChanged(script)
+            return
+        }
+        streams[script.id] = session
         if shown[script.id] == nil { setStatus(.running, script) }
-        let command = Self.command(script.url, arguments: [], timeout: Self.streamTimeout)
-        streams[script.id] = command
-        let id = script.id
-        Task { @MainActor in
+
+        let inbox = session.inbox
+        Task { @MainActor [weak self, weak session] in
             let result: StreamingCommand.Result
             do {
-                result = try await command.run { [weak self] stream, line in
-                    guard stream == .stdout else { return }
-                    DispatchQueue.main.async {
-                        MainActor.assumeIsolated { self?.received(line, from: command, script: script) }
+                result = try await command.run { [weak self, weak session] stream, line in
+                    guard stream == .stdout, inbox.receive(line) else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        MainActor.assumeIsolated {
+                            guard let self, let session else { return }
+                            self.drawStream(session)
+                        }
                     }
                 }
             } catch {
                 result = .init(status: -1, stdout: "", stderr: error.localizedDescription, timedOut: false, cancelled: false)
             }
-            // Lines queued before the end are drawn first.
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard self.streams[id] === command else { return }
-                    self.streams[id] = nil
-                    guard self.isEnabled, self.trusted(script), !result.cancelled else { return }
-                    if !result.succeeded {
-                        let reason = result.timedOut ? "Stopped after 7 days. Choose Refresh to start it again." : result.stderr
-                        self.show(script, result: .init(status: result.status == 0 ? 1 : result.status, stdout: "",
-                                                        stderr: reason, timedOut: false, cancelled: false))
-                    }
-                }
-            }
+            guard let self, let session else { return }
+            self.streamEnded(session, result: result)
         }
     }
 
-    private func received(_ line: String, from command: StreamingCommand, script: Script) {
-        guard streams[script.id] === command else { return }
-        streamBuffers[script.id, default: MenuBarStreamBuffer()].append(line)
-        guard pendingStreamDraws.insert(script.id).inserted else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+    private func retire(_ session: LiveScript, restart: Script? = nil) {
+        guard session.retirement.request(restart) else { return }
+        session.cancelWatch()
+        _ = session.inbox.finish()
+        session.command.cancel()
+    }
+
+    private func drawStream(_ session: LiveScript) {
+        let script = session.script
+        guard streams[script.id] === session, !session.retirement.isRetiring, isEnabled else { return }
+        guard trusted(script) else { revokeChanged(script); return }
+        guard let next = session.inbox.drain() else { return }
+        showStreamBlock(next, script)
+    }
+
+    private func showStreamBlock(_ output: MenuBarStreamBuffer, _ script: Script) {
+        let content = output.content
+        if content.isEmpty {
+            removeShown(script.id)
+            setStatus(.running, script)
+        } else {
+            show(script, result: .init(status: 0, stdout: content, stderr: "", timedOut: false, cancelled: false))
+        }
+    }
+
+    private func streamEnded(_ session: LiveScript, result: StreamingCommand.Result) {
+        let script = session.script
+        guard streams[script.id] === session else { return }
+        session.cancelWatch()
+        streams[script.id] = nil
+        let final = session.inbox.finish()
+        guard isEnabled else { return }
+        if let restart = session.retirement.next {
+            run(restart)
+            return
+        }
+        guard !session.retirement.isRetiring, !result.cancelled else { return }
+        guard trusted(script, fresh: true) else { revokeChanged(script); return }
+        if result.succeeded {
+            // EOF can arrive before the 50-ms live draw; do not drop its
+            // final menu or leave Settings marked Running indefinitely.
+            showStreamBlock(final, script)
+            setStatus(.finished, script)
+        } else {
+            let reason = result.timedOut ? "Stopped after 7 days. Choose Refresh to start it again." : result.stderr
+            show(script, result: .init(status: result.status == 0 ? 1 : result.status, stdout: "",
+                                       stderr: reason, timedOut: false, cancelled: false))
+        }
+    }
+
+    private func revokeChanged(_ script: Script) {
+        var table = trustTable
+        let wasApproved = table.removeValue(forKey: script.approvalKey) != nil
+        if wasApproved { UserDefaults.standard.set(table, forKey: Self.trustKey) }
+        remove(script.id)
+        setStatus(wasApproved || statuses[script.id] == .changed ? .changed : .needsApproval, script)
+    }
+
+    private func watchStream(_ session: LiveScript) -> DispatchSourceFileSystemObject? {
+        let fd = open(session.script.url.path, O_EVTONLY | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd,
+            eventMask: [.write, .extend, .rename, .delete, .revoke], queue: .main)
+        source.setEventHandler { [weak self, weak session] in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                self.pendingStreamDraws.remove(script.id)
-                guard self.streams[script.id] === command, self.isEnabled, self.trusted(script),
-                      let buffer = self.streamBuffers[script.id] else { return }
-                self.show(script, result: .init(status: 0, stdout: buffer.content, stderr: "", timedOut: false, cancelled: false))
+                guard let self, let session, !session.retirement.isRetiring, self.streams[session.script.id] === session else { return }
+                self.revokeChanged(session.script)
             }
         }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        return source
     }
 
     func createExample() throws -> URL {
@@ -341,13 +527,15 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     /// Approved, and unchanged since (the hash is kept per inode, size and
     /// modification time, so an unedited file isn't read again).
-    private func trusted(_ script: Script) -> Bool {
-        guard let approved = trustTable[script.id] else { return false }
-        return PaletteScripts.cachedFingerprint(script.url) == approved
+    private func trusted(_ script: Script, fresh: Bool = false) -> Bool {
+        guard let approved = trustTable[script.approvalKey] else { return false }
+        let fingerprint = fresh ? PaletteScripts.fingerprint(script.url) : PaletteScripts.cachedFingerprint(script.url)
+        if fresh, MenuBarStreamBuffer.isStreamable(header: Self.header(script.url)) != script.isStreamable { return false }
+        return fingerprint == approved
     }
 
     private func trustStatus(_ script: Script) -> Status {
-        trustTable[script.id] == nil ? .needsApproval : .changed
+        trustTable[script.approvalKey] == nil ? .needsApproval : .changed
     }
 
     private func setStatus(_ status: Status, _ script: Script) {
@@ -372,7 +560,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     /// A script or a menu line's `bash=` command, in the script's folder with
     /// Homebrew on the PATH and the appearance the plugins of both apps read.
-    static func command(_ url: URL, arguments: [String], timeout: TimeInterval) -> StreamingCommand {
+    static func command(_ url: URL, arguments: [String], timeout: TimeInterval,
+                        captureLimit: Int = StreamingCommand.storedLimit, liveLineLimit: Int? = nil) -> StreamingCommand {
         let start = PaletteScripts.invocation(for: url, firstLine: firstLine(url),
                                               isExecutable: FileManager.default.isExecutableFile(atPath: url.path))
         var environment = ProcessInfo.processInfo.environment
@@ -382,7 +571,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
         environment["XBARDarkMode"] = dark ? "true" : "false"
         environment["AOM_MENU_BAR_SCRIPT"] = "1"
         return StreamingCommand(start.executable, start.arguments + arguments, environment: environment, timeout: timeout,
-                                currentDirectory: url.deletingLastPathComponent())
+                                currentDirectory: url.deletingLastPathComponent(),
+                                captureLimit: captureLimit, liveLineLimit: liveLineLimit)
     }
 
     private func show(_ script: Script, result: StreamingCommand.Result) {
@@ -421,7 +611,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
             button.toolTip = script.url.lastPathComponent
             button.setAccessibilityLabel(text.isEmpty ? script.name : text)
         }
-        entry.menu = menu(for: script, output: output, failure: failure)
+        entry.menuRevision = UUID()
+        entry.menu = menu(for: script, output: output, failure: failure, revision: entry.menuRevision)
         if #unavailable(macOS 27) { entry.item.menu = entry.menu }
         shown[script.id] = entry
     }
@@ -442,7 +633,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
         entry.presenter.toggle(from: sender) { entry.menu }
     }
 
-    private func menu(for script: Script, output: MenuBarScriptOutput, failure: String?) -> NSMenu {
+    private func menu(for script: Script, output: MenuBarScriptOutput, failure: String?, revision: UUID) -> NSMenu {
         let root = NSMenu()
         root.autoenablesItems = false
         var parents: [NSMenu] = [root]
@@ -458,7 +649,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
             parents.removeLast(max(0, parents.count - line.depth - 1))
             let menu = parents[parents.count - 1]
             if line.isSeparator { menu.addItem(.separator()); last = nil; continue }
-            let item = menuItem(line, script: script)
+            let item = menuItem(line, script: script, revision: revision)
             menu.addItem(item)
             last = item
         }
@@ -468,16 +659,25 @@ final class MenuBarScripts: NSObject, ObservableObject {
             root.addItem(item)
         }
         if !root.items.isEmpty { root.addItem(.separator()) }
-        root.addItem(SystemToolMenuItem(title: "Refresh") { [weak self] in self?.run(script) })
+        root.addItem(SystemToolMenuItem(title: "Refresh") { [weak self] in
+            guard let self, self.canUseMenu(script, revision: revision) else { return }
+            self.run(script)
+        })
         root.addItem(SystemToolMenuItem(title: "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([script.url]) })
         return root
+    }
+
+    private func canUseMenu(_ script: Script, revision: UUID) -> Bool {
+        guard isEnabled, shown[script.id]?.menuRevision == revision else { return false }
+        guard trusted(script, fresh: true) else { revokeChanged(script); return false }
+        return true
     }
 
     /// One line: `href=` opens a link, `bash=` (or `shell=`) with `param1=`…
     /// runs a command (in Terminal unless `terminal=false`), `refresh=true`
     /// runs the script again; `checked`, `disabled`, `alternate`, `color`,
     /// `font`, `size`, `length`, `sfimage`, `image` and `templateImage` as in theirs.
-    private func menuItem(_ line: MenuBarScriptOutput.Line, script: Script) -> NSMenuItem {
+    private func menuItem(_ line: MenuBarScriptOutput.Line, script: Script, revision: UUID) -> NSMenuItem {
         let p = line.params
         let link = p["href"].flatMap { URL(string: $0) }
         let shell = (p["bash"] ?? p["shell"]).map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
@@ -490,8 +690,12 @@ final class MenuBarScripts: NSObject, ObservableObject {
         let item: NSMenuItem
         if link != nil || shell != nil || refreshes {
             item = SystemToolMenuItem(title: style.text) { [weak self] in
+                guard let self, self.canUseMenu(script, revision: revision) else { return }
                 if let link { NSWorkspace.shared.open(link) }
-                let again: (() -> Void)? = refreshes ? { self?.run(script) } : nil
+                let again: (() -> Void)? = refreshes ? { [weak self] in
+                    guard let self, self.canUseMenu(script, revision: revision) else { return }
+                    self.run(script)
+                } : nil
                 if let shell { Self.launch(shell, arguments: arguments, inTerminal: p["terminal"] != "false", then: again) } else { again?() }
             }
         } else {
@@ -581,16 +785,22 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     private func remove(_ path: String) {
         timers.removeValue(forKey: path)?.invalidate()
-        streams.removeValue(forKey: path)?.cancel()
-        streamBuffers[path] = nil
-        pendingStreamDraws.remove(path)
+        attemptedStreams[path] = nil
+        afterIntervalRun[path] = nil
+        if let session = streams[path] { retire(session) }
+        removeShown(path)
+    }
+
+    private func removeShown(_ path: String) {
         guard let entry = shown.removeValue(forKey: path) else { return }
         entry.presenter.cancel()
         NSStatusBar.system.removeStatusItem(entry.item)
     }
 
+    func stopForTermination() { stop() }
+
     private func stop() {
-        for path in Set(shown.keys).union(timers.keys).union(streams.keys) { remove(path) }
+        for path in Set(shown.keys).union(timers.keys).union(streams.keys).union(afterIntervalRun.keys) { remove(path) }
         if !scripts.isEmpty { scripts = [] }
         if !statuses.isEmpty { statuses = [:] }
         watcher?.cancel()
