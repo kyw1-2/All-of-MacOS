@@ -107,7 +107,7 @@ enum AOMMenuCommandCatalog {
                                isOn: { AppAudioEngine.shared.isEnabled }) {
                     AppAudioEngine.shared.isEnabled.toggle()
                 },
-                AOMMenuCommand(id: "audio.mixer", title: "App Audio Mixer…", symbol: "slider.horizontal.3", category: "Audio") {
+                AOMMenuCommand(id: "audio.mixer", title: "Floating Mixer…", symbol: "slider.horizontal.3", category: "Audio") {
                     AppAudioMixerService.shared.showPanel()
                 },
             ]

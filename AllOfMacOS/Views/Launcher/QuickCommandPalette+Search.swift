@@ -575,7 +575,8 @@ extension QuickCommandPalette {
                 GestureHUD.shared.show(title: "Keep Awake Rule Off", detail: "A connected display no longer keeps the Mac awake.")
             }
         }
-        command("audio.mixer", "App Audio Mixer", "Per-app volume and mute (macOS 14.2+)", "slider.horizontal.3") {
+        command("audio.mixer", "Floating Mixer", "Per-app volume and mute (macOS 14.2+)", "slider.horizontal.3",
+                keywords: "app audio mixer 볼륨 믹서") {
             AppAudioMixerService.shared.showPanel()
         }
         // 6.5: HomePod plays nothing while the app's controls work.
