@@ -123,11 +123,7 @@ struct ClickHintsDetail: View {
         } else if !masterSwitchOn {
             AOMNotice(.info, "AOM is paused, so hints don't appear.", detail: "Resume AOM from the menu bar.")
         } else if suppression.pause.isGloballyPaused {
-            AOMNotice(.info, "AOM is paused, so hints don't appear.",
-                      detail: suppression.pause.indefinite ? "Paused until resumed"
-                          : suppression.pause.until.map { TriggerSuppressionReason.paused(until: $0).description }) {
-                Button("Resume") { TriggerSuppression.shared.resume() }
-            }
+            TextActionsPauseNotice(message: "Automations are paused, so hints don't appear.")
         }
     }
 
