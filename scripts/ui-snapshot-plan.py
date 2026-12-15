@@ -223,6 +223,9 @@ FIXTURES = {
     "workspace-customize": Fixture(("--aom-preview-tab", "1", "--aom-preview-size", SIZES[1],
         "--aom-preview-sample-data", "--aom-preview-workspace-customize"), "", (),
         "workspace.customize", dict(toolGroups=False, recent=True)),
+    "menu-context-draft": Fixture(("--aom-preview-menu-editor", "--aom-preview-menu-context-draft"),
+        "Edit AOM Menu", (), "menu.editor.context.selection",
+        dict(selected="clip.stack", inGroup=True, canMoveUp=False, canMoveDown=True, draftOnly=True)),
     "menu-editor-draft": Fixture(("--aom-preview-menu-editor",), "Edit AOM Menu", (),
         "menu.editor.panel.controls", dict(selected="clip.stack", included=True, inclusionEnabled=True,
              moveEarlierEnabled=True, moveLaterEnabled=True, draftOnly=True,
@@ -243,6 +246,9 @@ FIXTURES = {
         "--aom-preview-compact-audio", "--aom-preview-audio-effects", "--aom-preview-mix-on", layout=True),
     "display-draft": page(7, "System Tools", SIZES[1], "display.draft",
         dict(sample=True, count=2, selected=1, hasDraft=True), "--aom-preview-displays"),
+    "capture-list": page(4, "Capture", SIZES[0], "capture.list",
+        dict(listView=True, selected=True, kept=True, unsaved=True),
+        "--aom-preview-sidebar-shown", "--aom-preview-capture-selection", "--aom-preview-capture-list"),
     "capture-selection": page(4, "Capture", SIZES[0], "Capture", dict(singleUnsavedSelection=True),
         "--aom-preview-capture-selection", layout=True),
     "clipboard-facets": page(5, "Clipboard", SIZES[0], "clipboard.facets",
@@ -301,7 +307,8 @@ def check_fixture(folder, key, mode):
         if item.section.startswith("settings.") and "settings.window" not in info["sections"]:
             raise ValueError(f"{prefix}: not the actual Settings window")
     if key in ("workspace-customize", "workspace-paused", "settings-search-scope-800",
-               "clipboard-facets", "launcher-quick-copy", "activity-peak") and not full_marker(facts):
+               "clipboard-facets", "launcher-quick-copy", "activity-peak", "menu-context-draft",
+               "capture-list") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
     if key == "workspace-customize":
         if info.get("sheetParent") != {"title": "Workspace", "frame": [1320, 860]}:
@@ -310,9 +317,9 @@ def check_fixture(folder, key, mode):
         check_sidebar(info, selected=item.title == "Activity", mode=mode, shown=True)
         if key.endswith("-contrast"):
             check_accessibility(info, "increase-contrast", mode)
+    if key in ("menu-editor-draft", "menu-context-draft") and info.get("contentLayoutRect") != [960, 600]:
+        raise ValueError(f"{prefix}: wrong menu editor content size")
     if key == "menu-editor-draft":
-        if info.get("contentLayoutRect") != [960, 600]:
-            raise ValueError(f"{prefix}: wrong menu editor content size")
         if not full_marker(facts):
             raise ValueError(f"{prefix}: the selected draft controls are clipped: {facts}")
         drag = info["sections"].get("menu.editor.panel.drag.clip.stack", {})
