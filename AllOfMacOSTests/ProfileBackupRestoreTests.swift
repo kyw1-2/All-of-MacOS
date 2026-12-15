@@ -580,6 +580,28 @@ final class ProfileBackupRestoreTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: sidecar), settings)
     }
 
+    func testReusingRollingPairRefreshesOwnedMirrorAfterSafetySnapshotWithoutRewritingItTwice() throws {
+        let directory = try folder(), prefs = try defaults()
+        let mirror = directory.appendingPathComponent(PresetManager.settingsBackupFileName)
+        let data = try PresetCodec.encode(profile())
+        prefs.set("jpeg", forKey: "AOMCaptureFormat")
+        let rolling = try XCTUnwrap(PresetManager.saveBackup(data: data, directory: directory, settings: prefs))
+        let approved = try Data(contentsOf: PresetManager.settingsURL(forBackup: rolling))
+        prefs.set("png", forKey: "AOMCaptureFormat")
+        XCTAssertNotNil(PresetManager.saveBackup(data: data, reason: "before-restore", directory: directory, settings: prefs))
+        XCTAssertEqual(PresetManager.readSettings(fromFile: mirror)?.values["AOMCaptureFormat"] as? String, "png")
+        prefs.set("jpeg", forKey: "AOMCaptureFormat")
+        XCTAssertEqual(PresetManager.saveBackup(data: data, directory: directory, settings: prefs), rolling)
+        XCTAssertEqual(try Data(contentsOf: mirror), approved)
+        let held = try FileHandle(forReadingFrom: mirror)
+        defer { try? held.close() }
+        let id = try FileManager.default.attributesOfItem(atPath: mirror.path)[.systemFileNumber] as? NSNumber
+        XCTAssertNotNil(id)
+        XCTAssertEqual(PresetManager.saveBackup(data: data, directory: directory, settings: prefs), rolling)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: mirror.path)[.systemFileNumber] as? NSNumber, id)
+        XCTAssertEqual(PresetManager.listBackups(in: directory).count, 2)
+    }
+
     func testCompatibilityMirrorOnlyUpdatesAnUnchangedOwnedFile() throws {
         let directory = try folder(), other = try folder(), prefs = try defaults()
         let mirror = directory.appendingPathComponent(PresetManager.settingsBackupFileName)

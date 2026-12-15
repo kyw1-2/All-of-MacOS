@@ -355,16 +355,22 @@ class PresetManager {
         defer { backupSaveLock.unlock() }
         do {
             let store = try PresetBackupFolder(directory)
+            let url: URL
+            let settings: Data
             if reason == nil, let newest = store.pairs.first(where: { !isSafetySnapshot(store.url($0)) }),
                let pair = try? store.contents(newest), pair.preset == data,
                let saved = readSettings(from: pair.settings), settingsMatch(saved, defaults) {
-                return store.url(newest)
+                // A before-restore snapshot may have updated the optional
+                // mirror since this rolling pair was first published.
+                url = store.url(newest)
+                settings = pair.settings
+            } else {
+                let timestamp = AOMFormatters.date("yyyy-MM-dd_HH-mm-ss").string(from: Date())
+                let suffix = reason.map { "-\($0)" } ?? ""
+                let name = "preset_backup_\(timestamp)\(suffix)-\(UUID().uuidString).json"
+                settings = try settingsData(from: defaults)
+                url = try store.publish(data, settings: settings, name: name, protecting: protecting)
             }
-            let timestamp = AOMFormatters.date("yyyy-MM-dd_HH-mm-ss").string(from: Date())
-            let suffix = reason.map { "-\($0)" } ?? ""
-            let name = "preset_backup_\(timestamp)\(suffix)-\(UUID().uuidString).json"
-            let settings = try settingsData(from: defaults)
-            let url = try store.publish(data, settings: settings, name: name, protecting: protecting)
             do { try store.updateMirror(settings) }
             catch { presetLog.notice("The legacy settings file was left alone; the complete backup was saved.") }
             return url
