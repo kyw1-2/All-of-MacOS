@@ -112,10 +112,12 @@ enum AOMMenuCommandCatalog {
             revealCommand(running: MenuBarLayoutModel.showsSample || MenuBarHider.shared.isRunning),
         ]
         if #available(macOS 14.2, *) {
+            let mixing = panel?.appAudio ?? (live && !editing && AppAudioEngine.shared.isEnabled)
             commands += [
-                AOMMenuCommand(id: "audio.engine", title: "App Audio Engine", symbol: "speaker.wave.2", category: "Audio",
-                               isOn: { AppAudioEngine.shared.isEnabled }) {
-                    AppAudioEngine.shared.isEnabled.toggle()
+                AOMMenuCommand(id: "audio.engine", title: "App Mixing", symbol: "speaker.wave.2", category: "Audio",
+                               isOn: { mixing }) {
+                    guard live && !editing, AppAudioEngine.shared.isEnabled == mixing else { return }
+                    AppAudioEngine.shared.isEnabled = !mixing
                 },
                 AOMMenuCommand(id: "audio.mixer", title: "Floating Mixer…", symbol: "slider.horizontal.3", category: "Audio") {
                     AppAudioMixerService.shared.showPanel()
