@@ -12,6 +12,23 @@ final class HUDPolicyTests: XCTestCase {
         XCTAssertTrue(HUDPolicy.allows(.failure, preferences: policy))
         XCTAssertTrue(HUDPolicy.allows(.permission, preferences: policy))
         XCTAssertTrue(HUDPolicy.allows(.unsupported, preferences: policy))
+        XCTAssertTrue(HUDPolicy.allows(.busy, preferences: policy))
+    }
+
+    func testBusyRefusalsShowWithFailuresOnlyButBackgroundStatusDoesNot() {
+        for (title, detail) in [("Capture In Progress", "Finish or cancel the current capture first."),
+                                ("Already recording", "Stop the current recording first."),
+                                ("A Scene Is Running", "Wait for it, or cancel it first.")] {
+            let kind = HUDPolicy.classifyLegacy(title: title, detail: detail)
+            XCTAssertEqual(kind, .busy, title)
+            XCTAssertTrue(HUDPolicy.allows(kind, preferences: HUDPreferences()), title)
+        }
+        let status = HUDPolicy.classifyLegacy(title: "Reconnecting Audio",
+                                              detail: "AOM rebuilt its app audio; playback continues meanwhile.")
+        XCTAssertEqual(status, .completed)
+        XCTAssertFalse(HUDPolicy.allows(status, preferences: HUDPreferences()))
+        XCTAssertTrue(HUDPolicy.allows(status, preferences: HUDPreferences(mode: .all)))
+        XCTAssertFalse(HUDPolicy.allows(.busy, preferences: HUDPreferences(mode: .off)))
     }
 
     func testRealTimeAudioWarningsNeverBecomePopupFeedback() {

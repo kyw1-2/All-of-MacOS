@@ -157,7 +157,8 @@ enum HUDPolicy {
         if kind == .progress || kind == .explicit { return true }
         switch preferences.mode {
         case .off: return false
-        case .failuresOnly: return kind.isFailure
+        // A busy refusal ("Capture In Progress") says why nothing happened.
+        case .failuresOnly: return kind.isFailure || kind == .busy
         case .all:
             switch kind {
             case .volume, .brightness: return preferences.valuesEnabled
@@ -187,9 +188,12 @@ enum HUDPolicy {
         if ["unsupported", "not supported", "needs macos", "can't use", "미지원"].contains(where: text.contains) { return .unsupported }
         if ["failed", "didn't", "cannot", "couldn't", "refused", "not found", "no window", "no image",
             "nothing ran", "not opened", "not expanded", "not copied", "access denied", "실패"].contains(where: text.contains) { return .failure }
-        if ["in progress", "reconnecting", "try again in", "preparing", "already", "is running"].contains(where: title.contains) {
+        if ["in progress", "try again in", "already", "is running"].contains(where: title.contains) {
             return .busy
         }
+        // Background status ("Reconnecting Audio") is an acknowledgement, not
+        // a refusal: All Feedback with completions only, never Failures Only.
+        if ["reconnecting", "preparing"].contains(where: title.contains) { return .completed }
         return classifyLegacyTitleWords(title) ?? .completed
     }
 
