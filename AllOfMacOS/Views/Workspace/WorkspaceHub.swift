@@ -205,7 +205,8 @@ extension WorkspaceHubLayout {
     }
 
     /// Keep space for a live verb, symbol and a multi-modifier shortcut.
-    /// Four columns is a ceiling, not a preference to squeeze a fifth in.
+    /// 7.67 (redesign P1): three columns at most — three tasks of one width
+    /// under the search line; the rest are rows.
     /// 7.56: typed steps — the closure over mixed Int and CGFloat sums took
     /// 3 s of the compiler's type checking on every build.
     static func commandColumns(width: CGFloat, count: Int) -> Int {
@@ -213,7 +214,7 @@ extension WorkspaceHubLayout {
         let minimum: CGFloat = AOMSize.toolCardMin + AOMSpace.x5
         let gap: CGFloat = AOMSpace.x2
         var capacity = 1
-        for columns in 2...4 {
+        for columns in 2...3 {
             let n = CGFloat(columns)
             if n * minimum + (n - 1) * gap <= available { capacity = columns }
         }

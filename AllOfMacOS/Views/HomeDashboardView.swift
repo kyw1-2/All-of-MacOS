@@ -1,6 +1,5 @@
 import AOMCore
 import AppKit
-import Charts
 import SwiftUI
 
 // MARK: - Workspace
@@ -291,7 +290,9 @@ struct AOMHomeView: View {
         }
     }
 
-    @AppStorage("AOMWorkspaceShowDetails") private var expandedWorkspace = true
+    /// 7.67 (redesign P1): off by default — Now opens on what asks for you
+    /// and what you use; View › Show Tool Groups brings the grids back here.
+    @AppStorage("AOMWorkspaceShowsToolGroups") private var expandedWorkspace = false
     @AppStorage("AOMWorkspaceShowRecent") private var showRecent = true
     @AppStorage("AOMWorkspaceSingleColumn") private var singleColumn = false
 
@@ -480,9 +481,15 @@ struct AOMHomeView: View {
             if layout.shows(.productivity) { productivityModules }
             utilities
         } else {
-            Button { expandedWorkspace = true } label: {
-                Label("Show Tool Groups", systemImage: "chevron.down")
-            }.buttonStyle(.borderless)
+            HStack(spacing: AOMSpace.x3) {
+                Button { showsOverview = false } label: {
+                    Label("View All Tools", systemImage: "square.grid.2x2")
+                }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help("Every tool, with its switch and settings")
+                Text("\(toolsOnCount) of \(Self.toolModuleList.count) tools ready")
+                    .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+            }
         }
     }
 
@@ -523,14 +530,22 @@ struct AOMHomeView: View {
     private func heroAction(_ state: WorkspaceHeroState) -> some View {
         switch state {
         case .running:
-            Button { appState.toggleGlobalEnabled() } label: {
-                Label("Pause AOM", systemImage: "pause.fill")
-                    .labelStyle(.iconOnly)
-                    .frame(width: AOMSize.rowStandard, height: AOMSize.rowStandard)
-                    .contentShape(Rectangle())
+            // 7.67 (redesign P1): a status menu — Pause and the way to every
+            // tool, each two clicks away — instead of a bare pause button.
+            Menu {
+                Button("Pause AOM", systemImage: "pause.fill") { appState.toggleGlobalEnabled() }
+                    .help("Pause every gesture, shortcut, snap and clipboard capture")
+                Divider()
+                Button("All Tools", systemImage: "square.grid.2x2") { showsOverview = false }
+                Button("Insights", systemImage: "chart.bar") { appState.selectedMainTab = .insights }
+            } label: {
+                Label("Status", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
             }
-            .buttonStyle(AOMRowButtonStyle())
-            .help("Pause every gesture, shortcut, snap and clipboard capture")
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Pause AOM, or open All Tools or Insights")
+            .accessibilityLabel("Status menu")
         case .paused:
             Button(action: resumeAOM) {
                 Label("Resume", systemImage: "play.fill")
@@ -1227,25 +1242,15 @@ struct AOMHomeView: View {
     }
 
     private var todayCard: some View {
-        let days = week()
-        let today = days.last ?? WorkspaceDay(date: Date(), actions: 0, captures: 0, copies: 0)
-        let total = days.reduce(0) { $0 + $1.total }
+        let today = week().last ?? WorkspaceDay(date: Date(), actions: 0, captures: 0, copies: 0)
         return AOMSection(usesRail ? "Activity" : "Today", padding: AOMSpace.cardPadding, fillsHeight: true, accessory: {
             AOMCardLink("Insights") { appState.selectedMainTab = .insights }
         }) {
-            VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                HStack(alignment: .top, spacing: AOMSpace.x3) {
-                    ForEach(WorkspaceDay.Kind.allCases) { kind in
-                        WorkspaceFigure(value: today.count(kind), label: kind.title, hue: kind.hue)
-                    }
-                }
-                VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                    Text(total == 0 ? "Last 7 days" : "Last 7 days · \(total.formatted())")
-                        .aomText(AOMFont.caption.weight(.medium), AOMColor.textSecondary)
-                        .monospacedDigit()
-                    WorkspaceWeekChart(days: days)
-                        .equatable()
-                        .frame(height: 96)
+            // 7.67 (redesign P1): today's counts beside the recent list; the
+            // week's chart is Insights', where it can be read properly.
+            HStack(alignment: .top, spacing: AOMSpace.x3) {
+                ForEach(WorkspaceDay.Kind.allCases) { kind in
+                    WorkspaceFigure(value: today.count(kind), label: kind.title, hue: kind.hue)
                 }
             }
         }
@@ -1551,22 +1556,18 @@ private struct WorkspaceQuickAction: View {
     let pinned: Bool
     let featured: Bool
     var opensPanel = false
-    /// 5.0: the hue of the module that runs it.
-    var tint: Color = AOMModule.automation.hue
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(_ title: String, symbol: String, active: Bool = true, keys: String? = nil, running: Bool = false,
          failed: Bool = false, live: Bool = false, help: String? = nil, pinned: Bool = false, featured: Bool,
-         tint: Color = AOMModule.automation.hue, opensPanel: Bool = false,
-         action: @escaping () -> Void) {
+         opensPanel: Bool = false, action: @escaping () -> Void) {
         self.failed = failed
         self.pinned = pinned
         self.featured = featured
         self.opensPanel = opensPanel
         self.title = title
         self.symbol = symbol
-        self.tint = tint
         self.active = active
         self.keys = keys
         self.running = running
@@ -1636,7 +1637,9 @@ private struct WorkspaceQuickAction: View {
                     Image(systemName: symbol)
                         .font(AOMFont.hero)
                         .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(active ? (live ? AOMColor.recording : tint) : AOMColor.textGuide)
+                        // 7.67 (redesign P1): one accent for every quick
+                        // action; the tool's colour stays in the sidebar.
+                        .foregroundStyle(active ? (live ? AOMColor.recording : Color.accentColor) : AOMColor.textGuide)
                         .symbolEffect(.pulse, options: .repeating, isActive: live && !reduceMotion)
                 }
                 Spacer(minLength: AOMSpace.x1)
@@ -1645,9 +1648,7 @@ private struct WorkspaceQuickAction: View {
                 } else if !active {
                     Label("Open", systemImage: "arrow.up.forward").font(AOMFont.callout)
                 } else if let keys {
-                    AOMKeycap(text: keys, prominent: true)
-                } else if pinned {
-                    Text("Pinned").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    AOMKeycap(text: keys)
                 }
                 destinationMark
             }
@@ -1711,7 +1712,7 @@ private struct WorkspaceQuickActionCell: View {
         let kind = command.kind
         WorkspaceQuickAction(command.title, symbol: command.symbol,
                              keys: kind.shortcut, live: command.endsRecording,
-                             help: command.help, featured: featured, tint: kind.module.hue,
+                             help: command.help, featured: featured,
                              opensPanel: command.opensPanel, action: action)
             .aomDropTarget(targeted, radius: AOMRadius.well)
             .draggable(kind.rawValue)

@@ -42,12 +42,11 @@ final class WorkspaceLaunchDeckTests: XCTestCase {
             .clipboardHistory, .measureScreen, .dropShelf, .muteMicrophone
         ]
         XCTAssertEqual(restored.visibleQuickActions, expected)
-        let fourColumns = WorkspaceHubLayout.commandColumns(width: 1043, count: expected.count)
-        let threeColumns = WorkspaceHubLayout.commandColumns(width: 703, count: expected.count)
-        // The same command starts a different row on resize. Moving it one
-        // step earlier still uses the visible sequence, not the hidden slot.
-        XCTAssertEqual(restored.visibleQuickActions[fourColumns], .clipboardHistory)
-        XCTAssertEqual(restored.visibleQuickActions[threeColumns], .copyText)
+        let columns = WorkspaceHubLayout.commandColumns(width: 1043, count: expected.count)
+        XCTAssertEqual(columns, 3)
+        // Moving a command one step earlier uses the visible sequence, not
+        // the hidden slot.
+        XCTAssertEqual(restored.visibleQuickActions[columns], .copyText)
         restored.move(.copyText, by: -1)
         XCTAssertEqual(Array(restored.visibleQuickActions.prefix(4)),
                        [.windowSwitcher, .captureArea, .copyText, .captureWindow])

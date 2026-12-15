@@ -1,6 +1,5 @@
 import AOMCore
 import AppKit
-import Charts
 import SwiftUI
 
 // 7.36 (review P2-02): split out of HomeDashboardView.swift — the setup card,
@@ -396,62 +395,6 @@ struct WorkspaceFigure: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label) today: \(value)")
-    }
-}
-
-/// Seven stacked bars (actions, captures, copies), starting at zero with
-/// weekday labels and at most three grid lines (HIG Charts); today's label
-/// is bold. A quiet sentence replaces the empty plot.
-struct WorkspaceWeekChart: View, Equatable {
-    let days: [WorkspaceDay]
-
-    var body: some View {
-        let peak = days.map(\.total).max() ?? 0
-        let today = days.last?.date
-        Chart {
-            ForEach(days) { day in
-                ForEach(WorkspaceDay.Kind.allCases) { kind in
-                    BarMark(x: .value("Day", day.date, unit: .day),
-                            y: .value("Count", day.count(kind)),
-                            width: .ratio(0.55))
-                        .foregroundStyle(by: .value("Kind", kind.title))
-                }
-            }
-        }
-        .chartForegroundStyleScale(domain: WorkspaceDay.Kind.allCases.map(\.title),
-                                   range: WorkspaceDay.Kind.allCases.map(\.hue))
-        .chartLegend(.hidden)
-        .chartYScale(domain: 0...max(4, peak))
-        .chartXAxis {
-            AxisMarks(values: days.map(\.date)) { value in
-                AxisValueLabel {
-                    if let date = value.as(Date.self) {
-                        Text(date, format: .dateTime.weekday(.narrow))
-                            .font(AOMFont.caption.weight(date == today ? .bold : .regular))
-                    }
-                }
-            }
-        }
-        .chartYAxis {
-            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { _ in
-                AxisGridLine()
-                AxisValueLabel().font(AOMFont.caption)
-            }
-        }
-        .overlay {
-            if peak == 0 {
-                Text("Nothing this week yet")
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
-                    .padding(.horizontal, AOMSpace.x2)
-                    .padding(.vertical, AOMSpace.x1)
-                    .background(AOMColor.overlaySurface, in: Capsule())
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Last 7 days")
-        .accessibilityValue(days.map { day in
-            "\(day.date.formatted(.dateTime.weekday(.wide))): \(day.actions) actions, \(day.captures) captures, \(day.copies) copies"
-        }.joined(separator: "; "))
     }
 }
 
