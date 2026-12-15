@@ -187,10 +187,12 @@ FIXTURES = {
         "menu.editor.panel.controls", dict(selected="clip.stack", included=True, inclusionEnabled=True,
              moveEarlierEnabled=True, moveLaterEnabled=True, draftOnly=True,
              draftOrder=["aom.launcher", "clip.stack", "focus.awake"])),
-    "sidebar-workspace": page(1, "Workspace", SIZES[0], "sidebar.layout", dict(narrow=True, shown=True),
-        "--aom-preview-sidebar-shown"),
-    "sidebar-activity": page(8, "Activity", SIZES[0], "sidebar.layout", dict(narrow=True, shown=True),
-        "--aom-preview-sidebar-shown"),
+    # Normal tab previews collapse the sidebar at minimum size. Keep an
+    # explicit opt-in pair for checking selected and idle symbols in contrast.
+    **{f"sidebar-{title.lower()}{suffix}": page(tab, title, SIZES[0], "sidebar.layout",
+        dict(narrow=True, shown=True), "--aom-preview-sidebar-shown", *flags)
+       for tab, title in ((1, "Workspace"), (8, "Activity"))
+       for suffix, flags in (("", ()), ("-contrast", ("--aom-preview-accessibility", "increase-contrast")))},
     "clipboard-ages": page(5, "Clipboard", SIZES[0], "clipboard.ages", dict(pinned=2, today=2, archive=2),
         "--aom-preview-clipboard-age-sections"),
     "audio-effects-saved": page(6, "Audio", SIZES[0], "Audio Mixing",
@@ -255,8 +257,10 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: wrong appearance, empty or horizontally clipped section: {facts}")
         if item.section.startswith("settings.") and "settings.window" not in info["sections"]:
             raise ValueError(f"{prefix}: not the actual Settings window")
-    if key in ("sidebar-workspace", "sidebar-activity"):
-        check_sidebar(info, selected=key == "sidebar-activity", mode=mode, shown=True)
+    if item.section == "sidebar.layout":
+        check_sidebar(info, selected=item.title == "Activity", mode=mode, shown=True)
+        if key.endswith("-contrast"):
+            check_accessibility(info, "increase-contrast", mode)
     if key == "menu-editor-draft":
         if info.get("contentLayoutRect") != [960, 600]:
             raise ValueError(f"{prefix}: wrong menu editor content size")
