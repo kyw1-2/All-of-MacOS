@@ -26,10 +26,6 @@ struct FolderRulesRuleEditor: View {
                         .help(savedEnabled(rule) ? "Turns this rule off" : "Shows what the rule would do, then turns it on")
                         .accessibilityLabel("Rule on")
                 }
-                modeControls(rule)
-                    .onChange(of: rule.id, initial: true) { _, id in
-                        if !rule.problems.isEmpty { model.editingNewRule = id }
-                    }
                 if let preview = model.turnOnPreview, preview.ruleID == rule.id {
                     FolderRulesTurnOnPreview(model: model, preview: preview)
                 } else if model.showsInlinePreview {
@@ -48,6 +44,13 @@ struct FolderRulesRuleEditor: View {
                 if !rule.problems.isEmpty {
                     AOMNotice(.warning, "This rule can't run yet", detail: rule.problems.joined(separator: " "))
                 }
+                // 7.67 (redesign P1): the rule reads first — what it looks
+                // for and what it does, in two lines — with the items it
+                // matches right under it; editing is a button, not a tab.
+                ruleTitle(rule)
+                    .onChange(of: rule.id, initial: true) { _, id in
+                        if !rule.problems.isEmpty { model.editingNewRule = id }
+                    }
                 if editing(rule) {
                     AOMSettingRow("Name", showsDivider: false) {
                         TextField("Rule name", text: model.binding(\.name, fallback: rule.name))
@@ -71,28 +74,23 @@ struct FolderRulesRuleEditor: View {
         model.editingNewRule == rule.id || editorOpen || !rule.problems.isEmpty
     }
 
-    private func modeControls(_ rule: FolderRule) -> some View {
-        HStack(spacing: AOMSpace.x3) {
-            Picker("Rule view", selection: Binding(get: { editing(rule) }, set: { edit in
-                model.editingNewRule = nil
-                editorOpen = edit
-            })) {
-                Text("Overview").tag(false)
-                Text("Edit Rule").tag(true)
+    private func ruleTitle(_ rule: FolderRule) -> some View {
+        let open = editing(rule)
+        return AOMSectionTitle(open ? "Edit Rule" : "Rule") {
+            // A rule that can't run yet keeps its editor open.
+            if rule.problems.isEmpty {
+                Button(open ? "Done" : "Edit Rule") {
+                    model.editingNewRule = nil
+                    editorOpen = !open
+                }
+                .help(open ? "Back to the rule in two lines" : "Change the conditions, the actions and the options")
             }
-            .disabled(!rule.problems.isEmpty)
-            .labelsHidden()
-            .aomSegmented()
-            .controlSize(.regular)
-            .fixedSize()
-            Spacer(minLength: 0)
             Button(action: toggleInspector) {
                 Label(inspectorOpen ? "Hide File Test" : "Test a File", systemImage: "doc.text.magnifyingglass")
             }
-            .buttonStyle(AOMSoftButtonStyle())
             .help("Test a file and review this rule’s history (⌥⌘I)")
         }
-        .padding(.horizontal, AOMSpace.rowInset)
+        .buttonStyle(AOMSoftButtonStyle())
     }
 
     private func savedEnabled(_ rule: FolderRule) -> Bool { model.draftBase?.isEnabled ?? rule.isEnabled }
@@ -939,25 +937,44 @@ struct FolderRulesResultTable: View {
                 .buttonStyle(.link)
                 .help("Select or clear all files that would run, including other pages")
             Spacer(minLength: 0)
-            Button(count == 0 ? "Run Selected" : "Run on \(count) Selected", systemImage: "play") {
-                if rule.actionsNeedingApproval.isEmpty { model.runPicked() }
-                else { confirmation = model.pickedPreviewItems }
+            // 7.67 (redesign P1): the preview is the review; running is its
+            // own step, with a last look that gives the counts and the clashes.
+            Button(count == 0 ? "Run Selected…" : "Run on \(count) Selected…", systemImage: "play") {
+                confirmation = model.pickedPreviewItems
             }
             .disabled(!available)
-            .help("Runs the rule now, only on the checked items")
-            .confirmationDialog("Run “\(rule.name)” on \(count) selected items?",
+            .help("Shows what will happen to the checked items, then runs the rule on them")
+            .confirmationDialog(count == 1 ? "Run “\(rule.name)” on 1 item?" : "Run “\(rule.name)” on \(count) items?",
                                 isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
                                 titleVisibility: .visible, presenting: confirmation) { ids in
-                Button("Run Selected") {
+                Button("Run") {
                     guard available, ids == model.pickedPreviewItems, model.draft == rule else { return }
                     model.runPicked()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
-                Text("This approves the rule’s actions for the selected files.")
+                Text(Self.runReview(model.pickedItems, approves: !rule.actionsNeedingApproval.isEmpty))
             }
         }
         .padding(AOMSpace.rowInset)
+    }
+
+    /// The last look before a run: what happens to how many, the names that
+    /// clash on the way (numbered, as in Finder) and the check each item
+    /// gets again. Pure.
+    static func runReview(_ items: [FolderRulePreviewItem], approves: Bool) -> String {
+        let groups = Dictionary(grouping: items) { $0.steps.joined(separator: ", then ") }
+            .sorted { $0.value.count == $1.value.count ? $0.key < $1.key : $0.value.count > $1.value.count }
+        var lines = groups.prefix(4).map { steps, group in
+            "\(group.count == 1 ? "1 item" : "\(group.count) items"): \(steps.isEmpty ? "no change" : steps)"
+        }
+        if groups.count > 4 { lines.append("And \(groups.count - 4) more kinds of change.") }
+        let clashes = Dictionary(grouping: items) { $0.steps.joined(separator: "\n") + "\n" + $0.info.name.lowercased() }
+            .values.filter { $0.count > 1 }.reduce(0) { $0 + $1.count }
+        if clashes > 0 { lines.append("\(clashes) share a name on the way and get a number, as in Finder.") }
+        lines.append("Each item is checked again first; one that changed since the preview is left alone.")
+        if approves { lines.append("This approves the rule’s actions for these files.") }
+        return lines.joined(separator: "\n")
     }
 
     private func table(_ items: [FolderRulePreviewItem]) -> some View {
