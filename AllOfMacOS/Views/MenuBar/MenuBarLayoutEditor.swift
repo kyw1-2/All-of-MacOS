@@ -68,7 +68,7 @@ struct MenuBarLayoutEditor: View {
                 header(lanes)
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
                     MenuBarMap(lanes: lanes, selectedID: $selectedID, cursorID: $cursorID, focused: $mapFocused,
-                               ink: laneInk, bar: laneColor, review: model.positionReview)
+                               ink: laneInk, bar: laneColor, review: model.positionReview, move: keyboardMove)
                     if let review = model.positionReview {
                         MenuBarScanDetails(review: review, lanes: lanes, sample: model.isSample, select: jump)
                     }
@@ -76,7 +76,6 @@ struct MenuBarLayoutEditor: View {
                 .padding(AOMSpace.x3)
                 .aomObjectCard()
                 placementBar
-                selectedItemPanel(lanes)
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     ForEach(MenuBarSection.allCases) { section in
                         strip(section, items: lanes[section] ?? [])
@@ -101,6 +100,9 @@ struct MenuBarLayoutEditor: View {
                     }
                 }
                 #endif
+                // 7.67 (redesign P1): the chosen icon's moves and settings
+                // open under the three lanes, which no longer move down.
+                selectedItemPanel(lanes)
             }
         }
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findFocused = true })
@@ -199,6 +201,15 @@ struct MenuBarLayoutEditor: View {
                 }
             }
         }
+    }
+
+    /// ⌥← and ⌥→ on the map: the same move as dragging, one section along the bar.
+    private func keyboardMove(_ entry: MenuBarLayoutItem, to section: MenuBarSection) {
+        guard !model.busy, !model.mirrorReadOnly, entry.lockedReason == nil,
+              MenuBarMap.allows(section, hiderOn: hiderOn) else { NSSound.beep(); return }
+        model.move(entry.id, to: section)
+        selectedID = entry.id
+        returnToMap(entry.id)
     }
 
     private func jump(to entry: MenuBarLayoutItem) {
@@ -459,7 +470,7 @@ struct MenuBarLayoutEditor: View {
             }
         }
         .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, wideBoard ? AOMSpace.x4 : AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
         .contentShape(Rectangle())
@@ -551,6 +562,7 @@ struct MenuBarLayoutEditor: View {
                 } else {
                     HStack(spacing: AOMSpace.x2) {
                         Text("Move to").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                            .help("On the map, ⌥← and ⌥→ move it too")
                         ForEach(MenuBarSection.allCases) { section in
                             Button(section.title) {
                                 guard selectedID == entry.id, model.items.contains(entry), !model.busy,
@@ -592,15 +604,13 @@ struct MenuBarLayoutEditor: View {
         let reading = model.positionReview?.positions[entry.id].map { "\nLast read: \($0.label)" } ?? ""
         let helpText: String = "\(entry.item.displayName) — \(entry.item.layoutOwnerName)" + reading
             + (entry.lockedReason.map { "\n\($0)" } ?? "\nDrag to another section")
-        let tile = wideBoard && showNames
-        let placement = tile
-            ? AnyLayout(VStackLayout(spacing: AOMSpace.x1))
-            : AnyLayout(HStackLayout(spacing: AOMSpace.x1))
         let obstruction = model.positionReview?.positions[entry.id]?.isObstructed == true
-        return placement {
-            MenuBarItemPicture(entry: entry, height: tile ? 26 : 21, ink: laneInk)
+        // 7.67 (redesign P1): picture and name side by side at every width,
+        // so the three lanes stay short and Always Hidden stays in view.
+        return HStack(spacing: AOMSpace.x1) {
+            MenuBarItemPicture(entry: entry, height: 21, ink: laneInk)
                 .padding(.horizontal, AOMSpace.x2)
-                .frame(minWidth: tile ? AOMSpace.x12 : AOMSpace.x8, minHeight: tile ? 36 : 28)
+                .frame(minWidth: AOMSpace.x8, minHeight: 28)
                 .background(laneColor, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             if showNames {
                 HStack(spacing: AOMSpace.x1) {
@@ -610,8 +620,7 @@ struct MenuBarLayoutEditor: View {
                     Text(entry.item.layoutLaneName)
                         .font(AOMFont.callout.weight(.medium))
                         .lineLimit(2)
-                        .multilineTextAlignment(tile ? .center : .leading)
-                        .frame(maxWidth: tile ? 98 : 176)
+                        .frame(maxWidth: 150, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else if entry.lockedReason != nil {
@@ -620,7 +629,7 @@ struct MenuBarLayoutEditor: View {
         }
             .foregroundStyle(selected ? AOMColor.selectionInk(active: active) : AOMColor.text)
             .padding(AOMSpace.x1)
-            .frame(minWidth: tile ? 94 : nil, minHeight: tile ? 68 : AOMSize.rowStandard)
+            .frame(minHeight: AOMSize.rowStandard)
             .background(fill, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 if obstruction {
@@ -987,6 +996,7 @@ struct MenuBarMap: View {
     let ink: Color
     let bar: Color
     var review: MenuBarPositionReview? = nil
+    var move: ((MenuBarLayoutItem, MenuBarSection) -> Void)? = nil
 
     static let barHeight: CGFloat = 38
     /// Left to right, as in the menu bar.
@@ -1005,7 +1015,8 @@ struct MenuBarMap: View {
         // 7.37 (D4): the keyboard's way in. Tab (with keyboard navigation
         // on) or a click gives the map the keyboard; ← and → walk the icons
         // left to right across the sections, Home and End go to the ends,
-        // Space or Return selects one for the moves below, Esc deselects.
+        // Space or Return selects one for the moves below, Esc deselects;
+        // 7.67: ⌥← and ⌥→ move the icon into the section beside it.
         // Each step says the icon's name, section and place (and whether it
         // is locked), so two icons with one name stay apart.
         .focusable()
@@ -1015,6 +1026,13 @@ struct MenuBarMap: View {
             if now { moveCursor(to: MenuBarMapCursor.landing(cursor: cursorID, selected: selectedID, in: lanes)) }
         }
         .onKeyPress(keys: [.leftArrow, .rightArrow, .home, .end]) { press in
+            if press.modifiers == .option, press.key == .leftArrow || press.key == .rightArrow, let move {
+                guard let entry = MenuBarMapCursor.order(lanes).first(where: { $0.id == (cursorID ?? selectedID) }),
+                      let index = Self.order.firstIndex(of: entry.section) else { return .handled }
+                let next = index + (press.key == .leftArrow ? -1 : 1)
+                if Self.order.indices.contains(next) { move(entry, Self.order[next]) } else { NSSound.beep() }
+                return .handled
+            }
             let step: MenuBarMapCursor.Step
             switch press.key {
             case .leftArrow: step = .left

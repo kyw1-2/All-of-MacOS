@@ -103,7 +103,7 @@ struct MenuBarControlPage: View {
     @ViewBuilder private var pageHeader: some View {
         if usesIconLayout {
             AOMPageHeader(tab == .layout ? "Arrange Icons" : tab.shortTitle, subtitle: summary,
-                          status: AOMStatus(headline, tone: headerTone),
+                          status: headline.map { AOMStatus($0, tone: headerTone) },
                           active: modules.isOn(.menuBarHider) || layout.isSample) {
                 if showsReadAgain { readAgainButton }
                 Button { setup = true } label: { Label("Icon Guide", systemImage: "questionmark.circle") }
@@ -216,12 +216,14 @@ struct MenuBarControlPage: View {
     /// 7.16 (GPT V07): off, no Accessibility, not read yet and "nothing
     /// hidden" are different states; apps are counted once across lanes and
     /// items without an owner aren't counted as an app.
-    private var headline: String {
+    /// 7.67 (redesign P1): none on Layout while all is well — the map's
+    /// brackets and the lanes already count the icons.
+    private var headline: String? {
         if layout.busy && !layout.isSample && modules.isOn(.menuBarHider) && AXIsProcessTrusted() {
             return "Updating the menu bar…"
         }
         if tab == .layout && (layout.isSample || (modules.isOn(.menuBarHider) && AXIsProcessTrusted() && layout.lastScanComplete && layout.lastRefresh != nil)) {
-            return MenuBarHeadline.configuration(layout.lanes)
+            return nil
         }
         return MenuBarHeadline.text(hidingOn: modules.isOn(.menuBarHider) || layout.isSample,
                              canRead: layout.isSample || AXIsProcessTrusted(),
@@ -285,13 +287,6 @@ enum MenuBarReadAgain {
 
 /// 7.16 (GPT V07): the Menu Bar page's headline, pure for the tests.
 enum MenuBarHeadline {
-    /// Preferences are not a claim about which icons are visible right now.
-    static func configuration(_ lanes: [MenuBarSection: [MenuBarLayoutItem]]) -> String {
-        let count = lanes.values.reduce(0) { $0 + $1.count }
-        let hidden = (lanes[.hidden]?.count ?? 0) + (lanes[.alwaysHidden]?.count ?? 0)
-        return "\(count) icon\(count == 1 ? "" : "s") · \(hidden) set to hide"
-    }
-
     /// The ordinary click never reveals the Always Hidden lane.
     static func revealHint(hidden: Int, always: Int) -> String {
         switch (hidden, always) {

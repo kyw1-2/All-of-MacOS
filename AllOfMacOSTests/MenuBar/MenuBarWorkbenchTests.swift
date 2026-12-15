@@ -122,8 +122,6 @@ final class MenuBarWorkbenchTests: XCTestCase {
         let hidden = entry("hidden", section: .hidden, x: -500)
         let always = entry("always", section: .alwaysHidden, x: -700)
         let all = [visible, notch, edge, hidden, always]
-        let lanes = Dictionary(grouping: all, by: \.section)
-        XCTAssertEqual(MenuBarHeadline.configuration(lanes), "5 icons · 2 set to hide")
         var panel = MenuBarPositionReview.Screen(id: 9, name: "Built-in",
             geometry: .init(frame: CGRect(x: 0, y: 0, width: 1000, height: 600),
                             notch: CGRect(x: 465, y: 0, width: 70, height: 30)))
