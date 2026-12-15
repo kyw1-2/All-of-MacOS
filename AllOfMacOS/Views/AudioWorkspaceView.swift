@@ -45,7 +45,8 @@ private let previewAlertFailure: Bool = {
 /// The master is always the Mac's default output. The mixer and the device
 /// settings share that instrument, not a single long scroll position.
 struct AudioWorkspaceView: View {
-    @ObservedObject private var service = AppAudioMixerService.shared
+    @StateObject private var updates = AudioMixerSurface(.shared, visible: false)
+    private var service: AppAudioMixerService { updates.service }
     @Environment(\.aomReduceMotion) private var reduceMotion
     @State private var searchText = ""
     @State private var deviceSearch = previewAlertFailure ? "alerts" : ""
@@ -104,7 +105,7 @@ struct AudioWorkspaceView: View {
         HStack(spacing: 0) {
             AOMPage(spacing: AOMSpace.x3) {
                 header
-                AudioMasterLine(service: service)
+                AudioMasterLine()
                 notices
                 deskBar(count: listing.count)
                 if devicesShown {
@@ -147,6 +148,7 @@ struct AudioWorkspaceView: View {
                                  prompt: devicesShown ? "Find Audio Settings" : "Filter Apps", focusRequest: $findRequest)
         }
         .environmentObject(toast)
+        .environmentObject(updates)
         .environmentObject(outputs)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .onChange(of: visible, initial: true) { _, apps in reportMix(apps, compact: compactRows, previewDetail: previewDetail) }
@@ -156,6 +158,7 @@ struct AudioWorkspaceView: View {
 #endif
         .aomToast(toast)
         .aomOnPageVisibilityChange { visible in
+            updates.setVisible(visible)
             pageVisible = visible
             updateMeter(visible && needsLevels)
             guard visible else { return }
@@ -165,6 +168,7 @@ struct AudioWorkspaceView: View {
             }
         }
         .onDisappear {
+            updates.setVisible(false)
             pageVisible = false
             updateMeter(false)
         }
@@ -192,6 +196,10 @@ struct AudioWorkspaceView: View {
         metering = needed
         if needed { service.beginMetering() } else { service.endMetering() }
     }
+
+    // The panel may still own a meter lease while this desk is covered.
+    // Drop the desk’s per-reading subscriptions too, not just its timer lease.
+    private var showsMeters: Bool { pageVisible || PresetManager.isUIPreview }
 
     // MARK: Inspector (D18)
 
@@ -256,7 +264,7 @@ struct AudioWorkspaceView: View {
     }
 
     private var mixSwitch: some View {
-        Toggle("App mixing", isOn: $service.soundEnabled)
+        Toggle("App mixing", isOn: updates.binding(\.soundEnabled))
             .toggleStyle(.switch)
             .help(service.soundEnabled ? "Turn off app audio processing" : "Apply saved app levels, outputs and effects")
             .accessibilityLabel("App mixing")
@@ -356,7 +364,7 @@ struct AudioWorkspaceView: View {
                 .labelsHidden()
                 .fixedSize()
                 .help("Rows or channel strips. Narrow windows always show rows.")
-                AudioMixerScopePicker(scope: $service.appScope)
+                AudioMixerScopePicker(scope: updates.binding(\.appScope))
                 Button { pickAndAddApplication() } label: { Label("Add App…", systemImage: "plus") }
                     .labelStyle(.iconOnly)
                     .help("Add an application to Favorites")
@@ -375,9 +383,9 @@ struct AudioWorkspaceView: View {
         } else {
             if matches.contains(.output) {
                 AOMSection(service.soundEnabled ? "Output Effects" : "Saved Effects · System balance stays live") {
-                    OutputBoostRow(service: service)
+                    OutputBoostRow()
                         .disabled(!service.soundEnabled)
-                    OutputEffectsPanel(service: service)
+                    OutputEffectsPanel()
                 }
             }
             if matches.contains(.input) || matches.contains(.alerts) {
@@ -453,7 +461,7 @@ struct AudioWorkspaceView: View {
             LazyHStack(alignment: .top, spacing: AOMSpace.x2) {
                 ForEach(visible) { app in
                     AudioChannelStrip(app: app, isSelected: selectedBundleID == app.bundleID,
-                                      inspectorShown: inspecting,
+                                      inspectorShown: inspecting, showsMeters: showsMeters,
                                       onSelect: { selectedBundleID = app.bundleID })
                         .id(app.id + ":" + app.bundleID)
                 }
@@ -484,7 +492,8 @@ struct AudioWorkspaceView: View {
             }
             ForEach(rows) { app in
                 ApplicationAudioRow(app: app, isSelected: selectedBundleID == app.bundleID, inspectorShown: inspecting,
-                                    compact: compact, initiallyExpanded: previewDetail && app.bundleID == "com.apple.Music",
+                                    compact: compact, showsMeters: showsMeters,
+                                    initiallyExpanded: previewDetail && app.bundleID == "com.apple.Music",
                                     onSelect: { selectedBundleID = app.bundleID })
                     .id(app.id + ":" + app.bundleID)
                 if app.id != rows.last?.id { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
@@ -1008,7 +1017,8 @@ struct AudioVolumeInteraction {
 struct AudioMasterLine: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var outputs: AudioWorkspaceOutputs
-    @ObservedObject var service: AppAudioMixerService
+    @EnvironmentObject private var updates: AudioMixerSurface
+    private var service: AppAudioMixerService { updates.service }
     /// A nonactivating panel has no active SwiftUI Scene.
     var floating = false
     @State private var switching: AudioOutputDevice?
@@ -1316,7 +1326,8 @@ enum AudioOutputSymbol {
 /// The first row under Devices: Magic Boost for everything the output plays
 /// and its preset (the output's mute and volume are on the master line).
 private struct OutputBoostRow: View {
-    @ObservedObject var service: AppAudioMixerService
+    @EnvironmentObject private var updates: AudioMixerSurface
+    private var service: AppAudioMixerService { updates.service }
 
     var body: some View {
         HStack(spacing: AOMSpace.x3) {
@@ -1364,7 +1375,8 @@ private struct BalanceEnd: View {
 /// Expanded output controls: equalizer, balance and HomePod effects, in the
 /// same label column as an app's effects.
 private struct OutputEffectsPanel: View {
-    @ObservedObject var service: AppAudioMixerService
+    @EnvironmentObject private var updates: AudioMixerSurface
+    private var service: AppAudioMixerService { updates.service }
     @EnvironmentObject private var outputs: AudioWorkspaceOutputs
     @State private var gesture = AudioDeviceGesture()
     @State private var balance: Float = 0
@@ -1376,9 +1388,9 @@ private struct OutputEffectsPanel: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x3) {
                 PanelLabel("Equalizer")
-                Toggle("Equalizer", isOn: $service.eqEnabled)
+                Toggle("Equalizer", isOn: updates.binding(\.eqEnabled))
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                Picker("Output equalizer preset", selection: $service.eqPreset) {
+                Picker("Output equalizer preset", selection: updates.binding(\.eqPreset)) {
                     ForEach(Array(AudioEQ.presets.keys.sorted()), id: \.self) { Text($0).tag($0) }
                     if service.eqPreset == "Custom" { Text("Custom").tag("Custom") }
                 }
@@ -1413,7 +1425,7 @@ private struct OutputEffectsPanel: View {
                     .controlSize(.small).disabled(!canAdjustBalance || gesture.active || balance == 0)
                 Spacer(minLength: 0)
             }
-            AirPlayProcessingControls(service: service, labelWidth: AudioRowMetrics.panelLabelWidth)
+            AirPlayProcessingControls(labelWidth: AudioRowMetrics.panelLabelWidth)
                 .disabled(!service.soundEnabled)
         }
         .padding(.leading, AOMSpace.rowSymbolInset)
@@ -1426,7 +1438,7 @@ private struct OutputEffectsPanel: View {
         .onDisappear { gesture.end() }
         .sheet(isPresented: $showEQ) {
             EqualizerSheet(title: "Output Equalizer", subtitle: "Applies after each app’s own equalizer",
-                           enabled: $service.eqEnabled, preset: $service.eqPreset,
+                           enabled: updates.binding(\.eqEnabled), preset: updates.binding(\.eqPreset),
                            gains: service.eqGains, onBand: { service.setBand($0, gain: $1) },
                            onDone: { showEQ = false })
         }
@@ -1755,7 +1767,8 @@ private struct DisclosureButton: View {
 
 struct ApplicationAudioRow: View {
     @Environment(\.controlActiveState) private var activeState
-    @ObservedObject private var service = AppAudioMixerService.shared
+    @EnvironmentObject private var updates: AudioMixerSurface
+    private var service: AppAudioMixerService { updates.service }
     @EnvironmentObject private var outputs: AudioWorkspaceOutputs
     private var presentation: AudioMixPresentation {
         outputs.presentation(for: app, enabled: service.soundEnabled, airPlayEffects: service.airPlayProcessingEnabled)
@@ -1768,15 +1781,17 @@ struct ApplicationAudioRow: View {
     let isSelected: Bool
     let inspectorShown: Bool
     let compact: Bool
+    let showsMeters: Bool
     let onSelect: () -> Void
     @State private var volume: Double
     @State private var expanded: Bool
 
-    init(app: AppAudioState, isSelected: Bool, inspectorShown: Bool, compact: Bool, initiallyExpanded: Bool = false,
-         onSelect: @escaping () -> Void) {
+    init(app: AppAudioState, isSelected: Bool, inspectorShown: Bool, compact: Bool, showsMeters: Bool = true,
+         initiallyExpanded: Bool = false, onSelect: @escaping () -> Void) {
         self.app = app
         self.isSelected = isSelected
         self.inspectorShown = inspectorShown
+        self.showsMeters = showsMeters
         self.onSelect = onSelect
         self.compact = compact
         _volume = State(initialValue: Double(min(max(app.gain, 0), 1)) * Double(app.overdrive))
@@ -1877,7 +1892,7 @@ struct ApplicationAudioRow: View {
         // A separate signal line below the fixed gain track. The live
         // signal should never appear to be a moving volume control.
         .overlay {
-            if display.showsMeter {
+            if showsMeters && display.showsMeter {
                 AppAudioOnFaceMeter(reading: service.meters.reading(for: app), volume: volume,
                                     previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil)
             }
@@ -2029,7 +2044,8 @@ struct AppAudioOnFaceMeter: View {
 struct AudioAppRouteMenu: View {
     @EnvironmentObject private var outputs: AudioWorkspaceOutputs
     @EnvironmentObject private var toast: AOMToastModel
-    @ObservedObject private var service = AppAudioMixerService.shared
+    @EnvironmentObject private var updates: AudioMixerSurface
+    private var service: AppAudioMixerService { updates.service }
     let app: AppAudioState
     let compact: Bool
 
@@ -2120,7 +2136,8 @@ struct AudioAppRouteMenu: View {
 /// the controls) or in the page's inspector (D18: labels above, controls the
 /// inspector's width). The audio engine and its lifecycle are unchanged.
 private struct ApplicationAudioEffects: View {
-    @ObservedObject private var service = AppAudioMixerService.shared
+    @EnvironmentObject private var updates: AudioMixerSurface
+    private var service: AppAudioMixerService { updates.service }
     @EnvironmentObject private var outputs: AudioWorkspaceOutputs
     @EnvironmentObject private var toast: AOMToastModel
     @Environment(\.undoManager) private var undoManager
@@ -2430,7 +2447,8 @@ struct AudioChannelStrip: View {
     /// Three strips and their dividers, the least the bank is shown at.
     static let minimumBankWidth: CGFloat = width * 3 + AOMSpace.x2 * 2
 
-    @ObservedObject private var service = AppAudioMixerService.shared
+    @EnvironmentObject private var updates: AudioMixerSurface
+    private var service: AppAudioMixerService { updates.service }
     @EnvironmentObject private var outputs: AudioWorkspaceOutputs
     private var presentation: AudioMixPresentation {
         outputs.presentation(for: app, enabled: service.soundEnabled, airPlayEffects: service.airPlayProcessingEnabled)
@@ -2438,14 +2456,17 @@ struct AudioChannelStrip: View {
     let app: AppAudioState
     let isSelected: Bool
     let inspectorShown: Bool
+    let showsMeters: Bool
     @State private var showsEffects = false
     let onSelect: () -> Void
     @State private var volume: Double
 
-    init(app: AppAudioState, isSelected: Bool, inspectorShown: Bool, onSelect: @escaping () -> Void) {
+    init(app: AppAudioState, isSelected: Bool, inspectorShown: Bool, showsMeters: Bool,
+         onSelect: @escaping () -> Void) {
         self.app = app
         self.isSelected = isSelected
         self.inspectorShown = inspectorShown
+        self.showsMeters = showsMeters
         self.onSelect = onSelect
         _volume = State(initialValue: Double(min(max(app.gain, 0), 1)) * Double(app.overdrive))
     }
@@ -2492,7 +2513,7 @@ struct AudioChannelStrip: View {
                                   _ = service.setVolume(newValue, bundleID: app.bundleID)
                               }),
                               muted: app.muted, presentation: display,
-                              reading: display.showsMeter ? service.meters.reading(for: app) : nil,
+                              reading: showsMeters && display.showsMeter ? service.meters.reading(for: app) : nil,
                               previewLevel: PresetManager.isUIPreview && app.isPlaying ? 0.62 : nil,
                               name: app.name)
                 .frame(height: Self.faderHeight)

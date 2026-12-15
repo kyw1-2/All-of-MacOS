@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import CoreAudio
+import Combine
 import SwiftUI
 
 /// A single partition per refresh for the rows, channel bank, selection and
@@ -843,8 +844,41 @@ final class AppAudioMeters {
     }
 }
 
+/// A retained Audio page and a transient Floating Mixer share one service,
+/// not one refresh lifetime. Forwarding changes per surface also means every
+/// child (including menus and the inspector) sees the same live model. The
+/// gate never caches device or control values, only a missed-change bit.
+@MainActor
+final class AudioSurfaceUpdates<Service: ObservableObject>: ObservableObject {
+    let service: Service
+    private let changes: AOMPageObservation
+    let objectWillChange: ObservableObjectPublisher
+
+    init(_ service: Service, visible: Bool = true) {
+        self.service = service
+        let changes = AOMPageObservation([service.aomChanges])
+        self.changes = changes
+        objectWillChange = changes.objectWillChange
+        changes.setActive(visible)
+    }
+
+    func setVisible(_ visible: Bool) { changes.setActive(visible) }
+
+    func binding<Value>(_ path: ReferenceWritableKeyPath<Service, Value>) -> Binding<Value> {
+        Binding(get: { [service] in service[keyPath: path] }, set: { [service] in service[keyPath: path] = $0 })
+    }
+}
+
+typealias AudioMixerSurface = AudioSurfaceUpdates<AppAudioMixerService>
+
 private struct AppAudioMixerView: View {
-    @ObservedObject var service: AppAudioMixerService
+    @StateObject private var updates: AudioMixerSurface
+    private var service: AppAudioMixerService { updates.service }
+
+    init(service: AppAudioMixerService) {
+        _updates = StateObject(wrappedValue: AudioMixerSurface(service))
+    }
+
     @StateObject private var outputs = AudioWorkspaceOutputs()
     @StateObject private var toast = AOMToastModel()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -872,11 +906,11 @@ private struct AppAudioMixerView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x2)
                 if service.isSupported {
-                    Toggle("Enable mixing", isOn: $service.soundEnabled)
+                    Toggle("App mixing", isOn: updates.binding(\.soundEnabled))
                         .toggleStyle(.switch)
                         .controlSize(.small)
                         .help(service.soundEnabled ? "Turn off app audio processing" : "Turn on app audio processing")
-                        .accessibilityLabel("Enable mixing")
+                        .accessibilityLabel("App mixing")
                 }
                 Button { service.hide() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textSecondary) }
                     .buttonStyle(.plain)
@@ -896,6 +930,7 @@ private struct AppAudioMixerView: View {
             Divider()
             appList(listing).frame(minHeight: Self.appListMinimum)
         }
+        .environmentObject(updates)
         .environmentObject(outputs)
         .environmentObject(toast)
         .aomToast(toast)
@@ -920,7 +955,7 @@ private struct AppAudioMixerView: View {
                 }
                 .padding(AOMSpace.x3)
             }
-            AudioMasterLine(service: service, floating: true)
+            AudioMasterLine(floating: true)
                 .padding(.horizontal, AOMSpace.x3)
             if !service.soundEnabled {
                 Text(service.isSupported ? "Mixing off. Saved values apply when you enable mixing." :
@@ -958,7 +993,7 @@ private struct AppAudioMixerView: View {
         .help("HomePod and AirPlay effects, EQ and an Audio Unit for this output")
         if showsOutputEffects {
             Divider()
-            AirPlayProcessingControls(service: service)
+            AirPlayProcessingControls()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(AOMSpace.x3)
             Divider()
@@ -1001,7 +1036,7 @@ private struct AppAudioMixerView: View {
                     .focused($filterFocused)
                     .onAppear { DispatchQueue.main.async { filterFocused = false } }
                     .accessibilityLabel("Filter applications")
-                AudioMixerScopePicker(scope: $service.appScope)
+                AudioMixerScopePicker(scope: updates.binding(\.appScope))
                 Button { addApp() } label: { Image(systemName: "plus") }
                     .buttonStyle(.borderless)
                     .help("Add an app that isn't open, to set it up before it plays")
@@ -1129,7 +1164,8 @@ struct EQSection: View {
 /// page passes its label column's width (`labelWidth`) so the name sits in
 /// that column and the status lines up under the switch.
 struct AirPlayProcessingControls: View {
-    @ObservedObject var service: AppAudioMixerService
+    @EnvironmentObject private var updates: AudioMixerSurface
+    private var service: AppAudioMixerService { updates.service }
     /// The Audio page's label column; nil in the mixer panel.
     var labelWidth: CGFloat?
 
@@ -1160,7 +1196,7 @@ struct AirPlayProcessingControls: View {
     }
 
     private var toggle: some View {
-        Toggle("HomePod / AirPlay effects", isOn: $service.airPlayProcessingEnabled)
+        Toggle("HomePod / AirPlay effects", isOn: updates.binding(\.airPlayProcessingEnabled))
             .toggleStyle(.switch).controlSize(.small)
             .disabled(!service.soundEnabled)
     }
@@ -1173,7 +1209,7 @@ struct AirPlayProcessingControls: View {
     @ViewBuilder
     private var stableDynamicsToggle: some View {
         if usesQueuedAirPlay {
-            Toggle("Stable AirPlay dynamics (reduce crackling)", isOn: $service.stableAirPlayDynamics)
+            Toggle("Stable AirPlay dynamics (reduce crackling)", isOn: updates.binding(\.stableAirPlayDynamics))
                 .toggleStyle(.switch).controlSize(.small)
                 .disabled(!service.soundEnabled || !service.airPlayProcessingEnabled)
         }
