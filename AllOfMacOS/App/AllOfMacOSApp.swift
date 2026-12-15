@@ -1,5 +1,6 @@
 import AOMCore
 import SwiftUI
+import UniformTypeIdentifiers
 import AppKit
 
 /// The process entry: `AOMMain/main.swift` calls `main()` (7.57: the app is a library, Package.swift says why).
@@ -241,7 +242,7 @@ struct BackupSettingsView: View {
                     AOMToggleRow("Enable automatic backups",
                                  detail: "A copy of your automations, profiles and settings each time they change",
                                  symbol: "clock.arrow.circlepath", isOn: $backupsEnabled)
-                    AOMSettingRow("Backups to keep", detail: "Older snapshots are removed automatically",
+                    AOMSettingRow("Backups to keep", detail: "Only verified backups created on this Mac are removed automatically",
                                   symbol: "archivebox") {
                         // The shared row slider (track and value widths of
                         // every settings slider; twenty steps slide freely).
@@ -283,6 +284,13 @@ struct BackupSettingsView: View {
                     .help("Open the backup folder in Finder")
                 } content: {
                     backupRows
+                    if let visit = listing.request, listing.phase == .ready {
+                        AOMSettingRow("Older or copied backup", detail: "Review a backup in this folder without adding it to automatic cleanup.",
+                                      symbol: "doc.badge.clock") {
+                            Button("Choose File…") { choosePreviousBackup(from: visit) }
+                                .accessibilityLabel("Choose an older or copied backup to review")
+                        }
+                    }
                 }
             }
             .aomSettingsSheetContent()
@@ -329,7 +337,7 @@ struct BackupSettingsView: View {
             }
         case .ready:
             if listing.rows.isEmpty {
-                AOMInlineEmpty(symbol: "doc.badge.clock", message: "No backups found yet.")
+                AOMInlineEmpty(symbol: "doc.badge.clock", message: "No automatic backups on this Mac yet.")
             } else if let visit = listing.request {
                 ForEach(listing.rows, id: \.url) { backup in
                     let date = Self.dateFormatter.string(from: backup.date)
@@ -349,8 +357,24 @@ struct BackupSettingsView: View {
         }
     }
 
-    private func check(_ url: URL, from visit: BackupFolderListing.Request) -> Bool {
-        guard listing.allows(url, from: visit, current: PresetManager.configuredBackupDirectory) else {
+    private func choosePreviousBackup(from visit: BackupFolderListing.Request) {
+        guard listing.request == visit, visit.directory == PresetManager.configuredBackupDirectory else { return }
+        let panel = AOMFilePicker.open(files: true, folders: false, multiple: false, types: [.json],
+                                       directory: visit.directory, title: "Choose an AOM Backup",
+                                       message: "Choose a preset_backup_… JSON file in the current backup folder.",
+                                       prompt: "Review")
+        panel.resolvesAliases = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let choice = listing.nominated(url, from: visit, current: PresetManager.configuredBackupDirectory) else {
+            appState.presetOperationReporter("Backup Unavailable", "Choose an AOM backup in the current folder.", .failure)
+            return
+        }
+        confirmRestore(choice.url, date: choice.date, from: visit, nominated: choice)
+    }
+
+    private func check(_ url: URL, from visit: BackupFolderListing.Request,
+                       nominated: PresetManager.BackupInfo? = nil) -> Bool {
+        guard listing.allows(url, from: visit, current: PresetManager.configuredBackupDirectory, nominated: nominated) else {
             refresh()
             appState.presetOperationReporter("Backup Unavailable",
                                              "The backup or folder changed. Choose a backup again.", .failure)
@@ -369,8 +393,9 @@ struct BackupSettingsView: View {
 
     /// One backup restores the automations, and — when it was saved with
     /// them — the settings of the same moment (e.g. on a new Mac).
-    private func confirmRestore(_ url: URL, date: Date, from visit: BackupFolderListing.Request) {
-        guard check(url, from: visit) else { return }
+    private func confirmRestore(_ url: URL, date: Date, from visit: BackupFolderListing.Request,
+                                nominated: PresetManager.BackupInfo? = nil) {
+        guard check(url, from: visit, nominated: nominated) else { return }
         // What would change, before anything does.
         guard let source = try? PresetManager.prepareRestore(of: url) else {
             appState.presetOperationReporter("Could Not Read the Backup",
@@ -390,7 +415,7 @@ struct BackupSettingsView: View {
         if hasSettings { alert.addButton(withTitle: "Restore Automations and Settings") }
         alert.addButton(withTitle: "Cancel")
         guard let confirmed = BackupFolderListing.confirmed(source, response: alert.runModal()),
-              check(confirmed.url, from: visit) else { return }
+              check(confirmed.url, from: visit, nominated: nominated) else { return }
         appState.restorePresetBackup(confirmed)
         refresh()
     }

@@ -88,46 +88,38 @@ class PresetManager {
         set { UserDefaults.standard.set(newValue, forKey: "AOMMaxBackups") }
     }
 
-    /// Only files AOM wrote itself are backups. A custom backup folder may
-    /// hold anything; until 3.3.1 every *.json in it was listed, offered as
-    /// "latest backup" at launch and deleted past the retention limit
-    /// (audit 2026-10-28 F07).
+    /// A recognized filename is a display hint, never proof of ownership.
+    /// A copied or legacy file is only read on explicit user selection.
     static func isPresetBackup(_ url: URL) -> Bool {
-        url.pathExtension == "json" && url.lastPathComponent.hasPrefix("preset_backup_")
+        let name = url.lastPathComponent
+        return name.range(of: #"^preset_backup_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}(-before-(import|restore))?(-[0-9a-fA-F]{4}|-[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})?\.json\z"#, options: .regularExpression) != nil
     }
 
-    /// Snapshots taken before a preset is replaced keep their own retention,
-    /// so a run of later edits cannot prune the only copy of the old preset.
+    /// Snapshots taken before a preset is replaced keep their own retention.
     static func isSafetySnapshot(_ url: URL) -> Bool {
         isPresetBackup(url) && url.deletingPathExtension().lastPathComponent.contains("-before-")
     }
     static let maxSafetySnapshots = 5
-
-    /// The preset backups in `directory`, newest first by creation date (each
-    /// date read once). 7.61 (Oracle function review E021): the list, the
-    /// prune and the launch fallback enumerated them three times over.
-    private static func backupFiles(in directory: URL) throws -> [URL] {
-        try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.creationDateKey, .fileSizeKey])
-            .filter(isPresetBackup)
-            .map { ($0, (try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) }
-            .sorted { $0.1 > $1.1 }
-            .map { $0.0 }
-    }
+    private static let backupSaveLock = NSLock()
 
     typealias BackupInfo = (date: Date, size: Int64, url: URL)
 
-    /// Settings must distinguish an unreadable folder from an empty one.
+    static func backupInfo(_ url: URL) -> BackupInfo? {
+        let fresh = URL(fileURLWithPath: url.path, isDirectory: false)
+        guard isPresetBackup(fresh),
+              let info = try? fresh.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .creationDateKey]),
+              info.isRegularFile == true, info.isSymbolicLink == false,
+              let size = info.fileSize, let date = info.creationDate else { return nil }
+        return (date: date, size: Int64(size), url: url)
+    }
+
+    /// No enumeration of arbitrary contents of the user's chosen directory.
     static func readBackups(in directory: URL) throws -> [BackupInfo] {
-        let files: [URL]
-        do { files = try backupFiles(in: directory) }
-        catch let error as CocoaError where error.code == .fileReadNoSuchFile && directory == defaultBackupDirectory {
-            // The first automatic backup creates this directory; opening
-            // Settings alone need not create anything on disk.
+        do {
+            let store = try PresetBackupFolder(directory)
+            return store.pairs.compactMap { backupInfo(store.url($0)) }
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile && directory == defaultBackupDirectory {
             return []
-        }
-        return files.map { url in
-            let vals = try? url.resourceValues(forKeys: [.creationDateKey, .fileSizeKey])
-            return (date: vals?.creationDate ?? .distantPast, size: Int64(vals?.fileSize ?? 0), url: url)
         }
     }
 
@@ -354,60 +346,38 @@ class PresetManager {
         return reasons
     }()
 
-    /// Writes one backup file and prunes old ones. `reason` marks a safety
-    /// snapshot ("before-import", "before-restore") with its own retention.
-    /// `protecting` is never pruned by this save (the backup being restored).
+    /// Serialize publishes across both the background writer and explicit
+    /// snapshots. Only a fully committed pair can replace an earlier one.
     @discardableResult
     static func saveBackup(data: Data, reason: String? = nil, directory: URL = backupDirectory,
                            settings defaults: UserDefaults = .standard, protecting: URL? = nil) -> URL? {
-        // 3.4.0 audit: every launch and every save wrote another rolling
-        // backup even when nothing had changed, so five identical copies of
-        // the current preset pushed every older version out. When the preset
-        // and the settings are the newest backup's, that backup is kept.
-        if reason == nil, let newest = newestRollingBackup(in: directory),
-           (try? Data(contentsOf: newest)) == data,
-           let saved = readSettings(fromFile: settingsURL(forBackup: newest)),
-           settingsMatch(saved, defaults) {
-            saveUserDefaultsBackup(from: defaults, to: directory)
-            return newest
-        }
-        let timestamp = AOMFormatters.date("yyyy-MM-dd_HH-mm-ss").string(from: Date())
-        let suffix = reason.map { "-\($0)" } ?? ""
-        var backupURL = directory.appendingPathComponent("preset_backup_\(timestamp)\(suffix).json")
-        // Two saves in one second used to overwrite each other.
-        if FileManager.default.fileExists(atPath: backupURL.path) {
-            backupURL = directory.appendingPathComponent("preset_backup_\(timestamp)\(suffix)-\(UUID().uuidString.prefix(4)).json")
-        }
-        var saved: URL?
+        backupSaveLock.lock()
+        defer { backupSaveLock.unlock() }
         do {
-            try data.write(to: backupURL, options: .atomic)
-            presetLog.info("Backup saved to \(backupURL.path, privacy: .private)")
-            // Each backup keeps the settings of its own moment, so restoring
-            // an older backup restores older settings too. (The single
-            // settings_backup.plist below is rewritten by every save.)
-            // 7.59 (line audit W04/W13): only a complete backup counts and may
-            // push older ones out; a preset without its settings may not.
-            if saveUserDefaultsBackup(from: defaults, toFile: settingsURL(forBackup: backupURL)) {
-                saved = backupURL
-                pruneOldBackups(in: directory, protecting: protecting)
+            let store = try PresetBackupFolder(directory)
+            if reason == nil, let newest = store.pairs.first(where: { !isSafetySnapshot(store.url($0)) }),
+               let pair = try? store.contents(newest), pair.preset == data,
+               let saved = readSettings(from: pair.settings), settingsMatch(saved, defaults) {
+                return store.url(newest)
             }
+            let timestamp = AOMFormatters.date("yyyy-MM-dd_HH-mm-ss").string(from: Date())
+            let suffix = reason.map { "-\($0)" } ?? ""
+            let name = "preset_backup_\(timestamp)\(suffix)-\(UUID().uuidString).json"
+            let settings = try settingsData(from: defaults)
+            let url = try store.publish(data, settings: settings, name: name, protecting: protecting)
+            do { try store.updateMirror(settings) }
+            catch { presetLog.notice("The legacy settings file was left alone; the complete backup was saved.") }
+            return url
         } catch {
-            presetLog.error("Failed to save backup: \(error.localizedDescription, privacy: .public)")
+            presetLog.error("Could not save a complete backup: \(error.localizedDescription, privacy: .private)")
+            return nil
         }
-        // The latest settings, kept for older tools that read this file.
-        saveUserDefaultsBackup(from: defaults, to: directory)
-        return saved
     }
 
     /// The settings saved with one preset backup:
     /// `preset_backup_….json` → `preset_backup_….settings.plist`.
     static func settingsURL(forBackup url: URL) -> URL {
         url.deletingPathExtension().appendingPathExtension("settings.plist")
-    }
-
-    /// The newest rolling backup (not a safety snapshot) in `directory`.
-    static func newestRollingBackup(in directory: URL) -> URL? {
-        listBackups(in: directory).first { !isSafetySnapshot($0.url) }?.url
     }
 
     /// Whether a settings file holds exactly the backed-up settings of
@@ -449,12 +419,6 @@ class PresetManager {
         return backedUpKeySet.contains(key) || backedUpSettingPrefixes.contains { key.hasPrefix($0) }
     }
 
-    /// Writes the backed-up settings to the latest-settings file in `directory`.
-    @discardableResult
-    static func saveUserDefaultsBackup(from defaults: UserDefaults = .standard, to directory: URL = backupDirectory) -> Bool {
-        saveUserDefaultsBackup(from: defaults, toFile: directory.appendingPathComponent(settingsBackupFileName))
-    }
-
     /// Written into every settings file so a restore can say which version
     /// made it. Not settings: a settings restore never applies them.
     static let backupFormatKey = "AOMBackupFormat"
@@ -467,11 +431,7 @@ class PresetManager {
     static let backupFamiliesKey = "AOMBackupFamilies"
     static let settingsFormat = 2
 
-    /// Writes the backed-up settings to `file`, including which of them were
-    /// unset, so even an empty profile can be restored. Returns false when
-    /// the file could not be written.
-    @discardableResult
-    static func saveUserDefaultsBackup(from defaults: UserDefaults = .standard, toFile url: URL) -> Bool {
+    static func settingsData(from defaults: UserDefaults) throws -> Data {
         let current = backedUpSettings(in: defaults)
         var dict = current.values
         let unset = current.unset
@@ -481,9 +441,7 @@ class PresetManager {
         dict[backupCreatedKey] = Date()
         dict[backupUnsetKeysKey] = unset.sorted()
         dict[backupFamiliesKey] = backedUpSettingPrefixes
-        let written = (dict as NSDictionary).write(to: url, atomically: true)
-        if !written { presetLog.error("Settings backup could not be written to \(url.path, privacy: .private)") }
-        return written
+        return try PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
     }
 
     /// One settings file, read into memory: a restore applies this, so it
@@ -535,7 +493,13 @@ class PresetManager {
     /// settings AOM backs up are kept; anything else in the file (a token, a
     /// path from another machine, the pause switch) is ignored.
     static func readSettings(fromFile url: URL) -> SettingsSnapshot? {
-        guard let dict = NSDictionary(contentsOf: url) as? [String: Any] else { return nil }
+        guard let bytes = try? BoundedFileData.read(from: url, maximumBytes: 8 << 20) else { return nil }
+        return readSettings(from: bytes)
+    }
+
+    private static func readSettings(from bytes: Data) -> SettingsSnapshot? {
+        guard let dict = (try? PropertyListSerialization.propertyList(from: bytes, options: [], format: nil))
+                as? [String: Any] else { return nil }
         let format = dict[backupFormatKey] as? Int ?? 0
         let values = dict.filter { isBackedUpSetting($0.key) }
         // Format 1 and the 3.3.0 file do not say what was unset.
@@ -659,42 +623,17 @@ class PresetManager {
         return "General"
     }
 
-    private static func pruneOldBackups(in directory: URL = backupDirectory, protecting: URL? = nil) {
-        do {
-            let files = try backupFiles(in: directory)
-            let rolling = files.filter { !isSafetySnapshot($0) }
-            let snapshots = files.filter(isSafetySnapshot)
-            // Compared as resolved paths: /var and /private/var are one folder.
-            let kept = protecting?.resolvingSymlinksInPath().path
-            for file in rolling.dropFirst(maxBackups) + snapshots.dropFirst(maxSafetySnapshots)
-            where file.resolvingSymlinksInPath().path != kept {
-                try? FileManager.default.removeItem(at: file)
-                try? FileManager.default.removeItem(at: settingsURL(forBackup: file))
-                presetLog.debug("Pruned old backup: \(file.lastPathComponent, privacy: .public)")
-            }
-        } catch {
-            presetLog.error("Failed to prune backups: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// Returns the most recent backup that can be read, if any. 3.4.0 audit:
-    /// only the newest file was tried, so one unreadable backup (written by
-    /// a newer AOM, or damaged) hid every older one that would have loaded.
+    /// Startup must not silently adopt an unmarked, copied, edited or
+    /// incomplete pair. Explicit restores still use the immutable preview.
     static func loadLatestBackup(in directory: URL = backupDirectory) -> Preset? {
-        do {
-            for file in try backupFiles(in: directory) {
-                guard let data = try? Data(contentsOf: file), let preset = try? PresetCodec.decode(data) else {
-                    presetLog.notice("Backup could not be read, trying an older one: \(file.lastPathComponent, privacy: .public)")
-                    continue
-                }
-                presetLog.notice("Restoring from backup: \(file.lastPathComponent, privacy: .public)")
-                return preset
-            }
-            return nil
-        } catch {
-            presetLog.error("Failed to load backup: \(error.localizedDescription, privacy: .public)")
-            return nil
+        guard let store = try? PresetBackupFolder(directory) else { return nil }
+        for pair in store.pairs {
+            guard let bytes = try? store.contents(pair),
+                  readSettings(from: bytes.settings) != nil,
+                  let preset = try? PresetCodec.decode(bytes.preset) else { continue }
+            return preset
         }
+        return nil
     }
 
     // MARK: - Load
