@@ -225,7 +225,7 @@ final class RemoteSyncPathTests: XCTestCase {
     }
 
     func testMissingRootIsNotAnEmptyAuthoritativeMirror() async throws {
-        let client = ListingStub(tree: [:], reads: Reads(), throwIfMissing: true)
+        let client = ListingStub(tree: [:], reads: Reads(), notFound: ["/mirror"])
         let listing = try await client.listRecursively("/mirror")
         XCTAssertFalse(listing.complete)
         let local = ["keep.txt": FileSyncPlanner.Entry(size: 1)]
