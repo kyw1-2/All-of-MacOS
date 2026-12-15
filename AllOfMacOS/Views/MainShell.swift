@@ -435,9 +435,11 @@ struct AOMSidebar: View, Equatable {
         case .home: AOMWorkspaceSidebarBadge()
         case .gestures:
             if !engineOn { AOMSidebarStatusBadge(text: "Paused", tone: .neutral) }
-        case .capture: AOMRecordingSidebarBadge()
-        case .clipboard: AOMClipboardSidebarBadge()
-        case .audio: AOMAudioSidebarBadge()
+        case .capture: AOMLiveSidebarBadge(.recording)
+        case .clipboard:
+            if engineOn { AOMLiveSidebarBadge(.clipboard) }
+            else { AOMSidebarStatusBadge(text: "Paused").accessibilityLabel("History paused with AOM") }
+        case .audio: AOMLiveSidebarBadge(.audio)
         case .folderRules, .textActions, .files, .focus:
             if let module = AOMModule(tab: tab), let status = AOMModuleStatusBoard.status(for: module) {
                 AOMModuleSidebarBadge(status: status)
@@ -460,8 +462,19 @@ struct AOMSidebar: View, Equatable {
                                                  set: { appState.setSnappingEnabled($0) }))
                 .disabled(!engineOn)
         case .clipboard:
-            Toggle("Clipboard History", isOn: Binding(get: { !ClipboardStore.shared.paused },
-                                                      set: { $0 ? ClipboardStore.shared.resume() : ClipboardStore.shared.pause() }))
+            let store = ClipboardStore.shared
+            if !store.settings.enabled {
+                Button("Clipboard History Settings…") { AOMModuleSwitches.openSettings(.clipboard) }
+            } else {
+                Toggle(engineOn ? "Collect Clipboard History" : "History Paused with AOM", isOn: Binding(
+                    get: { engineOn && store.settings.enabled && !store.paused },
+                    set: { collect in
+                        // The menu may still be open after Settings or AOM changed.
+                        guard appState.globalEnabled, store.settings.enabled, collect == store.paused else { return }
+                        collect ? store.resume() : store.pause()
+                    }))
+                    .disabled(!engineOn)
+            }
         case .audio:
             if AppAudioMixerService.shared.isSupported {
                 Toggle("App Audio", isOn: Binding(get: { AppAudioMixerService.shared.soundEnabled },
@@ -983,8 +996,8 @@ enum AOMPaletteShortcut {
 
 // MARK: - Sidebar badges
 
-// Only the small status badge observes recording ticks/clipboard updates.
-// Navigation selection and the full List no longer redraw for these events.
+// Only the small status badge observes the state flags it displays.
+// Recording ticks, clipboard entries and mixer levels never reach it.
 
 /// State and warnings are readable words, with a glyph as a second cue
 /// when needed. Selected ink comes from the native list, including inactive.
@@ -1049,30 +1062,72 @@ private struct AOMModuleSidebarBadge: View {
     }
 }
 
-private struct AOMRecordingSidebarBadge: View {
-    @ObservedObject private var recording = ScreenRecordingService.shared
-    var body: some View {
-        if recording.isRecording {
-            AOMSidebarStatusBadge(text: recording.isPaused ? "Paused" : "Rec", tone: .recording)
+struct AOMSidebarSignal: Equatable {
+    let text: String
+    let detail: String
+    var tone: AOMTone = .neutral
+
+    static func recording(active: Bool, paused: Bool) -> Self? {
+        guard active else { return nil }
+        return Self(text: paused ? "Paused" : "Rec",
+                    detail: paused ? "Recording paused" : "Recording screen", tone: .recording)
+    }
+
+    static func history(_ state: WorkspaceHistoryState) -> Self? {
+        // AOM paused is shown by the parent, without an active subscription.
+        switch state.status(engineOn: true) {
+        case .historyOff: return Self(text: "History off", detail: "Clipboard History is off in Settings")
+        case .paused: return Self(text: "Paused", detail: "Clipboard history paused")
+        case .locked where !state.loading:
+            return Self(text: "Locked", detail: "Help unlock clipboard history in Clipboard", tone: .warning)
+        case .unreadable:
+            return Self(text: "Review", detail: "History needs review before copies can be saved", tone: .warning)
+        case .pausedWithAOM, .loading, .locked, .saving: return nil
         }
     }
-}
 
-private struct AOMClipboardSidebarBadge: View {
-    @ObservedObject private var clipboard = ClipboardStore.shared
-    var body: some View {
-        if clipboard.paused { AOMSidebarStatusBadge(text: "Paused", tone: .neutral) }
+    static func audio(enabled: Bool, bypassed: Bool, processing: Bool, effects: Bool) -> Self? {
+        if !enabled { return Self(text: "Mixing off", detail: "App mixing is off") }
+        if bypassed { return Self(text: "Direct", detail: "AirPlay bypasses app mixing") }
+        if processing { return Self(text: "AirPlay", detail: "Processing AirPlay audio", tone: .success) }
+        if effects { return Self(text: "Effects", detail: "Audio effects enabled", tone: .success) }
+        return nil
     }
 }
 
-private struct AOMAudioSidebarBadge: View {
-    @ObservedObject private var audio = AppAudioMixerService.shared
+private struct AOMLiveSidebarBadge: View {
+    enum Source { case recording, clipboard, audio }
+    @StateObject private var display: WorkspaceValueProjection<AOMSidebarSignal?>
+
+    init(_ source: Source) {
+        _display = StateObject(wrappedValue: Self.projection(source))
+    }
+
+    private static func projection(_ source: Source) -> WorkspaceValueProjection<AOMSidebarSignal?> {
+        switch source {
+        case .recording:
+            let recorder = ScreenRecordingService.shared
+            return .init(initial: nil, publisher: recorder.$isRecording.combineLatest(recorder.$isPaused)) {
+                AOMSidebarSignal.recording(active: $0.0, paused: $0.1)
+            }
+        case .clipboard:
+            return .init(initial: nil, publisher: WorkspaceHistoryState.changes(.shared), project: AOMSidebarSignal.history)
+        case .audio:
+            let audio = AppAudioMixerService.shared
+            let effects = audio.$eqEnabled.combineLatest(audio.$allAppsBoostEnabled)
+                .map { $0.0 || $0.1 }.removeDuplicates()
+            let flags = audio.$soundEnabled.combineLatest(audio.$airPlayBypassed, audio.$airPlayProcessingActive, effects)
+            return .init(initial: nil, publisher: flags) {
+                AOMSidebarSignal.audio(enabled: $0.0, bypassed: $0.1, processing: $0.2, effects: $0.3)
+            }
+        }
+    }
+
     var body: some View {
-        if !audio.soundEnabled { AOMSidebarStatusBadge(text: "Off", tone: .neutral) }
-        else if audio.airPlayBypassed { AOMSidebarStatusBadge(text: "Direct", tone: .neutral) }
-        else if audio.airPlayProcessingActive { AOMSidebarStatusBadge(text: "AirPlay", tone: .success) }
-        else if audio.eqEnabled || audio.allAppsBoostEnabled {
-            AOMSidebarStatusBadge(text: "Effects", tone: .success)
+        if let signal = display.value {
+            AOMSidebarStatusBadge(text: signal.text, tone: signal.tone)
+                .help(signal.detail)
+                .accessibilityLabel(signal.detail)
         }
     }
 }

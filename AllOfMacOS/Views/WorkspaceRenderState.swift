@@ -190,29 +190,36 @@ struct WorkspaceCaptureSummary: Equatable {
     }
 }
 
-/// The few switches Workspace shows from the clipboard and the screen
-/// recorder. The recorder's clock and the pause countdown tick every second;
-/// only the strip's own clock follows them (`WorkspaceRecordingClock`), and
-/// the countdown is kept in whole minutes, as the notice says it.
+/// Publish only history availability. Neither the sidebar nor the status
+/// strip subscribes to clipboard entries, thumbnails, or every countdown tick.
+struct WorkspaceHistoryState: Equatable {
+    var enabled = true
+    var paused = false
+    var loading = false
+    var storage: ClipboardStore.StorageStatus = .ok
+
+    func status(engineOn: Bool, resumesSoon: Bool = false) -> ClipboardSavingStatus {
+        .resolve(engineOn: engineOn, enabled: enabled, paused: paused, resumesSoon: resumesSoon,
+                 loading: loading, storage: storage)
+    }
+
+    @MainActor
+    static func changes(_ clipboard: ClipboardStore) -> AnyPublisher<Self, Never> {
+        clipboard.$settings.map(\.enabled).removeDuplicates()
+            .combineLatest(clipboard.$paused, clipboard.$isLoading, clipboard.$storageStatus)
+            .map { Self(enabled: $0.0, paused: $0.1, loading: $0.2, storage: $0.3) }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+}
+
 struct WorkspaceStoreStatus: Equatable {
-    var clipboardPaused = false
-    /// 7.53.7 (A01): Settings › Clipboard History; off collects nothing.
-    var clipboardEnabled = true
+    var history = WorkspaceHistoryState()
     var clipboardPauseMinutes = 0
-    var clipboardLoading = false
-    var clipboardStorage: ClipboardStore.StorageStatus = .ok
     var recording = false
     var recordingPaused = false
 
     static func minutes(_ seconds: Int) -> Int { Int((Double(seconds) / 60).rounded(.up)) }
-
-    @MainActor
-    static func read(_ clipboard: ClipboardStore, _ recorder: ScreenRecordingService) -> Self {
-        Self(clipboardPaused: clipboard.paused, clipboardEnabled: clipboard.settings.enabled,
-             clipboardPauseMinutes: minutes(clipboard.pauseRemainingSeconds),
-             clipboardLoading: clipboard.isLoading, clipboardStorage: clipboard.storageStatus,
-             recording: recorder.isRecording, recordingPaused: recorder.isPaused)
-    }
 }
 
 extension WorkspaceValueProjection where Value == WorkspaceClipboardSummary {
@@ -234,8 +241,13 @@ extension WorkspaceValueProjection where Value == WorkspaceCaptureSummary {
 
 extension WorkspaceValueProjection where Value == WorkspaceStoreStatus {
     convenience init(clipboard: ClipboardStore, recorder: ScreenRecordingService) {
-        // objectWillChange precedes storage; read after its main-queue turn.
-        let changes = clipboard.objectWillChange.merge(with: recorder.objectWillChange).receive(on: DispatchQueue.main)
-        self.init(initial: .read(clipboard, recorder), publisher: changes) { _ in .read(clipboard, recorder) }
+        // @Published values arrive before storage. Build the initial and
+        // updated states from those values rather than queueing broad reads.
+        let minutes = clipboard.$pauseRemainingSeconds.map(WorkspaceStoreStatus.minutes).removeDuplicates()
+        let changes = WorkspaceHistoryState.changes(clipboard)
+            .combineLatest(minutes, recorder.$isRecording, recorder.$isPaused)
+        self.init(initial: WorkspaceStoreStatus(), publisher: changes) {
+            WorkspaceStoreStatus(history: $0.0, clipboardPauseMinutes: $0.1, recording: $0.2, recordingPaused: $0.3)
+        }
     }
 }

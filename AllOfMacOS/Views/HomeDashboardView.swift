@@ -344,7 +344,7 @@ struct AOMHomeView: View {
                 micMuted = MicMuteController.shared.isMuted
             })
         }
-        if storeStatus.value.clipboardEnabled && storeStatus.value.clipboardPaused {
+        if storeStatus.value.history.enabled && storeStatus.value.history.paused {
             let minutes = storeStatus.value.clipboardPauseMinutes
             let detail = minutes > 0 ? "The pause ends in \(minutes) min." : "New copies aren't saved"
             rows.append(.init(id: "clipboard", symbol: "pause.circle.fill", title: "Clipboard history paused",
@@ -642,7 +642,7 @@ struct AOMHomeView: View {
                     shortcutConflict = nil
                 })
         }
-        if let notice = WorkspaceStorageNotice(status: storeStatus.value.clipboardStorage, loading: storeStatus.value.clipboardLoading) {
+        if let notice = WorkspaceStorageNotice(status: storeStatus.value.history.storage, loading: storeStatus.value.history.loading) {
             // A failure to save history must not disappear below Show All.
             items.insert(WorkspaceAttention(id: "clipboard.storage", kind: .fixNow, tone: .danger,
                                             text: notice.message, actionTitle: notice.actionTitle) {
@@ -831,15 +831,13 @@ struct AOMHomeView: View {
             let clipStatus = storeStatus.value
             // 7.40.2: the line says whether copies are saved: AOM paused and
             // a locked Keychain stop saving too, not only Clipboard's pause.
-            let savingStatus = ClipboardSavingStatus.resolve(engineOn: !globalPaused, enabled: clipStatus.clipboardEnabled,
-                                                            paused: clipStatus.clipboardPaused,
-                                                            resumesSoon: clipStatus.clipboardPauseMinutes > 0,
-                                                            loading: clipStatus.clipboardLoading, storage: clipStatus.clipboardStorage)
+            let savingStatus = clipStatus.history.status(engineOn: !globalPaused,
+                                                         resumesSoon: clipStatus.clipboardPauseMinutes > 0)
             let saving = savingStatus.isSaving
             AOMModuleTile(.clipboard,
-                          metric: clipStatus.clipboardLoading && count == 0 ? "" : count.formatted(),
-                          unit: clipStatus.clipboardLoading && count == 0 ? nil : Self.plural(count, "item"),
-                          status: savingStatus == .locked && clipStatus.clipboardLoading ? "Unlocking history"
+                          metric: clipStatus.history.loading && count == 0 ? "" : count.formatted(),
+                          unit: clipStatus.history.loading && count == 0 ? nil : Self.plural(count, "item"),
+                          status: savingStatus == .locked && clipStatus.history.loading ? "Unlocking history"
                               : savingStatus.tileStatus + (saving && pinnedCount > 0 ? ", \(pinnedCount) pinned" : ""),
                           statusTone: savingStatus.tone,
                           history: weekCache.counts(.created, dates: clipboardSummary.value.created, now: graphDay),
@@ -901,7 +899,7 @@ struct AOMHomeView: View {
     @ViewBuilder
     private func clipboardTileControl(_ status: ClipboardSavingStatus, globalPaused: Bool) -> some View {
         switch status {
-        case .locked where storeStatus.value.clipboardLoading:
+        case .locked where storeStatus.value.history.loading:
             clipboardProgress
         case .locked:
             Button("Try Again") { Task { await clipboard.retrySavingNow() } }
@@ -919,11 +917,11 @@ struct AOMHomeView: View {
         default:
             HStack(spacing: AOMSpace.x1) {
                 if status == .loading { clipboardProgress }
-                Toggle("Save clipboard history", isOn: Binding(get: { !storeStatus.value.clipboardPaused && !globalPaused },
+                Toggle("Save clipboard history", isOn: Binding(get: { !storeStatus.value.history.paused && !globalPaused },
                                                                set: { $0 ? clipboard.resume() : clipboard.pause() }))
                     .disabled(globalPaused)
                     .help(globalPaused ? "AOM is paused: nothing is collected until you resume AOM"
-                          : storeStatus.value.clipboardPaused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
+                          : storeStatus.value.history.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
             }
         }
     }
@@ -1270,7 +1268,7 @@ struct AOMHomeView: View {
         // 7.53.7 (A02): a switch with no area or no monitor isn't running.
         if enabled && (appState.snapIsWorking || titleBarSnapOn) { count += 1 }
         if permissions.first(where: { $0.0 == .screenRecording })?.1 == .granted { count += 1 }
-        if enabled && storeStatus.value.clipboardEnabled && !storeStatus.value.clipboardPaused { count += 1 }
+        if storeStatus.value.history.status(engineOn: enabled).isSaving { count += 1 }
         if audio.soundEnabled { count += 1 }
         count += 1 // System Tools are always available.
         return count
