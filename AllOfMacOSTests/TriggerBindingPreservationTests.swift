@@ -27,6 +27,7 @@ final class TriggerBindingPreservationTests: XCTestCase {
         let original = fixture()
         let values: [Any] = [
             ["target": "futureTarget", "options": [true, 4.5, NSNull(), ["mode": "fixture"]] as [Any]] as [String: Any],
+            ["nextMapping": ["mode": "fixture"]],
             ["curve": "futureCurve"], ["outputMinimum": 0.7, "outputMaximum": 0.1],
             ["inverted": "not a flag"], "unrecognized", [1, 2], false
         ]
@@ -57,6 +58,12 @@ final class TriggerBindingPreservationTests: XCTestCase {
         XCTAssertNil(try record(original)["valueBinding"])
         XCTAssertTrue(original.canRunEditorSteps)
         XCTAssertEqual(try decode(original, binding: NSNull()), original)
+        let legacy = try decode(original, binding: [String: Any]())
+        XCTAssertEqual(legacy.valueBinding, ContinuousValueBinding())
+        XCTAssertTrue(legacy.isEnabled)
+        let partial = try decode(original, binding: ["inverted": true, "futureLabel": "Fixture"] as [String: Any])
+        XCTAssertEqual(partial.valueBinding, ContinuousValueBinding(inverted: true))
+        XCTAssertTrue(partial.isEnabled)
         let known = try decode(original, binding: ["target": "displayBrightness"])
         XCTAssertEqual(known.valueBinding, ContinuousValueBinding(target: .displayBrightness))
         XCTAssertTrue(known.isEnabled)

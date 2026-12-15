@@ -434,6 +434,17 @@ struct Trigger: Identifiable, Codable, Hashable {
         if container.contains(.savedBinding), try !container.decodeNil(forKey: .savedBinding) {
             if let value = try? container.decode(ContinuousValueBinding.self, forKey: .savedBinding),
                value.problem(for: input) == nil {
+                // All fields have defaults. A legacy empty object uses those
+                // defaults, but a wholly unfamiliar schema is not a volume map.
+                let fields = try container.nestedContainer(keyedBy: ContinuousValueBinding.CodingKeys.self, forKey: .savedBinding)
+                if fields.allKeys.isEmpty {
+                    let raw = try container.decode([String: SavedTriggerBinding.JSON].self, forKey: .savedBinding)
+                    if !raw.isEmpty {
+                        savedBinding = .preserved(.object(raw))
+                        isEnabled = false
+                        return
+                    }
+                }
                 savedBinding = .mapped(value)
             } else {
                 savedBinding = .preserved(try container.decode(SavedTriggerBinding.JSON.self, forKey: .savedBinding))
@@ -463,7 +474,7 @@ private enum SavedTriggerBinding: Hashable, Encodable {
         }
     }
 
-    /// Only consulted after normal decoding failed; never interpreted as actions.
+    /// For unrecognized or invalid bindings only; never interpreted as actions.
     enum JSON: Hashable, Codable {
         case object([String: JSON]), array([JSON]), text(String), boolean(Bool), number(Decimal), real(Double), null
 
