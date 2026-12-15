@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// A row and its actions belong to one visit to one folder. An old read
 /// or button must stay stale even after A → B → A, or a refresh of A.
@@ -41,6 +41,20 @@ struct BackupFolderListing {
              url: current.appendingPathComponent(row.url.lastPathComponent, isDirectory: false))
         }
         phase = .ready
+    }
+
+    /// Cancel is the second button for older backups and the third for
+    /// backups with settings. Never infer consent from a button index alone.
+    static func confirmed(_ source: PresetManager.PreparedRestore,
+                          response: NSApplication.ModalResponse) -> PresetManager.PreparedRestore? {
+        switch response {
+        case .alertFirstButtonReturn:
+            return .init(url: source.url, preset: source.preset, settings: nil)
+        case .alertSecondButtonReturn where source.settings != nil:
+            return source
+        default:
+            return nil
+        }
     }
 
     /// Checked at the start of Reveal/Restore and again after the modal

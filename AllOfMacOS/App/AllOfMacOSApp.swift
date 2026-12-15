@@ -372,12 +372,13 @@ struct BackupSettingsView: View {
     private func confirmRestore(_ url: URL, date: Date, from visit: BackupFolderListing.Request) {
         guard check(url, from: visit) else { return }
         // What would change, before anything does.
-        guard let preview = PresetManager.restorePreview(of: url, current: appState.currentPreset) else {
+        guard let source = try? PresetManager.prepareRestore(of: url) else {
             appState.presetOperationReporter("Could Not Read the Backup",
                                              "\(url.lastPathComponent) is not a readable AOM backup. Nothing was changed.", .failure)
             return
         }
         // Offered only when the settings file was actually read.
+        let preview = source.preview(current: appState.currentPreset)
         let hasSettings = preview.hasSettings
         let alert = NSAlert()
         alert.messageText = "Restore the backup from \(Self.dateFormatter.string(from: date))?"
@@ -388,11 +389,9 @@ struct BackupSettingsView: View {
         alert.addButton(withTitle: "Restore Automations")
         if hasSettings { alert.addButton(withTitle: "Restore Automations and Settings") }
         alert.addButton(withTitle: "Cancel")
-        let response = alert.runModal()
-        let includeSettings = hasSettings && response == .alertSecondButtonReturn
-        guard response == .alertFirstButtonReturn || includeSettings,
-              check(url, from: visit) else { return }
-        appState.restorePresetBackup(url, includeSettings: includeSettings)
+        guard let confirmed = BackupFolderListing.confirmed(source, response: alert.runModal()),
+              check(confirmed.url, from: visit) else { return }
+        appState.restorePresetBackup(confirmed)
         refresh()
     }
 }

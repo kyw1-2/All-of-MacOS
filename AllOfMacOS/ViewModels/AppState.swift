@@ -624,23 +624,27 @@ class AppState: ObservableObject {
     @discardableResult
     func restorePresetBackup(_ url: URL, includeSettings: Bool = false, defaults: UserDefaults = .standard) -> Bool {
         let failure = "Could Not Restore the Backup"
-        let preset: Preset
-        do { preset = try presetManager.importPreset(from: url) }
-        catch {
-            presetOperationReporter(failure, "\(error.localizedDescription) Nothing was changed.", .failure)
-            return false
-        }
-        var settings: PresetManager.SettingsSnapshot?
-        if includeSettings {
-            guard let read = PresetManager.readSettings(fromFile: PresetManager.settingsURL(forBackup: url)) else {
+        do {
+            let source = try PresetManager.prepareRestore(of: url, readSidecar: includeSettings)
+            guard !includeSettings || source.settings != nil else {
                 presetOperationReporter(failure, "This backup has no readable settings file. Nothing was changed.", .failure)
                 return false
             }
-            settings = read
+            return restorePresetBackup(source, defaults: defaults)
+        } catch {
+            presetOperationReporter(failure, "\(error.localizedDescription) Nothing was changed.", .failure)
+            return false
         }
-        guard let kept = replaceCurrentPreset(with: preset, reason: "before-restore", rollingBackup: false,
-                                              failure: failure, settings: defaults, protecting: url) else { return false }
-        guard let settings else {
+    }
+
+    /// A confirmed restore never reopens the source files. The URL protects
+    /// the chosen backup from pruning; only its reviewed values are applied.
+    @discardableResult
+    func restorePresetBackup(_ confirmed: PresetManager.PreparedRestore, defaults: UserDefaults = .standard) -> Bool {
+        guard let kept = replaceCurrentPreset(with: confirmed.preset, reason: "before-restore", rollingBackup: false,
+                                              failure: "Could Not Restore the Backup", settings: defaults,
+                                              protecting: confirmed.url) else { return false }
+        guard let settings = confirmed.settings else {
             presetOperationReporter("Backup Restored",
                                     "What it replaced is kept in Settings › Backups as \(kept.lastPathComponent).", .success)
             return true
