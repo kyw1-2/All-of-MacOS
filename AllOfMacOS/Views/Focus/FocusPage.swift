@@ -5,9 +5,9 @@ import SwiftUI
 /// apps and memory, and the activity log. 7.58: the session timer is gone.
 /// Removing a list item never asks; the toast and ⌘Z undo it.
 struct FocusPage: View {
-    @ObservedObject private var settings = FocusModule.environment.settings
+    private let settings = FocusModule.environment.settings
     @ObservedObject private var lists = FocusModule.environment.lists
-    @ObservedObject private var idle = FocusModule.environment.idleApps
+    private let idle = FocusModule.environment.idleApps
     @ObservedObject private var activity = FocusModule.environment.activity
     @StateObject private var toast = AOMToastModel()
     @Environment(\.undoManager) private var undoManager
@@ -15,11 +15,8 @@ struct FocusPage: View {
     init() {}
 
     var body: some View {
-        // When the page is selected, unless it was in the last few seconds.
-        page.aomPageLifecycle(minimumInterval: 5, onActivate: { idle.refreshPressure() })
-    }
-
-    private var page: some View {
+        // FocusMemorySection owns both the initial pressure read and the
+        // visible-only refresh. Do not perform a second probe on appearance.
         AOMPage {
             // 7.2.3 (audit B08): a Focus file that couldn't be read is kept, never replaced.
             ForEach([lists.problem, activity.problem].compactMap { $0 }, id: \.file) { problem in
@@ -46,36 +43,93 @@ struct FocusPage: View {
     }
 
     private func removeIdleRule(_ rule: FocusIdleRule) {
-        guard let index = lists.lists.idleRules.firstIndex(where: { $0.id == rule.id }) else { return }
-        AOMUndo.perform("Remove Rule", undoManager: undoManager, perform: {
-            lists.removeIdleRule(rule.id)
-        }, revert: {
-            lists.insertIdleRule(rule, at: index)
-        })
-        toast.show("Removed \(rule.name)", action: { undoManager?.undo() })
+        guard let edit = FocusRuleRemoval(rule, store: lists) else {
+            toast.show("The rule changed. Review it again.")
+            return
+        }
+        let manager = undoManager
+        AOMUndo.perform("Remove Rule", undoManager: manager, perform: edit.remove, revert: edit.restore)
+        toast.show("Removed \(rule.name)", actionTitle: "Restore Rule", undoRegistered: true) { [weak toast, weak manager] in
+            guard edit.canRestoreFromToast else {
+                toast?.show("This rule changed or was already restored.")
+                return
+            }
+            // Restore this rule, not whichever text field or other editor
+            // happens to own the latest item on the window's undo stack.
+            AOMUndo.perform("Restore Rule", undoManager: manager, perform: edit.restore, revert: edit.remove)
+        }
     }
 }
 
-/// 7.68 (redesign P2): the next break, large, while a reminder is on; with
-/// both off, what a reminder does and the switch to start one. Read once a
-/// minute from the reminders' own schedule.
+/// A toast and keyboard Undo may outlive the displayed rule. Preserve changes
+/// to other rows, but do not remove an edited rule or restore a second rule for
+/// the same app. A refused edit also retires its inverse.
+@MainActor
+final class FocusRuleRemoval {
+    private let rule: FocusIdleRule
+    private let index: Int
+    private weak var store: FocusListsStore?
+    private var removed = false
+    private var restored = false
+
+    init?(_ rule: FocusIdleRule, store: FocusListsStore) {
+        let rules = store.lists.idleRules
+        guard let index = rules.firstIndex(of: rule), rules.lazy.filter({ $0.id == rule.id }).count == 1 else { return nil }
+        self.rule = rule
+        self.index = index
+        self.store = store
+    }
+
+    private var slotIsFree: Bool {
+        guard let store else { return false }
+        return !store.lists.idleRules.contains { $0.id == rule.id || $0.bundleID == rule.bundleID }
+    }
+
+    var canRestoreFromToast: Bool { removed && !restored && slotIsFree }
+
+    func remove() {
+        guard let store, !removed, store.lists.idleRules.filter({ $0.id == rule.id }) == [rule] else {
+            self.store = nil
+            return
+        }
+        removed = true
+        store.removeIdleRule(rule.id)
+    }
+
+    func restore() {
+        guard let store, removed, slotIsFree else {
+            self.store = nil
+            return
+        }
+        removed = false
+        restored = true
+        store.insertIdleRule(rule, at: index)
+    }
+}
+
+/// A single schedule readout for enabled reminders. When neither is on,
+/// the switches themselves are the invitation, not a duplicate primary CTA.
 struct FocusNextBreak: View {
     @ObservedObject var settings: FocusSettingsStore
     let reminders: FocusReminderController
     @State private var isVisible = false
 
     var body: some View {
-        Group {
-            if isVisible && (settings.settings.eyeBreaksEnabled || settings.settings.standBreaksEnabled) {
-                TimelineView(.everyMinute) { content(now: $0.date) }
-            } else {
-                content(now: .now)
+        if settings.settings.eyeBreaksEnabled || settings.settings.standBreaksEnabled {
+            Group {
+                if !reminders.moduleOn {
+                    AOMNotice(.info, "Focus is off", detail: "Break reminders are saved until you turn Focus back on.")
+                } else if isVisible {
+                    TimelineView(.everyMinute) { content(now: $0.date) }
+                } else {
+                    content(now: .now)
+                }
             }
+            .padding(.vertical, AOMSpace.x3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) { AOMDivider() }
+            .aomOnPageVisibilityChange { isVisible = $0 }
         }
-        .padding(.vertical, AOMSpace.x3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) { AOMDivider() }
-        .aomOnPageVisibilityChange { isVisible = $0 }
     }
 
     @ViewBuilder private func content(now: Date) -> some View {
@@ -102,25 +156,6 @@ struct FocusNextBreak: View {
                     .multilineTextAlignment(.trailing)
             }
             .accessibilityElement(children: .combine)
-        } else {
-            HStack(spacing: AOMSpace.x3) {
-                Image(systemName: "eye")
-                    .font(AOMFont.title)
-                    .foregroundStyle(AOMColor.textGuide)
-                    .frame(width: AOMIcon.hitArea)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text("No break reminders").font(AOMFont.section)
-                    Text("Every 20 minutes at the screen, look 20 feet away for 20 seconds.")
-                        .aomText(AOMFont.callout, AOMColor.textGuide)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: AOMSpace.x2)
-                if reminders.moduleOn {
-                    Button("Turn On Eye Breaks") { settings.settings.eyeBreaksEnabled = true }
-                        .aomPrimaryButton()
-                }
-            }
         }
     }
 
@@ -152,7 +187,8 @@ struct FocusRemindersSection: View {
 
     var body: some View {
         let options = settings.settings
-        AOMSection("Break Reminders", help: "Reminders wait while AOM is paused. Time away from the Mac (five minutes without input, sleep or a locked screen) counts as a break.") {
+        AOMSection("Break Reminders", detail: options.eyeBreaksEnabled || options.standBreaksEnabled ? nil : "Off",
+                   help: "Reminders wait while AOM is paused. Time away from the Mac (five minutes without input, sleep or a locked screen) counts as a break.") {
             AOMToggleRow("Eye breaks", detail: "Every 20 minutes, look 20 feet away for 20 seconds", symbol: "eye",
                          isOn: $settings.settings.eyeBreaksEnabled)
             AOMToggleRow("Stand-up reminders", detail: "After \(options.standMinutes) min at the screen", symbol: "figure.stand",
