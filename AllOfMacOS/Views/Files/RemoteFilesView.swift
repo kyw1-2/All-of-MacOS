@@ -11,9 +11,9 @@ final class RemoteFilesModel: ObservableObject {
     static let connectionsKey = "AOMRemoteConnections"
     static let baselineKey = "AOMRemoteSyncBaselines"
 
-    @Published var connections: [RemoteConnection] = [] {
+    @Published private(set) var connections: [RemoteConnection] = [] {
         // 7.40.1: rows listed with settings that were edited or removed since go.
-        didSet { saveConnections(); if listedLocation != nil, listedLocation != location { items = []; listedLocation = nil }; dropStalePlan() }
+        didSet { if listedLocation != nil, listedLocation != location { items = []; listedLocation = nil }; dropStalePlan() }
     }
     @Published var selected: RemoteConnection.ID? {
         didSet { if selected != oldValue { items = []; listedLocation = nil }; dropStalePlan() }
@@ -125,8 +125,22 @@ final class RemoteFilesModel: ObservableObject {
 
     var connection: RemoteConnection? { connections.first { $0.id == selected } }
 
-    private func saveConnections() {
-        UserDefaults.standard.setEncoded(connections, forKey: Self.connectionsKey)
+    /// Nothing is published or opened until both stores accepted this edit.
+    func commit(original: RemoteConnection?, draft: RemoteConnection?, secret: String = "") throws -> Bool {
+        let defaults = UserDefaults.standard
+        let store = RemoteProfileStore(
+            read: { defaults.data(forKey: Self.connectionsKey) },
+            write: { defaults.set($0, forKey: Self.connectionsKey) },
+            upload: { defaults.string(forKey: ShareUpload.captureDestinationKey) ?? "" },
+            selectUpload: { defaults.set($0, forKey: ShareUpload.captureDestinationKey) },
+            setSecret: { connection, value in
+                RemoteKeychain.setSecret(value, for: connection.id, label: "\(connection.name) (\(connection.kind.title))")
+            })
+        let receipt = try store.commit(connections, original: original, draft: draft, secret: secret)
+        connections = receipt.profiles
+        if let saved = receipt.saved { open(saved.id) }
+        else if selected == original?.id { open(nil) }
+        return receipt.uploadDisabled
     }
 
     func open(_ id: RemoteConnection.ID?) {
@@ -505,10 +519,145 @@ final class RemoteFilesModel: ObservableObject {
     }
 }
 
+/// An editor can outlive its row. Keep the original immutable and distinguish
+/// a new connection from an edit even if that row has since disappeared.
+private struct RemoteConnectionEdit: Identifiable {
+    let original: RemoteConnection?
+    let id = UUID()
+}
+
+/// Match wire bytes, not Swift's canonically equivalent Unicode strings.
+/// A display name, start folder and link preferences aren't credentials.
+struct RemoteCredentialScope: Equatable {
+    private let fields: [Data]
+    let needsSecret: Bool
+
+    init(_ value: RemoteConnection) {
+        var identity = [value.kind.rawValue, value.address]
+        switch value.kind {
+        case .webdav:
+            identity.append(value.user)
+            needsSecret = !value.user.isEmpty
+        case .s3:
+            identity += [value.user, value.bucket, value.region]
+            needsSecret = true
+        case .sftp:
+            identity.append(String(value.port))
+            needsSecret = false
+        }
+        fields = identity.map { Data($0.utf8) }
+    }
+}
+
+/// No secret in the receipt or preferences. A new server gets a fresh ID:
+/// in-flight operations and automatic uploads must never inherit its key.
+struct RemoteProfileStore {
+    var read: () -> Data?
+    var write: (Data?) -> Void
+    var upload: () -> String
+    var selectUpload: (String) -> Void
+    var setSecret: (RemoteConnection, String?) -> Bool
+
+    struct Receipt {
+        let profiles: [RemoteConnection]
+        let saved: RemoteConnection?
+        let uploadDisabled: Bool
+    }
+
+    enum Failure: String, LocalizedError {
+        case stale = "Connections changed. Close this editor and review the list again."
+        case missing = "Enter the password or secret key for this connection."
+        case credentials = "Keychain couldn’t save the change. Check access and try again."
+        case storage = "Couldn’t save the connection settings. Check access and try again."
+        case rollback = "Couldn’t restore all settings. Check Connections and Keychain before retrying."
+        var errorDescription: String? { rawValue }
+    }
+
+    /// Keychain and preferences cannot commit together. Verify preference
+    /// readback and retire the original credential only as the last step.
+    func commit(_ profiles: [RemoteConnection], original: RemoteConnection?,
+                draft: RemoteConnection?, secret: String = "") throws -> Receipt {
+        let previous = read()
+        let stored = previous.flatMap { try? JSONDecoder().decode([RemoteConnection].self, from: $0) }
+        guard (previous == nil && profiles.isEmpty) || (stored == profiles &&
+              stored?.map(RemoteCredentialScope.init) == profiles.map(RemoteCredentialScope.init)),
+              Set(profiles.map(\.id)).count == profiles.count else { throw Failure.stale }
+
+        var next = profiles
+        var saved = draft
+        var retired: RemoteConnection?
+        if let original {
+            guard let index = profiles.firstIndex(of: original),
+                  RemoteCredentialScope(profiles[index]) == RemoteCredentialScope(original),
+                  draft == nil || draft?.id == original.id else { throw Failure.stale }
+            if var replacement = draft {
+                if RemoteCredentialScope(original) != RemoteCredentialScope(replacement) {
+                    replacement.id = UUID()
+                    retired = original
+                }
+                saved = replacement
+                next[index] = replacement
+            } else {
+                next.remove(at: index)
+                retired = original
+            }
+        } else if let draft, !profiles.contains(where: { $0.id == draft.id }) {
+            next.append(draft)
+        } else { throw Failure.stale }
+
+        if let saved {
+            try RemoteClients.validate(saved)
+            if RemoteCredentialScope(saved).needsSecret, original?.id != saved.id, secret.isEmpty {
+                throw Failure.missing
+            }
+        }
+        let encoded = try JSONEncoder().encode(next)
+        let replacement = saved.flatMap { RemoteCredentialScope($0).needsSecret && !secret.isEmpty ? $0 : nil }
+        var staged: RemoteConnection?
+        var disabled: String?
+        do {
+            if let replacement, replacement.id != original?.id {
+                guard setSecret(replacement, secret) else { throw Failure.credentials }
+                staged = replacement
+            }
+            guard read() == previous else { throw Failure.stale }
+            write(encoded)
+            guard read() == encoded else { throw Failure.storage }
+            if let retired, upload() == retired.id.uuidString {
+                disabled = retired.id.uuidString
+                selectUpload("")
+                guard upload().isEmpty else { throw Failure.storage }
+            }
+            if let retired {
+                guard setSecret(retired, nil) else { throw Failure.credentials }
+            } else if let replacement, staged == nil {
+                guard setSecret(replacement, secret) else { throw Failure.credentials }
+            }
+        } catch {
+            // Never undo another editor's write or a different upload selection.
+            if read() == encoded { write(previous) }
+            if let disabled, upload().isEmpty, read() == previous { selectUpload(disabled) }
+            let cleaned = staged.map { setSecret($0, nil) } ?? true
+            guard cleaned, read() == previous, disabled == nil || upload() == disabled else {
+                throw Failure.rollback
+            }
+            throw error
+        }
+        return Receipt(profiles: next, saved: saved, uploadDisabled: disabled != nil)
+    }
+}
+
 struct RemoteFilesView: View {
     @ObservedObject var model: RemoteFilesModel
-    @State private var editing: RemoteConnection?
-    @State private var editingSecret = ""
+    @State private var editing: RemoteConnectionEdit?
+    @State private var removing: RemoteConnection?
+    @State private var connectionNotice: String?
+
+    private func save(original: RemoteConnection?, draft: RemoteConnection?, secret: String = "") throws {
+        let disabled = try model.commit(original: original, draft: draft, secret: secret)
+        connectionNotice = disabled ? "Screenshot uploads are off. Choose a destination again in Capture settings." : nil
+    }
+
     @State private var newFolderName = ""
     @State private var newFolderLocation: RemoteFilesModel.Location?
     /// 7.40: a server has no Trash, so a delete asks first. 7.40.1: the
@@ -524,17 +673,18 @@ struct RemoteFilesView: View {
                             Label(connection.name, systemImage: connection.kind == .s3 ? "cloud" : "server.rack")
                                 .tag(connection.id)
                                 .contextMenu {
-                                    Button("Edit…") { editingSecret = ""; editing = connection }
-                                    Button("Remove", role: .destructive) {
-                                        RemoteKeychain.setSecret(nil, for: connection.id, label: connection.name)
-                                        model.connections.removeAll { $0.id == connection.id }
-                                    }
+                                    Button("Edit…") { editing = RemoteConnectionEdit(original: connection) }
+                                    Button("Remove…", role: .destructive) { removing = connection }
                                 }
                         }
                     }
                 }
                 Divider()
-                Button { editingSecret = ""; editing = RemoteConnection(name: "New Connection", kind: .webdav, address: "https://") } label: {
+                if let connectionNotice {
+                    Text(connectionNotice).font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                        .fixedSize(horizontal: false, vertical: true).padding(AOMSpace.x2)
+                }
+                Button { editing = RemoteConnectionEdit(original: nil) } label: {
                     Label("Add Connection", systemImage: "plus")
                 }
                 .buttonStyle(.borderless).padding(AOMSpace.x2)
@@ -555,14 +705,20 @@ struct RemoteFilesView: View {
             .padding(AOMSpace.x3)
             .frame(minWidth: 520)
         }
-        .sheet(item: $editing) { connection in
-            RemoteConnectionEditor(connection: connection, secret: $editingSecret) { saved in
-                if let index = model.connections.firstIndex(where: { $0.id == saved.id }) { model.connections[index] = saved }
-                else { model.connections.append(saved) }
-                if !editingSecret.isEmpty { RemoteKeychain.setSecret(editingSecret, for: saved.id, label: "\(saved.name) (\(saved.kind.title))") }
+        .sheet(item: $editing) { edit in
+            RemoteConnectionEditor(connection: edit.original ?? RemoteConnection(name: "New Connection", kind: .webdav, address: "https://"),
+                                   original: edit.original) { draft, secret in
+                try save(original: edit.original, draft: draft, secret: secret)
                 editing = nil
-                model.open(saved.id)
             } cancel: { editing = nil }
+        }
+        .alert(item: $removing) { original in
+            Alert(title: Text("Remove “\(original.name)”?"),
+                  message: Text("This removes the saved connection and its Keychain entry. Server files stay in place."),
+                  primaryButton: .destructive(Text("Remove")) {
+                      do { try save(original: original, draft: nil) }
+                      catch { connectionNotice = error.localizedDescription }
+                  }, secondaryButton: .cancel())
         }
         .alert("New Folder", isPresented: Binding(get: { newFolderLocation != nil },
                                                   set: { if !$0 { newFolderLocation = nil } }),
@@ -718,9 +874,38 @@ struct RemoteFilesView: View {
 
 private struct RemoteConnectionEditor: View {
     @State var connection: RemoteConnection
-    @Binding var secret: String
-    let save: (RemoteConnection) -> Void
+    let original: RemoteConnection?
+    let save: (RemoteConnection, String) throws -> Void
     let cancel: () -> Void
+    @State private var secret = ""
+    @State private var enteredFor: RemoteCredentialScope?
+    @State private var problem: String?
+
+    private var scope: RemoteCredentialScope { RemoteCredentialScope(connection) }
+    private var changed: Bool { original.map { RemoteCredentialScope($0) != scope } ?? false }
+    private var input: Binding<String> {
+        let target = scope
+        return Binding(get: { enteredFor == target ? secret : "" }, set: { value in
+            enteredFor = target
+            secret = value
+            problem = nil
+        })
+    }
+
+    private func clearInput() {
+        secret = ""
+        enteredFor = nil
+    }
+
+    private func submit() {
+        do {
+            try save(connection, input.wrappedValue)
+            clearInput()
+        } catch {
+            clearInput()
+            problem = error.localizedDescription
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
@@ -732,13 +917,14 @@ private struct RemoteConnectionEditor: View {
                 case .webdav:
                     TextField("URL", text: $connection.address, prompt: Text("https://dav.example.com/remote.php/dav/files/me"))
                     TextField("User", text: $connection.user)
-                    SecureField("Password (saved in the Keychain)", text: $secret)
+                    SecureField("Password (saved in the Keychain)", text: input)
+                        .disabled(connection.user.isEmpty)
                 case .s3:
                     TextField("Endpoint", text: $connection.address, prompt: Text("empty = AWS, or https://… for S3-compatible"))
                     TextField("Region", text: $connection.region, prompt: Text("us-east-1"))
                     TextField("Bucket", text: $connection.bucket)
                     TextField("Access key ID", text: $connection.user)
-                    SecureField("Secret access key (saved in the Keychain)", text: $secret)
+                    SecureField("Secret access key (saved in the Keychain)", text: input)
                 case .sftp:
                     TextField("Host", text: $connection.address, prompt: Text("user@host or a ~/.ssh/config name"))
                     TextField("Port", value: $connection.port, format: .number, prompt: Text("22"))
@@ -756,13 +942,27 @@ private struct RemoteConnectionEditor: View {
                     }
                 }
             }
+            if let problem {
+                AOMNotice(.error, "Connection not saved", detail: problem)
+            } else if changed {
+                AOMNotice(.warning, "New connection target",
+                          detail: scope.needsSecret
+                          ? "Enter the new credential. Screenshot uploads will need a new selection."
+                          : "The old credential won’t be used. Choose this target again for screenshot uploads.")
+            } else if original != nil, scope.needsSecret {
+                Text("Leave the secure field empty to keep the saved credential.")
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            }
             HStack {
                 Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Save") { save(connection) }.keyboardShortcut(.defaultAction).disabled(connection.name.isEmpty)
+                Button("Cancel") { clearInput(); cancel() }.keyboardShortcut(.cancelAction)
+                Button("Save", action: submit).keyboardShortcut(.defaultAction)
+                    .disabled(connection.name.isEmpty || (changed && scope.needsSecret && input.wrappedValue.isEmpty))
             }
         }
         .padding(AOMSpace.x5)
         .frame(width: 480)
+        .onChange(of: scope) { _, _ in clearInput(); problem = nil }
+        .onDisappear { clearInput() }
     }
 }

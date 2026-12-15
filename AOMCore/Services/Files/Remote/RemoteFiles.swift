@@ -280,7 +280,15 @@ public enum RemoteKeychain {
 
 public enum RemoteClients {
     public static func make(_ connection: RemoteConnection) throws -> RemoteClient {
-        func secret() -> String { RemoteKeychain.secret(for: connection.id) ?? "" }
+        try make(connection, secret: { RemoteKeychain.secret(for: connection.id) ?? "" })
+    }
+
+    /// Validate an editor draft without reading Keychain or starting a session.
+    public static func validate(_ connection: RemoteConnection) throws {
+        _ = try make(connection, secret: { "" })
+    }
+
+    private static func make(_ connection: RemoteConnection, secret: () -> String) throws -> RemoteClient {
         switch connection.kind {
         case .webdav:
             let url = try RemoteHTTPPolicy.endpoint(connection.address)
