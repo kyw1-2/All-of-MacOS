@@ -6,6 +6,7 @@ import SwiftUI
 /// Replaces the permanent 260pt window split with an on-demand slide-in panel
 /// that can also be detached into an independent floating utility window.
 struct DiagnosticDrawerView: View {
+    @EnvironmentObject private var appState: AppState
     @Binding var showLog: Bool
     @Binding var showTouchVisualizer: Bool
     @ObservedObject private var gestureLog = GestureLog.shared
@@ -96,12 +97,12 @@ struct DiagnosticDrawerView: View {
             showLog = false
             showTouchVisualizer = false
         }
-        DiagnosticFloatingWindowController.shared.show()
+        DiagnosticFloatingWindowController.shared.show(appState: appState)
     }
 }
 
 /// Floating window for diagnostics when detached from main window
-final class DiagnosticFloatingWindowController: NSWindowController {
+final class DiagnosticFloatingWindowController: NSWindowController, NSWindowDelegate {
     static let shared = DiagnosticFloatingWindowController()
 
     convenience init() {
@@ -114,17 +115,32 @@ final class DiagnosticFloatingWindowController: NSWindowController {
         panel.title = "AOM Diagnostics"
         panel.isFloatingPanel = true
         panel.level = .floating
-        panel.contentView = NSHostingView(rootView: DetachedDiagnosticsView())
+        panel.isReleasedWhenClosed = false
         self.init(window: panel)
+        panel.delegate = self
     }
 
-    func show() {
-        window?.center()
-        window?.makeKeyAndOrderFront(nil)
+    func show(appState: AppState) {
+        guard let window else { return }
+        // The new hosting tree does not inherit the main window's environment.
+        // Keep its accent live without creating a second AppState or monitors.
+        let root = AOMAccentRoot(appState: appState) { DetachedDiagnosticsView() }
+        if let host = window.contentView as? NSHostingView<AOMAccentRoot<DetachedDiagnosticsView>> {
+            host.rootView = root
+        } else {
+            window.contentView = NSHostingView(rootView: root)
+            window.center()
+        }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        // A reused, closed panel must not keep observing log and touch updates.
+        window?.contentView = nil
     }
 }
 
-private struct DetachedDiagnosticsView: View {
+struct DetachedDiagnosticsView: View {
     @ObservedObject private var gestureLog = GestureLog.shared
 
     var body: some View {
