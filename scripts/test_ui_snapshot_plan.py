@@ -257,6 +257,29 @@ class SnapshotPlanTests(unittest.TestCase):
         selection.update(contrast)  # native contrast may imply reduced transparency
         PLAN.check_accessibility(sample, "increase-contrast", "dark")
 
+    def test_standard_fixture_requires_a_real_os_mismatch(self):
+        off = dict(zip(PLAN.AX_KEYS, (False, False, False)))
+        ambient = dict(off, reduceMotion=True, reduceTransparency=True)
+        report = dict(requested="standard", source="app-fixture", system=ambient)
+        state = dict(appearance="light", **off)
+        sample = dict(accessibility=report, sections={"accessibility": state})
+        self.assertEqual(PLAN.check_accessibility(sample, "standard", "light"), ("app-fixture", ambient, off))
+        report["system"] = off
+        with self.assertRaises(ValueError):
+            PLAN.check_accessibility(sample, "standard", "light")
+        report.update(source="system", system=ambient)
+        with self.assertRaises(ValueError):
+            PLAN.check_accessibility(sample, "standard", "light")
+        report["system"] = off
+        self.assertEqual(PLAN.check_accessibility(sample, "standard", "light"), ("system", off, off))
+
+    def test_draft_marker_rejects_clipping_and_inherited_viewport_size(self):
+        self.assertTrue(PLAN.full_marker(dict(size=[68, 20], visible=[68, 20])))
+        self.assertFalse(PLAN.full_marker(dict(size=[68, 20], visible=[68, 12])))
+        self.assertFalse(PLAN.full_marker(dict(size=[68, 20], visible=[214, 334])))
+        self.assertFalse(PLAN.full_marker(dict(size=[68, 20], visible=[68])))
+        self.assertFalse(PLAN.full_marker(dict(size=[68, 20], visible=[68, float("nan")])))
+
     def test_minimum_sidebar_receipt_requires_real_unobstructed_route(self):
         row = dict(appearance="light", last=True, hittable=True, selected=True, nativeSelected=True,
                    rowHeight=28, visibleHeight=28, bottom=61)

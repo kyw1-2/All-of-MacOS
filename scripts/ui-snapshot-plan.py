@@ -7,6 +7,7 @@ the entire matrix when the change is shared, unknown, or cannot be read.
 """
 import html
 import json
+import math
 import os
 import re
 import subprocess
@@ -279,11 +280,11 @@ def check_fixture(folder, key, mode):
     if key == "menu-editor-draft":
         if info.get("contentLayoutRect") != [960, 600]:
             raise ValueError(f"{prefix}: wrong menu editor content size")
+        if not full_marker(facts):
+            raise ValueError(f"{prefix}: the selected draft controls are clipped: {facts}")
         drag = info["sections"].get("menu.editor.panel.drag.clip.stack", {})
-        if (drag.get("command") != "clip.stack" or not drag.get("visible") or
-                any(shown <= 0 or abs(shown - size) > 1
-                    for shown, size in zip(drag["visible"], drag["size"]))):
-            raise ValueError(f"{prefix}: the selected draft drag handle is not visible")
+        if drag.get("command") != "clip.stack" or drag.get("appearance") != mode or not full_marker(drag):
+            raise ValueError(f"{prefix}: the selected draft drag handle is not fully visible: {drag}")
         timed = info.get("layout", {}).get("Menu Bar Timed Keep Awake", {})
         if (timed.get("fixture") is not True or timed.get("title", "").strip() != "Awake 18m" or
                 timed.get("accessibilityLabel") != "All of MacOS, Keep Awake, 18 minutes remaining"):
@@ -293,6 +294,13 @@ def check_fixture(folder, key, mode):
         if type(actual) is not type(value) or actual != value:
             raise ValueError(f"{prefix}: expected {field}={value}, found {actual}")
     print(f"{prefix}: {item.section} visible at {frame}, state verified")
+
+
+def full_marker(facts):
+    visible, size = facts.get("visible", []), facts.get("size", [])
+    return (isinstance(visible, list) and isinstance(size, list) and len(visible) == len(size) == 2
+            and all(type(n) in (int, float) and math.isfinite(n) and n > 0 for n in visible + size)
+            and all(abs(shown - extent) <= 1 for shown, extent in zip(visible, size)))
 
 
 def exact_minimum(info):
@@ -348,13 +356,13 @@ def check_accessibility(info, case, mode):
     if (report.get("requested") != case or source not in ("system", "app-fixture")
             or any(type(system.get(key)) is not bool for key in AX_KEYS) or section.get("appearance") != mode):
         raise ValueError(f"missing accessibility evidence: {report}, {section}")
-    expected = (dict(requested, reduceTransparency=True)
-                if requested["increaseContrast"] and system["reduceTransparency"] and source == "system"
-                else requested)
+    native_expected = (dict(requested, reduceTransparency=True)
+                       if requested["increaseContrast"] and system["reduceTransparency"] else requested)
+    native_matches = system == native_expected
+    expected = native_expected if source == "system" else requested
     effective = {key: section.get(key) for key in AX_KEYS}
     if (any(effective.get(key) is not value for key, value in expected.items())
-            or (source == "system" and system != effective)
-            or (case == "standard" and source != "system")):
+            or native_matches != (source == "system")):
         raise ValueError(f"requested {requested}, received {effective}; {source} system={system}")
     return source, system, effective
 
@@ -390,7 +398,9 @@ def compare_design(folder, baseline, candidate):
             exact_minimum(new)
             if any(old.get(key) != new.get(key) for key in ("title", "frame", "png", "backingScaleFactor")):
                 raise ValueError(f"{tag}: incomparable baseline/candidate")
-            check_accessibility(new, "standard", mode)
+            source, _, _ = check_accessibility(new, "standard", mode)
+            if source != "system":
+                raise ValueError(f"{tag}: the baseline cannot be compared to an app-only accessibility fixture")
             pairs.append(dict(page=new["title"], tab=int(tab), appearance=mode, frame=new["frame"], png=new["png"],
                               baseline="baseline/" + old_image, candidate="standard/" + new_image))
     (folder / "comparison.json").write_text(json.dumps(dict(baseline=baseline, candidate=candidate, pairs=pairs), indent=2) + "\n")

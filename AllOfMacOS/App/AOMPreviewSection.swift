@@ -34,11 +34,14 @@ struct AOMPreviewSection: NSViewRepresentable {
         var sections: [String: [String: Any]] = [:]
         @MainActor func walk(_ view: NSView) {
             guard !view.isHidden, view.alphaValue > 0 else { return }
-            if let marker = view as? Marker, marker.window === root.window,
-               !marker.name.isEmpty, !marker.visibleRect.isEmpty {
+            if let marker = view as? Marker, marker.window === root.window, !marker.name.isEmpty {
+                // A nonclipping NSView may report an ancestor's whole viewport
+                // in local coordinates, larger than this marker's bounds.
+                let visible = marker.bounds.intersection(marker.visibleRect)
+                guard !visible.isEmpty else { return }
                 var state = marker.facts
                 state["size"] = [Double(marker.bounds.width), Double(marker.bounds.height)]
-                state["visible"] = [Double(marker.visibleRect.width), Double(marker.visibleRect.height)]
+                state["visible"] = [Double(visible.width), Double(visible.height)]
                 if marker.name == "sidebar.footer" {
                     state["top"] = Double(marker.convert(marker.bounds, to: nil).maxY)
                 } else if marker.name == "sidebar.activity" {
