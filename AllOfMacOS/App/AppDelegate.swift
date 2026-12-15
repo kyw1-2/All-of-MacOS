@@ -97,13 +97,14 @@ enum AOMCaptureDeepLink: Equatable {
 }
 
 
-class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     /// The running delegate. Use this, never a cast of `NSApp.delegate`:
     /// under `@NSApplicationDelegateAdaptor` NSApp's delegate is SwiftUI's own
     /// object, so such a cast is nil (Codex audit F05: MCP saves, Focus and
     /// microphone page links, the clipboard stack's library button).
     @MainActor static weak var current: AppDelegate?
     var statusItem: NSStatusItem?
+    @MainActor private weak var trackingStatusMenu: NSMenu?
     /// Keeps the UI-preview menu bar window alive; written only, on purpose.
 #if DEBUG || AOM_INTERNAL_PREVIEWS
     private var previewPanelWindow: NSWindow?
@@ -198,6 +199,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             setupMenuBarIcon()
         }
         observeMenuBarSetting()
+        MainActor.assumeIsolated {
+            HUDPresenter.statusItemAnchor = { [weak self] in
+                self?.hudStatusItemAnchor ?? (bounds: nil, menuOpen: false)
+            }
+        }
         // Reflect Pause AOM in the menu-bar icon whenever the pause state changes.
         suppressionObserver = TriggerSuppression.shared.objectWillChange
             .receive(on: DispatchQueue.main)
@@ -636,11 +642,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func showCheatSheet() { GestureHUD.shared.toggleCheatSheet() }
     @objc private func toggleHUD() {
-        let enabled = UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true
-        UserDefaults.standard.set(!enabled, forKey: AOMDefaultsKey.hudEnabled)
+        if HUDPreferences.toggleQuickMode() == .off { GestureHUD.shared.dismiss() }
     }
     @objc private func testHUD() {
-        GestureHUD.shared.show(title: "Three Finger Swipe Up", detail: "Mission Control")
+        GestureHUD.shared.show(title: "Three Finger Swipe Up", detail: "Mission Control", kind: .explicit)
     }
     @objc private func saveAudioEventLog() {
         do {
@@ -680,6 +685,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func removeMenuBarIcon() {
         MainActor.assumeIsolated {
             AOMStatusPanelController.shared.close()
+            trackingStatusMenu = nil
             scheduleLiveStatusRefresh(false)
             StatsReadout.shared.configure(.none)
         }
@@ -719,20 +725,48 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             MainActor.assumeIsolated { toggleStatusPanel() }
             return
         }
-        showClassicStatusMenu(full: false)
+        MainActor.assumeIsolated { showClassicStatusMenu(full: false) }
     }
 
     /// 7.8 (ME-02): the right-click menu is the person's own once they've
     /// applied one; "All Commands" (the panel's ⋯) is always the full menu.
-    private func showClassicStatusMenu(full: Bool = true) {
-        let menu = (full ? nil : MainActor.assumeIsolated { makeUserStatusMenu() }) ?? makeStatusMenu()
-        // Show the menu
-        statusItem?.menu = menu
-        statusItem?.button?.performClick(nil)
-        // Clear the menu after it closes so the next click triggers statusItemClicked again
-        DispatchQueue.main.async {
-            self.statusItem?.menu = nil
+    @MainActor private func showClassicStatusMenu(full: Bool = true) {
+        guard let item = statusItem, let button = item.button else { return }
+        let menu = (full ? nil : makeUserStatusMenu()) ?? makeStatusMenu()
+        menu.delegate = self
+        item.menu = menu
+        button.performClick(nil)
+        // Clear the completed menu, not another status item/menu that opened since.
+        DispatchQueue.main.async { [weak item, weak menu] in
+            guard let item, let menu, item.menu === menu else { return }
+            item.menu = nil
         }
+    }
+
+    @MainActor func menuWillOpen(_ menu: NSMenu) {
+        if statusItem?.menu === menu {
+            trackingStatusMenu = menu
+            GestureHUD.shared.dismiss()
+        }
+    }
+
+    @MainActor func menuDidClose(_ menu: NSMenu) {
+        if trackingStatusMenu === menu { trackingStatusMenu = nil }
+    }
+
+    /// Resolve only when a HUD is requested. Hidden/off-screen menu items do
+    /// not provide an anchor; the presenter chooses a safe display fallback.
+    @MainActor private var hudStatusItemAnchor: (bounds: CGRect?, menuOpen: Bool) {
+        let menuOpen = trackingStatusMenu != nil || AOMStatusPanelController.shared.isShown
+        guard let item = statusItem, item.isVisible, let button = item.button,
+              !button.isHiddenOrHasHiddenAncestor, !button.visibleRect.isEmpty,
+              let window = button.window, window.isVisible else { return (nil, menuOpen) }
+        let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+        guard !anchor.isEmpty, !anchor.isInfinite, !anchor.isNull,
+              let screen = NSScreen.screens.first(where: {
+                  $0.frame.insetBy(dx: -1, dy: -1).contains(anchor)
+              }), screen.frame.maxY - anchor.maxY <= anchor.height else { return (nil, menuOpen) }
+        return (anchor, menuOpen)
     }
 
     /// 6.8: a non-activating panel (`AOMStatusPanelController`): a click on
@@ -759,6 +793,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             quit: { NSApp.terminate(nil) },
             close: { controller.close() },
             resized: { controller.fitToContent() })
+        GestureHUD.shared.dismiss()
         controller.show(AOMMenuBarPanel(model: model, actions: actions)
                             .tint(appState?.accentColorChoice.color ?? .accentColor),
                         under: button)
@@ -880,12 +915,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         moreMenu.addItem(entry("Menu Bar Shelf…", "rectangle.topthird.inset.filled", #selector(toggleMenuBarShelf)))
         moreMenu.addItem(entry("Menu Bar Strip", "menubar.rectangle", #selector(showMenuBarStrip)))
         moreMenu.addItem(entry("Show Cheat Sheet", "list.bullet.rectangle", #selector(showCheatSheet)))
-        let hudItem = entry("Gesture HUD", "rectangle.on.rectangle", #selector(toggleHUD))
-        hudItem.state = (UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true) ? .on : .off
+        let hudItem = entry("On-Screen Feedback", "rectangle.on.rectangle", #selector(toggleHUD))
+        let hudMode = HUDPreferences.read().mode
+        hudItem.toolTip = "Current mode: \(hudMode.title). Change it in Settings › General."
+        switch hudMode {
+        case .off: hudItem.state = .off
+        case .failuresOnly: hudItem.state = .mixed
+        case .all: hudItem.state = .on
+        }
         hudItem.keyEquivalentModifierMask = []
         moreMenu.addItem(hudItem)
         // A developer check, not an everyday command (Codex audit R03): debug
-        // builds only, as ⌥'s alternate of Gesture HUD.
+        // builds only, as ⌥'s alternate of On-Screen Feedback.
         #if DEBUG
         let hudTest = entry("Test HUD Overlay", "sparkles", #selector(testHUD))
         hudTest.keyEquivalentModifierMask = [.option]
