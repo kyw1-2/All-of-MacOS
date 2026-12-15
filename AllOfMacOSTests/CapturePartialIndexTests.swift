@@ -1,0 +1,134 @@
+import AppKit
+import XCTest
+@testable import AllOfMacOS
+
+/// Each synthetic index lives under its own temporary folder. No screen,
+/// user history, Finder actions or preference mutations are involved.
+@MainActor
+final class CapturePartialIndexTests: XCTestCase {
+    private struct Fixture {
+        let folder: URL
+        let png: Data
+        var manifest: URL { folder.appendingPathComponent("history-v1.json") }
+        func image(_ id: UUID) -> URL { folder.appendingPathComponent("\(id.uuidString).png") }
+
+        func seed(_ ids: [UUID]) throws {
+            let rows: [[String: Any]] = ids.enumerated().map { n, id in
+                ["id": id.uuidString, "kind": "area", "capturedAt": 123 - n,
+                 "scale": 1, "width": 2, "height": 2, "isPinned": true,
+                 "windowTitle": "Capture \(n)", "externalFileID": "fixture-\(n)",
+                 "externalFilePath": folder.appendingPathComponent("saved-\(n).png").path,
+                 "futureMetadata": "opaque-\(n)"]
+            }
+            try JSONSerialization.data(withJSONObject: rows).write(to: manifest, options: .atomic)
+        }
+
+        func rows() throws -> [[String: Any]] {
+            let data = try Data(contentsOf: manifest)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        }
+    }
+
+    private func withFixture(_ check: (Fixture) throws -> Void) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer {
+            CaptureHistory.drainPendingWritesForQuit()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let context = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage()))
+        try check(Fixture(folder: root, png: try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))))
+    }
+
+    func testPendingRecordsSurviveReopensAndRemovalOfAnAvailableRow() throws {
+        try withFixture { f in
+            let removed = UUID(), held = UUID(), kept = UUID(), absent = UUID()
+            try f.seed([removed, held, kept, absent])
+            for id in [removed, kept] { try f.png.write(to: f.image(id)) }
+            let pendingBytes = Data("waiting for image".utf8)
+            try pendingBytes.write(to: f.image(held))
+            let original = try Data(contentsOf: f.manifest)
+            let first = CaptureHistory(directory: f.folder)
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertEqual(try Data(contentsOf: f.manifest), original)
+            XCTAssertEqual(first.entries.map(\.id), [removed, kept])
+            XCTAssertEqual(first.unavailableCount, 2)
+            XCTAssertEqual(first.residentPixelBytes, 0)
+            first.removeFromHistory([removed])
+            first.applyRetention()
+            CaptureHistory.drainPendingWritesForQuit()
+            let written = try f.rows()
+            XCTAssertEqual(written.compactMap { $0["id"] as? String }, [held, kept, absent].map(\.uuidString))
+            XCTAssertEqual(written.first?["futureMetadata"] as? String, "opaque-1")
+            XCTAssertEqual(written.last?["externalFileID"] as? String, "fixture-3")
+            let second = CaptureHistory(directory: f.folder)
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertEqual(second.entries.map(\.id), [kept])
+            XCTAssertEqual(second.unavailableCount, 2)
+            XCTAssertEqual(try Data(contentsOf: f.image(held)), pendingBytes)
+            for id in [held, absent] { try f.png.write(to: f.image(id), options: .atomic) }
+            let recovered = CaptureHistory(directory: f.folder)
+            XCTAssertEqual(recovered.unavailableCount, 0)
+            XCTAssertEqual(recovered.entries.map(\.id), [held, kept, absent])
+            XCTAssertTrue(recovered.entries.allSatisfy(\.isPinned))
+            XCTAssertEqual(recovered.entries.first?.windowTitle, "Capture 1")
+            XCTAssertEqual(recovered.entries.first?.fileIdentity, "fixture-1")
+            XCTAssertEqual(recovered.entries.last?.fileURL?.lastPathComponent, "saved-3.png")
+        }
+    }
+
+    func testClearOnlyAppliesToAvailableCapturesAndDoesNotReviveThem() throws {
+        try withFixture { f in
+            let pending = UUID(), available = UUID()
+            try f.seed([pending, available])
+            try f.png.write(to: f.image(available))
+            let history = CaptureHistory(directory: f.folder)
+            let review = CaptureRemovalReview(all: history.entries, unavailableCount: history.unavailableCount)
+            XCTAssertEqual(review.action, "Clear Available")
+            XCTAssertTrue(review.message.contains("Unavailable records will be kept"))
+            history.removeAll()
+            history.applyRetention()
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertEqual(try f.rows().compactMap { $0["id"] as? String }, [pending.uuidString])
+            try f.png.write(to: f.image(pending))
+            let reopened = CaptureHistory(directory: f.folder)
+            XCTAssertEqual(reopened.entries.map(\.id), [pending])
+        }
+    }
+
+    func testTemporarilyAbsentCommittedImageIsNotLostOnNextWrite() throws {
+        try withFixture { f in
+            let id = UUID()
+            try f.seed([id])
+            try f.png.write(to: f.image(id))
+            let before = CaptureHistory(directory: f.folder)
+            CaptureHistory.drainPendingWritesForQuit()
+            try FileManager.default.moveItem(at: f.image(id), to: f.folder.appendingPathComponent("waiting"))
+            before.applyRetention()
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertEqual(try f.rows().first?["id"] as? String, id.uuidString)
+            let waiting = CaptureHistory(directory: f.folder)
+            XCTAssertEqual(waiting.unavailableCount, 1)
+            XCTAssertTrue(waiting.entries.isEmpty)
+            try f.png.write(to: f.image(id))
+            XCTAssertEqual(CaptureHistory(directory: f.folder).entries.first?.id, id)
+        }
+    }
+
+    func testEditingAStalePartialIndexDoesNotOverwriteAnotherCommit() throws {
+        try withFixture { f in
+            let pending = UUID()
+            try f.seed([pending])
+            let stale = CaptureHistory(directory: f.folder)
+            XCTAssertEqual(stale.unavailableCount, 1)
+            try f.seed([pending, UUID()])
+            let newer = try Data(contentsOf: f.manifest)
+            stale.applyRetention()
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertEqual(try Data(contentsOf: f.manifest), newer)
+        }
+    }
+}

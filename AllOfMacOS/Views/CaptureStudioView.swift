@@ -476,6 +476,14 @@ struct CaptureStudioView: View {
             AOMDivider()
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    if history.unavailableCount > 0, history.lastIndexWrite?.error != nil {
+                        AOMNotice(.warning, "Capture history couldn’t be updated",
+                                  detail: "Some captures are unavailable. Save new images separately and reopen AOM to check again.")
+                    } else if history.unavailableCount > 0 {
+                        AOMNotice(.warning, history.unavailableCount == 1 ? "1 capture unavailable"
+                                  : "\(history.unavailableCount) captures unavailable",
+                                  detail: "AOM kept the history records and will check again when you reopen it.")
+                    }
                     gallerySection
                     // The ruler's settings come after the captures they sit beside.
                     ScreenRulerSection()
@@ -535,8 +543,8 @@ struct CaptureStudioView: View {
                         Button("Select All") { selectAll() }
                             .disabled(filteredEntries.isEmpty)
                     }
-                    Button("Clear History…", role: .destructive) {
-                        pendingRemoval = CaptureRemovalReview(all: history.entries)
+                    Button(history.unavailableCount > 0 ? "Clear Available Captures…" : "Clear History…", role: .destructive) {
+                        pendingRemoval = CaptureRemovalReview(all: history.entries, unavailableCount: history.unavailableCount)
                     }
                     Divider()
                 }
@@ -1304,7 +1312,7 @@ struct CaptureStudioView: View {
             clearSelection()
             galleryFocused = false
             DispatchQueue.main.async { emptyActionFocused = true }
-            toast.show("Capture history cleared")
+            toast.show(history.unavailableCount > 0 ? "Available captures removed. Unavailable records kept." : "Capture history cleared")
             return
         }
         guard let entry = history.entries.first(where: { $0.id == id }) else { return }
@@ -1736,16 +1744,21 @@ struct CaptureRemovalReview: Identifiable {
         }
     }
 
-    init(all entries: [CaptureHistoryEntry]) {
+    init(all entries: [CaptureHistoryEntry], unavailableCount: Int = 0) {
         singleID = nil
         selectionIDs = nil
-        action = "Clear All"
+        action = unavailableCount > 0 ? "Clear Available" : "Clear All"
         targets = entries.map(Target.init)
-        title = entries.count == 1 ? "Clear the only capture?" : "Clear all \(entries.count) captures?"
+        if unavailableCount > 0 {
+            title = entries.count == 1 ? "Clear the available capture?" : "Clear \(entries.count) available captures?"
+        } else {
+            title = entries.count == 1 ? "Clear the only capture?" : "Clear all \(entries.count) captures?"
+        }
         let unsaved = entries.filter { !$0.hasExternalCopy }.count
         let warning = unsaved == 0 ? "" : (unsaved == 1 ? "One capture has no saved file. " : "\(unsaved) captures have no saved file. ")
         let scope = entries.contains(where: { $0.isPinned }) ? "Kept captures are included. " : ""
-        message = "\(warning)\(scope)Clearing history can’t be undone. Saved files won’t be deleted."
+        let kept = unavailableCount > 0 ? "Unavailable records will be kept. " : ""
+        message = "\(warning)\(scope)\(kept)Clearing history can’t be undone. Saved files won’t be deleted."
     }
 
     /// 7.48: the captures chosen with ⌘- or ⇧-click, and only those.

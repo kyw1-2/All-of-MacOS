@@ -2,6 +2,7 @@ import AOMCore
 import Foundation
 import AppKit
 import CoreGraphics
+import CryptoKit
 import ImageIO
 import UniformTypeIdentifiers
 import os
@@ -145,6 +146,9 @@ final class CaptureHistoryEntry: Identifiable {
     /// The managed PNG that holds the current pixels, once one exists. Only
     /// cache-owned files are read back here; user screenshots are not.
     private var cacheURL: URL?
+    /// Once a managed image has a record, a later disk access failure isn't
+    /// permission to silently drop that record from the index.
+    fileprivate var hasCommittedCache: Bool { cacheURL != nil }
     /// True only while `cacheURL` holds the *current* pixels. An in-place edit
     /// clears it until the replacement PNG has been written, so a stale cache
     /// can never be rehydrated as if it were the edit.
@@ -476,7 +480,7 @@ final class CaptureHistory: ObservableObject {
     init(directory: URL, residentByteBudget: Int = 192 * 1_024 * 1_024) {
         self.directory = directory
         self.residentByteBudget = max(0, residentByteBudget)
-        if let indexedIDs = load() {
+        if let indexedIDs = load(), partialIndex == nil {
             removeOrphanedImages(keeping: indexedIDs)
         }
         // 7.53.7 (A23): a saved file deleted in Finder while AOM was in the
@@ -542,6 +546,11 @@ final class CaptureHistory: ObservableObject {
     /// Where an unreadable manifest is kept, if one was found at launch.
     private(set) var preservedManifestURL: URL?
 
+    /// Rows whose managed image could not be opened are not selectable or
+    /// subject to automatic expiry. Retry them at the next normal open.
+    private var partialIndex: CapturePartialIndex?
+    var unavailableCount: Int { partialIndex?.count ?? 0 }
+
     /// Only a successfully decoded primary index can authorize orphan cleanup.
     private func load() -> Set<UUID>? {
         captureHistoryIOQueue.sync {}
@@ -594,7 +603,7 @@ final class CaptureHistory: ObservableObject {
         var seenIDs = Set<UUID>()
         for record in records where seenIDs.insert(record.id).inserted {
             let imageFile = imageURL(for: record.id)
-            guard FileManager.default.fileExists(atPath: imageFile.path),
+            guard let facts = CaptureHistoryEntry.facts(imageFile.path), facts.isRegularFile, facts.size > 0,
                   let source = CGImageSourceCreateWithURL(imageFile as CFURL, nil),
                   CGImageSourceGetCount(source) > 0 else { continue }
             let external = record.externalFilePath.map { URL(fileURLWithPath: $0) }
@@ -613,7 +622,11 @@ final class CaptureHistory: ObservableObject {
             entry.onResidencyChange = residencyChangeHandler()
             entries.append(entry)
         }
-        trim()
+        if seenIDs.count > entries.count {
+            partialIndex = CapturePartialIndex(original: data, visible: Set(entries.map(\.id)),
+                                               count: seenIDs.count - entries.count)
+        }
+        trim(persistIfUnchanged: partialIndex == nil)
         // Include referenced IDs even if a PNG could not be opened at launch.
         return seenIDs
     }
@@ -694,22 +707,31 @@ final class CaptureHistory: ObservableObject {
     private func persistIndex() {
         if manifestUnreadable { retryUnreadableIndex(); return }
         guard !manifestWritesBlocked else { return }
-        let records: [Record] = entries.map { entry in
-            Record(id: entry.id, kind: entry.kind, capturedAt: entry.capturedAt,
-                   windowTitle: entry.windowTitle, externalFilePath: entry.fileURL?.path,
-                   externalFileID: entry.fileIdentity,
-                   scale: Double(entry.scale),
-                   width: Double(entry.pointSize.width), height: Double(entry.pointSize.height),
-                   isPinned: entry.isPinned)
+        let records = entries.map { entry in
+            let record = Record(id: entry.id, kind: entry.kind, capturedAt: entry.capturedAt,
+                                windowTitle: entry.windowTitle, externalFilePath: entry.fileURL?.path,
+                                externalFileID: entry.fileIdentity, scale: Double(entry.scale),
+                                width: Double(entry.pointSize.width), height: Double(entry.pointSize.height),
+                                isPinned: entry.isPinned)
+            return (record: record, committed: entry.hasCommittedCache)
         }
-        let directory = directory, manifestURL = manifestURL
+        let directory = directory, manifestURL = manifestURL, partial = partialIndex
         captureHistoryIOQueue.async { [weak self] in
-            let kept = records.filter {
-                FileManager.default.fileExists(atPath: Self.imageURL(for: $0.id, in: directory).path)
+            let kept: [Record] = records.compactMap { snapshot in
+                if snapshot.committed { return snapshot.record }
+                let file = Self.imageURL(for: snapshot.record.id, in: directory)
+                return FileManager.default.fileExists(atPath: file.path) ? snapshot.record : nil
             }
             // 7.35 (P1-05): the write's outcome is kept for diagnostics, not dropped.
             var failure: String?
-            do { try JSONEncoder().encode(kept).write(to: manifestURL, options: .atomic) } catch {
+            do {
+                let data = try JSONEncoder().encode(kept)
+                if let partial {
+                    try partial.commit(data, ids: kept.map(\.id), to: manifestURL)
+                } else {
+                    try data.write(to: manifestURL, options: .atomic)
+                }
+            } catch {
                 failure = error.localizedDescription
                 GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be saved (\(error.localizedDescription)).", level: .error)
             }
@@ -753,8 +775,7 @@ final class CaptureHistory: ObservableObject {
         entry.onResidencyChange = residencyChangeHandler()
         entries.insert(entry, at: 0)
         cacheImage(result.image, id: entry.id)
-        trim()
-        persistIndex()
+        trim() // also queues the index write
         return entry
     }
 
@@ -898,7 +919,7 @@ final class CaptureHistory: ObservableObject {
 
     func applyRetention() { trim() }
 
-    private func trim() {
+    private func trim(persistIfUnchanged: Bool = true) {
         let capacity = max(0, CaptureSettings.historyCapacity)
         let cutoff = retentionDays > 0 ? Date().addingTimeInterval(-Double(retentionDays) * 86_400) : .distantPast
         var unpinnedCount = 0
@@ -915,7 +936,7 @@ final class CaptureHistory: ObservableObject {
         entries.removeAll { removedIDs.contains($0.id) }
         if !removedIDs.isEmpty { CaptureDragFiles.shared.purge(removedIDs) }
         enforceResidentBudget()
-        persistIndex()
+        if persistIfUnchanged || !removedIDs.isEmpty { persistIndex() }
     }
 
     /// Total decoded bitmap bytes currently held across all entries.
@@ -940,4 +961,56 @@ final class CaptureHistory: ObservableObject {
     }
 
     var mostRecent: CaptureHistoryEntry? { entries.first }
+}
+
+/// A partial load is exceptional. Keep the unavailable metadata in the
+/// original index, not a second, unbounded collection of hidden rows. Only
+/// visible IDs, a count and a digest survive between writes. All mutations
+/// after construction run in order on captureHistoryIOQueue.
+private final class CapturePartialIndex: @unchecked Sendable {
+    let count: Int
+    private var visible: Set<UUID>
+    private var expected: SHA256.Digest
+
+    init(original: Data, visible: Set<UUID>, count: Int) {
+        self.count = count
+        self.visible = visible
+        expected = SHA256.hash(data: original)
+    }
+
+    func commit(_ data: Data, ids: [UUID], to url: URL) throws {
+        dispatchPrecondition(condition: .onQueue(captureHistoryIOQueue))
+        typealias Row = [String: Any]
+        let previous = try Data(contentsOf: url)
+        let changed = CocoaError(.fileWriteUnknown, userInfo: [
+            NSLocalizedDescriptionKey: "Capture history changed. Reopen AOM to review it before saving."
+        ])
+        guard SHA256.hash(data: previous) == expected,
+              let old = try JSONSerialization.jsonObject(with: previous) as? [Row],
+              let fresh = try JSONSerialization.jsonObject(with: data) as? [Row],
+              fresh.count == ids.count, Set(ids).count == ids.count else { throw changed }
+
+        var updates = Dictionary(uniqueKeysWithValues: zip(ids, fresh))
+        var existing: [Row] = []
+        var seen = Set<UUID>()
+        var preserved = 0
+        for row in old {
+            guard let raw = row["id"] as? String, let id = UUID(uuidString: raw) else { throw changed }
+            guard seen.insert(id).inserted else { continue } // first row wins, as in load()
+            if visible.contains(id) {
+                // Only a previously visible item can have been removed or expired.
+                if let update = updates.removeValue(forKey: id) { existing.append(update) }
+            } else {
+                guard updates[id] == nil else { throw changed }
+                existing.append(row) // including pins, external identity and unknown fields
+                preserved += 1
+            }
+        }
+        guard preserved == count else { throw changed }
+        let merged = ids.compactMap { updates[$0] } + existing
+        let bytes = try JSONSerialization.data(withJSONObject: merged)
+        try bytes.write(to: url, options: .atomic)
+        expected = SHA256.hash(data: bytes)
+        visible = Set(ids)
+    }
 }
