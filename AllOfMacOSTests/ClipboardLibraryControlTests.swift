@@ -69,17 +69,46 @@ final class ClipboardLibraryControlTests: XCTestCase {
         let reviewed = ClipboardLibraryIntent(sample)
         let before = board.changeCount
         do {
-            _ = try await store.writeAsync(entryIDs: [sample.id], playSound: false, shouldCommit: {
+            var reads = 0
+            _ = try await reviewed.write(to: store, playSound: false) {
                 // No timers: emulate a second window changing lifetime after
                 // preparation and immediately before the board would be cleared.
-                store.setLifetime(.pasteOnce, entryIDs: [sample.id])
-                return reviewed.resolve(store.entries.first { $0.id == sample.id }) != nil
-            })
+                reads += 1
+                if reads == 2 { store.setLifetime(.pasteOnce, entryIDs: [sample.id]) }
+                return store.entries.first { $0.id == sample.id }
+            }
             XCTFail("A stale copy must not consume a newly single-use item")
         } catch is CancellationError { }
         XCTAssertEqual(board.changeCount, before)
         XCTAssertTrue(store.entries.contains { $0.id == sample.id && $0.pastesOnce })
         XCTAssertNil(store.lastBurnReceipt)
+        await store.flush()
+    }
+
+    func testSharedCopyReadsOnlyTheReviewedLiveRowAndReturnsABoundedDisplayTitle() async throws {
+        let board = NSPasteboard(name: .init("AOMLibraryCopy.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ClipboardStore(directory: folder, pasteboard: board)
+        await store.ready()
+        let text = String(repeating: "메모 ", count: 22) + "done"
+        let sample = try XCTUnwrap(store.createTextItem(text))
+        let ticket = ClipboardLibraryIntent(sample)
+        let before = board.changeCount
+        do {
+            _ = try await ticket.write(to: store, playSound: false) { nil }
+            XCTFail("Leaving the originating surface must cancel the copy")
+        } catch is CancellationError { }
+        XCTAssertEqual(board.changeCount, before)
+        var reads = 0
+        let title = try await ticket.write(to: store, plainText: true, playSound: false) {
+            reads += 1
+            return store.entries.first { $0.id == sample.id }
+        }
+        XCTAssertEqual(reads, 2)
+        XCTAssertEqual(title, String(ClipboardSecretDisplay.title(sample).prefix(40)))
+        XCTAssertEqual(board.string(forType: .string), text)
         await store.flush()
     }
 
