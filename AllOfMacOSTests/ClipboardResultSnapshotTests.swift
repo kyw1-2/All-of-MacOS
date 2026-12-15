@@ -86,6 +86,40 @@ final class ClipboardResultSnapshotTests: XCTestCase {
         withExtendedLifetime(cache) { XCTAssertNil(last) }
     }
 
+    func testTypeAppAndDateStayIndependentOfAnotherReadersCommands() async throws {
+        let board = NSPasteboard(name: .init("AOMFacet.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ClipboardStore(directory: folder, pasteboard: board)
+        await store.ready()
+        let text = try XCTUnwrap(store.createTextItem("Fixture A"))
+        let link = try XCTUnwrap(store.createTextItem("https://example.invalid/fixture"))
+        let library = ClipboardPanelState()
+        let other = ClipboardPanelState()
+        other.kind = .link
+        library.kind = .text
+        library.source = try XCTUnwrap(text.sourceBundleID)
+        library.recentDays = 30
+        let first = try XCTUnwrap(library.displayedSnapshot(in: store))
+        let second = try XCTUnwrap(other.displayedSnapshot(in: store))
+        XCTAssertEqual(first.ids, [text.id])
+        XCTAssertEqual(second.ids, [link.id])
+        let target = AOMActionTarget<UUID>(selected: text.id)
+        XCTAssertNil(second.resolve(target, addressedTo: nil, expecting: text.id))
+        library.kind = nil
+        XCTAssertEqual(library.displayedSnapshot(in: store)?.ids, [link.id, text.id])
+        library.source = "missing-source"
+        XCTAssertTrue(library.displayedSnapshot(in: store)?.ids.isEmpty == true)
+        library.source = nil
+        XCTAssertEqual(library.recentDays, 30)
+        library.recentDays = 0
+        XCTAssertFalse(library.hasFacetFilters)
+        XCTAssertTrue(other.displayedSnapshot(in: store) === second)
+        XCTAssertEqual(other.kind, .link)
+        await store.flush()
+    }
+
     func testSuggestionReorderPendingQueryPinDeleteAndUndoIssueDistinctPages() async throws {
         let board = NSPasteboard(name: .init("AOMSnapshot.\(UUID().uuidString)"))
         defer { board.releaseGlobally() }

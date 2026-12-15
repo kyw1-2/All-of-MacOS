@@ -3,9 +3,8 @@ import AppKit
 import SwiftUI
 
 // 7.48: the Clipboard page's chrome and the card parts the page and the shelf
-// share (PASTE-UIUX-SPEC §1). The page opens on one large search bar, then a
-// row of pinboard tabs (a colour dot and a name, as Paste's tab bar), then the
-// type choices with their app and time menus above the gallery.
+// share (PASTE-UIUX-SPEC §1). A query and its facets share one line;
+// pinboards remain a separate, stable row of drag destinations.
 
 // MARK: - Card header (page and shelf)
 
@@ -371,84 +370,126 @@ private struct ClipboardDroppableBoardTab: View {
     }
 }
 
-// MARK: - Quiet filters (page)
+// MARK: - Search facets (page)
 
-/// Every type is one click away. The long app and date lists stay in
-/// their own menus, which name the current choice even when collapsed.
+/// Always show the available filters. Use direct type choices when they fit,
+/// a named picker otherwise. An applied value can be removed in one click.
 struct ClipboardFilterMenus: View {
     @Binding var kind: ClipboardEntry.Kind?
     @Binding var source: String?
     @Binding var recentDays: Int
     let sources: [ClipboardStore.AppSource]
-    let narrowed: Bool
     let onClear: () -> Void
-
-    private var appTitle: String? {
-        source.map { value in sources.first(where: { $0.filterValue == value })?.name ?? AOMAppDisplayName.name(value) }
-    }
 
     private static let types: [AOMScopeItem<ClipboardEntry.Kind?>] =
         [AOMScopeItem<ClipboardEntry.Kind?>(id: nil, title: "All Types", symbol: "square.grid.2x2")]
         + ClipboardEntry.Kind.allCases.map { AOMScopeItem(id: Optional($0), title: $0.displayName, symbol: $0.symbol) }
 
     var body: some View {
-        HStack(spacing: AOMSpace.x1) {
-            AOMScopeBar(items: Self.types, selection: $kind, accessibilityLabel: "Type")
-            AOMDivider(axis: .vertical)
-                .frame(height: AOMIcon.row)
-                .padding(.horizontal, AOMSpace.x1)
-            menu(appTitle ?? "Any App", symbol: "app", active: source != nil, help: "Filter by the app it was copied from") {
-                Picker("App", selection: $source) {
-                    Text("Any App").tag(String?.none)
-                    ForEach(sources) { source in
-                        Text(source.name).tag(Optional(source.filterValue))
-                    }
-                }
-                .pickerStyle(.inline)
-            }
-            menu(recentDays == 0 ? "Any Time" : ClipboardPanelState.dateFilterTitle(recentDays), symbol: "calendar",
-                 active: recentDays != 0, help: "Filter by when it was copied") {
-                Picker("Date", selection: $recentDays) {
-                    Text("Any Time").tag(0)
-                    ForEach(ClipboardPanelState.dateFilters, id: \.code) { filter in
-                        Text(filter.title).tag(filter.code)
-                    }
-                }
-                .pickerStyle(.inline)
-            }
-            if narrowed {
-                AOMIconButton("xmark.circle.fill", label: "Clear Filters", action: onClear)
-                    .help("Remove type, app and date filters without changing the search or pinboard")
+        let active = (kind == nil ? 0 : 1) + (source == nil ? 0 : 1) + (recentDays == 0 ? 0 : 1)
+        return HStack(spacing: AOMSpace.x2) {
+            typeFilter
+            applicationFilter
+            dateFilter
+            if active > 1 {
+                Button("Clear", action: onClear)
+                    .buttonStyle(.plain)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .frame(minHeight: AOMIcon.hitArea)
+                    .help("Clear all filters. Keep the search and pinboard.")
+                    .accessibilityLabel("Clear all filters")
+                    .fixedSize()
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Clipboard filters")
     }
 
-    private func menu<Content: View>(_ title: String, symbol: String?, active: Bool, help: String,
-                                     @ViewBuilder content: () -> Content) -> some View {
-        Menu {
-            content()
-        } label: {
-            HStack(spacing: AOMSpace.x1) {
-                if let symbol { Image(systemName: symbol).imageScale(.small) }
-                Text(title).lineLimit(1).frame(maxWidth: 112)
-                Image(systemName: "chevron.down")
-                    .aomText(AOMFont.badge, AOMColor.textTertiary)
+    private var typeFilter: some View {
+        ViewThatFits(in: .horizontal) {
+            AOMScopeBar(items: Self.types, selection: $kind, accessibilityLabel: "Type")
+                .fixedSize()
+            facet("Type", value: kind?.displayName, symbol: kind?.symbol ?? "square.grid.2x2",
+                  help: "Filter by type", remove: { kind = nil }) {
+                Picker("Type", selection: $kind) {
+                    Text("All Types").tag(ClipboardEntry.Kind?.none)
+                    ForEach(ClipboardEntry.Kind.allCases) { type in
+                        Label(type.displayName, systemImage: type.symbol).tag(Optional(type))
+                    }
+                }
+                .pickerStyle(.inline)
             }
-            .aomText(AOMFont.callout.weight(active ? .semibold : .regular), active ? AOMColor.text : AOMColor.textGuide)
-            .padding(.horizontal, AOMSpace.x2)
-            .frame(height: AOMFeatureSize.chip)
-            .background(active ? AOMColor.groupHover : Color.clear,
-                        in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-            .contentShape(Rectangle())
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
+    }
+
+    private var applicationFilter: some View {
+        let app = source.flatMap { filter in sources.first { $0.filterValue == filter } }
+        let title = app?.name ?? source.map { AOMAppDisplayName.name($0) }
+        return facet("App", value: title, symbol: "app", help: "Filter by the app it was copied from",
+                     remove: { source = nil }) {
+            Picker("App", selection: $source) {
+                Text("Any App").tag(String?.none)
+                // The last copy from this app may have been removed, or the
+                // source tally may still be in flight. Keep a real selection.
+                if let source, let title, app == nil {
+                    Text(title).tag(Optional(source))
+                }
+                ForEach(sources) { item in
+                    Text(item.name).tag(Optional(item.filterValue))
+                }
+            }
+            .pickerStyle(.inline)
+        }
+    }
+
+    private var dateFilter: some View {
+        facet("Date", value: recentDays == 0 ? nil : ClipboardPanelState.dateFilterTitle(recentDays),
+              symbol: "calendar", help: "Filter by when it was copied", remove: { recentDays = 0 }) {
+            Picker("Date", selection: $recentDays) {
+                Text("Any Time").tag(0)
+                ForEach(ClipboardPanelState.dateFilters, id: \.code) { filter in
+                    Text(filter.title).tag(filter.code)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+    }
+
+    private func facet<Content: View>(_ name: String, value: String?, symbol: String, help: String,
+                                      remove: @escaping () -> Void,
+                                      @ViewBuilder content: () -> Content) -> some View {
+        let active = value != nil
+        let title = value ?? name
+        return HStack(spacing: 0) {
+            Menu {
+                content()
+            } label: {
+                HStack(spacing: AOMSpace.x1) {
+                    Image(systemName: symbol).imageScale(.small)
+                    Text(title).lineLimit(1).frame(maxWidth: 94)
+                    Image(systemName: "chevron.down").font(AOMFont.caption)
+                }
+                .aomText(AOMFont.callout.weight(active ? .semibold : .regular),
+                         active ? AOMColor.text : AOMColor.textGuide)
+                .padding(.leading, AOMSpace.x2)
+                .padding(.trailing, active ? AOMSpace.x0_5 : AOMSpace.x2)
+                .frame(minHeight: AOMIcon.hitArea)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .help(active ? "\(help): \(title)" : help)
+            .accessibilityLabel(help)
+            .accessibilityValue(value ?? "Any")
+            if active {
+                AOMIconButton("xmark", label: "Remove \(name.lowercased()) filter: \(title)", action: remove)
+            }
+        }
         .fixedSize()
-        .help("\(help): \(title)")
-        .accessibilityLabel(help)
-        .accessibilityValue(title)
+        .background(active ? AOMColor.groupHover : AOMColor.group,
+                    in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
     }
 }
 
