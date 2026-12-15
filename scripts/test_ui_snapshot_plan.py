@@ -241,6 +241,28 @@ class SnapshotPlanTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, audio, "light")
 
+            key = "workspace-tools"
+            def tools(height=302, filtered=False, overview=False):
+                head = dict(state="running", overview=overview, appearance="light", size=[700, 38], visible=[700, 38])
+                grid = dict(count=12, filtered=filtered, appearance="light", size=[700, 302], visible=[700, height])
+                sample(key, "Workspace", [980, 652], sections={"workspace.status": head, "workspace.tools": grid})
+            tools()
+            PLAN.check_fixture(out, key, "light")
+            for changed in (dict(height=230), dict(filtered=True), dict(overview=True)):
+                tools(**changed)
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(out, key, "light")
+
+            key = "tiling-draft"
+            destination = dict(appearance="light", visible=[500, 26], size=[500, 26],
+                               draft=True, savedCount=0, selectedSource=True, sameScreen=True, fullArea=True)
+            sample(key, "Window Tiling", [980, 652], sections={"tiling.destination": destination})
+            PLAN.check_fixture(out, key, "light")
+            for changed in (dict(draft=False), dict(savedCount=3), dict(fullArea=False), dict(visible=[500, 12])):
+                sample(key, "Window Tiling", [980, 652], sections={"tiling.destination": destination | changed})
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(out, key, "light")
+
             key = "workspace-customize"
             def sheet(title="Workspace", height=22, recent=True):
                 marker = dict(size=[180, 22], visible=[180, height], appearance="light", toolGroups=False, recent=recent)
@@ -252,6 +274,25 @@ class SnapshotPlanTests(unittest.TestCase):
                 sheet(**change)
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, key, "light")
+
+    def test_text_action_samples_show_feedback_for_the_requested_local_example(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for key, sample, state, item, enabled in (("text-sample-korean", "korean", "on", "translate", True),
+                                                      ("text-sample-json", "json", "off", "formatJSON", False)):
+                path = Path(folder) / f"{key}-light-w0.json"
+                path.with_suffix(".png").write_bytes(b"paired image")
+                facts = dict(appearance="light", size=[412, 60], visible=[412, 60],
+                             state=state, sample=sample, item=item, enabled=enabled, localOnly=True)
+                for change in ({}, dict(visible=[412, 30]), dict(localOnly=False), dict(enabled=not enabled),
+                               dict(sample="address"), dict(state="off" if state == "on" else "on"), dict(item="copy")):
+                    path.write_text(json.dumps(dict(title="Text Actions", frame=[980, 652], png=[980, 652],
+                                                    backingScaleFactor=1, sections={"textActions.sample": facts | change})))
+                    with self.subTest(key=key, change=change):
+                        if change:
+                            with self.assertRaises(ValueError):
+                                PLAN.check_fixture(Path(folder), key, "light")
+                        else:
+                            PLAN.check_fixture(Path(folder), key, "light")
 
     def test_quick_copy_exposes_only_the_expected_non_destructive_target(self):
         with tempfile.TemporaryDirectory() as folder:
