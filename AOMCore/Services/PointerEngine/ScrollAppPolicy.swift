@@ -24,3 +24,44 @@ public struct ScrollAppPolicy: Equatable, Sendable {
         return !smoothExceptions.contains(bundleID)
     }
 }
+
+/// Extra synthetic ticks belong to one observed foreground process, not
+/// merely its bundle ID. A launch/switch/disappearance discards the tail.
+public struct ScrollSmoothingFence {
+    public struct Foreground: Equatable, Sendable {
+        public let pid: Int32
+        public let bundleID: String?
+
+        public init(pid: Int32, bundleID: String?) {
+            self.pid = pid
+            self.bundleID = bundleID
+        }
+    }
+
+    public private(set) var foreground: Foreground?
+    private var burstOwner: Foreground?
+
+    public init() {}
+
+    @discardableResult
+    public mutating func observe(_ next: Foreground?) -> Bool {
+        guard foreground != next else { return false }
+        foreground = next
+        end()
+        return true
+    }
+
+    public mutating func begin(policy: ScrollAppPolicy) -> Bool {
+        end()
+        guard let foreground, policy.allowsSmoothing(in: foreground.bundleID) else { return false }
+        burstOwner = foreground
+        return true
+    }
+
+    public func canEmit(policy: ScrollAppPolicy) -> Bool {
+        guard let burstOwner, burstOwner == foreground else { return false }
+        return policy.allowsSmoothing(in: burstOwner.bundleID)
+    }
+
+    public mutating func end() { burstOwner = nil }
+}
