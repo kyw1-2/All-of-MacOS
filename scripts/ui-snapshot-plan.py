@@ -133,6 +133,13 @@ def settings(width, section, expected, *args):
                    "", (width,), "settings." + section, expected)
 
 
+def scroll_setting(section, expected):
+    # Search owns its native 900 pt Settings frame. The settings resize
+    # seam accepts only 800, 920 or 1100 pt; do not pass it an unused width.
+    return Fixture(("--aom-preview-settings", "--aom-preview-settings-query", "wheel controls",
+                    "--aom-preview-scroll-controls"), "Search Results", (900,), "settings.scroll." + section, expected)
+
+
 def page(tab, title, size, section, expected, *args, layout=False):
     return Fixture(("--aom-preview-tab", str(tab), "--aom-preview-size", size,
                     "--aom-preview-sample-data", *args), title, tuple(map(int, size.split("x"))),
@@ -165,11 +172,9 @@ FIXTURES = {
                                      "--aom-preview-settings-sheet", "clipboardDetail", "--aom-preview-clipboard-plain-apps"),
                                     "", (), "clipboard.plainApps",
                                     dict(bundleIDs=["com.apple.terminal", "com.microsoft.vscode"], directPaste=True)),
-    "scroll-app-exceptions": settings(1060, "scroll.smoothing", dict(enabled=True, exceptions=["com.example.DAW"]),
-                                      "--aom-preview-settings-query", "wheel controls", "--aom-preview-scroll-controls"),
-    "scroll-horizontal": settings(1060, "scroll.horizontal",
-                                   dict(mode=0, optionTitles=["Same as vertical", "Don't reverse", "Always reverse"]),
-                                   "--aom-preview-settings-query", "wheel controls", "--aom-preview-scroll-controls"),
+    "scroll-app-exceptions": scroll_setting("smoothing", dict(enabled=True, exceptions=["com.example.DAW"])),
+    "scroll-horizontal": scroll_setting("horizontal",
+                                        dict(mode=0, optionTitles=["Same as vertical", "Don't reverse", "Always reverse"])),
     "audio-outputs": page(6, "Audio", SIZES[0], "audio.outputs",
         dict(count=2, sampleSpeakers=True, headphones=True)),
     "audio-mixing-off": page(6, "Audio", SIZES[0], "Audio Mixing",
