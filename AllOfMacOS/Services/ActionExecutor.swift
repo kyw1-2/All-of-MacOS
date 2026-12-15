@@ -566,7 +566,7 @@ class ActionExecutor {
                 if success {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                         let isDark = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
-                        GestureHUD.shared.show(title: "Dark Mode", detail: isDark ? "ON (Dark)" : "OFF (Light)")
+                        GestureHUD.shared.show(title: "Dark Mode", detail: isDark ? "ON (Dark)" : "OFF (Light)", kind: .completed)
                     }
                 }
                 completion(success)
@@ -597,8 +597,7 @@ class ActionExecutor {
             break // Completed asynchronously above.
         case .showHUD:
             let text = action.parameters.hudText ?? action.displayName
-            if Thread.isMainThread { GestureHUD.shared.show(text) }
-            else { DispatchQueue.main.async { GestureHUD.shared.show(text) } }
+            GestureHUD.shared.show(text, kind: .explicit)
         case .showCheatSheet:
             if Thread.isMainThread { GestureHUD.shared.toggleCheatSheet() }
             else { DispatchQueue.main.async { GestureHUD.shared.toggleCheatSheet() } }

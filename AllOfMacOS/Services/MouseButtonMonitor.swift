@@ -299,9 +299,7 @@ class MouseButtonMonitor {
         DispatchQueue.main.async {
             ActionExecutor.fire(triggerID: entry.id, fallbackActions: entry.actions, isHeld: held, pointerOrigin: true)
             LiveTouchState.shared.flashTrigger(entry.id)
-            NotificationCenter.default.post(name: .gestureDidFire, object: nil, userInfo: [
-                "name": entry.spec.displayName,
-                "actions": entry.actions.filter(\.isEnabled).map { $0.actionType.rawValue }.joined(separator: " → ")])
+            GestureHUDSignal.post(name: entry.spec.displayName, actions: entry.actions)
         }
     }
 

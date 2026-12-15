@@ -137,8 +137,7 @@ final class DrawingGestureMonitor {
             guard let winner = DrawingRecognizer.bestMatch(path, among: scoped) else { return }
             ActionExecutor.fire(triggerID: winner.id, fallbackActions: winner.actions)
             LiveTouchState.shared.flashTrigger(winner.id)
-            NotificationCenter.default.post(name: .gestureDidFire, object: nil,
-                userInfo: ["name": winner.displayName, "actions": winner.actions.filter(\.isEnabled).map { $0.actionType.rawValue }.joined(separator: " → ")])
+            GestureHUDSignal.post(name: winner.displayName, actions: winner.actions)
         default: break
         }
     }

@@ -1459,7 +1459,7 @@ class TrackpadMonitor {
                 ActionExecutor.fire(triggerID: trigger.id, fallbackActions: trigger.actions, fromTrackpad: true,
                     isHeld: { NSEvent.pressedMouseButtons & 1 != 0 })
                 LiveTouchState.shared.flashTrigger(trigger.id)
-                NotificationCenter.default.post(name: .gestureDidFire, object: nil, userInfo: ["name": gesture.rawValue, "actions": trigger.actions.filter(\.isEnabled).map { $0.actionType.rawValue }.joined(separator: " → ")])
+                GestureHUDSignal.post(name: gesture.rawValue, actions: trigger.actions)
             }
             // 3.4.0 (N333-08, the other way round): a two-finger gesture the
             // utility layer could also answer ran the user's trigger, so the

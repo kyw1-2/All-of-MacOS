@@ -968,7 +968,7 @@ final class TitleBarWindowSnap {
             GestureLog.shared.logFromAnyThread("Title-bar snap cancelled: fingers held still", level: .detect)
         }
         cancel()
-        if named { GestureHUD.shared.show(title: "Cancelled") }
+        if named { GestureHUD.shared.show(title: "Cancelled", kind: .gesture) }
     }
 
     /// Esc cancels the gesture on show (Swish: "Cancel gestures by pressing
@@ -994,7 +994,7 @@ final class TitleBarWindowSnap {
         cancel()
         // The recognizer drops the rest of the touch, as after a watchdog cancel.
         cancelRequestCount.withValue { $0 &+= 1 }
-        GestureHUD.shared.show(title: "Cancelled")
+        GestureHUD.shared.show(title: "Cancelled", kind: .gesture)
         return true
     }
 
@@ -1116,13 +1116,17 @@ final class TitleBarWindowSnap {
         }
         hideTooltip()
         if case .screen = action, !plan.rect.isNull, visuals {
+            // The destination frame already shows the pending move.
             overlay.show(frame: SwishSnap.appKitRect(plan.rect, primaryTop: primaryTop))
-        } else {
-            hideOwnPreview()
+            return
         }
+        hideOwnPreview()
         guard visuals, shownAction != action else { return }
         shownAction = action
-        GestureHUD.shared.show(title: hudTitle(for: action, plan: plan))
+        let kind: HUDFeedbackKind
+        if case .screen = action, plan.rect.isNull { kind = .unsupported }
+        else { kind = .gesture }
+        GestureHUD.shared.show(title: hudTitle(for: action, plan: plan), kind: kind)
     }
 
     @MainActor

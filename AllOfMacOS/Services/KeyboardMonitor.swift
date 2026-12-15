@@ -792,12 +792,7 @@ class KeyboardMonitor: ObservableObject {
                     self?.pressed[keyCode] != nil && CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(keyCode))
                 } : nil, pointerOrigin: fromPointer)
             LiveTouchState.shared.flashTrigger(trigger.id)
-            // Rapid-fire actions (window switching, pin toggles) must not flash
-            // a HUD on every press — the overlay itself is the feedback.
-            let quiet = trigger.actions.filter(\.isEnabled).map(\.actionType).allSatisfy {
-                [.showWindowSwitcher, .togglePinFrontWindow, .togglePinWindowUnderCursor].contains($0)
-            }
-            NotificationCenter.default.post(name: .gestureDidFire, object: nil, userInfo: ["name": trigger.input.displayName, "actions": trigger.actions.filter(\.isEnabled).map { $0.actionType.rawValue }.joined(separator: " → "), "quiet": quiet])
+            GestureHUDSignal.post(name: trigger.input.displayName, actions: trigger.actions)
         }
     }
     private func releaseKeys() {
