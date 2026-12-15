@@ -1,6 +1,7 @@
 import AOMCore
 import CoreGraphics
 import Foundation
+import ImageIO
 import XCTest
 @testable import AllOfMacOS
 
@@ -209,5 +210,26 @@ final class AOM802GhidraTests: XCTestCase {
         XCTAssertTrue(snapshot.isFresh(at: 10.2))
         XCTAssertFalse(snapshot.isFresh(at: 10.6))
         XCTAssertFalse(snapshot.isFresh(at: 9))
+    }
+
+    // MARK: E4 stack rows use bounded thumbnails (Yoink CGImageSource thumbnails)
+
+    func testStackThumbnailsAreBoundedNotFullImages() async throws {
+        let side = 2_000
+        let context = try XCTUnwrap(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        let image = try XCTUnwrap(context.makeImage())
+        let data = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let preview = await ClipboardThumbnailCache(queue: DispatchQueue(label: "aom802.thumbs"))
+            .cancellablePreview(id: UUID(), data: data as Data)
+        let thumbnail = try XCTUnwrap(preview?.image)
+        XCTAssertLessThanOrEqual(max(thumbnail.width, thumbnail.height), 600)
+        XCTAssertEqual(preview?.dimensions, "2000 × 2000")
     }
 }

@@ -139,8 +139,9 @@ struct ClipboardStackView: View {
             Group {
                 if ClipboardSecretDisplay.conceals(entry) {
                     Image(systemName: "lock.fill").foregroundStyle(AOMColor.textGuide)
-                } else if let data = entry.imageData, let image = NSImage(data: data) {
-                    Image(nsImage: image).resizable().scaledToFill()
+                } else if entry.kind == .image {
+                    // 8.0.2: a bounded thumbnail decoded off the main thread.
+                    ClipboardStackThumbnail(entry: entry)
                 } else if let url = entry.fileURLs.first {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit()
                 } else if let icon = AppMetadataCache.shared.icon(for: entry.sourceBundleID) {
@@ -217,4 +218,36 @@ private struct ClipboardStackDragPayload: Codable {
     static let type = "com.kyw.allofmacos.clipboard-stack-order"
     let index: Int
     let queue: ClipboardStackOrder
+}
+
+/// 8.0.2 (Ghidra, Yoink 0000000 row 13 makes previews with
+/// CGImageSourceCreateThumbnailAtIndex and a fixed options dictionary): a
+/// stack row's picture comes from `ClipboardThumbnailCache`, decoded off the
+/// main thread at most 600 px, instead of `NSImage(data:)` over the full image
+/// (and its vault decryption) inside the row's body.
+private struct ClipboardStackThumbnail: View {
+    let entry: ClipboardEntry
+    @State private var decoded: (revision: UUID, image: CGImage)?
+
+    var body: some View {
+        Group {
+            if let image = decoded?.revision == entry.contentVersion ? decoded?.image : nil {
+                Image(decorative: image, scale: 1).resizable().scaledToFill()
+            } else {
+                Image(systemName: "photo").foregroundStyle(AOMColor.textGuide)
+            }
+        }
+        .task(id: entry.contentVersion) { await decode() }
+    }
+
+    private func decode() async {
+        guard decoded?.revision != entry.contentVersion else { return }
+        let snapshot = entry
+        let data = await Task.detached(priority: .userInitiated) { snapshot.imageData }.value
+        guard let data, !Task.isCancelled,
+              let result = await ClipboardThumbnailCache.shared.cancellablePreview(
+                  id: snapshot.id, revision: snapshot.contentVersion, data: data),
+              !Task.isCancelled, let image = result.image else { return }
+        decoded = (snapshot.contentVersion, image)
+    }
 }
