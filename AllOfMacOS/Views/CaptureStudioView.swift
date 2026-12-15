@@ -510,19 +510,20 @@ struct CaptureStudioView: View {
 
     // MARK: - Capture bar
 
-    /// One capture tool in the bar.
+    /// One capture tool in the bar or under More.
     private struct Tool: Identifiable {
         let id: String
         let title: String
         let symbol: String
-        var tint: Color = AOMColor.text
+        /// The glyph's own colour (Record Screen's red); the label's otherwise.
+        var tint: Color?
         var shortcut: String?
         var help: String?
         var disabled = false
         let action: () -> Void
     }
 
-    /// Every capture mode one click away, in CleanShot's order, then Measure.
+    /// Every capture mode, in CleanShot's order, then Measure.
     private var tools: [Tool] {
         let text = textCapture.additiveClipboard
             ? "Text\(shortcut(.ocr).map { " (\($0))" } ?? ""): adds to the text already on the clipboard"
@@ -531,7 +532,7 @@ struct CaptureStudioView: View {
             Tool(id: "allInOne", title: "All-In-One", symbol: "rectangle.dashed.badge.record", shortcut: shortcut(.allInOne)) {
                 CaptureCoordinator.shared.captureAllInOne()
             },
-            Tool(id: "area", title: "Area", symbol: "viewfinder", shortcut: shortcut(.captureArea)) {
+            Tool(id: "area", title: "Capture Area", symbol: "viewfinder", shortcut: shortcut(.captureArea)) {
                 CaptureCoordinator.shared.captureArea()
             },
             Tool(id: "window", title: "Window", symbol: "macwindow", shortcut: shortcut(.captureWindow)) {
@@ -549,7 +550,7 @@ struct CaptureStudioView: View {
                 CaptureCoordinator.shared.captureText()
             },
             Tool(id: "record", title: recordingService.isRecording ? "Recording" : "Record Screen", symbol: "record.circle",
-                 tint: AOMColor.danger, shortcut: shortcut(.recordScreen), disabled: recordingService.isRecording) {
+                 tint: AOMColor.recording, shortcut: shortcut(.recordScreen), disabled: recordingService.isRecording) {
                 recordingService.promptAndStartRecording()
             },
             Tool(id: "qr", title: "QR Code", symbol: "qrcode.viewfinder") {
@@ -562,108 +563,76 @@ struct CaptureStudioView: View {
         ]
     }
 
-    /// 7.48: the modes in the bar (CleanShot's capture bar: Area to Text,
-    /// then Record); QR Code and Measure Screen wait in More.
-    static let toolbarIDs: Set<String> = ["allInOne", "area", "window", "fullScreen", "scrolling", "text", "record"]
+    /// 7.66 (redesign P0): Capture Area — the bar's one filled button —
+    /// Window and Full Screen, then More with the other modes. Record Screen
+    /// is plain at the bar's end until it records; the red banner above then
+    /// holds the time and Stop.
+    static let toolbarIDs: Set<String> = ["area", "window", "fullScreen"]
 
-    /// Names and shortcuts when they fit, then names only, then symbols only
-    /// (the names stay in the help tags and for VoiceOver) — never truncated.
+    /// Names when they fit, symbols only otherwise (the names stay in the
+    /// help tags and for VoiceOver) — never truncated.
     private var captureToolbar: some View {
         ViewThatFits(in: .horizontal) {
-            captureToolbar(titles: true, shortcuts: true)
-            captureToolbar(titles: true, shortcuts: false)
-            captureToolbar(titles: false, shortcuts: false)
+            captureToolbar(titled: true)
+            captureToolbar(titled: false)
         }
+        .controlSize(.regular)
     }
 
-    // 7.38: the button and the More menu are methods of their own; as one
-    // method the toolbar took 0.33 s to type-check.
-    private func captureToolbar(titles: Bool, shortcuts: Bool) -> some View {
+    private func captureToolbar(titled: Bool) -> some View {
         let all = tools
-        let modes = all.filter { Self.toolbarIDs.contains($0.id) && $0.id != "record" }
-        // 7.46: each mode an icon over its name with its shortcut under it,
-        // on one quiet group. 7.48: Record after a rule, then the Self-Timer
-        // and More at the bar's end, quiet.
-        return HStack(spacing: AOMSpace.x0_5) {
-            ForEach(modes) { tool in
-                toolbarButton(tool, titles: titles, shortcuts: shortcuts)
+        return HStack(spacing: AOMSpace.x2) {
+            ForEach(all.filter { Self.toolbarIDs.contains($0.id) }) { tool in
+                toolbarButton(tool, titled: titled)
             }
-            barRule
+            moreMenu(all, titled: titled)
+            Spacer(minLength: AOMSpace.x2)
             ForEach(all.filter { $0.id == "record" }) { tool in
-                toolbarButton(tool, titles: titles, shortcuts: shortcuts)
-                    .fixedSize(horizontal: true, vertical: false)
+                toolbarButton(tool, titled: titled)
             }
-            Spacer(minLength: AOMSpace.x1)
-            VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                selfTimerMenu(titled: titles)
-                moreMenu(all, titled: titles)
-            }
-            .padding(.horizontal, AOMSpace.x2)
+            selfTimerMenu
         }
-        .padding(AOMSpace.x1)
-        .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The hairline between the modes and Record.
-    private var barRule: some View {
-        AOMDivider(axis: .vertical)
-            .frame(height: AOMSize.rowDetail)
-            .padding(.horizontal, AOMSpace.x1)
-            .accessibilityHidden(true)
-    }
-
-    private func toolbarButton(_ tool: Tool, titles: Bool, shortcuts: Bool) -> some View {
-        // Record Screen is the one filled tile, while it can be started.
-        let primary = tool.id == "record" && !tool.disabled && !history.entries.isEmpty
-        let glyph: Color = primary ? .white : (tool.tint == AOMColor.text ? AOMColor.text : tool.tint)
-        return Button(action: tool.action) {
-            VStack(spacing: AOMSpace.x1) {
-                Image(systemName: tool.symbol)
-                    .aomText(AOMFont.pageTitle.weight(.medium), glyph)
-                    .frame(height: AOMIcon.row)
-                if titles {
-                    Text(tool.title)
-                        .aomText(AOMFont.callout.weight(primary ? .semibold : .medium), primary ? Color.white : AOMColor.text)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-                if shortcuts, let shortcut = tool.shortcut {
-                    Text(shortcut).font(AOMFont.caption)
-                        .foregroundStyle(primary ? Color.white : AOMColor.textGuide)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
+    private func toolbarButton(_ tool: Tool, titled: Bool) -> some View {
+        Group {
+            if tool.id == "area" {
+                Button(action: tool.action) { toolbarLabel(tool, titled: titled) }.aomPrimaryButton()
+            } else {
+                Button(action: tool.action) { toolbarLabel(tool, titled: titled) }.buttonStyle(AOMSoftButtonStyle())
             }
-            .padding(.horizontal, shortcuts ? AOMSpace.x3 : AOMSpace.x2)
-            .padding(.vertical, AOMSpace.x2)
-            .frame(minWidth: titles ? AOMSize.rowDetail + AOMSpace.x5 : AOMSize.rowDetail,
-                   maxWidth: .infinity)
         }
-        .buttonStyle(CaptureModeTileStyle(filled: primary))
+        .fixedSize()
         .disabled(tool.disabled)
         .help(tool.help ?? (tool.shortcut.map { "\(tool.title) (\($0))" } ?? tool.title))
         .accessibilityLabel(tool.title)
     }
 
+    private func toolbarLabel(_ tool: Tool, titled: Bool) -> some View {
+        HStack(spacing: AOMSpace.x1) {
+            if let tint = tool.tint, !tool.disabled {
+                Image(systemName: tool.symbol).foregroundStyle(tint)
+            } else {
+                Image(systemName: tool.symbol)
+            }
+            if titled { Text(tool.title) }
+        }
+    }
+
     /// 7.48: the Self-Timer at the bar's end — a click counts down and captures
     /// an area, the arrow sets how long (Capture Settings' interval).
-    private func selfTimerMenu(titled: Bool) -> some View {
+    private var selfTimerMenu: some View {
         Menu {
             AOMPicker("Count Down", selection: $selfTimerInterval, SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
             .pickerStyle(.inline)
         } label: {
-            if titled {
-                Label("\(selfTimerInterval) s", systemImage: "timer")
-            } else {
-                Label("Self-Timer", systemImage: "timer").labelStyle(.iconOnly)
-            }
+            Label("Self-Timer", systemImage: "timer").labelStyle(.iconOnly)
         } primaryAction: {
             CaptureCoordinator.shared.captureWithSelfTimer()
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .font(AOMFont.callout)
         .help("Self-Timer: capture an area after \(selfTimerInterval) seconds")
         .accessibilityLabel("Self-Timer")
         .accessibilityValue("\(selfTimerInterval) seconds")
@@ -671,7 +640,7 @@ struct CaptureStudioView: View {
 
     private func moreMenu(_ all: [Tool], titled: Bool) -> some View {
         Menu {
-            ForEach(all.filter { !Self.toolbarIDs.contains($0.id) }) { tool in
+            ForEach(all.filter { !Self.toolbarIDs.contains($0.id) && $0.id != "record" }) { tool in
                 Button { tool.action() } label: { Label(tool.title + (tool.shortcut.map { "  \($0)" } ?? ""), systemImage: tool.symbol) }
             }
             Divider()
@@ -688,8 +657,7 @@ struct CaptureStudioView: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .font(AOMFont.callout)
-        .help("QR Code, Measure Screen, Previous Area and more")
+        .help("All-In-One, Scrolling, Text, QR Code, Measure Screen and more")
     }
 
     /// Keep filters and density in place. Selecting captures must not push
@@ -741,7 +709,7 @@ struct CaptureStudioView: View {
                 }
             }
         }
-        .controlSize(.small)
+        .controlSize(.regular)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Selected captures")
         .accessibilityIdentifier("CaptureSelectionStrip")
@@ -769,18 +737,42 @@ struct CaptureStudioView: View {
         return current
     }
 
+    /// 7.66 (redesign P0): the bar's verbs in reading order, Copy last and
+    /// filled; Preview, Keep and Deselect wait in the menu (and on Space,
+    /// the context menu and Esc).
     @ViewBuilder
     private func selectionButtons(_ snapshot: CaptureSelectionSnapshot) -> some View {
-        Button(copyingSelection ? "Copying…" : "Copy") {
-            if let current = liveSelection(snapshot) { copy(current) }
-        }
-        .disabled(copyingSelection || snapshot.missingRecording)
-        .help("Copy the selection (⌘C)")
-        if let item = snapshot.single {
-            Button("Preview") {
-                if let entry = liveSelection(snapshot)?.first { view(entry) }
+        Menu {
+            if snapshot.single != nil {
+                Button("Preview") {
+                    if let entry = liveSelection(snapshot)?.first { view(entry) }
+                }
             }
-            .help("Preview this capture (Space)")
+            // Keeping is one-way here: a second click cannot evict an older image.
+            Button(snapshot.allKept ? "Kept" : "Keep in History") {
+                if let current = liveSelection(snapshot) { keep(current) }
+            }
+            .disabled(snapshot.allKept)
+            Divider()
+            Button("Deselect All") {
+                if liveSelection(snapshot) != nil { clearSelection(); galleryFocused = true }
+            }
+        } label: {
+            Label("More Actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Preview, keep in history, or deselect (Esc)")
+        Button(role: .destructive) {
+            guard let current = liveSelection(snapshot) else { return }
+            if current.count == 1, let entry = current.first { requestRemoval(entry) }
+            else { pendingRemoval = CaptureRemovalReview(selection: current) }
+        } label: {
+            Label("Remove…", systemImage: "trash").labelStyle(.iconOnly)
+        }
+        .help("Review removal from history (⌫)")
+        if let item = snapshot.single {
             Button(item.recording ? "Edit Recording" : "Annotate") {
                 guard let entry = liveSelection(snapshot)?.first else { return }
                 guard !item.recording || entry.playableVideoURL != nil else {
@@ -813,24 +805,12 @@ struct CaptureStudioView: View {
                 .help(file.path)
             }
         }
-        // Keeping is one-way here: a second click cannot evict an older image.
-        Button(snapshot.allKept ? "Kept" : "Keep in History") {
-            if let current = liveSelection(snapshot) { keep(current) }
+        Button(copyingSelection ? "Copying…" : "Copy") {
+            if let current = liveSelection(snapshot) { copy(current) }
         }
-        .disabled(snapshot.allKept)
-        .help("Keep past the history limit. This doesn’t save a file.")
-        if snapshot.single == nil {
-            Button("Remove…", role: .destructive) {
-                if let current = liveSelection(snapshot) { pendingRemoval = CaptureRemovalReview(selection: current) }
-            }
-            .help("Review removal from history (⌫)")
-        }
-        Button {
-            if liveSelection(snapshot) != nil { clearSelection(); galleryFocused = true }
-        } label: {
-            Label("Deselect", systemImage: "xmark").labelStyle(.iconOnly)
-        }
-        .help("Deselect all (Esc)")
+        .aomPrimaryButton()
+        .disabled(copyingSelection || snapshot.missingRecording)
+        .help("Copy the selection (⌘C)")
     }
 
     // MARK: - Active Recording Banner
@@ -889,6 +869,9 @@ struct CaptureStudioView: View {
             }
             .aomPrimaryButton()
             .tint(AOMColor.recording)
+            // 7.66: Stop stays whole in the narrowest window.
+            .fixedSize()
+            .layoutPriority(1)
         }
         .aomCard()
     }
@@ -1541,31 +1524,6 @@ enum CaptureGallerySelection {
     }
 }
 
-/// 7.48: a capture mode in the bar — a soft fill on hover and press (5 % and
-/// 10 % of the label colour, `hoverCurve`), Record's red fill deepening; no scale.
-private struct CaptureModeTileStyle: ButtonStyle {
-    let filled: Bool
-    @State private var hovering = false
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.concentric(AOMRadius.card, inset: AOMSpace.x1), style: .continuous)
-        return configuration.label
-            .background(fill(pressed: configuration.isPressed), in: shape)
-            .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.5)
-            .onHover { hovering = $0 }
-            .aomAnimation(.hover, value: hovering)
-            .aomAnimation(.hover, value: configuration.isPressed)
-    }
-
-    private func fill(pressed: Bool) -> Color {
-        if filled { return AOMColor.dangerText.opacity(pressed ? 0.8 : (hovering ? 0.92 : 1)) }
-        guard isEnabled else { return .clear }
-        return AOMColor.text.opacity(pressed ? 0.10 : (hovering ? 0.05 : 0))
-    }
-}
-
 /// Freeze only the metadata the user is agreeing to remove. A capture
 /// arriving while Clear All is on screen must never be cleared unseen.
 /// A single-entry question instead follows its ID, not the current row; a
@@ -1760,9 +1718,10 @@ private struct CaptureCard: View {
     /// The capture on its well, the badges, and the actions over it on hover.
     private var picture: some View {
         ZStack {
-            // Match the studio mat, so transparent and portrait captures
-            // stay distinct from the gallery's white or dark background.
-            CaptureStage.mat
+            // 7.66 (redesign P0): a light well, not the studio's dark mat —
+            // still apart from the card, so transparent and portrait
+            // captures keep their edges; the picture fits, never cropped.
+            AOMColor.sunken
             Image(nsImage: entry.thumbnail)
                 .resizable()
                 .interpolation(.high)
@@ -2215,8 +2174,8 @@ private struct CaptureFilmstrip: View {
                 .clipShape(shape)
                 .overlay {
                     if selected {
-                        shape.strokeBorder(active ? AOMColor.accent : AOMColor.textGuide, lineWidth: 3)
-                            .padding(-AOMSpace.x1)
+                        shape.strokeBorder(active ? AOMColor.accent : AOMColor.textGuide, lineWidth: 2)
+                            .padding(-3)
                     }
                 }
             HStack(spacing: AOMSpace.x1) {

@@ -57,8 +57,11 @@ enum CapturePreviewSamples {
     private static func draw(size: CGSize, tint: [CGFloat], seed: Int) -> CGImage? {
         let width = Int(size.width), height = Int(size.height)
         guard let context = AOMBitmap.context(width: width, height: height, space: CGColorSpace(name: CGColorSpace.sRGB)!) else { return nil }
-        let top = CGColor(srgbRed: tint[0], green: tint[1], blue: tint[2], alpha: 1)
-        let bottom = CGColor(srgbRed: tint[0] * 0.55, green: tint[1] * 0.55, blue: tint[2] * 0.6, alpha: 1)
+        // 7.66 (redesign P0): a pale desktop behind the window, so the
+        // gallery reads as captures, not as a wall of coloured frames.
+        let soft = tint.map { 0.64 + $0 * 0.28 }
+        let top = CGColor(srgbRed: soft[0], green: soft[1], blue: soft[2], alpha: 1)
+        let bottom = CGColor(srgbRed: soft[0] * 0.9, green: soft[1] * 0.9, blue: soft[2] * 0.93, alpha: 1)
         if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
                                      colors: [top, bottom] as CFArray, locations: [0, 1]) {
             context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size.height), end: CGPoint(x: size.width, y: 0), options: [])
