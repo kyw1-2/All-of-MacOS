@@ -85,6 +85,8 @@ final class LauncherActionContextTests: XCTestCase {
         let oldFile = PaletteFile(url: firstURL, name: "Report.pages", date: .distantPast, latest: first)
         let newFile = PaletteFile(url: secondURL, name: "Report.pages", date: .distantPast, latest: next)
         service.showSamples([], download: oldFile, screenshot: nil)
+        // The launcher tears down its view and stops Spotlight before dispatch.
+        service.stop()
         XCTAssertTrue(service.contains(first))
         service.showSamples([], download: newFile, screenshot: nil)
         XCTAssertFalse(service.contains(first))

@@ -742,20 +742,20 @@ extension QuickCommandPalette {
     /// Validate after any panel fade, not on each key press and not before
     /// a delayed dismissal. Copy Path and Send To carry text; they do not
     /// open the file. A deliberate Finder selection is the manual fallback.
-    private func activateFile(_ file: PaletteFile, revealing: Bool) {
+    private func activateFile(_ file: PaletteFile, owner: PaletteRecentFiles?, revealing: Bool) {
         func run() {
-            close()
+            if host == .window { close() }
             if revealing { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
             else { NSWorkspace.shared.open(file.url) }
         }
         guard let target = file.latest else { run(); return }
-        guard !PresetManager.isUIPreview, recentFiles.contains(target) else { return }
+        guard !PresetManager.isUIPreview, let owner, owner.contains(target) else { return }
         let presentation = AOMLauncherController.shared.presentation
-        let source = resultsCache.key
-        let selection = selectedID
+        let source = host == .window ? resultsCache.key : nil
+        let selection = host == .window ? selectedID : nil
         Task { @MainActor in
             let check = await target.check()
-            guard !Task.isCancelled, recentFiles.contains(target),
+            guard !Task.isCancelled, owner.contains(target),
                   AOMLauncherController.shared.presentation == presentation else { return }
             if host == .launcher {
                 guard !AOMLauncherController.shared.isVisible else { return }
@@ -776,15 +776,18 @@ extension QuickCommandPalette {
 
     private func fileItem(_ file: PaletteFile, id: String, title: String? = nil) -> PaletteItem {
         let folder = (file.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+        // The launcher has already removed its hosting view by the time the
+        // action runs. Hold the original lookup, not an unmounted StateObject.
+        let owner = file.latest == nil ? nil : recentFiles
         let reveal = PaletteAction(title: "Show in Finder", symbol: "folder", quickRole: .reveal) {
-            activateFile(file, revealing: true)
+            activateFile(file, owner: owner, revealing: true)
         }
         let copy = PaletteAction(title: "Copy Path", symbol: "doc.on.doc") {
             close(); copyToClipboard(file.url.path, announce: "File path")
         }
         let reviewOnly = file.latest?.needsReview == true
         let primary = reviewOnly ? reveal : PaletteAction(title: "Open", symbol: "arrow.up.forward.app") {
-            activateFile(file, revealing: false)
+            activateFile(file, owner: owner, revealing: false)
         }
         var item = PaletteItem(id: id, title: title ?? file.name,
                            subtitle: title == nil ? folder : file.name, icon: "doc", section: .recentFiles,
