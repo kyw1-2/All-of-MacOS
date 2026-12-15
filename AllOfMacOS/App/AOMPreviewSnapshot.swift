@@ -71,6 +71,7 @@ enum AOMPreviewSnapshot {
             "backingScaleFactor": Double(window.backingScaleFactor),
             "png": [rep.pixelsWide, rep.pixelsHigh],
             "contract": "frame",
+            "accessibility": AOMPreviewAccessibility.report,
             "layout": AOMPreviewLayoutReport.pages,
             "tables": tables(in: view),
         ]

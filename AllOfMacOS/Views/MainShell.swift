@@ -307,7 +307,7 @@ struct AOMSidebar: View, Equatable {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openSettings) private var openSettings
 
-    @Environment(\.colorSchemeContrast) private var sidebarContrast
+    @Environment(\.aomContrast) private var sidebarContrast
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title).font(AOMFont.callout.weight(.semibold))

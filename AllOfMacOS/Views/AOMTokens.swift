@@ -563,7 +563,7 @@ private struct AOMElevationShadow: ViewModifier {
     let level: AOMElevation
     var enabled = true
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     func body(content: Content) -> some View {
         // Increase Contrast: borders replace shadows.
@@ -607,7 +607,7 @@ enum AOMMotion {
     static let undoToastSeconds: Double = 6
 
     /// The system setting, for code without a view environment. Views prefer
-    /// `@Environment(\.accessibilityReduceMotion)` with `resolve(_:reduceMotion:)`
+    /// `@Environment(\.aomReduceMotion)` with `resolve(_:reduceMotion:)`
     /// or `aomAnimation(_:value:)`.
     static var systemReduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
@@ -639,7 +639,7 @@ enum AOMMotionToken {
 private struct AOMAnimationModifier<V: Equatable>: ViewModifier {
     let token: AOMMotionToken
     let value: V
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.aomReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content.animation(AOMMotion.rowChange(token.curve, reduceMotion: reduceMotion), value: value)

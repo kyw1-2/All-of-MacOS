@@ -123,6 +123,7 @@ struct AllOfMacOSApp: App {
         WindowGroup {
             AOMAccentRoot(appState: appState) {
                 MainWindow()
+                    .aomAccessibilityPreview()
                     .environmentObject(appState)
                     .frame(minWidth: AOMSize.windowMinWidth, minHeight: AOMSize.windowMinHeight)
                     .task {

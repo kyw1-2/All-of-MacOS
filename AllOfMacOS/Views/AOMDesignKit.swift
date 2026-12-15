@@ -42,8 +42,8 @@ struct AOMChromeSurface: ViewModifier {
     /// of its own, so the fallback blur samples the window, not the desktop.
     var inWindow = true
     var systemGlass = false
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomReduceTransparency) private var reduceTransparency
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.accessibilityShowBorders) private var showBorders
 
     @ViewBuilder
@@ -329,7 +329,7 @@ private struct AOMScopeChip<ID: Hashable>: View {
     var compact = false
     let action: () -> Void
     @State private var hovering = false
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 

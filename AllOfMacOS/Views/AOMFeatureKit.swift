@@ -172,7 +172,7 @@ struct AOMFilterChip: View {
     var help: String?
     let action: () -> Void
     @State private var hovering = false
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     init(_ title: String, symbol: String? = nil, appIcon: NSImage? = nil, dot: Color? = nil, count: Int? = nil,
@@ -405,7 +405,7 @@ extension View {
 }
 
 private struct AOMInPanelCapsule: ViewModifier {
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     func body(content: Content) -> some View {
         content
@@ -421,7 +421,7 @@ private struct AOMInPanelCapsule: ViewModifier {
 
 private struct AOMMediaBadge: ViewModifier {
     let radius: CGFloat
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -512,7 +512,7 @@ extension EnvironmentValues {
 struct AOMContentSurfaceModifier: ViewModifier {
     let radius: CGFloat
     let padding: CGFloat
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -532,7 +532,7 @@ struct AOMContentSurfaceModifier: ViewModifier {
 struct AOMCalmHoverModifier: ViewModifier {
     let radius: CGFloat
     @State private var isHovered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.aomReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
