@@ -11,6 +11,11 @@ struct TextCaptureHUDModel: Equatable {
     var barcodes: [String]
     var languageCode: String?
     var symbol: String
+    /// A QR code can contain a bearer link or other private payload. Keep
+    /// explicit actions working without drawing it in a passive preview.
+    var hidesCodePreview = false
+
+    var previewText: String { hidesCodePreview ? "Code preview hidden. Open Edit to view." : text }
 }
 
 /// TextSniper confirms with a small emoji + label HUD that fades on its own.
@@ -90,7 +95,7 @@ final class TextCaptureHUDController {
         currentModel = model
         // Long results stay long enough to read (about one line a second on
         // top of 4 s, at most 20 s); the setting is the floor.
-        self.duration = max(duration, Self.readingTime(for: model.text))
+        self.duration = max(duration, Self.readingTime(for: model.previewText))
         // VoiceOver hears the result too: the HUD never takes focus.
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: "\(model.title). \(model.subtitle)",
@@ -249,7 +254,7 @@ struct TextCaptureHUDView: View {
                 .accessibilityLabel("Close")
             }
 
-            Text(model.text)
+            Text(model.previewText)
                 .aomText(AOMFont.callout, AOMColor.text)
                 .lineLimit(8)
                 .truncationMode(.tail)
@@ -260,27 +265,20 @@ struct TextCaptureHUDView: View {
                 // The label names it; the value is the text itself (a label
                 // alone replaced the text for VoiceOver).
                 .accessibilityLabel("Recognized text")
-                .accessibilityValue(model.text)
+                .accessibilityValue(model.previewText)
 
             if !model.links.isEmpty || !model.barcodes.isEmpty {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5 + 1) {
                     ForEach(model.links.prefix(3), id: \.self) { url in
                         Button { onOpen(url) } label: {
-                            Label(url.host ?? url.absoluteString, systemImage: "link")
+                            Label(model.hidesCodePreview ? "Open detected link" : url.host ?? url.absoluteString, systemImage: "link")
                                 .font(AOMFont.caption).lineLimit(1)
                         }
                         .buttonStyle(.link)
-                        .help(url.absoluteString)
+                        .help(model.hidesCodePreview ? "Open the link in your browser" : url.absoluteString)
                     }
-                    // Codes found in the selection (3.3 read them but never showed them).
-                    ForEach(model.barcodes.prefix(2), id: \.self) { code in
-                        Label(code, systemImage: "qrcode")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                            .lineLimit(1).truncationMode(.middle)
-                            .help(code)
-                            .textSelection(.enabled)
-                    }
-                    let more = max(0, model.links.count - 3) + max(0, model.barcodes.count - 2)
+                    // Count codes without rendering their payload, even on hover.
+                    let more = max(0, model.links.count - 3) + model.barcodes.count
                     if more > 0 {
                         Text("\(more) more in the copied text")
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)

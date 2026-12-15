@@ -72,6 +72,32 @@ enum CaptureError: LocalizedError {
     }
 }
 
+/// Several capture callers (including clipboard and automation) can overlap.
+/// The first hides the HUD, only the last restores eligibility, and a stale
+/// end cannot close another caller's scope.
+struct ScreenshotHUDHolds {
+    private var active = Set<UUID>()
+    private(set) var windowIDs = Set<CGWindowID>()
+
+    mutating func begin(_ token: UUID, windows: Set<CGWindowID>) -> Bool {
+        let first = active.isEmpty
+        guard active.insert(token).inserted else { return false }
+        windowIDs.formUnion(windows)
+        return first
+    }
+
+    mutating func end(_ token: UUID) -> Bool {
+        guard active.remove(token) != nil, active.isEmpty else { return false }
+        windowIDs.removeAll()
+        return true
+    }
+
+    static func excludes(_ id: CGWindowID, owner: pid_t?, ownPID: pid_t,
+                         passive: Set<CGWindowID>, explicitlyExcluded: Set<CGWindowID> = []) -> Bool {
+        explicitlyExcluded.contains(id) || (owner == ownPID && passive.contains(id))
+    }
+}
+
 /// Screen capture built on ScreenCaptureKit.
 ///
 /// `SCScreenshotManager` is used rather than the deprecated
@@ -85,6 +111,43 @@ enum CaptureError: LocalizedError {
 final class ScreenCaptureService {
     static let shared = ScreenCaptureService()
     private init() {}
+
+    @MainActor private static var screenshotHUDHolds = ScreenshotHUDHolds()
+
+    /// Start only when a capture is about to begin, after any countdown or
+    /// custom selection UI. Hiding passive HUDs neither activates AOM nor
+    /// changes the window order/focus of other apps. On deadline or failure,
+    /// release at the caller's boundary even if a cancelled OS read lingers.
+    @MainActor
+    static func withoutPassiveHUD<T>(_ capture: (Set<CGWindowID>) async throws -> T) async rethrows -> T {
+        let token = UUID()
+        let presenter = HUDPresenter.shared
+        // A visible HUD needs a fresh window filter. Do not disable the
+        // display-cache fast path just because a hidden panel was reused.
+        let owned = presenter.captureWindowIDs
+        let visible = Set((NSApp?.windows ?? []).compactMap { window -> CGWindowID? in
+            guard window.isVisible, let id = CGWindowID(exactly: window.windowNumber),
+                  owned.contains(id) else { return nil }
+            return id
+        })
+        if screenshotHUDHolds.begin(token, windows: visible) {
+            presenter.setCaptureSuppressed(true, source: .stillCapture)
+        }
+        defer {
+            if screenshotHUDHolds.end(token) { presenter.setCaptureSuppressed(false, source: .stillCapture) }
+        }
+        return try await capture(screenshotHUDHolds.windowIDs)
+    }
+
+    private static func withPrivacyDeadline<T>(seconds: Double,
+                                                _ work: @escaping (Set<CGWindowID>) async throws -> T) async throws -> T {
+        try await withoutPassiveHUD { windows in
+            try await withDeadline(seconds: seconds) {
+                try Task.checkCancellation()
+                return try await work(windows)
+            }
+        }
+    }
 
     // MARK: - Permission
 
@@ -257,24 +320,24 @@ final class ScreenCaptureService {
     // MARK: - Fullscreen
 
     func captureFullscreen(display: SCDisplay? = nil, showsCursor: Bool = CaptureSettings.showsCursor) async throws -> CaptureResult {
-        try await Self.withDeadline(seconds: 20) { [self] in
+        try await Self.withPrivacyDeadline(seconds: 20) { [self] passiveHUDs in
             let content = try await shareableContent()
             guard let target = display ?? content.displays.first else { throw CaptureError.noDisplays }
             return try await captureDisplay(target, sourceRect: target.frame, scale: 1,
-                                            showsCursor: showsCursor, kind: .fullscreen)
+                                            showsCursor: showsCursor, kind: .fullscreen, passiveHUDs: passiveHUDs)
         }
     }
 
     /// Captures every attached display as one image, laid out in the same
     /// relative arrangement the user sees.
     func captureAllDisplays(showsCursor: Bool = CaptureSettings.showsCursor) async throws -> [CaptureResult] {
-        try await Self.withDeadline(seconds: 30) { [self] in
+        try await Self.withPrivacyDeadline(seconds: 30) { [self] passiveHUDs in
             let content = try await shareableContent()
             guard !content.displays.isEmpty else { throw CaptureError.noDisplays }
             var results: [CaptureResult] = []
             for display in content.displays {
                 results.append(try await captureDisplay(display, sourceRect: display.frame, scale: 1,
-                                                        showsCursor: showsCursor, kind: .fullscreen))
+                                                        showsCursor: showsCursor, kind: .fullscreen, passiveHUDs: passiveHUDs))
             }
             return results
         }
@@ -282,6 +345,7 @@ final class ScreenCaptureService {
 
     private func captureDisplay(_ display: SCDisplay, sourceRect: CGRect, scale: CGFloat,
                                 showsCursor: Bool, kind: CaptureKind,
+                                passiveHUDs: Set<CGWindowID>,
                                 hidesShadow: Bool = true, pixelSnap: Bool = CaptureSettings.pixelSnap) async throws -> CaptureResult {
         let content = try await shareableContent()
         // The requested display may have disconnected since selection. Never
@@ -289,7 +353,7 @@ final class ScreenCaptureService {
         guard let fresh = content.displays.first(where: { $0.displayID == display.displayID }) else {
             throw CaptureError.captureFailed("The selected display is no longer available.")
         }
-        let filter = SCContentFilter(display: fresh, excludingWindows: [])
+        let filter = SCContentFilter(display: fresh, excludingWindows: Self.excludedWindows(in: content, passiveHUDs: passiveHUDs))
         let backingScale = backingScale(for: fresh)
         let localRect = sourceRect.offsetBy(dx: -fresh.frame.minX, dy: -fresh.frame.minY)
         let config = configuration(sourceRect: localRect, scale: backingScale,
@@ -306,8 +370,9 @@ final class ScreenCaptureService {
                      pixelSnap: Bool = CaptureSettings.pixelSnap,
                      excludingWindowIDs: Set<CGWindowID> = []) async throws -> CaptureResult {
         guard globalRect.width >= 1, globalRect.height >= 1 else { throw CaptureError.areaTooSmall }
-        return try await Self.withDeadline(seconds: 20) { [self] in
-            let content = excludingWindowIDs.isEmpty ? try await displayContent() : try await shareableContent()
+        return try await Self.withPrivacyDeadline(seconds: 20) { [self] passiveHUDs in
+            let content = excludingWindowIDs.isEmpty && passiveHUDs.isEmpty
+                ? try await displayContent() : try await shareableContent()
             let displays = content.displays.filter { !$0.frame.intersection(globalRect).isEmpty }
             guard !displays.isEmpty else { throw CaptureError.noDisplays }
             let scale = displays.map { backingScale(for: $0) }.max() ?? 1
@@ -318,7 +383,7 @@ final class ScreenCaptureService {
                 throw CaptureError.captureFailed("The selected canvas is too large.")
             }
             canvas.interpolationQuality = .high
-            let excluded = content.windows.filter { excludingWindowIDs.contains($0.windowID) }
+            let excluded = Self.excludedWindows(in: content, passiveHUDs: passiveHUDs, explicit: excludingWindowIDs)
             for display in displays {
                 let intersection = globalRect.intersection(display.frame)
                 let local = intersection.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
@@ -342,7 +407,11 @@ final class ScreenCaptureService {
 
     /// Captures one window, including its shadow unless the user turned that off.
     func captureWindow(_ window: SCWindow) async throws -> CaptureResult {
-        try await Self.withDeadline(seconds: 20) { [self] in
+        try await Self.withPrivacyDeadline(seconds: 20) { [self] passiveHUDs in
+        guard !ScreenshotHUDHolds.excludes(window.windowID, owner: window.owningApplication?.processID,
+                                            ownPID: ProcessInfo.processInfo.processIdentifier, passive: passiveHUDs) else {
+            throw CaptureError.noWindowFound
+        }
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let config = SCStreamConfiguration()
         let scale = backingScale(for: window)
@@ -466,7 +535,18 @@ final class ScreenCaptureService {
 
     // MARK: - Capture primitive
 
+    private static func excludedWindows(in content: SCShareableContent, passiveHUDs: Set<CGWindowID>,
+                                        explicit: Set<CGWindowID> = []) -> [SCWindow] {
+        guard !passiveHUDs.isEmpty || !explicit.isEmpty else { return [] }
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        return content.windows.filter {
+            ScreenshotHUDHolds.excludes($0.windowID, owner: $0.owningApplication?.processID,
+                                        ownPID: ownPID, passive: passiveHUDs, explicitlyExcluded: explicit)
+        }
+    }
+
     private func capture(filter: SCContentFilter, config: SCStreamConfiguration) async throws -> CGImage {
+        try Task.checkCancellation()
         do {
             return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
         } catch {

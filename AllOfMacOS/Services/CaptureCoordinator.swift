@@ -396,7 +396,9 @@ final class CaptureCoordinator {
         Self.textLog.info("capture-text requested (native selector)")
         run(kind: .area, appliesSelfTimer: false, appliesDesktopSettings: false,
             afterCaptureOverride: .doNothing, completion: completion) {
-            let image = try await TextCaptureSelection.capture()
+            let image = try await ScreenCaptureService.withoutPassiveHUD { _ in
+                try await TextCaptureSelection.capture()
+            }
             let captured = Date()
             guard try await TextCaptureController.shared.deliver(image: image, keepsLineBreaks: keepBreaks) != nil else { return nil }
             Self.textLog.info("capture-text selected-to-copy=\(Int(Date().timeIntervalSince(captured) * 1000), privacy: .public)ms")
@@ -482,7 +484,8 @@ final class CaptureCoordinator {
             ScreenCaptureService.requestPermission()
             gate.end()
             GestureHUD.shared.show(title: "Screen Recording Needed",
-                                   detail: "Allow All of MacOS in System Settings › Privacy & Security › \(AOMPermission.screenRecording.title).")
+                                   detail: "Allow All of MacOS in System Settings › Privacy & Security › \(AOMPermission.screenRecording.title).",
+                                   kind: .permission)
             completion?(false)
             return
         }
@@ -507,7 +510,7 @@ final class CaptureCoordinator {
             } catch CaptureError.cancelled {
                 // A cancelled capture is a normal outcome, not a failure to report.
             } catch {
-                GestureHUD.shared.show(title: "Capture Failed", detail: error.localizedDescription)
+                GestureHUD.shared.show(title: "Capture Failed", detail: error.localizedDescription, kind: .failure)
             }
         }
     }
@@ -535,7 +538,7 @@ final class CaptureCoordinator {
             if let local { NSEvent.removeMonitor(local) }
         }
         try await runCountdown(seconds, cancelled: { cancelled }, show: { remaining in
-            GestureHUD.shared.show(title: "\(remaining)", detail: "Capturing… · Esc to cancel")
+            GestureHUD.shared.show(title: "\(remaining)", detail: "Capturing… · Esc to cancel", kind: .progress)
         }, dismiss: { GestureHUD.shared.dismiss() })
     }
 

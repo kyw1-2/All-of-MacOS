@@ -115,7 +115,8 @@ final class TextCaptureController {
         let model = TextCaptureHUDModel(title: title, subtitle: details.joined(separator: " · "),
                                         text: outcome.copiedText, links: outcome.links,
                                         barcodes: outcome.barcodes, languageCode: result.detectedLanguage,
-                                        symbol: outcome.appended ? "text.badge.plus" : "checkmark.circle.fill")
+                                        symbol: outcome.appended ? "text.badge.plus" : "checkmark.circle.fill",
+                                        hidesCodePreview: !outcome.barcodes.isEmpty)
         TextCaptureHUDController.shared.show(model, anchor: anchor, duration: settings.hudDuration)
     }
 
@@ -146,10 +147,10 @@ final class TextCaptureController {
         if settings.showsResultHUD {
             let model = TextCaptureHUDModel(title: codes.count == 1 ? "Code Copied" : "\(codes.count) Codes Copied",
                                             subtitle: "QR / barcode", text: text, links: links, barcodes: [],
-                                            languageCode: nil, symbol: "qrcode")
+                                            languageCode: nil, symbol: "qrcode", hidesCodePreview: true)
             TextCaptureHUDController.shared.show(model, anchor: anchor, duration: settings.hudDuration)
         } else {
-            GestureHUD.shared.show(title: "Code Copied", detail: String(text.prefix(80)))
+            GestureHUD.shared.show(title: "Code Copied", detail: "Recognized code on the clipboard")
         }
         return codes
     }
