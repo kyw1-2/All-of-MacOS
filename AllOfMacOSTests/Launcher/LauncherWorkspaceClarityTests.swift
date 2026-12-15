@@ -77,6 +77,30 @@ final class LauncherWorkspaceClarityTests: XCTestCase {
         XCTAssertNil(target("switcher"))
     }
 
+    func testListPolicyInspectsBothBranchesWithoutEvaluatingAnySteps() {
+        // Inert kind markers only: no text, executor, focus, or system input.
+        func marker(_ type: ActionType) -> TriggerAction {
+            var result = TriggerAction(actionType: type)
+            result.isEnabled = false
+            return result
+        }
+        let flag = marker(.showHUD)
+        let unrelated = marker(.wait)
+        XCTAssertFalse(ActionTree.contains(.showHUD, in: []))
+        XCTAssertTrue(ActionTree.contains(.showHUD, in: [unrelated, flag]))
+
+        var group = marker(.actionGroup)
+        group.parameters.children = [unrelated, flag]
+        var split = marker(.ifElse)
+        split.parameters.children = [group]
+        XCTAssertTrue(ActionTree.contains(.showHUD, in: [split]))
+        split.parameters.children = [unrelated]
+        split.parameters.elseChildren = [group]
+        XCTAssertTrue(ActionTree.contains(.showHUD, in: [split]))
+        split.parameters.elseChildren = [unrelated]
+        XCTAssertFalse(ActionTree.contains(.showHUD, in: [split]))
+    }
+
     func testEditorOnlyPinsDoNotLookLikeRunnableShortcuts() {
         let keys = KeyboardShortcut(keyCode: 40, modifiers: .command)
         var trigger = Trigger(name: "Arrange", input: .keyboardShortcut(keys))
