@@ -5,7 +5,7 @@
 - Audio: the system output is one line — the device as a menu, Mute, the volume and its figure; choosing another device in the menu changes the Mac's default as the device cards did, and those cards, which cut long names in the middle, are gone. Apps are a table by default: app, output (a menu that changes only that app), volume, options. Channels stays a choice and a saved one is kept. With App Audio off, the header says once that the settings are kept; the strips no longer each say "Saved". An app's Magic Boost preset moves from its row to its effects, beside a switch.
 - Design: a selected object's ring is 2 pt, 1 pt outside its edge (3 pt, 4 pt outside before) — cards, the shelf, the filmstrip and the menu bar editor. DESIGN.md takes the redesign report's rules: a clip's source is its app icon, Capture Area is Capture's one filled button, Audio's apps are a table, a saved value is said once.
 - Source: Codex's "AOM 7.65.1 UI/UX 전면 재설계" report, priority P0 (3 of 16 screens; P1 and P2 follow). It used the existing Ghidra analysis of 37 apps; no decompiled code, constant or string was used.
-- Lines: product 226,853 → 226,884 physical lines (SLOC 182,725 → 182,738), 840 files: Clipboard +69, Capture −38, Audio −12, the selection ring +2, the version +10. Tests unchanged at 19,721 lines. See docs/design-7.66.md.
+- Lines: product 226,853 → 226,884 physical lines (SLOC 182,725 → 182,737), 840 files: Clipboard +69, Capture −38, Audio −12, the selection ring +2, the version +10. Tests unchanged at 19,721 lines. See docs/design-7.66.md.
 
 ## [7.65.1] - 2026-12-15 — The 7.65 review's five problems
 
