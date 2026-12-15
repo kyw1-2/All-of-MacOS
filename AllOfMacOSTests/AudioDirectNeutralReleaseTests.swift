@@ -187,14 +187,16 @@ final class AudioDirectNeutralReleaseTests: XCTestCase {
         XCTAssertTrue(handoffs.reconnect(pid: 12, bundleID: "player"))
         XCTAssertEqual(retries.count, 1, "manual retry cannot double-book an outstanding HAL call")
 
-        retries[0].1(.unconfirmed(kAudioHardwareUnspecifiedError))
+        let firstReply = try XCTUnwrap(retries.first).1
+        firstReply(.unconfirmed(kAudioHardwareUnspecifiedError))
         XCTAssertTrue(handoffs.blocks(pid: 12), "timeout and refusal are not proof the old tap is gone")
         XCTAssertFalse(handoffs.reconnect(pid: 12, bundleID: "unrelated"))
         XCTAssertTrue(handoffs.reconnect(pid: 12, bundleID: "player"))
         XCTAssertEqual(retries.map { $0.0 }, [ticket, ticket])
-        retries[0].1(.gone)
+        let nextReply = try XCTUnwrap(retries.dropFirst().first).1
+        firstReply(.gone)
         XCTAssertTrue(handoffs.blocks(pid: 12), "duplicate/late receipt cannot affect the newer retry")
-        retries[1].1(.gone)
+        nextReply(.gone)
         XCTAssertFalse(handoffs.blocks(pid: 12))
         XCTAssertEqual(changes, [.timedOut, .failed, nil])
     }

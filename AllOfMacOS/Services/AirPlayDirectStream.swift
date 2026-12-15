@@ -354,7 +354,10 @@ final class AirPlayNeutralTeardowns {
     @discardableResult
     func reconnect(pid: pid_t, bundleID: String) -> Bool {
         guard let entry = entries[pid], entry.ticket.bundleID == bundleID else { return false }
-        if !entry.initialOutstanding || entry.state == .timedOut { startRetry(entry) }
+        // Once retirement has reported a timeout or failure, a retry can be
+        // queued even if the original completion was never delivered. The
+        // teardown worker is serial and revalidates the old tap's UID.
+        if !entry.initialOutstanding || entry.state != .pending { startRetry(entry) }
         return true
     }
 
