@@ -422,9 +422,26 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// At most this many runs per pass, so one pass never holds the queue long.
     static let maxRunsPerPass = 200
 
-    public init(environment: FolderRulesEnvironment, memory: FolderRuleMemory = FolderRuleMemory()) {
+    private let encodeSignature: (FolderRule) -> String
+
+    public convenience init(environment: FolderRulesEnvironment, memory: FolderRuleMemory = FolderRuleMemory()) {
+        self.init(environment: environment, memory: memory, encodeSignature: { $0.conditionSignature })
+    }
+
+    init(environment: FolderRulesEnvironment, memory: FolderRuleMemory = FolderRuleMemory(),
+         encodeSignature: @escaping (FolderRule) -> String) {
         self.environment = environment
         self.memory = memory
+        self.encodeSignature = encodeSignature
+    }
+
+    /// Only the serialized conditions are reusable, and only within one immutable
+    /// config/draft. Never reuse a match, approval, item check or action outcome.
+    private func signature<Key: Hashable>(_ rule: FolderRule, key: Key, cache: inout [Key: String]) -> String {
+        if let value = cache[key] { return value }
+        let value = encodeSignature(rule)
+        cache[key] = value
+        return value
     }
 
     private var executor: FolderRuleExecutor { FolderRuleExecutor(environment: environment) }
@@ -451,10 +468,10 @@ public final class FolderRulesRunner: @unchecked Sendable {
         for folder in input.config.folders where input.folderIDs?.contains(folder.id) ?? true {
             let rules = input.config.rules(in: folder.id).filter { $0.isEnabled && $0.problems.isEmpty }
             guard !rules.isEmpty else { continue }
-            // 7.27: each signature once per pass (it JSON-encodes the
-            // conditions; the loop below asked for it per file and rule).
-            let signatures = Dictionary(rules.map { ($0.id, $0.conditionSignature) }, uniquingKeysWith: { a, _ in a })
-            func signature(_ rule: FolderRule) -> String { signatures[rule.id] ?? rule.conditionSignature }
+            // Preserve the first-ID lookup for settled checks, but record the
+            // executing rule's own signature even if an import duplicated an ID.
+            let signatures = rules.map(encodeSignature)
+            let first = Dictionary(zip(rules.map(\.id), signatures), uniquingKeysWith: { a, _ in a })
             let listing = FolderRuleFileReader.list(folder.url, includeSubfolders: rules.contains(where: \.includeSubfolders))
             let entries: [(url: URL, depth: Int)]
             switch listing {
@@ -491,12 +508,12 @@ public final class FolderRulesRunner: @unchecked Sendable {
                 // text cannot change any rule's verdict (matchesApartFromPDF
                 // assumes the PDF conditions pass), so reading it was wasted.
                 Self.attachPDF(&info, rules: rules.filter { $0.readsPDFText && FolderRuleMatcher.matchesApartFromPDF($0, info, now: now) })
-                for rule in rules {
+                for (index, rule) in rules.enumerated() {
                     let key = FolderRuleMemory.key(rule: rule.id, info)
                     // 7.12 (NEW-2): a PDF the rule can't decide is recorded for
                     // review and given to no later rule in this pass.
                     if let reason = Self.reviewReason(rule, info, now: now) {
-                        if !memory.isSettled(key, signature: signature(rule)), reviewed[key] != (info.dateModified ?? .distantPast) {
+                        if !memory.isSettled(key, signature: first[rule.id] ?? signatures[index]), reviewed[key] != (info.dateModified ?? .distantPast) {
                             if reviewed.count > 2_000 { reviewed.removeAll() }
                             reviewed[key] = info.dateModified ?? .distantPast
                             output.runs.append(Self.reviewRecord(rule, info: info, folder: folder, reason: reason))
@@ -508,7 +525,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
                         continue
                     }
                     memory.touch(key, now: now)
-                    if memory.isSettled(key, signature: signature(rule)) { continue }
+                    if memory.isSettled(key, signature: first[rule.id] ?? signatures[index]) { continue }
                     if input.pending.contains(key) { break }
                     if rule.needsApproval, !input.granted.contains(key) {
                         output.approvals.append(FolderRuleApprovalRequest(key: key, ruleID: rule.id, folderID: folder.id, info: info, rule: rule))
@@ -520,7 +537,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     }
                     runsThisPass += 1
                     if input.granted.contains(key) { output.consumedGrants.insert(key) }
-                    run(rule, info: info, key: key, folder: folder, now: now, into: &output)
+                    run(rule, signature: signatures[index], info: info, key: key, folder: folder, now: now, into: &output)
                     break
                 }
             }
@@ -538,6 +555,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
     func runApproved(_ requests: [FolderRuleApprovalRequest], config: FolderRulesConfig) -> FolderRulePassOutput {
         var output = FolderRulePassOutput()
         let now = environment.now()
+        var signatures: [UUID: String] = [:] // first rule with this ID in this config
         for request in requests {
             guard let rule = config.rules.first(where: { $0.id == request.ruleID }),
                   request.rule.map({ $0.sameBehaviour(as: rule) }) ?? true,
@@ -555,8 +573,9 @@ public final class FolderRulesRunner: @unchecked Sendable {
             // shown (a file replaced under the same name is left alone).
             guard Self.isSameItem(request.info, info) else { output.skippedApproved += 1; continue }
             let key = FolderRuleMemory.key(rule: rule.id, info)
-            guard !memory.isSettled(key, signature: rule.conditionSignature) else { continue }
-            run(rule, info: info, key: key, folder: folder, now: now, into: &output)
+            let encoded = signature(rule, key: rule.id, cache: &signatures)
+            guard !memory.isSettled(key, signature: encoded) else { continue }
+            run(rule, signature: encoded, info: info, key: key, folder: folder, now: now, into: &output)
         }
         return output
     }
@@ -615,20 +634,20 @@ public final class FolderRulesRunner: @unchecked Sendable {
         return outcome
     }
 
-    private func run(_ rule: FolderRule, info: FolderRuleFileInfo, key: String, folder: FolderRuleFolder, now: Date,
-                     into output: inout FolderRulePassOutput) {
+    private func run(_ rule: FolderRule, signature: String, info: FolderRuleFileInfo, key: String,
+                     folder: FolderRuleFolder, now: Date, into output: inout FolderRulePassOutput) {
         let onProduced = limiter.isProduced(info, now: now)
         let outcome = executor.run(rule, on: info, in: folder.url, counter: memory.counter(for: rule.id))
         if outcome.failed {
-            memory.markFailed(key, signature: rule.conditionSignature, now: now)
+            memory.markFailed(key, signature: signature, now: now)
         } else {
-            memory.markHandled(key, signature: rule.conditionSignature, now: now)
+            memory.markHandled(key, signature: signature, now: now)
             if outcome.usedCounter { memory.advanceCounter(for: rule.id) }
         }
         for made in outcome.produced {
             guard let produced = FolderRuleFileReader.read(made) else { continue }
             limiter.noteProduced(device: produced.device, inode: produced.inode, now: now)
-            memory.markHandled(FolderRuleMemory.key(rule: rule.id, produced), signature: rule.conditionSignature, now: now)
+            memory.markHandled(FolderRuleMemory.key(rule: rule.id, produced), signature: signature, now: now)
         }
         if limiter.record(rule.id, now: now, onProducedItem: onProduced) {
             output.stoppedRules[rule.id] = "it kept acting on files Folder Rules had just made (\(FolderRuleRateLimiter.loopLimit) times in \(Int(FolderRuleRateLimiter.loopWindow / 60)) minutes), which looks like a loop"
@@ -642,9 +661,11 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// The person chose Skip: those items count as handled by their rule.
     func markSkipped(_ requests: [FolderRuleApprovalRequest], config: FolderRulesConfig) {
         let now = environment.now()
+        var signatures: [UUID: String] = [:] // first rule with this ID in this config
         for request in requests {
             guard let rule = config.rules.first(where: { $0.id == request.ruleID }) else { continue }
-            memory.markHandled(request.key, signature: rule.conditionSignature, now: now)
+            let encoded = signature(rule, key: rule.id, cache: &signatures)
+            memory.markHandled(request.key, signature: encoded, now: now)
         }
     }
 
@@ -681,6 +702,10 @@ public final class FolderRulesRunner: @unchecked Sendable {
         }
         var items: [FolderRulePreviewItem] = []
         var inProgress = 0
+        // Key by position, not ID: the draft can differ from the saved rule,
+        // and distinct earlier rules can share an ID in an imported config.
+        let preceding = ordered.prefix(while: { $0.id != rule.id })
+        var signatures: [Int: String] = [:]
         let sizes = rule.conditions.contains { $0.attribute == .size }
         for entry in entries {
             if FolderRuleFileReader.isInProgressName(entry.url.lastPathComponent) { inProgress += 1; continue }
@@ -690,10 +715,10 @@ public final class FolderRulesRunner: @unchecked Sendable {
             guard review != nil || FolderRuleMatcher.matches(rule, info, now: now) else { continue }
             let key = FolderRuleMemory.key(rule: rule.id, info)
             var state = review.map { FolderRulePreviewItem.State.needsReview($0) } ?? .willRun
-            for earlier in ordered.prefix(while: { $0.id != rule.id }) where earlier.problems.isEmpty {
+            for (index, earlier) in preceding.enumerated() where earlier.problems.isEmpty {
                 let earlierKey = FolderRuleMemory.key(rule: earlier.id, info)
                 if FolderRuleMatcher.matches(earlier, info, now: now),
-                   !memory.isSettled(earlierKey, signature: earlier.conditionSignature) {
+                   !memory.isSettled(earlierKey, signature: signature(earlier, key: index, cache: &signatures)) {
                     state = .earlierRule(earlier.name)
                     break
                 }
@@ -702,7 +727,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
                 state = .cloudOnly(config.cloudFiles)
             }
             if state == .willRun {
-                if memory.isSettled(key, signature: rule.conditionSignature) {
+                if memory.isSettled(key, signature: signature(rule, key: preceding.count, cache: &signatures)) {
                     state = .handled
                 } else if let modified = info.dateModified, now.timeIntervalSince(modified) < FolderRuleStability.quietPeriod {
                     state = .waiting
