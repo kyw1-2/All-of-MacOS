@@ -842,7 +842,6 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
     var menuButton = false
     @ViewBuilder var control: Control
     @ViewBuilder var menuItems: MenuItems
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.workspaceCardLayout) private var isCard
     @State private var hovering = false
 
@@ -905,7 +904,6 @@ struct AOMModuleTile<Control: View, MenuItems: View>: View {
 
     private var glyph: some View {
         AOMToolGlyph(AOMIdentity(symbol: module.symbol, color: module.hue), active: active)
-            .symbolEffect(.pulse, options: .repeating, isActive: running && !reduceMotion)
             .allowsHitTesting(false)
     }
 

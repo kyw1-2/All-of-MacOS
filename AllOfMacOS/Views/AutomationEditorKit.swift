@@ -270,7 +270,6 @@ struct AOMShortcutRecorderField: View {
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: recording ? "record.circle.fill" : "keyboard")
                 .foregroundStyle(recording ? AOMColor.recording : AOMColor.textSecondary)
-                .symbolEffect(.pulse, options: .repeating, isActive: recording)
             if recording {
                 Text("Press the keys…")
                     .aomText(AOMFont.headline, AOMColor.dangerText)

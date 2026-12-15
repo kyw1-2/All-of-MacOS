@@ -11,7 +11,6 @@ import SwiftUI
 
 struct ScreenRecordingBarView: View {
     @ObservedObject var service = ScreenRecordingService.shared
-    @State private var isPulsing = false
     /// 7.40.1: the ✕ was clicked once and is waiting for a second click.
     @State private var confirmingDiscard = false
     @State private var discardToken = UUID()
@@ -21,17 +20,14 @@ struct ScreenRecordingBarView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            // Pulsing Red REC indicator
+            // Recording stays readable without a repeating animation.
             HStack(spacing: 5) {
                 Circle()
                     .fill(AOMColor.recording)
                     .frame(width: 9, height: 9)
-                    .opacity(isPulsing ? 1.0 : 0.3)
-                    .animation(AOMMotion.resolve(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)), value: isPulsing)
                 Text(service.isPaused ? "PAUSED" : "REC")
                     .aomText(AOMFont.caption.weight(.bold), AOMColor.dangerText)
             }
-            .onAppear { isPulsing = true }
 
             Text(formattedTime)
                 .aomText(AOMFont.section.monospacedDigit(), AOMColor.text)
