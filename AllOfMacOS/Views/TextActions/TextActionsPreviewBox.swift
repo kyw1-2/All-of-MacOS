@@ -87,7 +87,7 @@ struct TextActionsPreviewPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            AOMSectionTitle("Live Preview", detail: settings.isOn ? nil : "Preview only") {
+            AOMSectionTitle("Live Preview", detail: settings.isOn ? nil : "Example") {
                 AOMInfoButton("Choose an action on the sample bar to see its effect. Nothing is sent, copied or changed.", topic: "Live Preview")
             }
             VStack(spacing: AOMSpace.x3) {

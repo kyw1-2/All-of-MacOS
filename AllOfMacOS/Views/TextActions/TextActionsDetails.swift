@@ -55,6 +55,7 @@ struct TextActionsBarDetail: View {
     /// page's band) so the page still opens on its name and state.
     var stage: AnyView? = nil
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
+    @AppStorage("AOMTextActionsMoreOptions") private var showsMore = false
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -71,50 +72,81 @@ struct TextActionsBarDetail: View {
             }
             if let stage { stage }
             presentationControls
+            if !settings.isOn {
+                // 7.67 (redesign P1): off, the stage is an example (its title
+                // says so) and a change is only saved.
+                Text("The bar is off; changes here are saved for when you turn it on.")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, AOMSpace.rowInset)
+            }
             TextActionsStatusNotices(isOn: settings.isOn)
-
-            // 7.38 (review): the rows dim while Text Actions is off (inside the
-            // section, as `aomDependentRows` asks); the title and the line
-            // that tells them from the preview keep their contrast.
-            AOMSection("Show the Bar When",
-                       footer: settings.isOn ? nil : "Turn on the selection bar to use these triggers.") {
-                Group {
-                    AOMToggleRow("Dragging across text", isOn: $settings.showsOnDrag)
-                    AOMToggleRow("Double- or triple-clicking text", detail: "A word, a line or a paragraph", isOn: $settings.showsOnDoubleClick)
-                    AOMToggleRow("Selecting with ⇧ and the arrow keys", detail: "Once the keys rest for a moment",
-                                 isOn: $settings.showsOnKeyboardSelection)
+            // 7.67 (redesign P1): under the preview only what changes the bar
+            // — its place, its names and, while it is on, when it shows; the
+            // timing, the Copy fallback and the shortcut fold into More
+            // Options (with the bar off, the triggers too).
+            if settings.isOn { triggers }
+            AOMDisclosureRows("More Options",
+                              detail: settings.isOn ? "Timing, apps that hide their selection, shortcut"
+                                                    : "When the bar shows, timing, shortcut",
+                              isExpanded: $showsMore) {
+                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    if !settings.isOn { triggers }
+                    timing
+                    copyFallback
+                    shortcut
                 }
-                .aomDependentRows(enabled: settings.isOn)
+                .padding(.top, AOMSpace.x2)
             }
+        }
+    }
 
-            AOMSection("Timing") {
-                AOMSettingRow("Show after") {
-                    AOMRowSlider("Show after", value: $settings.showDelay, in: TextActionsSettings.showDelayRange, step: 0.05,
-                                 format: AOMRowSlider.seconds)
-                }
-                AOMSettingRow("Hide after", detail: "Once the pointer is away from the bar") {
-                    AOMRowSlider("Hide after", value: $settings.hideDelay, in: TextActionsSettings.hideDelayRange, step: 0.5,
-                                 format: AOMRowSlider.seconds)
-                }
+    private var triggers: some View {
+        // 7.38 (review): the rows dim while Text Actions is off (inside the
+        // section, as `aomDependentRows` asks); the title and the line
+        // that tells them from the preview keep their contrast.
+        AOMSection("Show the Bar When",
+                   footer: settings.isOn ? nil : "Turn on the selection bar to use these triggers.") {
+            Group {
+                AOMToggleRow("Dragging across text", isOn: $settings.showsOnDrag)
+                AOMToggleRow("Double- or triple-clicking text", detail: "A word, a line or a paragraph", isOn: $settings.showsOnDoubleClick)
+                AOMToggleRow("Selecting with ⇧ and the arrow keys", detail: "Once the keys rest for a moment",
+                             isOn: $settings.showsOnKeyboardSelection)
             }
-
             .aomDependentRows(enabled: settings.isOn)
+        }
+    }
 
-            AOMSection("Apps That Hide Their Selection",
-                       footer: "Some web views and Electron apps don't share the selection with Accessibility. This is off until you turn it on.") {
-                AOMToggleRow("Use Copy to read the selection",
-                             detail: "Presses ⌘C, then puts the clipboard back; clipboard history skips it",
-                             help: "Only when an app shares nothing, never in password fields or under secure keyboard entry. File selections in Finder are ignored.",
-                             isOn: $settings.readsWithCopy)
+    private var timing: some View {
+        AOMSection("Timing") {
+            AOMSettingRow("Show after") {
+                AOMRowSlider("Show after", value: $settings.showDelay, in: TextActionsSettings.showDelayRange, step: 0.05,
+                             format: AOMRowSlider.seconds)
             }
+            AOMSettingRow("Hide after", detail: "Once the pointer is away from the bar") {
+                AOMRowSlider("Hide after", value: $settings.hideDelay, in: TextActionsSettings.hideDelayRange, step: 0.5,
+                             format: AOMRowSlider.seconds)
+            }
+        }
+        .aomDependentRows(enabled: settings.isOn)
+    }
 
-            .aomDependentRows(enabled: settings.isOn)
+    private var copyFallback: some View {
+        AOMSection("Apps That Hide Their Selection",
+                   footer: "Some web views and Electron apps don't share the selection with Accessibility. This is off until you turn it on.") {
+            AOMToggleRow("Use Copy to read the selection",
+                         detail: "Presses ⌘C, then puts the clipboard back; clipboard history skips it",
+                         help: "Only when an app shares nothing, never in password fields or under secure keyboard entry. File selections in Finder are ignored.",
+                         isOn: $settings.readsWithCopy)
+        }
+        .aomDependentRows(enabled: settings.isOn)
+    }
 
-            AOMSection("Shortcut") {
-                AOMSettingRow("Show Text Actions", detail: shortcutDetail) {
-                    Button("Change…") { showShortcutSettings() }
-                        .help("Set the shortcut in Settings › Shortcuts")
-                }
+    private var shortcut: some View {
+        AOMSection("Shortcut") {
+            AOMSettingRow("Show Text Actions", detail: shortcutDetail) {
+                Button("Change…") { showShortcutSettings() }
+                    .help("Set the shortcut in Settings › Shortcuts")
             }
         }
     }
