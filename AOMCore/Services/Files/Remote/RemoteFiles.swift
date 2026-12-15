@@ -58,7 +58,7 @@ public struct RemoteConnection: Codable, Identifiable, Equatable {
     }
 }
 
-public struct RemoteItem: Equatable, Identifiable {
+public struct RemoteItem: Equatable, Identifiable, Sendable {
     public var path: String          // absolute on the server, "/" separated, no trailing slash for files
     public var name: String
     public var isFolder: Bool
@@ -142,7 +142,7 @@ public struct RemoteDirectoryListing {
 }
 
 /// 7.35 (P0-01): a recursive listing and the folders it didn't reach.
-public struct RemoteListing {
+public struct RemoteListing: Sendable {
     public var items: [String: RemoteItem] = [:]
     /// Folders left unlisted when the limit was reached.
     var unlisted: [String] = []
@@ -354,9 +354,7 @@ public struct WebDAVClient: RemoteClient {
         request.httpBody = Data(#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>"#.utf8)
         let (data, response) = try await session.data(for: request)
         try check(response, data)
-        var listing = WebDAVParser.listing(data, base: base)
-        listing.items.removeAll { $0.isFolder && $0.path.utf8.elementsEqual(folder.utf8) }
-        return listing.checked(in: folder)
+        return WebDAVParser.directory(data, base: base, folder: folder)
     }
 
     public func download(_ path: String, to local: URL) async throws {
@@ -398,11 +396,21 @@ public enum WebDAVParser {
         return parse(data, base: parts, origin: nil).items
     }
 
-    static func listing(_ data: Data, base: URL) -> RemoteDirectoryListing {
+    static func listing(_ data: Data, base: URL, verified: Bool = false) -> RemoteDirectoryListing {
         guard let origin = URLComponents(url: base, resolvingAgainstBaseURL: false),
               let parts = segments(origin.percentEncodedPath.isEmpty ? "/" : origin.percentEncodedPath,
                                    allowsFolderSuffix: true) else { return RemoteDirectoryListing(complete: false) }
-        return parse(data, base: parts, origin: origin)
+        return parse(data, base: parts, origin: origin, verified: verified)
+    }
+
+    static func directory(_ data: Data, base: URL, folder: String) -> RemoteDirectoryListing {
+        var page = listing(data, base: base, verified: true)
+        func isSelf(_ item: RemoteItem) -> Bool { item.isFolder && item.path.utf8.elementsEqual(folder.utf8) }
+        // A successful HTTP response is not an authoritative Depth:1 listing
+        // if it doesn't describe the actual requested collection itself.
+        page.complete = page.complete && page.items.contains(where: isSelf)
+        page.items.removeAll(where: isSelf)
+        return page.checked(in: folder)
     }
 
     /// Split the encoded DAV path first; decoding a segment may never create
@@ -439,7 +447,7 @@ public enum WebDAVParser {
         return String(decoding: remainder[slash...], as: UTF8.self)
     }
 
-    private static func parse(_ data: Data, base: [String], origin: URLComponents?) -> RemoteDirectoryListing {
+    private static func parse(_ data: Data, base: [String], origin: URLComponents?, verified: Bool = false) -> RemoteDirectoryListing {
         let delegate = Delegate()
         let parser = XMLParser(data: data)
         parser.shouldProcessNamespaces = true
@@ -448,14 +456,15 @@ public enum WebDAVParser {
         guard parser.parse(), delegate.validRoot else { return RemoteDirectoryListing(complete: false) }
         var skipped = 0
         let items = delegate.responses.compactMap { response -> RemoteItem? in
-            guard let href = hrefPath(response.href, origin: origin),
-                  let parts = segments(href, allowsFolderSuffix: response.isCollection),
+            let properties = verified ? response.verifiedProperties : response.allProperties
+            guard let properties, let href = hrefPath(response.href, origin: origin),
+                  let parts = segments(href, allowsFolderSuffix: properties.isCollection == true),
                   RemotePath.starts(parts, with: base) else { skipped += 1; return nil }
             let relative = parts.dropFirst(base.count)
             let path = "/" + relative.joined(separator: "/")
             let name = relative.last ?? "/"
-            return RemoteItem(path: path, name: name, isFolder: response.isCollection, size: response.length,
-                              modified: response.modified.flatMap(httpDate))
+            return RemoteItem(path: path, name: name, isFolder: properties.isCollection == true, size: properties.length ?? 0,
+                              modified: properties.modified.flatMap(httpDate))
         }
         return RemoteDirectoryListing(items: items, skippedUnsafeCount: skipped)
     }
@@ -466,33 +475,95 @@ public enum WebDAVParser {
     }
 
     private final class Delegate: NSObject, XMLParserDelegate {
-        struct Response { var href = ""; var isCollection = false; var length: Int64 = 0; var modified: String? }
+        struct Properties {
+            var isCollection: Bool?
+            var length: Int64?
+            var modified: String?
+
+            mutating func merge(_ other: Self) {
+                isCollection = other.isCollection ?? isCollection
+                length = other.length ?? length
+                modified = other.modified ?? modified
+            }
+        }
+
+        struct PropertyStatus {
+            var succeeded: Bool?
+            var properties = Properties()
+        }
+
+        struct Response {
+            var href = ""
+            var succeeded: Bool?
+            var propstats: [PropertyStatus] = []
+
+            var allProperties: Properties {
+                propstats.reduce(into: Properties()) { $0.merge($1.properties) }
+            }
+
+            var verifiedProperties: Properties? {
+                guard succeeded != false else { return nil }
+                let good = propstats.filter { $0.succeeded == true }
+                guard !good.isEmpty else { return nil }
+                // A 404 optional property is normal. Do not use its values
+                // to establish type, size or modification time.
+                return good.reduce(into: Properties()) { $0.merge($1.properties) }
+            }
+        }
+
         var responses: [Response] = []
         var validRoot = false
         private var depth = 0
         private var current: Response?
+        private var propstat: PropertyStatus?
+        private var inResourceType = false
         private var text = ""
+
+        private static func successful(_ value: String) -> Bool {
+            let fields = value.split(whereSeparator: \.isWhitespace)
+            guard fields.count >= 2, fields[0].hasPrefix("HTTP/"), fields[1].utf8.count == 3,
+                  let code = Int(fields[1]) else { return false }
+            return (200..<300).contains(code)
+        }
 
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
                     attributes: [String: String] = [:]) {
             if depth == 0 { validRoot = name == "multistatus" && namespaceURI == "DAV:" }
             depth += 1
             text = ""
-            if name == "response" { current = Response() }
-            if name == "collection" { current?.isCollection = true }
+            guard namespaceURI == "DAV:" else { return }
+            switch (depth, name) {
+            case (2, "response"): current = Response()
+            case (3, "propstat") where current != nil: propstat = PropertyStatus()
+            case (5, "resourcetype") where propstat != nil:
+                inResourceType = true
+                propstat?.properties.isCollection = false
+            case (6, "collection") where inResourceType: propstat?.properties.isCollection = true
+            default: break
+            }
         }
         func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
         func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
-            defer { depth -= 1 }
+            defer { depth -= 1; text = "" }
+            guard namespaceURI == "DAV:" else { return }
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            switch name {
-            case "href" where depth == 3: if current?.href.isEmpty == true { current?.href = text }
-            case "getcontentlength": current?.length = Int64(value) ?? 0
-            case "getlastmodified": current?.modified = value
-            case "response": if let current { responses.append(current) }; current = nil
+            switch (depth, name) {
+            case (3, "href"): if current?.href.isEmpty == true { current?.href = text }
+            case (3, "status"):
+                if current?.succeeded != false { current?.succeeded = Self.successful(value) }
+            case (4, "status"):
+                if propstat?.succeeded != false { propstat?.succeeded = Self.successful(value) }
+            case (5, "getcontentlength"): propstat?.properties.length = Int64(value).flatMap { $0 >= 0 ? $0 : nil }
+            case (5, "getlastmodified"): propstat?.properties.modified = value
+            case (5, "resourcetype"): inResourceType = false
+            case (3, "propstat"):
+                if let propstat { current?.propstats.append(propstat) }
+                propstat = nil
+            case (2, "response"):
+                if let current { responses.append(current) }
+                current = nil
             default: break
             }
-            text = ""
         }
     }
 }
@@ -840,11 +911,20 @@ public struct SFTPClient: RemoteClient {
     }
 
     public func list(_ path: String) async throws -> [RemoteItem] {
+        SFTPListParser.items(try await directoryText(path), in: path)
+    }
+
+    public func listDirectory(_ path: String) async throws -> RemoteDirectoryListing {
+        guard let folder = RemotePath.canonicalFolder(path) else { throw RemoteError.invalidPath }
+        return SFTPListParser.syncListing(try await directoryText(folder), in: folder)
+    }
+
+    private func directoryText(_ path: String) async throws -> String {
         let output: String
         do { output = try await run(["ls -la " + (try Self.quote(path))]) } catch RemoteError.sftp(let message) where message.contains("not found") {
             throw RemoteError.notFound
         }
-        return SFTPListParser.items(output, in: path)
+        return output
     }
 
     public func download(_ path: String, to local: URL) async throws {
@@ -880,6 +960,45 @@ public enum SFTPListParser {
                               size: Int64(fields[4]) ?? 0,
                               modified: date(month: String(fields[5]), day: String(fields[6]), yearOrTime: String(fields[7]), now: now))
         }
+    }
+
+    /// The browser can show a link or best-effort name. Sync cannot follow
+    /// links or treat an unparseable row as proof of a missing file.
+    static func syncListing(_ output: String, in folder: String, now: Date = Date()) -> RemoteDirectoryListing {
+        guard let root = RemotePath.canonicalFolder(folder),
+              let rootParts = RemotePath.absoluteSegments(root, allowsFolderSuffix: false) else {
+            return RemoteDirectoryListing(complete: false)
+        }
+        let prefix = RemotePath.folder(root)
+        var result: [RemoteItem] = []
+        var skipped = 0
+        var sawSelf = false
+        for line in output.split(separator: "\n") {
+            if line.hasPrefix("sftp> ") { continue } // OpenSSH batch echo
+            if line.hasPrefix("total "), let count = Int(line.dropFirst(6)), count >= 0 { continue }
+            let fields = line.split(separator: " ", maxSplits: 8, omittingEmptySubsequences: true)
+            guard let kind = line.first, kind == "-" || kind == "d", fields.count == 9,
+                  let size = Int64(fields[4]), size >= 0,
+                  let modified = date(month: String(fields[5]), day: String(fields[6]), yearOrTime: String(fields[7]), now: now)
+            else { skipped += 1; continue }
+            // Do not trim away filename bytes or flatten arbitrary full paths.
+            let suffix = line[fields[7].endIndex...].utf8
+            guard suffix.first == 32 else { skipped += 1; continue }
+            let name = String(decoding: suffix.dropFirst(), as: UTF8.self)
+            if kind == "d", name == "." || name.utf8.elementsEqual((prefix + ".").utf8) { sawSelf = true; continue }
+            if kind == "d", name == ".." || name.utf8.elementsEqual((prefix + "..").utf8) { continue }
+            var leaf = name
+            if name.utf8.first == 47 {
+                guard let parts = RemotePath.absoluteSegments(name, allowsFolderSuffix: kind == "d"),
+                      parts.count == rootParts.count + 1, RemotePath.starts(parts, with: rootParts),
+                      let last = parts.last else { skipped += 1; continue }
+                leaf = last
+            }
+            guard leaf.utf8.first != 32, RemotePath.validSegment(leaf), RemotePath.syncRelativePath(leaf) != nil
+            else { skipped += 1; continue }
+            result.append(RemoteItem(path: prefix + leaf, name: leaf, isFolder: kind == "d", size: size, modified: modified))
+        }
+        return RemoteDirectoryListing(items: result, skippedUnsafeCount: skipped, complete: sawSelf || !result.isEmpty).checked(in: root)
     }
 
     /// "Nov 28 12:00" (this year, or last year if that is in the future) or "Nov 28 2025".

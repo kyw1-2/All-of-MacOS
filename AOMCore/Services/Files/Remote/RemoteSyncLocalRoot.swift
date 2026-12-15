@@ -23,6 +23,7 @@ public struct RemoteSyncLocalRoot: Sendable {
     public let folder: URL
     /// Don't replay deletions from a different folder that reused this path.
     public let baselineIdentity: String
+    public let caseSensitiveNames: Bool
     private let selection: URL
     private let device: dev_t
     private let inode: ino_t
@@ -42,8 +43,46 @@ public struct RemoteSyncLocalRoot: Sendable {
         inode = status.st_ino
         createdSeconds = status.st_birthtimespec.tv_sec
         createdNanos = status.st_birthtimespec.tv_nsec
-        let volume = (try? root.resourceValues(forKeys: [.volumeUUIDStringKey]))?.volumeUUIDString
-        baselineIdentity = "\(volume ?? "device-\(device)")|\(inode)|\(createdSeconds)|\(createdNanos)"
+        let volume = try? root.resourceValues(forKeys: [.volumeUUIDStringKey, .volumeSupportsCaseSensitiveNamesKey])
+        caseSensitiveNames = volume?.volumeSupportsCaseSensitiveNames == true
+        baselineIdentity = "\(volume?.volumeUUIDString ?? "device-\(device)")|\(inode)|\(createdSeconds)|\(createdNanos)"
+    }
+
+    /// The same deliberate visibility policy for both sides. A hidden local
+    /// entry excluded by Preview cannot justify deleting its server copy.
+    public static func includesInPreview(_ path: String) -> Bool {
+        !path.hasPrefix(".") && !path.contains("/.") && !path.hasSuffix(".DS_Store")
+    }
+
+    /// Do not merge paths which the local volume could map to the same file
+    /// or folder. Keep separate wire spellings (including NFC/NFD) until
+    /// collision detection; String's canonical equality alone loses them.
+    public static func ambiguousNames(_ paths: [String], caseSensitive: Bool) -> Set<String> {
+        func prefixes(_ path: String) -> [String] {
+            let bytes = path.utf8
+            return bytes.indices.filter { bytes[$0] == 47 }.map { index in
+                String(decoding: bytes[..<index], as: UTF8.self)
+            } + [path]
+        }
+        let invariantLocale = Locale(identifier: "en_US_POSIX")
+        func key(_ path: String) -> String {
+            let nfc = path.precomposedStringWithCanonicalMapping
+            return caseSensitive ? nfc : nfc.folding(options: [.caseInsensitive], locale: invariantLocale)
+        }
+        var spellings: [String: String] = [:]
+        var collisions = Set<String>()
+        for path in paths {
+            for prefix in prefixes(path) {
+                let coordinate = key(prefix)
+                if let seen = spellings[coordinate] {
+                    if !seen.utf8.elementsEqual(prefix.utf8) { collisions.insert(coordinate) }
+                } else {
+                    spellings[coordinate] = prefix
+                }
+            }
+        }
+        guard !collisions.isEmpty else { return [] }
+        return Set(paths.filter { path in prefixes(path).contains { collisions.contains(key($0)) } })
     }
 
     public func checkSelection() throws {
