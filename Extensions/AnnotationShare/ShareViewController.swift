@@ -8,6 +8,7 @@ final class ShareViewController: NSViewController {
     private var busy = false
     /// 7.35 (P2-01): the preparation in progress, so Cancel stops it.
     private var work: Task<Void, Never>?
+    private var pending: AOMSharedImageStaging.Request?
 
     override func loadView() {
         let annotate = NSButton(title: "Annotate", target: self, action: #selector(annotateImages))
@@ -26,8 +27,10 @@ final class ShareViewController: NSViewController {
     @objc private func annotateImages() { send(mode: "annotate") }
     @objc private func pinImages() { send(mode: "pin") }
     @objc private func cancelRequest() {
-        // The copies already made are removed by the task as it stops.
+        // A provider may never complete its pending load.
         work?.cancel()
+        pending?.cancel()
+        pending = nil
         extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
     }
 
@@ -38,11 +41,12 @@ final class ShareViewController: NSViewController {
         let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? [])
             .flatMap { $0.attachments ?? [] }.prefix(8)
         work = Task { @MainActor in
-            // 7.35 (P2-01): this request's own copies; a failure, a cancel or
-            // an app that won't open removes them, and only them.
-            var made: [URL] = []
+            defer { pending = nil }
             do {
-                var paths: [String] = []
+                try Task.checkCancellation()
+                guard !providers.isEmpty else { throw CocoaError(.fileReadUnsupportedScheme) }
+                let batch = try AOMSharedImageStaging.Request()
+                pending = batch
                 for provider in providers {
                     try Task.checkCancellation()
                     let imageType = provider.registeredTypeIdentifiers.first {
@@ -55,26 +59,30 @@ final class ShareViewController: NSViewController {
                     for type in types {
                         do {
                             let item = try await load(provider, type: type)
-                            if let file = try AOMSharedImageStaging.stage(item, in: stagingDirectory()) {
+                            try Task.checkCancellation()
+                            if let file = try batch.stage(item) {
                                 staged = file; break
                             }
-                        } catch { lastError = error }
+                        } catch {
+                            try Task.checkCancellation()
+                            lastError = error
+                        }
                     }
-                    guard let staged else { throw lastError ?? CocoaError(.fileReadCorruptFile) }
-                    made.append(staged)
-                    paths.append(staged.path)
+                    guard staged != nil else { throw lastError ?? CocoaError(.fileReadCorruptFile) }
                 }
                 try Task.checkCancellation()
-                guard !paths.isEmpty else { throw CocoaError(.fileReadUnsupportedScheme) }
-                var link = URLComponents()
-                link.scheme = "aom"
-                link.host = "share-images"
-                link.queryItems = [URLQueryItem(name: "mode", value: mode)] + paths.map { URLQueryItem(name: "file", value: $0) }
-                guard let url = link.url, NSWorkspace.shared.open(url) else { throw CocoaError(.fileNoSuchFile) }
-                // Handed over: the app takes the files from here.
+                try batch.handOff { files in
+                    var link = URLComponents()
+                    link.scheme = "aom"
+                    link.host = "share-images"
+                    link.queryItems = [URLQueryItem(name: "mode", value: mode)]
+                        + files.map { URLQueryItem(name: "file", value: $0.path) }
+                    guard let url = link.url else { return false }
+                    return NSWorkspace.shared.open(url)
+                }
                 extensionContext?.completeRequest(returningItems: nil)
             } catch {
-                for file in made { try? FileManager.default.removeItem(at: file) }
+                pending?.cancel()
                 busy = false
                 if !(error is CancellationError) {
                     status.stringValue = "Could not open images: \(error.localizedDescription)"
@@ -91,17 +99,5 @@ final class ShareViewController: NSViewController {
                 else { continuation.resume(throwing: CocoaError(.fileReadCorruptFile)) }
             }
         }
-    }
-
-    private func stagingDirectory() throws -> URL {
-        // 7.27.1: the same folder the app accepts links from (it used to be
-        // derived separately on each side).
-        let directory = AOMSharedImageStaging.directory
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for url in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
-            if let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-               date < Date().addingTimeInterval(-86400) { try? FileManager.default.removeItem(at: url) }
-        }
-        return directory
     }
 }
