@@ -4,13 +4,12 @@ import SwiftUI
 /// The one notice the Automation list shows when none of its automations can
 /// run: Accessibility or Input Monitoring is missing, or AOM is paused (e.6:
 /// at the top of the affected section, one sentence, one verb button). Shows
-/// nothing while everything can run. Polled every 5 s, because neither the
-/// permissions nor the timed pause publish their changes.
+/// nothing while everything can run. The existing visible-only permission
+/// refresh also picks up pause changes made by other windows.
 struct AutomationStatusNotice: View {
     @EnvironmentObject private var appState: AppState
     @State private var blocking: AOMPermission?
-    @State private var suppressionPaused = false
-    @State private var suppressionDetail: String?
+    @State private var automationPause: TriggerSuppression.GlobalPause?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,10 +22,21 @@ struct AutomationStatusNotice: View {
                 AOMStatusStrip(tone: .warning,
                                text: cut.map { String(sentence[..<$0.lowerBound]) } ?? sentence,
                                detail: permission.attentionDetail, actionTitle: "Allow…") { _ = permission.openSettings() }
-            } else if !appState.globalEnabled || suppressionPaused {
-                AOMStatusStrip(tone: .neutral, text: "AOM is paused — automations don't run",
-                               detail: suppressionPaused ? suppressionDetail : nil,
-                               actionTitle: "Resume", action: resume)
+            } else if !appState.globalEnabled {
+                AOMStatusStrip(tone: .neutral, text: "AOM is paused",
+                               detail: automationPause != nil ? "Automations have a separate pause." : nil,
+                               actionTitle: "Resume AOM") {
+                    if !appState.globalEnabled { appState.toggleGlobalEnabled() }
+                }
+            } else if let pause = automationPause {
+                AOMStatusStrip(tone: .neutral,
+                               text: pause.recordingMacro ? "Automations paused for macro recording" : "Automations are paused",
+                               detail: pause.detail, actionTitle: "Resume Automations") {
+                    guard appState.globalEnabled else { return }
+                    TriggerSuppression.shared.resumeGlobalPause(matching: pause)
+                    refresh()
+                }
+                .disabled(pause.recordingMacro)
             }
         }
         // Only while the Automation page is selected and on screen.
@@ -45,19 +55,7 @@ struct AutomationStatusNotice: View {
             return status == .denied || status == .notDetermined
         }
         if missing != blocking { blocking = missing }
-        let suppression = TriggerSuppression.shared
-        let paused = suppression.isPaused
-        if paused != suppressionPaused { suppressionPaused = paused }
-        let detail = paused ? suppression.statusDescription : nil
-        if detail != suppressionDetail { suppressionDetail = detail }
-    }
-
-    /// The same resume as the Workspace hero: the master switch and any timed pause.
-    private func resume() {
-        if !appState.globalEnabled { appState.toggleGlobalEnabled() }
-        if suppressionPaused {
-            TriggerSuppression.shared.resume()
-            suppressionPaused = false
-        }
+        let current = TriggerSuppression.shared.globalPause
+        if current != automationPause { automationPause = current }
     }
 }

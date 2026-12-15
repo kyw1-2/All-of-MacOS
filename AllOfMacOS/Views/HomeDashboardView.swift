@@ -36,8 +36,7 @@ struct AOMHomeView: View {
     @StateObject private var toast = AOMToastModel()
     @State private var permissions: [(AOMPermission, AOMPermissionStatus)] = []
     @State private var shortcutConflict: ShortcutConflicts.Conflict?
-    @State private var suppressionPaused = false
-    @State private var suppressionDescription: String?
+    @State fileprivate var automationPause: TriggerSuppression.GlobalPause?
     @State private var titleBarSnapOn = false
     @State private var outputDevice: String?
     @State private var runStates: [UUID: AOMRunState] = [:]
@@ -225,11 +224,8 @@ struct AOMHomeView: View {
         guard !Task.isCancelled else { return }
         if external.0 != shortcutConflict { shortcutConflict = external.0 }
         if external.1 != outputDevice { outputDevice = external.1 }
-        let suppression = TriggerSuppression.shared
-        let paused = suppression.isPaused
-        if paused != suppressionPaused { suppressionPaused = paused }
-        let description = paused ? suppression.statusDescription : nil
-        if description != suppressionDescription { suppressionDescription = description }
+        let pause = TriggerSuppression.shared.globalPause
+        if pause != automationPause { automationPause = pause }
         let titleBar = UserDefaults.standard.bool(forKey: TitleBarWindowSnap.enabledKey)
         if titleBar != titleBarSnapOn { titleBarSnapOn = titleBar }
         var attention: [AOMModule: String] = [:]
@@ -344,20 +340,15 @@ struct AOMHomeView: View {
                 micMuted = MicMuteController.shared.isMuted
             })
         }
-        if storeStatus.value.history.enabled && storeStatus.value.history.paused {
+        if storeStatus.value.history.allowsCollection(true, engineOn: appState.globalEnabled) {
             let minutes = storeStatus.value.clipboardPauseMinutes
             let detail = minutes > 0 ? "The pause ends in \(minutes) min." : "New copies aren't saved"
             rows.append(.init(id: "clipboard", symbol: "pause.circle.fill", title: "Clipboard history paused",
                               detail: detail, button: "Resume") {
-                clipboard.resume()
+                WorkspaceHistoryState.setCollection(true, in: clipboard, engineOn: appState.globalEnabled)
             })
         }
-        if suppressionPaused {
-            rows.append(.init(id: "suppression", symbol: "pause.circle.fill", title: "Automations paused",
-                              detail: suppressionDescription ?? "Triggers don't run", button: "Resume") {
-                TriggerSuppression.shared.resume(); suppressionPaused = false
-            })
-        }
+        // The automation pause has one owner: the full-width status line.
         return rows
     }
 
@@ -498,8 +489,10 @@ struct AOMHomeView: View {
             // 7.67 (redesign P1): a status menu — Pause and the way to every
             // tool, each two clicks away — instead of a bare pause button.
             Menu {
-                Button("Pause AOM", systemImage: "pause.fill") { appState.toggleGlobalEnabled() }
-                    .help("Pause every gesture, shortcut, snap and clipboard capture")
+                Button("Pause AOM", systemImage: "pause.fill") {
+                    if appState.globalEnabled { appState.toggleGlobalEnabled() }
+                }
+                .help("Pause every gesture, shortcut, snap and clipboard capture")
                 Divider()
                 Button("All Tools", systemImage: "square.grid.2x2") { showsOverview = false }
                 Button("Activity", systemImage: "chart.bar") { appState.selectedMainTab = .insights }
@@ -512,19 +505,27 @@ struct AOMHomeView: View {
             .help("Pause AOM, or open All Tools or Activity")
             .accessibilityLabel("Status menu")
         case .paused:
-            Button(action: resumeAOM) {
-                Label("Resume", systemImage: "play.fill")
+            Button {
+                if !appState.globalEnabled { appState.toggleGlobalEnabled() }
+            } label: {
+                Label("Resume AOM", systemImage: "play.fill")
             }
             .aomPrimaryButton()
+        case .automationsPaused(let pause):
+            if !pause.recordingMacro {
+                Button {
+                    guard appState.globalEnabled else { return }
+                    TriggerSuppression.shared.resumeGlobalPause(matching: pause)
+                    automationPause = TriggerSuppression.shared.globalPause
+                } label: {
+                    Label("Resume Automations", systemImage: "play.fill")
+                }
+                .aomPrimaryButton()
+            }
         case .blocked(let permission, _):
             Button("Allow \(permission.shortTitle)…") { _ = permission.openSettings() }
                 .aomPrimaryButton()
         }
-    }
-
-    private func resumeAOM() {
-        if !appState.globalEnabled { appState.toggleGlobalEnabled() }
-        if suppressionPaused { TriggerSuppression.shared.resume(); suppressionPaused = false }
     }
 
     private var recordingStrip: some View {
@@ -851,7 +852,7 @@ struct AOMHomeView: View {
                 clipboardTileControl(savingStatus, globalPaused: globalPaused)
             } menu: {
                 // The same commands as the menu bar panel's Clipboard menu.
-                AOMFeatureMenus.menuItems(AOMFeatureMenus.clipboard().filter { !globalPaused || $0.id == "clipboard.open" })
+                AOMFeatureMenus.menuItems(AOMFeatureMenus.clipboard())
                 tileMenu(.clipboard)
             }
         case .audio:
@@ -868,12 +869,15 @@ struct AOMHomeView: View {
                           statusTone: audio.soundEnabled ? nil : .neutral,
                           active: audio.soundEnabled,
                           open: openAudio) {
-                Toggle("App Audio", isOn: Binding(get: { audio.soundEnabled }, set: { audio.soundEnabled = $0 }))
+                Toggle("App Mixing", isOn: Binding(get: { audio.soundEnabled }, set: { audio.soundEnabled = $0 }))
                     .disabled(!audio.isSupported)
                     .help(audio.soundEnabled ? "Turn off per-app volume and effects" : "Turn on per-app volume and effects")
             } menu: {
                 if audio.isSupported {
-                    Button(audio.soundEnabled ? "Turn Off App Audio" : "Turn On App Audio") { audio.soundEnabled.toggle() }
+                    let target = !audio.soundEnabled
+                    Button(target ? "Turn On App Mixing" : "Turn Off App Mixing") {
+                        if audio.isSupported && audio.soundEnabled != target { audio.soundEnabled = target }
+                    }
                 }
                 tileMenu(.audio)
             }
@@ -921,9 +925,10 @@ struct AOMHomeView: View {
         default:
             HStack(spacing: AOMSpace.x1) {
                 if status == .loading { clipboardProgress }
-                Toggle("Save clipboard history", isOn: Binding(get: { !storeStatus.value.history.paused && !globalPaused },
-                                                               set: { $0 ? clipboard.resume() : clipboard.pause() }))
-                    .disabled(globalPaused)
+                Toggle("Save clipboard history", isOn: Binding(
+                    get: { !storeStatus.value.history.paused && !globalPaused },
+                    set: { WorkspaceHistoryState.setCollection($0, in: clipboard, engineOn: appState.globalEnabled) }))
+                    .disabled(!storeStatus.value.history.allowsCollection(storeStatus.value.history.paused, engineOn: !globalPaused))
                     .help(globalPaused ? "AOM is paused: nothing is collected until you resume AOM"
                           : storeStatus.value.history.paused ? "Resume clipboard history" : "Stop saving what you copy until you resume")
             }
@@ -1255,8 +1260,6 @@ struct AOMHomeView: View {
     // MARK: Snapshot inputs
 
     fileprivate var permissionStatuses: [(AOMPermission, AOMPermissionStatus)] { permissions }
-    fileprivate var isPaused: Bool { !appState.globalEnabled || suppressionPaused }
-    fileprivate var pauseDetail: String? { suppressionDescription }
     private var needsFirstAutomation: Bool {
         WorkspaceEntryPolicy.needsFirstAutomation(hasTriggers: !triggers.isEmpty, hasFired: hasFired,
                                                   hasRuns: !activity.value.isEmpty)
@@ -1315,8 +1318,10 @@ struct WorkspaceSnapshot {
             // Match the sidebar badge: all missing permissions, not just the blocking two.
             let missing = permissions.filter { $0.1 == .denied || $0.1 == .notDetermined }.count
             state = .blocked(first, count: max(missing, blocking.count))
-        } else if home.isPaused {
-            state = .paused(detail: home.pauseDetail)
+        } else if !home.appState.globalEnabled {
+            state = .paused(detail: home.automationPause == nil ? nil : "Automations have a separate pause.")
+        } else if let pause = home.automationPause {
+            state = .automationsPaused(pause)
         } else {
             let active = tools + AOMModuleStatusBoard.all.filter { $0.isOn == true }.count
             state = .running(on: active, total: AOMModule.allCases.count,
@@ -1338,6 +1343,7 @@ struct WorkspaceSnapshot {
 enum WorkspaceHeroState: Equatable {
     case running(on: Int, total: Int, automations: Int, last: Date?)
     case paused(detail: String?)
+    case automationsPaused(TriggerSuppression.GlobalPause)
     case blocked(AOMPermission, count: Int)
 
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -1346,6 +1352,7 @@ enum WorkspaceHeroState: Equatable {
         case .running: return "running"
         case .blocked: return "blocked"
         case .paused: return "paused"
+        case .automationsPaused: return "automationsPaused"
         }
     }
 #endif
@@ -1358,7 +1365,7 @@ enum WorkspaceHeroState: Equatable {
     var tone: AOMTone {
         switch self {
         case .running: return .success
-        case .paused: return .neutral
+        case .paused, .automationsPaused: return .neutral
         case .blocked: return .warning
         }
     }
@@ -1367,6 +1374,7 @@ enum WorkspaceHeroState: Equatable {
         switch self {
         case .running: return "AOM is running"
         case .paused: return "AOM is paused"
+        case .automationsPaused: return "Automations are paused"
         case .blocked(_, let count): return count == 1 ? "AOM needs 1 permission" : "AOM needs \(count) permissions"
         }
     }
@@ -1382,6 +1390,7 @@ enum WorkspaceHeroState: Equatable {
             return last.map { "\(counts) · last action \(AOMRelativeTime.string($0, now: now).lowercased())" } ?? counts
         case .paused(let detail):
             return detail ?? "Gestures, shortcuts and snapping are off until you resume."
+        case .automationsPaused(let pause): return pause.detail
         case .blocked(let permission, let count):
             let first = permission == .accessibility
                 ? "Gestures, shortcuts and window actions can't run until Accessibility is allowed."
