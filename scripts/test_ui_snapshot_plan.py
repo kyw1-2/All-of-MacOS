@@ -240,6 +240,25 @@ class SnapshotPlanTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, key, "light")
 
+    def test_clipboard_filters_need_visible_controls_and_matching_selection(self):
+        with tempfile.TemporaryDirectory() as folder:
+            key = "clipboard-facets"
+            path = Path(folder) / f"{key}-dark-w0.json"
+            path.with_suffix(".png").write_bytes(b"paired image")
+            def write(**changes):
+                facts = dict(visible=[710, 32], size=[710, 32], appearance="dark", typeActive=True,
+                             appActive=True, dateActive=False, selected=True, matches=5)
+                facts.update(changes)
+                path.write_text(json.dumps(dict(title="Clipboard", frame=[980, 652], png=[980, 652],
+                                backingScaleFactor=1, sections={"clipboard.facets": facts})))
+            write()
+            PLAN.check_fixture(path.parent, key, "dark")
+            for change in (dict(visible=[710, 8]), dict(visible=[701, 32]), dict(selected=False),
+                           dict(matches=6), dict(appActive=False)):
+                write(**change)
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(path.parent, key, "dark")
+
     def test_settings_search_scope_must_narrow_a_mixed_query(self):
         with tempfile.TemporaryDirectory() as folder:
             key = "settings-search-scope-800"

@@ -240,6 +240,9 @@ FIXTURES = {
         dict(sample=True, count=2, selected=1, hasDraft=True), "--aom-preview-displays"),
     "capture-selection": page(4, "Capture", SIZES[0], "Capture", dict(singleUnsavedSelection=True),
         "--aom-preview-capture-selection", layout=True),
+    "clipboard-facets": page(5, "Clipboard", SIZES[0], "clipboard.facets",
+        dict(typeActive=True, appActive=True, dateActive=False, selected=True, matches=5),
+        "--aom-preview-sidebar-shown", "--aom-preview-clipboard-selection", "--aom-preview-clipboard-facets"),
     "clipboard-selection": page(5, "Clipboard", SIZES[0], "Clipboard", dict(selectedActionBar=True),
         "--aom-preview-clipboard-selection", layout=True),
     "files-missing": page(11, "Files", SIZES[1], "Files", dict(missingInspector=True),
@@ -292,7 +295,7 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: wrong appearance, empty or horizontally clipped section: {facts}")
         if item.section.startswith("settings.") and "settings.window" not in info["sections"]:
             raise ValueError(f"{prefix}: not the actual Settings window")
-    if key in ("workspace-customize", "workspace-paused", "settings-search-scope-800") and not full_marker(facts):
+    if key in ("workspace-customize", "workspace-paused", "settings-search-scope-800", "clipboard-facets") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
     if key == "workspace-customize":
         if info.get("sheetParent") != {"title": "Workspace", "frame": [1320, 860]}:
