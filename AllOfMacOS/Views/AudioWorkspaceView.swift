@@ -568,7 +568,8 @@ private enum AudioRowMetrics {
     static let sliderMaxWidth: CGFloat = 260
     static let compactSliderMinWidth: CGFloat = 64
     static let compactIdentityMinWidth: CGFloat = 112
-    static let compactRouteWidth: CGFloat = 90
+    /// Includes the menu chevron and a full device name like USB Headphones.
+    static let compactRouteWidth: CGFloat = 116
     /// Output and Input share one title width, so their device pickers line up.
     static let deviceTitleWidth = AOMSpace.x12
     /// An app's name column never narrows below this.
@@ -1850,7 +1851,7 @@ struct ApplicationAudioRow: View {
     private func row(_ display: AudioMixPresentation) -> some View {
         HStack(spacing: compact ? AOMSpace.x1 : AOMSpace.x3) {
             HStack(spacing: AOMSpace.x2) {
-                appIcon
+                AudioIdentityIcon(app: app, size: AOMIcon.row)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     HStack(spacing: AOMSpace.x1) {
                         Text(app.name).font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
@@ -1993,16 +1994,25 @@ struct ApplicationAudioRow: View {
         }
     }
 
-    /// The app's icon in the 20 pt row-symbol column, so app names start
-    /// where the device titles do.
-    @ViewBuilder private var appIcon: some View {
-        if let icon = app.icon {
-            Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit)
-                .frame(width: AOMIcon.row, height: AOMIcon.row)
-                .accessibilityHidden(true)
-        } else {
-            DeviceGlyph(symbol: "app.dashed")
+}
+
+/// Rows and channels agree even when no native process icon is available.
+/// A cache miss is remembered; a PID is never looked up as an app identity.
+private struct AudioIdentityIcon: View {
+    let app: AppAudioState
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let icon = app.icon ?? (app.bundleID.hasPrefix("pid-") ? nil : AppMetadataCache.shared.icon(for: app.bundleID)) {
+                Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit)
+            } else {
+                Image(systemName: "app.dashed")
+                    .aomText(AOMFont.headline, AOMColor.textSecondary)
+            }
         }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -2059,6 +2069,24 @@ struct AudioAppRouteMenu: View {
     private var hidden: Bool { service.isHidden(app.bundleID) }
 
     var body: some View {
+        Group {
+            if service.soundEnabled && !app.bundleID.isEmpty && !app.bundleID.hasPrefix("pid-") {
+                picker
+            } else {
+                // A disabled native Menu can keep its blue title, a misleading
+                // affordance when the row is only displaying saved values.
+                routeLabel(editable: false)
+                    .accessibilityElement(children: .ignore)
+            }
+        }
+        .accessibilityLabel("Output preference for \(app.name)")
+        .accessibilityValue(!service.soundEnabled ? "Mixing off. Saved output: \(route.label)" :
+                            (hidden ? "Hidden. \(route.detail)" : route.detail))
+        .help(!service.soundEnabled ? "Saved output: \(route.label). Mixing is off." :
+              "\(route.detail) • Changes only \(app.name), not System Output.")
+    }
+
+    private var picker: some View {
         Menu {
             Text("Output for \(app.name)")
             Text(route.detail)
@@ -2079,26 +2107,26 @@ struct AudioAppRouteMenu: View {
                 }
             }
         } label: {
-            HStack(spacing: AOMSpace.x1) {
-                if hidden { Image(systemName: "eye.slash") }
-                else if route.missing { Image(systemName: "exclamationmark.triangle") }
-                Text(compact ? route.label : route.detail)
-                    .lineLimit(1).truncationMode(.middle)
-                if service.soundEnabled { Image(systemName: "chevron.down") }
-            }
-            .aomText(compact ? AOMFont.caption : AOMFont.callout, route.missing ? AOMColor.warningText : AOMColor.text)
-            .padding(.horizontal, AOMSpace.x1)
-            .frame(minHeight: AOMIcon.hitArea)
-            .contentShape(Rectangle())
+            routeLabel(editable: true)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .disabled(!service.soundEnabled || app.bundleID.isEmpty || app.bundleID.hasPrefix("pid-"))
-        .accessibilityLabel("Output preference for \(app.name)")
-        .accessibilityValue(!service.soundEnabled ? "Mixing off. Saved output: \(route.label)" :
-                            (hidden ? "Hidden. \(route.detail)" : route.detail))
-        .help(!service.soundEnabled ? "Saved output: \(route.label). Mixing is off." :
-              "\(route.detail) • Changes only \(app.name), not System Output.")
+        .tint(route.missing ? AOMColor.warningText : AOMColor.text)
+    }
+
+    private func routeLabel(editable: Bool) -> some View {
+        HStack(spacing: AOMSpace.x1) {
+            if hidden { Image(systemName: "eye.slash") }
+            else if route.missing { Image(systemName: "exclamationmark.triangle") }
+            Text(compact ? route.label : route.detail)
+                .lineLimit(1).truncationMode(.middle)
+            if editable { Image(systemName: "chevron.down") }
+        }
+        .aomText(compact ? AOMFont.caption : AOMFont.callout,
+                 route.missing ? AOMColor.warningText : (editable ? AOMColor.text : AOMColor.textGuide))
+        .padding(.horizontal, AOMSpace.x1)
+        .frame(minHeight: AOMIcon.hitArea)
+        .contentShape(Rectangle())
     }
 
     private func choice(_ device: AudioOutputDevice?) -> Binding<Bool> {
@@ -2499,16 +2527,7 @@ struct AudioChannelStrip: View {
             VStack(spacing: AOMSpace.x1) {
                 Button(action: onSelect) {
                     HStack(spacing: AOMSpace.x1) {
-                        Group {
-                            if let icon = AppMetadataCache.shared.icon(for: app.bundleID) {
-                                Image(nsImage: icon).resizable()
-                            } else {
-                                Image(systemName: "app.dashed")
-                                    .aomText(AOMFont.headline, AOMColor.textSecondary)
-                            }
-                        }
-                        .frame(width: AOMIcon.identityRow, height: AOMIcon.identityRow)
-                        .accessibilityHidden(true)
+                        AudioIdentityIcon(app: app, size: AOMIcon.identityRow)
                         Text(app.name)
                             .font(AOMFont.headline)
                             .lineLimit(1)
