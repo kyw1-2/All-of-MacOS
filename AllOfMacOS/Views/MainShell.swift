@@ -168,7 +168,7 @@ struct AOMMainShell<Content: View>: View {
     private func launcherToolbarItem(keys: String) -> some ToolbarContent {
         ToolbarItem(placement: .automatic) {
             Button { AOMLauncherController.shared.show() } label: {
-                Label("Open Launcher", systemImage: "command").labelStyle(.iconOnly)
+                Label("Open Launcher", systemImage: AOMSidebarRoutes.launcherSymbol).labelStyle(.iconOnly)
             }
             .help("Open Launcher (\(keys))")
             .accessibilityHint("Shortcut \(keys)")
@@ -424,7 +424,7 @@ struct AOMSidebar: View, Equatable {
                         Toggle(isOn: Binding(get: { favorites.contains(tab) }, set: { pinned in
                             favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: pinned)
                         })) {
-                            Label(tab.title, systemImage: tab.identity.outlineSymbol)
+                            Label(tab.title, systemImage: AOMSidebarRoutes.symbol(for: tab))
                         }
                         .disabled(!favorites.contains(tab) && favorites.count >= AOMSidebarFavorites.limit)
                     }
@@ -550,8 +550,12 @@ struct AOMSidebar: View, Equatable {
             // A bare monochrome Label icon can resolve to black even in a
             // dark sidebar. Bind only idle icons to the adaptive system ink;
             // the native list still owns active and inactive selection.
-            let glyph = Image(systemName: tab.identity.outlineSymbol)
+            let glyph = Image(systemName: AOMSidebarRoutes.symbol(for: tab))
                 .symbolRenderingMode(.monochrome)
+                // Sidebar Label's default symbol size can overhang its
+                // measured width (notably Folder Rules with its gear badge).
+                .font(AOMFont.body)
+                .imageScale(.medium)
                 .frame(width: AOMIcon.sidebarGlyph, height: AOMIcon.sidebarGlyph)
                 .accessibilityHidden(true)
             if selected == tab { glyph } else { glyph.foregroundStyle(AOMColor.text) }
@@ -591,6 +595,16 @@ struct AOMSidebarRoutes {
         let id: AOMFeatureGroup
         let tabs: [AOMMainTab]
     }
+
+    static let launcherSymbol = "command.square"
+
+    /// Outline resolution consults AppKit for symbol availability. System
+    /// symbols don't change with the selected page, appearance or shortcuts.
+    private static let symbols = Dictionary(uniqueKeysWithValues: AOMMainTab.allCases.map {
+        ($0, $0.identity.outlineSymbol)
+    })
+
+    static func symbol(for tab: AOMMainTab) -> String { symbols[tab] ?? tab.identity.outlineSymbol }
 
     static let shortcuts: [AOMMainTab: String] = {
         var result: [AOMMainTab: String] = [:]
@@ -640,6 +654,7 @@ private struct AOMSidebarRowTitle<Badge: View>: View {
                 .accessibilityHidden(true)
             }
         }
+        .padding(.leading, AOMSpace.x1)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
     }

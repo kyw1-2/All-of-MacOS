@@ -167,7 +167,14 @@ struct WorkspaceRecordingGlyph: View {
 
 // MARK: - Recent activity rows
 
-struct WorkspaceActivity: Identifiable {
+protocol WorkspaceGrouping {
+    var module: AOMModule { get }
+    var groupingKey: String { get }
+    var date: Date { get }
+    var dates: [Date] { get set }
+}
+
+struct WorkspaceActivity: Identifiable, WorkspaceGrouping {
     let id: String
     let module: AOMModule
     let title: String
@@ -187,21 +194,42 @@ struct WorkspaceActivity: Identifiable {
     var subject: String? = nil
 
     var count: Int { max(1, dates.count) }
+    var groupingKey: String { groupKey ?? title }
+
+    var primaryLabel: String {
+        switch module {
+        case .automation:
+            if let subject { return "Open automation: \(subject)" }
+            return "Open Automation list: \(title)"
+        case .capture: return "Edit capture: \(subject ?? title)"
+        default: return "\(openLabel): \(subject ?? title)"
+        }
+    }
+
+    func disclosureLabel(expanded: Bool) -> String {
+        "\(expanded ? "Hide" : "Show") \(count) run times for \(subject ?? title)"
+    }
 
     /// Pure (Codex Workspace P2): neighbours with the same module and key
     /// — "Ran “Button 4”" five times in a row — become one line with their
     /// count and latest time; `events` is newest first. Two captures or two
     /// clips with the same title stay two lines (their ids differ), and so
     /// do two automations with the same name.
-    static func grouped(_ events: [WorkspaceActivity]) -> [WorkspaceActivity] {
-        var result: [WorkspaceActivity] = []
+    static func grouped<Row: WorkspaceGrouping>(_ events: [Row], limit: Int = .max) -> [Row] {
+        var result: [Row] = []
         for event in events {
             guard let i = result.indices.last, result[i].module == event.module,
-                  (result[i].groupKey ?? result[i].title) == (event.groupKey ?? event.title) else {
+                  result[i].groupingKey == event.groupingKey else {
+                // Keep consuming the final group's timestamps until its
+                // first different neighbour, even with a single visible row.
+                if result.count >= limit { break }
                 result.append(event)
                 continue
             }
-            if result[i].dates.isEmpty { result[i].dates.append(result[i].date) }
+            if result[i].dates.isEmpty {
+                let first = result[i].date
+                result[i].dates.append(first)
+            }
             if event.dates.isEmpty { result[i].dates.append(event.date) }
             else { result[i].dates.append(contentsOf: event.dates) }
         }
@@ -251,6 +279,7 @@ struct WorkspaceRunIndex {
         let enabledCount: Int
         let timestamps: [Date]
         let latest: Date?
+        fileprivate var recentOrder: WorkspaceRecentOrder?
 
         init(triggers: [Trigger], events: [GestureEvent]) {
             var pins: [Int] = []
@@ -293,14 +322,13 @@ struct WorkspaceRunIndex {
 
     let plan: Plan
     private let triggers: [Trigger]
+    /// These copy-on-write arrays belong to this render, not the cache.
+    let events: [GestureEvent]
 
-    init(triggers: [Trigger], events: [GestureEvent]) {
-        self.init(triggers: triggers, plan: Plan(triggers: triggers, events: events))
-    }
-
-    init(triggers: [Trigger], plan: Plan) {
+    init(triggers: [Trigger], events: [GestureEvent], plan: Plan? = nil) {
         self.triggers = triggers
-        self.plan = plan
+        self.events = events
+        self.plan = plan ?? Plan(triggers: triggers, events: events)
     }
 
     var latest: Date? { plan.latest }
@@ -311,6 +339,81 @@ struct WorkspaceRunIndex {
 
     func resolve(_ event: GestureEvent) -> (trigger: Trigger?, groupKey: String) {
         WorkspaceRunAttribution.resolve(event, byID: plan.byID, byInput: plan.byInput, triggerAt: { triggers[$0] })
+    }
+
+    @MainActor
+    func recent(captures: [WorkspaceCaptureSummary.Item], clips: [WorkspaceClipboardSummary.Item],
+                limit: Int, lookback: Int) -> WorkspaceRecentOrder {
+        let key = WorkspaceRecentOrder.Key(
+            captures: captures.prefix(limit).map { .init(id: $0.id, date: $0.capturedAt) },
+            clips: clips.prefix(limit).map { .init(id: $0.id, date: $0.lastCopiedAt) },
+            limit: limit, lookback: lookback)
+        if let order = plan.recentOrder, order.key == key { return order }
+        let order = WorkspaceRecentOrder(key: key, runs: self)
+        plan.recentOrder = order
+        return order
+    }
+}
+
+/// Cache only the order of this plan's runs and the two tiny media prefixes.
+/// Titles, concealed text, executable actions and image data always come
+/// from the current render, and only for the rows the user can see.
+final class WorkspaceRecentOrder {
+    struct Stamp: Equatable { let id: UUID; let date: Date }
+    struct Key: Equatable {
+        let captures: [Stamp]
+        let clips: [Stamp]
+        let limit: Int
+        let lookback: Int
+    }
+
+    struct Row: WorkspaceGrouping, Equatable {
+        enum Source: Equatable { case run(Int), capture(Int), clip(Int) }
+        let id: String
+        let groupingKey: String
+        let date: Date
+        let source: Source
+        var dates: [Date] = []
+
+        var module: AOMModule {
+            switch source {
+            case .run: return .automation
+            case .capture: return .capture
+            case .clip: return .clipboard
+            }
+        }
+    }
+
+    let key: Key
+    let rows: [Row]
+
+    init(key: Key, runs: WorkspaceRunIndex) {
+        self.key = key
+        var seeds: [Row] = []
+        var seen: [String: Int] = [:]
+        // Preserve the old stable order for ties, even in a restored history:
+        // reversed event log, then captures, then clipboard. A repeated
+        // timestamp on the same automation does not collapse its row identity.
+        for offset in runs.events.indices.suffix(key.limit * key.lookback).reversed() {
+            let event = runs.events[offset]
+            guard event.fired else { continue }
+            let group = runs.resolve(event).groupKey
+            let base = "\(group).\(event.timestamp.timeIntervalSince1970)"
+            let repeats = seen[base, default: 0]
+            seen[base] = repeats + 1
+            seeds.append(Row(id: repeats == 0 ? base : "\(base).\(repeats)", groupingKey: group,
+                             date: event.timestamp, source: .run(offset)))
+        }
+        for (offset, capture) in key.captures.enumerated() {
+            let id = "capture.\(capture.id)"
+            seeds.append(Row(id: id, groupingKey: id, date: capture.date, source: .capture(offset)))
+        }
+        for (offset, clip) in key.clips.enumerated() {
+            let id = "clip.\(clip.id)"
+            seeds.append(Row(id: id, groupingKey: id, date: clip.date, source: .clip(offset)))
+        }
+        seeds.sort { $0.date > $1.date }
+        rows = WorkspaceActivity.grouped(seeds, limit: key.limit)
     }
 }
 
@@ -326,7 +429,7 @@ struct WorkspaceActivityRow: View {
             HStack(spacing: AOMSpace.x1) {
                 Button(action: event.open) {
                     HStack(spacing: AOMSpace.rowInset) {
-                        Image(systemName: event.module.tab.identity.outlineSymbol)
+                        Image(systemName: AOMSidebarRoutes.symbol(for: event.module.tab))
                             .aomText(AOMFont.section, AOMColor.textGuide)
                             .frame(width: AOMIcon.identityRow)
                             .accessibilityHidden(true)
@@ -360,8 +463,16 @@ struct WorkspaceActivityRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(AOMRowButtonStyle())
-                .accessibilityLabel("\(event.openLabel): \(event.title)")
+                .help(event.primaryLabel)
+                .accessibilityLabel(event.primaryLabel)
+                .accessibilityValue(event.count > 1
+                    ? "\(event.count) runs, last \(AOMRelativeTime.string(event.date))"
+                    : AOMRelativeTime.string(event.date))
                 if event.count > 1 {
+                    AOMDivider(axis: .vertical)
+                        .frame(height: AOMIcon.row)
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
                     Button { expanded.toggle() } label: {
                         Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
@@ -369,8 +480,8 @@ struct WorkspaceActivityRow: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(AOMRowButtonStyle())
-                    .help(expanded ? "Hide run times" : "Show each run time")
-                    .accessibilityLabel(expanded ? "Hide the \(event.count) run times" : "Show the \(event.count) run times")
+                    .help(event.disclosureLabel(expanded: expanded))
+                    .accessibilityLabel(event.disclosureLabel(expanded: expanded))
                     .padding(.trailing, AOMSpace.x1)
                 }
             }
@@ -398,12 +509,9 @@ struct WorkspaceActivityRow: View {
                 Button(item.0, action: item.1)
             }
         }
-        .help(event.openLabel == "Open" ? event.title : "\(event.openLabel): \(event.title)")
+        // The primary and disclosure buttons are separate targets. The
+        // container must not advertise a third redundant Open action.
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(event.count > 1
-            ? "\(event.title), \(event.count) times, last \(AOMRelativeTime.string(event.date))"
-            : "\(event.title), \(AOMRelativeTime.string(event.date))")
-        .accessibilityAction(named: event.openLabel, event.open)
     }
 }
 
