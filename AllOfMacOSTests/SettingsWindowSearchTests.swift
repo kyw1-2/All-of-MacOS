@@ -1,0 +1,112 @@
+import SwiftUI
+import XCTest
+@testable import AllOfMacOS
+
+@MainActor
+final class SettingsWindowSearchTests: XCTestCase {
+    private typealias Window = SettingsSearch.WindowIndex
+    private typealias Navigation = SettingsSearchNavigation
+
+    private func row(_ id: String, _ category: SettingsCategory, _ title: String,
+                     group: String? = nil, aliases: [String] = []) -> SettingItem {
+        SettingItem(id: id, category: category, title: title, subtitle: "", keywords: aliases,
+                    content: AnyView(EmptyView()), group: group)
+    }
+
+    func testFilteringKeepsRankMergesOnlyAdjacentPathsAndRestoresTheOriginalList() {
+        let window = Window([
+            row("A", .general, "Launcher theme", group: "Appearance"),
+            row("B", .shortcuts, "Launcher key", group: "Keys"),
+            row("C", .general, "Launcher size", group: "Appearance"),
+            row("D", .general, "Launcher menu", group: "Menu"),
+            row("E", .general, "Launcher display", group: "Appearance")
+        ])
+        let all = window.results(query: "launcher", category: .about, scope: nil)
+        XCTAssertTrue(all.offersFilter)
+        XCTAssertEqual(all.counts, [.general: 4, .shortcuts: 1])
+        let scoped = window.results(query: "launcher", category: .about, scope: .general)
+        XCTAssertEqual(scoped.total, 5)
+        XCTAssertEqual(scoped.count, 4)
+        XCTAssertEqual(scoped.sections.map { $0.items.map(\.id) }, [["A", "C"], ["D"], ["E"]])
+        let restored = window.results(query: "launcher", category: .general, scope: nil)
+        XCTAssertEqual(restored.sections.flatMap(\.items).map(\.id), ["A", "B", "C", "D", "E"])
+        XCTAssertEqual(window.rankingPasses, 1)
+    }
+
+    func testKoreanScopeNeverRevealsAnotherPanesShortcutAndAnEmptyScopeHasNoReturnTarget() {
+        let window = Window(SettingsCatalog.items(sheet: .constant(nil)))
+        let all = window.results(query: "런처", category: .menuBar, scope: nil)
+        XCTAssertEqual(all.sections.first?.items.first?.id, "launcherShortcut")
+        let scoped = window.results(query: "런처", category: .menuBar, scope: .general)
+        let hits = scoped.sections.flatMap(\.items)
+        XCTAssertTrue(scoped.offersFilter)
+        guard hits.count > 1 else { return XCTFail("Expected multiple General controls") }
+        XCTAssertLessThan(hits.count, all.count)
+        XCTAssertEqual(hits.map(\.id), all.sections.flatMap(\.items).filter { $0.category == .general }.map(\.id))
+        XCTAssertEqual(Navigation.row(in: hits, selected: "launcherShortcut")?.id, hits.first?.id)
+        let selection = Navigation.row(in: hits, selected: nil, step: 1)?.id
+        XCTAssertEqual(Navigation.row(in: hits, selected: selection)?.id, hits[1].id)
+        let empty = window.results(query: "⌘Space", category: .menuBar, scope: .general)
+        XCTAssertTrue(empty.offersFilter)
+        XCTAssertEqual(empty.total, 1)
+        XCTAssertEqual(empty.count, 0)
+        XCTAssertNil(Navigation.row(in: empty.sections.flatMap(\.items), selected: selection))
+        let unfiltered = window.results(query: "⌘Space", category: .menuBar, scope: nil)
+        XCTAssertEqual(unfiltered.sections.first?.items.first?.id, "launcherShortcut")
+        XCTAssertEqual(window.rankingPasses, 2)
+    }
+
+    func testQueryClearAndCatalogReplacementCannotReuseOldOffsetsOrLabels() {
+        let first = Window([row("one", .general, "Theme"), row("two", .input, "Layout", aliases: ["키보드"])])
+        let second = Window([row("two", .input, "Changed"), row("one", .general, "색", aliases: ["키보드"])])
+        XCTAssertEqual(first.results(query: "키보드", category: .ai, scope: nil).sections.first?.items.first?.id, "two")
+        let after = second.results(query: "키보드", category: .ai, scope: nil)
+        XCTAssertEqual(after.sections.first?.items.first?.id, "one")
+        XCTAssertEqual(after.sections.first?.items.first?.title, "색")
+        XCTAssertTrue(second.results(query: "layout", category: .ai, scope: nil).sections.isEmpty)
+        let cleared = first.results(query: "   ", category: .general, scope: .input)
+        XCTAssertNil(cleared.scope)
+        XCTAssertEqual(cleared.sections.flatMap(\.items).map(\.id), ["one"])
+        _ = first.results(query: "키보드", category: .ai, scope: .general)
+        XCTAssertEqual(first.rankingPasses, 2)
+        XCTAssertEqual(second.rankingPasses, 2)
+    }
+
+    func testRepeatedSelectionUsesOneRankingPassWithIdenticalDestinations() {
+        // Both paths start with the same indexed, real catalog. 128 alternating
+        // moves include cold ranking, grouping, collecting and selecting rows.
+        // Timing is evidence for this operation, not a UI frame-rate assertion.
+        let items = SettingsCatalog.items(sheet: .constant(nil))
+        let previous = SettingsSearch.Index(items)
+        let query = "런처"
+        let moves = 128
+        let firstTwo = Array(previous.sections(query: query, category: .general).flatMap(\.items).prefix(2))
+        XCTAssertEqual(firstTwo.count, 2)
+        func sample(_ sections: () -> [SettingsSectionGroup]) -> (ns: UInt64, trail: [String]) {
+            var selected: String?
+            var trail: [String] = []
+            trail.reserveCapacity(moves)
+            let start = DispatchTime.now().uptimeNanoseconds
+            for step in 0..<moves {
+                let hits = sections().flatMap(\.items)
+                selected = Navigation.row(in: hits, selected: selected, step: step.isMultiple(of: 2) ? 1 : -1)?.id
+                trail.append(selected ?? "")
+            }
+            return (DispatchTime.now().uptimeNanoseconds - start, trail)
+        }
+        var before: [UInt64] = []
+        var after: [UInt64] = []
+        for round in 0..<3 {
+            let window = Window(items)
+            let old = { previous.sections(query: query, category: .general) }
+            let new = { window.results(query: query, category: .general, scope: nil).sections }
+            let pair = round.isMultiple(of: 2) ? (sample(old), sample(new)) : (sample(new), sample(old))
+            XCTAssertEqual(pair.0.trail, pair.1.trail)
+            XCTAssertEqual(Set(pair.0.trail), Set(firstTwo.map(\.id)))
+            XCTAssertEqual(window.rankingPasses, 1)
+            before.append(round.isMultiple(of: 2) ? pair.0.ns : pair.1.ns)
+            after.append(round.isMultiple(of: 2) ? pair.1.ns : pair.0.ns)
+        }
+        print("AOM811_SETTINGS items=\(items.count) moves=\(moves) scans=\(moves)->1 before_ns=\(before) after_ns=\(after)")
+    }
+}

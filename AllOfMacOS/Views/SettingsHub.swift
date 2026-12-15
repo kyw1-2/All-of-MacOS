@@ -981,6 +981,81 @@ enum SettingsPaneGroup: String, CaseIterable {
     }
 }
 
+/// This strip shares the pane controls' fixed position. The actual query
+/// remains in the native sidebar field (and its field editor) throughout.
+private struct SettingsSearchStrip: View {
+    let results: SettingsSearch.Results
+    let choose: (SettingsCategory?) -> Void
+
+    private var countLabel: String {
+        if results.scope != nil { return "\(results.count) of \(results.total) results" }
+        return results.total == 1 ? "1 result" : "\(results.total) results"
+    }
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x2) {
+            if results.offersFilter { filter }
+            Text(countLabel).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                .fixedSize()
+            Spacer(minLength: AOMSpace.x1)
+            if results.count > 0 { hints }
+        }
+        .frame(maxWidth: AOMSize.settingsColumn, minHeight: AOMSize.rowStandard, alignment: .leading)
+        .padding(.horizontal, AOMSpace.pageMargin)
+        .padding(.top, AOMSpace.x2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("settings.scope", [
+            "scope": results.scope?.rawValue ?? "all", "hasAlternatives": results.counts.count > 1,
+            "narrowed": results.count > 0 && results.count < results.total,
+            "inPane": !results.sections.isEmpty && results.sections.allSatisfy { $0.category == results.scope }
+        ])
+#endif
+    }
+
+    private var filter: some View {
+        Menu {
+            Picker("Filter by Pane", selection: Binding(get: { results.scope }, set: choose)) {
+                Text("All Settings (\(results.total))").tag(SettingsCategory?.none)
+                ForEach(SettingsPaneGroup.allCases.flatMap(\.categories)) { category in
+                    if let count = results.counts[category] {
+                        Text("\(category.title) (\(count))").tag(Optional(category))
+                    } else if category == results.scope {
+                        Text("\(category.title) (0)").tag(Optional(category))
+                    }
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(results.scope?.sidebarTitle ?? "All Settings", systemImage: "line.3.horizontal.decrease.circle")
+        }
+        .fixedSize()
+        .help("Show matching settings in one pane")
+        .accessibilityLabel("Filter by pane")
+        .accessibilityValue(results.scope?.title ?? "All Settings")
+    }
+
+    private var hints: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x3) {
+                if results.count > 1 { hint("↑↓", "Select") }
+                hint("↩", "Open")
+                hint("esc", "Clear")
+            }.fixedSize()
+            hint("↩", "Open").fixedSize()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("In the search field, use the arrow keys to select, Return to open, Escape to clear")
+    }
+
+    private func hint(_ key: String, _ verb: String) -> some View {
+        HStack(spacing: AOMSpace.x1) {
+            AOMKeycap(text: key)
+            Text(verb).aomText(AOMFont.caption, AOMColor.textGuide)
+        }
+    }
+}
+
 struct SettingsHubView: View {
     @EnvironmentObject var appState: AppState
     @State private var query = ""
@@ -1011,7 +1086,10 @@ struct SettingsHubView: View {
 
     /// 7.19 (R09): the catalog is built once per window, not on every body —
     /// each row's view observes its own state, so a cached row stays live.
-    @State private var catalog: SettingsSearch.Index?
+    @State private var catalog: SettingsSearch.WindowIndex?
+    @State private var searchScope: SettingsCategory?
+    @State private var returnScope: SettingsCategory?
+    @Environment(\.locale) private var locale
     @State private var searchSelection: SettingsSearchNavigation.Selection?
     private var searchSelectionID: String? { searchSelection?.rowID(for: query) }
     @Environment(\.controlActiveState) private var controlActiveState
@@ -1020,9 +1098,8 @@ struct SettingsHubView: View {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var visibleSections: [SettingsSectionGroup] {
-        let index = catalog ?? SettingsSearch.Index(SettingsCatalog.items(sheet: $sheet))
-        return index.sections(query: query, category: category)
+    private func makeCatalog() -> SettingsSearch.WindowIndex {
+        SettingsSearch.WindowIndex(SettingsCatalog.items(sheet: $sheet))
     }
 
     /// The category's rows in their groups, in catalog order.
@@ -1082,6 +1159,10 @@ struct SettingsHubView: View {
                 }
                 if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-settings-query"),
                    args.indices.contains(index + 1) { query = args[index + 1] }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-settings-scope"),
+                   args.indices.contains(index + 1) { searchScope = SettingsCategory(rawValue: args[index + 1]) }
+#endif
                 // …and one of its sheets (`--aom-preview-settings-sheet linkRules`).
                 if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-settings-sheet"),
                    args.indices.contains(index + 1), let preview = AdvancedSheet(rawValue: args[index + 1]) {
@@ -1121,7 +1202,8 @@ struct SettingsHubView: View {
                 }
             }
         }
-        .onAppear { if catalog == nil { catalog = SettingsSearch.Index(SettingsCatalog.items(sheet: $sheet)) } }
+        .onAppear { if catalog == nil { catalog = makeCatalog() } }
+        .onChange(of: locale) { _, _ in catalog = makeCatalog() }
         .onAppear {
             // 7.36 (§14): Settings opens where it was left, with its way back
             // to the results. Isolated previews always open on General.
@@ -1143,6 +1225,7 @@ struct SettingsHubView: View {
             // A fresh search starts at its best match. Back to Results
             // explicitly restores the old row instead.
             if searchSelection?.query != next { searchSelection = nil }
+            if !isSearching { searchScope = nil }
             // A new search replaces the one to go back to.
             if !next.isEmpty, next != returnQuery { setReturn(nil, row: nil) }
         }
@@ -1196,9 +1279,19 @@ struct SettingsHubView: View {
     }
 
     private var detailPane: some View {
-        VStack(spacing: 0) {
-            if !isSearching { paneControls }
-            content
+        let results = (catalog ?? makeCatalog()).results(query: query, category: category, scope: searchScope)
+        let displayedQuery = query
+        return VStack(spacing: 0) {
+            if isSearching {
+                SettingsSearchStrip(results: results) { scope in
+                    guard displayedQuery == query, sheet == nil, searchScope != scope else { return }
+                    searchSelection = nil
+                    searchScope = scope
+                }
+            } else {
+                paneControls(results.sections)
+            }
+            content(results)
         }
             .aomButtonDefaults()
             // The Settings window is not under MainShell, so it sets the
@@ -1222,7 +1315,7 @@ struct SettingsHubView: View {
 
     /// Pane history, jump points and the purpose share a single fixed row,
     /// so a long page can be navigated without first scrolling to the top.
-    private var paneControls: some View {
+    private func paneControls(_ sections: [SettingsSectionGroup]) -> some View {
         HStack(spacing: AOMSpace.x2) {
             if let returnQuery {
                 Button { backToResults() } label: {
@@ -1260,7 +1353,7 @@ struct SettingsHubView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: AOMSpace.x2)
             if !category.isDashboard {
-                let destinations = groups(visibleSections.flatMap(\.items))
+                let destinations = groups(sections.flatMap(\.items))
                 if destinations.count > 1 {
                     Menu {
                         ForEach(Array(destinations.enumerated()), id: \.offset) { _, group in
@@ -1287,8 +1380,8 @@ struct SettingsHubView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
-        let sections = visibleSections
+    private func content(_ results: SettingsSearch.Results) -> some View {
+        let sections = results.sections
         if !isSearching && category.isDashboard {
             // The panes bring their own 16 pt margins and column, like the rest.
             Group {
@@ -1301,6 +1394,18 @@ struct SettingsHubView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        } else if sections.isEmpty, let scope = results.scope {
+            ContentUnavailableView {
+                Label("No Results in " + scope.title, systemImage: "magnifyingglass")
+            } description: {
+                Text(results.total > 0 ? "Other panes have matching settings." : "Try a different search.")
+            } actions: {
+                Button(results.total > 0 ? "Show All Results" : "Clear Filter") {
+                    searchSelection = nil
+                    searchScope = nil
+                }
+            }
+            .frame(maxHeight: .infinity)
         } else if sections.isEmpty {
             VStack(spacing: AOMSpace.x4) {
                 ContentUnavailableView.search(text: query)
@@ -1322,22 +1427,6 @@ struct SettingsHubView: View {
             ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    if isSearching {
-                        HStack(spacing: AOMSpace.x2) {
-                            Text(displayedQuery)
-                                .font(AOMFont.pageTitle)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Text(hits.count == 1 ? "1 result" : "\(hits.count) results")
-                                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
-                                .fixedSize()
-                            Spacer(minLength: AOMSpace.x2)
-                            Text("↑↓ Select   ↩ Open   esc Clear")
-                                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                                .accessibilityLabel("Use the arrow keys to select, Return to open, Escape to clear")
-                        }
-                        .padding(.horizontal, AOMSpace.rowInset)
-                    }
                     ForEach(sections) { section in
                         if isSearching {
                             // 7.36 (§14): each result group names its way there.
@@ -1371,7 +1460,7 @@ struct SettingsHubView: View {
                     // The existing local bridge is scoped to this window,
                     // excludes sheets and lets marked text keep its keys.
                     PaletteNavigationKeys(handle: { event in
-                        guard displayedQuery == query else { return false }
+                        guard displayedQuery == query, results.scope == searchScope else { return false }
                         return navigateSearch(event, hits: hits, proxy: proxy)
                     })
                 }
@@ -1381,6 +1470,11 @@ struct SettingsHubView: View {
                 proxy.scrollTo("settings.group." + request.row, anchor: .top)
             }
             .onChange(of: query) { _, _ in
+                if isSearching, let first = hits.first, searchSelectionID == nil {
+                    proxy.scrollTo(first.id, anchor: .center)
+                }
+            }
+            .onChange(of: searchScope) { _, _ in
                 if isSearching, let first = hits.first, searchSelectionID == nil {
                     proxy.scrollTo(first.id, anchor: .center)
                 }
@@ -1427,7 +1521,8 @@ struct SettingsHubView: View {
     /// D31: from a search result to its place — the category in the sidebar,
     /// the row scrolled into view and marked for a moment.
     private func reveal(_ row: SettingItem, in rowCategory: SettingsCategory) {
-        guard let target = SettingsSearchReveal.target(category: rowCategory, rowID: row.id, sheetOpen: sheet != nil) else { return }
+        guard isSearching, searchScope == nil || searchScope == rowCategory,
+              let target = SettingsSearchReveal.target(category: rowCategory, rowID: row.id, sheetOpen: sheet != nil) else { return }
         revealTask?.cancel()
         revealedRowID = target.rowID
         revealFocusToken &+= 1
@@ -1446,6 +1541,7 @@ struct SettingsHubView: View {
     private func backToResults() {
         guard let saved = returnQuery, !saved.isEmpty else { return }
         searchSelection = returnRowID.map { .init(query: saved, id: $0) }
+        searchScope = returnScope
         query = saved
         setReturn(nil, row: nil)
     }
@@ -1453,6 +1549,7 @@ struct SettingsHubView: View {
     private func setReturn(_ text: String?, row: String?) {
         returnQuery = (text?.isEmpty ?? true) ? nil : text
         returnRowID = returnQuery == nil ? nil : row
+        returnScope = returnQuery == nil ? nil : searchScope
         storedReturnQuery = returnQuery ?? ""
     }
 
@@ -1463,14 +1560,23 @@ struct SettingsHubView: View {
         VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             if let title {
                 if let revealCategory, !revealCategory.isDashboard, let first = rows.first {
-                    // Search results: the way to the rows' own pane.
-                    AOMSectionTitle(title) {
-                        Button("Show in \(revealCategory.title)") { reveal(first, in: revealCategory) }
-                            .buttonStyle(.link)
-                            .font(AOMFont.callout)
-                            .disabled(sheet != nil)
-                            .help("Opens \(revealCategory.title) at this setting")
+                    // One path is also the link; don't repeat the pane name at the other edge.
+                    Button { reveal(first, in: revealCategory) } label: {
+                        HStack(spacing: AOMSpace.x1) {
+                            Text(title).aomText(AOMFont.section, AOMColor.text)
+                            Image(systemName: "chevron.forward")
+                                .aomText(AOMFont.caption, AOMColor.textGuide)
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, AOMSpace.rowInset)
+                        .frame(minHeight: AOMSize.tokenHeight)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(sheet != nil)
+                    .help("Show \(first.title) in \(revealCategory.title)")
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHint("Opens this section in \(revealCategory.title)")
                 } else {
                     AOMSectionTitle(title)
                 }
@@ -1490,9 +1596,7 @@ struct SettingsHubView: View {
                             .aomPreviewSection("settings.hit." + row.id, ["selected": row.id == selectedID])
 #endif
                             .accessibilityAddTraits(.aomSelected(row.id == selectedID))
-                            .background(row.id == selectedID
-                                ? AOMColor.selectionFill(active: controlActiveState != .inactive).opacity(0.14)
-                                : Color.clear)
+                            .background { if row.id == selectedID { searchHighlight } }
                             .contextMenu {
                                 Button("Show in \(revealCategory.title)") { reveal(row, in: revealCategory) }
                                     .disabled(sheet != nil)
@@ -1502,8 +1606,8 @@ struct SettingsHubView: View {
                             HStack(spacing: 0) {
                                 row.content
                                 Button { reveal(row, in: revealCategory) } label: {
-                                    Image(systemName: "arrow.right.circle")
-                                        .foregroundStyle(row.id == selectedID ? AOMColor.accent : AOMColor.textSecondary)
+                                    Image(systemName: row.id == selectedID ? "return" : "chevron.forward")
+                                        .foregroundStyle(row.id == selectedID ? AOMColor.text : AOMColor.textSecondary)
                                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                                         .contentShape(Rectangle())
                                 }
@@ -1514,9 +1618,7 @@ struct SettingsHubView: View {
                                 .accessibilityAddTraits(.aomSelected(row.id == selectedID))
                                 .padding(.trailing, AOMSpace.x1)
                             }
-                            .background(row.id == selectedID
-                                ? AOMColor.selectionFill(active: controlActiveState != .inactive).opacity(0.14)
-                                : Color.clear)
+                            .background { if row.id == selectedID { searchHighlight } }
                             .contextMenu {
                                 Button("Show in \(revealCategory.title)") { reveal(row, in: revealCategory) }
                                     .disabled(sheet != nil)
@@ -1539,6 +1641,15 @@ struct SettingsHubView: View {
             }
             .aomCard(padding: 0)
         }
+    }
+
+    /// Live switches keep their own system contrast. The outline identifies
+    /// the keyboard destination even with a grey accent or without colour.
+    private var searchHighlight: some View {
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+        return shape.fill(AOMColor.selectionFill(active: controlActiveState != .inactive).opacity(0.14))
+            .overlay { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
+            .allowsHitTesting(false)
     }
 
     private var footer: some View {

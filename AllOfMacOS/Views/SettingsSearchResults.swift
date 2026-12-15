@@ -75,9 +75,13 @@ extension SettingsSearch {
                 let pane = rows.compactMap { $0.item.category == category ? $0.item : nil }
                 return pane.isEmpty ? [] : [SettingsSectionGroup(category: category, items: pane)]
             }
+            return sections(at: rankedOffsets(for: query))
+        }
+
+        fileprivate func rankedOffsets(for query: String) -> [Int] {
             if let target = SettingsSearch.literalShortcutID(query),
-               let row = rows.first(where: { $0.item.id == target && $0.item.category == .shortcuts }) {
-                return [SettingsSectionGroup(category: .shortcuts, items: [row.item])]
+               let offset = rows.firstIndex(where: { $0.item.id == target && $0.item.category == .shortcuts }) {
+                return [offset]
             }
             guard let search = Query(query) else { return [] }
             var matches: [(rank: (Int, Int), offset: Int)] = []
@@ -88,11 +92,17 @@ extension SettingsSearch {
                 a.rank == b.rank ? a.offset < b.offset : a.rank > b.rank
             }
 
+            return matches.map(\.offset)
+        }
+
+        fileprivate func category(at offset: Int) -> SettingsCategory { rows[offset].item.category }
+
+        fileprivate func sections(at offsets: [Int]) -> [SettingsSectionGroup] {
             // Keep adjacent matches together, not every row from the same
             // pane: regrouping after sorting would undo the ranking.
             var result: [SettingsSectionGroup] = []
-            for match in matches {
-                let item = rows[match.offset].item
+            for offset in offsets {
+                let item = rows[offset].item
                 if let last = result.indices.last, result[last].category == item.category,
                    result[last].items.first?.group == item.group {
                     result[last].items.append(item)
@@ -101,6 +111,61 @@ extension SettingsSearch {
                 }
             }
             return result
+        }
+    }
+
+    /// The scope changes which ranked rows are visible, not their order.
+    /// An empty scope is intentional: Return must not go to a hidden row.
+    struct Results {
+        let sections: [SettingsSectionGroup]
+        let scope: SettingsCategory?
+        let total: Int
+        let counts: [SettingsCategory: Int]
+
+        var count: Int { scope.map { counts[$0, default: 0] } ?? total }
+        var offersFilter: Bool { scope != nil || counts.count > 1 }
+    }
+
+    /// The catalog is immutable and belongs to one Settings window. Its
+    /// searchable names and paths are static; live permissions, custom key
+    /// bindings and values are displayed by the controls, not ranking inputs.
+    /// Cache *only* offsets into this index, never rendered controls, targets
+    /// or callbacks. A new catalog (including locale changes) starts cold.
+    @MainActor
+    final class WindowIndex {
+        private struct Plan {
+            let query: String
+            let all: [Int]
+            let byPane: [SettingsCategory: [Int]]
+            let counts: [SettingsCategory: Int]
+        }
+
+        private let index: Index
+        private var plan: Plan?
+        /// Number of actual scans; independent of SwiftUI redraw frequency.
+        private(set) var rankingPasses = 0
+
+        init(_ items: [SettingItem]) { index = Index(items) }
+
+        func results(query: String, category: SettingsCategory, scope: SettingsCategory?) -> Results {
+            guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                plan = nil
+                return Results(sections: index.sections(query: "", category: category),
+                               scope: nil, total: 0, counts: [:])
+            }
+            let current: Plan
+            if let plan, plan.query == query {
+                current = plan
+            } else {
+                rankingPasses += 1
+                let all = index.rankedOffsets(for: query)
+                let byPane = Dictionary(grouping: all, by: index.category(at:))
+                current = Plan(query: query, all: all, byPane: byPane, counts: byPane.mapValues(\.count))
+                plan = current
+            }
+            let visible = scope.map { current.byPane[$0, default: []] } ?? current.all
+            return Results(sections: index.sections(at: visible), scope: scope,
+                           total: current.all.count, counts: current.counts)
         }
     }
 }
