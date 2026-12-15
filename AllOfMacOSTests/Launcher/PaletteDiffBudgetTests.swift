@@ -6,6 +6,12 @@ import XCTest
 final class PaletteDiffBudgetTests: XCTestCase {
     private typealias Diff = PaletteTextDiff
 
+    private var measuresLargeFixtures: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["GITHUB_ACTIONS"] == "true"
+            && (env["GITHUB_REF"] == "refs/heads/dot/audit-text-diff-budget" || env["AOM_TEXTDIFF_BENCH"] == "1")
+    }
+
     func testDisjointDuplicatesKeepOrderCountsAndLiteralNewlineMarker() throws {
         let a = "head\r\nold\r\nold\r\nleft\r\ntail\r\n"
         let b = "head\nnew\nnew\ntail\n"
@@ -105,6 +111,57 @@ final class PaletteDiffBudgetTests: XCTestCase {
     }
 
     @MainActor
+    func testCopyGuardRejectsExpiredHiddenOrSingleUseAndChecksWriteResult() throws {
+        let job = PaletteDiffJob.shared
+        job.clear()
+        defer { job.clear() }
+        var a = ClipboardEntry(title: "Before", text: "left\ngone", items: [])
+        var b = ClipboardEntry(title: "After", text: "right", items: [])
+        let now = Date(timeIntervalSince1970: 1000)
+        XCTAssertNotNil(job.comparison("left\ngone", "right", ready: {}))
+        let page = try XCTUnwrap(job.page)
+        var writes: [String] = []
+        @MainActor func copy(_ index: Int, hidden: UUID? = nil, success: Bool = true) -> PaletteDiffJob.CopyOutcome {
+            job.copy(at: index, on: page, left: a, right: b, now: now,
+                     visibleText: { $0.id == hidden ? nil : $0.text },
+                     write: { writes.append($0); return success })
+        }
+        a.expiresAt = now
+        XCTAssertEqual(copy(0), .changed)
+        a.expiresAt = nil
+        b.expiresAt = now
+        XCTAssertEqual(copy(1), .changed)
+        b.expiresAt = nil
+        XCTAssertEqual(copy(0, hidden: b.id), .changed)
+        XCTAssertEqual(copy(1, hidden: a.id), .changed)
+        a.burnAfterPaste = true
+        b.burnAfterPaste = true
+        XCTAssertEqual(copy(0), .singleUse)
+        XCTAssertEqual(copy(1), .singleUse)
+        XCTAssertTrue(writes.isEmpty)
+        b.burnAfterPaste = nil
+        XCTAssertEqual(copy(0, success: false), .failed)
+        XCTAssertEqual(copy(0), .copied)
+        XCTAssertEqual(copy(1), .singleUse)
+        a.burnAfterPaste = nil
+        XCTAssertEqual(copy(1), .copied)
+        XCTAssertEqual(writes, ["right", "right", "gone"])
+        job.clear()
+        XCTAssertEqual(copy(0), .changed)
+        XCTAssertEqual(writes.count, 3)
+    }
+
+    func testCopyDistinguishesTrailingLineBreakFromALiteralMarker() {
+        guard case .complete(let added)? = Diff.review("line", "line\n"),
+              case .complete(let literal)? = Diff.review("line", "line\n" + Diff.newlineAtEnd)
+        else { return XCTFail("Expected completed reports") }
+        XCTAssertEqual(added.rows.first?.isLineBreak, true)
+        XCTAssertEqual(added.rows.first?.copy, "\n")
+        XCTAssertEqual(literal.rows.first?.isLineBreak, false)
+        XCTAssertEqual(literal.rows.first?.copy, Diff.newlineAtEnd)
+    }
+
+    @MainActor
     func testEquivalentButReplacedTextDoesNotCopyOldBytes() throws {
         let job = PaletteDiffJob.shared
         job.clear()
@@ -162,9 +219,7 @@ final class PaletteDiffBudgetTests: XCTestCase {
     /// Exercise the same numbering, pairing and previous algorithm choice
     /// on capped inputs. Larger workloads only run on this audit branch.
     func testExactDisjointAlgorithmAB() throws {
-        let env = ProcessInfo.processInfo.environment
-        let measure = env["GITHUB_ACTIONS"] == "true"
-            && (env["GITHUB_REF"] == "refs/heads/dot/audit-text-diff-budget" || env["AOM_TEXTDIFF_BENCH"] == "1")
+        let measure = measuresLargeFixtures
         for n in (measure ? [1_000, 2_001] : [32]) {
             let old = (0..<n).map { "A\($0)" }.joined(separator: "\n")
             let new = (0..<n).map { "B\($0)" }.joined(separator: "\n")
@@ -199,6 +254,33 @@ final class PaletteDiffBudgetTests: XCTestCase {
                 print("TEXTDIFF_AB rows=\(n) old_ms=\(oldMS) new_ms=\(newMS) old_trace_bytes=\(oldTrace) new_trace_bytes=0")
             }
         }
+    }
+
+    /// Exercise large production reports *without* building the old full
+    /// trace. The historical bytes are arithmetic, not an RSS reading.
+    func testBoundedReportCountsAndLinearCrossover() throws {
+        let measure = measuresLargeFixtures
+        for n in (measure ? [5_000, 10_000] : [32]) {
+            let old = (0..<n).map { "A\($0)" }.joined(separator: "\n")
+            let new = (0..<n).map { "B\($0)" }.joined(separator: "\n")
+            let start = DispatchTime.now().uptimeNanoseconds
+            guard case .complete(let report)? = Diff.review(old, new) else { return XCTFail("Missing report") }
+            let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+            XCTAssertEqual(report.rows.count, n)
+            XCTAssertEqual(report.rows.last?.copy, "B\(n - 1)")
+            XCTAssertEqual(report.tally, "\(n) changed")
+            if measure {
+                let historical = (2 * n + 1) * (2 * n + 3) * 4
+                print("TEXTDIFF_REPORT rows=\(n) report_ms=\(ms) old_trace_estimated_bytes=\(historical) new_trace_bytes=0")
+            }
+        }
+        // With >4M cells and >1024 extra lines the table and short trace
+        // are both bypassed. Crossed anchors allow one and only one match.
+        let left = ["left", "A", "B"] + Array(repeating: "L", count: measure ? 1_097 : 7)
+        let right = ["right", "B", "A"] + Array(repeating: "R", count: measure ? 3_697 : 9)
+        let edits = try Diff.compare(left.joined(separator: "\n"), right.joined(separator: "\n"),
+                                     includeSame: true, interactive: true, shouldStop: { false })
+        assertScript(edits, reconstructs: left, and: right, common: 1)
     }
 
     private func assertScript(_ script: [Diff.LineChange], reconstructs old: [String], and new: [String], common: Int) {

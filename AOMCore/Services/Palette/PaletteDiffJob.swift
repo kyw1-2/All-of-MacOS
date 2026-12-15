@@ -14,12 +14,15 @@ extension PaletteTextDiff {
             public let preview: String
             public let before: String?
 
-            public var copy: String {
+            var source: String {
                 switch change {
-                case .changed(_, let new, _, _): return PaletteTextDiff.display(new)
-                case .added(let line), .removed(let line), .same(let line): return PaletteTextDiff.display(line)
+                case .changed(_, let new, _, _): return new
+                case .added(let line), .removed(let line), .same(let line): return line
                 }
             }
+
+            public var isLineBreak: Bool { source.hasSuffix("\n") }
+            var copy: String { isLineBreak ? "\n" : source }
         }
 
         public let rows: [Row]
@@ -204,11 +207,28 @@ public final class PaletteDiffJob {
 
     /// A stale action cannot copy from an old page, a replaced pair or a
     /// canonically equivalent replacement with different underlying bytes.
-    public func line(at index: Int, on source: Page, old: String, new: String) -> String? {
+    func line(at index: Int, on source: Page, old: String, new: String) -> String? {
         guard page == source, source.range.contains(index), let request,
               Self.identical(request.old, old), Self.identical(request.new, new),
               case .complete(let report)? = result else { return nil }
         return report.rows[index].copy
+    }
+
+    public enum CopyOutcome: Equatable { case copied, failed, changed, singleUse }
+
+    /// Partial copies cannot use the normal whole-item Paste Once receipt.
+    /// Keep that policy intact instead of copying part of a protected item.
+    public func copy(at index: Int, on source: Page, left: ClipboardEntry, right: ClipboardEntry,
+                     now: Date, visibleText: (ClipboardEntry) -> String?,
+                     write: (String) -> Bool) -> CopyOutcome {
+        guard !left.hasExpired(at: now), !right.hasExpired(at: now),
+              let old = visibleText(left), let new = visibleText(right),
+              let text = line(at: index, on: source, old: old, new: new),
+              case .complete(let report)? = result else { return .changed }
+        let fromLeft: Bool
+        if case .removed = report.rows[index].change { fromLeft = true } else { fromLeft = false }
+        guard !(fromLeft ? left : right).pastesOnce else { return .singleUse }
+        return write(text) ? .copied : .failed
     }
 
     public func clear() {
