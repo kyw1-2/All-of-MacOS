@@ -6,9 +6,14 @@ import Foundation
 /// before each local operation. A missing path component is allowed only for
 /// downloads; a dangling symlink is not a missing component.
 public struct RemoteSyncLocalRoot: Sendable {
+    public enum TrashTargetCheck: Sendable {
+        case stagedEntry, pinnedFile, fileReference, resolvedParent, resolvedEntry
+    }
+
     public enum Failure: LocalizedError {
         case rootChanged, contextChanged, unsafePath, pathUnavailable, fileChanged
         case privateStageUnavailable, trashRestored, trashUnconfirmed, recovery(URL)
+        case unverifiedTrashTarget(TrashTargetCheck)
 
         public var errorDescription: String? {
             switch self {
@@ -20,6 +25,7 @@ public struct RemoteSyncLocalRoot: Sendable {
             case .privateStageUnavailable: "A private staging folder is unavailable. Check disk space and folder permissions, then preview again."
             case .trashRestored: "The file couldn't go to the Trash and was restored. Check Trash or folder permissions, then preview again."
             case .trashUnconfirmed: "The move to Trash couldn't be confirmed. Check the Trash before syncing again."
+            case .unverifiedTrashTarget: "The staged file couldn't be verified for Trash and was put back. Compare again before syncing."
             case .recovery: "The file could not be restored without overwriting or leaving the selected folder. It was kept in a recovery folder."
             }
         }
@@ -409,6 +415,41 @@ extension RemoteSyncLocalRoot {
                   sameInode(try directory.status(), linked) else { throw Failure.privateStageUnavailable }
         }
 
+        func trashReference(for leaf: String, pinned: Descriptor, expected: FileVersion) throws -> URL {
+            try checkPath()
+            guard let stagedStatus = try? RemoteSyncLocalRoot.status(directory, leaf),
+                  expected.matchesAfterRename(FileVersion(stagedStatus)) else {
+                throw Failure.unverifiedTrashTarget(.stagedEntry)
+            }
+            let moved = FileVersion(stagedStatus)
+            guard let held = try? pinned.status(), moved == FileVersion(held) else {
+                throw Failure.unverifiedTrashTarget(.pinnedFile)
+            }
+            let staged = url.appendingPathComponent(leaf)
+            guard let reference = (staged as NSURL).fileReferenceURL(),
+                  let resolved = (reference as NSURL).filePathURL else {
+                throw Failure.unverifiedTrashTarget(.fileReference)
+            }
+            // Foundation may spell a volume differently from the sync root
+            // (for example /var versus /private/var). Approve the same held
+            // directory and file, not a string-equivalent spelling.
+            let fd = Darwin.open(resolved.deletingLastPathComponent().path, directoryFlags)
+            guard fd >= 0 else { throw Failure.unverifiedTrashTarget(.resolvedParent) }
+            let resolvedParent = Descriptor(fd)
+            guard let actualDirectory = try? resolvedParent.status(),
+                  let heldDirectory = try? directory.status(),
+                  sameInode(actualDirectory, heldDirectory) else {
+                throw Failure.unverifiedTrashTarget(.resolvedParent)
+            }
+            guard let resolvedStatus = try? RemoteSyncLocalRoot.status(resolvedParent, resolved.lastPathComponent),
+                  moved == FileVersion(resolvedStatus),
+                  let stillStaged = try? RemoteSyncLocalRoot.status(directory, leaf),
+                  moved == FileVersion(stillStaged) else {
+                throw Failure.unverifiedTrashTarget(.resolvedEntry)
+            }
+            return reference
+        }
+
         func recoveryFailure(originalRelativePath: String) -> Failure {
             // Keep recovery usable across app restarts. The directory is at
             // the selected root; the note locates the file inside that root.
@@ -517,13 +558,7 @@ extension RemoteSyncLocalRoot {
         var failure = Failure.trashRestored
         do {
             try recheckParent(parent, coordinate: coordinate)
-            try stage.checkPath()
-            let staged = stage.url.appendingPathComponent(leaf)
-            let moved = FileVersion(try Self.status(stage.directory, leaf))
-            guard expected.matchesAfterRename(moved), moved == FileVersion(try pinned.status()),
-                  let reference = (staged as NSURL).fileReferenceURL(),
-                  let resolved = (reference as NSURL).filePathURL, resolved.path == staged.path,
-                  moved == FileVersion(try Self.status(stage.directory, leaf)) else { throw Failure.fileChanged }
+            let reference = try stage.trashReference(for: leaf, pinned: pinned, expected: expected)
             try trash(reference)
             var remaining = stat()
             guard fstatat(stage.directory.fd, leaf, &remaining, AT_SYMLINK_NOFOLLOW) != 0,

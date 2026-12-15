@@ -149,6 +149,9 @@ final class RemoteSyncLocalRootTests: XCTestCase {
             XCTAssertThrowsError(try root.stageAndTrash("report", expected: version) { reference in
                 let staged = try XCTUnwrap((reference as NSURL).filePathURL)
                 XCTAssertFalse(files.fileExists(atPath: report.path))
+                XCTAssertTrue(staged.deletingLastPathComponent().lastPathComponent.hasPrefix(".AOM Sync Recovery "))
+                let stagedAttributes = try files.attributesOfItem(atPath: staged.path)
+                XCTAssertEqual(stagedAttributes[.systemFileNumber] as? NSNumber, original[.systemFileNumber] as? NSNumber)
                 XCTAssertEqual(try Data(contentsOf: staged), Data([8]))
                 throw TestTrashFailure.unavailable
             }) { error in
