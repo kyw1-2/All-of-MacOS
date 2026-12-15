@@ -532,6 +532,9 @@ final class FileToolsModel: ObservableObject {
 /// or a sheet over the page.
 struct FilesToolsMenu: View {
     @ObservedObject var model: FileToolsModel
+    /// 7.67 (redesign P1): the newest screenshots, a list on the page before.
+    var screenshots: [FilesRecentFile] = []
+    var screenshotFolder: URL? = nil
 
     private static let groups: [(title: String, tools: [(FileToolsModel.Tool, String)])] = [
         ("PDF", [(.pdfMerge, "Merge PDFs…"), (.pdfCompress, "Compress PDF…"), (.pdfSplit, "Split PDF…"),
@@ -546,6 +549,21 @@ struct FilesToolsMenu: View {
 
     var body: some View {
         Menu {
+            Menu("Recent Screenshots") {
+                if screenshots.isEmpty { Text("No screenshots here yet") }
+                ForEach(screenshots.prefix(8)) { file in
+                    Button(file.url.lastPathComponent) {
+                        if !FilesPageSamples.enabled { FilesFileActions.open([file.url]) }
+                    }
+                }
+                if let screenshotFolder {
+                    Divider()
+                    Button("Show Screenshots Folder") {
+                        if !FilesPageSamples.enabled { NSWorkspace.shared.open(screenshotFolder) }
+                    }
+                }
+            }
+            Divider()
             ForEach(Array(Self.groups.enumerated()), id: \.offset) { index, group in
                 if index > 0 { Divider() }
                 Section(group.title) {
@@ -557,7 +575,7 @@ struct FilesToolsMenu: View {
         } label: {
             Label("Tools", systemImage: "wand.and.stars")
         }
-        .help("PDF, ZIP, folder comparison, image, video and file information tools")
+        .help("Recent screenshots, Two-Pane, and PDF, ZIP, folder comparison, image, video and file information tools")
         .sheet(item: $model.processReview) { review in
             ProcessReviewSheet(review: review, onQuit: { model.quitProcess($0) },
                                onSort: { _ in }, onClose: { model.processReview = nil })

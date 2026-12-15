@@ -64,9 +64,9 @@ struct FilesPage: View {
 
     private var favorites: [String] { FilesPageSamples.enabled ? FilesPageSamples.favorites : settings.favorites }
 
-    /// The recent files the lists show (eight each); the samples never change.
+    /// The recent downloads the list shows (eight); the samples never change.
     private var recentShown: [URL] {
-        FilesPageSamples.enabled ? [] : (recent.downloads.prefix(8) + recent.screenshots.prefix(8)).map(\.url)
+        FilesPageSamples.enabled ? [] : recent.downloads.prefix(8).map(\.url)
     }
 
     private var illustrationBinding: Binding<Bool> {
@@ -90,8 +90,10 @@ struct FilesPage: View {
                 .aomPrimaryButton()
                 .help(shortcutHelp)
                 .disabled(!moduleOn)
-                FilesTwoPaneShortcut(model: tools)
-                FilesToolsMenu(model: tools)
+                // 7.67 (redesign P1): Two-Pane and the recent screenshots are in Tools.
+                FilesToolsMenu(model: tools,
+                               screenshots: FilesPageSamples.enabled ? FilesPageSamples.screenshots : recent.screenshots,
+                               screenshotFolder: FilesPageSamples.enabled ? FilesPageSamples.screenshotFolder : recent.screenshotFolder)
             }
             AOMModuleOffNotice(.files)
             if settings.dialogHelper && !accessibilityTrusted {
@@ -106,14 +108,17 @@ struct FilesPage: View {
             // and disk images fold below.
             FilesShelfSection(settings: settings, shelf: shelf, toast: toast, openShortcutSettings: openShortcutSettings,
                               quickLook: quickLook)
-            // The shelf spans the workspace. Keep the destinations and operations
-            // within reach before the (potentially much longer) recent lists.
+            // 7.67 (redesign P1): the newest downloads at the left, right
+            // under the shelf; the favorites and the tools, one quiet line
+            // each, beside them.
             FilesAdaptiveColumns(minimumColumnWidth: 316) {
-                favoritesSection
-                FilesToolDirectory(model: tools)
+                FilesRecentSection(recent: recent, toast: toast, quickLook: quickLook,
+                                   selection: selection, onSelect: { selection = $0 })
+                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    favoritesSection
+                    FilesToolDirectory(model: tools)
+                }
             }
-            FilesRecentSection(recent: recent, toast: toast, quickLook: quickLook,
-                               selection: selection, onSelect: { selection = $0 })
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     FilesAdaptiveColumns(minimumColumnWidth: 440) {
@@ -166,7 +171,7 @@ struct FilesPage: View {
         // eight shown) is no longer selected; the inspector folds.
         .onChange(of: recentShown) { _, shown in
             switch selection {
-            case .download(let url), .screenshot(let url): if !shown.contains(url) { selection = nil }
+            case .download(let url): if !shown.contains(url) { selection = nil }
             case .favorite, nil: break
             }
         }

@@ -1,16 +1,15 @@
 import AOMCore
 import Foundation
 
-/// One selection across the three lists; the same path can appear in more than one.
+/// One selection across the two lists; the same path can appear in both.
 enum FilesLocationSelection: Equatable {
     case favorite(String)
     case download(URL)
-    case screenshot(URL)
 
     var url: URL {
         switch self {
         case .favorite(let path): URL(fileURLWithPath: path, isDirectory: true)
-        case .download(let url), .screenshot(let url): url
+        case .download(let url): url
         }
     }
 }

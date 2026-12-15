@@ -87,13 +87,12 @@ struct FilesFavoriteRow: View {
                                 .foregroundStyle(selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.warningText)
                         }
                     }
-                    .frame(width: AOMSize.rowStandard, height: AOMSize.rowStandard)
+                    .frame(width: AOMIcon.row, height: AOMIcon.row)
                     .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(name).font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
-                        Text(info.abbreviated).font(AOMFont.callout).lineLimit(1).truncationMode(.middle)
-                            .foregroundStyle(selected ? AOMColor.selectionInkSecondary(active: windowActive) : AOMColor.textSecondary)
-                    }
+                    // 7.67 (redesign P1): one quiet line — the name; the path
+                    // is its tooltip and the inspector's (it was a second line
+                    // as loud as a file's).
+                    Text(name).font(AOMFont.body).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 0)
                 }
                 .padding(AOMSpace.x1)
@@ -102,7 +101,9 @@ struct FilesFavoriteRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(path)
+            .help(info.abbreviated)
+            .accessibilityLabel(name)
+            .accessibilityValue(info.abbreviated)
             .accessibilityAddTraits(.aomSelected(selected))
             if !exists {
                 AOMStatusPill("Missing", tone: .warning)
@@ -127,8 +128,8 @@ struct FilesFavoriteRow: View {
             AOMIconButton("minus.circle", label: "Remove \(name) from favorites", action: remove)
         }
         .padding(.horizontal, AOMSpace.rowInset)
-        .padding(.vertical, AOMSpace.x1)
-        .frame(minHeight: AOMSize.rowDetail)
+        .padding(.vertical, AOMSpace.x0_5)
+        .frame(minHeight: AOMSize.rowStandard)
     }
 }
 
@@ -326,8 +327,11 @@ struct FilesShelfSection: View {
     }
 }
 
-/// The empty shelf has the same footprint and drop target as a row of files.
+/// 7.67 (redesign P1): the empty shelf is one line, about 84 pt, so the
+/// downloads start higher; it opens to a row of files' height while
+/// something is dragged over it, and closes again if the drag goes away.
 private struct FilesShelfDropZone: View {
+    static let emptyHeight: CGFloat = 84
     let targeted: Bool
     let hint: String
     let actionTitle: String
@@ -337,8 +341,7 @@ private struct FilesShelfDropZone: View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous)
         HStack(spacing: AOMSpace.x4) {
             Image(systemName: targeted ? "tray.and.arrow.down.fill" : "tray.and.arrow.down")
-                .font(AOMFont.hero)
-                .imageScale(.large)
+                .font(AOMFont.title)
                 .foregroundStyle(targeted ? AOMColor.accent : AOMColor.textGuide)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
@@ -355,7 +358,8 @@ private struct FilesShelfDropZone: View {
         }
         .padding(.horizontal, AOMSpace.x5)
         .padding(.vertical, AOMSpace.x3)
-        .frame(maxWidth: .infinity, minHeight: FilesShelfItemRow.height)
+        .frame(maxWidth: .infinity, minHeight: targeted ? FilesShelfItemRow.height : Self.emptyHeight)
+        .aomAnimation(.quick, value: targeted)
         .background(targeted ? AOMColor.groupHover : AOMColor.group, in: shape)
         .overlay(shape.strokeBorder(AOMColor.strongLine, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
         .contentShape(shape)
@@ -445,19 +449,7 @@ struct FilesRecentSection: View {
         return nil
     }
 
-    private var selectedScreenshot: URL? {
-        if case .screenshot(let url) = selection { return url }
-        return nil
-    }
-
     var body: some View {
-        FilesAdaptiveColumns(minimumColumnWidth: 316) {
-            downloads
-            screenshots
-        }
-    }
-
-    private var downloads: some View {
         AOMSection("Recent Downloads", detail: FilesPath.abbreviated((FilesPageSamples.enabled ? FilesPageSamples.downloadsFolder : recent.downloadsFolder).path),
                    help: "The newest items in Downloads by the date they arrived. Drag one out, press Space for Quick Look, double-click to open.") {
             refreshButton
@@ -467,19 +459,6 @@ struct FilesRecentSection: View {
                             emptyMessage: "No downloads yet.", emptySymbol: "arrow.down.circle",
                             toast: toast, quickLook: quickLook, refresh: { recent.refresh() },
                             selection: selectedDownload, onSelect: { onSelect(.download($0)) })
-        }
-    }
-
-    private var screenshots: some View {
-        AOMSection("Recent Screenshots", detail: FilesPath.abbreviated((FilesPageSamples.enabled ? FilesPageSamples.screenshotFolder : recent.screenshotFolder).path),
-                   help: "Screenshots in the folder the Screenshot app saves to (Options › Save to), or the Desktop. Files are recognised by the screenshot mark macOS gives them.") {
-            EmptyView()
-        } content: {
-            FilesRecentList(files: FilesPageSamples.enabled ? FilesPageSamples.screenshots : recent.screenshots,
-                            loaded: FilesPageSamples.enabled || recent.loaded, readable: true,
-                            emptyMessage: "No screenshots here yet.", emptySymbol: "camera.viewfinder",
-                            toast: toast, quickLook: quickLook, refresh: { recent.refresh() },
-                            selection: selectedScreenshot, onSelect: { onSelect(.screenshot($0)) })
         }
     }
 
