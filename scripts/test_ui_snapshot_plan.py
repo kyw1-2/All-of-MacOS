@@ -57,7 +57,7 @@ class SnapshotPlanTests(unittest.TestCase):
         for mode in ("light", "dark"):
             self.assertIn(f"menu-live-{mode} 2 --aom-preview-menubar-panel --aom-preview-menubar-sample "
                           "--aom-preview-menu-live --aom-preview-activate", rows)
-            for state, flag in [("selection", "menu-selection"), ("customize", "menubar-tab aomMenu")]:
+            for state, flag in [("selection", "menu-selection --aom-preview-journey"), ("customize", "menubar-tab aomMenu")]:
                 self.assertIn(f"menu-{state}-{mode} 1 --aom-preview-tab 13 --aom-preview-size 980x652 "
                               f"--aom-preview-menubar-sample --aom-preview-{flag} --aom-preview-activate", rows)
 
@@ -67,7 +67,18 @@ class SnapshotPlanTests(unittest.TestCase):
         info = {"menuBarSample": dict(shown=ids[:9], hidden=ids[9:15], alwaysHidden=ids[15:]),
                 "layout": {"Menu Bar": {"laneSize": [550, 95], "names": True, "selected": ids[0]},
                            "Menu Bar Lanes": frames}, "contentLayoutRect": [980, 600]}
-        MENU.check_lanes(info, selection=True)
+        with self.assertRaises(ValueError):
+            MENU.check_lanes(info, selection=True, mode="light")
+        marker = {"groups": 3, "selected": True, "appearance": "light", "visible": [550, 95], "size": [550, 95]}
+        info["sections"] = {"menu.placementBoard": marker}
+        MENU.check_lanes(info, selection=True, mode="light")
+        with self.assertRaises(ValueError):
+            MENU.check_lanes(info, selection=True, mode="dark")
+        for clipped in ([550, 77], [520, 95], [550, float("nan")]):
+            marker["visible"] = clipped
+            with self.assertRaises(ValueError):
+                MENU.check_lanes(info, selection=True, mode="light")
+        marker["visible"] = [550, 95]
         frames[ids[0]][0] = -15
         with self.assertRaises(ValueError):
             MENU.check_lanes(info)
