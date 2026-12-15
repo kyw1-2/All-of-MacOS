@@ -1,4 +1,4 @@
-import AOMCore
+@testable import AOMCore
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -124,30 +124,116 @@ final class AOM802GhidraTests: XCTestCase {
 
     // MARK: N5 uninstall and cleanup Undo (AppCleaner trashURL restore)
 
-    func testUndoPutsTrashedItemsBackAndNeverOverwrites() throws {
+    private func withUndoFolders(_ body: (URL, URL, URL) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AOM802-\(UUID().uuidString)")
-        let trash = root.appendingPathComponent("Trash")
-        let home = root.appendingPathComponent("Library/Caches")
+        let trash = root.appendingPathComponent("Trash", isDirectory: true)
+        let original = root.appendingPathComponent("Library/Caches", isDirectory: true)
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: original, withIntermediateDirectories: true)
+        try body(root, trash, original)
+    }
 
-        let movable = CleanupTools.TrashedItem(original: home.appendingPathComponent("com.example.app"),
-                                               inTrash: trash.appendingPathComponent("com.example.app"))
-        try Data("cache".utf8).write(to: movable.inTrash)
-        let occupied = CleanupTools.TrashedItem(original: root.appendingPathComponent("taken.plist"),
-                                                inTrash: trash.appendingPathComponent("taken.plist"))
-        try Data("old".utf8).write(to: occupied.inTrash)
-        try Data("new".utf8).write(to: occupied.original)
-        let emptied = CleanupTools.TrashedItem(original: root.appendingPathComponent("gone"),
-                                               inTrash: trash.appendingPathComponent("gone"))
+    /// Exercise receipt issuance as well as restore, without using system Trash.
+    private func trashedReceipts(_ originals: [URL], into trash: URL) -> CleanupTools.TrashOutcome {
+        let selected = originals.map { CleanupCandidate(url: $0, size: 1, note: "Fixture") }
+        return CleanupTools.moveToTrash(selected) { reference in
+            let original = try XCTUnwrap((reference as NSURL).filePathURL)
+            let landed = trash.appendingPathComponent(original.lastPathComponent)
+            try FileManager.default.moveItem(at: original, to: landed)
+            return landed
+        }
+    }
 
-        let outcome = CleanupTools.restoreFromTrash([movable, occupied, emptied])
-        XCTAssertEqual(outcome.restored, [movable.original])
-        XCTAssertEqual(outcome.failures.count, 2)
-        XCTAssertEqual(try String(contentsOf: movable.original, encoding: .utf8), "cache")
-        XCTAssertEqual(try String(contentsOf: occupied.original, encoding: .utf8), "new")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: occupied.inTrash.path))
-        XCTAssertTrue(outcome.summary.hasPrefix("Put back 1 item"))
+    func testUndoPutsTrashedItemsBackAndNeverOverwrites() throws {
+        try withUndoFolders { root, trash, original in
+            let movable = original.appendingPathComponent("com.example.app")
+            let occupied = original.appendingPathComponent("taken.plist")
+            let emptied = original.appendingPathComponent("gone")
+            for file in [movable, occupied, emptied] { try Data("old".utf8).write(to: file) }
+            let moved = trashedReceipts([movable, occupied, emptied], into: trash)
+            XCTAssertTrue(moved.failures.isEmpty, moved.summary)
+            XCTAssertEqual(moved.trashed.count, 3)
+            try Data("new".utf8).write(to: occupied)
+            try FileManager.default.moveItem(at: trash.appendingPathComponent("gone"),
+                                             to: root.appendingPathComponent("already-moved"))
+            let outcome = CleanupTools.restoreFromTrash(moved.trashed)
+            XCTAssertEqual(outcome.restored, [movable])
+            XCTAssertEqual(outcome.failures.count, 2)
+            XCTAssertEqual(outcome.retryable.map(\.original), [occupied])
+            XCTAssertEqual(try String(contentsOf: movable, encoding: .utf8), "old")
+            XCTAssertEqual(try String(contentsOf: occupied, encoding: .utf8), "new")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: trash.appendingPathComponent("taken.plist").path))
+            XCTAssertTrue(outcome.summary.contains("2 could not be put back"))
+        }
+    }
+
+    func testUndoRequiresAnExactTrashReceipt() throws {
+        try withUndoFolders { _, trash, original in
+            let file = original.appendingPathComponent("cache")
+            let unrelated = trash.appendingPathComponent("another-cache")
+            let actual = trash.appendingPathComponent("cache")
+            try Data([1]).write(to: file)
+            try Data([2]).write(to: unrelated)
+            let candidate = CleanupCandidate(url: file, size: 1, note: "Fixture")
+            let outcome = CleanupTools.moveToTrash([candidate]) { reference in
+                let source = try XCTUnwrap((reference as NSURL).filePathURL)
+                try FileManager.default.moveItem(at: source, to: actual)
+                return unrelated
+            }
+            XCTAssertEqual(outcome.moved, [file])
+            XCTAssertTrue(outcome.trashed.isEmpty)
+            XCTAssertTrue(outcome.summary.contains("manually in Finder"))
+            XCTAssertEqual(try Data(contentsOf: unrelated), Data([2]))
+            XCTAssertEqual(try Data(contentsOf: actual), Data([1]))
+        }
+    }
+
+    func testUndoRefusesAReusedTrashSlot() throws {
+        try withUndoFolders { root, trash, original in
+            let file = original.appendingPathComponent("cache")
+            try Data([1]).write(to: file)
+            let receipt = try XCTUnwrap(trashedReceipts([file], into: trash).trashed.first)
+            let held = root.appendingPathComponent("first-item")
+            try FileManager.default.moveItem(at: receipt.inTrash, to: held)
+            try Data([2]).write(to: receipt.inTrash)
+            let outcome = CleanupTools.restoreFromTrash([receipt])
+            XCTAssertTrue(outcome.restored.isEmpty)
+            XCTAssertTrue(outcome.retryable.isEmpty)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+            XCTAssertEqual(try Data(contentsOf: held), Data([1]))
+            XCTAssertEqual(try Data(contentsOf: receipt.inTrash), Data([2]))
+        }
+    }
+
+    func testUndoRefusesAReplacedOriginalDirectory() throws {
+        try withUndoFolders { root, trash, original in
+            let file = original.appendingPathComponent("cache")
+            try Data([1]).write(to: file)
+            let receipt = try XCTUnwrap(trashedReceipts([file], into: trash).trashed.first)
+            let oldFolder = root.appendingPathComponent("previous-parent")
+            try FileManager.default.moveItem(at: original, to: oldFolder)
+            try FileManager.default.createDirectory(at: original, withIntermediateDirectories: false)
+            let outcome = CleanupTools.restoreFromTrash([receipt])
+            XCTAssertTrue(outcome.restored.isEmpty)
+            XCTAssertEqual(outcome.retryable, [receipt])
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: oldFolder.path).isEmpty)
+            XCTAssertEqual(try Data(contentsOf: receipt.inTrash), Data([1]))
+        }
+    }
+
+    func testUndoRestoresAReviewableDirectoryAsOneItem() throws {
+        try withUndoFolders { _, trash, original in
+            let package = original.appendingPathComponent("Fixture.bundle", isDirectory: true)
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false)
+            let contents = package.appendingPathComponent("Contents")
+            try Data([3]).write(to: contents)
+            let receipt = try XCTUnwrap(trashedReceipts([package], into: trash).trashed.first)
+            let outcome = CleanupTools.restoreFromTrash([receipt])
+            XCTAssertEqual(outcome.restored, [package])
+            XCTAssertEqual(try Data(contentsOf: contents), Data([3]))
+        }
     }
 
     // MARK: E5 unchanged script output isn't redrawn (SwiftBar content setter)

@@ -1166,10 +1166,11 @@ final class SystemToolsModel: ObservableObject {
             }
             return CleanupTools.moveToTrash(chosen)
         }) { outcome in
-            if outcome.failures.isEmpty, !outcome.trashed.isEmpty {
-                // 8.0.2: the success toast offers Undo, which puts every moved item back.
-                self.lastResult = ToolResult(tool: id, message: outcome.summary, succeeded: true, date: Date())
-                self.toasts.show(outcome.summary, tone: .success, seconds: 10, actionTitle: "Undo") {
+            if !outcome.trashed.isEmpty {
+                let complete = outcome.failures.isEmpty
+                self.lastResult = ToolResult(tool: id, message: outcome.summary, succeeded: complete, date: Date())
+                let action = complete && outcome.trashed.count == outcome.moved.count ? "Undo" : "Undo \(outcome.trashed.count)"
+                self.toasts.show(outcome.summary, tone: complete ? .success : .warning, seconds: 10, actionTitle: action) {
                     self.undoTrash(id, outcome.trashed)
                 }
                 self.refreshSoon()
@@ -1178,11 +1179,24 @@ final class SystemToolsModel: ObservableObject {
         }
     }
 
-    /// 8.0.2: Undo for a cleanup or uninstall: moves the items back from the Trash.
+    /// Retry only items still at the original verified Trash location.
     func undoTrash(_ id: SystemToolID, _ items: [CleanupTools.TrashedItem]) {
+        guard !running.contains(id) else {
+            toasts.show("Wait for the current cleanup, then try Undo again.", tone: .warning, seconds: 10,
+                        actionTitle: "Retry Undo") { self.undoTrash(id, items) }
+            return
+        }
         runInBackground(id, { CleanupTools.restoreFromTrash(items) }) { outcome in
-            if outcome.failures.isEmpty { self.succeed(id, outcome.summary) }
-            else { self.fail(id, "Not All Put Back", outcome.summary) }
+            if outcome.failures.isEmpty {
+                self.succeed(id, outcome.summary)
+            } else if !outcome.retryable.isEmpty {
+                self.lastResult = ToolResult(tool: id, message: outcome.summary, succeeded: false, date: Date())
+                self.toasts.show(outcome.summary, tone: .warning, seconds: Self.failureSeconds(outcome.summary),
+                                 actionTitle: "Retry Undo") { self.undoTrash(id, outcome.retryable) }
+                self.refreshSoon()
+            } else {
+                self.fail(id, "Not All Put Back", outcome.summary)
+            }
         }
     }
 

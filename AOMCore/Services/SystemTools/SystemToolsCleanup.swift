@@ -10,27 +10,31 @@ public struct CleanupCandidate: Identifiable, Equatable, Hashable {
     /// Why it is listed ("Preferences", "Not opened for 94 days").
     public let note: String
 
-    private struct FileIdentity: Hashable {
+    fileprivate struct FileIdentity: Hashable, Sendable {
         let device: dev_t
         let inode: ino_t
         let type: mode_t
         let createdSeconds: Int
         let createdNanos: Int
 
+        init(_ metadata: stat) {
+            device = metadata.st_dev; inode = metadata.st_ino
+            type = metadata.st_mode & mode_t(S_IFMT)
+            createdSeconds = metadata.st_birthtimespec.tv_sec
+            createdNanos = metadata.st_birthtimespec.tv_nsec
+        }
+
         static func read(_ url: URL) -> Self? {
             guard url.isFileURL else { return nil }
             return url.withUnsafeFileSystemRepresentation { path in
                 var metadata = stat()
                 guard let path, lstat(path, &metadata) == 0 else { return nil }
-                return Self(device: metadata.st_dev, inode: metadata.st_ino,
-                            type: metadata.st_mode & mode_t(S_IFMT),
-                            createdSeconds: metadata.st_birthtimespec.tv_sec,
-                            createdNanos: metadata.st_birthtimespec.tv_nsec)
+                return Self(metadata)
             }
         }
     }
 
-    private let reviewedIdentity: FileIdentity?
+    fileprivate let reviewedIdentity: FileIdentity?
 
     public init(url: URL, size: Int64, note: String) {
         self.url = url; self.size = size; self.note = note
@@ -43,93 +47,237 @@ public struct CleanupCandidate: Identifiable, Equatable, Hashable {
     }
 }
 
+fileprivate typealias CleanupIdentity = CleanupCandidate.FileIdentity
+
+/// Directory-relative operations never follow a swapped symlink. Resolve
+/// system spelling aliases (e.g. /var and /private/var) before walking each
+/// real component, and compare the directory's identity, not its spelling.
+fileprivate final class CleanupDirectory {
+    static let openFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+    let fd: Int32
+    init(_ fd: Int32) { self.fd = fd }
+    deinit { _ = Darwin.close(fd) }
+
+    var identity: CleanupIdentity? {
+        var metadata = stat()
+        return fstat(fd, &metadata) == 0 ? CleanupIdentity(metadata) : nil
+    }
+
+    func status(_ leaf: String) -> stat? {
+        var metadata = stat()
+        return fstatat(fd, leaf, &metadata, AT_SYMLINK_NOFOLLOW) == 0 ? metadata : nil
+    }
+
+    func isVacant(_ leaf: String) -> Bool {
+        var metadata = stat()
+        return fstatat(fd, leaf, &metadata, AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT
+    }
+
+    func matches(_ leaf: String, expected: CleanupIdentity) -> Bool {
+        guard let metadata = status(leaf), CleanupIdentity(metadata) == expected else { return false }
+        // A file-ID URL cannot distinguish multiple names for the same inode.
+        return expected.type == mode_t(S_IFDIR) ||
+            (expected.type == mode_t(S_IFREG) && metadata.st_nlink == 1)
+    }
+
+    func moveExclusively(_ leaf: String, to destination: CleanupDirectory, named name: String) -> Bool {
+        renameatx_np(fd, leaf, destination.fd, name, UInt32(RENAME_EXCL)) == 0
+    }
+}
+
+fileprivate struct CleanupFolderAnchor: Equatable, Sendable {
+    let selectedURL: URL
+    let identity: CleanupIdentity
+
+    static func pin(_ url: URL) -> (Self, CleanupDirectory)? {
+        guard url.isFileURL, let data = realpath(url.path, nil) else { return nil }
+        defer { free(data) }
+        guard let canonical = String(validatingUTF8: data) else { return nil }
+        let root = Darwin.open("/", CleanupDirectory.openFlags)
+        guard root >= 0 else { return nil }
+        var directory = CleanupDirectory(root)
+        for part in canonical.split(separator: "/") {
+            let fd = openat(directory.fd, String(part), CleanupDirectory.openFlags)
+            guard fd >= 0 else { return nil }
+            directory = CleanupDirectory(fd)
+        }
+        guard let identity = directory.identity else { return nil }
+        return (Self(selectedURL: url, identity: identity), directory)
+    }
+
+    func reopen() -> CleanupDirectory? {
+        guard let (current, directory) = Self.pin(selectedURL), current.identity == identity else { return nil }
+        return directory
+    }
+}
+
+private final class CleanupUndoStage {
+    let parent: CleanupDirectory
+    let directory: CleanupDirectory
+    let name: String
+    private let identity: CleanupIdentity
+
+    init?(under parent: CleanupDirectory) {
+        self.parent = parent
+        name = "AOM Undo Recovery " + UUID().uuidString
+        guard mkdirat(parent.fd, name, mode_t(0o700)) == 0 else { return nil }
+        let fd = openat(parent.fd, name, CleanupDirectory.openFlags)
+        guard fd >= 0 else { return nil }
+        directory = CleanupDirectory(fd)
+        guard let identity = directory.identity, let status = parent.status(name),
+              CleanupIdentity(status) == identity, status.st_uid == geteuid(), status.st_mode & 0o077 == 0,
+              let noACL = acl_init(0) else { return nil }
+        self.identity = identity
+        defer { _ = acl_free(UnsafeMutableRawPointer(noACL)) }
+        // Clear an inherited ACL on AOM's folder, never on the user item.
+        guard acl_set_fd_np(fd, noACL, ACL_TYPE_EXTENDED) == 0 || errno == ENOTSUP else { return nil }
+    }
+
+    deinit {
+        if parent.status(name).map(CleanupIdentity.init) == identity {
+            _ = unlinkat(parent.fd, name, AT_REMOVEDIR)
+        }
+    }
+}
+
 /// Scans for the AppCleaner / Pearcleaner style tools and moves what the
 /// user picked to the Trash. The new cleanup tools never delete permanently:
 /// everything goes through `FileManager.trashItem`, so Put Back works.
 public enum CleanupTools {
-    /// 8.0.2 (Ghidra, AppCleaner `ACFile::setTrashURL_` 0000500 row 58 and
-    /// its restore, 0000800 rows 74-76): where each item landed in the Trash,
-    /// so the move can be undone.
+    /// A receipt is only issued for a reviewed identity still present in
+    /// the exact folder returned by the Trash move. URLs alone are not receipts.
     public struct TrashedItem: Equatable, Sendable {
         public let original: URL
         public let inTrash: URL
-
-        public init(original: URL, inTrash: URL) {
-            self.original = original
-            self.inTrash = inTrash
-        }
+        fileprivate let originalFolder: CleanupFolderAnchor
+        fileprivate let trashFolder: CleanupFolderAnchor
+        fileprivate let identity: CleanupIdentity
     }
 
     public struct RestoreOutcome: Equatable {
         public var restored: [URL] = []
-        /// "name: reason" per item that stayed in the Trash.
         public var failures: [String] = []
+        /// Only receipts for originals still in their verified Trash slot.
+        public var retryable: [TrashedItem] = []
 
         public var summary: String {
             let base = "Put back \(restored.count) item\(restored.count == 1 ? "" : "s")"
             guard !failures.isEmpty else { return base }
-            return base + "; \(failures.count) stayed in the Trash: " + failures.prefix(3).joined(separator: "; ")
+            return base + "; \(failures.count) could not be put back: " + failures.prefix(3).joined(separator: "; ")
                 + (failures.count > 3 ? "; …" : "")
         }
     }
 
     public struct TrashOutcome: Equatable {
         public var moved: [URL] = []
-        /// 8.0.2: the Trash location of each moved item, for Undo.
         public var trashed: [TrashedItem] = []
         public var freed: Int64 = 0
-        /// "name: reason" per item that stayed.
         public var failures: [String] = []
 
         public var summary: String {
-            let base = "Moved \(moved.count) item\(moved.count == 1 ? "" : "s") (\(AOMFormatters.fileSize(freed))) to the Trash"
-            guard !failures.isEmpty else { return base }
-            return base + "; \(failures.count) could not be moved: " + failures.prefix(3).joined(separator: "; ")
-                + (failures.count > 3 ? "; …" : "")
+            var text = "Moved \(moved.count) item\(moved.count == 1 ? "" : "s") (\(AOMFormatters.fileSize(freed))) to the Trash"
+            if moved.count > trashed.count {
+                text += "; put back \(moved.count - trashed.count) manually in Finder"
+            }
+            if !failures.isEmpty {
+                text += "; \(failures.count) could not be moved: " + failures.prefix(3).joined(separator: "; ")
+                    + (failures.count > 3 ? "; …" : "")
+            }
+            return text
         }
     }
 
     public static func moveToTrash(_ candidates: [CleanupCandidate], fileManager: FileManager = .default) -> TrashOutcome {
+        moveToTrash(candidates) { reference in
+            var landed: NSURL?
+            try fileManager.trashItem(at: reference, resultingItemURL: &landed)
+            return landed.map { $0 as URL }
+        }
+    }
+
+    /// Filesystem-only injection point for isolated tests, no system Trash.
+    static func moveToTrash(_ candidates: [CleanupCandidate], trash: (URL) throws -> URL?) -> TrashOutcome {
         var outcome = TrashOutcome()
         for candidate in candidates {
-            guard candidate.stillMatchesReviewedItem else {
-                outcome.failures.append("\(candidate.url.lastPathComponent): no longer matches the reviewed item; rescan to confirm")
+            let leaf = candidate.url.lastPathComponent
+            guard let expected = candidate.reviewedIdentity, candidate.stillMatchesReviewedItem,
+                  let (original, parent) = CleanupFolderAnchor.pin(candidate.url.deletingLastPathComponent()),
+                  parent.matches(leaf, expected: expected),
+                  let reference = (candidate.url as NSURL).fileReferenceURL(),
+                  let resolved = (reference as NSURL).filePathURL,
+                  let (resolvedParent, resolvedFD) = CleanupFolderAnchor.pin(resolved.deletingLastPathComponent()),
+                  resolvedParent.identity == original.identity,
+                  resolvedFD.matches(resolved.lastPathComponent, expected: expected),
+                  original.reopen()?.matches(leaf, expected: expected) == true else {
+                outcome.failures.append("\(leaf): the reviewed file or folder couldn't be verified; rescan or move it in Finder")
                 continue
             }
             do {
-                var landed: NSURL?
-                try fileManager.trashItem(at: candidate.url, resultingItemURL: &landed)
+                let landed = try trash(reference)
                 outcome.moved.append(candidate.url)
-                if let landed { outcome.trashed.append(TrashedItem(original: candidate.url, inTrash: landed as URL)) }
                 outcome.freed += candidate.size
+                if let landed, let landed = (landed as NSURL).filePathURL,
+                   let (trashFolder, trashFD) = CleanupFolderAnchor.pin(landed.deletingLastPathComponent()),
+                   trashFolder.identity.device == original.identity.device,
+                   trashFD.matches(landed.lastPathComponent, expected: expected) {
+                    outcome.trashed.append(TrashedItem(original: candidate.url, inTrash: landed,
+                                                        originalFolder: original, trashFolder: trashFolder, identity: expected))
+                }
             } catch {
                 let reason = ((error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError)?.localizedDescription ?? error.localizedDescription
-                outcome.failures.append("\(candidate.url.lastPathComponent): \(reason)")
+                outcome.failures.append("\(leaf): \(reason)")
             }
         }
         return outcome
     }
 
-    /// 8.0.2: moves trashed items back where they were. An item whose old
-    /// place is taken again, or that already left the Trash, stays put.
-    public static func restoreFromTrash(_ items: [TrashedItem], fileManager: FileManager = .default) -> RestoreOutcome {
+    public static func restoreFromTrash(_ items: [TrashedItem]) -> RestoreOutcome {
         var outcome = RestoreOutcome()
         for item in items {
-            let name = item.original.lastPathComponent
-            guard fileManager.fileExists(atPath: item.inTrash.path) else {
-                outcome.failures.append("\(name): no longer in the Trash")
+            let oldName = item.original.lastPathComponent
+            let trashName = item.inTrash.lastPathComponent
+            guard let trash = item.trashFolder.reopen(), trash.matches(trashName, expected: item.identity) else {
+                outcome.failures.append("\(oldName): the original item is no longer at its verified Trash location")
                 continue
             }
-            guard !fileManager.fileExists(atPath: item.original.path) else {
-                outcome.failures.append("\(name): something else is already there")
+            guard let original = item.originalFolder.reopen() else {
+                outcome.failures.append("\(oldName): the original folder changed or isn't available")
+                outcome.retryable.append(item)
                 continue
             }
-            do {
-                try fileManager.createDirectory(at: item.original.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try fileManager.moveItem(at: item.inTrash, to: item.original)
-                outcome.restored.append(item.original)
-            } catch {
-                outcome.failures.append("\(name): \(error.localizedDescription)")
+            guard original.isVacant(oldName) else {
+                outcome.failures.append("\(oldName): the original name is occupied or unavailable")
+                outcome.retryable.append(item)
+                continue
+            }
+            guard let stage = CleanupUndoStage(under: trash), trash.matches(trashName, expected: item.identity),
+                  trash.moveExclusively(trashName, to: stage.directory, named: trashName) else {
+                outcome.failures.append("\(oldName): couldn't safely prepare the move; use the Trash in Finder")
+                if item.trashFolder.reopen()?.matches(trashName, expected: item.identity) == true {
+                    outcome.retryable.append(item)
+                }
+                continue
+            }
+            // There is no inode-conditional rename. Check what actually went
+            // into the private Trash subfolder before restoring anything.
+            if stage.directory.matches(trashName, expected: item.identity),
+               let currentOriginal = item.originalFolder.reopen(),
+               stage.directory.moveExclusively(trashName, to: currentOriginal, named: oldName) {
+                if item.originalFolder.reopen()?.matches(oldName, expected: item.identity) == true {
+                    outcome.restored.append(item.original)
+                } else {
+                    // The correct item was moved to the original directory
+                    // inode, but its visible name could not be reconfirmed.
+                    outcome.failures.append("\(oldName): check the original folder; the restored location couldn't be confirmed")
+                }
+            } else if let currentTrash = item.trashFolder.reopen(),
+                      stage.directory.moveExclusively(trashName, to: currentTrash, named: trashName) {
+                outcome.failures.append("\(oldName): couldn't put it back safely; check the original folder")
+                if currentTrash.matches(trashName, expected: item.identity) { outcome.retryable.append(item) }
+            } else {
+                // Never remove a nonempty staging folder or overwrite a
+                // different item that now occupies the old Trash slot.
+                outcome.failures.append("\(oldName): check “\(stage.name)” in the Trash in Finder")
             }
         }
         return outcome
