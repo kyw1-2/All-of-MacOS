@@ -15,6 +15,19 @@ final class ContentWorkbenchTests: XCTestCase {
         }
     }
 
+    func testShortClipboardPreviewAvoidsSchedulingFullSummaryUntilDetailsOpen() {
+        let short = ClipboardCardSnippet.immediateCount(String(repeating: "é", count: 256))
+        XCTAssertEqual(short, 256)
+        XCTAssertNil(ClipboardCardSnippet.immediateCount(String(repeating: "é", count: 257)))
+        XCTAssertFalse(ClipboardReadingPlan.requestsSummary(kind: .text, concealed: false, detailsVisible: false,
+                                                             immediateCount: short))
+        XCTAssertTrue(ClipboardReadingPlan.requestsSummary(kind: .text, concealed: false, detailsVisible: true,
+                                                            immediateCount: short))
+        XCTAssertFalse(ClipboardReadingPlan.requestsSummary(kind: .text, concealed: true, detailsVisible: true,
+                                                             immediateCount: short))
+        XCTAssertTrue(ClipboardReadingPlan.requestsSummary(kind: .text, concealed: false, detailsVisible: false))
+    }
+
     func testRecentSelectionNeverChangesSourceByPathAlone() {
         let url = URL(fileURLWithPath: "/fixture/Downloads/Capture.png")
         let downloads = FilesRecentScope.downloads, screenshots = FilesRecentScope.screenshots
