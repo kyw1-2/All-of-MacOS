@@ -8,15 +8,26 @@ final class LauncherKeyboardHandoffTests: XCTestCase {
     func testLauncherTransitionSuppressesOnlyItsShortReopenWindow() {
         var gate = AOMOverlayActivation.LauncherReopenGate()
         XCTAssertFalse(gate.suppressesReopen(now: 10))
-        let open = gate.begin(now: 10)
-        XCTAssertTrue(gate.suppressesReopen(now: 10.20))
-        let close = gate.begin(now: 10.24)
+        let open = gate.begin()
+        XCTAssertTrue(gate.suppressesReopen(now: 10.8), "a slow host build is still in handoff")
+        XCTAssertTrue(gate.finish(open, now: 10.8))
+        XCTAssertTrue(gate.suppressesReopen(now: 11.0))
+        XCTAssertFalse(gate.suppressesReopen(now: 11.11), "Dock reopen works 300 ms after ordering finishes")
+
+        let close = gate.begin()
         XCTAssertNotEqual(open, close)
-        XCTAssertTrue(gate.suppressesReopen(now: 10.31), "a close gets its own bounded settling period")
-        XCTAssertFalse(gate.suppressesReopen(now: 10.55), "Dock reopen should be usable again")
+        XCTAssertFalse(gate.finish(open, now: 11.2), "an old handoff must not end the current one")
+        XCTAssertTrue(gate.suppressesReopen(now: 12.0))
+        XCTAssertTrue(gate.finish(close, now: 12.0))
+        XCTAssertFalse(gate.finish(close, now: 12.2), "delayed probes must not extend the deadline")
+        XCTAssertTrue(gate.suppressesReopen(now: 12.29))
+        XCTAssertFalse(gate.suppressesReopen(now: 12.31))
+
+        let final = gate.begin()
         gate.cancel()
-        XCTAssertNotEqual(gate.generation, close, "an explicit open invalidates previously scheduled repairs")
-        XCTAssertFalse(gate.suppressesReopen(now: 10.25))
+        XCTAssertNotEqual(gate.generation, final, "an explicit open invalidates previously scheduled repairs")
+        XCTAssertFalse(gate.finish(final, now: 13), "a late finish cannot rearm after the explicit open")
+        XCTAssertFalse(gate.suppressesReopen(now: 13))
     }
 
     @MainActor
