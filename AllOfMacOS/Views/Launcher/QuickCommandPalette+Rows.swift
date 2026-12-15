@@ -690,7 +690,7 @@ extension QuickCommandPalette {
                     .fixedSize(horizontal: false, vertical: true)
                 if let configured {
                     Label("Current: \(configured)", systemImage: "checkmark.circle")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
                 if editor.kind == .hotkey {
                     Text(editor.proposal?.displayString ?? "Press a key combination")

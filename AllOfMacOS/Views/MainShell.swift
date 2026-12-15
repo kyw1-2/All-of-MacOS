@@ -311,7 +311,7 @@ struct AOMSidebar: View, Equatable {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title).font(AOMFont.callout.weight(.semibold))
-            .foregroundStyle(sidebarContrast == .increased ? .primary : .secondary)
+            .foregroundStyle(sidebarContrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(AOMColor.textGuide))
     }
 
     var body: some View {
@@ -597,7 +597,8 @@ private struct AOMSidebarRowTitle<Badge: View>: View {
             if let shortcut, selected || hovering {
                 ViewThatFits(in: .horizontal) {
                     Text(shortcut)
-                        .font(AOMFont.callout).foregroundStyle(prominence == .increased ? .primary : .secondary)
+                        .font(AOMFont.callout)
+                        .foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(AOMColor.textGuide))
                         .fixedSize()
                     Color.clear.frame(width: 0, height: 0)
                 }
@@ -988,7 +989,7 @@ private struct AOMSidebarStatusBadge: View {
             Text(text).monospacedDigit()
         }
         .font(AOMFont.caption.weight(warning ? .semibold : .regular))
-        .foregroundStyle(prominence == .increased || warning ? .primary : .secondary)
+        .foregroundStyle(prominence == .increased || warning ? AnyShapeStyle(.primary) : AnyShapeStyle(AOMColor.textGuide))
         .lineLimit(1)
         .fixedSize()
         .accessibilityElement(children: .ignore)

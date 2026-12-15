@@ -2124,7 +2124,7 @@ private struct ApplicationAudioEffects: View {
                         "Balance \(AudioBalance.shortLabel(app.balance))",
                         app.magicBoost ? "Magic Boost on" : "Magic Boost off"
                     ]))
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                     Text(service.appEQEnabled(app.bundleID) ? "EQ \(service.appEQPreset(app.bundleID))" : "EQ off")
                         .aomText(AOMFont.callout, AOMColor.textSecondary)
