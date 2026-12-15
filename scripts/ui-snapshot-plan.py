@@ -219,6 +219,12 @@ FIXTURES = {
         dict(enabled=True, savedPreview=False, master="Applied", masterAdjustable=True, rows=5,
              liveMeters=2, appliedRows=3, channelStrips=5),
         "--aom-preview-audio-channels", "--aom-preview-mix-on", layout=True),
+    "text-sample-json": page(10, "Text Actions", SIZES[0], "textActions.sample",
+        dict(state="off", item="formatJSON", enabled=False, localOnly=True, sample="json"),
+        "--aom-preview-text-actions-item", "formatJSON", "--aom-preview-text-actions-names"),
+    "text-sample-korean": page(10, "Text Actions", SIZES[0], "textActions.sample",
+        dict(state="on", item="translate", enabled=True, localOnly=True, sample="korean"),
+        "--aom-preview-text-actions-item", "translate", "--aom-preview-text-actions-on"),
     "workspace-tools": page(1, "Workspace", SIZES[0], "workspace.status",
         dict(state="running", overview=False), "--aom-preview-workspace-tools", "--aom-preview-sidebar-shown"),
     "workspace-paused": page(1, "Workspace", SIZES[0], "workspace.status",
@@ -317,7 +323,8 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: not the actual Settings window")
     if key in ("workspace-customize", "workspace-paused", "workspace-tools", "settings-search-scope-800",
                "clipboard-facets", "launcher-quick-copy", "activity-peak", "menu-context-draft",
-               "capture-list", "selection-actions", "files-recent", "automation-filtered") and not full_marker(facts):
+               "capture-list", "selection-actions", "files-recent", "automation-filtered",
+               "text-sample-json", "text-sample-korean") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
     if key == "workspace-tools":
         grid = info.get("sections", {}).get("workspace.tools", {})

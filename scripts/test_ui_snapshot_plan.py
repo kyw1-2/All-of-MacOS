@@ -265,6 +265,25 @@ class SnapshotPlanTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, key, "light")
 
+    def test_text_action_samples_show_feedback_for_the_requested_local_example(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for key, sample, state, item, enabled in (("text-sample-korean", "korean", "on", "translate", True),
+                                                      ("text-sample-json", "json", "off", "formatJSON", False)):
+                path = Path(folder) / f"{key}-light-w0.json"
+                path.with_suffix(".png").write_bytes(b"paired image")
+                facts = dict(appearance="light", size=[412, 60], visible=[412, 60],
+                             state=state, sample=sample, item=item, enabled=enabled, localOnly=True)
+                for change in ({}, dict(visible=[412, 30]), dict(localOnly=False), dict(enabled=not enabled),
+                               dict(sample="address"), dict(state="off" if state == "on" else "on"), dict(item="copy")):
+                    path.write_text(json.dumps(dict(title="Text Actions", frame=[980, 652], png=[980, 652],
+                                                    backingScaleFactor=1, sections={"textActions.sample": facts | change})))
+                    with self.subTest(key=key, change=change):
+                        if change:
+                            with self.assertRaises(ValueError):
+                                PLAN.check_fixture(Path(folder), key, "light")
+                        else:
+                            PLAN.check_fixture(Path(folder), key, "light")
+
     def test_quick_copy_exposes_only_the_expected_non_destructive_target(self):
         with tempfile.TemporaryDirectory() as folder:
             key = "launcher-quick-copy"
