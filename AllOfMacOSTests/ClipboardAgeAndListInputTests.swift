@@ -12,7 +12,7 @@ final class ClipboardAgeAndListInputTests: XCTestCase {
         for text in ["", " ", "\n", "\u{1B}", "\u{F700}", "\u{0301}", "ab", "🔒", "."] {
             XCTAssertNil(AOMListTypeToFilter.seed(text, modifiers: []))
         }
-        let reserved: [EventModifiers] = [.command, .option, .control, [.command, .shift]]
+        let reserved: [SwiftUI.EventModifiers] = [.command, .option, .control, [.command, .shift]]
         for mods in reserved { XCTAssertNil(AOMListTypeToFilter.seed("c", modifiers: mods)) }
     }
 
