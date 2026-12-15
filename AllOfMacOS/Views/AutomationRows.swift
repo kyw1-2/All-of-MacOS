@@ -41,7 +41,7 @@ extension Trigger {
 
     /// Whether running this from a list could type stored text (a password)
     /// into whatever has focus — those run only from their editor's Test.
-    var aomTypesText: Bool { actions.contains { $0.actionType == .typeText } }
+    var aomTypesText: Bool { ActionTree.contains(.typeText, in: actions) }
 }
 
 /// An automation as a list row: input glyph, title, what it does, and its

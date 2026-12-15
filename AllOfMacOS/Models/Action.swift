@@ -660,6 +660,17 @@ enum ActionTree {
         }
     }
 
+    /// List-level policy checks must cover both branches, including disabled
+    /// steps. Stop at the first match without building rows or reading payloads.
+    static func contains(_ type: ActionType, in actions: [TriggerAction]) -> Bool {
+        for action in actions {
+            if action.actionType == type { return true }
+            if let children = action.parameters.children, contains(type, in: children) { return true }
+            if let other = action.parameters.elseChildren, contains(type, in: other) { return true }
+        }
+        return false
+    }
+
     /// The container a step is in and which of its lists, nil at the top.
     static func parent(of id: UUID, in actions: [TriggerAction]) -> (container: UUID, branch: Branch)? {
         for action in actions {
