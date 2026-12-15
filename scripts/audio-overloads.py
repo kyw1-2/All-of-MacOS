@@ -222,6 +222,11 @@ def event_row(log, aom_executable=DEPLOYED_AOM):
                 recentWindowMS=window)
 
 
+def query_timeout(seconds):
+    # Allow longer log scans without letting an unresponsive store block indefinitely.
+    return min(180, 30 + math.ceil(seconds / 240))
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--last", default="1h", help="Duration such as 20m or 2h")
@@ -243,20 +248,25 @@ def main():
             end = datetime.strptime(args.end, "%Y-%m-%d %H:%M:%S")
         except ValueError:
             cli.error("Use YYYY-MM-DD HH:MM:SS local timestamps.")
-        if not 0 < (end - start).total_seconds() <= 24 * 3600:
+        seconds = (end - start).total_seconds()
+        if not 0 < seconds <= 24 * 3600:
             cli.error("Choose a positive interval no longer than one day.")
         when = ["--start", args.start, "--end", args.end]
         window = {"startLocal": args.start, "endLocal": args.end}
     else:
         duration = re.fullmatch(r"([1-9]\d{0,3})([mh])", args.last)
-        if not duration or int(duration[1]) * (60 if duration[2] == "h" else 1) > 1440:
+        seconds = int(duration[1]) * (3600 if duration[2] == "h" else 60) if duration else 0
+        if not 0 < seconds <= 24 * 3600:
             cli.error("Choose a positive number of minutes or hours, up to one day.")
         when = ["--last", args.last]
         window = {"last": args.last}
     predicate = f"({ANALYTICS_PREDICATE}) OR ({APP_PREDICATE})" if args.event_lines else ANALYTICS_PREDICATE
     cmd = ["/usr/bin/log", "show", *when, "--style", "ndjson", "--predicate", predicate]
     try:
-        runs = subprocess.run(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=90, check=True)
+        runs = subprocess.run(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=query_timeout(seconds), check=True)
+    except subprocess.TimeoutExpired:
+        sys.exit("Core Audio log query timed out; no result. Try a shorter range.")
     except (OSError, subprocess.SubprocessError):
         sys.exit("Unable to read Core Audio logs for this range; no result.")
     messages = []

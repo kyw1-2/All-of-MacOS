@@ -270,8 +270,9 @@ final class AppAudioEngine {
                         if self?.diagnosticDefaultOutput.observe(current) == true {
                             AudioHALOverloadState.shared.noteDefaultChange()
                         }
-                        AudioEventLog.shared.record(.defaultOutputChanged, source: "system",
-                                                    detail: current?.device?.uid ?? (current == nil ? "unknown" : "none"))
+                        let detail = current?.device.map { AudioReceiverKey.make(uid: $0.uid) }
+                            ?? (current == nil ? "unknown" : "none")
+                        AudioEventLog.shared.record(.defaultOutputChanged, source: "system", detail: detail)
                     } else {
                         AudioEventLog.shared.record(.deviceListChanged, source: "system")
                     }

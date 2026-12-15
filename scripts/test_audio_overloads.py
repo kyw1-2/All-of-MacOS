@@ -1,16 +1,26 @@
 #!/usr/bin/env python3
 """Sanitized examples of the two overload sources, never joined."""
-from importlib.machinery import SourceFileLoader
+import importlib.util
 import json
 from pathlib import Path
 import unittest
 
-audio = SourceFileLoader("audio_overloads", str(Path(__file__).with_name("audio-overloads.py"))).load_module()
+spec = importlib.util.spec_from_file_location("audio_overloads", Path(__file__).with_name("audio-overloads.py"))
+if spec is None or spec.loader is None:
+    raise RuntimeError("Unable to load audio-overloads.py")
+audio = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(audio)
 TIME = "2026-12-15 18:01:17.556843+0900"
 LAUNCH = "f7c24d32-c7d2-4e0f-aa9d-7b6dbda69ed4"
 
 
 class AudioOverloadTests(unittest.TestCase):
+    def test_log_query_timeout_scales_to_a_finite_ceiling(self):
+        self.assertEqual(audio.query_timeout(60), 31)
+        self.assertEqual(audio.query_timeout(20 * 60), 35)
+        self.assertEqual(audio.query_timeout(2 * 3600), 60)
+        self.assertEqual(audio.query_timeout(24 * 3600), 180)
+
     def test_observed_analytics_shape_whitelists_fields_and_never_borrows_aom_context(self):
         report = {'processImagePath': '/usr/sbin/coreaudiod', 'subsystem': 'com.apple.audioanalytics',
                   'category': 'carc', 'timestamp': TIME, 'eventMessage':
