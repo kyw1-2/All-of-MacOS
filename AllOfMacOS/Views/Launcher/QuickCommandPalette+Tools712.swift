@@ -144,72 +144,82 @@ extension QuickCommandPalette {
     }
 
     func clipboardDiffItems(_ a: UUID, _ b: UUID) -> [PaletteItem] {
-        guard let one = clipboardStore.entries.first(where: { $0.id == a }), let two = clipboardStore.entries.first(where: { $0.id == b }),
-              let oneText = clipText(one), let twoText = clipText(two) else {
-            return [screenRow("clipdiff.gone", "One of the two copies isn't in the history any more", "Go back with esc",
-                              icon: "exclamationmark.triangle", group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() }, dimmed: true)]
+        let job = PaletteDiffJob.shared
+        guard let one = clipboardStore.entries.first(where: { $0.id == a }),
+              let two = clipboardStore.entries.first(where: { $0.id == b }),
+              let old = clipText(one), let new = clipText(two) else {
+            job.clear()
+            return [screenRow("clipdiff.gone", "One of the copies isn’t available", "Choose two visible text copies.",
+                              icon: "exclamationmark.triangle", group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() })]
         }
-        // The route's first copy on the left (−), its second on the right (+):
-        // the older one first when the screen opens, either way after Swap Sides.
-        let (old, new) = ((one, oneText), (two, twoText))
         let label = { (entry: ClipboardEntry) in
             [entry.sourceName, entry.lastCopiedAt.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.aomMetaLine()
         }
-        let header = "− \(label(old.0))   + \(label(new.0))"
+        let header = "− \(label(one))   + \(label(two))"
         let swap = PaletteAction(title: "Swap Sides", symbol: "arrow.left.arrow.right", effect: .stay) {
-            pop(); push(.clipboardDiff(new.0.id, old.0.id))
+            guard navigation.current == .clipboardDiff(a, b) else { return }
+            pop(); push(.clipboardDiff(b, a))
         }
-        guard let changes = PaletteDiffJob.shared.changes(old.1, new.1, ready: { sourcesChanged() }) else {
+        guard let comparison = job.comparison(old, new, ready: { sourcesChanged() }) else {
             return [screenRow("clipdiff.working", "Comparing…", header, icon: "hourglass", group: nil,
                               primary: PaletteAction(title: "Waiting", effect: .stay) {}, secondaries: [swap], dimmed: true)]
         }
-        guard !changes.isEmpty else {
+        guard case .complete(let report) = comparison, let page = job.page else {
+            return [screenRow("clipdiff.limit", "Too large for an exact comparison", "Copy smaller sections and compare them instead.",
+                              icon: "text.magnifyingglass", group: header, primary: PaletteAction(title: "Back", effect: .stay) { pop() })]
+        }
+        guard !report.rows.isEmpty else {
             return [screenRow("clipdiff.same", "The two texts are the same", header, icon: "equal.circle", group: nil,
                               primary: PaletteAction(title: "Back", effect: .stay) { pop() })]
         }
-        let total = changes.count
-        // 7.13 (GPT UX-06): how much differs, in the header of every row.
-        var counts = (changed: 0, added: 0, removed: 0)
-        for change in changes {
-            switch change {
-            case .changed: counts.changed += 1
-            case .added: counts.added += 1
-            case .removed: counts.removed += 1
-            case .same: break
-            }
+        let total = report.rows.count
+        let group = header + "   ·   " + report.tally
+        func move(_ start: Int, forward: Bool) -> PaletteItem {
+            let title = forward ? "Next Changes" : "Previous Changes"
+            let symbol = forward ? "arrow.down.circle" : "arrow.up.circle"
+            return screenRow("clipdiff.page.\(start)", title, "Go to change \(start + 1) of \(total)",
+                             icon: symbol, group: group, section: .clipboard,
+                             primary: PaletteAction(title: title, symbol: symbol, effect: .stay) {
+                                 guard navigation.current == .clipboardDiff(a, b), job.move(to: start, from: page) else { return }
+                                 selectedID = "clipdiff.\(start)"
+                             }, secondaries: [swap])
         }
-        let tally = [counts.changed > 0 ? "\(counts.changed) changed" : nil, counts.added > 0 ? "\(counts.added) added" : nil,
-                     counts.removed > 0 ? "\(counts.removed) removed" : nil].compactMap { $0 }.joined(separator: ", ")
-        let groupHeader = header + "   ·   " + tally
-        return changes.enumerated().map { index, change in
-            let number = "\(index + 1) of \(total)"
-            let title: String, subtitle: String, icon: String, copy: String
-            switch change {
-            case .changed(let before, let after, let oldSpan, let newSpan):
-                title = "± " + PaletteTextDiff.display(PaletteTextDiff.marked(after, newSpan))
-                subtitle = "was: " + PaletteTextDiff.display(PaletteTextDiff.marked(before, oldSpan))
+        // Don't allocate a launcher action and two mapped, marked strings
+        // per line on the main actor for a document with thousands of edits.
+        var items: [PaletteItem] = []
+        if let previous = page.previous { items.append(move(previous, forward: false)) }
+        for index in page.range {
+            let row = report.rows[index]
+            let title: String, subtitle: String, icon: String
+            switch row.change {
+            case .changed:
+                title = "± " + row.preview
+                subtitle = "was: " + (row.before ?? "")
                 icon = "plusminus.circle"
-                copy = PaletteTextDiff.display(after)
-            case .added(let line):
-                title = "+ " + (line.isEmpty ? "(empty line)" : PaletteTextDiff.display(line))
+            case .added:
+                title = "+ " + row.preview
                 subtitle = "only on the right (+)"
                 icon = "plus.circle"
-                copy = PaletteTextDiff.display(line)
-            case .removed(let line):
-                title = "− " + (line.isEmpty ? "(empty line)" : PaletteTextDiff.display(line))
+            case .removed:
+                title = "− " + row.preview
                 subtitle = "only on the left (−)"
                 icon = "minus.circle"
-                copy = PaletteTextDiff.display(line)
-            case .same(let line):
-                title = line; subtitle = ""; icon = "equal.circle"; copy = line
+            case .same: continue
             }
-            var row = screenRow("clipdiff.\(index)", title, subtitle, icon: icon, group: groupHeader, section: .clipboard,
-                                primary: PaletteAction(title: "Copy This Line", symbol: "doc.on.doc", effect: .stay) {
-                                    copyToClipboard(copy, announce: String(copy.prefix(60)))
-                                }, secondaries: [swap])
-            row.accessory = number
-            return row
+            items.append(screenRow("clipdiff.\(index)", title, subtitle, icon: icon, group: group, section: .clipboard,
+                                   primary: PaletteAction(title: "Copy This Line", symbol: "doc.on.doc", effect: .stay) {
+                                       guard navigation.current == .clipboardDiff(a, b),
+                                             let left = clipboardStore.entries.first(where: { $0.id == a }).flatMap(clipText),
+                                             let right = clipboardStore.entries.first(where: { $0.id == b }).flatMap(clipText),
+                                             let copy = job.line(at: index, on: page, old: left, new: right) else {
+                                           screens.show("The comparison changed. Choose the line again.")
+                                           return
+                                       }
+                                       copyToClipboard(copy, announce: String(copy.prefix(60)))
+                                   }, secondaries: [swap], accessory: "\(index + 1) of \(total)"))
         }
+        if let next = page.next { items.append(move(next, forward: true)) }
+        return items
     }
 
     // MARK: Free times (#3)
