@@ -17,6 +17,20 @@ extension SettingsSearch {
         }
     }
 
+    /// Grouped rows often share an entire pane path. Remember one lookup
+    /// for this scan only; both the word and the path must match before
+    /// reusing a result. A title/keyword hit still skips path work entirely.
+    fileprivate struct PathCheck {
+        private var previous: (text: String, word: String, found: Bool)?
+
+        mutating func contains(_ word: String, in text: String) -> Bool {
+            if let previous, previous.word == word, previous.text == text { return previous.found }
+            let found = text.contains(word)
+            previous = (text, word, found)
+            return found
+        }
+    }
+
     /// Build once per Settings window. A match in a control's name should
     /// never be buried below a passing reference to it in another pane.
     struct IndexedRow {
@@ -44,11 +58,16 @@ extension SettingsSearch {
         /// Match every word, even when a phrase spans the path and title.
         /// A full title beats a prefix, then a phrase, then individual words.
         func rank(_ query: Query) -> (Int, Int)? {
+            var check = PathCheck()
+            return rank(query, check: &check)
+        }
+
+        fileprivate func rank(_ query: Query, check: inout PathCheck) -> (Int, Int)? {
             var score = 0
             for word in query.terms {
                 if title.contains(word) { score += 8 }
                 else if keywords.contains(word) { score += 4 }
-                else if path.contains(word) { score += 2 }
+                else if check.contains(word, in: path) { score += 2 }
                 else if subtitle.contains(word) { score += 1 }
                 else { return nil }
             }
@@ -85,8 +104,9 @@ extension SettingsSearch {
             }
             guard let search = Query(query) else { return [] }
             var matches: [(rank: (Int, Int), offset: Int)] = []
+            var check = PathCheck()
             for (offset, row) in rows.enumerated() {
-                if let rank = row.rank(search) { matches.append((rank, offset)) }
+                if let rank = row.rank(search, check: &check) { matches.append((rank, offset)) }
             }
             matches.sort { a, b in
                 a.rank == b.rank ? a.offset < b.offset : a.rank > b.rank
