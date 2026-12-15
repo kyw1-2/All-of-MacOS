@@ -158,6 +158,9 @@ struct QuickCommandPalette: View {
         var accessory: String?
         /// An app or file icon instead of the symbol.
         var image: NSImage?
+        /// A reference, not a path copied into every launcher result.
+        var latestFile: PaletteLatestFile?
+        var actionSubject: String { latestFile != nil && !subtitle.isEmpty ? subtitle : title }
         /// Shown but unavailable (a disabled menu item).
         var isDimmed = false
         /// 5.0: a destination's own mark (pages, Settings categories).

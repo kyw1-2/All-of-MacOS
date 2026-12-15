@@ -57,6 +57,90 @@ final class LauncherActionContextTests: XCTestCase {
         XCTAssertEqual(invoked, 1)
     }
 
+    func testNewDownloadWithSameDisplayNameCannotInheritPanelOrQuickChoice() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let firstURL = folder.appendingPathComponent("Report.pages")
+        let secondURL = folder.appendingPathComponent("other/Report.pages")
+        try FileManager.default.createDirectory(at: secondURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        for url in [firstURL, secondURL] { try Data([1]).write(to: url) }
+        let firstTicket = await PaletteLatestFile.capture(firstURL)
+        let nextTicket = await PaletteLatestFile.capture(secondURL)
+        let first = try XCTUnwrap(firstTicket)
+        let next = try XCTUnwrap(nextTicket)
+        let reveal = Action(title: "Show in Finder", quickRole: .reveal) { XCTFail("Not an activation test") }
+        var old = item([reveal])
+        old.latestFile = first
+        let target = Palette.ActionTarget(item: old, actions: old.actions)
+        let choice = try XCTUnwrap(Choice(old, source: source))
+        XCTAssertEqual(choice.subject, "Report.pages")
+        XCTAssertTrue(target.matches(old, actions: old.actions))
+        var replacement = old
+        replacement.latestFile = next
+        XCTAssertFalse(target.matches(replacement, actions: replacement.actions))
+        XCTAssertNil(choice.resolve(replacement, source: source))
+
+        let service = PaletteRecentFiles()
+        let oldFile = PaletteFile(url: firstURL, name: "Report.pages", date: .distantPast, latest: first)
+        let newFile = PaletteFile(url: secondURL, name: "Report.pages", date: .distantPast, latest: next)
+        service.showSamples([], download: oldFile, screenshot: nil)
+        XCTAssertTrue(service.contains(first))
+        service.showSamples([], download: newFile, screenshot: nil)
+        XCTAssertFalse(service.contains(first))
+        XCTAssertTrue(service.contains(next))
+        service.showSamples([], download: nil, screenshot: nil)
+        XCTAssertFalse(service.contains(next))
+    }
+
+    func testLatestFileRejectsSamePathReplacementAndDisappearanceAfterDismissal() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("capture.png")
+        try Data([1]).write(to: path)
+        let captured = await PaletteLatestFile.capture(path)
+        let ticket = try XCTUnwrap(captured)
+        let initial = await ticket.check()
+        XCTAssertEqual(initial, .same)
+        XCTAssertTrue(initial.allows(revealing: false))
+        // Keep the original allocated; replace with the same bytes and name.
+        try FileManager.default.moveItem(at: path, to: folder.appendingPathComponent("other.png"))
+        try Data([1]).write(to: path)
+        let replacement = await ticket.check()
+        XCTAssertEqual(replacement, .changed)
+        XCTAssertFalse(replacement.allows(revealing: false))
+        XCTAssertFalse(replacement.allows(revealing: true))
+        try FileManager.default.removeItem(at: path)
+        let missing = await ticket.check()
+        let absent = await PaletteLatestFile.capture(path)
+        XCTAssertEqual(missing, .missing)
+        XCTAssertFalse(missing.allows(revealing: false))
+        XCTAssertNil(absent)
+        try FileManager.default.createSymbolicLink(at: path, withDestinationURL: folder.appendingPathComponent("other.png"))
+        let redirected = await ticket.check()
+        XCTAssertEqual(redirected, .changed)
+        XCTAssertFalse(redirected.allows(revealing: true))
+    }
+
+    func testUnverifiedLatestItemOffersFinderReviewButNeverAnAutomaticOpen() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let link = folder.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.appendingPathComponent("missing"))
+        let captured = await PaletteLatestFile.capture(link)
+        let file = try XCTUnwrap(captured)
+        let verdict = await file.check()
+        XCTAssertTrue(file.needsReview)
+        XCTAssertEqual(verdict, .reviewOnly)
+        XCTAssertFalse(verdict.allows(revealing: false))
+        XCTAssertTrue(verdict.allows(revealing: true))
+    }
+
+    private func makeFolder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        return url
+    }
+
     func testActionHeaderKeepsAVisibleTargetEvenWhenTheActionsReplaceTheList() {
         for width: CGFloat in [360, 420, 599] {
             let editor = Plan.fieldWidth(in: width)

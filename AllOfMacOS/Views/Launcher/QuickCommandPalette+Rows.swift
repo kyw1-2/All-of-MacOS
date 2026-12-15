@@ -504,7 +504,7 @@ extension QuickCommandPalette {
         let isVisible = target == nil || listing.contains(index)
         let action = isVisible ? Self.footerAction(for: item, presented: target, index: index, actions: listing.actions) : nil
         let subject = action.flatMap { command in
-            item.map { Self.footerSubject(verb: command.title, target: $0.title) }
+            item.map { Self.footerSubject(verb: command.title, target: $0.actionSubject) }
         }
         let path = navigation.current.map { _ in navigation.breadcrumb.joined(separator: " › ") }
             ?? item.map { sectionTitle($0.section) } ?? "All of MacOS"
@@ -525,6 +525,7 @@ extension QuickCommandPalette {
                     chooseAction(at: index, target: target)
                 } else if isPresented, !showsActions, let item, let current = selection(in: results),
                           source == resultsCache.key, current.id == item.id, current.title == item.title,
+                          current.latestFile === item.latestFile,
                           current.primary.title == item.primary.title,
                           current.primary.isDestructive == item.primary.isDestructive,
                           current.primary.effect == item.primary.effect {
@@ -575,8 +576,9 @@ extension QuickCommandPalette {
             HStack(spacing: AOMSpace.x2) {
                 if width >= 600 { badge(item, selected: false) }
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text("Actions for").aomText(AOMFont.caption, AOMColor.textGuide)
-                    Text(item.title)
+                    Text(item.latestFile == nil ? "Actions for" : item.title)
+                        .aomText(AOMFont.caption, AOMColor.textGuide).lineLimit(1)
+                    Text(item.actionSubject)
                         .aomText(AOMFont.headline, AOMCraftColor.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -584,7 +586,7 @@ extension QuickCommandPalette {
             }
             .padding(.horizontal, AOMSpace.x4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .help(item.title)
+            .help(item.actionSubject)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Divider()

@@ -226,6 +226,7 @@ extension QuickCommandPalette {
     }
 
     func sendPayload(for item: PaletteItem) -> PaletteSendPayload? {
+        if let target = item.latestFile, !recentFiles.contains(target) { return nil }
         guard let text = item.sendText, !text.isEmpty else { return nil }
         let entry: UUID? = {
             for prefix in ["cliphistory.", "clipboard."] where item.id.hasPrefix(prefix) {
