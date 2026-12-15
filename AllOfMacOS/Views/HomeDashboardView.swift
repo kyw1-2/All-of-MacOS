@@ -343,6 +343,7 @@ struct AOMHomeView: View {
             WorkspaceDestinationKey(title: "Displays", symbol: "display") { DisplayMenu.present() }
             WorkspaceDestinationKey(title: "Audio · Mixer", symbol: AOMSidebarRoutes.symbol(for: .audio), action: openAudio)
                 .help("Open Audio on the Mixer tab")
+                .accessibilityLabel("Open the Mixer in Audio")
             WorkspaceDestinationKey(title: "Keyboard Shortcuts", symbol: "keyboard") { openSettingsTarget("shortcuts") }
         }
         .accessibilityElement(children: .contain)
@@ -1261,7 +1262,7 @@ struct AOMHomeView: View {
                                             title: "Copied “\(entry.title)”\(source)", date: entry.lastCopiedAt,
                                             open: { copy(entry) },
                                             menu: [("Show in Clipboard", { appState.selectedMainTab = .clipboard })],
-                                            openLabel: "Copy", groupKey: "clip.\(entry.id)"))
+                                            openLabel: "Copy", groupKey: "clip.\(entry.id)", subject: "“\(entry.title)”\(source)"))
         }
         return Array(WorkspaceActivity.grouped(events.sorted { $0.date > $1.date }).prefix(Self.recentLimit))
     }
@@ -1496,6 +1497,7 @@ private struct WorkspaceAttentionRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(item.actionTitle, action: item.action)
                 .buttonStyle(AOMSoftButtonStyle())
+                .accessibilityLabel("\(item.actionTitle): \(item.text)")
             if item.kind == .suggestion {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")

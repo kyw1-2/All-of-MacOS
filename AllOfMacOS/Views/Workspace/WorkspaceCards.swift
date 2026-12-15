@@ -188,6 +188,20 @@ struct WorkspaceActivity: Identifiable {
 
     var count: Int { max(1, dates.count) }
 
+    var primaryLabel: String {
+        switch module {
+        case .automation:
+            if let subject { return "Open automation: \(subject)" }
+            return "Open Automation list: \(title)"
+        case .capture: return "Edit capture: \(subject ?? title)"
+        default: return "\(openLabel): \(subject ?? title)"
+        }
+    }
+
+    func disclosureLabel(expanded: Bool) -> String {
+        "\(expanded ? "Hide" : "Show") \(count) run times for \(subject ?? title)"
+    }
+
     /// Pure (Codex Workspace P2): neighbours with the same module and key
     /// — "Ran “Button 4”" five times in a row — become one line with their
     /// count and latest time; `events` is newest first. Two captures or two
@@ -360,8 +374,16 @@ struct WorkspaceActivityRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(AOMRowButtonStyle())
-                .accessibilityLabel("\(event.openLabel): \(event.title)")
+                .help(event.primaryLabel)
+                .accessibilityLabel(event.primaryLabel)
+                .accessibilityValue(event.count > 1
+                    ? "\(event.count) runs, last \(AOMRelativeTime.string(event.date))"
+                    : AOMRelativeTime.string(event.date))
                 if event.count > 1 {
+                    AOMDivider(axis: .vertical)
+                        .frame(height: AOMIcon.row)
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
                     Button { expanded.toggle() } label: {
                         Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
@@ -369,8 +391,8 @@ struct WorkspaceActivityRow: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(AOMRowButtonStyle())
-                    .help(expanded ? "Hide run times" : "Show each run time")
-                    .accessibilityLabel(expanded ? "Hide the \(event.count) run times" : "Show the \(event.count) run times")
+                    .help(event.disclosureLabel(expanded: expanded))
+                    .accessibilityLabel(event.disclosureLabel(expanded: expanded))
                     .padding(.trailing, AOMSpace.x1)
                 }
             }
@@ -398,12 +420,9 @@ struct WorkspaceActivityRow: View {
                 Button(item.0, action: item.1)
             }
         }
-        .help(event.openLabel == "Open" ? event.title : "\(event.openLabel): \(event.title)")
+        // The primary and disclosure buttons are separate targets. The
+        // container must not advertise a third redundant Open action.
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(event.count > 1
-            ? "\(event.title), \(event.count) times, last \(AOMRelativeTime.string(event.date))"
-            : "\(event.title), \(AOMRelativeTime.string(event.date))")
-        .accessibilityAction(named: event.openLabel, event.open)
     }
 }
 

@@ -12,6 +12,18 @@ final class WorkspaceRecentTargetTests: XCTestCase {
         return try XCTUnwrap(ctx.makeImage())
     }
 
+    func testPrimaryVerbAndDisclosureAnnounceDifferentTargets() {
+        let now = Date()
+        let row = WorkspaceActivity(id: "sample", module: .automation, title: "Ran Open Notes", date: now,
+                                    open: {}, dates: [now, now.addingTimeInterval(-1)], subject: "Open Notes")
+        XCTAssertEqual(row.primaryLabel, "Open automation: Open Notes")
+        XCTAssertEqual(row.disclosureLabel(expanded: false), "Show 2 run times for Open Notes")
+        XCTAssertEqual(row.disclosureLabel(expanded: true), "Hide 2 run times for Open Notes")
+        let clip = WorkspaceActivity(id: "clip", module: .clipboard, title: "Copied example", date: now,
+                                    open: {}, openLabel: "Copy", subject: "example")
+        XCTAssertEqual(clip.primaryLabel, "Copy: example")
+    }
+
     func testCaptureTicketDoesNotRetainOrReaddressAnEditedOrRestoredCapture() throws {
         let id = UUID()
         let date = Date()
