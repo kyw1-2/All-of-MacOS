@@ -182,6 +182,9 @@ struct WorkspaceActivity: Identifiable {
     /// ("run.<id>", or "run.input.<name>" for an older record), a capture's
     /// or a clip's own id. Lines without one join by title.
     var groupKey: String? = nil
+    /// A shorter subject for the row. The full event remains the spoken
+    /// label and help, including deleted/unknown automation attribution.
+    var subject: String? = nil
 
     var count: Int { max(1, dates.count) }
 
@@ -320,54 +323,57 @@ struct WorkspaceActivityRow: View {
     /// verb is visible before the click: a clip copies; a capture edits.
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
+            HStack(spacing: AOMSpace.x1) {
+                Button(action: event.open) {
+                    HStack(spacing: AOMSpace.rowInset) {
+                        Image(systemName: event.module.tab.identity.outlineSymbol)
+                            .aomText(AOMFont.section, AOMColor.textGuide)
+                            .frame(width: AOMIcon.identityRow)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                            Text(event.subject ?? event.title)
+                                .aomText(AOMFont.headline, AOMColor.text)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            HStack(spacing: AOMSpace.x1) {
+                                Text(event.module.title)
+                                Text("·")
+                                if event.count > 1 {
+                                    Text("\(event.count) runs")
+                                    Text("·")
+                                }
+                                AOMPageTimeline(every: 30) { context in
+                                    Text(AOMRelativeTime.string(event.date, now: context.date))
+                                }
+                            }
+                            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                            .lineLimit(1)
+                        }
+                        Spacer(minLength: AOMSpace.x1)
+                        Text(event.openLabel)
+                            .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
+                            .fixedSize()
+                    }
+                    .padding(.horizontal, AOMSpace.rowInset)
+                    .padding(.vertical, AOMSpace.x2)
+                    .frame(minHeight: AOMSize.rowDouble + AOMSpace.x3)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(AOMRowButtonStyle())
+                .accessibilityLabel("\(event.openLabel): \(event.title)")
                 if event.count > 1 {
                     Button { expanded.toggle() } label: {
-                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(AOMRowButtonStyle())
-                    .help(expanded ? "Hide the times" : "Show each time")
-                    .accessibilityLabel(expanded ? "Hide the \(event.count) times" : "Show the \(event.count) times")
-                } else {
-                    Image(systemName: event.module.symbol)
-                        .aomText(AOMFont.section, AOMColor.textGuide)
-                        .frame(width: AOMIcon.hitArea)
-                        .accessibilityHidden(true)
+                    .help(expanded ? "Hide run times" : "Show each run time")
+                    .accessibilityLabel(expanded ? "Hide the \(event.count) run times" : "Show the \(event.count) run times")
+                    .padding(.trailing, AOMSpace.x1)
                 }
-                Button(action: event.open) {
-                    HStack(spacing: AOMSpace.x2) {
-                        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                            Text(event.title)
-                                .aomText(AOMFont.headline, AOMColor.text)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            HStack(spacing: AOMSpace.x2) {
-                                Text(event.module.title)
-                                if event.count > 1 { Text("\(event.count) times") }
-                                AOMPageTimeline(every: 30) { context in
-                                    Text(AOMRelativeTime.string(event.date, now: context.date))
-                                }
-                            }
-                            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
-                            .lineLimit(1)
-                        }
-                        Spacer(minLength: AOMSpace.x1)
-                        Text(event.openLabel)
-                            .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
-                            .fixedSize()
-                    }
-                    .padding(.horizontal, AOMSpace.x2)
-                    .padding(.vertical, AOMSpace.x1)
-                    .frame(minHeight: AOMSize.rowDouble)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(AOMRowButtonStyle())
-                .accessibilityLabel("\(event.openLabel): \(event.title)")
             }
-            .padding(.horizontal, AOMSpace.x1)
             if expanded, event.count > 1 {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     ForEach(Array(event.dates.enumerated()), id: \.offset) { _, date in
@@ -407,6 +413,14 @@ struct WorkspaceActivityRow: View {
 struct WorkspaceDay: Identifiable, Equatable {
     enum Kind: String, CaseIterable, Identifiable {
         case actions, captures, copies
+        var destination: AOMMainTab {
+            switch self {
+            case .actions: return .insights
+            case .captures: return .capture
+            case .copies: return .clipboard
+            }
+        }
+
         var title: String {
             switch self {
             case .actions: return "Actions"
@@ -432,25 +446,42 @@ struct WorkspaceDay: Identifiable, Equatable {
     }
 }
 
-/// Quiet counts need no colour key; the chart itself is in Activity.
+/// The three figures are one navigation strip, not three dashboard cards.
 struct WorkspaceFigure: View {
     let value: Int
-    let label: String
+    let kind: WorkspaceDay.Kind
+    let action: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-            Text(value.formatted())
-                .aomText(AOMFont.metricLarge, value == 0 ? AOMColor.textSecondary : AOMColor.text)
-                .contentTransition(.numericText())
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .aomText(AOMFont.callout, AOMColor.textGuide)
-                .lineLimit(1)
+        Button(action: action) {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: kind.destination.identity.outlineSymbol)
+                    .aomText(AOMFont.section, AOMColor.textGuide)
+                    .frame(width: AOMIcon.identityRow)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text(value.formatted())
+                        .aomText(AOMFont.metricLarge.monospacedDigit(), value == 0 ? AOMColor.textSecondary : AOMColor.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(kind.title)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, AOMSpace.rowInset)
+            .frame(minHeight: AOMSize.commandField)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label) today: \(value)")
+        .buttonStyle(AOMRowButtonStyle())
+        .help("Open \(kind.destination.title)")
+        .accessibilityLabel("\(kind.title) today: \(value)")
+        .accessibilityHint("Open \(kind.destination.title)")
     }
 }
 

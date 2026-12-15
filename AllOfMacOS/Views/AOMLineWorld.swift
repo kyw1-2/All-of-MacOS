@@ -18,8 +18,17 @@ enum WorkspaceLookup {
         guard !query.isEmpty else { return [] }
         let matches = AOMFeatureSearch.results(query: query, group: nil)
         let folded = query.lowercased()
-        let prefix = matches.filter { $0.title.lowercased().hasPrefix(folded) }
-        return prefix + matches.filter { !prefix.contains($0) }
+        var prefix: [AOMMainTab] = []
+        var remaining: [AOMMainTab] = []
+        for tab in matches {
+            if tab.title.lowercased().hasPrefix(folded) { prefix.append(tab) } else { remaining.append(tab) }
+        }
+        return prefix + remaining
+    }
+
+    /// A stale highlighted row must never override a newly typed command.
+    static func destination(_ query: String, selected: AOMMainTab?, visible: [AOMMainTab]) -> AOMMainTab? {
+        selected.flatMap { visible.contains($0) ? $0 : nil } ?? exact(query)
     }
 
     /// Moving back past either end restores the field's default Return action.
@@ -41,7 +50,7 @@ enum WorkspaceLookup {
 }
 
 struct AOMLauncherField: View {
-    @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
+    @Environment(\.controlActiveState) private var activeState
     @EnvironmentObject private var appState: AppState
     @Environment(\.aomPageActivity) private var pageActivity
     @FocusState private var focused: Bool
@@ -65,13 +74,9 @@ struct AOMLauncherField: View {
         return .handled
     }
 
-    private var keys: String {
-        hotKeys.registeredLauncher?.displayString ?? AOMPaletteShortcut.current(appState.currentPreset).displayString
-    }
-
     var body: some View {
         let matches = Array(WorkspaceLookup.matches(query).prefix(5))
-        let target = selection.flatMap { matches.contains($0) ? $0 : nil } ?? WorkspaceLookup.exact(query)
+        let target = WorkspaceLookup.destination(query, selected: selection, visible: matches)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AOMSpace.x3) {
                 Image(systemName: "magnifyingglass")
@@ -80,24 +85,34 @@ struct AOMLauncherField: View {
                 TextField("", text: searchText)
                     .background(alignment: .leading) {
                         if query.isEmpty {
-                            Text("Find tools or run a command")
-                                .aomText(AOMFont.command, AOMColor.textGuide)
-                                .lineLimit(1)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
+                            HStack(spacing: AOMSpace.x2) {
+                                Text("Find a tool or command")
+                                    .aomText(AOMFont.command, AOMColor.textGuide)
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                                AOMKeycap(text: "⌘F", prominent: true)
+                            }
+                            .padding(.trailing, AOMSpace.x2)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                         }
                     }
                     .font(AOMFont.command)
                     .textFieldStyle(.plain).focusEffectDisabled()
                     .focused($focused)
                     .accessibilityLabel("Search Workspace and Launcher")
+                    .accessibilityHint("Find with Command F. Return opens a selected page or exact title. Otherwise it searches Launcher.")
                     .onKeyPress(.downArrow) { navigate(matches, down: true) }
                     .onKeyPress(.upArrow) { navigate(matches, down: false) }
                     .onChange(of: focused) { _, active in if !active { selection = nil } }
                     .onSubmit {
                         guard pageActivity.isActive, !composing else { return }
-                        if let tab = selection ?? WorkspaceLookup.exact(query) { open(tab) }
-                        else { launch() }
+                        let visible = Array(WorkspaceLookup.matches(query).prefix(5))
+                        if let tab = WorkspaceLookup.destination(query, selected: selection, visible: visible) {
+                            open(tab)
+                        } else {
+                            launch()
+                        }
                     }
                     .onExitCommand {
                         guard !composing else { return }
@@ -113,21 +128,23 @@ struct AOMLauncherField: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear search")
-                }
-                Button(action: launch) {
-                    HStack(spacing: AOMSpace.x2) {
-                        Text("Launcher").font(AOMFont.callout.weight(.medium))
-                        if query.isEmpty { AOMKeycap(text: keys, prominent: true) }
-                        else { Image(systemName: "arrow.up.forward") }
+                    // At rest the shell owns Launcher. With a query this is
+                    // a different command: hand this text to wider search.
+                    Button(action: launch) {
+                        HStack(spacing: AOMSpace.x1) {
+                            Text("Launcher").font(AOMFont.callout.weight(.medium))
+                            Image(systemName: "arrow.up.forward").accessibilityHidden(true)
+                        }
+                        .foregroundStyle(AOMColor.textGuide)
+                        .padding(.horizontal, AOMSpace.x2)
+                        .frame(minHeight: AOMSize.rowStandard)
+                        .contentShape(Rectangle())
                     }
-                    .foregroundStyle(AOMColor.textGuide)
-                    .padding(.horizontal, AOMSpace.x2)
-                    .frame(minHeight: AOMSize.rowStandard)
-                    .contentShape(Rectangle())
+                    .buttonStyle(AOMRowButtonStyle())
+                    .fixedSize()
+                    .help("Open Launcher with this search")
+                    .accessibilityLabel("Search in Launcher")
                 }
-                .buttonStyle(AOMRowButtonStyle())
-                .fixedSize()
-                .help("Open Launcher with this search")
             }
             .padding(.leading, AOMSpace.x4)
             .padding(.trailing, AOMSpace.x2)
@@ -136,24 +153,31 @@ struct AOMLauncherField: View {
                 AOMDivider()
                 VStack(spacing: 0) {
                     ForEach(matches, id: \.self) { tab in
+                        let selected = selection == tab
+                        let active = activeState != .inactive
                         Button { open(tab) } label: {
                             HStack(spacing: AOMSpace.x3) {
-                                AOMToolGlyph(tab)
+                                Image(systemName: tab.identity.outlineSymbol)
+                                    .frame(width: AOMIcon.sidebarGlyph)
+                                    .accessibilityHidden(true)
                                 Text(tab.title).font(AOMFont.headline)
                                 Spacer(minLength: AOMSpace.x1)
                                 if target == tab {
-                                    AOMKeycap(text: "↩")
+                                    AOMKeycap(text: "↩", onSelection: selected && active)
                                 } else if let keys = tab.pageShortcutLabel {
                                     AOMKeycap(text: keys)
                                 }
-                                Image(systemName: "chevron.right").foregroundStyle(AOMColor.textGuide)
+                                Image(systemName: "chevron.right")
+                                    .foregroundStyle(selected ? AOMColor.selectionInkSecondary(active: active) : AOMColor.textGuide)
+                                    .accessibilityHidden(true)
                             }
+                            .foregroundStyle(selected ? AOMColor.selectionInk(active: active) : AOMColor.text)
                             .padding(.horizontal, AOMSpace.x3)
                             .frame(minHeight: AOMSize.rowDetail)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(AOMRowButtonStyle())
-                        .background(selection == tab ? AOMColor.accent.opacity(0.12) : Color.clear,
+                        .background(selected ? AOMColor.selectionFill(active: active) : Color.clear,
                                     in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                         .accessibilityAddTraits(.aomSelected(selection == tab))
                         .accessibilityLabel("Open \(tab.title)")

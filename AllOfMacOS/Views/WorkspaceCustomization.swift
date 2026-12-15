@@ -100,7 +100,7 @@ final class AOMWorkspaceLayout: ObservableObject {
             case .tools: return "Tools"
             case .productivity: return "Productivity"
             case .quickActions: return "Quick Actions"
-            case .recent: return "Recent Activity"
+            case .recent: return "Recent Work"
             case .today: return "Today"
             case .thisMac: return "This Mac"
             }
