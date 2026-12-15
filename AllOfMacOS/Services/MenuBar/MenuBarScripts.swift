@@ -37,6 +37,14 @@ struct MenuBarScriptOutput: Equatable {
         return result
     }
 
+    /// 8.0.2 (Ghidra, SwiftBar's plugin content setter, 0002800 row 69,
+    /// compares the old and new output and updates only on a change): what a
+    /// run printed, its failure and the appearance. An equal signature means
+    /// the item and its menu are already right and aren't rebuilt.
+    static func signature(stdout: String, failure: String?, dark: Bool) -> String {
+        (dark ? "D" : "L") + "\u{1}" + (failure ?? "") + "\u{1}" + stdout
+    }
+
     /// Pure: `key=value` pairs; a value in single or double quotes may hold spaces.
     static func params(_ text: String) -> [String: String] {
         var result: [String: String] = [:]
@@ -97,6 +105,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
         let item: NSStatusItem
         var menu = NSMenu()
         let presenter = StatusMenuPresenter()
+        /// 8.0.2: what the item shows now (`MenuBarScriptOutput.signature`).
+        var signature: String?
     }
 
     private var shown: [String: Shown] = [:]
@@ -274,10 +284,19 @@ final class MenuBarScripts: NSObject, ObservableObject {
     }
 
     private func show(_ script: Script, result: StreamingCommand.Result) {
-        var entry = shown[script.id] ?? newEntry(script)
         let failure: String? = result.status == 0 && !result.timedOut ? nil
             : result.timedOut ? "Stopped after a minute"
             : (result.stderr.split(separator: "\n").last.map(String.init) ?? "Exit code \(result.status)")
+        // 8.0.2: an interval script that printed the same thing again leaves
+        // the item and its menu as they are.
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let signature = MenuBarScriptOutput.signature(stdout: result.stdout, failure: failure, dark: dark)
+        if shown[script.id]?.signature == signature {
+            setStatus(failure.map(Status.failed) ?? .shown, script)
+            return
+        }
+        var entry = shown[script.id] ?? newEntry(script)
+        entry.signature = signature
         let output = failure == nil ? MenuBarScriptOutput.parse(result.stdout) : MenuBarScriptOutput()
         setStatus(failure.map(Status.failed) ?? .shown, script)
         if let button = entry.item.button {

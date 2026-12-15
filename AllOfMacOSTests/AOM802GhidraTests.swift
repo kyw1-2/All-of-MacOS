@@ -148,4 +148,14 @@ final class AOM802GhidraTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: occupied.inTrash.path))
         XCTAssertTrue(outcome.summary.hasPrefix("Put back 1 item"))
     }
+
+    // MARK: E5 unchanged script output isn't redrawn (SwiftBar content setter)
+
+    func testScriptOutputSignatureChangesOnlyWithWhatIsShown() {
+        let base = MenuBarScriptOutput.signature(stdout: "12:00\n---\nOpen", failure: nil, dark: true)
+        XCTAssertEqual(base, MenuBarScriptOutput.signature(stdout: "12:00\n---\nOpen", failure: nil, dark: true))
+        XCTAssertNotEqual(base, MenuBarScriptOutput.signature(stdout: "12:01\n---\nOpen", failure: nil, dark: true))
+        XCTAssertNotEqual(base, MenuBarScriptOutput.signature(stdout: "12:00\n---\nOpen", failure: nil, dark: false))
+        XCTAssertNotEqual(base, MenuBarScriptOutput.signature(stdout: "12:00\n---\nOpen", failure: "Exit code 1", dark: true))
+    }
 }
