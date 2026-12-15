@@ -154,7 +154,8 @@ struct AllOfMacOSApp: App {
                     .keyboardShortcut(tab.pageShortcut)
                 }
                 Divider()
-                AOMSearchMenuItem(appState: appState, showMainWindow: { appDelegate.showMainWindow() })
+                AOMSearchMenuItem(showLauncher: { AOMLauncherController.shared.show() },
+                                  showPreview: { appState.showingCommandPalette = true })
                 Button("Customize Workspace…") {
                     appDelegate.showMainWindow()
                     appState.selectedMainTab = .home
