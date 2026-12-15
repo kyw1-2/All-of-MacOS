@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The idle-app rules (Quitter): one row per app with its live idle time,
 /// memory and what happens next, the Hide and Quit thresholds, the rule's
-/// switch and a ⋯ menu; then Add App and Quit Idle Apps Now.
+/// switch and a ⋯ menu; then Add App and an explicit review before quitting.
 struct FocusIdleAppsSection: View {
     @ObservedObject var idle: FocusIdleAppsController
     @ObservedObject var lists: FocusListsStore
@@ -27,10 +27,7 @@ struct FocusIdleAppsSection: View {
                     EmptyView()
                 }
             }
-            if rules.isEmpty {
-                AOMInlineEmpty(symbol: "moon.zzz", message: "No idle-app rules yet.")
-                    .overlay(alignment: .top) { AOMRowDivider() }
-            } else {
+            if !rules.isEmpty {
                 AOMPageTimeline(every: 5) { context in
                     let rows = idle.rows(now: context.date)
                     ForEach(rows) { row in
@@ -43,27 +40,43 @@ struct FocusIdleAppsSection: View {
                 FocusAddAppMenu(excluded: Set(rules.map(\.bundleID))) { app in
                     lists.addIdleRule(for: app)
                 }
-                Spacer(minLength: AOMSpace.x2)
-                Button {
-                    FocusModule.quitIdleAppsNow()
-                } label: {
-                    Label("Quit Idle Apps Now", systemImage: "memorychip")
+                if rules.isEmpty {
+                    Text("Add an app to set its idle time.")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .disabled(rules.isEmpty)
-                .help("Quits the listed apps that aren't in use, after asking")
+                Spacer(minLength: AOMSpace.x2)
+                if !rules.isEmpty {
+                    let canReview = Self.hasQuitRule(in: rules)
+                    Button {
+                        guard !PresetManager.isUIPreview, Self.hasQuitRule(in: lists.lists.idleRules) else { return }
+                        FocusModule.quitIdleAppsNow()
+                    } label: {
+                        Label("Review Apps to Quit…", systemImage: "list.bullet")
+                    }
+                    .disabled(!canReview)
+                    .help(canReview ? "Review eligible listed apps before quitting. Manual review ignores the timer and AOM pause."
+                                    : "To review apps, turn on at least one rule that allows quitting.")
+                }
             }
             .controlSize(.small)
             .padding(.horizontal, AOMSpace.rowInset)
             .padding(.vertical, AOMSpace.x2)
             .overlay(alignment: .top) { AOMRowDivider() }
         }
-        .aomVisibleTask {
-            // Memory is read only while this section is on screen.
+        // An empty rule list needs neither a 10-second timer nor a scan
+        // of running apps. Re-evaluate immediately on add or removal.
+        .aomVisibleTask(id: rules.map(\.bundleID)) {
+            guard !rules.isEmpty else { return }
             while !Task.isCancelled {
                 idle.refreshMemory()
-                try? await Task.sleep(for: .seconds(10))
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
             }
         }
+    }
+
+    static func hasQuitRule(in rules: [FocusIdleRule]) -> Bool {
+        rules.contains { $0.isEnabled && $0.mayQuit }
     }
 }
 
@@ -168,14 +181,15 @@ struct FocusMemorySection: View {
             AOMRowDivider()
             AOMStatStrip(items: [
                 AOMStatItem(title: "Swap used", value: idle.swapUsedBytes.map(FocusByteFormat.string) ?? "…", unit: nil,
-                            detail: "of \(FocusByteFormat.string(FocusSystemProbes.physicalMemory)) memory",
+                            detail: "\(FocusByteFormat.string(FocusSystemProbes.physicalMemory)) physical memory",
                             systemImage: "arrow.left.arrow.right", tint: AOMColor.info),
                 AOMStatItem(title: "Freed today", value: FocusByteFormat.string(activity.freedToday()), unit: nil,
                             detail: "by quitting idle apps", systemImage: "memorychip", tint: AOMModule.focus.hue)
             ])
             AOMRowDivider()
             AOMToggleRow("When memory runs low, quit idle apps first",
-                         detail: "The idlest listed app first, until pressure is normal", symbol: "memorychip",
+                         detail: options.idleAppsEnabled ? "The idlest eligible app first, until pressure is normal"
+                                                          : "Turn on idle-app rules above to use this", symbol: "memorychip",
                          isOn: $settings.settings.memoryPressureEnabled)
                 .disabled(!options.idleAppsEnabled)
             AOMSettingRow("Only apps idle for at least", indent: true) {
@@ -188,15 +202,16 @@ struct FocusMemorySection: View {
         .aomPageLifecycle(minimumInterval: 5, onActivate: { idle.refreshPressure() })
         .aomVisibleTask {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(10))
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                guard !Task.isCancelled else { return }
                 idle.refreshPressure()
             }
         }
     }
 
-    private var pressureDetail: String {
+    private var pressureDetail: String? {
         switch idle.pressure {
-        case .normal: return "Memory is fine"
+        case .normal: return nil
         case .warning: return "Apps compete for memory"
         case .critical: return "The Mac is short of memory"
         case .unknown: return "Not available"

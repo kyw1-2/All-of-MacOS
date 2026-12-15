@@ -90,6 +90,9 @@ struct AOMMonitorCanvas: View {
     /// 7.68 (redesign P2): the starter set picked under the map. The
     /// empty display draws its zones full size; nothing is saved until Use.
     @State private var chosenStarter: CustomSnapZone.Collection? = nil
+    /// A read-only drawing choice. Applying a set still uses the existing
+    /// whole-set confirmation path, never the identity of a preview zone.
+    @State private var draftLayout: CustomSnapZone.Layout?
     static let canvasHeight: CGFloat = 180
 
     static func readScreens() -> [AOMMonitorInfo] {
@@ -135,13 +138,17 @@ struct AOMMonitorCanvas: View {
 
     var body: some View {
         let enabled = zones.filter(\.isEnabled)
-        let preview = enabled.first { $0.id == previewedZoneID }
+        let draft = offersStarter
+            ? Self.draftZone(draftLayout, in: shownStarter, displayCount: monitors.count) : nil
+        let preview = draft ?? enabled.first { $0.id == previewedZoneID }
         let targetID = preview.flatMap {
             AOMMonitorCanvasGeometry.exampleDestination($0.targetDisplay, from: selectedID, monitors: monitors)
         }
         return AOMSection("Displays", help: "Choose a display and preview a zone. The dashed area is where you drop the window. The fill shows where it will land.",
                           padding: AOMSpace.x3) {
-            if !enabled.isEmpty, selected != nil {
+            if offersStarter {
+                draftPicker(current: draft == nil ? nil : draftLayout)
+            } else if !enabled.isEmpty, selected != nil {
                 Picker("Preview zone", selection: Binding<UUID?>(get: { preview?.id }, set: { previewedZoneID = $0 })) {
                     Text("All zones").tag(UUID?.none)
                     ForEach(enabled) { zone in Text(zone.name).tag(Optional(zone.id)) }
@@ -167,7 +174,7 @@ struct AOMMonitorCanvas: View {
                 .frame(height: height)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Display arrangement")
-                if !starters.isEmpty, zones.isEmpty, selected != nil { starterRow }
+                if offersStarter { starterRow }
                 if let monitor = selected {
                     if let preview, let target = monitors.first(where: { $0.id == targetID }) {
                         HStack(spacing: AOMSpace.x2) {
@@ -178,8 +185,16 @@ struct AOMMonitorCanvas: View {
                             Image(systemName: "arrow.right").accessibilityHidden(true)
                             Text(target.name).font(AOMFont.body)
                             Spacer()
-                            Button("Show All") { previewedZoneID = nil }
+                            Button("Show All") { draftLayout = nil; previewedZoneID = nil }
                         }
+                        #if DEBUG || AOM_INTERNAL_PREVIEWS
+                        .aomPreviewSection("tiling.destination", [
+                            "draft": draft != nil, "savedCount": zones.count,
+                            "selectedSource": monitor.id == selectedID,
+                            "sameScreen": monitor.id == target.id,
+                            "fullArea": preview.targetWidth == 1 && preview.targetHeight == 1
+                        ])
+                        #endif
                         .accessibilityElement(children: .contain)
                         .accessibilityLabel("\(preview.name), drop on \(monitor.name), destination \(target.name)")
                     }
@@ -190,8 +205,20 @@ struct AOMMonitorCanvas: View {
                 }
             }
         }
-        .onAppear { refreshScreens() }
-        .onChange(of: zones) { _, _ in previewedZoneID = nil }
+        .onAppear {
+            refreshScreens()
+            #if DEBUG || AOM_INTERNAL_PREVIEWS
+            if AOMWorkbenchPreviewData.enabled, ProcessInfo.processInfo.arguments.contains("--aom-preview-zone-draft"),
+               offersStarter {
+                draftLayout = .maximize
+            }
+            #endif
+        }
+        .onChange(of: zones) { _, _ in draftLayout = nil; previewedZoneID = nil }
+        .onChange(of: starters) { _, _ in draftLayout = nil; chosenStarter = nil }
+        .onChange(of: monitors.map(\.id)) { _, ids in
+            if draftLayout == .nextDisplay && ids.count < 2 { draftLayout = nil }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             refreshScreens()
         }
@@ -298,7 +325,40 @@ struct AOMMonitorCanvas: View {
         return CGRect(x: (frameSize.width - width) / 2, y: usable.maxY + (strip - height) / 2, width: width, height: height)
     }
 
-    private var shownStarter: CustomSnapZone.Collection { chosenStarter ?? starters.first ?? .essentials }
+    private var offersStarter: Bool { !starters.isEmpty && zones.isEmpty && selected != nil }
+    private var shownStarter: CustomSnapZone.Collection {
+        if let chosenStarter, starters.contains(chosenStarter) { return chosenStarter }
+        return starters.first ?? .essentials
+    }
+
+    /// Draft shapes are immutable. Stage them once; an actual Use action
+    /// still creates independent identities through Collection.replacing.
+    private static let draftShapes = Dictionary(uniqueKeysWithValues:
+        CustomSnapZone.Layout.allCases.map { ($0, $0.zone()) })
+
+    static func draftZone(_ layout: CustomSnapZone.Layout?, in set: CustomSnapZone.Collection,
+                          displayCount: Int) -> CustomSnapZone? {
+        guard let layout, displayCount > 0, set.layouts.contains(layout),
+              layout != .nextDisplay || displayCount > 1 else { return nil }
+        return draftShapes[layout]
+    }
+
+    private func draftPicker(current: CustomSnapZone.Layout?) -> some View {
+        let selection = Binding<CustomSnapZone.Layout?>(get: { current }, set: { draftLayout = $0 })
+        return Picker("Preview destination", selection: selection) {
+            Text("Preview All Zones").tag(CustomSnapZone.Layout?.none)
+            ForEach(shownStarter.layouts) { layout in
+                let unavailable = layout == .nextDisplay && monitors.count < 2
+                Label(unavailable ? "Needs a second display" : layout.rawValue, systemImage: layout.symbol)
+                    .tag(Optional(layout))
+                    .disabled(unavailable)
+            }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .frame(maxWidth: AOMSize.sidebarMin)
+        .help("Inspect a drop area and destination without moving a window or saving the set")
+    }
 
     /// 7.68 (redesign P2): the sets under the map, not floating inside the
     /// empty display — the display shows the picked set's zones full size,
@@ -317,7 +377,7 @@ struct AOMMonitorCanvas: View {
     }
 
     private var starterPicker: some View {
-        Picker("Zone set", selection: Binding(get: { shownStarter }, set: { chosenStarter = $0 })) {
+        Picker("Zone set", selection: Binding(get: { shownStarter }, set: { chosenStarter = $0; draftLayout = nil })) {
             ForEach(starters) { Text($0.shortName).tag($0) }
         }
         .aomSegmented()
@@ -341,12 +401,12 @@ struct AOMMonitorCanvas: View {
     /// The zones `set` would add (Next Display has no place), drawn on a
     /// display with none.
     static func ghostZones(_ set: CustomSnapZone.Collection = .essentials) -> [CustomSnapZone] {
-        set.layouts.filter { $0 != .nextDisplay }.map { $0.zone() }
+        set.layouts.compactMap { $0 == .nextDisplay ? nil : draftShapes[$0] }
     }
 
     /// Dashed shapes preview the selected starter only, never a disabled layout.
     private func emptyZones(in usable: CGRect) -> some View {
-        let previews = starters.isEmpty ? [] : Self.ghostZones(shownStarter)
+        let previews = offersStarter ? Self.ghostZones(shownStarter) : []
         return ZStack(alignment: .topLeading) {
             ForEach(Array(previews.enumerated()), id: \.offset) { _, zone in
                 let rect = AOMMonitorCanvasGeometry.zone(x: zone.targetX, y: zone.targetY, width: zone.targetWidth,
@@ -359,7 +419,7 @@ struct AOMMonitorCanvas: View {
                     .offset(x: rect.minX, y: rect.minY)
             }
             // With no offer (a snap profile is active), where the sets are.
-            if starters.isEmpty {
+            if !offersStarter {
                 VStack(spacing: AOMSpace.x0_5) {
                     Text(zones.isEmpty ? "No zones on this display" : "All zones are off")
                         .aomText(AOMFont.callout.weight(.medium), AOMColor.textSecondary)
@@ -409,7 +469,12 @@ struct AOMMonitorCanvas: View {
                 }
             }
             Spacer(minLength: 0)
-            Button("Edit Snap Zones…") { onEditZones(monitor.id) }.aomPrimaryButton()
+            let edit = Button("Edit Snap Zones…") { onEditZones(monitor.id) }
+            if offersStarter {
+                edit.buttonStyle(.bordered)
+            } else {
+                edit.aomPrimaryButton()
+            }
         }
     }
 

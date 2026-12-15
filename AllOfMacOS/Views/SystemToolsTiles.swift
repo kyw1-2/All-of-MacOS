@@ -47,11 +47,15 @@ struct SystemToolTile: View {
     /// target with the accent ring while an app hovers over it.
     var dropApp: ((URL) -> Void)?
     @State private var dropTargeted = false
-    @State private var hovering = false
 
     private var actionTitle: String {
-        if dropApp != nil { return "Choose…" }
-        return info.kind == .sheet ? "Open…" : "Run"
+        if dropApp != nil { return "Choose App…" }
+        if info.id == .bluetooth { return "Choose Device…" }
+        switch info.kind {
+        case .sheet: return "Open…"
+        case .toggle: return "Toggle"
+        case .command: return "Run"
+        }
     }
 
     /// The live reading in words. A tool with no reading says what it takes,
@@ -64,57 +68,55 @@ struct SystemToolTile: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            HStack(alignment: .top, spacing: AOMSpace.x2) {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack(spacing: AOMSpace.x2) {
                 Image(systemName: info.symbol)
-                    .aomText(AOMFont.headline, AOMColor.textSecondary)
+                    .aomText(AOMFont.headline, AOMColor.textGuide)
                     .accessibilityHidden(true)
+                Text(info.title)
+                    .aomText(AOMFont.headline, AOMColor.text)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button(action: toggleFavorite) {
                     Image(systemName: isFavorite ? "star.fill" : "star")
-                        .foregroundStyle(isFavorite ? AOMColor.accent : AOMColor.textSecondary)
+                        .foregroundStyle(isFavorite ? AOMColor.accent : AOMColor.textGuide)
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(isFavorite ? "Remove from Favorites" : "Add to Favorites")
                 .accessibilityLabel("\(isFavorite ? "Unfavorite" : "Favorite") \(info.title)")
-                // Shown while the tile is hovered or when it is a favourite.
-                .opacity(isFavorite || hovering ? 1 : 0)
             }
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(info.title)
-                    .aomText(AOMFont.headline, AOMColor.text)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: AOMSpace.x2) {
                 if let reading {
                     Text(reading)
-                        .aomText(AOMFont.callout, state?.tone == .success && !isRunning ? AOMColor.successText : AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, state?.tone == .success && !isRunning ? AOMColor.successText : AOMColor.textGuide)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
+                        .help(reading)
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 0) {
                 Spacer(minLength: 0)
                 if isRunning {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).accessibilityLabel("Working on \(info.title)")
                 } else {
                     Button(actionTitle, action: run)
                         .controlSize(.small)
+                        .fixedSize()
                         .help(info.help)
+                        .accessibilityLabel("\(actionTitle) \(info.title)")
                         .accessibilityHint(info.help)
                 }
             }
+            .frame(minHeight: AOMSize.rowStandard)
         }
         .padding(AOMSpace.x3)
-        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .aomObjectCard()
         .aomDropTarget(dropTargeted, radius: AOMRadius.object)
         .modifier(SystemToolDropModifier(dropApp: dropApp, targeted: $dropTargeted))
-        .onHover { hovering = $0 }
         .contextMenu {
-            Button("Run") { run() }.disabled(isRunning)
+            Button(actionTitle) { run() }.disabled(isRunning)
             Button(isFavorite ? "Remove from Favorites" : "Add to Favorites", action: toggleFavorite)
         }
         .accessibilityElement(children: .contain)
@@ -137,12 +139,22 @@ struct SystemToggleTile: View {
 
     private var isOn: Bool { state?.tone == .success }
 
+    /// A reading or device picker is not a two-state control. Never let
+    /// VoiceOver announce an unknown reading as a confirmed Off state.
+    static func exposesToggle(_ id: SystemToolID, state: SystemToolState?) -> Bool {
+        guard id != .bluetooth else { return false }
+        switch state {
+        case .on?, .off?: return true
+        case .value?, nil: return false
+        }
+    }
+
     private var stateLine: String {
         if isRunning { return "Working…" }
         if let state { return state.text }
         switch info.id {
         case .bluetooth: return "Choose a device"
-        default: return "Click to run"
+        default: return "Status unavailable"
         }
     }
 
@@ -167,7 +179,7 @@ struct SystemToggleTile: View {
                         .aomText(AOMFont.headline, AOMColor.text)
                         .lineLimit(1)
                     Text(stateLine)
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, isOn && !isRunning ? AOMColor.successText : AOMColor.textGuide)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -187,7 +199,7 @@ struct SystemToggleTile: View {
         .accessibilityLabel(info.title)
         .accessibilityValue(stateLine)
         .accessibilityHint(info.help)
-        .accessibilityAddTraits(.aomIf(state != nil, .isToggle))
+        .accessibilityAddTraits(.aomIf(Self.exposesToggle(info.id, state: state), .isToggle))
         .accessibilityAction(named: isFavorite ? "Remove from Favorites" : "Add to Favorites", toggleFavorite)
     }
 }
@@ -303,7 +315,15 @@ struct SystemStatusStrip: View {
                 .frame(width: AOMIcon.row)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text(figure.title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+                HStack(spacing: AOMSpace.x1) {
+                    Text(figure.title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+                    if figure.action != nil {
+                        Image(systemName: "chevron.right")
+                            .font(AOMFont.caption.weight(.medium))
+                            .foregroundStyle(AOMColor.textGuide)
+                            .accessibilityHidden(true)
+                    }
+                }
                 Text(figure.value).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.text)
                     .lineLimit(1).truncationMode(.tail)
             }
@@ -315,10 +335,12 @@ struct SystemStatusStrip: View {
         if let action = figure.action {
             Button(action: action) { content }
                 .buttonStyle(SystemTileButtonStyle())
-                .help(figure.title)
+                .help("\(figure.title): \(figure.value). Show details.")
                 .accessibilityLabel("\(figure.title), \(figure.value)")
+                .accessibilityHint("Show details")
         } else {
             content
+                .help("\(figure.title): \(figure.value)")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(figure.title), \(figure.value)")
         }
