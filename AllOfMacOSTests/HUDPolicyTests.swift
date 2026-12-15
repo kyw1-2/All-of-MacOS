@@ -14,6 +14,12 @@ final class HUDPolicyTests: XCTestCase {
         XCTAssertTrue(HUDPolicy.allows(.unsupported, preferences: policy))
     }
 
+    func testRealTimeAudioWarningsNeverBecomePopupFeedback() {
+        XCTAssertTrue(HUDPolicy.isAudioOverload(title: "HomePod overload", detail: nil))
+        XCTAssertTrue(HUDPolicy.isAudioOverload(title: "Audio", detail: "crackle risk"))
+        XCTAssertFalse(HUDPolicy.isAudioOverload(title: "Audio Mix Warning", detail: "Original tracks kept"))
+    }
+
     func testSensitiveContextsOverrideAllFeedbackIncludingFailure() {
         let all = HUDPreferences(mode: .all)
         let contexts: [HUDPresentationContext] = [
