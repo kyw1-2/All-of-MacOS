@@ -144,12 +144,15 @@ struct AudioVolumeQueue {
     static let maximumStepAge = 1.5
     private(set) var waiting: [AudioVolumeRequest] = []
     private(set) var active: AudioVolumeRequest?
+    // A rejected direction, mute or set intent still separates what arrived
+    // before and after it. Don't fold later input backward across that gap.
+    private var tailIsContiguous = true
     var hasWaiting: Bool { !waiting.isEmpty }
 
     /// Return the rejected or replaced callback after mutating, so that a
     /// synchronous external completion can safely re-enter the service.
     mutating func enqueue(_ request: AudioVolumeRequest) -> ((Bool) -> Void)? {
-        if let last = waiting.indices.last,
+        if tailIsContiguous, let last = waiting.indices.last,
            let end = waiting.last, request.nativeOnly == end.nativeOnly,
            request.matches(target: end.target, generation: end.routeGeneration) {
             switch (end.change, request.change) {
@@ -158,13 +161,18 @@ struct AudioVolumeQueue {
                 return end.completion
             case let (.step(queued), .step(next)) where queued > 0 && next > 0 || queued < 0 && next < 0:
                 if waiting[last].mergeSteps(request, points: queued + next) { return nil }
+                tailIsContiguous = false
                 return request.completion
             default:
                 break
             }
         }
-        guard waiting.count < Self.maximumWaiting else { return request.completion }
+        guard waiting.count < Self.maximumWaiting else {
+            tailIsContiguous = false
+            return request.completion
+        }
         waiting.append(request)
+        tailIsContiguous = true
         return nil
     }
 
