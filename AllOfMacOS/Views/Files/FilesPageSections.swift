@@ -349,25 +349,35 @@ private struct FilesShelfDropZone: View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous)
         HStack(spacing: AOMSpace.x4) {
             Image(systemName: targeted ? "tray.and.arrow.down.fill" : "tray.and.arrow.down")
-                .font(AOMFont.title)
+                .font(AOMFont.hero)
                 .foregroundStyle(targeted ? AOMColor.accent : AOMColor.textGuide)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                Text("Drop Files Here")
+                Text(targeted ? "Release to Add to Shelf" : "Drop Files Here")
                     .font(AOMFont.section)
-                Text("Drag them out when you’re ready. Originals stay in place.")
+                Text("Drag between apps. Originals stay in place.")
                     .aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .layoutPriority(1)
             Spacer(minLength: 0)
             Button(actionTitle, action: action)
                 .controlSize(.regular)
                 .fixedSize()
             if let opening {
-                AOMIconButton(opening.wrappedValue ? "gearshape.fill" : "gearshape",
-                              label: opening.wrappedValue ? "Hide Shelf Options" : "Show Shelf Options") {
-                    opening.wrappedValue.toggle()
+                Button { opening.wrappedValue.toggle() } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Label("Shelf Options", systemImage: opening.wrappedValue ? "chevron.up" : "chevron.down")
+                            .fixedSize()
+                        Image(systemName: opening.wrappedValue ? "gearshape.fill" : "gearshape")
+                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                    }
+                    .font(AOMFont.callout)
+                    .foregroundStyle(AOMColor.textGuide)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(opening.wrappedValue ? "Hide Shelf Options" : "Show Shelf Options")
                 .help("How the shelf opens")
             }
         }
@@ -459,6 +469,29 @@ struct FilesShelfItemRow: View {
 
 // MARK: - Recent downloads and screenshots
 
+/// The source is the scope AND the folder. During a refresh the screenshot
+/// preference can change before the old result rows have been replaced.
+struct FilesRecentSource: Equatable {
+    let scope: FilesRecentScope
+    let folder: URL
+
+    func contains(_ file: FilesRecentFile) -> Bool {
+        file.url.isFileURL && file.url.deletingLastPathComponent().path.utf8.elementsEqual(folder.path.utf8)
+    }
+
+    /// An action belongs to the visible file revision, never "row n". Build
+    /// Quick Look's order from the live, bounded list, not from a menu capture.
+    func targets(for file: FilesRecentFile, live: Self, files: [FilesRecentFile],
+                 readable: Bool) -> (urls: [URL], index: Int)? {
+        guard self == live, readable else { return nil }
+        let shown = files.prefix(Self.limit)
+        guard let index = shown.firstIndex(of: file), shown.allSatisfy(contains) else { return nil }
+        return (shown.map(\.url), index)
+    }
+
+    static let limit = 8
+}
+
 struct FilesRecentSection: View {
     @ObservedObject var recent: FilesRecentModel
     @Binding var scope: FilesRecentScope
@@ -467,6 +500,7 @@ struct FilesRecentSection: View {
     let quickLook: ([URL], Int) -> Void
     let selection: FilesLocationSelection?
     let onSelect: (FilesLocationSelection) -> Void
+    @Environment(\.aomPageActivity) private var pageActivity
 
     private var folder: URL {
         switch scope {
@@ -480,11 +514,13 @@ struct FilesRecentSection: View {
         return selection.url
     }
 
+    private var source: FilesRecentSource { FilesRecentSource(scope: scope, folder: folder) }
+
     var body: some View {
         let downloads = scope == .downloads
-        let shownScope = scope
+        let shown = source
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            HStack(spacing: AOMSpace.x1) {
+            HStack(spacing: AOMSpace.x2) {
                 Picker("Recent files", selection: $scope) {
                     Text("Downloads").tag(FilesRecentScope.downloads)
                     Text("Screenshots").tag(FilesRecentScope.screenshots)
@@ -493,46 +529,73 @@ struct FilesRecentSection: View {
                 .help("Choose a recent folder. Space previews a file; Return opens it.")
                 .accessibilityIdentifier("FilesRecentScope")
                 Spacer(minLength: 0)
-                AOMIconButton("folder", label: "Open \(scope.rawValue) Folder") {
-                    guard !PresetManager.isUIPreview, !FilesPageSamples.enabled, scope == shownScope else { return }
-                    NSWorkspace.shared.open(folder)
+                openFolder(shown)
+                AOMIconButton("arrow.clockwise", label: "Refresh Recent Files") {
+                    guard !FilesPageSamples.enabled, pageActivity.isActive else { return }
+                    recent.refresh()
                 }
-                .help(FilesPath.abbreviated(folder.path))
-                AOMIconButton("arrow.clockwise", label: "Refresh") { recent.refresh() }
-                    .disabled(FilesPageSamples.enabled)
+                .disabled(FilesPageSamples.enabled)
             }
             .padding(.horizontal, AOMSpace.x1)
             // Only Downloads reports read permission. An empty Spotlight
             // result is not evidence that the screenshot folder is empty.
-            FilesRecentList(files: files, loaded: FilesPageSamples.enabled || recent.loaded,
+            FilesRecentList(source: shown, files: files, loaded: FilesPageSamples.enabled || recent.loaded,
                             readable: FilesPageSamples.enabled || !downloads || recent.downloadsReadable,
                             emptyMessage: downloads ? "No downloads yet." : "No recent screenshots found.",
                             emptySymbol: downloads ? "arrow.down.circle" : "photo",
-                            canTrash: downloads, stillCurrent: { file in
-                                scope == .downloads && recent.downloadsReadable &&
-                                recent.downloads.prefix(FilesRecentList.limit).contains(file)
+                            targets: { file in
+                                guard recent.loaded else { return nil }
+                                return shown.targets(for: file, live: source,
+                                                     files: downloads ? recent.downloads : recent.screenshots,
+                                                     readable: !downloads || recent.downloadsReadable)
                             },
                             toast: toast, quickLook: quickLook, refresh: { recent.refresh() },
                             selection: selectedFile, onSelect: { url in
-                                guard scope == shownScope else { return }
-                                onSelect(shownScope.selection(for: url))
+                                guard source == shown else { return }
+                                onSelect(shown.scope.selection(for: url))
                             })
-                .id(shownScope)
+                .id(shown.scope)
+                .padding(.vertical, AOMSpace.x0_5)
                 .aomCard(padding: 0)
         }
     }
+
+    private func openFolder(_ shown: FilesRecentSource) -> some View {
+        let path = FilesPath.abbreviated(shown.folder.path)
+        return Button {
+            guard !PresetManager.isUIPreview, !FilesPageSamples.enabled,
+                  pageActivity.isActive, source == shown else { return }
+            NSWorkspace.shared.open(shown.folder)
+        } label: {
+            HStack(spacing: AOMSpace.x1) {
+                Image(systemName: "folder")
+                Text(path).lineLimit(1).truncationMode(.middle)
+            }
+            .font(AOMFont.callout)
+            .foregroundStyle(AOMColor.textGuide)
+            .frame(minHeight: AOMIcon.hitArea)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open \(shown.scope.rawValue) Folder in Finder")
+        .accessibilityValue(path)
+        .help("Open \(path) in Finder")
+    }
 }
+
+enum FilesRecentAction { case open, quickLook, reveal, copy, copyPath, trash }
 
 /// Up to eight recent files with selection: click selects, double-click
 /// opens, Space shows Quick Look, ↑ ↓ move, Return opens.
 struct FilesRecentList: View {
+    let source: FilesRecentSource
     let files: [FilesRecentFile]
     let loaded: Bool
     let readable: Bool
     let emptyMessage: String
     let emptySymbol: String
-    let canTrash: Bool
-    let stillCurrent: (FilesRecentFile) -> Bool
+    var canTrash: Bool { source.scope == .downloads }
+    let targets: (FilesRecentFile) -> (urls: [URL], index: Int)?
     @Environment(\.aomPageActivity) private var pageActivity
     let toast: AOMToastModel
     let quickLook: ([URL], Int) -> Void
@@ -541,7 +604,7 @@ struct FilesRecentList: View {
     let onSelect: (URL) -> Void
     @FocusState private var focused: Bool
 
-    static let limit = 8
+    static let limit = FilesRecentSource.limit
     private var shown: ArraySlice<FilesRecentFile> { files.prefix(Self.limit) }
 
     var body: some View {
@@ -558,11 +621,10 @@ struct FilesRecentList: View {
                 AOMInlineEmpty(symbol: emptySymbol, message: emptyMessage)
             } else {
                 ForEach(shown) { file in
-                    FilesRecentRow(file: file, selected: selection == file.url, showsDivider: file.id != shown.first?.id,
+                    FilesRecentRow(file: file, source: source, selected: selection == file.url,
+                                   showsDivider: file.id != shown.first?.id,
                                    select: { onSelect(file.url); focused = true },
-                                   open: { if !FilesPageSamples.enabled { FilesFileActions.open([file.url]) } },
-                                   quickLook: { lookAt(file) },
-                                   trash: canTrash ? { trash(file) } : nil)
+                                   perform: { perform($0, on: file) })
                 }
             }
         }
@@ -572,12 +634,12 @@ struct FilesRecentList: View {
         // 7.46: no ring around the list; the selected row carries the selection.
         .onKeyPress(.space) {
             guard let file = selected else { return .ignored }
-            lookAt(file)
+            perform(.quickLook, on: file)
             return .handled
         }
         .onKeyPress(.return) {
             guard !FilesPageSamples.enabled, let file = selected else { return .ignored }
-            FilesFileActions.open([file.url])
+            perform(.open, on: file)
             return .handled
         }
         .onKeyPress(.downArrow) { step(1) }
@@ -597,20 +659,27 @@ struct FilesRecentList: View {
         return .handled
     }
 
-    private func lookAt(_ file: FilesRecentFile) {
-        guard !FilesPageSamples.enabled else { return }
-        let urls = shown.map(\.url)
-        guard let selected = urls.firstIndex(of: file.url) else {
-            toast.show("File unavailable. Choose it again.", tone: .danger)
+    private func perform(_ action: FilesRecentAction, on file: FilesRecentFile) {
+        guard !PresetManager.isUIPreview, !FilesPageSamples.enabled, pageActivity.isActive,
+              loaded, readable else { return }
+        guard let target = targets(file) else {
+            toast.show("Recent files changed. Choose the file again.", tone: .neutral)
             return
         }
-        quickLook(urls, selected)
+        switch action {
+        case .open: FilesFileActions.open([file.url])
+        case .quickLook: quickLook(target.urls, target.index)
+        case .reveal: FilesFileActions.reveal([file.url])
+        case .copy: FilesFileActions.copyFiles([file.url])
+        case .copyPath: FilesFileActions.copyPaths([file.url])
+        case .trash: trash(file)
+        }
     }
 
     private func trash(_ file: FilesRecentFile) {
-        guard canTrash, !PresetManager.isUIPreview, !FilesPageSamples.enabled, loaded, readable else { return }
+        guard canTrash else { return }
         Task {
-            guard pageActivity.isActive, stillCurrent(file) else { return }
+            guard pageActivity.isActive, targets(file) != nil else { return }
             let result = await FilesFileActions.trash([file.url])
             if let failure = result.failures.first {
                 toast.show("Couldn't move “\(file.name)” to the Trash because \(failure.reason)", tone: .danger)
@@ -631,109 +700,131 @@ struct FilesRecentList: View {
     }
 }
 
-/// One recent file: thumbnail, name, when it arrived and its size.
+/// The file name and arrival time lead. Size and the one-click preview stay
+/// aligned, outside the draggable region. Never dispatch a file by row index.
 struct FilesRecentRow: View {
-    /// 7.42 (U-07): the selection greys out while the window is in the background.
     @Environment(\.controlActiveState) private var activeState
     private var windowActive: Bool { activeState == .key || activeState == .active }
     let file: FilesRecentFile
+    let source: FilesRecentSource
     let selected: Bool
     let showsDivider: Bool
     let select: () -> Void
-    let open: () -> Void
-    let quickLook: () -> Void
-    let trash: (() -> Void)?
-
-    /// 7.36 (spec §11): where it is, then when — two files of one name in
-    /// different folders read apart.
-    private var detail: String {
-        let place = Self.location(file.url)
-        let when = AOMRelativeTime.string(file.added)
-        guard let size = file.size else { return file.isFolder ? "\(place) · \(when) · Folder" : "\(place) · \(when)" }
-        return "\(place) · \(when) · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"
-    }
+    let perform: (FilesRecentAction) -> Void
 
     /// Pure: the folder a file is in, home as ~.
     static func location(_ url: URL) -> String {
         (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
     }
 
-    // 7.38: built in three typed steps (the content, its interaction, its
-    // accessibility). One chain took 3–6 s to type-check on every clean build.
+    /// Keep the file extension visible and avoid asking Finder for display
+    /// names from the render path. The full path stays in help and VoiceOver.
     var body: some View {
-        interactiveRow
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(file.name)
-            .accessibilityValue(detail)
-            .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
-            .accessibilityAction(.default, select)
-            .accessibilityAction(named: "Open", open)
-            .accessibilityAction(named: "Quick Look", quickLook)
-            .accessibilityAction(named: "Show in Finder") { FilesFileActions.reveal([file.url]) }
-            .accessibilityActions {
-                if let trash { Button("Move to Trash", role: .destructive, action: trash) }
-            }
+        let name = file.url.lastPathComponent
+        let place = Self.location(file.url)
+        let shared = source.contains(file)
+        let when = AOMRelativeTime.string(file.added)
+        let size = file.isFolder ? "Folder" : file.size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+        let detail = "\(place) · \(when)" + (size.map { " · \($0)" } ?? "")
+        let row = HStack(spacing: AOMSpace.x1) {
+            interactiveRow(name, detail: shared ? when : "\(place) · \(when)", size: size)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(name)
+                .accessibilityValue(detail)
+                .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
+                .accessibilityAction(.default, select)
+                .accessibilityAction(named: "Open") { perform(.open) }
+                .accessibilityAction(named: "Quick Look") { perform(.quickLook) }
+                .accessibilityAction(named: "Show in Finder") { perform(.reveal) }
+                .accessibilityActions {
+                    if source.scope == .downloads {
+                        Button("Move to Trash", role: .destructive) { perform(.trash) }
+                    }
+                }
+            AOMIconButton("eye", label: "Quick Look \(name)") { perform(.quickLook) }
+                .help("Quick Look “\(name)” (Space when selected)")
+        }
+        .padding(.trailing, AOMSpace.rowInset)
+        .overlay(alignment: .top) {
+            if showsDivider && !selected { AOMRowDivider(inset: AOMSpace.rowSymbolInset + AOMSpace.x2) }
+        }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if selected && AOMPreviewSection.enabled {
+            row.aomPreviewSection("files.recent", [
+                "selected": selected, "sourceInHeader": shared, "hasSize": file.size != nil, "isFolder": file.isFolder
+            ])
+        } else {
+            row
+        }
+#else
+        row
+#endif
     }
 
-    /// The row with its selection, divider, hover, drag source, clicks and menu.
-    private var interactiveRow: some View {
-        rowContent
+    private func interactiveRow(_ name: String, detail: String, size: String?) -> some View {
+        rowContent(name, detail: detail, size: size)
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(AOMColor.selectionFill(active: windowActive))
-                        .padding(.horizontal, AOMSpace.x1)
+                        .padding(.leading, AOMSpace.x1)
                 }
             }
-            .overlay(alignment: .top) { if showsDivider && !selected { AOMRowDivider(inset: AOMSpace.rowSymbolInset + AOMSpace.x2) } }
             .aomHoverHighlight(radius: AOMRadius.well, enabled: !selected)
             .contentShape(Rectangle())
             .background { FilesFileDragSource(urls: { [file.url] }) }
             .onTapGesture {
-                if NSApp.currentEvent?.clickCount == 2 { open() } else { select() }
+                if NSApp.currentEvent?.clickCount == 2 { perform(.open) } else { select() }
             }
             .help(file.url.path)
             .contextMenu { menu }
     }
 
-    /// Thumbnail, name and detail.
-    private var rowContent: some View {
-        HStack(spacing: AOMSpace.x2) {
+    private func rowContent(_ name: String, detail: String, size: String?) -> some View {
+        let ink = selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.text
+        let secondary = selected ? AOMColor.selectionInkSecondary(active: windowActive) : AOMColor.textGuide
+        return HStack(spacing: AOMSpace.x2) {
             if FilesPageSamples.enabled {
                 Image(systemName: file.url.pathExtension == "png" ? "photo" : "doc.text")
-                    .foregroundStyle(selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.textSecondary)
-                    .frame(width: AOMIcon.row + AOMSpace.x2)
+                    .font(AOMFont.title)
+                    .foregroundStyle(secondary)
+                    .frame(width: AOMIcon.tileBadge)
                     .accessibilityHidden(true)
             } else {
-                FilesThumbnail(url: file.url, size: AOMIcon.row + AOMSpace.x2, recent: file)
+                FilesThumbnail(url: file.url, size: AOMIcon.tileBadge, recent: file)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(file.name)
-                    .aomText(AOMFont.body, selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.text)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(name)
+                    .aomText(AOMFont.headline, ink)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(detail)
-                    .aomText(AOMFont.callout, selected ? AOMColor.selectionInkSecondary(active: windowActive) : AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, secondary)
                     .lineLimit(1)
+                    .truncationMode(.middle)
             }
-            .layoutPriority(1)
-            Spacer(minLength: AOMSpace.x2)
+            .frame(maxWidth: .infinity, alignment: .leading)
             LinkedItemsMark(url: file.url)
+            if let size {
+                Text(size).aomText(AOMFont.callout.monospacedDigit(), secondary)
+                    .lineLimit(1).fixedSize()
+            }
         }
-        .padding(.horizontal, AOMSpace.rowInset)
+        .padding(.leading, AOMSpace.rowInset)
+        .padding(.trailing, AOMSpace.x2)
         .padding(.vertical, AOMSpace.x1)
-        .frame(minHeight: AOMSize.rowDetail)
+        .frame(minHeight: AOMSize.listRowDouble)
     }
 
     @ViewBuilder private var menu: some View {
-        Button("Open", action: open)
-        Button("Quick Look", action: quickLook)
-        Button("Show in Finder") { FilesFileActions.reveal([file.url]) }
-        Button("Copy") { FilesFileActions.copyFiles([file.url]) }
-        Button("Copy Path") { FilesFileActions.copyPaths([file.url]) }
+        Button("Open") { perform(.open) }
+        Button("Quick Look") { perform(.quickLook) }
+        Button("Show in Finder") { perform(.reveal) }
+        Button("Copy") { perform(.copy) }
+        Button("Copy Path") { perform(.copyPath) }
         LinkedItemsRow.menu(for: file.url)
-        if let trash {
+        if source.scope == .downloads {
             Divider()
-            Button("Move to Trash", role: .destructive, action: trash)
+            Button("Move to Trash", role: .destructive) { perform(.trash) }
         }
     }
 }
