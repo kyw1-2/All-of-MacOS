@@ -71,6 +71,33 @@ struct MenuBarScriptOutput: Equatable {
     }
 }
 
+/// 8.0.2 (Ghidra, SwiftBar `StreamablePlugin`, 0002800 rows 64-77): a
+/// streamable script keeps running and prints a new menu whenever it likes.
+/// A line `~~~` starts a new menu; what follows it replaces what is shown.
+struct MenuBarStreamBuffer: Equatable {
+    static let separator = "~~~"
+    static let lineLimit = 500
+    private(set) var lines: [String] = []
+    /// How many `~~~` separators were read.
+    private(set) var resets = 0
+
+    var content: String { lines.joined(separator: "\n") }
+
+    mutating func append(_ line: String) {
+        if line.trimmingCharacters(in: .whitespaces) == Self.separator {
+            lines = []
+            resets += 1
+        } else if lines.count < Self.lineLimit {
+            lines.append(line)
+        }
+    }
+
+    /// Pure: SwiftBar's metadata tag in the script's first lines.
+    static func isStreamable(header: String) -> Bool {
+        header.range(of: "<swiftbar.type>streamable</swiftbar.type>", options: .caseInsensitive) != nil
+    }
+}
+
 /// 7.61 (SwiftBar and xbar, from the Oracle review of 40 reference apps): a
 /// script in the Menu Bar Scripts folder becomes a menu bar item. It is named
 /// as their plugins are — `cpu.10s.sh` runs every ten seconds (ms, s, m, h,
@@ -89,6 +116,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
         let name: String
         /// Seconds between runs; nil runs on load and on Refresh only.
         let interval: TimeInterval?
+        /// 8.0.2: runs until stopped and redraws on each `~~~` block; ignores `interval`.
+        var isStreamable = false
         var id: String { url.path }
     }
 
@@ -112,6 +141,12 @@ final class MenuBarScripts: NSObject, ObservableObject {
     private var shown: [String: Shown] = [:]
     private var timers: [String: Timer] = [:]
     private var inFlight: Set<String> = []
+    /// 8.0.2: running streamable scripts, their output so far and pending redraws.
+    private var streams: [String: StreamingCommand] = [:]
+    private var streamBuffers: [String: MenuBarStreamBuffer] = [:]
+    private var pendingStreamDraws: Set<String> = []
+    /// A streamable script runs at most this long before Refresh starts it again.
+    static let streamTimeout: TimeInterval = 7 * 86_400
     private var watcher: DispatchSourceFileSystemObject?
     private var themeObserver: NSObjectProtocol?
 
@@ -129,11 +164,16 @@ final class MenuBarScripts: NSObject, ObservableObject {
         watch()
         let found = Self.scan(Self.folder)
         if found != scripts { scripts = found }
-        for path in Set(shown.keys).union(timers.keys) where !found.contains(where: { $0.id == path && trusted($0) }) {
+        for path in Set(shown.keys).union(timers.keys).union(streams.keys)
+        where !found.contains(where: { $0.id == path && trusted($0) }) {
             remove(path)
         }
         for script in found {
             guard trusted(script) else { setStatus(trustStatus(script), script); continue }
+            if script.isStreamable {
+                if streams[script.id] == nil { run(script) }
+                continue
+            }
             if let interval = script.interval, timers[script.id] == nil {
                 let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.run(script) }
@@ -167,6 +207,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
         guard !inFlight.contains(script.id) else { return }
         // An edit since the approval stops it here, before it runs.
         guard trusted(script) else { remove(script.id); setStatus(trustStatus(script), script); return }
+        if script.isStreamable { startStream(script); return }
         inFlight.insert(script.id)
         if shown[script.id] == nil { setStatus(.running, script) }
         let command = Self.command(script.url, arguments: [], timeout: 60)
@@ -178,6 +219,59 @@ final class MenuBarScripts: NSObject, ObservableObject {
             // Turned off, revoked or edited meanwhile: nothing to show.
             guard self.isEnabled, self.trusted(script) else { return }
             self.show(script, result: result)
+        }
+    }
+
+    /// 8.0.2: starts (or restarts, from Refresh) a streamable script. Each
+    /// `~~~` block it prints replaces the item; lines arriving together are
+    /// drawn once.
+    private func startStream(_ script: Script) {
+        streams.removeValue(forKey: script.id)?.cancel()
+        streamBuffers[script.id] = MenuBarStreamBuffer()
+        if shown[script.id] == nil { setStatus(.running, script) }
+        let command = Self.command(script.url, arguments: [], timeout: Self.streamTimeout)
+        streams[script.id] = command
+        let id = script.id
+        Task { @MainActor in
+            let result: StreamingCommand.Result
+            do {
+                result = try await command.run { [weak self] stream, line in
+                    guard stream == .stdout else { return }
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated { self?.received(line, from: command, script: script) }
+                    }
+                }
+            } catch {
+                result = .init(status: -1, stdout: "", stderr: error.localizedDescription, timedOut: false, cancelled: false)
+            }
+            // Lines queued before the end are drawn first.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard self.streams[id] === command else { return }
+                    self.streams[id] = nil
+                    guard self.isEnabled, self.trusted(script), !result.cancelled else { return }
+                    if !result.succeeded {
+                        let reason = result.timedOut ? "Stopped after 7 days. Choose Refresh to start it again." : result.stderr
+                        self.show(script, result: .init(status: result.status == 0 ? 1 : result.status, stdout: "",
+                                                        stderr: reason, timedOut: false, cancelled: false))
+                    }
+                }
+            }
+        }
+    }
+
+    private func received(_ line: String, from command: StreamingCommand, script: Script) {
+        guard streams[script.id] === command else { return }
+        streamBuffers[script.id, default: MenuBarStreamBuffer()].append(line)
+        guard pendingStreamDraws.insert(script.id).inserted else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.pendingStreamDraws.remove(script.id)
+                guard self.streams[script.id] === command, self.isEnabled, self.trusted(script),
+                      let buffer = self.streamBuffers[script.id] else { return }
+                self.show(script, result: .init(status: 0, stdout: buffer.content, stderr: "", timedOut: false, cancelled: false))
+            }
         }
     }
 
@@ -235,7 +329,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
             guard (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
                   FileManager.default.isExecutableFile(atPath: url.path) || firstLine(url).hasPrefix("#!") else { return nil }
             let parsed = nameAndInterval(url.lastPathComponent)
-            return Script(url: url, name: parsed.name, interval: parsed.interval)
+            return Script(url: url, name: parsed.name, interval: parsed.interval,
+                          isStreamable: MenuBarStreamBuffer.isStreamable(header: header(url)))
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -260,6 +355,13 @@ final class MenuBarScripts: NSObject, ObservableObject {
     }
 
     // MARK: Running
+
+    /// The first 4 KB, where SwiftBar keeps a plugin's metadata.
+    nonisolated static func header(_ url: URL) -> String {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
+        defer { try? handle.close() }
+        return String(decoding: (try? handle.read(upToCount: 4_096)) ?? Data(), as: UTF8.self)
+    }
 
     nonisolated static func firstLine(_ url: URL) -> String {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
@@ -479,13 +581,16 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     private func remove(_ path: String) {
         timers.removeValue(forKey: path)?.invalidate()
+        streams.removeValue(forKey: path)?.cancel()
+        streamBuffers[path] = nil
+        pendingStreamDraws.remove(path)
         guard let entry = shown.removeValue(forKey: path) else { return }
         entry.presenter.cancel()
         NSStatusBar.system.removeStatusItem(entry.item)
     }
 
     private func stop() {
-        for path in Set(shown.keys).union(timers.keys) { remove(path) }
+        for path in Set(shown.keys).union(timers.keys).union(streams.keys) { remove(path) }
         if !scripts.isEmpty { scripts = [] }
         if !statuses.isEmpty { statuses = [:] }
         watcher?.cancel()
@@ -502,7 +607,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
                 forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    for script in self.scripts where self.shown[script.id] != nil { self.run(script) }
+                    // A streamable script keeps running; its next block follows the new appearance.
+                    for script in self.scripts where self.shown[script.id] != nil && !script.isStreamable { self.run(script) }
                 }
             }
         }

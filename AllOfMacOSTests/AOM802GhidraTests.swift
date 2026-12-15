@@ -158,4 +158,33 @@ final class AOM802GhidraTests: XCTestCase {
         XCTAssertNotEqual(base, MenuBarScriptOutput.signature(stdout: "12:00\n---\nOpen", failure: nil, dark: false))
         XCTAssertNotEqual(base, MenuBarScriptOutput.signature(stdout: "12:00\n---\nOpen", failure: "Exit code 1", dark: true))
     }
+
+    // MARK: N4 streamable menu bar scripts (SwiftBar StreamablePlugin)
+
+    func testStreamSeparatorStartsANewMenu() {
+        var buffer = MenuBarStreamBuffer()
+        for line in ["CPU 10%", "---", "Details"] { buffer.append(line) }
+        XCTAssertEqual(buffer.content, "CPU 10%\n---\nDetails")
+        buffer.append(" ~~~ ")
+        XCTAssertEqual(buffer.content, "")
+        XCTAssertEqual(buffer.resets, 1)
+        buffer.append("CPU 12%")
+        XCTAssertEqual(MenuBarScriptOutput.parse(buffer.content).title?.text, "CPU 12%")
+        for index in 0..<(MenuBarStreamBuffer.lineLimit + 10) { buffer.append("line \(index)") }
+        XCTAssertEqual(buffer.lines.count, MenuBarStreamBuffer.lineLimit)
+    }
+
+    func testStreamableScriptsAreFoundByTheirSwiftBarTag() throws {
+        XCTAssertTrue(MenuBarStreamBuffer.isStreamable(header: "#!/bin/zsh\n# <swiftbar.type>streamable</swiftbar.type>\n"))
+        XCTAssertFalse(MenuBarStreamBuffer.isStreamable(header: "#!/bin/zsh\necho hi\n"))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM802-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("#!/bin/zsh\n# <swiftbar.type>streamable</swiftbar.type>\necho hi\n".utf8)
+            .write(to: folder.appendingPathComponent("live.sh"))
+        try Data("#!/bin/zsh\necho hi\n".utf8).write(to: folder.appendingPathComponent("clock.1m.sh"))
+        let scripts = MenuBarScripts.scan(folder)
+        XCTAssertEqual(scripts.map(\.name), ["clock", "live"])
+        XCTAssertEqual(scripts.map(\.isStreamable), [false, true])
+    }
 }
