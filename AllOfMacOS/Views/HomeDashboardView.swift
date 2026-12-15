@@ -155,11 +155,19 @@ struct AOMHomeView: View {
             AOMGuideRequest.shared.taken()
             showGuide()
         }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
         .onAppear {
-            if PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-setup-guide") {
-                showGuide()
+            guard PresetManager.isUIPreview else { return }
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("--aom-preview-setup-guide") { showGuide() }
+            guard AOMPreviewSection.enabled else { return }
+            if args.contains("--aom-preview-workspace-paused") {
+                // Isolated in-memory state; do not run or persist an engine command.
+                appState.globalEnabled = false
             }
+            if args.contains("--aom-preview-workspace-customize") { showsCustomize = true }
         }
+#endif
         .sheet(isPresented: $showsCustomize) {
             WorkspaceCustomizeSheet(layout: layout)
         }
@@ -242,11 +250,8 @@ struct AOMHomeView: View {
         }
     }
 
-    /// 7.67 (redesign P1): off by default — Now opens on what asks for you
-    /// and what you use; View › Show Tool Groups brings the grids back here.
-    @AppStorage("AOMWorkspaceShowsToolGroups") private var expandedWorkspace = false
-    @AppStorage("AOMWorkspaceShowRecent") private var showRecent = true
-    @AppStorage("AOMWorkspaceSingleColumn") private var singleColumn = false
+    private var expandedWorkspace: Bool { layout.state.toolGroups }
+    private var singleColumn: Bool { layout.state.singleColumn }
 
     /// The overview has one query field. All Tools has its own filter.
     /// Permission and pause notices stay full-width, never squeezed into
@@ -273,6 +278,9 @@ struct AOMHomeView: View {
             }
             .frame(width: inline ? Self.railWidth : nil)
             .frame(minHeight: inline ? AOMSize.commandField : nil)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("workspace.status", ["state": state.previewName, "overview": showsOverview])
+#endif
         }
     }
 
@@ -289,7 +297,7 @@ struct AOMHomeView: View {
         let count = usesRail || contentWidth < 480 ? 2 : 3
         let tracks = Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: count)
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            AOMSectionTitle("Open") { workspaceOptions }
+            AOMSectionTitle("Open")
             AOMDivider()
             LazyVGrid(columns: tracks, alignment: .leading, spacing: 0) {
                 WorkspaceDestinationKey(title: "Displays", symbol: "display") { DisplayMenu.present() }
@@ -316,26 +324,6 @@ struct AOMHomeView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Open tools and settings")
-    }
-
-    private var workspaceOptions: some View {
-        Menu {
-            Toggle("Show Tool Groups", isOn: $expandedWorkspace)
-            Toggle("Show Recent Activity", isOn: $showRecent).disabled(!layout.shows(.recent))
-            Toggle("Single Column for Tools", isOn: $singleColumn)
-            if layout.hidden.contains(where: { $0.hasPrefix("suggest.") }) {
-                Button("Restore Suggestions") {
-                    layout.change("Restore Suggestions", undoManager: undoManager) { current in
-                        for id in current.hidden where id.hasPrefix("suggest.") { current.setHidden(id, false) }
-                    }
-                }
-            }
-            Divider()
-            Button("Customize Workspace…") { showsCustomize = true }
-        } label: { Label("View", systemImage: "rectangle.3.group") }
-        .controlSize(.small)
-        .fixedSize()
-        .help("Show or hide parts of Workspace")
     }
 
     private var runningRows: [WorkspaceLiveItem] {
@@ -415,7 +403,7 @@ struct AOMHomeView: View {
     // MARK: Layout
 
     static let railWidth: CGFloat = 260
-    private var showsRecent: Bool { showRecent && layout.shows(.recent) }
+    private var showsRecent: Bool { layout.shows(.recent) }
     private var showsSummary: Bool { layout.shows(.today) || layout.shows(.thisMac) }
     private var usesRail: Bool {
         showsOverview && WorkspaceHubLayout.showsRail(
@@ -1313,6 +1301,16 @@ enum WorkspaceHeroState: Equatable {
     case paused(detail: String?)
     case blocked(AOMPermission, count: Int)
 
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    var previewName: String {
+        switch self {
+        case .running: return "running"
+        case .blocked: return "blocked"
+        case .paused: return "paused"
+        }
+    }
+#endif
+
     var canUseInlineSummary: Bool {
         if case .running = self { return true }
         return false
@@ -1408,7 +1406,7 @@ private struct WorkspaceAttentionRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Hide this suggestion. Restore it in View.")
+                .help("Hide this suggestion. Restore it in Customize Workspace.")
                 .accessibilityLabel("Hide suggestion: \(item.text)")
             }
         }

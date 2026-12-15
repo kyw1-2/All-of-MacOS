@@ -81,14 +81,16 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
     }
 }
 
-/// What Workspace shows and in which order. Stored under `AOMWorkspaceHidden`
-/// (the hidden part, tile and quick-action ids) and `AOMWorkspaceQuickActions`
-/// (the quick actions in order), so Reset Preferences restores the default.
+/// One restorable layout for both Customize and the sidebar. Revealing a
+/// tile may also need to reveal its section and the parent tool groups.
 @MainActor
 final class AOMWorkspaceLayout: ObservableObject {
     static let shared = AOMWorkspaceLayout()
     static let hiddenKey = "AOMWorkspaceHidden"
     static let quickActionsKey = "AOMWorkspaceQuickActions"
+    static let groupsKey = "AOMWorkspaceShowsToolGroups"
+    static let singleColumnKey = "AOMWorkspaceSingleColumn"
+    static let legacyRecentKey = "AOMWorkspaceShowRecent"
 
     /// The sections that can be hidden.
     enum Part: String, CaseIterable, Identifiable {
@@ -115,23 +117,31 @@ final class AOMWorkspaceLayout: ObservableObject {
         }
     }
 
-    /// A restorable copy, for undo.
     struct State: Equatable {
-        var hidden: Set<String>
-        var order: [WorkspaceQuickActionKind]
+        var hidden: Set<String> = []
+        var order = WorkspaceQuickActionKind.allCases
+        var toolGroups = false
+        var singleColumn = false
     }
 
-    @Published private(set) var hidden: Set<String>
-    @Published private(set) var order: [WorkspaceQuickActionKind]
-    /// View › Customize Workspace… asks the Workspace page to open its sheet
-    /// (it may not be on screen yet when the menu item runs).
+    @Published private(set) var state: State
+    var hidden: Set<String> { state.hidden }
+    var order: [WorkspaceQuickActionKind] { state.order }
     @Published var customizeRequested = false
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        hidden = Set(defaults.stringArray(forKey: Self.hiddenKey) ?? [])
-        order = Self.normalized(defaults.stringArray(forKey: Self.quickActionsKey) ?? [])
+        var hidden = Set(defaults.stringArray(forKey: Self.hiddenKey) ?? [])
+        // Either of the two former switches could hide Recent. Honor both
+        // until the user edits their layout, then persist just one choice.
+        if defaults.object(forKey: Self.legacyRecentKey) as? Bool == false {
+            hidden.insert(Part.recent.rawValue)
+        }
+        state = State(hidden: hidden,
+                      order: Self.normalized(defaults.stringArray(forKey: Self.quickActionsKey) ?? []),
+                      toolGroups: defaults.bool(forKey: Self.groupsKey),
+                      singleColumn: defaults.bool(forKey: Self.singleColumnKey))
     }
 
     /// Saved ids in order, unknown ones dropped and new ones appended in
@@ -145,8 +155,7 @@ final class AOMWorkspaceLayout: ObservableObject {
         return result
     }
 
-    var state: State { State(hidden: hidden, order: order) }
-    var isDefault: Bool { hidden.isEmpty && order == WorkspaceQuickActionKind.allCases }
+    var isDefault: Bool { state == State() }
 
     func shows(_ part: Part) -> Bool { !hidden.contains(part.rawValue) }
     func shows(_ module: AOMModule) -> Bool { !hidden.contains(Self.tileID(module)) }
@@ -157,11 +166,38 @@ final class AOMWorkspaceLayout: ObservableObject {
     var visibleQuickActions: [WorkspaceQuickActionKind] { order.filter(shows) }
 
     func setHidden(_ id: String, _ hide: Bool) {
-        var next = hidden
-        if hide { next.insert(id) } else { next.remove(id) }
-        guard next != hidden else { return }
-        hidden = next
-        save()
+        var next = state
+        if hide { next.hidden.insert(id) } else { next.hidden.remove(id) }
+        restore(next)
+    }
+
+    private func section(for module: AOMModule) -> Part {
+        AOMHomeView.toolModuleList.contains(module) ? .tools : .productivity
+    }
+
+    func showsTile(_ module: AOMModule) -> Bool {
+        state.toolGroups && shows(section(for: module)) && shows(module)
+    }
+
+    func setTile(_ module: AOMModule, visible: Bool) {
+        var next = state
+        let id = Self.tileID(module)
+        if visible {
+            next.toolGroups = true
+            next.hidden.remove(section(for: module).rawValue)
+            next.hidden.remove(id)
+        } else {
+            next.hidden.insert(id)
+        }
+        restore(next)
+    }
+
+    var hasHiddenSuggestions: Bool { hidden.contains { $0.hasPrefix("suggest.") } }
+
+    func restoreSuggestions() {
+        var next = state
+        next.hidden = next.hidden.filter { !$0.hasPrefix("suggest.") }
+        restore(next)
     }
 
     /// Moves a quick action one place earlier (-1) or later (+1) among the
@@ -184,9 +220,9 @@ final class AOMWorkspaceLayout: ObservableObject {
         } else {
             next.append(kind)
         }
-        guard next != order else { return }
-        order = next
-        save()
+        var updated = state
+        updated.order = next
+        restore(updated)
     }
 
     func canMove(_ kind: WorkspaceQuickActionKind, by offset: Int) -> Bool {
@@ -195,23 +231,25 @@ final class AOMWorkspaceLayout: ObservableObject {
         return visible.indices.contains(index + offset)
     }
 
-    func restore(_ state: State) {
-        guard state != self.state else { return }
-        hidden = state.hidden
-        order = state.order
-        save()
+    func restore(_ next: State) {
+        guard next != state else { return }
+        let old = state
+        state = next
+        let migrate = defaults.object(forKey: Self.legacyRecentKey) != nil
+        if migrate || old.hidden != next.hidden {
+            if next.hidden.isEmpty { defaults.removeObject(forKey: Self.hiddenKey) }
+            else { defaults.set(next.hidden.sorted(), forKey: Self.hiddenKey) }
+            if migrate { defaults.removeObject(forKey: Self.legacyRecentKey) }
+        }
+        if old.order != next.order {
+            if next.order == WorkspaceQuickActionKind.allCases { defaults.removeObject(forKey: Self.quickActionsKey) }
+            else { defaults.set(next.order.map(\.rawValue), forKey: Self.quickActionsKey) }
+        }
+        if old.toolGroups != next.toolGroups { defaults.set(next.toolGroups, forKey: Self.groupsKey) }
+        if old.singleColumn != next.singleColumn { defaults.set(next.singleColumn, forKey: Self.singleColumnKey) }
     }
 
-    func reset() { restore(State(hidden: [], order: WorkspaceQuickActionKind.allCases)) }
-
-    private func save() {
-        if hidden.isEmpty { defaults.removeObject(forKey: Self.hiddenKey) } else {
-            defaults.set(hidden.sorted(), forKey: Self.hiddenKey)
-        }
-        if order == WorkspaceQuickActionKind.allCases { defaults.removeObject(forKey: Self.quickActionsKey) } else {
-            defaults.set(order.map(\.rawValue), forKey: Self.quickActionsKey)
-        }
-    }
+    func reset() { restore(State()) }
 
     /// Applies a change as one undoable step named `name` ("Hide Tile").
     func change(_ name: String, undoManager: UndoManager?, _ body: (AOMWorkspaceLayout) -> Void) {
@@ -242,30 +280,49 @@ struct WorkspaceCustomizeSheet: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("Customize Workspace")
                         .aomText(AOMFont.title, AOMColor.text)
-                    Text("Choose what Workspace shows. The status line and Needs attention always show.")
+                    Text("Choose what appears on Now. Status and important alerts stay visible.")
                         .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
             .padding(AOMSpace.x5)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("workspace.customize", ["toolGroups": layout.state.toolGroups, "recent": layout.shows(.recent)])
+#endif
             AOMDivider()
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    AOMSection("Sections") {
-                        ForEach(AOMWorkspaceLayout.Part.allCases) { part in
+                    AOMSection("On Workspace") {
+                        ForEach([AOMWorkspaceLayout.Part.recent, .quickActions, .today, .thisMac]) { part in
                             AOMToggleRow(part.title, symbol: part.symbol, isOn: binding(part.rawValue, name: "Section"))
                         }
+                        AOMToggleRow("Show Tool Groups", detail: "Add Tools and Productivity below your work.",
+                                     symbol: "square.grid.2x2", isOn: option(\.toolGroups, name: "Tool Groups"))
+                        if layout.hasHiddenSuggestions {
+                            AOMSettingRow("Hidden Suggestions", symbol: "lightbulb") {
+                                Button("Restore Suggestions") {
+                                    layout.change("Restore Suggestions", undoManager: undoManager) { $0.restoreSuggestions() }
+                                }
+                            }
+                        }
                     }
-                    moduleSection("Tools", modules: [.automation, .tiling, .capture, .clipboard, .audio, .systemTools],
-                                  part: .tools)
-                    moduleSection("Productivity", modules: [.folderRules, .textActions, .files, .focus], part: .productivity)
                     AOMSection("Quick Actions", footer: "Drag a quick action on Workspace to move it, too.") {
                         ForEach(layout.order) { kind in
                             quickActionRow(kind)
                         }
                     }
                     .disabled(!layout.shows(.quickActions))
+                    AOMSection("Tool Layout") {
+                        AOMToggleRow("Single Column", detail: "Stack tool tiles and utilities in one column.",
+                                     symbol: "rectangle.grid.1x2", isOn: option(\.singleColumn, name: "Single Column"))
+                        ForEach([AOMWorkspaceLayout.Part.tools, .productivity]) { part in
+                            AOMToggleRow(part.title, symbol: part.symbol, isOn: binding(part.rawValue, name: "Section"))
+                                .disabled(!layout.state.toolGroups)
+                        }
+                    }
+                    moduleSection("Tools", modules: AOMHomeView.toolModuleList, part: .tools)
+                    moduleSection("Productivity", modules: AOMHomeView.productivityModuleList, part: .productivity)
                 }
                 .padding(AOMSpace.x5)
             }
@@ -275,7 +332,7 @@ struct WorkspaceCustomizeSheet: View {
                     layout.change("Reset Layout", undoManager: undoManager) { $0.reset() }
                 }
                 .disabled(layout.isDefault)
-                .help("Shows every part and puts the quick actions back in their first order")
+                .help("Restore the original sections, suggestions and quick action order")
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction).aomPrimaryButton()
@@ -283,7 +340,7 @@ struct WorkspaceCustomizeSheet: View {
             .padding(.horizontal, AOMSpace.x5)
             .padding(.vertical, AOMSpace.x3)
         }
-        .frame(width: 560, height: 640)
+        .frame(width: 560, height: 520)
         .background(AOMColor.canvas)
     }
 
@@ -294,7 +351,7 @@ struct WorkspaceCustomizeSheet: View {
                              isOn: binding(AOMWorkspaceLayout.tileID(module), name: "Tile"))
             }
         }
-        .disabled(!layout.shows(part))
+        .disabled(!layout.state.toolGroups || !layout.shows(part))
     }
 
     private func quickActionRow(_ kind: WorkspaceQuickActionKind) -> some View {
@@ -311,6 +368,16 @@ struct WorkspaceCustomizeSheet: View {
                 Toggle(kind.title, isOn: binding(kind.layoutID, name: "Quick Action"))
             }
         }
+    }
+
+    private func option(_ path: WritableKeyPath<AOMWorkspaceLayout.State, Bool>, name: String) -> Binding<Bool> {
+        Binding(get: { layout.state[keyPath: path] }, set: { value in
+            layout.change(name, undoManager: undoManager) { current in
+                var next = current.state
+                next[keyPath: path] = value
+                current.restore(next)
+            }
+        })
     }
 
     /// A switch that shows (on) or hides (off) one id, as an undoable step.

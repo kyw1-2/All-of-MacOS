@@ -168,9 +168,10 @@ struct AOMMainShell<Content: View>: View {
     private func launcherToolbarItem(keys: String) -> some ToolbarContent {
         ToolbarItem(placement: .automatic) {
             Button { AOMLauncherController.shared.show() } label: {
-                Label("Open Launcher", systemImage: "magnifyingglass").labelStyle(.iconOnly)
+                Label("Open Launcher", systemImage: "command").labelStyle(.iconOnly)
             }
             .help("Open Launcher (\(keys))")
+            .accessibilityHint("Shortcut \(keys)")
         }
     }
 
@@ -496,11 +497,12 @@ struct AOMSidebar: View, Equatable {
             }
         }
         if let module = AOMModule(tab: tab) {
-            let id = AOMWorkspaceLayout.tileID(module)
-            let hidden = layout.hidden.contains(id)
+            let visible = layout.showsTile(module)
             Divider()
-            Button(hidden ? "Show on Workspace" : "Hide from Workspace") {
-                layout.change(hidden ? "Show Tile" : "Hide Tile", undoManager: undoManager) { $0.setHidden(id, !hidden) }
+            Button(visible ? "Hide from Workspace" : "Show on Workspace") {
+                layout.change(visible ? "Hide Tile" : "Show Tile", undoManager: undoManager) {
+                    $0.setTile(module, visible: !visible)
+                }
             }
         }
     }
@@ -531,7 +533,7 @@ struct AOMSidebar: View, Equatable {
         }
 #endif
         .tag(tab)
-        .help(hint)
+        .help("\(tab.title) · \(hint)")
         .accessibilityHint(Text(hint))
         .contextMenu { rowMenu(tab, pinned: pinned) }
     }
@@ -619,17 +621,28 @@ private struct AOMSidebarRowTitle<Badge: View>: View {
 private struct AOMHistoryButtons: View {
     let appState: AppState
     @ObservedObject private var history = AOMNavigationHistory.shared
+    @ObservedObject private var navigation: AOMNavigation
+
+    init(appState: AppState) {
+        self.appState = appState
+        navigation = appState.navigation
+    }
 
     var body: some View {
+        // Availability can stay true through many visits. Observe page changes
+        // here so both the next target and the spoken hint stay current.
+        let page = navigation.selected.title
         Button { history.goBack(appState) } label: {
             Label("Back", systemImage: "chevron.left").labelStyle(.iconOnly)
         }
         .disabled(!history.canGoBack)
+        .accessibilityHint(history.backTarget.map { "From \(page) to \($0.title)" } ?? "")
         .help(history.backTarget.map { "Back to \($0.title) (⌘[)" } ?? "Back (⌘[)")
         Button { history.goForward(appState) } label: {
             Label("Forward", systemImage: "chevron.right").labelStyle(.iconOnly)
         }
         .disabled(!history.canGoForward)
+        .accessibilityHint(history.forwardTarget.map { "From \(page) to \($0.title)" } ?? "")
         .help(history.forwardTarget.map { "Forward to \($0.title) (⌘])" } ?? "Forward (⌘])")
     }
 }
