@@ -257,13 +257,8 @@ final class ClipboardPanelState: ObservableObject {
         let source: String?, board: UUID?, recentDays: Int, day: Date, suggested: [UUID]
         let concealSecrets: Bool, revealedSecrets: Set<UUID>
     }
-    private var resultsCache: (key: ResultsKey, value: [ClipboardEntry])? {
-        didSet { cachedIDs = resultsCache?.value.map(\.id) ?? [] }
-    }
-    // Share the ordered identities with both views. Rebuilding them on every
-    // selection, scroll or modifier change copied the entire history.
-    private var cachedIDs: [UUID] = []
-    var displayedIDs: [UUID] { isSearchPending ? [] : cachedIDs }
+    private var resultsCache: (key: ResultsKey, page: ClipboardResultSnapshot)?
+    var displayedIDs: [UUID] { isSearchPending ? [] : (resultsCache?.page.ids ?? []) }
 
     /// A query, or a filter chosen while the search is open.
     var isSearching: Bool {
@@ -324,8 +319,11 @@ final class ClipboardPanelState: ObservableObject {
     /// Memoised per store revision and filter state: the panel, every card and
     /// the key handler ask for this many times per update.
     func results(in store: ClipboardStore) -> [ClipboardEntry] {
-        let key = resultsKey(store)
-        if let resultsCache, resultsCache.key == key { return resultsCache.value }
+        results(in: store, key: resultsKey(store)).entries
+    }
+
+    private func results(in store: ClipboardStore, key: ResultsKey) -> ClipboardResultSnapshot {
+        if let resultsCache, resultsCache.key == key { return resultsCache.page }
         let range = Self.dateRange(for: recentDays)
         var value = store.filtered(query: query, kind: kind, source: source,
                                    board: key.board, since: range.since)
@@ -333,8 +331,9 @@ final class ClipboardPanelState: ObservableObject {
         if !suggestedIDs.isEmpty, board == nil, query.isEmpty, kind == nil, source == nil, recentDays == 0 {
             value = Self.promoting(suggestedIDs, in: value)
         }
-        resultsCache = (key, value)
-        return value
+        let page = ClipboardResultSnapshot(value, revision: key.revision)
+        resultsCache = (key, page)
+        return page
     }
 
     private var searchTask: Task<Void, Never>?
@@ -346,17 +345,22 @@ final class ClipboardPanelState: ObservableObject {
     /// UI-only search path. Full text matching never runs in a view body or a
     /// key handler. An obsolete search cannot restore its results/selection.
     func displayedResults(in store: ClipboardStore) -> [ClipboardEntry] {
+        displayedSnapshot(in: store)?.entries ?? []
+    }
+
+    /// Pending work has no selectable page, even if a prior result is cached.
+    func displayedSnapshot(in store: ClipboardStore) -> ClipboardResultSnapshot? {
         let key = resultsKey(store)
         // A neighbour was requested for a particular list. After a reset,
         // retyping the same query must not resurrect that old selection.
         if let pending = selectionAfterSearch, pending.key != key { selectionAfterSearch = nil }
         if query.isEmpty {
             searchTask?.cancel(); searchTask = nil; pendingSearchKey = nil
-            return results(in: store)
+            return results(in: store, key: key)
         }
         if let resultsCache, resultsCache.key == key {
             searchTask?.cancel(); searchTask = nil; pendingSearchKey = nil
-            return resultsCache.value
+            return resultsCache.page
         }
         if pendingSearchKey != key {
             searchTask?.cancel()
@@ -390,7 +394,7 @@ final class ClipboardPanelState: ObservableObject {
                           !Task.isCancelled else { return }
                     await MainActor.run { self?.finishSearch(key, ranked, store: store) }
                 }
-                return []
+                return nil
             }
             searchTask = Task.detached(priority: .userInitiated) { [weak self, weak store] in
                 let search = ClipboardSearchQuery(key.query, boards: boards)
@@ -406,14 +410,14 @@ final class ClipboardPanelState: ObservableObject {
                 await MainActor.run { self?.finishSearch(key, found, store: store) }
             }
         }
-        return []
+        return nil
     }
 
     /// A finished background search, kept only while it is still the one
     /// asked for (the query, filters and history unchanged).
     private func finishSearch(_ key: ResultsKey, _ found: [ClipboardEntry], store: ClipboardStore?) {
         guard let store, pendingSearchKey == key, resultsKey(store) == key else { return }
-        resultsCache = (key, found)
+        resultsCache = (key, ClipboardResultSnapshot(found, revision: key.revision))
         pendingSearchKey = nil
         if let pending = selectionAfterSearch, pending.key == key {
             selectionAfterSearch = nil

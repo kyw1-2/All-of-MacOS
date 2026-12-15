@@ -181,11 +181,11 @@ struct ClipboardStudioView: View {
     /// Return or ↓ in the search: the keyboard goes to the cards, on the
     /// first one unless a card that is still shown is selected.
     private func moveToResults() {
-        let entries = filteredEntries
-        guard pageActivity.isActive, !search.isSearchPending, let first = entries.first,
+        guard pageActivity.isActive, let snapshot = search.displayedSnapshot(in: store),
+              let first = snapshot.entries.first,
               (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
-        if target.selected.map({ id in entries.contains { $0.id == id } }) != true {
-            target.selected = ageSections(entries).first?.rows.first?.id ?? first.id
+        if target.selected.flatMap({ snapshot.index(of: $0) }) == nil {
+            target.selected = ageSections(snapshot).first?.rows.first?.id ?? first.id
         }
         if gridLayout { galleryFocused = true } else { listFocused = true }
     }
@@ -260,9 +260,9 @@ struct ClipboardStudioView: View {
 
     // 7.38: the page's column is a method of its own; as one chain the body
     // took 0.23 s to type-check.
-    private func pageColumn(_ entries: [ClipboardEntry], pending: Bool, state: ClipboardEmptyContent) -> some View {
+    private func pageColumn(_ snapshot: ClipboardResultSnapshot?, state: ClipboardEmptyContent) -> some View {
         VStack(spacing: 0) {
-            header(count: pending ? nil : entries.count)
+            header(count: snapshot?.entries.count)
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.pageTop)
                 .padding(.bottom, AOMSpace.x3)
@@ -278,7 +278,14 @@ struct ClipboardStudioView: View {
                     .padding(.horizontal, AOMSpace.x4).padding(.vertical, AOMSpace.x3)
             }
             Group {
-                if pending {
+                if let snapshot {
+                    if snapshot.entries.isEmpty {
+                        emptyLibrary(state)
+                    } else {
+                        library(snapshot)
+                            .id(preferences.concealSecrets)
+                    }
+                } else {
                     AOMDelayedProgress {
                         HStack(spacing: AOMSpace.x2) {
                             ProgressView().controlSize(.small)
@@ -286,11 +293,6 @@ struct ClipboardStudioView: View {
                         }
                         .padding(AOMSpace.pageMargin)
                     }
-                } else if entries.isEmpty {
-                    emptyLibrary(state)
-                } else {
-                    library(entries)
-                        .id(preferences.concealSecrets)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -313,11 +315,10 @@ struct ClipboardStudioView: View {
     }
 
     var body: some View {
-        let entries = filteredEntries
-        let pending = search.isSearchPending
+        let snapshot = search.displayedSnapshot(in: store)
         let state = ClipboardEmptyContent.resolve(isLoading: store.isLoading, storage: store.storageStatus, paused: store.paused)
-        let page = clipboardPage(entries, pending: pending, state: state)
-        let active = clipboardLifecycle(page, pending: pending)
+        let page = clipboardPage(snapshot, state: state)
+        let active = clipboardLifecycle(page, pending: snapshot == nil)
         let sheets = clipboardSheets(active)
         return clipboardDialogs(sheets)
             .aomToast(toast)
@@ -325,8 +326,8 @@ struct ClipboardStudioView: View {
             .aomBarContext(id: clipboardBarKey) { clipboardBarContext() }
     }
 
-    private func clipboardPage(_ entries: [ClipboardEntry], pending: Bool, state: ClipboardEmptyContent) -> some View {
-        let base = pageColumn(entries, pending: pending, state: state)
+    private func clipboardPage(_ snapshot: ClipboardResultSnapshot?, state: ClipboardEmptyContent) -> some View {
+        let base = pageColumn(snapshot, state: state)
         .aomPane()
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
@@ -508,9 +509,7 @@ struct ClipboardStudioView: View {
         guard pageActivity.isActive, search.board.map({ id in store.boards.contains { $0.id == id } }) != false else { return nil }
         // Refresh against the current query/revision *before* inspecting pending.
         // This also blocks a shortcut in the same turn as a query change.
-        let visible = filteredEntries
-        return target.resolve(in: visible, pending: search.isSearchPending, id: \.id,
-                              addressedTo: row, expecting: id)
+        return search.displayedSnapshot(in: store)?.resolve(target, addressedTo: row, expecting: id)
     }
 
     /// The shell displays three direct buttons, then More. List already
@@ -652,13 +651,12 @@ struct ClipboardStudioView: View {
                         target.selected = nil
                         return .handled
                     }
-                    let current = filteredEntries
-                    guard !search.isSearchPending,
+                    guard let current = search.displayedSnapshot(in: store),
                           let index = ClipboardBoardCursor.destination(press.key,
-                            from: target.selected.flatMap { search.displayedIDs.firstIndex(of: $0) },
-                            count: current.count, columns: columns, rtl: layoutDirection == .rightToLeft)
+                            from: target.selected.flatMap { current.index(of: $0) },
+                            count: current.ids.count, columns: columns, rtl: layoutDirection == .rightToLeft)
                     else { return .ignored }
-                    let id = current[index].id
+                    let id = current.ids[index]
                     target.selected = id
                     proxy.scrollTo(id)
                     return .handled
@@ -673,20 +671,19 @@ struct ClipboardStudioView: View {
         }
     }
 
-    private func library(_ entries: [ClipboardEntry]) -> some View {
+    private func library(_ snapshot: ClipboardResultSnapshot) -> some View {
         Group {
-            if gridLayout { gallery(entries) } else { listLayout(entries) }
+            if gridLayout { gallery(snapshot.entries) } else { listLayout(snapshot) }
         }
     }
 
-    private func listLayout(_ entries: [ClipboardEntry]) -> some View {
-        let sections = ageSections(entries)
-        let previewID = sections.isEmpty
-            ? target.preview(in: search.displayedIDs, autoHighlight: !isNarrowed)
-            : (target.preview(in: search.displayedIDs, autoHighlight: false) ?? sections.first?.rows.first?.id)
-        // One lookup for both readers. Looking at the first row is
-        // deliberately not the same as selecting it for a command.
-        let preview = previewID.flatMap { id in entries.first { $0.id == id } }
+    private func listLayout(_ snapshot: ClipboardResultSnapshot) -> some View {
+        let entries = snapshot.entries
+        let sections = ageSections(snapshot)
+        let fallback = sections.isEmpty ? (isNarrowed ? nil : snapshot.ids.first) : sections.first?.rows.first?.id
+        // Displaying an automatic preview is not selection for a command.
+        let preview = snapshot.preview(selected: target.selected, fallback: fallback)
+        let previewID = preview?.id
         let concealed = preview.map { ClipboardSecretDisplay.conceals($0) } ?? false
         let terms = ClipboardCardTitle.highlightTerms(search.query)
         // AOMListDetail draws plain columns and protects the detail's
@@ -813,11 +810,11 @@ struct ClipboardStudioView: View {
         if let entry = liveEntry() { delete(entry) }
     }
 
-    private func ageSections(_ entries: [ClipboardEntry]) -> [ClipboardLibraryAge.Section] {
+    private func ageSections(_ snapshot: ClipboardResultSnapshot) -> [ClipboardLibraryAge.Section] {
         guard !gridLayout, ClipboardLibraryAge.usesSections(historyGrouping,
                     hasQueryOrFilters: !search.query.isEmpty || search.hasFacetFilters,
                     hasPinboard: search.board != nil) else { return [] }
-        return ageCache.sections(entries, revision: store.revision, age: historyGrouping, now: calendarDay)
+        return ageCache.sections(snapshot, age: historyGrouping, now: calendarDay)
     }
 
     private func presentedRow(_ entry: ClipboardEntry, matching terms: [String], previewID: UUID?) -> some View {
