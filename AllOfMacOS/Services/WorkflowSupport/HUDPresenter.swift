@@ -14,7 +14,8 @@ enum HUDCaptureSource: Hashable {
 }
 
 /// No timer while hidden and at most one scheduled check during a visible
-/// burst. Repeats update a monotonic deadline without queueing a task per tick.
+/// burst. Repeats update a monotonic deadline without queueing a task per tick:
+/// a later, shorter request never cuts a longer notice short.
 @MainActor
 final class HUDExpiry {
     struct Timing {
@@ -28,7 +29,6 @@ final class HUDExpiry {
         })
     }
 
-    static let duration: TimeInterval = 1.2
     private let timing: Timing
     private var deadline: TimeInterval?
     private var cancelScheduled: (() -> Void)?
@@ -37,10 +37,12 @@ final class HUDExpiry {
 
     init(timing: Timing) { self.timing = timing }
 
-    func refresh(onExpiration: @escaping @MainActor () -> Void) {
-        deadline = timing.now() + Self.duration
+    func refresh(duration: TimeInterval = HUDFeedbackKind.acknowledgementDuration,
+                 onExpiration: @escaping @MainActor () -> Void) {
+        let requested = timing.now() + max(0, duration)
+        deadline = max(deadline ?? requested, requested)
         expiration = onExpiration
-        if cancelScheduled == nil { schedule(after: Self.duration) }
+        if cancelScheduled == nil { schedule(after: max(0, duration)) }
     }
 
     func cancel() {
@@ -190,7 +192,9 @@ final class HUDPresenter {
         displayedKey = key.map { String($0.prefix(120)) }
         if !isVisible, let panel { AOMHUDWindow.present(panel) }
         announce(content, key: displayedKey)
-        expiry.refresh { [weak self] in self?.expire() }
+        expiry.refresh(duration: kind.displayDuration(title: content.title, detail: content.detail)) { [weak self] in
+            self?.expire()
+        }
         return true
     }
 

@@ -97,6 +97,24 @@ enum HUDFeedbackKind: String, Equatable {
     case failure, permission, unsupported, busy, completed, gesture, volume, brightness, explicit, progress
 
     var isFailure: Bool { self == .failure || self == .permission || self == .unsupported }
+
+    /// A completion, gesture, value or countdown tick is a glance.
+    static let acknowledgementDuration: TimeInterval = 1.2
+    static let longestDuration: TimeInterval = 8
+
+    /// How long the panel stays after this request. A refusal, permission
+    /// prompt, busy notice or explicit Show HUD stays about as long as it
+    /// takes to read, as before the cleanup: 2.5 s plus 1 s per 25
+    /// characters of title and detail, at most 8 s.
+    func displayDuration(title: String, detail: String?) -> TimeInterval {
+        switch self {
+        case .completed, .gesture, .volume, .brightness, .progress:
+            return Self.acknowledgementDuration
+        case .failure, .permission, .unsupported, .busy, .explicit:
+            let characters = min(320, title.count + (detail?.count ?? 0))
+            return min(Self.longestDuration, 2.5 + Double(characters) / 25)
+        }
+    }
 }
 
 struct HUDPresentationContext: Equatable {
