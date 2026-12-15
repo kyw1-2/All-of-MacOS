@@ -196,6 +196,52 @@ class SnapshotPlanTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, key, "light")
 
+    def test_feedback_fixture_is_opt_in_and_uses_the_exact_minimum_in_both_appearances(self):
+        plan = PLAN.plan({"SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": "feedback-hud"})
+        self.assertEqual(self.enumerate(plan),
+                         [f"feedback-hud-{mode} 2 --aom-preview-hud --aom-preview-tab 3 "
+                          f"--aom-preview-size 980x652 --aom-preview-activate" for mode in ("light", "dark")])
+        self.assertFalse(any("feedback-hud" in row for row in self.enumerate(PLAN.plan({}))))
+
+    def test_feedback_receipt_rejects_wrong_frame_focus_flags_or_a_different_panel_per_tick(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            main_file = out / "feedback-hud-dark-w0.json"
+            hud_file = out / "feedback-hud-dark-w1.json"
+            for file in (main_file, hud_file):
+                file.with_suffix(".png").write_bytes(b"paired image")
+            focus = dict.fromkeys(PLAN.HUD_FOCUS_TRUE, True)
+            focus.update(otherWindowsBecameKey=0, mainResignations=0)
+            main = dict(title="Window Tiling", frame=[980, 652], requested=[980, 652], contentLayoutRect=[980, 600],
+                        reached=True, backingScaleFactor=1, png=[980, 652], hudFocus=focus)
+            panel = dict.fromkeys(PLAN.HUD_PANEL_TRUE, True)
+            panel.update(identifier="aom.transient.hud", appearance="dark", visibleCount=1, ownedCount=1, windowNumber=13)
+            replay = dict(simulated=True, volumeTicks=10, windowIDs=[13] * 10, frameStable=True,
+                          snapAttempts=20, snapPresentations=0)
+            hud = dict(title="AOM Feedback", frame=[230, 42], backingScaleFactor=2, png=[460, 84],
+                       hudPanel=panel, layout={"HUD Feedback": replay})
+            def write():
+                main_file.write_text(json.dumps(main))
+                hud_file.write_text(json.dumps(hud))
+            write()
+            PLAN.check_hud(out, "dark")
+            for source, field, bad in ((main, "frame", [980, 674]), (focus, "mainStillKey", False),
+                                       (focus, "mainResignations", 1), (focus, "otherWindowsBecameKey", 1),
+                                       (panel, "visibleCount", 2), (panel, "nonactivating", False),
+                                       (panel, "ignoresMouse", False), (panel, "sharingNone", False),
+                                       (panel, "appearance", "light"), (replay, "snapPresentations", 1),
+                                       (replay, "windowIDs", [13] * 9 + [18])):
+                old = source[field]
+                source[field] = bad
+                write()
+                with self.assertRaises(ValueError):
+                    PLAN.check_hud(out, "dark")
+                source[field] = old
+            write()
+            hud_file.with_suffix(".png").unlink()
+            with self.assertRaises(ValueError):
+                PLAN.check_hud(out, "dark")
+
     def test_reject_unsafe_or_ambiguous_workflow_inputs(self):
         for env in [{"SNAPSHOT_EXTRAS": "launcher\ncount=0"}, {"SNAPSHOT_TABS": "1; exit"},
                     {"SNAPSHOT_SIZES": "980x652 ../../unsafe"}, {"SNAPSHOT_TABS": "0"},
