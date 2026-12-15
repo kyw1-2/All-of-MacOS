@@ -80,10 +80,26 @@ struct KeyRemapRow: View {
     }
 }
 
+private enum ScrollControlsPreview {
+    static var enabled: Bool {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-scroll-controls")
+#else
+        false
+#endif
+    }
+
+    static func apply(_ settings: () -> Void) {
+        guard !enabled else { return }
+        settings()
+        InputRemapService.shared.apply()
+    }
+}
+
 struct ReverseWheelRow: View {
     @State private var wheel = InputRemapSettings.reverseMouseWheel
     @State private var touch = InputRemapSettings.reverseTouchScroll
-    @State private var horizontal = InputRemapSettings.horizontalScrollMode
+    @State private var horizontal = ScrollControlsPreview.enabled ? .matchVertical : InputRemapSettings.horizontalScrollMode
     @State private var exceptions = InputRemapSettings.scrollExceptions
 
     var body: some View {
@@ -92,11 +108,17 @@ struct ReverseWheelRow: View {
             Picker("Horizontal wheel", selection: $horizontal) {
                 ForEach(HorizontalScrollMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("settings.scroll.horizontal", [
+                "mode": horizontal.rawValue, "optionTitles": HorizontalScrollMode.allCases.map(\.title),
+            ])
+#endif
             Toggle("Reverse trackpad scrolling", isOn: $touch)
             AOMTokenField(tokens: $exceptions, placeholder: "Add an app bundle ID", suggestions: [],
                           normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
                 .accessibilityLabel("Scroll exceptions")
             Button("Add App Exception…") {
+                guard !ScrollControlsPreview.enabled else { return }
                 let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"))
                 guard panel.runModal() == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier,
                       !exceptions.contains(id) else { return }
@@ -104,17 +126,18 @@ struct ReverseWheelRow: View {
             }
         }
         .padding()
-        .onChange(of: wheel) { _, value in InputRemapSettings.reverseMouseWheel = value; InputRemapService.shared.apply() }
-        .onChange(of: touch) { _, value in InputRemapSettings.reverseTouchScroll = value; InputRemapService.shared.apply() }
-        .onChange(of: horizontal) { _, value in InputRemapSettings.horizontalScrollMode = value; InputRemapService.shared.apply() }
-        .onChange(of: exceptions) { _, value in InputRemapSettings.scrollExceptions = value; InputRemapService.shared.apply() }
+        .onChange(of: wheel) { _, value in ScrollControlsPreview.apply { InputRemapSettings.reverseMouseWheel = value } }
+        .onChange(of: touch) { _, value in ScrollControlsPreview.apply { InputRemapSettings.reverseTouchScroll = value } }
+        .onChange(of: horizontal) { _, value in ScrollControlsPreview.apply { InputRemapSettings.horizontalScrollMode = value } }
+        .onChange(of: exceptions) { _, value in ScrollControlsPreview.apply { InputRemapSettings.scrollExceptions = value } }
     }
 }
 
 struct PointerOptionsRow: View {
     @State private var linear = InputRemapSettings.linearMouse
-    @State private var smooth = InputRemapSettings.smoothMouseWheel
-    @State private var smoothExceptions = InputRemapSettings.smoothScrollExceptions
+    @State private var smooth = ScrollControlsPreview.enabled || InputRemapSettings.smoothMouseWheel
+    @State private var smoothExceptions = ScrollControlsPreview.enabled
+        ? ["com.example.DAW"] : InputRemapSettings.smoothScrollExceptions
     @State private var thumbWheel = InputRemapSettings.ugreenThumbWheel
     @State private var thumbWheelVolume = InputRemapSettings.ugreenThumbWheelVolume
     @State private var thumbWheelReversed = InputRemapSettings.ugreenThumbWheelReversed
@@ -129,6 +152,9 @@ struct PointerOptionsRow: View {
                 AOMTokenField(tokens: $smoothExceptions, placeholder: "Apps that keep the raw wheel (bundle ID)",
                               suggestions: [], normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
                     .accessibilityLabel("Smoothing exceptions")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                    .aomPreviewSection("settings.scroll.smoothing", ["enabled": smooth, "exceptions": smoothExceptions])
+#endif
             }
             Toggle("Enable UGREEN side wheel (2B89:0912)", isOn: $thumbWheel)
             Toggle("Side wheel controls volume", isOn: $thumbWheelVolume)
@@ -141,13 +167,13 @@ struct PointerOptionsRow: View {
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
         .padding()
-        .onChange(of: linear) { _, value in InputRemapSettings.linearMouse = value; InputRemapService.shared.apply() }
-        .onChange(of: smooth) { _, value in InputRemapSettings.smoothMouseWheel = value; InputRemapService.shared.apply() }
+        .onChange(of: linear) { _, value in ScrollControlsPreview.apply { InputRemapSettings.linearMouse = value } }
+        .onChange(of: smooth) { _, value in ScrollControlsPreview.apply { InputRemapSettings.smoothMouseWheel = value } }
         .onChange(of: smoothExceptions) { _, value in
-            InputRemapSettings.smoothScrollExceptions = value; InputRemapService.shared.apply()
+            ScrollControlsPreview.apply { InputRemapSettings.smoothScrollExceptions = value }
         }
-        .onChange(of: thumbWheel) { _, value in InputRemapSettings.ugreenThumbWheel = value; InputRemapService.shared.apply() }
-        .onChange(of: thumbWheelVolume) { _, value in InputRemapSettings.ugreenThumbWheelVolume = value; InputRemapService.shared.apply() }
-        .onChange(of: thumbWheelReversed) { _, value in InputRemapSettings.ugreenThumbWheelReversed = value; InputRemapService.shared.apply() }
+        .onChange(of: thumbWheel) { _, value in ScrollControlsPreview.apply { InputRemapSettings.ugreenThumbWheel = value } }
+        .onChange(of: thumbWheelVolume) { _, value in ScrollControlsPreview.apply { InputRemapSettings.ugreenThumbWheelVolume = value } }
+        .onChange(of: thumbWheelReversed) { _, value in ScrollControlsPreview.apply { InputRemapSettings.ugreenThumbWheelReversed = value } }
     }
 }

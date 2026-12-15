@@ -716,13 +716,13 @@ enum SettingsCatalog {
             item("forceTouchStageHysteresis", .automation, "Force Touch stage hysteresis", "How far the pressure must ease off before a Force Touch stage can fire again", ["force touch", "포스 터치", "pressure", "압력", "stage", "단계", "hysteresis", "히스테리시스", "deep press", "강한 클릭"], AnyView(HubSliderRow(icon: "hand.tap", tint: .orange, title: "Force Touch stage hysteresis", subtitle: "How far pressure eases off before a stage fires again", key: PressureStageTracker.hysteresisKey, fallback: PressureStageTracker.defaultHysteresis, range: PressureStageTracker.hysteresisRange, step: 0.01, percent: false, decimals: 2))),
             item("hyperKey", .automation, "Hyper key", "Hold Caps Lock or another key for ⌃⌥⇧⌘", ["hyper", "caps lock", "캡스락", "하이퍼", "modifier"], AnyView(HyperKeyRow())),
             item("keyRemaps", .automation, "Remap keys", "Turn one key into another", ["remap", "리맵", "키 변경", "karabiner", "키보드"], AnyView(KeyRemapRow())),
-            item("reverseWheel", .automation, "Scroll direction", "Set mouse and trackpad direction with app exceptions", ["scroll", "스크롤", "휠", "마우스", "reverse", "natural"], AnyView(ReverseWheelRow())),
+            item("reverseWheel", .automation, "Scroll direction", "Set mouse and trackpad direction with app exceptions", ["scroll", "wheel controls", "horizontal wheel", "스크롤", "휠", "마우스", "reverse", "natural"], AnyView(ReverseWheelRow())),
             item("mouseNavigationAssist", .automation, "Mouse Back and Forward",
                  "Choose browser clicks or keyboard shortcuts for side buttons in Chrome and Safari",
                  ["mouse", "마우스", "뒤로가기", "앞으로가기", "사이드 버튼", "측면 버튼", "button 4", "button 5",
                   "navigation", "browser", "브라우저", "크롬", "사파리", "UGREEN", "유그린", "⌃←", "⌃→", "⌘[", "⌘]",
                   "Finder", "VS Code", "Xcode", "Slack", "everywhere"], AnyView(MouseNavigationSettingsRow())),
-            item("pointerEngine", .automation, "Mouse movement", "Linear acceleration and smooth wheel scrolling", ["mouse", "pointer", "linear", "smooth", "가속도", "마우스"], AnyView(PointerOptionsRow())),
+            item("pointerEngine", .automation, "Mouse movement", "Linear acceleration and smooth wheel scrolling", ["mouse", "pointer", "linear", "smooth", "wheel controls", "smoothing exceptions", "가속도", "마우스"], AnyView(PointerOptionsRow())),
         ]
     }
 
