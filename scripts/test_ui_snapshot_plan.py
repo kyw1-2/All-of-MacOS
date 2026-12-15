@@ -210,6 +210,55 @@ class SnapshotPlanTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, key, "light")
 
+    def test_mixer_and_workspace_receipts_require_the_active_surface(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            def sample(key, title, frame, **fields):
+                path = out / f"{key}-light-w0.json"
+                path.with_suffix(".png").write_bytes(b"paired image")
+                path.write_text(json.dumps(dict(title=title, frame=frame, png=frame, backingScaleFactor=1, **fields)))
+
+            audio = "audio-channels"
+            def channels(count):
+                state = dict(PLAN.FIXTURES["audio-mixing-on"].expected, channelStrips=count)
+                sample(audio, "Audio", [980, 652], layout={"Audio Mixing": state})
+            channels(5)
+            PLAN.check_fixture(out, audio, "light")
+            channels(0)
+            with self.assertRaises(ValueError):
+                PLAN.check_fixture(out, audio, "light")
+
+            key = "workspace-customize"
+            def sheet(title="Workspace", height=22, recent=True):
+                marker = dict(size=[180, 22], visible=[180, height], appearance="light", toolGroups=False, recent=recent)
+                sample(key, "", [480, 420], sections={"workspace.customize": marker},
+                       sheetParent={"title": title, "frame": [1320, 860]})
+            sheet()
+            PLAN.check_fixture(out, key, "light")
+            for change in (dict(title="Activity"), dict(height=3), dict(recent=False)):
+                sheet(**change)
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(out, key, "light")
+
+    def test_settings_search_scope_must_narrow_a_mixed_query(self):
+        with tempfile.TemporaryDirectory() as folder:
+            key = "settings-search-scope-800"
+            path = Path(folder) / f"{key}-dark-w0.json"
+            path.with_suffix(".png").write_bytes(b"paired image")
+            def write(**changes):
+                facts = dict(appearance="dark", visible=[140, 32], size=[140, 32], scope="general",
+                             narrowed=True, hasAlternatives=True, inPane=True)
+                facts.update(changes)
+                path.write_text(json.dumps(dict(frame=[800, 620], png=[800, 620], backingScaleFactor=1,
+                                    sections={"settings.window": {}, "settings.scope": facts})))
+            write()
+            PLAN.check_fixture(path.parent, key, "dark")
+            for change in (dict(visible=[140, 14]), dict(narrowed=False), dict(inPane=False),
+                           dict(hasAlternatives=False), dict(scope="shortcuts")):
+                write(**change)
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(path.parent, key, "dark")
+
     def test_design_plan_keeps_matrix_at_minimum_and_shares_existing_fixtures(self):
         base = "A" * 40
         review = PLAN.plan({"SNAPSHOT_ACCESSIBILITY": "combined", "SNAPSHOT_COMPARE": base})
