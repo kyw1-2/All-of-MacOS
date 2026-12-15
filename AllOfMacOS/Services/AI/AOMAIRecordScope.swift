@@ -248,6 +248,11 @@ struct AOMAIRecordScope: Equatable, Codable {
         guard let pattern = mentionPattern else { return (text, scope, unknown) }
         let ns = text as NSString
         var removals: [NSRange] = []
+        func isSeparator(at index: Int) -> Bool {
+            guard index < ns.length else { return false }
+            let unit = ns.character(at: index)
+            return unit == 0x20 || unit == 0x09 // space or tab, never a line break
+        }
         for match in pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             let word = ns.substring(with: match.range)
             let token = String(word.dropFirst())
@@ -278,17 +283,26 @@ struct AOMAIRecordScope: Equatable, Codable {
             var range = match.range
             let trailing = word.reversed().prefix { ",.;:!?)".contains($0) }.count
             if trailing < word.count - 1 { range.length -= (word as NSString).length - (String(word.dropLast(trailing)) as NSString).length }
-            let after = range.location + range.length
-            if after < ns.length, [" ", "\t"].contains(ns.substring(with: NSRange(location: after, length: 1))) {
+            // Group adjacent mentions before claiming any surrounding space.
+            // Otherwise the two ends of "@wiki @docs" both take the same gap,
+            // invalidating the first UTF-16 range when the last is removed.
+            if let prior = removals.last, NSMaxRange(prior) + 1 == range.location,
+               isSeparator(at: NSMaxRange(prior)) {
+                removals[removals.count - 1] = NSUnionRange(prior, range)
+            } else {
+                removals.append(range)
+            }
+        }
+        let kept = NSMutableString(string: text)
+        for var range in removals.reversed() {
+            if isSeparator(at: NSMaxRange(range)) {
                 range.length += 1
-            } else if range.location > 0, ns.substring(with: NSRange(location: range.location - 1, length: 1)) == " " {
+            } else if range.location > 0, ns.character(at: range.location - 1) == 0x20 {
                 range.location -= 1
                 range.length += 1
             }
-            removals.append(range)
+            kept.replaceCharacters(in: range, with: "")
         }
-        let kept = NSMutableString(string: text)
-        for range in removals.reversed() { kept.replaceCharacters(in: range, with: "") }
         // A comma left at the very start by "@wiki, how…" goes too.
         var question = (kept as String).trimmingCharacters(in: .whitespacesAndNewlines)
         if !removals.isEmpty { question = String(question.drop { ",;:".contains($0) || $0 == " " }) }
