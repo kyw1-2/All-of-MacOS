@@ -198,16 +198,19 @@ struct WorkspaceHistoryState: Equatable {
     var loading = false
     var storage: ClipboardStore.StorageStatus = .ok
 
-    func status(engineOn: Bool, resumesSoon: Bool = false) -> ClipboardSavingStatus {
-        .resolve(engineOn: engineOn, enabled: enabled, paused: paused, resumesSoon: resumesSoon,
-                 loading: loading, storage: storage)
+    private func saving(engineOn: Bool, resumesSoon: Bool = false) -> ClipboardLibrarySaving {
+        ClipboardLibrarySaving(engineOn: engineOn, enabled: enabled, paused: paused, resumesSoon: resumesSoon,
+                               loading: loading, storage: storage)
     }
 
-    /// Start only when saving is available; always permit stopping an
-    /// in-memory collector during an initial read or storage failure.
+    func status(engineOn: Bool, resumesSoon: Bool = false) -> ClipboardSavingStatus {
+        saving(engineOn: engineOn, resumesSoon: resumesSoon).status
+    }
+
+    /// Sidebar, Workspace, menu and Clipboard use the same permission rules.
     func allowsCollection(_ collect: Bool, engineOn: Bool) -> Bool {
-        guard engineOn, enabled, collect == paused else { return false }
-        return !collect || (!loading && storage == .ok)
+        let policy = saving(engineOn: engineOn)
+        return collect ? policy.canResume : policy.canPause
     }
 
     @MainActor
