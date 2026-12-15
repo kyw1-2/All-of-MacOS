@@ -191,6 +191,7 @@ extension QuickCommandPalette {
         items += upNextItems()
         items += emojiRootItems()
         items += calculatorItems()
+        items += keepAwakeDurationItems()
         items += sentenceItems()
         items += quicklinkItems()
         items += commandItems()
@@ -248,6 +249,28 @@ extension QuickCommandPalette {
             }
     }
 
+    /// 7.67 (UI/UX spec from the Ghidra pass, item 3; KeepingYouAwake's
+    /// duration menu): "깨우기 45분", "awake 2h" or "잠자기 방지 1시간 반"
+    /// is that session, pinned above the results like the calculator.
+    /// Return starts it; it replaces a running session the way the 30-minute
+    /// row does. The end time is read when the row is built.
+    private func keepAwakeDurationItems() -> [PaletteItem] {
+        guard isSearching, let request = KeepAwakeDurationQuery.parse(trimmed) else { return [] }
+        let span = KeepAwakeDurationQuery.title(minutes: request.minutes)
+        let title = request.keepDisplay ? "Keep Display On for \(span)" : "Keep Awake for \(span)"
+        let ends = Date().addingTimeInterval(TimeInterval(request.minutes * 60))
+            .formatted(date: .omitted, time: .shortened)
+        let subtitle = request.keepDisplay ? "The display stays on until \(ends) · 화면 계속 켜기"
+                                           : "Then the Mac may sleep again, at \(ends) · 잠자기 방지"
+        return [PaletteItem(
+            id: "system.keepAwake.custom", title: title, subtitle: subtitle, icon: "timer", section: .commands,
+            primary: PaletteAction(title: "Start") {
+                close()
+                KeepAwakeService.shared.start(minutes: request.minutes, keepDisplay: request.keepDisplay)
+            },
+            placement: .pinned, accessory: "Keep Awake")]
+    }
+
     /// 7.23 (DeepSeek design reference §2.2, Fantastical): a sentence with a
     /// day or time ("내일 3시 회의") offers itself as an event (↩) or a
     /// reminder (⌘↩) above the results. Anything that doesn't parse, names
@@ -255,6 +278,7 @@ extension QuickCommandPalette {
     /// before, with no error.
     private func sentenceItems() -> [PaletteItem] {
         guard isSearching, trimmed.contains(" "), AOMCalculator.evaluate(trimmed) == nil,
+              KeepAwakeDurationQuery.parse(trimmed) == nil,
               let sentence = QuickEntryParser.parse(trimmed), sentence.hasTime else { return [] }
         let text = trimmed
         func add(_ destination: QuickEntryStore.Destination) {
