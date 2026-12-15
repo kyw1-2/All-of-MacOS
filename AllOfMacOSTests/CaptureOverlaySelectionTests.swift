@@ -96,11 +96,51 @@ final class CaptureOverlaySelectionTests: XCTestCase {
         XCTAssertFalse(scrolling.areaShortcuts.contains("Space"))
         XCTAssertTrue(scrolling.areaShortcuts.contains("Esc"))
         XCTAssertTrue(scrolling.areaInstruction.contains("scroll"))
-        XCTAssertNil(CaptureOverlaySelection(rect: rect, mode: .window, window: id).scrollingArea)
-        XCTAssertEqual(CaptureOverlaySelection(rect: rect, mode: .area, window: nil).scrollingArea, rect)
+        XCTAssertNil(CaptureOverlaySelection(rect: rect, mode: .window, window: id).fixedRegion)
+        XCTAssertEqual(CaptureOverlaySelection(rect: rect, mode: .area, window: nil).fixedRegion, rect)
         let standard = SelectionOverlayScope.areaOrWindow
         XCTAssertEqual(standard.spaceTarget(from: .area), .window)
         XCTAssertEqual(standard.spaceTarget(from: .window), .area)
         XCTAssertTrue(standard.areaShortcuts.contains("Space"))
+    }
+
+    func testScreenTextTriggerCanOnlyWatchAnExplicitFixedRegion() {
+        let trigger = SelectionOverlayScope.textTriggerRegion
+        XCTAssertNil(trigger.spaceTarget(from: .area))
+        XCTAssertFalse(trigger.areaShortcuts.contains("Space"))
+        XCTAssertTrue(trigger.areaShortcuts.contains("Esc"))
+        XCTAssertTrue(trigger.areaInstruction.contains("fixed region"))
+        XCTAssertTrue(trigger.areaInstruction.contains("text"))
+        XCTAssertEqual(CaptureOverlaySelection(rect: rect, mode: .area, window: nil).fixedRegion, rect)
+        XCTAssertNil(CaptureOverlaySelection(rect: rect, mode: .area, window: id).fixedRegion)
+        XCTAssertNil(CaptureOverlaySelection(rect: rect, mode: .window, window: id).fixedRegion)
+        XCTAssertNil(CaptureOverlaySelection(rect: rect, mode: .window, window: nil).fixedRegion)
+    }
+
+    func testEscapeDuringTheLastFadePreventsCapture() async throws {
+        for cancelDuringFade in [true, false] {
+            let choice = CaptureOverlaySelection(rect: rect, mode: .area, window: nil)
+            var events = ["selected"]
+            var cancelled = false
+            do {
+                _ = try await choice.capture(after: {
+                    try await CaptureCoordinator.runCountdown(1, cancelled: { cancelled },
+                        show: { events.append("count \($0)") }, dismiss: { events.append("dismiss") },
+                        sleep: { duration in
+                            if duration == 150_000_000 {
+                                events.append("fade")
+                                cancelled = cancelDuringFade
+                            }
+                        })
+                }, readArea: { area in
+                    events.append("read")
+                    return try self.result(.area, at: area)
+                })
+                XCTAssertFalse(cancelDuringFade)
+            } catch CaptureError.cancelled {
+                XCTAssertTrue(cancelDuringFade)
+            }
+            XCTAssertEqual(events, ["selected", "count 1", "dismiss", "fade"] + (cancelDuringFade ? [] : ["read"]))
+        }
     }
 }

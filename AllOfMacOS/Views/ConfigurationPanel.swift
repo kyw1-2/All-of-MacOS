@@ -568,7 +568,7 @@ struct ActionConfigView: View {
              .captureTextWithLineBreaks, .captureTextWithoutLineBreaks, .captureTextPreviousArea:
             captureOptionsGroup
         case .captureSelfTimer:
-            AOMEditorGroup("Self-timer", help: "Counts down on the HUD, then opens the area selection.", rows: true) {
+            AOMEditorGroup("Self-timer", help: ActionType.describeCaptureAction(.captureSelfTimer), rows: true) {
                 timingField("Delay before capture (seconds)", key: \.selfTimerSeconds, defaultValue: 5)
             }
         case .annotateLastCapture, .pinLastCapture, .copyLastCapture, .saveLastCapture,
