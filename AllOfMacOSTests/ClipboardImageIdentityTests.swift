@@ -85,7 +85,11 @@ final class ClipboardImageIdentityTests: XCTestCase {
                     guard let store, let original = store.entries.first else { return nil }
                     store.imageRecognitionOverride = { _ in nil }
                     if edit {
-                        store.editImage(entryID: original.id, image: image)
+                        guard let png = original.imageData else { XCTFail("Missing fixture PNG"); return nil }
+                        if case .failure(let error) = store.editImage(entryID: original.id,
+                            expectedVersion: original.contentVersion, png: png) {
+                            XCTFail("Fixture edit rejected: \(error)")
+                        }
                     } else {
                         store.delete(entryIDs: [original.id])
                         XCTAssertEqual(store.undoDeletion(), [original.id])
