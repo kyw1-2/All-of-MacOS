@@ -13,21 +13,18 @@ final class AOM736ScreensTests: XCTestCase {
 
     func testGeneralOpensOnTheAppearanceSamples() {
         let general = SettingsCatalog.items(sheet: .constant(nil)).filter { $0.category == .general }
-        // 7.37 (D3): one appearance item, samples or a picker by width.
+        // 7.37 (D3): one appearance item.
         XCTAssertEqual(general.first?.id, "appearance")
         XCTAssertEqual(general.prefix(4).map(\.id), ["appearance", "translucentWindow", "translucentLevel", "accentColor"])
         XCTAssertTrue(general.prefix(4).allSatisfy { $0.group == "Appearance" })
     }
 
-    func testTheSamplesSayTheGlassTheWindowHas() {
-        XCTAssertEqual(AppearanceSampleRow.glassNote(userOn: true, level: .clear, reduceTransparency: false, increaseContrast: false),
-                       "Clear glass over the desktop")
-        XCTAssertEqual(AppearanceSampleRow.glassNote(userOn: true, level: .clear, reduceTransparency: true, increaseContrast: false),
-                       "Solid while Reduce Transparency is on")
-        XCTAssertEqual(AppearanceSampleRow.glassNote(userOn: true, level: .subtle, reduceTransparency: false, increaseContrast: true),
-                       "Solid while Increase Contrast is on")
-        XCTAssertEqual(AppearanceSampleRow.glassNote(userOn: false, level: .subtle, reduceTransparency: false, increaseContrast: false),
-                       "Solid window")
+    func testAGlassSettingSaysWhatIsSavedAndWhatShows() {
+        XCTAssertNil(GlassSolidNote.text(saved: "Clear", reduceTransparency: false, increaseContrast: false))
+        XCTAssertEqual(GlassSolidNote.text(saved: "Clear", reduceTransparency: true, increaseContrast: false),
+                       "Saved as Clear; shown solid while Reduce Transparency is on in Accessibility settings")
+        XCTAssertEqual(GlassSolidNote.text(saved: "on", reduceTransparency: false, increaseContrast: true),
+                       "Saved as on; shown solid while Increase Contrast is on in Accessibility settings")
         // The samples draw the window's own policy: solid under the accessibility settings.
         XCTAssertEqual(AOMTranslucency.pageAlpha(enabled: true, reduceTransparency: false, increaseContrast: true, dark: false, level: .clear), 1)
     }

@@ -579,13 +579,12 @@ enum SettingsCatalog {
     private static func generalItems(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         [
             // 7.36 (§14): the window in each appearance, chosen by looking.
-            // 7.37 (D3): the one appearance item — samples in a wide pane,
-            // a picker for the same key in a narrow one.
+            // 7.68 (redesign P2): one row; the samples open on request.
             item("appearance", .general, "Appearance", "Match the system or choose a theme", AppearanceSampleRow.keywords, AnyView(AppearanceSampleRow())),
             // 6.5: the main window as one glass sheet over the desktop (Raycast).
-            item("translucentWindow", .general, "Translucent window", "Let the desktop show through the main window", ["투명", "반투명", "유리", "glass", "vibrancy", "translucent", "raycast"], AnyView(HubToggleRow(icon: "square.on.square.dashed", tint: .indigo, title: "Translucent window", subtitle: AOMTranslucency.accessibilityForcesSolid ? "Shown solid now: Reduce Transparency or Increase Contrast is on in Accessibility settings" : "The desktop's color shows through the main window", key: AOMTranslucency.defaultsKey, fallback: AOMTranslucency.defaultOn))),
+            item("translucentWindow", .general, "Translucent window", "Let the desktop show through the main window", ["투명", "반투명", "유리", "glass", "vibrancy", "translucent", "raycast"], AnyView(VStack(spacing: 0) { HubToggleRow(icon: "square.on.square.dashed", tint: .indigo, title: "Translucent window", subtitle: "The desktop's color shows through the main window", key: AOMTranslucency.defaultsKey, fallback: AOMTranslucency.defaultOn); GlassSolidNote(setting: .window) })),
             // 7.8 (Codex WIN-01): how much of the desktop comes through.
-            item("translucentLevel", .general, "Window glass", "How much of the desktop shows through the main window", ["투명도", "유리", "glass", "opacity", "투명", "clear", "subtle"], AnyView(HubChoiceRow(icon: "circle.lefthalf.striped.horizontal", tint: .indigo, title: "Window glass", subtitle: "Subtle shows a little of the desktop; Clear shows the most", key: AOMTranslucency.levelKey, fallback: AOMTranslucency.Level.balanced.rawValue, options: AOMTranslucency.Level.allCases.map { ($0.title, $0.rawValue) }))),
+            item("translucentLevel", .general, "Window glass", "How much of the desktop shows through the main window", ["투명도", "유리", "glass", "opacity", "투명", "clear", "subtle"], AnyView(VStack(spacing: 0) { HubChoiceRow(icon: "circle.lefthalf.striped.horizontal", tint: .indigo, title: "Window glass", subtitle: "Subtle shows a little of the desktop; Clear shows the most", key: AOMTranslucency.levelKey, fallback: AOMTranslucency.Level.balanced.rawValue, options: AOMTranslucency.Level.allCases.map { ($0.title, $0.rawValue) }); GlassSolidNote(setting: .level) })),
             item("accentColor", .general, "Highlight color", "Accent for buttons and selections", ["색", "컬러", "accent"], AnyView(AccentColorRow())),
             item("launchAtLogin", .general, "Launch at login", "Start automatically at login", ["Start", "로그인", "부팅", "startup"], AnyView(LaunchAtLoginRow())),
             // 7.8: the launcher's theme (Raycast), opacity and material.

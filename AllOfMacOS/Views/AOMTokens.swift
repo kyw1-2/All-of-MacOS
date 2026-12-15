@@ -807,12 +807,6 @@ enum AOMTranslucency {
 
     static var pageAlphaLight: CGFloat { level.page.light }
 
-    /// Reduce Transparency or Increase Contrast turns the glass off for now;
-    /// the user's own switch comes back when they are turned off.
-    static var accessibilityForcesSolid: Bool {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-            || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-    }
 
     /// Pure: the page tint's alpha for these settings.
     static func pageAlpha(enabled: Bool, reduceTransparency: Bool, increaseContrast: Bool, dark: Bool,
