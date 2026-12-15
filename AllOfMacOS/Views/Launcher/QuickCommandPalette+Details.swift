@@ -121,7 +121,8 @@ extension QuickCommandPalette {
             default:
                 return nil
             }
-        case .sendTo(let payload)?:
+        case .sendTo(let route)?:
+            guard let payload = visibleSendPayload(route) else { return nil }
             return RouteHeader(symbol: "paperplane.fill", tint: AOMColor.accent, title: "Send “\(payload.title.prefix(60))”",
                                detail: String(payload.text.prefix(220)).replacingOccurrences(of: "\n", with: " "))
         case .hotkey(_, let title)?:

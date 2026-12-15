@@ -142,11 +142,11 @@ extension QuickCommandPalette {
             return true
         }
         // ⌥↩: Send To (LaunchBar's Instant Send).
-        if [36, 76].contains(event.keyCode), mods == .option, let selected, selected.sendText != nil {
+        if [36, 76].contains(event.keyCode), mods == .option, let selected, selected.canSend {
             guard !showsActions || !presentedActions(for: selected).isEmpty else { actionTarget = nil; return true }
             if !event.isARepeat, let payload = sendPayload(for: selected) {
                 actionTarget = nil
-                push(.sendTo(payload))
+                openSendTo(payload, from: selected)
             }
             return true
         }
@@ -226,15 +226,31 @@ extension QuickCommandPalette {
     }
 
     func sendPayload(for item: PaletteItem) -> PaletteSendPayload? {
+        guard item.canSend else { return nil }
         if let target = item.latestFile, !recentFiles.contains(target) { return nil }
-        guard let text = item.sendText, !text.isEmpty else { return nil }
-        let entry: UUID? = {
-            for prefix in ["cliphistory.", "clipboard."] where item.id.hasPrefix(prefix) {
-                return UUID(uuidString: String(item.id.dropFirst(prefix.count)))
+        if let clip = LauncherClipboardSend(item) { return clip.route }
+        guard let text = item.sendText else { return nil }
+        return PaletteSendPayload(text: text, title: item.title)
+    }
+
+    /// Both ⌥↩ and the redesigned Actions panel enter through the same gate.
+    func openSendTo(_ payload: PaletteSendPayload, from item: PaletteItem) {
+        guard payload == sendPayload(for: item) else { return }
+        let ticket = LauncherClipboardSend(item)
+        if payload.clipboardEntry != nil {
+            guard let ticket, payload == ticket.route, ticket.resolve(in: clipboardStore) != nil else {
+                screens.show(LauncherClipboardSend.unavailable)
+                return
             }
-            return nil
-        }()
-        return PaletteSendPayload(text: text, title: item.title, clipboardEntry: entry)
+        }
+        sendingClip = ticket
+        push(.sendTo(payload))
+    }
+
+    func visibleSendPayload(_ route: PaletteSendPayload) -> PaletteSendPayload? {
+        guard route.clipboardEntry != nil else { return route }
+        guard let sendingClip, sendingClip.route == route else { return nil }
+        return sendingClip.resolve(in: clipboardStore)
     }
 
     /// Root rows that may get a hotkey: commands, screens, apps, Settings

@@ -81,7 +81,7 @@ enum LauncherActionPanel {
         var keys = index == selected ? ["↩"] : []
         if index == 1, !item.secondaries.isEmpty { keys.append("⌘↩") }
         if index == 2, item.shiftReturnAction != nil { keys.append("⇧↩") }
-        if action.panelGroup == .share && item.sendText?.isEmpty == false { keys.append("⌥↩") }
+        if action.panelGroup == .share && item.canSend { keys.append("⌥↩") }
         return keys
     }
 

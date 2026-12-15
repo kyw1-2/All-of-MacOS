@@ -95,6 +95,7 @@ extension QuickCommandPalette {
         }
         // Every source of rows; hover and arrow keys reuse the cached list.
         .onReceive(clipboardStore.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(ClipboardPreferences.shared.$concealSecrets.dropFirst().removeDuplicates()) { _ in sourcesChanged() }
         .onReceive(ClipboardPanelController.shared.state.objectWillChange) { _ in
             if navigation.current == .tool(.pasteStack) { sourcesChanged() }
         }
@@ -342,6 +343,14 @@ extension QuickCommandPalette {
                 }
                 if let header {
                     routeHeaderView(header, fills: items.isEmpty)
+                        .task(id: sendingClip) {
+                            // Clear visible content at expiry even without a
+                            // key press or store trim. No periodic polling.
+                            guard let expires = sendingClip?.intent.expires else { return }
+                            let remaining = expires.timeIntervalSinceNow
+                            if remaining > 0 { try? await Task.sleep(for: .seconds(remaining)) }
+                            if !Task.isCancelled { sourcesChanged() }
+                        }
                     if !items.isEmpty { AOMDivider() }
                 } else if let notice = screens.notice {
                     noticeLine(notice)
@@ -558,7 +567,7 @@ extension QuickCommandPalette {
         guard let item, !item.isDimmed, navigation.current != .killProcess else { return false }
         if !item.secondaries.isEmpty || (navigation.isRoot && item.hotkeyable) { return true }
         if case .sendTo? = navigation.current { return false }
-        return item.sendText?.isEmpty == false
+        return item.canSend
     }
 
     func toggleActions(_ item: PaletteItem?) {

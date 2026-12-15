@@ -671,8 +671,7 @@ extension QuickCommandPalette {
                         close(); copyEntry(intent, plainText: true)
                     }]
                     : [])
-            item.sourceIntent = .clipboard(intent)
-            item.sendText = clipText(entry)
+            item.sourceIntent = .clipboard(intent, shareable: clipText(entry)?.isEmpty == false)
             return item
         }
     }
@@ -1117,6 +1116,19 @@ extension QuickCommandPalette {
             screens.show("The latest file changed. Select it again.")
             return
         }
+        let handoff: LauncherClipboardSend?
+        if case .sending(let ticket)? = item.sourceIntent {
+            guard ticket == sendingClip, navigation.current == .sendTo(ticket.route),
+                  ticket.resolve(in: clipboardStore) != nil else {
+                actionTarget = nil
+                screens.show(LauncherClipboardSend.unavailable)
+                sourcesChanged()
+                return
+            }
+            handoff = ticket
+        } else {
+            handoff = nil
+        }
         if let editor = action.inlineEditor {
             beginInlineActionEditor(editor, item: item)
             return
@@ -1131,6 +1143,9 @@ extension QuickCommandPalette {
             PaletteRecentQueryStore.shared.record(trimmed)
         }
         switch action.effect {
+        case .push(.sendTo(let payload)):
+            openSendTo(payload, from: item)
+            return
         case .push(let route):
             push(route)
             return
@@ -1144,7 +1159,13 @@ extension QuickCommandPalette {
         guard host == .launcher, !PaletteLauncherRouting.keepsPanel(item.id) else { action.run(); return }
         AOMLauncherController.shared.dismiss(restoringFocus: PaletteLauncherRouting.restoresFocus(id: item.id,
                                                                                                  section: item.section,
-                                                                                                 action: action.title)) {
+                                                                                                 action: action.title)) { [clipboardStore] in
+            // The view may be gone. Check the ticket captured while mounted,
+            // not a replacement row or an unmounted State property.
+            if let handoff, handoff.resolve(in: clipboardStore) == nil {
+                GestureHUD.shared.show(title: "Clip Unavailable", detail: LauncherClipboardSend.unavailable, kind: .failure)
+                return
+            }
             action.run()
         }
     }

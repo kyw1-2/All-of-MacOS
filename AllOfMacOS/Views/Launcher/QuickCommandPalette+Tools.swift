@@ -414,7 +414,7 @@ extension QuickCommandPalette {
                                 index == 0 ? "Next in queue" : "Make next without pasting",
                                 icon: entry.kind.symbol, group: "Queued · \(queue.count)", section: .clipboard,
                                 primary: primary, secondaries: actions, accessory: "\(index + 1)")
-            row.sendText = clipText(entry)
+            row.sourceIntent = .clipboard(ClipboardLibraryIntent(entry), shareable: clipText(entry)?.isEmpty == false)
             return row
         }
         if let receipt = state.stackReceipt, receipt.available(in: clipboardStore.entries) {

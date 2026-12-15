@@ -111,6 +111,51 @@ final class LauncherActionContextTests: XCTestCase {
         XCTAssertNil(choice.resolve(changed, source: source))
     }
 
+    func testClipSendRouteContainsOnlyAnIDAndResolvesAtDispatch() throws {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let expiry = now.addingTimeInterval(1)
+        var clip = ClipboardEntry(title: "Example", text: "Sample text", items: [])
+        clip.expiresAt = expiry
+        var row = item([], id: "clipboard.fixture", title: clip.title)
+        row.sourceIntent = .clipboard(ClipboardLibraryIntent(clip), shareable: true)
+        let ticket = try XCTUnwrap(LauncherClipboardSend(row))
+        XCTAssertTrue(row.canSend)
+        XCTAssertNil(row.sendText)
+        XCTAssertEqual(ticket.route.text, "")
+        XCTAssertNotEqual(ticket.route.title, clip.title)
+        XCTAssertEqual(ticket.route.clipboardEntry, clip.id)
+        let open = try XCTUnwrap(ticket.resolve(clip, now: now, concealed: { _ in false }))
+        XCTAssertEqual(open.text, clip.text)
+        XCTAssertEqual(open.clipboardEntry, clip.id)
+        // A click before expiry followed by a dismissal ending at expiry.
+        XCTAssertNil(ticket.resolve(clip, now: expiry, concealed: { _ in false }))
+        XCTAssertNil(ticket.resolve(clip, now: now, concealed: { _ in true }))
+        XCTAssertNil(ticket.resolve(nil, now: now, concealed: { _ in false }))
+        var changed = clip
+        changed.burnAfterPaste = true
+        XCTAssertNil(ticket.resolve(changed, now: now, concealed: { _ in false }))
+        changed = clip
+        changed.expiresAt = nil
+        XCTAssertNil(ticket.resolve(changed, now: now, concealed: { _ in false }))
+        changed = clip
+        changed.contentRevision = UUID()
+        XCTAssertNil(ticket.resolve(changed, now: now, concealed: { _ in false }))
+    }
+
+    func testStackTransferKeepsPrivacyAndCannotRequeueItself() throws {
+        let clip = ClipboardEntry(title: "Example", text: "Sample text", items: [])
+        var row = item([], id: "stack.fixture", title: clip.title)
+        row.sourceIntent = .clipboard(ClipboardLibraryIntent(clip), shareable: false)
+        XCTAssertFalse(row.canSend)
+        XCTAssertNil(LauncherClipboardSend(row))
+        row.sourceIntent = .clipboard(ClipboardLibraryIntent(clip), shareable: true)
+        let ticket = try XCTUnwrap(LauncherClipboardSend(row))
+        XCTAssertEqual(ticket.route.clipboardEntry, clip.id)
+        let current = try XCTUnwrap(ticket.resolve(clip, concealed: { _ in false }))
+        XCTAssertNil(current.clipboardEntry)
+        XCTAssertNil(ticket.resolve(clip, concealed: { _ in true }))
+    }
+
     func testDelayedCaptureCopyRechecksIdentityAndRecentWindow() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
                                              space: CGColorSpaceCreateDeviceRGB(),

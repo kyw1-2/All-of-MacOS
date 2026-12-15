@@ -453,9 +453,8 @@ extension QuickCommandPalette {
                                }
                            },
                            secondaries: secondaries)
-            item.sourceIntent = .clipboard(intent)
+            item.sourceIntent = .clipboard(intent, shareable: clipText(entry)?.isEmpty == false)
             item.keywords = entry.sourceName ?? ""
-            item.sendText = clipText(entry)
             return item
         }
     }
