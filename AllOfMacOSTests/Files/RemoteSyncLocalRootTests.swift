@@ -55,7 +55,8 @@ final class RemoteSyncLocalRootTests: XCTestCase {
             try files.removeItem(at: subfolder)
             try files.createSymbolicLink(at: subfolder, withDestinationURL: sibling)
 
-            XCTAssertThrowsError(try root.commitDownload(staged, relativePath: "nested/report", expected: nil))
+            XCTAssertThrowsError(try root.commitDownload(staged, relativePath: "nested/report", expected: nil,
+                                                         reviewedVersion: nil))
             XCTAssertEqual(try Data(contentsOf: report), Data([1]))
             XCTAssertEqual(try Data(contentsOf: staged), Data([2]))
         }
@@ -96,17 +97,77 @@ final class RemoteSyncLocalRootTests: XCTestCase {
             try Data([1]).write(to: document)
             let original = FileSyncPlanner.Entry(size: 1, modified: try document.resourceValues(
                 forKeys: [.contentModificationDateKey]).contentModificationDate)
-            XCTAssertThrowsError(try root.commitDownload(staged, relativePath: "document", expected: nil))
+            let version = try preview(root, "document", in: folder)
+            XCTAssertThrowsError(try root.commitDownload(staged, relativePath: "document", expected: nil,
+                                                         reviewedVersion: nil))
             XCTAssertEqual(try Data(contentsOf: document), Data([1]))
-            XCTAssertNoThrow(try root.commitDownload(staged, relativePath: "document", expected: original))
+            XCTAssertNoThrow(try root.commitDownload(staged, relativePath: "document", expected: original,
+                                                     reviewedVersion: version))
             XCTAssertEqual(try Data(contentsOf: document), Data([2]))
             XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
 
             try Data([3]).write(to: staged)
             let link = folder.appendingPathComponent("link")
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: document)
-            XCTAssertThrowsError(try root.commitDownload(staged, relativePath: "link", expected: nil))
+            XCTAssertThrowsError(try root.commitDownload(staged, relativePath: "link", expected: nil,
+                                                         reviewedVersion: nil))
             XCTAssertEqual(try Data(contentsOf: document), Data([2]))
+            XCTAssertEqual(try Data(contentsOf: staged), Data([3]))
+        }
+    }
+
+    func testDownloadRequiresTheReviewedFileEvenAtEqualSizeAndTime() throws {
+        try withFolders { folder, sibling in
+            let first = folder.appendingPathComponent("first")
+            let second = folder.appendingPathComponent("second")
+            let modified = Date(timeIntervalSince1970: 1_600_000_000)
+            try Data([1]).write(to: first)
+            try Data([2]).write(to: second)
+            for url in [first, second] {
+                try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+            }
+            let root = try RemoteSyncLocalRoot(folder)
+            let entry = FileSyncPlanner.Entry(size: 1, modified: modified)
+            let firstVersion = try preview(root, "first", in: folder)
+            let secondVersion = try preview(root, "second", in: folder)
+            XCTAssertNotEqual(firstVersion, secondVersion)
+            let staged = sibling.appendingPathComponent("download")
+            let newBytes = Data([9, 8, 7, 6])
+            try newBytes.write(to: staged)
+            let unapproved: [RemoteSyncLocalRoot.FileVersion?] = [secondVersion, nil]
+            for version in unapproved {
+                XCTAssertThrowsError(try root.checkDownloadDestination("first", expected: entry, reviewedVersion: version))
+                XCTAssertThrowsError(try root.commitDownload(staged, relativePath: "first", expected: entry,
+                                                             reviewedVersion: version))
+                XCTAssertEqual(try Data(contentsOf: first), Data([1]))
+                XCTAssertEqual(try Data(contentsOf: second), Data([2]))
+                XCTAssertEqual(try Data(contentsOf: staged), newBytes)
+            }
+            try root.checkDownloadDestination("first", expected: entry, reviewedVersion: firstVersion)
+            try root.commitDownload(staged, relativePath: "first", expected: entry, reviewedVersion: firstVersion)
+            XCTAssertEqual(try Data(contentsOf: first), newBytes)
+        }
+    }
+
+    func testDownloadToNewPathRequiresConsistentAbsenceAndCreatesOnlyOnce() throws {
+        try withFolders { folder, sibling in
+            let root = try RemoteSyncLocalRoot(folder)
+            let other = folder.appendingPathComponent("other")
+            try Data([1]).write(to: other)
+            let otherVersion = try preview(root, "other", in: folder)
+            let staged = sibling.appendingPathComponent("download")
+            try Data([2]).write(to: staged)
+            let path = "nested/new"
+            XCTAssertThrowsError(try root.commitDownload(staged, relativePath: path, expected: nil,
+                                                         reviewedVersion: otherVersion))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("nested").path))
+            try root.checkDownloadDestination(path, expected: nil, reviewedVersion: nil)
+            try root.commitDownload(staged, relativePath: path, expected: nil, reviewedVersion: nil)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
+            try Data([3]).write(to: staged)
+            XCTAssertThrowsError(try root.commitDownload(staged, relativePath: path, expected: nil,
+                                                         reviewedVersion: nil))
+            XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(path)), Data([2]))
             XCTAssertEqual(try Data(contentsOf: staged), Data([3]))
         }
     }
