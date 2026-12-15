@@ -28,6 +28,11 @@ struct RecordingExportEditor: View {
     @State private var previewPlayer: AVPlayer?
     @State private var previousZoomKeyframes: [AOMStudioZoomKeyframe]?
     @State private var loadFailed = false
+    @State private var projectFile: AOMStudioProjectFile?
+    @State private var savedDraft: AOMStudioProject?
+    @State private var draftClipID = UUID()
+    @State private var embeddedTrack: AOMCursorTrack?
+    @State private var missingPicture = false
     @State private var zoomKeyframes: [AOMStudioZoomKeyframe] = []
     @State private var zoomAt = 0.0
     @State private var zoomLevel = 1.6
@@ -98,11 +103,20 @@ struct RecordingExportEditor: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 AOMPageHeader("Edit Recording", subtitle: source.lastPathComponent,
-                              help: "Edits are saved as a Studio project beside the movie, and the original recording is never changed. Ranges, zooms and layers stay anchored to the recording's own time, so reordering never moves them.", identity: false) {
+                              help: "Studio saves edits separately from the movie. If the project can’t be opened, save your edits to a new copy. Ranges, zooms and layers stay anchored to the recording's own time, so reordering never moves them.", identity: false) {
                     Button("Close") { if let onClose { onClose() } else { dismiss() } }
                         .keyboardShortcut(.cancelAction)
                         .disabled(isExporting)
                         .help(isExporting ? "Wait for the export to finish" : "Close (Esc)")
+                }
+                if let problem = projectFile?.problem {
+                    AOMNotice(.warning, "Project autosave paused", detail: problem.localizedDescription) {
+                        if problem != .sourceChanged {
+                            Button("Save a Copy…") { saveProjectCopy() }
+                                .disabled(isExporting)
+                                .help("Save these edits to a new file without replacing the previous project")
+                        }
+                    }
                 }
                 if duration > 0, let previewPlayer {
                     AOMPlayerView(player: previewPlayer)
@@ -163,11 +177,13 @@ struct RecordingExportEditor: View {
                 previewPlayer = AVPlayer(url: source)
                 editableCursorTrack = AOMCursorTrack.read(for: source)
                 let seconds = try await RecordingExportService.duration(for: source)
+                guard !Task.isCancelled else { return }
+                let opened = AOMStudioProjectFile.open(for: source, duration: seconds)
                 duration = seconds
                 start = 0
                 end = seconds
                 keyEvents = editableCursorTrack?.keystrokes ?? []
-                if let project = AOMStudioProject.read(for: source, duration: seconds) {
+                if let project = opened.project {
                     clips = project.clips
                     restore(project.settings)
                     muteAudio = project.muteAudio
@@ -176,6 +192,10 @@ struct RecordingExportEditor: View {
                     // Start from what the recording's Presentation showed.
                     restore(AOMStudioSettings.recordingDefaults(track: editableCursorTrack))
                 }
+                // Initial restoration triggers the same callbacks as a user edit.
+                // Compare against the restored controls, not the on-disk schema.
+                projectFile = opened.file
+                savedDraft = draft(for: opened.file)
                 updatePreview()
             } catch {
                 loadFailed = true
@@ -307,10 +327,11 @@ struct RecordingExportEditor: View {
                     Button("Source") { restoreSourcePreview() }
                 }
             }
-            AOMSettingRow("Project", detail: "Saved beside the original movie as you edit") {
-                Button("Save Project") {
-                    saveProject()
-                    if statusTone != .danger { report("Studio project saved beside the original movie.", tone: .success) }
+            if let file = projectFile, file.problem == nil {
+                AOMSettingRow("Project", detail: file.isCopy
+                              ? "Editing a copy: \(file.destination.lastPathComponent)"
+                              : "Autosaves beside the original movie") {
+                    Button("Save Project") { saveProject(explicit: true) }
                 }
             }
             ForEach(Array(clips.enumerated()), id: \.element.id) { index, clip in
@@ -506,7 +527,9 @@ struct RecordingExportEditor: View {
     private var cursorSection: some View {
         AOMSection("Cursor",
                    footer: editableCursorTrack == nil
-                   ? "Editable cursor motion requires a new recording with Cursor Track enabled in Capture Settings."
+                   ? (embeddedTrack == nil
+                      ? "Editable cursor motion requires a new recording with Cursor Track enabled in Capture Settings."
+                      : "Using the saved cursor layer. The original motion track is unavailable.")
                    : (editableCursorTrack?.pointerInVideo == true
                       ? "The system pointer is already in this video; the cursor track adds only the highlight." : nil)) {
             if let track = editableCursorTrack {
@@ -533,8 +556,9 @@ struct RecordingExportEditor: View {
     private var studioSettings: AOMStudioSettings {
         AOMStudioSettings(keyframes: zoomKeyframes, backdrop: .none,
                           paddingFraction: 0, motionBlurRadius: motionBlurRadius,
-                          cursorPoints: includeSmoothedCursor ? AOMOneEuroFilter.filter(editableCursorTrack?.points ?? [], smoothing: cursorSmoothing) : [],
-                          cursorOverlaySize: cursorSize, clicks: editableCursorTrack?.clicks ?? [],
+                          cursorPoints: embeddedTrack?.points ?? (includeSmoothedCursor
+                              ? AOMOneEuroFilter.filter(editableCursorTrack?.points ?? [], smoothing: cursorSmoothing) : []),
+                          cursorOverlaySize: cursorSize, clicks: embeddedTrack?.clicks ?? editableCursorTrack?.clicks ?? [],
                           showClickRipples: showRipples, cursorStyle: cursorStyle,
                           keystrokes: keyEvents.filter { $0.isValid }.sorted { $0.time < $1.time }, showKeystrokes: showKeys,
                           keystrokeScale: keyScale, keystrokeY: keyY, showCamera: showCamera,
@@ -734,13 +758,13 @@ struct RecordingExportEditor: View {
                     .pickerStyle(.menu)
                 }
             case .image:
-                AOMSettingRow("Picture", detail: background.imagePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "No image chosen",
+                AOMSettingRow("Picture", detail: pictureDetail,
                               indent: true) {
                     Button("Choose Image…") { chooseBackgroundImage() }
                 }
             case .wallpaper:
                 AOMSettingRow("Desktop picture",
-                              detail: background.imagePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Gradient (desktop picture unreadable)",
+                              detail: pictureDetail,
                               indent: true) {
                     Button("Use Current Desktop Picture") { selectBackground(.wallpaper) }
                 }
@@ -757,11 +781,17 @@ struct RecordingExportEditor: View {
         .disabled(isExporting)
     }
 
+    private var pictureDetail: String {
+        if missingPicture { return "Picture unavailable · using the \(background.gradient.displayName) gradient" }
+        return background.imagePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "No image chosen"
+    }
+
     private func selectBackground(_ kind: AOMVideoBackgroundKind) {
         switch kind {
         case .image:
             // Reuse a picture chosen earlier; otherwise ask for one.
             if background.kind != .wallpaper, let path = background.imagePath, FileManager.default.isReadableFile(atPath: path) {
+                missingPicture = false
                 background.kind = .image
             } else {
                 chooseBackgroundImage()
@@ -770,6 +800,7 @@ struct RecordingExportEditor: View {
             let path = AOMVideoBackground.currentWallpaperPath()
             AOMStudioBackgroundImages.invalidate(path)
             background.imagePath = path
+            missingPicture = path == nil
             background.kind = .wallpaper
             if path == nil { report("The desktop picture isn't a readable image file, so the \(background.gradient.displayName) gradient is used instead.", tone: .warning) }
         default:
@@ -782,6 +813,7 @@ struct RecordingExportEditor: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         AOMStudioBackgroundImages.invalidate(url.path)
         background.imagePath = url.path
+        missingPicture = false
         background.kind = .image
     }
 
@@ -921,25 +953,47 @@ struct RecordingExportEditor: View {
         }
     }
 
-    private func saveProject() {
-        guard duration > 0 else { return }
+    private func draft(for file: AOMStudioProjectFile) -> AOMStudioProject? {
+        guard duration > 0, let bytes = file.sourceBytes else { return nil }
+        // exportClips synthesizes a new ID for an unsplit trim each time.
+        // A stable ID lets an untouched editor close without rewriting it.
+        let ranges = clips.isEmpty ? [AOMStudioClip(id: draftClipID, start: start, end: end)] : clips
+        return AOMStudioProject(sourceName: source.lastPathComponent, sourceBytes: bytes, sourceDuration: duration,
+                                clips: ranges, settings: studioSettings, muteAudio: muteAudio)
+    }
+
+    private func saveProject(explicit: Bool = false, copy: URL? = nil) {
+        guard var file = projectFile, file.problem == nil || copy != nil,
+              let project = draft(for: file), explicit || project != savedDraft else { return }
         do {
-            let bytes = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            // Autosave is silent: it ran on almost every change and wiped the
-            // export result. Only a failure is reported.
-            try AOMStudioProject(sourceName: source.lastPathComponent, sourceBytes: bytes, sourceDuration: duration,
-                                 clips: exportClips, settings: studioSettings, muteAudio: muteAudio).write(for: source)
-        } catch { report("Couldn't save the Studio project: \(error.localizedDescription)", tone: .danger) }
+            try file.save(project, as: copy)
+            projectFile = file
+            savedDraft = project
+            if explicit {
+                report(file.isCopy ? "Saved \(file.destination.lastPathComponent). The original project is unchanged."
+                       : "Studio project saved beside the original movie.", tone: .success)
+            }
+        } catch {
+            projectFile = file
+            report("Couldn’t save the Studio project: \(error.localizedDescription)", tone: .danger)
+        }
+    }
+
+    private func saveProjectCopy() {
+        let panel = AOMFilePicker.save(name: source.lastPathComponent + " - Copy.aom-studio.json", types: [.json],
+                                       directory: source.deletingLastPathComponent(), title: "Save a Studio Project Copy",
+                                       message: "Choose a new name. This window will save to the copy. Reopening the recording still checks its original project.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        saveProject(explicit: true, copy: url)
     }
 
     private func restore(_ settings: AOMStudioSettings) {
         zoomKeyframes = settings.keyframes
         followCursor = settings.followsCursor == true
-        // Projects saved before 3.3.3 carry a single-colour backdrop instead.
-        background = settings.background ?? AOMVideoBackground(legacy: settings.backdrop, padding: settings.paddingFraction)
-        if background.kind == .wallpaper, background.imagePath.map({ !FileManager.default.isReadableFile(atPath: $0) }) ?? true {
-            background.imagePath = AOMVideoBackground.currentWallpaperPath()
-        }
+        let assets = RecordingProjectAssets(settings: settings, hasRawTrack: editableCursorTrack != nil)
+        embeddedTrack = assets.embeddedTrack
+        background = assets.background
+        missingPicture = assets.missingPicture
         motionBlurRadius = settings.motionBlurRadius; cursorSize = settings.cursorOverlaySize
         includeSmoothedCursor = !settings.cursorPoints.isEmpty; cursorStyle = settings.cursorStyle
         clickStyle = settings.clickStyle ?? .legacy
@@ -959,6 +1013,23 @@ struct RecordingExportEditor: View {
         let minutes = Int(time) / 60
         let seconds = time.truncatingRemainder(dividingBy: 60)
         return String(format: "%02d:%04.1f", minutes, seconds)
+    }
+}
+
+/// A project can outlive the recording’s separate telemetry and picture.
+/// Embedded motion has already been smoothed; don’t process it a second time.
+struct RecordingProjectAssets {
+    let background: AOMVideoBackground
+    let missingPicture: Bool
+    let embeddedTrack: AOMCursorTrack?
+
+    init(settings: AOMStudioSettings, hasRawTrack: Bool,
+         readable: (String) -> Bool = { FileManager.default.isReadableFile(atPath: $0) }) {
+        let saved = settings.background ?? AOMVideoBackground(legacy: settings.backdrop, padding: settings.paddingFraction)
+        background = saved
+        missingPicture = (saved.kind == .wallpaper || saved.kind == .image) && !(saved.imagePath.map(readable) ?? false)
+        embeddedTrack = !hasRawTrack && (!settings.cursorPoints.isEmpty || !settings.clicks.isEmpty)
+            ? AOMCursorTrack(points: settings.cursorPoints, clicks: settings.clicks) : nil
     }
 }
 

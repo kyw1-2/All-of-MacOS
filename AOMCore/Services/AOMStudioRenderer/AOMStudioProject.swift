@@ -1,11 +1,6 @@
 import Foundation
-import CoreGraphics
-import CoreImage
-import AppKit
-import AVFoundation
-import ImageIO
 
-public struct AOMStudioProject: Codable {
+public struct AOMStudioProject: Codable, Equatable {
     public var version = 1
     public var sourceName: String
     public var sourceBytes: Int
@@ -19,22 +14,24 @@ public struct AOMStudioProject: Codable {
     /// writing had no bound, so a long take's project was saved but silently
     /// never restored.
     public static let maximumBytes = 40_000_000
-    public func write(for source: URL) throws {
-        guard settings.isValid, sourceDuration.isFinite, sourceDuration > 0, clips.count <= 1000, !clips.isEmpty, clips.allSatisfy({ $0.isValid(duration: sourceDuration) }) else { throw CocoaError(.fileWriteInvalidFileName) }
-        let data = try JSONEncoder().encode(self)
-        guard data.count <= Self.maximumBytes else { throw AOMCursorTrack.Failure.tooLarge(bytes: data.count) }
-        try data.write(to: Self.url(for: source), options: .atomic)
+    func validate(for source: URL, bytes: Int, duration: Double) throws {
+        guard version == 1 else { throw AOMStudioProjectFile.Problem.incompatible }
+        guard sourceName == source.lastPathComponent, sourceBytes == bytes,
+              abs(sourceDuration - duration) < 0.1 else { throw AOMStudioProjectFile.Problem.differentRecording }
+        guard settings.isValid, duration.isFinite, duration > 0, sourceDuration.isFinite, sourceDuration > 0,
+              !clips.isEmpty, clips.count <= 1000,
+              clips.allSatisfy({ $0.isValid(duration: min(duration, sourceDuration)) }) else {
+            throw AOMStudioProjectFile.Problem.invalid
+        }
     }
+
+    public func write(for source: URL) throws {
+        var file = AOMStudioProjectFile.open(for: source, duration: sourceDuration).file
+        try file.save(self)
+    }
+
     public static func read(for source: URL, duration: Double) -> Self? {
-        guard let handle = try? FileHandle(forReadingFrom: url(for: source)) else { return nil }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: maximumBytes + 1), data.count <= maximumBytes,
-              let project = try? JSONDecoder().decode(Self.self, from: data), project.version == 1, project.settings.isValid,
-              project.sourceName == source.lastPathComponent,
-              project.sourceBytes == (try? source.resourceValues(forKeys: [.fileSizeKey]).fileSize),
-              abs(project.sourceDuration - duration) < 0.1, !project.clips.isEmpty,
-              project.clips.count <= 1000, project.clips.allSatisfy({ $0.isValid(duration: duration) }) else { return nil }
-        return project
+        AOMStudioProjectFile.open(for: source, duration: duration).project
     }
 
     public init(version: Int = 1, sourceName: String, sourceBytes: Int, sourceDuration: Double, clips: [AOMStudioClip],
