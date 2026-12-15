@@ -698,24 +698,58 @@ extension QuickCommandPalette {
         }
     }
 
-    func fileActions(_ file: PaletteFile) -> [PaletteAction] {
-        [PaletteAction(title: "Show in Finder", symbol: "folder", quickRole: .reveal) {
-            close(); NSWorkspace.shared.activateFileViewerSelecting([file.url])
-        },
-         PaletteAction(title: "Copy Path", symbol: "doc.on.doc") {
-             close(); copyToClipboard(file.url.path, announce: file.url.path)
-         }]
+    /// Validate after any panel fade, not on each key press and not before
+    /// a delayed dismissal. Copy Path and Send To carry text; they do not
+    /// open the file. A deliberate Finder selection is the manual fallback.
+    private func activateFile(_ file: PaletteFile, revealing: Bool) {
+        func run() {
+            close()
+            if revealing { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
+            else { NSWorkspace.shared.open(file.url) }
+        }
+        guard let target = file.latest else { run(); return }
+        guard !PresetManager.isUIPreview, recentFiles.contains(target) else { return }
+        let presentation = AOMLauncherController.shared.presentation
+        let source = resultsCache.key
+        let selection = selectedID
+        Task { @MainActor in
+            let check = await target.check()
+            guard !Task.isCancelled, recentFiles.contains(target),
+                  AOMLauncherController.shared.presentation == presentation else { return }
+            if host == .launcher {
+                guard !AOMLauncherController.shared.isVisible else { return }
+            } else {
+                guard isPresented, !showsActions, selectedID == selection, NSApp.modalWindow == nil,
+                      results.contains(where: { $0.latestFile === target }), source == resultsCache.key else { return }
+            }
+            guard check.allows(revealing: revealing) else {
+                let detail = check == .reviewOnly ? "Choose Show in Finder to review this file."
+                    : "The file changed or moved. Reopen the launcher to refresh."
+                if host == .launcher { GestureHUD.shared.show(title: "File not opened", detail: detail, kind: .failure) }
+                else { screens.show(detail) }
+                return
+            }
+            run()
+        }
     }
 
     private func fileItem(_ file: PaletteFile, id: String, title: String? = nil) -> PaletteItem {
         let folder = (file.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+        let reveal = PaletteAction(title: "Show in Finder", symbol: "folder", quickRole: .reveal) {
+            activateFile(file, revealing: true)
+        }
+        let copy = PaletteAction(title: "Copy Path", symbol: "doc.on.doc") {
+            close(); copyToClipboard(file.url.path, announce: "File path")
+        }
+        let reviewOnly = file.latest?.needsReview == true
+        let primary = reviewOnly ? reveal : PaletteAction(title: "Open", symbol: "arrow.up.forward.app") {
+            activateFile(file, revealing: false)
+        }
         var item = PaletteItem(id: id, title: title ?? file.name,
                            subtitle: title == nil ? folder : file.name, icon: "doc", section: .recentFiles,
-                           primary: PaletteAction(title: "Open", symbol: "arrow.up.forward.app") {
-                               close(); NSWorkspace.shared.open(file.url)
-                           },
-                           secondaries: fileActions(file), accessory: AOMRelativeTime.string(file.date),
-                           image: session.icon(forPath: file.url.path))
+                           primary: primary, secondaries: reviewOnly ? [copy] : [reveal, copy],
+                           accessory: AOMRelativeTime.string(file.date), image: session.icon(forPath: file.url.path))
+        item.latestFile = file.latest
         item.sendText = file.url.path
         return item
     }
@@ -1034,6 +1068,11 @@ extension QuickCommandPalette {
     /// the app that was in front is active again when the action runs.
     func perform(_ action: PaletteAction?, of item: PaletteItem) {
         guard let action, !item.isDimmed else { return }
+        if let target = item.latestFile, !recentFiles.contains(target) {
+            actionTarget = nil
+            screens.show("The latest file changed. Select it again.")
+            return
+        }
         if let editor = action.inlineEditor {
             beginInlineActionEditor(editor, item: item)
             return

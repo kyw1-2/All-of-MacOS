@@ -1,13 +1,75 @@
 import AOMCore
 import AppKit
 import Foundation
+import Darwin
 
 /// A file the palette lists: recent, the latest download, the latest screenshot.
-struct PaletteFile: Identifiable, Equatable {
+struct PaletteFile: Identifiable, Equatable, Sendable {
     var id: String { url.path }
     let url: URL
     let name: String
     let date: Date
+    // Only Spotlight's two moving slots need a ticket. Ordinary recent
+    // rows are already identified by path. Queries reuse the same ticket.
+    var latest: PaletteLatestFile?
+}
+
+/// Two successive downloads can share both the row ID and the file name.
+/// A new Spotlight result is a new selection, even if the text did not change.
+/// Probe only metadata, never file contents or a request to download from iCloud.
+final class PaletteLatestFile: Equatable, Sendable {
+    static func == (lhs: PaletteLatestFile, rhs: PaletteLatestFile) -> Bool { lhs === rhs }
+
+    enum Check: Equatable, Sendable {
+        case same, reviewOnly, changed, missing
+
+        func allows(revealing: Bool) -> Bool {
+            self == .same || (self == .reviewOnly && revealing)
+        }
+    }
+
+    private enum Metadata: Equatable, Sendable {
+        case file(device: dev_t, inode: ino_t, born: Int, nanos: Int)
+        case missing, unavailable, other
+
+        static func read(_ url: URL) async -> Self {
+            await Task.detached(priority: .userInitiated) {
+                guard url.isFileURL else { return Metadata.unavailable }
+                return url.withUnsafeFileSystemRepresentation { path -> Metadata in
+                    guard let path else { return .unavailable }
+                    var info = stat()
+                    guard lstat(path, &info) == 0 else {
+                        return errno == ENOENT || errno == ENOTDIR ? .missing : .unavailable
+                    }
+                    // Never follow a replacement link to identify a different file.
+                    guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return .other }
+                    return .file(device: info.st_dev, inode: info.st_ino,
+                                 born: info.st_birthtimespec.tv_sec, nanos: info.st_birthtimespec.tv_nsec)
+                }
+            }.value
+        }
+    }
+
+    private let url: URL
+    private let initial: Metadata
+    var needsReview: Bool { initial == .unavailable || initial == .other }
+
+    private init(url: URL, initial: Metadata) {
+        self.url = url
+        self.initial = initial
+    }
+
+    static func capture(_ url: URL) async -> PaletteLatestFile? {
+        let initial = await Metadata.read(url)
+        return initial == .missing ? nil : PaletteLatestFile(url: url, initial: initial)
+    }
+
+    func check() async -> Check {
+        let current = await Metadata.read(url)
+        if current == .missing { return .missing }
+        if needsReview || current == .unavailable { return .reviewOnly }
+        return initial == current ? .same : .changed
+    }
 }
 
 enum PaletteRecentFilter {
@@ -72,12 +134,16 @@ final class PaletteRecentFiles: ObservableObject {
         let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
         run(predicate: NSPredicate(format: "%K >= %@", "kMDItemDateAdded", now.addingTimeInterval(-month) as NSDate),
             scope: downloads, sortKey: "kMDItemDateAdded", home: home, now: now,
-            window: month, limit: 1, parent: downloads) { [weak self] in self?.latestDownload = $0.first }
+            window: month, limit: 1, parent: downloads, latest: true) { [weak self] in self?.latestDownload = $0.first }
 
         run(predicate: NSPredicate(format: "kMDItemIsScreenCapture == 1 AND %K >= %@", NSMetadataItemFSCreationDateKey,
                                    now.addingTimeInterval(-year) as NSDate),
             scope: NSMetadataQueryUserHomeScope, sortKey: NSMetadataItemFSCreationDateKey,
-            home: home, now: now, window: year, limit: 1) { [weak self] in self?.latestScreenshot = $0.first }
+            home: home, now: now, window: year, limit: 1, latest: true) { [weak self] in self?.latestScreenshot = $0.first }
+    }
+
+    func contains(_ target: PaletteLatestFile) -> Bool {
+        latestDownload?.latest === target || latestScreenshot?.latest === target
     }
 
     func stop() {
@@ -97,7 +163,7 @@ final class PaletteRecentFiles: ObservableObject {
     }
 
     private func run(predicate: NSPredicate, scope: Any, sortKey: String, home: URL, now: Date,
-                     window: TimeInterval, limit: Int, parent: URL? = nil,
+                     window: TimeInterval, limit: Int, parent: URL? = nil, latest: Bool = false,
                      deliver: @escaping @MainActor ([PaletteFile]) -> Void) {
         let query = NSMetadataQuery()
         query.predicate = predicate
@@ -124,8 +190,18 @@ final class PaletteRecentFiles: ObservableObject {
                         if let parent, url.deletingLastPathComponent().path != parent.path { return nil }
                         return (url, item.value(forAttribute: NSMetadataItemContentTypeKey) as? String, date)
                     }
-                    let usable = PaletteRecentFilter.usable(batch, home: home, now: now, window: window)
-                    for file in usable where seen.insert(file.id).inserted {
+                    // displayName(atPath:) may consult the filesystem too.
+                    let usable = await Task.detached(priority: .userInitiated) {
+                        PaletteRecentFilter.usable(batch, home: home, now: now, window: window)
+                    }.value
+                    guard self.queries.contains(where: { $0 === query }) else { return }
+                    for var file in usable where seen.insert(file.id).inserted {
+                        if latest {
+                            let target = await PaletteLatestFile.capture(file.url)
+                            guard self.queries.contains(where: { $0 === query }) else { return }
+                            guard let target else { continue }
+                            file.latest = target
+                        }
                         files.append(file)
                         if files.count == limit { break }
                     }
