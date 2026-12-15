@@ -19,6 +19,9 @@ struct SystemToolsView: View {
     @ObservedObject private var hotspot = HotspotSaver.shared
     @State private var query = ""
     @State private var selectedGroup: SystemToolGroup?
+    /// 7.68 (redesign P2): the processor, memory and disk chart opens under
+    /// the one-line summary on request; the page starts on the toggles.
+    @AppStorage("AOMSystemToolsShowsChart") private var showsChart = false
     // The category content is replaced by search, filters and setup routes.
     // Keep unsent edits in the page, never in preferences or hardware.
     @StateObject private var displaySession = DisplayWorkspaceSession(preview: PresetManager.isUIPreview)
@@ -31,7 +34,7 @@ struct SystemToolsView: View {
     private static let tileMinimumWidth: CGFloat = 228
     private static let toggleMinimumWidth: CGFloat = 188
     /// 7.53.8 (A50): one normalized query decides searching, the cards and
-    /// Reset Filters — spaces or a line break alone are not a search.
+    /// the category list — spaces or a line break alone are not a search.
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var searching: Bool { !term.isEmpty }
     /// 7.53.8 (A49): the battery and sensor cards belong to Battery & Power,
@@ -49,8 +52,10 @@ struct SystemToolsView: View {
             : "Brightness and resolution show the main display’s values."
     }
 
+    /// A search looks through every category; clearing it returns to the
+    /// one that was selected.
     private func matchesFilters(_ info: SystemToolInfo) -> Bool {
-        (selectedGroup == nil || selectedGroup == info.group) && info.matches(term)
+        (searching || selectedGroup == nil || selectedGroup == info.group) && info.matches(term)
     }
 
     private var visibleFavorites: [SystemToolInfo] {
@@ -82,64 +87,13 @@ struct SystemToolsView: View {
                     .help("Show CPU, memory or network speed beside the AOM icon")
                 }
             }
-            // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §07): one large
-            // instrument first — the processor's last minute, the memory or
-            // the disk, chosen above it — with the summary strip under it;
-            // searching gives the page to the tools.
-            if showsStrip {
-                SystemMetricPanel(monitor: status, scanning: model.running.contains(.activity)) { metric in
-                    switch metric {
-                    case .cpu: model.showActivity(.cpu)
-                    case .memory: model.showActivity(.memory)
-                    case .disk: model.showStartupDisk = true
-                    }
-                }
-                SystemStatusStrip(monitor: status,
-                                  openBattery: { selectedGroup = .power },
-                                  openFreeUpSpace: { model.showStartupDisk = true },
-                                  openNetworkInfo: { model.showNetworkInfo = true })
-            }
-            HStack {
-                // 6.1: categories as view tabs (Linear, iStat Menus' module
-                // bar) instead of a pop-up, so every group is one click away.
-                AOMScopeBar(items: [AOMScopeItem<SystemToolGroup?>(id: nil, title: "All", symbol: "square.grid.2x2")]
-                            + SystemToolGroup.allCases.map { AOMScopeItem(id: Optional($0), title: $0.name, symbol: $0.symbol) },
-                            selection: $selectedGroup, accessibilityLabel: "Category", wrapsLabels: true)
-                if selectedGroup != nil || searching {
-                    Button("Reset Filters") { selectedGroup = nil; query = "" }
-                }
-            }
-            if !searching && selectedGroup == .display {
-                DisplayWorkspace(session: displaySession)
-            }
-            let pinned = visibleFavorites
-            let shown = visibleGroups(excluding: pinned)
-            if !pinned.isEmpty {
-                VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                    AOMSectionTitle("Favorites", detail: displayScope(for: pinned))
-                    grid(pinned)
-                }
-            }
-            if shown.isEmpty && pinned.isEmpty {
-                AOMInlineEmpty(symbol: "magnifyingglass", message: searching ? "No matching tools." : "No tools in this category.",
-                               actionTitle: "Show All Tools") { query = ""; selectedGroup = nil }
-            } else {
-                ForEach(shown, id: \.group) { entry in
-                    VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                        AOMSectionTitle(entry.group == .display ? "Display Tools" : entry.group.name,
-                                        detail: displayScope(for: entry.tools))
-                        // 6.11: the battery card heads Battery & Power.
-                        if entry.group == .power && showsDeviceCare {
-                            HardwareCareCard()
-                            SensorsView()
-                        }
-                        if entry.tools.isEmpty { EmptyView() }
-                        else if entry.group == .toggles { toggleGrid(entry.tools) }
-                        else if entry.group == .tweaks { tweaksCard(entry.tools) }
-                        else { grid(entry.tools) }
-                    }
-                    .accessibilityElement(children: .contain)
-                }
+            // 7.68 (redesign P2): the categories are a short list beside the
+            // tools, and the tools start with the quick toggles; the Mac's
+            // figures are one line under them, the chart behind Show Chart.
+            HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
+                categoryList
+                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) { tools }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .id(setupVisit)
@@ -216,6 +170,108 @@ struct SystemToolsView: View {
 
     private func refreshIfActive() {
         if pageActivity.isActive { model.refreshStates() }
+    }
+
+    @ViewBuilder private var tools: some View {
+        if !searching && selectedGroup == .display {
+            DisplayWorkspace(session: displaySession)
+        }
+        let pinned = visibleFavorites
+        let shown = visibleGroups(excluding: pinned)
+        if !pinned.isEmpty {
+            VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+                AOMSectionTitle("Favorites", detail: displayScope(for: pinned))
+                grid(pinned)
+            }
+        }
+        if shown.isEmpty && pinned.isEmpty {
+            AOMInlineEmpty(symbol: "magnifyingglass", message: searching ? "No matching tools." : "No tools in this category.",
+                           actionTitle: "Show All Tools") { query = ""; selectedGroup = nil }
+            if showsStrip { figures }
+        } else {
+            ForEach(shown, id: \.group) { entry in
+                section(entry)
+                if entry.group == .toggles && showsStrip { figures }
+            }
+            if showsStrip && !shown.contains(where: { $0.group == .toggles }) { figures }
+        }
+    }
+
+    private func section(_ entry: (group: SystemToolGroup, tools: [SystemToolInfo])) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+            AOMSectionTitle(entry.group == .display ? "Display Tools" : entry.group.name,
+                            detail: displayScope(for: entry.tools))
+            // 6.11: the battery card heads Battery & Power.
+            if entry.group == .power && showsDeviceCare {
+                HardwareCareCard()
+                SensorsView()
+            }
+            if entry.tools.isEmpty { EmptyView() }
+            else if entry.group == .toggles { toggleGrid(entry.tools) }
+            else if entry.group == .tweaks { tweaksCard(entry.tools) }
+            else { grid(entry.tools) }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The Mac's figures in one line; the processor, memory and disk chart
+    /// (the 7.36 instrument) opens under it on request.
+    private var figures: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            AOMSectionTitle("This Mac") {
+                Button(showsChart ? "Hide Chart" : "Show Chart") {
+                    withAnimation(AOMMotion.standard) { showsChart.toggle() }
+                }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help("The processor's last minute, the memory or the startup disk, with its processes")
+            }
+            SystemStatusStrip(monitor: status,
+                              openBattery: { selectedGroup = .power },
+                              openFreeUpSpace: { model.showStartupDisk = true },
+                              openNetworkInfo: { model.showNetworkInfo = true })
+            if showsChart {
+                SystemMetricPanel(monitor: status, scanning: model.running.contains(.activity)) { metric in
+                    switch metric {
+                    case .cpu: model.showActivity(.cpu)
+                    case .memory: model.showActivity(.memory)
+                    case .disk: model.showStartupDisk = true
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+
+    /// 7.68 (redesign P2): the categories as a short list (6.1's tab row
+    /// wrapped and pushed the toggles down). A search looks through all of
+    /// them and none is marked while it does.
+    private var categoryList: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            categoryRow(nil, title: "All", symbol: "square.grid.2x2")
+            ForEach(SystemToolGroup.allCases, id: \.self) { group in
+                categoryRow(group, title: group.name, symbol: group.symbol)
+            }
+        }
+        .frame(width: 168, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Category")
+    }
+
+    private func categoryRow(_ group: SystemToolGroup?, title: String, symbol: String) -> some View {
+        let selected = !searching && selectedGroup == group
+        return Button { selectedGroup = group; query = "" } label: {
+            Label(title, systemImage: symbol)
+                .font(AOMFont.body.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? AOMColor.text : AOMColor.textSecondary)
+                .lineLimit(1)
+                .padding(.horizontal, AOMSpace.x2)
+                .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
+                .background(selected ? AOMColor.group : Color.clear,
+                            in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(AOMRowButtonStyle())
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
     }
 
     private func lastResultStrip(_ result: SystemToolsModel.ToolResult) -> some View {
