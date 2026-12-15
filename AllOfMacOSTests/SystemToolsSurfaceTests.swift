@@ -1,0 +1,79 @@
+import AOMCore
+import Combine
+import XCTest
+@testable import AllOfMacOS
+
+final class SystemToolsSurfaceTests: XCTestCase {
+    func testGroupingAndPinOrderMatchTheCatalogAcrossCategoriesAndGlobalSearch() {
+        // Exclude a simulated unavailable item without probing this Mac.
+        let available = SystemToolCatalog.all.filter { !$0.retired && $0.id != .brightness }
+        let favorites: [SystemToolID] = [.brightness, .dockAutoHide, .resolution, .darkMode]
+        let scopes: [SystemToolGroup?] = [nil] + SystemToolGroup.allCases.map { Optional($0) }
+        for scope in scopes {
+            for term in ["", "display", "power", "network", "screenshot", "No matching tool 255"] {
+                let result = SystemToolsProjection(available: available, favorites: favorites, selected: scope, term: term)
+                let matches = available.filter {
+                    (!term.isEmpty || scope == nil || $0.group == scope) && $0.matches(term)
+                }
+                let pins = favorites.filter { id in matches.contains { $0.id == id } }
+                XCTAssertEqual(result.pinned.map(\.id), pins)
+                let unpinned = matches.filter { !pins.contains($0.id) && (!term.isEmpty || $0.groupedInto == nil) }
+                let groups = SystemToolGroup.allCases.filter { group in
+                    unpinned.contains { $0.group == group } ||
+                    (group == .power && term.isEmpty && (scope == nil || scope == .power))
+                }
+                XCTAssertEqual(result.groups.map { $0.group }, groups)
+                for entry in result.groups {
+                    XCTAssertEqual(entry.tools.map(\.id), unpinned.filter { $0.group == entry.group }.map(\.id))
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testUnknownValuesAndPickerDoNotAnnounceFalseToggleStates() {
+        XCTAssertTrue(SystemToggleTile.exposesToggle(.lowPower, state: .off()))
+        XCTAssertTrue(SystemToggleTile.exposesToggle(.lowPower, state: .on()))
+        XCTAssertFalse(SystemToggleTile.exposesToggle(.lowPower, state: .value("Unavailable")))
+        XCTAssertFalse(SystemToggleTile.exposesToggle(.lowPower, state: nil))
+        XCTAssertFalse(SystemToggleTile.exposesToggle(.bluetooth, state: .on("Connected")))
+    }
+
+    @MainActor
+    func testOnlyVisibleFiguresObserveSensorReadings() {
+        let monitor = SystemStatusMonitor { previous, _ in
+            var snapshot = previous
+            snapshot.uptime += 60
+            return .init(snapshot: snapshot, ticks: nil)
+        }
+        let subject = SystemToolsReadings(monitor: monitor)
+        var catalogUpdates = 0, stripUpdates = 0
+        let catalog = subject.objectWillChange.sink { catalogUpdates += 1 }
+        let strip = monitor.objectWillChange.sink { stripUpdates += 1 }
+        defer {
+            subject.update(visible: false, showingStrip: false)
+            catalog.cancel()
+            strip.cancel()
+        }
+        subject.update(showingStrip: true)
+        XCTAssertFalse(subject.running)
+        subject.update(visible: true, showingStrip: false)
+        XCTAssertFalse(subject.running)
+        subject.update(showingStrip: true)
+        XCTAssertTrue(subject.running)
+        var snapshot = monitor.snapshot
+        for _ in 0..<100 {
+            snapshot.uptime += 60
+            monitor.publish(snapshot)
+        }
+        XCTAssertEqual(stripUpdates, 100)
+        XCTAssertEqual(catalogUpdates, 0)
+        subject.update(showingStrip: false)
+        XCTAssertFalse(subject.running)
+        subject.update(visible: false, showingStrip: false)
+        subject.update(showingStrip: true)
+        XCTAssertFalse(subject.running)
+        subject.update(visible: true, showingStrip: true)
+        XCTAssertTrue(subject.running)
+    }
+}

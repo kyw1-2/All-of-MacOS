@@ -2,6 +2,60 @@ import AOMCore
 import Combine
 import SwiftUI
 
+/// The strip and graph are the only subscribers to sensor updates. Keep the
+/// same timed history when a filter hides the strip, but don't sample behind
+/// search, a category, another page or a hidden window.
+@MainActor
+final class SystemToolsReadings: ObservableObject {
+    let monitor: SystemStatusMonitor
+    private var visible = false
+    private(set) var running = false
+
+    init(monitor: SystemStatusMonitor) { self.monitor = monitor }
+    convenience init() { self.init(monitor: SystemStatusMonitor()) }
+
+    func update(visible: Bool? = nil, showingStrip: Bool) {
+        if let visible { self.visible = visible }
+        let next = self.visible && showingStrip
+        guard next != running else { return }
+        running = next
+        if running { monitor.start() } else { monitor.stop() }
+    }
+}
+
+/// One ordered traversal of the available catalog per render. Preserve the
+/// user's pin order, keep options inside their group unless searched, and
+/// never advertise a missing tool solely because its ID is still pinned.
+struct SystemToolsProjection {
+    let pinned: [SystemToolInfo]
+    let groups: [(group: SystemToolGroup, tools: [SystemToolInfo])]
+
+    init(available: [SystemToolInfo], favorites: [SystemToolID], selected: SystemToolGroup?, term: String) {
+        let searching = !term.isEmpty
+        let wanted = Set(favorites)
+        var matches: [SystemToolID: SystemToolInfo] = [:]
+        var buckets: [SystemToolGroup: [SystemToolInfo]] = [:]
+        for info in available {
+            if searching {
+                guard info.matches(term) else { continue }
+            } else if let selected, info.group != selected { continue }
+            if wanted.contains(info.id) {
+                matches[info.id] = info
+            } else if searching || info.groupedInto == nil {
+                buckets[info.group, default: []].append(info)
+            }
+        }
+        pinned = favorites.compactMap { matches.removeValue(forKey: $0) }
+        groups = SystemToolGroup.allCases.compactMap { group in
+            if let tools = buckets[group] { return (group, tools) }
+            // Hardware and sensor cards still belong here if every power
+            // tool has moved to Favorites.
+            if group == .power && !searching && (selected == nil || selected == .power) { return (group, []) }
+            return nil
+        }
+    }
+}
+
 /// The System Tools page: a compact This Mac strip, Favorites, then focused
 /// sections (Quick Toggles, Display, Power & Session, Apps, Storage, Network,
 /// Homebrew when installed, Fix It) and a Settings-style Tweaks list. Toggles
@@ -9,7 +63,9 @@ import SwiftUI
 /// show an ellipsis. Results are toasts and the header's last-result line.
 struct SystemToolsView: View {
     @StateObject private var model = SystemToolsModel()
-    @StateObject private var status = SystemStatusMonitor()
+    @StateObject private var readings = SystemToolsReadings()
+    @Environment(\.controlActiveState) private var activeState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var keepAwake = KeepAwakeService.shared
     @ObservedObject private var sleepTimer = SleepTimerService.shared
     @ObservedObject private var appAwake = AppAwakeService.shared
@@ -50,28 +106,6 @@ struct SystemToolsView: View {
         return PresetManager.isUIPreview
             ? "Readings are from the Mac’s main display, not the sample."
             : "Brightness and resolution show the main display’s values."
-    }
-
-    /// A search looks through every category; clearing it returns to the
-    /// one that was selected.
-    private func matchesFilters(_ info: SystemToolInfo) -> Bool {
-        (searching || selectedGroup == nil || selectedGroup == info.group) && info.matches(term)
-    }
-
-    private var visibleFavorites: [SystemToolInfo] {
-        model.favorites.map(SystemToolCatalog.info).filter { $0.isAvailable && matchesFilters($0) }
-    }
-
-    private func visibleGroups(excluding favorites: [SystemToolInfo]) -> [(group: SystemToolGroup, tools: [SystemToolInfo])] {
-        let pinned = Set(favorites.map(\.id))
-        let matches = SystemToolCatalog.available.filter { info in
-            matchesFilters(info) && (searching || info.groupedInto == nil) && !pinned.contains(info.id)
-        }
-        let byGroup = Dictionary(grouping: matches, by: \.group)
-        return SystemToolGroup.allCases.compactMap { group in
-            if let tools = byGroup[group] { return (group, tools) }
-            return group == .power && showsDeviceCare ? (group, []) : nil
-        }
     }
 
     var body: some View {
@@ -163,9 +197,11 @@ struct SystemToolsView: View {
         }
         // Refreshed and polled while the page is selected and on screen.
         .aomOnPageVisibilityChange { visible in
-            if visible { model.appear(); status.start() }
-            else { model.disappear(); status.stop() }
+            readings.update(visible: visible, showingStrip: showsStrip)
+            if visible { model.appear() } else { model.disappear() }
         }
+        .onChange(of: showsStrip) { _, now in readings.update(showingStrip: now) }
+        .onDisappear { readings.update(visible: false, showingStrip: false) }
     }
 
     private func refreshIfActive() {
@@ -176,8 +212,10 @@ struct SystemToolsView: View {
         if !searching && selectedGroup == .display {
             DisplayWorkspace(session: displaySession)
         }
-        let pinned = visibleFavorites
-        let shown = visibleGroups(excluding: pinned)
+        let projection = SystemToolsProjection(available: SystemToolCatalog.available, favorites: model.favorites,
+                                               selected: selectedGroup, term: term)
+        let pinned = projection.pinned
+        let shown = projection.groups
         // The figures follow the toggles, or the favorites when every
         // toggle is pinned there.
         let togglesShown = shown.contains { $0.group == .toggles }
@@ -222,17 +260,17 @@ struct SystemToolsView: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             AOMSectionTitle("Status") {
                 Button(showsChart ? "Hide Chart" : "Show Chart") {
-                    withAnimation(AOMMotion.standard) { showsChart.toggle() }
+                    withAnimation(reduceMotion ? nil : AOMMotion.standard) { showsChart.toggle() }
                 }
                 .buttonStyle(AOMSoftButtonStyle())
                 .help("The processor's last minute, the memory or the startup disk, with its processes")
             }
-            SystemStatusStrip(monitor: status,
+            SystemStatusStrip(monitor: readings.monitor,
                               openBattery: { selectedGroup = .power },
                               openFreeUpSpace: { model.showStartupDisk = true },
                               openNetworkInfo: { model.showNetworkInfo = true })
             if showsChart {
-                SystemMetricPanel(monitor: status, scanning: model.running.contains(.activity)) { metric in
+                SystemMetricPanel(monitor: readings.monitor, scanning: model.running.contains(.activity)) { metric in
                     switch metric {
                     case .cpu: model.showActivity(.cpu)
                     case .memory: model.showActivity(.memory)
@@ -261,14 +299,15 @@ struct SystemToolsView: View {
 
     private func categoryRow(_ group: SystemToolGroup?, title: String, symbol: String) -> some View {
         let selected = !searching && selectedGroup == group
+        let active = activeState != .inactive
         return Button { selectedGroup = group; query = "" } label: {
             Label(title, systemImage: symbol)
                 .font(AOMFont.body.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? AOMColor.text : AOMColor.textSecondary)
+                .foregroundStyle(selected ? AOMColor.selectionInk(active: active) : AOMColor.textGuide)
                 .lineLimit(1)
                 .padding(.horizontal, AOMSpace.x2)
                 .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
-                .background(selected ? AOMColor.group : Color.clear,
+                .background(selected ? AOMColor.selectionFill(active: active) : Color.clear,
                             in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 .contentShape(Rectangle())
         }
