@@ -403,6 +403,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if PresetManager.isUIPreview {
                 AOMLauncherPreviewReplay.shared.startIfRequested()
                 AOMLauncherPreviewReplay.shared.startInactiveIfRequested()
+                AOMLauncherPreviewReplay.shared.startHiddenToggleIfRequested()
             }
             let visits = appState.map(AOMPreviewVisit.runIfRequested) ?? 0
             AOMPreviewSnapshot.scheduleIfRequested(after: visits)
@@ -1022,6 +1023,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func showMainWindow() {
+        MainActor.assumeIsolated { AOMOverlayActivation.noteExplicitMainWindowOpen() }
         NSApp.activate(ignoringOtherApps: true)
         if let window = mainWindow {
             window.makeKeyAndOrderFront(nil)
@@ -1029,6 +1031,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             // Find any suitable window
             for window in NSApp.windows where window.canBecomeMain {
                 mainWindow = window
+                AOMOverlayActivation.registerMainWindow(window)
                 window.delegate = self
                 window.makeKeyAndOrderFront(nil)
                 return

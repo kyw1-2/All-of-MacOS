@@ -1,9 +1,38 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 @MainActor
 final class LauncherKeyboardHandoffTests: XCTestCase {
+    func testLauncherTransitionSuppressesOnlyItsShortReopenWindow() {
+        var gate = AOMOverlayActivation.LauncherReopenGate()
+        XCTAssertFalse(gate.suppressesReopen(now: 10))
+        let open = gate.begin(now: 10)
+        XCTAssertTrue(gate.suppressesReopen(now: 10.20))
+        let close = gate.begin(now: 10.24)
+        XCTAssertNotEqual(open, close)
+        XCTAssertTrue(gate.suppressesReopen(now: 10.31), "a close gets its own bounded settling period")
+        XCTAssertFalse(gate.suppressesReopen(now: 10.55), "Dock reopen should be usable again")
+        gate.cancel()
+        XCTAssertNotEqual(gate.generation, close, "an explicit open invalidates previously scheduled repairs")
+        XCTAssertFalse(gate.suppressesReopen(now: 10.25))
+    }
+
+    @MainActor
+    func testLauncherCancelDoesNotActivateSelfCurrentOrAnotherApp() {
+        func restores(_ target: pid_t, front: pid_t?, action: Bool = false) -> Bool {
+            AOMLauncherController.shouldActivateOnDismiss(target: target, front: front, own: 100, runningAction: action)
+        }
+        XCTAssertFalse(restores(100, front: 200))
+        XCTAssertFalse(restores(100, front: 200, action: true))
+        XCTAssertFalse(restores(200, front: 200), "the nonactivating panel left this app in front")
+        XCTAssertFalse(restores(200, front: 300), "do not undo a switch made while the panel was closing")
+        XCTAssertFalse(restores(200, front: nil), "unknown foreground is not permission to activate")
+        XCTAssertTrue(restores(200, front: 100), "return real focus when AOM had taken it")
+        XCTAssertTrue(restores(200, front: 300, action: true), "an explicit action may need its reviewed target")
+    }
+
     typealias Handoff = LauncherKeyboardHandoff
 
     // 7.53: every entry is a nonactivating panel (Raycast, Alfred): keys go to

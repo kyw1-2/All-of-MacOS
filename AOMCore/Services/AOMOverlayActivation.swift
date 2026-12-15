@@ -8,6 +8,31 @@ import AppKit
 /// activation can order that hidden window front again — the same mechanism the
 /// Control-Tab switcher already works around.
 public enum AOMOverlayActivation {
+    /// A nonactivating panel is not counted as a visible NSWindow in an
+    /// AppKit reopen event. Protect only the brief order/key handoff, not
+    /// the entire time since the launcher was last used.
+    struct LauncherReopenGate {
+        static let settlingTime: TimeInterval = 0.30
+        private(set) var generation: UInt64 = 0
+        private var until: TimeInterval = 0
+
+        mutating func begin(now: TimeInterval) -> UInt64 {
+            generation &+= 1
+            until = now + Self.settlingTime
+            return generation
+        }
+
+        mutating func cancel() {
+            generation &+= 1
+            until = 0
+        }
+
+        func suppressesReopen(now: TimeInterval) -> Bool { now < until }
+    }
+
+    private static var launcherGate = LauncherReopenGate()
+    private static weak var launcherProtectedMain: NSWindow?
+    private static var explicitMainWindowRequest: UInt64 = 0
     /// Pure decision: a window that was hidden before activation must not be
     /// left visible after it. A window that was already visible on purpose is
     /// left alone for general overlays.
@@ -51,9 +76,44 @@ public enum AOMOverlayActivation {
 
     /// Called by the reopen handler; never raises the main window mid-capture.
     public static func shouldHandleReopen(hasVisibleWindows: Bool) -> Bool {
+        !launcherGate.suppressesReopen(now: ProcessInfo.processInfo.systemUptime) &&
         shouldShowMainWindowOnReopen(hasVisibleWindows: hasVisibleWindows,
                                      overlayVisible: isOverlayVisible,
                                      suppressUntil: suppressReopenUntil)
+    }
+
+    /// Arm before making/removing the launcher's key panel; settle right
+    /// after. The registered main window is the only thing we may order out.
+    @MainActor
+    public static func beginLauncherWindowTransition() -> @MainActor () -> Void {
+        let now = ProcessInfo.processInfo.systemUptime
+        let window = registeredMainWindow
+        let wasHidden = window.map {
+            !$0.isVisible || ($0 === launcherProtectedMain && launcherGate.suppressesReopen(now: now))
+        } ?? false
+        launcherProtectedMain = wasHidden ? window : nil
+        let ticket = launcherGate.begin(now: now)
+        return { [weak window] in
+            guard wasHidden else { return }
+            let settle: @MainActor () -> Void = { [weak window] in
+                guard let window, launcherGate.generation == ticket, window === registeredMainWindow else { return }
+                if window.isVisible { window.orderOut(nil) }
+            }
+            settle()
+            // AppKit may select an old main window on a later run-loop turn.
+            for delay in settleDelays {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { settle() }
+            }
+        }
+    }
+
+    /// The explicit menu command or a real unguarded Dock reopen must win
+    /// over previously scheduled overlay corrections.
+    @MainActor
+    public static func noteExplicitMainWindowOpen() {
+        explicitMainWindowRequest &+= 1
+        launcherGate.cancel()
+        launcherProtectedMain = nil
     }
 
     /// 6.8: a capture starts without touching AOM's windows, so AOM itself
@@ -87,16 +147,20 @@ public enum AOMOverlayActivation {
     /// 6.8: activation also raises a main window that was open *behind*
     /// other apps ("the main window pops up"). When AOM was not the active
     /// app, the window goes back directly under the window that covered it.
-    public static func activateForOverlay() {
+    public static func activateForOverlay(holdsReopen: Bool = true) {
         MainActor.assumeIsolated {
             let window = mainWindow
             let wasActive = NSApp.isActive
             let wasVisible = window?.isVisible ?? false
             let coveredBy = (wasVisible && !wasActive) ? window.flatMap(windowDirectlyAbove) : nil
-            suppressReopenUntil = Date().addingTimeInterval(3)
+            let request = explicitMainWindowRequest
+            if holdsReopen { suppressReopenUntil = Date().addingTimeInterval(3) }
             NSApp.activate(ignoringOtherApps: true)
             guard let window, !wasActive else { return }
-            let settle = { putBack(window, wasVisible: wasVisible, coveredBy: coveredBy) }
+            let settle = {
+                guard request == explicitMainWindowRequest else { return }
+                putBack(window, wasVisible: wasVisible, coveredBy: coveredBy)
+            }
             settle()
             // 7.43.1 ("capture pops the main window up"): the activation lands
             // after this returns, and macOS raises the main window when it

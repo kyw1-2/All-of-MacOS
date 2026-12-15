@@ -116,6 +116,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     private var overlay = AOMOverlayCoordinator.Slot()
     private var clickMonitor: Any?
     private var previousApp: NSRunningApplication?
+    private var invocationApp: NSRunningApplication?
     private var hiding = false
     /// 6.8 (Codex review): bumped by every show, so a close animation that
     /// ends after a new open never hides or empties the new panel.
@@ -184,7 +185,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
 
     private var activatesForShow: Bool {
         Self.activates(setting: Self.activatesApp,
-                       frontIsPinnedApp: previousApp.map { WindowPinningService.shared.pinsApp(pid: $0.processIdentifier) } ?? false)
+                       frontIsPinnedApp: invocationApp.map { WindowPinningService.shared.pinsApp(pid: $0.processIdentifier) } ?? false)
     }
 
     /// 7.42.3: one level above `.floating`, where pinned windows float, so a
@@ -246,6 +247,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     private func show(initialRoute: PaletteRoute?, runItem: PaletteHotkey? = nil, initialQuery: String? = nil,
                       entry: LauncherKeyboardHandoff.Entry = .open) {
         guard !isVisible, let appState = AppDelegate.current?.appState ?? AppState.current else { return }
+        let settleMainWindow = AOMOverlayActivation.beginLauncherWindowTransition()
+        defer { settleMainWindow() }
         // 7.0: one floating surface at a time — the shelf, the menu bar
         // panel, the switcher or the drop shelf goes before the launcher comes.
         AOMOverlayCoordinator.shared.present(.launcher, dismiss: { [weak self] in self?.hideImmediatelyForHandoff() }) { [weak self] in
@@ -256,7 +259,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         let oldTarget = frontApp
         let own = ProcessInfo.processInfo.processIdentifier
         let origin = NSWorkspace.shared.frontmostApplication
-        if let front = origin, front.processIdentifier != own {
+        invocationApp = origin.flatMap { $0.processIdentifier == own ? nil : $0 }
+        if let front = invocationApp {
             previousApp = front
         } else {
             previousApp = PaletteSession.previousApp()
@@ -275,8 +279,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         // for it (a pinned app in front, the legacy setting), and never decides
         // whether the launcher appears.
         // Isolated previews activate so their window state is deterministic.
-        if entry.requestsTyping && (activatesForShow || (PresetManager.isUIPreview && !Self.previewKeepsAppInactive)) {
-            AOMOverlayActivation.activateForOverlay()
+        if entry.requestsTyping && !NSApp.isActive && (activatesForShow || (PresetManager.isUIPreview && !Self.previewKeepsAppInactive)) {
+            AOMOverlayActivation.activateForOverlay(holdsReopen: false)
         }
         let panel = panelForOpen(entry: entry)
         if entry.requestsTyping {
@@ -326,7 +330,9 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         }
         // Preserve the legacy activation preference and pinned-app policy for
         // a hidden result hotkey. It never waits for, or probes, a text field.
-        if activatesForShow || PresetManager.isUIPreview { AOMOverlayActivation.activateForOverlay() }
+        if !NSApp.isActive && (activatesForShow || PresetManager.isUIPreview) {
+            AOMOverlayActivation.activateForOverlay(holdsReopen: false)
+        }
         panel.makeKeyAndOrderFront(nil)
         watchClicksOutside()
     }
@@ -352,7 +358,10 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         // 7.40.2: …but the app's own input source rule then applies again.
         if !restoresInput { PaletteInputSource.forget(toApp: true) }
         let ticket = presentation
-        let target = restoringFocus ? previousApp : nil
+        // Cancelling a launcher opened inside AOM must not activate an app
+        // merely because it was the previous target of launcher commands.
+        let target = restoringFocus ? (then == nil ? invocationApp : previousApp) : nil
+        let inputOwner = invocationApp?.processIdentifier ?? ProcessInfo.processInfo.processIdentifier
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.08
             panel.animator().alphaValue = 0
@@ -362,6 +371,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                 // action meant for the app behind it is dropped (7.69,
                 // Ghidra spec #2) — it would land in the launcher instead.
                 guard self?.presentation == ticket else { return }
+                let settleMainWindow = AOMOverlayActivation.beginLauncherWindowTransition()
+                defer { settleMainWindow() }
                 panel.orderOut(nil)
                 // 7.37 (C3): Esc, a click outside or an action ends the
                 // showing here; during the fade another surface still hides
@@ -380,13 +391,22 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 if PresetManager.isUIPreview { AOMLauncherPreviewReplay.shared.didDismiss(panel, ticket: ticket) }
 #endif
-                if let target, !target.isTerminated { target.activate(options: []) }
+                if let target, !target.isTerminated,
+                   Self.shouldActivateOnDismiss(target: target.processIdentifier,
+                                                front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                                                own: ProcessInfo.processInfo.processIdentifier, runningAction: then != nil) {
+                    target.activate(options: [])
+                }
                 if restoresInput {
                     // After the app has the keyboard again: switching while the
                     // panel still resigns can change only the menu bar's flag.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
                         guard self?.presentation == ticket else { return }
-                        PaletteInputSource.restore()
+                        if NSWorkspace.shared.frontmostApplication?.processIdentifier == inputOwner {
+                            PaletteInputSource.restore()
+                        } else {
+                            PaletteInputSource.forget(toApp: true)
+                        }
                     }
                 }
                 if let then {
@@ -399,6 +419,12 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         })
     }
 
+    static func shouldActivateOnDismiss(target: pid_t, front: pid_t?, own: pid_t, runningAction: Bool) -> Bool {
+        // The nonactivating panel often leaves its target in front already.
+        // Never activate ourselves or steal focus from a newly chosen app on cancel.
+        target != own && target != front && (runningAction || front == own)
+    }
+
     /// 7.0: for AOMOverlayCoordinator. Hides the panel now, without the
     /// fade and without giving the previous app its focus back: another
     /// AOM surface is taking over, and a late fade-out completion activating
@@ -407,6 +433,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         endKeyboardHandoff()
         overlay.release()
         guard let panel, panel.isVisible else { return }
+        let settleMainWindow = AOMOverlayActivation.beginLauncherWindowTransition()
+        defer { settleMainWindow() }
         // A fade already running ends on an old ticket and does nothing.
         presentation &+= 1
         hiding = false

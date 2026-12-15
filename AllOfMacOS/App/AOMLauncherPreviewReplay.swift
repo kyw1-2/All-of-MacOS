@@ -45,6 +45,7 @@ final class AOMLauncherPreviewReplay {
     }
 
     func presented(_ panel: AOMLauncherPanel, request: LauncherKeyboardHandoff) {
+        if hiddenStage != .idle { probePresented(panel); return }
         guard stage != "idle", request.entry == .globalShortcut, panel.queryOwnsEditor else { return }
         editorKept.append(request.kept)
         if stage == "warm" {
@@ -71,6 +72,7 @@ final class AOMLauncherPreviewReplay {
     /// Called only after orderOut, keep and the end of the fade, not when
     /// dismiss merely sets hiding=true and isVisible already reads false.
     func didDismiss(_ panel: AOMLauncherPanel, ticket: Int) {
+        if hiddenStage != .idle { probeDismissed(panel); return }
         guard stage == "dismissing", ticket == coldTicket,
               !panel.isVisible, sameHost(panel) else { return }
         stage = "retained"
@@ -79,6 +81,87 @@ final class AOMLauncherPreviewReplay {
                   panel.attachedSheet == nil, NSApp.modalWindow == nil else { return }
             self.stage = "warm"
             AOMLauncherController.shared.toggleFromGlobalShortcut()
+        }
+    }
+
+    // MARK: Launcher toggling with the main window really ordered out
+
+    private enum HiddenStage { case idle, cold, rapid, closing, warm, finalClose, done }
+    private var hiddenStage = HiddenStage.idle
+    private weak var hiddenMain: NSWindow?
+    private weak var hiddenPanel: AOMLauncherPanel?
+    private var hiddenFacts: [String: Any] = [:]
+
+    func startHiddenToggleIfRequested() {
+        guard PresetManager.isUIPreview,
+              ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher-toggle-hidden"),
+              let main = AOMOverlayActivation.mainWindow, main.isVisible else { return }
+        AOMLauncherController.previewKeepsAppInactive = true
+        hiddenMain = main
+        after(0.25) {
+            main.orderOut(nil)
+            self.hiddenFacts["initiallyHidden"] = !main.isVisible
+            self.hiddenStage = .cold
+            AOMLauncherController.shared.toggleFromGlobalShortcut()
+        }
+    }
+
+    private func probePresented(_ panel: AOMLauncherPanel) {
+        guard let main = hiddenMain, panel.queryOwnsEditor, panel.isKeyWindow else { return }
+        switch hiddenStage {
+        case .cold:
+            hiddenPanel = panel
+            hiddenFacts["coldKeptMainHidden"] = !main.isVisible
+            hiddenStage = .rapid
+            after(0) {
+                // The second key arrives before the first close animation ends.
+                let launcher = AOMLauncherController.shared
+                launcher.toggleFromGlobalShortcut()
+                launcher.toggleFromGlobalShortcut()
+            }
+        case .rapid:
+            hiddenFacts["rapidReopenKeptMainHidden"] = !main.isVisible && panel === hiddenPanel
+            hiddenStage = .closing
+            after(0.12) { AOMLauncherController.shared.toggleFromGlobalShortcut() }
+        case .warm:
+            hiddenFacts["warmReopenKeptMainHidden"] = !main.isVisible && panel === hiddenPanel
+            hiddenStage = .finalClose
+            after(0) { AOMLauncherController.shared.toggleFromGlobalShortcut() }
+        case .idle, .closing, .finalClose, .done: break
+        }
+    }
+
+    private func probeDismissed(_ panel: AOMLauncherPanel) {
+        guard let main = hiddenMain, let delegate = AppDelegate.current, !panel.isVisible else { return }
+        switch hiddenStage {
+        case .closing:
+            hiddenFacts["closedWithMainHidden"] = !main.isVisible
+            // Deliver the real delegate entry while neither window is visible.
+            // No Finder/Dock click is injected into the runner.
+            let delegatedToSwiftUI = delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+            hiddenFacts["transientReopenBlocked"] = !delegatedToSwiftUI && !main.isVisible
+            hiddenStage = .warm
+            after(0) { AOMLauncherController.shared.toggleFromGlobalShortcut() }
+        case .finalClose:
+            hiddenStage = .done
+            after(0.42) {
+                self.hiddenFacts["settledWithMainHidden"] = !main.isVisible && !panel.isVisible
+                _ = delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+                self.after(0.08) {
+                    self.hiddenFacts["deliberateReopenOpenedMain"] = main.isVisible && main.isKeyWindow
+                    main.orderOut(nil)
+                    let settle = AOMOverlayActivation.beginLauncherWindowTransition()
+                    // The explicit main-window command wins even inside the
+                    // correction window of a launcher transition.
+                    delegate.showMainWindow()
+                    settle()
+                    self.after(0.34) {
+                        self.hiddenFacts["explicitOpenOutlastedTransition"] = main.isVisible && main.isKeyWindow
+                        AOMPreviewLayoutReport.note("Launcher Toggle", self.hiddenFacts)
+                    }
+                }
+            }
+        case .idle, .cold, .rapid, .warm, .done: break
         }
     }
 
