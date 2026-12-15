@@ -28,6 +28,14 @@ on:
       extras:
         description: 'Full/smoke: all (baseline), none, or names, e.g. launcher launcher-results launcher-detail'
         default: ''
+      accessibility:
+        description: 'Design review at minimum size: individual = three settings; combined also checks all three together'
+        type: choice
+        options: [none, individual, combined]
+        default: none
+      compare_sha:
+        description: 'Design review: optional exact ancestor SHA for the same runner before/after frames'
+        default: ''
 
 permissions:
   contents: read
@@ -46,6 +54,8 @@ jobs:
       modes: ${{ steps.scope.outputs.modes }}
       count: ${{ steps.scope.outputs.count }}
       scope: ${{ steps.scope.outputs.scope }}
+      cases: ${{ steps.scope.outputs.cases }}
+      compare: ${{ steps.scope.outputs.compare }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,6 +64,7 @@ jobs:
       - name: Check snapshot selections without launching AOM
         run: |
           bash -n scripts/ui-snapshot-matrix.sh
+          bash -n scripts/ui-snapshot-design.sh
           python3 -I scripts/test_ui_snapshot_plan.py
       - name: Select tabs, auxiliary windows and appearances
         id: scope
@@ -64,6 +75,8 @@ jobs:
           SNAPSHOT_SIZES: ${{ inputs.sizes }}
           SNAPSHOT_TABS: ${{ inputs.tabs }}
           SNAPSHOT_EXTRAS: ${{ inputs.extras }}
+          SNAPSHOT_ACCESSIBILITY: ${{ inputs.accessibility }}
+          SNAPSHOT_COMPARE: ${{ inputs.compare_sha }}
         run: |
           set -euo pipefail
           python3 -I scripts/ui-snapshot-plan.py | tee "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
@@ -74,7 +87,7 @@ jobs:
 
   snapshots:
     needs: plan
-    if: needs.plan.outputs.count != '' && needs.plan.outputs.count != '0'
+    if: needs.plan.outputs.scope != 'design' && needs.plan.outputs.count != '' && needs.plan.outputs.count != '0'
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
@@ -123,4 +136,59 @@ jobs:
         with:
           name: aom-ui-snapshots-${{ matrix.mode }}
           path: ${{ runner.temp }}/aom-snapshots
+          retention-days: 14
+
+  design:
+    needs: plan
+    if: needs.plan.outputs.scope == 'design'
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Restore source modification times
+        run: bash scripts/ci-restore-mtimes.sh
+      - name: Restore the candidate debug build
+        uses: actions/cache/restore@v4
+        with:
+          path: .build
+          key: spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
+            spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-
+      - name: Build pinned sources and render exact minimum-size comparisons
+        env:
+          SNAPSHOT_CASES: ${{ needs.plan.outputs.cases }}
+          SNAPSHOT_COMPARE: ${{ needs.plan.outputs.compare }}
+          SNAPSHOT_EXTRAS: ${{ needs.plan.outputs.extras }}
+          SNAPSHOT_SCOPE: design
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          # Check the candidate first so a compile error cannot spend a
+          # second build on an unrelated baseline.
+          swift build -j "$(sysctl -n hw.ncpu)"
+          bin="$(swift build --show-bin-path)/AllOfMacOS"
+          before_bin=""
+          if [ -n "$SNAPSHOT_COMPARE" ]; then
+            [[ "$SNAPSHOT_COMPARE" =~ ^[0-9a-f]{40}$ ]]
+            git merge-base --is-ancestor "$SNAPSHOT_COMPARE" "$GITHUB_SHA"
+            test "$SNAPSHOT_COMPARE" != "$GITHUB_SHA"
+            before="$RUNNER_TEMP/aom-before"
+            git worktree add --detach "$before" "$SNAPSHOT_COMPARE"
+            test "$(git -C "$before" rev-parse HEAD)" = "$SNAPSHOT_COMPARE"
+            (cd "$before" && swift build -j "$(sysctl -n hw.ncpu)")
+            before_bin="$(cd "$before" && swift build --show-bin-path)/AllOfMacOS"
+          fi
+          out="$RUNNER_TEMP/aom-design-snapshots"
+          mkdir -p "$out"
+          { printf 'candidate=%s\nbaseline=%s\n' "$GITHUB_SHA" "$SNAPSHOT_COMPARE"; sw_vers; xcodebuild -version; } > "$out/revisions.txt"
+          bash scripts/ui-snapshot-design.sh "$bin" "$out" "$before_bin"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aom-design-snapshots
+          path: ${{ runner.temp }}/aom-design-snapshots
           retention-days: 14

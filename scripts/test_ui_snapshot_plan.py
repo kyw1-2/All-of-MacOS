@@ -196,6 +196,79 @@ class SnapshotPlanTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, key, "light")
 
+    def test_design_plan_keeps_matrix_at_minimum_and_shares_existing_fixtures(self):
+        base = "A" * 40
+        review = PLAN.plan({"SNAPSHOT_ACCESSIBILITY": "combined", "SNAPSHOT_COMPARE": base})
+        self.assertEqual(review["compare"], base.lower())
+        self.assertEqual(review["scope"], "design")
+        self.assertEqual(review["sizes"], "980x652")
+        self.assertEqual(review["tabs"].split(), list(PLAN.TABS))
+        self.assertEqual(review["cases"].split(), list(PLAN.ACCESSIBILITY))
+        self.assertEqual(review["count"], 2 * (13 * 6 + len(PLAN.DESIGN_EXTRAS)))
+        # Script enumeration counts the standard variant; baseline/other AX
+        # runs use the same tab vector without launching the extras again.
+        standard = dict(review, count=2 * (13 + len(PLAN.DESIGN_EXTRAS)))
+        rows = self.enumerate(standard)
+        for mode in ("light", "dark"):
+            self.assertTrue(any(row.startswith(f"sidebar-activity-{mode} 1 --aom-preview-tab 8")
+                                and "--aom-preview-sidebar-shown" in row for row in rows))
+            self.assertTrue(any(row.startswith(f"clipboard-ages-{mode} ") for row in rows))
+            self.assertTrue(any(row.startswith(f"audio-effects-applied-{mode} ")
+                                and "--aom-preview-mix-on" in row for row in rows))
+            for state, flag in (("filter", "--aom-preview-action-query set"),
+                                ("hotkey", "--aom-preview-action-editor hotkey"),
+                                ("alias", "--aom-preview-action-editor alias")):
+                self.assertTrue(any(row.startswith(f"launcher-actions-{state}-{mode} 2 ")
+                                    and flag in row for row in rows))
+        for invalid in [{"SNAPSHOT_ACCESSIBILITY": "unknown"},
+                        {"SNAPSHOT_COMPARE": "--help"},
+                        {"SNAPSHOT_ACCESSIBILITY": "individual", "SNAPSHOT_TABS": "8"},
+                        {"SNAPSHOT_COMPARE": base, "SNAPSHOT_SIZES": "1200x900"},
+                        {"SNAPSHOT_COMPARE": base, "SNAPSHOT_SCOPE": "smoke"}]:
+            with self.assertRaises(ValueError):
+                PLAN.plan(invalid)
+
+    def test_ax_receipt_distinguishes_system_flags_from_app_fixture(self):
+        off = dict(zip(PLAN.AX_KEYS, (False, False, False)))
+        motion = dict(off, reduceMotion=True)
+        report = dict(requested="reduce-motion", source="app-fixture", system=off)
+        selection = dict(appearance="dark", **motion)
+        sample = dict(accessibility=report, sections={"accessibility": selection})
+        self.assertEqual(PLAN.check_accessibility(sample, "reduce-motion", "dark"), ("app-fixture", off, motion))
+        report["source"] = "system"
+        with self.assertRaises(ValueError):
+            PLAN.check_accessibility(sample, "reduce-motion", "dark")   # cannot infer from requested flag
+        report["system"] = motion
+        self.assertEqual(PLAN.check_accessibility(sample, "reduce-motion", "dark"), ("system", motion, motion))
+        with self.assertRaises(ValueError):
+            PLAN.check_accessibility(sample, "reduce-motion", "light")
+        contrast = dict(off, increaseContrast=True, reduceTransparency=True)
+        report.update(requested="increase-contrast", system=contrast)
+        selection.update(contrast)  # native contrast may imply reduced transparency
+        PLAN.check_accessibility(sample, "increase-contrast", "dark")
+
+    def test_minimum_sidebar_receipt_requires_real_unobstructed_route(self):
+        row = dict(appearance="light", last=True, hittable=True, selected=True, nativeSelected=True,
+                   rowHeight=28, visibleHeight=28, bottom=61)
+        info = dict(frame=[980, 652], requested=[980, 652], contentLayoutRect=[980, 600],
+                    png=[1960, 1304], backingScaleFactor=2, reached=True,
+                    sections={"sidebar.layout": dict(narrow=True, shown=True, appearance="light"),
+                              "sidebar.activity": dict(row),
+                              "sidebar.footer": dict(appearance="light", top=45)})
+        PLAN.check_sidebar(info, selected=True, mode="light", shown=True)
+        for change in (dict(bottom=50), dict(visibleHeight=22), dict(hittable=False), dict(nativeSelected=False)):
+            info["sections"]["sidebar.activity"] = dict(row, **change)
+            with self.assertRaises(ValueError):
+                PLAN.check_sidebar(info, selected=True, mode="light", shown=True)
+        info["sections"]["sidebar.layout"]["shown"] = False
+        with self.assertRaises(ValueError):
+            PLAN.check_sidebar(info, selected=True, mode="light", shown=False)
+        del info["sections"]["sidebar.activity"], info["sections"]["sidebar.footer"]
+        PLAN.check_sidebar(info, selected=True, mode="light", shown=False)
+        info["contentLayoutRect"][1] = 652
+        with self.assertRaises(ValueError):
+            PLAN.check_sidebar(info, selected=True, mode="light", shown=False)
+
     def test_reject_unsafe_or_ambiguous_workflow_inputs(self):
         for env in [{"SNAPSHOT_EXTRAS": "launcher\ncount=0"}, {"SNAPSHOT_TABS": "1; exit"},
                     {"SNAPSHOT_SIZES": "980x652 ../../unsafe"}, {"SNAPSHOT_TABS": "0"},

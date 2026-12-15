@@ -223,8 +223,16 @@ for path in reports:
     if not path.with_suffix(".png").is_file() or info.get("title") != "All of MacOS Launcher":
         continue
     if sys.argv[2].startswith("launcher-actions-"):
+        name, _, _ = sys.argv[2].rpartition("-")
         facts = info.get("layout", {}).get("Launcher Actions", {})
-        sys.exit(0 if facts.get("visible") is True else 1)
+        expected = {"launcher-actions": (False, "none"), "launcher-actions-filter": (True, "none"),
+                    "launcher-actions-hotkey": (False, "hotkey"), "launcher-actions-alias": (False, "alias")}
+        filtered, editor = expected[name]
+        all_rows, visible = facts.get("count", 0), facts.get("visibleCount", 0)
+        print(sys.argv[2], facts)
+        ok = facts.get("visible") is True and facts.get("filtered") is filtered and facts.get("editor") == editor
+        ok = ok and all_rows > 1 and (0 < visible < all_rows if filtered else visible == all_rows)
+        sys.exit(0 if ok else 1)
     if not sys.argv[2].startswith("launcher-results-"):
         sys.exit(0)
     # An isolated callback test, not a claim that a physical hotkey fired.
@@ -282,8 +290,12 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   if [ "$TABS" != none ]; then
     for size in $SIZES; do
       for tab in $TABS; do
-        shot "tab$(printf %02d "$tab")-${size}-${mode}" --aom-preview-size "$size" --aom-preview-tab "$tab" \
-          --aom-preview-activate --aom-preview-insights-sample --aom-preview-menubar-sample --aom-preview-sample-data
+        args=(--aom-preview-size "$size" --aom-preview-tab "$tab" --aom-preview-activate
+              --aom-preview-insights-sample --aom-preview-menubar-sample --aom-preview-sample-data)
+        if [ -n "${SNAPSHOT_DESIGN_CASE:-}" ]; then
+          args+=(--aom-preview-journey --aom-preview-accessibility "$SNAPSHOT_DESIGN_CASE")
+        fi
+        shot "tab$(printf %02d "$tab")-${size}-${mode}" "${args[@]}"
       done
     done
     if [ "$LIST_ONLY" != 1 ]; then check_menubar_sample "$mode"; fi
@@ -339,12 +351,17 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     if [ "$LIST_ONLY" != 1 ]; then check_launcher_inactive "launcher-inactive-${mode}"; fi
   fi
   if [ "$EXTRAS" != all ]; then
-    for state in launcher-results launcher-detail launcher-actions; do
+    for state in launcher-results launcher-detail launcher-actions launcher-actions-filter launcher-actions-hotkey launcher-actions-alias; do
       wants "$state" || continue
       args=(--aom-preview-launcher --aom-preview-palette-query window)
       if [ "$state" = launcher-results ]; then args+=(--aom-preview-launcher-global --aom-preview-launcher-reopen); fi
       if [ "$state" = launcher-detail ]; then args+=(--aom-preview-palette-detail); fi
-      if [ "$state" = launcher-actions ]; then args+=(--aom-preview-palette-actions); fi
+      case "$state" in
+        launcher-actions) args+=(--aom-preview-palette-actions);;
+        launcher-actions-filter) args+=(--aom-preview-palette-actions --aom-preview-action-query set);;
+        launcher-actions-hotkey|launcher-actions-alias)
+          args+=(--aom-preview-palette-actions --aom-preview-action-editor "${state##*-}");;
+      esac
       MIN_WINDOWS=2 shot "${state}-${mode}" "${args[@]}" --aom-preview-activate
       if [ "$LIST_ONLY" != 1 ]; then check_launcher "${state}-${mode}"; fi
     done
