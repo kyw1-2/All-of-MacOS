@@ -259,6 +259,8 @@ FIXTURES = {
         "--aom-preview-sidebar-shown", "--aom-preview-clipboard-selection", "--aom-preview-clipboard-facets"),
     "clipboard-selection": page(5, "Clipboard", SIZES[0], "Clipboard", dict(selectedActionBar=True),
         "--aom-preview-clipboard-selection", layout=True),
+    "files-recent": page(11, "Files", SIZES[0], "files.recent",
+        dict(selected=True, sourceInHeader=True, hasSize=True, isFolder=False), "--aom-preview-files-recent"),
     "files-missing": page(11, "Files", SIZES[1], "Files", dict(missingInspector=True),
         "--aom-preview-files-missing", layout=True),
     "tiling-profile": page(3, "Window Tiling", SIZES[1], "Window Tiling",
@@ -311,8 +313,13 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: not the actual Settings window")
     if key in ("workspace-customize", "workspace-paused", "settings-search-scope-800",
                "clipboard-facets", "launcher-quick-copy", "activity-peak", "menu-context-draft",
-               "capture-list", "selection-actions") and not full_marker(facts):
+               "capture-list", "selection-actions", "files-recent") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
+    if key == "audio-channels":
+        strip = info.get("sections", {}).get("audio.lastChannel", {})
+        if (strip.get("isLast") is not True or strip.get("total") != 5 or strip.get("appearance") != mode
+                or not full_marker(strip)):
+            raise ValueError(f"{prefix}: final channel is missing, clipped or in the wrong state")
     if key == "workspace-customize":
         if info.get("sheetParent") != {"title": "Workspace", "frame": [1320, 860]}:
             raise ValueError(f"{prefix}: expected the actual Workspace customization sheet at wide size")

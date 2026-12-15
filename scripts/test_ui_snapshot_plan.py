@@ -219,14 +219,16 @@ class SnapshotPlanTests(unittest.TestCase):
                 path.write_text(json.dumps(dict(title=title, frame=frame, png=frame, backingScaleFactor=1, **fields)))
 
             audio = "audio-channels"
-            def channels(count):
+            def channels(count, width=121):
                 state = dict(PLAN.FIXTURES["audio-mixing-on"].expected, channelStrips=count)
-                sample(audio, "Audio", [980, 652], layout={"Audio Mixing": state})
+                strip = dict(isLast=True, total=5, appearance="light", size=[121, 255], visible=[width, 255])
+                sample(audio, "Audio", [980, 652], layout={"Audio Mixing": state}, sections={"audio.lastChannel": strip})
             channels(5)
             PLAN.check_fixture(out, audio, "light")
-            channels(0)
-            with self.assertRaises(ValueError):
-                PLAN.check_fixture(out, audio, "light")
+            for count, width in [(0, 121), (5, 108)]:
+                channels(count, width)
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(out, audio, "light")
 
             key = "workspace-customize"
             def sheet(title="Workspace", height=22, recent=True):
