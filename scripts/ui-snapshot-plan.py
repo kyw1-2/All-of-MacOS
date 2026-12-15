@@ -219,6 +219,9 @@ FIXTURES = {
         dict(enabled=True, savedPreview=False, master="Applied", masterAdjustable=True, rows=5,
              liveMeters=2, appliedRows=3, channelStrips=5),
         "--aom-preview-audio-channels", "--aom-preview-mix-on", layout=True),
+    "tiling-draft": page(3, "Window Tiling", SIZES[0], "tiling.destination",
+        dict(draft=True, savedCount=0, selectedSource=True, sameScreen=True, fullArea=True),
+        "--aom-preview-zone-draft"),
     "text-sample-json": page(10, "Text Actions", SIZES[0], "textActions.sample",
         dict(state="off", item="formatJSON", enabled=False, localOnly=True, sample="json"),
         "--aom-preview-text-actions-item", "formatJSON", "--aom-preview-text-actions-names"),
@@ -324,7 +327,7 @@ def check_fixture(folder, key, mode):
     if key in ("workspace-customize", "workspace-paused", "workspace-tools", "settings-search-scope-800",
                "clipboard-facets", "launcher-quick-copy", "activity-peak", "menu-context-draft",
                "capture-list", "selection-actions", "files-recent", "automation-filtered",
-               "text-sample-json", "text-sample-korean") and not full_marker(facts):
+               "tiling-draft", "text-sample-json", "text-sample-korean") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
     if key == "workspace-tools":
         grid = info.get("sections", {}).get("workspace.tools", {})

@@ -253,6 +253,16 @@ class SnapshotPlanTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, key, "light")
 
+            key = "tiling-draft"
+            destination = dict(appearance="light", visible=[500, 26], size=[500, 26],
+                               draft=True, savedCount=0, selectedSource=True, sameScreen=True, fullArea=True)
+            sample(key, "Window Tiling", [980, 652], sections={"tiling.destination": destination})
+            PLAN.check_fixture(out, key, "light")
+            for changed in (dict(draft=False), dict(savedCount=3), dict(fullArea=False), dict(visible=[500, 12])):
+                sample(key, "Window Tiling", [980, 652], sections={"tiling.destination": destination | changed})
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(out, key, "light")
+
             key = "workspace-customize"
             def sheet(title="Workspace", height=22, recent=True):
                 marker = dict(size=[180, 22], visible=[180, height], appearance="light", toolGroups=False, recent=recent)
