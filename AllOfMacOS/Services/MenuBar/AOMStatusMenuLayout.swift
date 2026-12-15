@@ -69,10 +69,9 @@ enum AOMMenuCommandCatalog {
                            isOn: { AppDelegate.current?.appState?.globalEnabled ?? true }) {
                 AppDelegate.current?.appState?.toggleGlobalEnabled()
             },
-            AOMMenuCommand(id: "aom.hud", title: "Gesture HUD", symbol: "rectangle.on.rectangle", category: "Automation",
-                           isOn: { UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true }) {
-                let on = UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true
-                UserDefaults.standard.set(!on, forKey: AOMDefaultsKey.hudEnabled)
+            AOMMenuCommand(id: "aom.hud", title: "On-Screen Feedback", symbol: "rectangle.on.rectangle", category: "Automation",
+                           isOn: { HUDPreferences.read().mode != .off }) {
+                if HUDPreferences.toggleQuickMode() == .off { GestureHUD.shared.dismiss() }
             },
             AOMMenuCommand(id: "aom.cheatSheet", title: "Show Cheat Sheet", symbol: "list.bullet.rectangle", category: "Automation") {
                 GestureHUD.shared.toggleCheatSheet()

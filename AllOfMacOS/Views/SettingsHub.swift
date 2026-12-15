@@ -290,6 +290,82 @@ struct HubChoiceRow: View {
     }
 }
 
+/// Resolve absent/invalid values through the same legacy-aware model as
+/// the presenter. Creating or displaying a Settings row never saves a default.
+private struct HUDFeedbackChoiceRow: View {
+    let title: String
+    let detail: String
+    let symbol: String
+    let key: String
+    let options: [(label: String, value: String)]
+    let fallback: KeyPath<HUDPreferences, String>
+    @AppStorage private var value: String?
+
+    init(title: String, detail: String, symbol: String, key: String,
+         options: [(label: String, value: String)], fallback: KeyPath<HUDPreferences, String>) {
+        self.title = title; self.detail = detail; self.symbol = symbol; self.key = key
+        self.options = options; self.fallback = fallback
+        _value = AppStorage(key)
+    }
+
+    var body: some View {
+        let current = value.flatMap { candidate in options.contains { $0.value == candidate } ? candidate : nil }
+            ?? HUDPreferences.read()[keyPath: fallback]
+        let selection = Binding(get: { current }, set: { new in
+            if key == HUDPreferences.modeKey, let mode = HUDFeedbackMode(rawValue: new) {
+                HUDPreferences.setMode(mode)
+                if mode == .off { GestureHUD.shared.dismiss() }
+            } else {
+                value = new
+            }
+            NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+        })
+        HubRowShell(icon: symbol, tint: .teal, title: title, subtitle: detail) {
+            let picker = Picker(title, selection: selection) {
+                ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                    Text(option.label).tag(option.value)
+                }
+            }
+            .labelsHidden()
+            .accessibilityLabel(title)
+            if HubChoiceStyle.segmented(options.map(\.label)) {
+                picker.aomSegmented().fixedSize()
+            } else {
+                picker.pickerStyle(.menu).fixedSize()
+            }
+        }
+    }
+}
+
+private struct HUDFeedbackKindRow: View {
+    let title: String
+    let symbol: String
+    @AppStorage private var value: Bool?
+    @AppStorage(HUDPreferences.modeKey) private var mode: String?
+
+    init(title: String, symbol: String, key: String) {
+        self.title = title; self.symbol = symbol
+        _value = AppStorage(key)
+    }
+
+    var body: some View {
+        let all = mode == HUDFeedbackMode.all.rawValue
+        let selection = Binding(get: { value ?? true }, set: {
+            value = $0
+            NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+        })
+        HubRowShell(icon: symbol, tint: .teal, title: title,
+                    subtitle: all ? "" : "Available with All Feedback",
+                    onLabelTap: all ? { selection.wrappedValue.toggle() } : nil) {
+            Toggle(title, isOn: selection)
+                .labelsHidden()
+                .toggleStyle(AOMRowSwitchStyle())
+                .accessibilityLabel(title)
+        }
+        .aomDependentRows(enabled: all)
+    }
+}
+
 struct HubIntChoiceRow: View {
     let icon: String
     let tint: Color
@@ -534,7 +610,8 @@ enum SettingsCatalog {
         "appearance": "Appearance", "accentColor": "Appearance", "translucentWindow": "Appearance",
         "translucentLevel": "Appearance",
         "launcherTheme": "Launcher", "launcherOpacity": "Launcher", "launcherMaterial": "Launcher",
-        "hud": "Feedback", "hudOpacity": "Feedback",
+        "hud": "Feedback", "hudPosition": "Feedback", "hudSize": "Feedback", "hudScreen": "Feedback",
+        "hudValues": "Feedback", "hudGestures": "Feedback", "hudCompleted": "Feedback",
         "inputSourcesSwitch": "Input Sources", "inputSourcesRules": "Input Sources",
         "inputSourcesRemember": "Input Sources", "inputSourcesFallback": "Input Sources", "typingAutoFix": "Input Sources",
         "linkRules": "Links",
@@ -576,6 +653,45 @@ enum SettingsCatalog {
         "backups": "Your Data", "reset": "Your Data", "tutorial": "Help",
     ]
 
+    private static func feedbackItems() -> [SettingItem] {
+        let terms = ["feedback", "hud", "overlay", "오버레이", "알림"]
+
+        func choice(_ id: String, _ title: String, _ detail: String, symbol: String, key: String,
+                    variants: [(label: String, value: String)], fallback: KeyPath<HUDPreferences, String>,
+                    words: [String] = []) -> SettingItem {
+            item(id, .general, title, detail, terms + words,
+                 AnyView(HUDFeedbackChoiceRow(title: title, detail: detail, symbol: symbol, key: key,
+                                             options: variants, fallback: fallback)))
+        }
+        func toggle(_ id: String, _ title: String, symbol: String, key: String, words: [String]) -> SettingItem {
+            item(id, .general, title, "Available with All Feedback", terms + words,
+                 AnyView(HUDFeedbackKindRow(title: title, symbol: symbol, key: key)))
+        }
+
+        return [
+            choice("hud", "On-screen feedback", "Affects AOM only. macOS feedback is unchanged.",
+                   symbol: "rectangle.on.rectangle", key: HUDPreferences.modeKey,
+                   variants: HUDFeedbackMode.allCases.map { ($0.title, $0.rawValue) }, fallback: \.mode.rawValue,
+                   words: ["notifications", "failures", "errors", "off", "실패"]),
+            choice("hudPosition", "Feedback position", "Uses the top of the display if the AOM menu item is hidden.",
+                   symbol: "rectangle.topthird.inset.filled", key: HUDPreferences.positionKey,
+                   variants: HUDPlacement.allCases.map { ($0.title, $0.rawValue) }, fallback: \.placement.rawValue,
+                   words: ["menu bar", "notch", "노치", "위치"]),
+            choice("hudSize", "Feedback size", "", symbol: "arrow.up.left.and.arrow.down.right", key: HUDPreferences.sizeKey,
+                   variants: HUDSize.allCases.map { ($0.title, $0.rawValue) }, fallback: \.size.rawValue,
+                   words: ["compact", "크기"]),
+            choice("hudScreen", "Display for feedback", "", symbol: "display.2", key: HUDPreferences.screenKey,
+                   variants: HUDScreenTarget.allCases.map { ($0.title, $0.rawValue) }, fallback: \.screen.rawValue,
+                   words: ["screen", "cursor", "pointer", "화면"]),
+            toggle("hudValues", "Volume and brightness changes", symbol: "speaker.wave.2", key: HUDPreferences.valueKey,
+                   words: ["volume", "brightness", "볼륨", "밝기"]),
+            toggle("hudGestures", "Gesture hints", symbol: "hand.draw", key: HUDPreferences.gestureKey,
+                   words: ["gesture", "제스처"]),
+            toggle("hudCompleted", "Completed actions", symbol: "checkmark.circle", key: HUDPreferences.completedKey,
+                   words: ["success", "completed", "완료"])
+        ]
+    }
+
     private static func generalItems(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         [
             // 7.36 (§14): the window in each appearance, chosen by looking.
@@ -591,9 +707,7 @@ enum SettingsCatalog {
             item("launcherTheme", .general, "Launcher theme", "Colors for the launcher", ["theme", "테마", "런처", "launcher", "raycast", "dark", "light", "midnight", "ocean", "다크", "라이트"], AnyView(LauncherThemeRow())),
             item("launcherOpacity", .general, "Launcher opacity", "How much of the theme color lies over the blurred desktop", ["투명도", "불투명도", "opacity", "transparency", "런처", "launcher", "blur", "블러"], AnyView(HubSliderRow(icon: "square.lefthalf.filled", tint: .indigo, title: "Launcher opacity", subtitle: "Lower shows more of the desktop behind", key: AOMLauncherAppearance.opacityKey, fallback: AOMLauncherAppearance.defaultOpacity, range: AOMLauncherAppearance.opacityRange, step: 0.02, percent: true))),
             item("launcherMaterial", .general, "Launcher material", "Frosted blur or Liquid Glass", ["glass", "liquid glass", "frosted", "blur", "유리", "블러", "런처", "launcher"], AnyView(HubChoiceRow(icon: "drop.halffull", tint: .indigo, title: "Launcher material", subtitle: "Liquid Glass needs macOS 26", key: AOMLauncherAppearance.materialKey, fallback: AOMLauncherMaterial.frosted.rawValue, options: AOMLauncherMaterial.allCases.map { ($0.title, $0.rawValue) }))),
-            item("hud", .general, "On-screen HUD", "Show feedback when actions run", ["hud", "오버레이", "알림"], AnyView(HubToggleRow(icon: "rectangle.on.rectangle", tint: .teal, title: "On-screen HUD", subtitle: "Show feedback when actions run", key: AOMDefaultsKey.hudEnabled, fallback: true))),
-            item("hudNotch", .general, "HUD at the Notch", "On a display with a notch, the HUD grows out of it", ["notch", "노치", "hud"], AnyView(HubToggleRow(icon: "rectangle.topthird.inset.filled", tint: .teal, title: "HUD at the Notch", subtitle: "On a display with a notch, the HUD grows out of it", key: GestureHUD.atNotchKey, fallback: false))),
-            item("hudOpacity", .general, "HUD background", "Background opacity", ["투명도", "opacity"], AnyView(HubSliderRow(icon: "circle.dashed", tint: .teal, title: "HUD background", subtitle: "", key: "AOMHUDBackgroundOpacity", fallback: 0.06, range: 0...0.3, step: 0.01, percent: true))),
+        ] + feedbackItems() + [
             // 7.3: module switches.
             item("modules", .general, "Modules", "Turn off the parts of AOM you don't use", ["module", "모듈", "끄기", "켜기", "off", "on", "files", "folder rules", "text actions", "focus", "mic", "input source", "ruler", "click hints", "성능", "performance"], AnyView(AOMModuleSwitchesRows())),
             // Per-app input sources (Input Source Pro parity).

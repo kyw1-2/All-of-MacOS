@@ -35,7 +35,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
     @Published var snapListening = true
     @Published var appAudio = false
     @Published var keepAwake = false
-    @Published var hud = true
+    @Published var hudMode = HUDFeedbackMode.failuresOnly
     @Published var micMuted = false
     /// 6.7: sessions that are running now, shown as rows with their control.
     @Published var recording = false
@@ -111,7 +111,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
         set(\.keepAwake, awake.isActive)
         set(\.keepAwakeRemaining, awake.isActive ? awake.remainingDescription : nil)
         set(\.keepAwakeMinutesLeft, awake.isActive ? awake.endsAt.map { max(1, Int(($0.timeIntervalSinceNow / 60).rounded(.up))) } : nil)
-        set(\.hud, UserDefaults.standard.object(forKey: AOMDefaultsKey.hudEnabled) as? Bool ?? true)
+        set(\.hudMode, HUDPreferences.read().mode)
         set(\.micMuted, MicMuteController.shared.isMuted)
         set(\.recording, ScreenRecordingService.shared.isRecording)
         set(\.recordingElapsed, ScreenRecordingService.shared.elapsedSeconds)
@@ -252,8 +252,9 @@ final class AOMMenuBarPanelModel: ObservableObject {
         refresh()
     }
     func toggleHUD() {
-        UserDefaults.standard.set(!hud, forKey: AOMDefaultsKey.hudEnabled)
-        refresh()
+        let mode = HUDPreferences.toggleQuickMode()
+        set(\.hudMode, mode)
+        if mode == .off { GestureHUD.shared.dismiss() }
     }
     func unmuteMic() { if MicMuteController.shared.isMuted { MicMuteModule.toggleMute() }; refresh() }
     func stopAwake() { KeepAwakeService.shared.stop(); refresh() }
@@ -487,8 +488,8 @@ struct AOMMenuBarPanel: View {
     /// request) — a mute started elsewhere shows as a live session.
     private var tiles: [AOMMenuBarCraftPanel.ToggleTile] {
         [clipboardTile, snapTile,
-         .init(id: "hud", title: "Gesture HUD", subtitle: model.hud ? "On" : "Off", symbol: "rectangle.on.rectangle",
-               tint: AOMModule.automation.hue, isOn: model.hud, onToggle: model.toggleHUD)]
+         .init(id: "hud", title: "On-screen feedback", subtitle: model.hudMode.title, symbol: "rectangle.on.rectangle",
+               tint: AOMModule.automation.hue, isOn: model.hudMode != .off, onToggle: model.toggleHUD)]
     }
 
     private var snapTile: AOMMenuBarCraftPanel.ToggleTile {
