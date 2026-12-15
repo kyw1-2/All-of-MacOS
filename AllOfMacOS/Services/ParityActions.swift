@@ -1094,12 +1094,14 @@ enum ParityActions {
         }
         let index = (p.clipboardItemIndex ?? 1) - 1
         guard pool.indices.contains(index) else { log("The clipboard history has no item \(index + 1)"); completion(false); return }
+        let front = NSWorkspace.shared.frontmostApplication
         do {
-            try store.write(entryIDs: [pool[index].id], plainText: p.pastePlainText ?? store.settings.plainText, playSound: false)
+            try store.write(entryIDs: [pool[index].id],
+                            plainText: p.pastePlainText ?? store.settings.pastesPlainText(into: front?.bundleIdentifier),
+                            playSound: false)
         } catch {
             log("Clipboard item could not be written: \(error.localizedDescription)"); completion(false); return
         }
-        let front = NSWorkspace.shared.frontmostApplication
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             if let front, front.processIdentifier != getpid(), ClipboardStackPasteMonitor.sendPaste(to: front) { completion(true); return }
             completion(SyntheticInput.key(9, flags: .maskCommand))

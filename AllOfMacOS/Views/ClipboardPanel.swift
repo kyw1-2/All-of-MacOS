@@ -183,7 +183,8 @@ final class ClipboardPanelController {
                     continue
                 }
                 do {
-                    _ = try store.write(entryIDs: [next.id], plainText: plainText || store.settings.plainText, playSound: false)
+                    _ = try store.write(entryIDs: [next.id], plainText: plainText || store.settings.pastesPlainText(into: target.bundleIdentifier),
+                                          playSound: false)
                     guard ClipboardStackPasteMonitor.sendPaste(to: target) else { continue }
                     state.completeStackItem(next, expected: order)
                     // Advance rapid, explicitly pressed repeats only over our
@@ -509,7 +510,8 @@ final class ClipboardPanelController {
             let front = NSWorkspace.shared.frontmostApplication
             destination = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
         }
-        paste(ids: [entry.id], plainText: store.settings.plainText, stackRequest: (state.stackOrder, entry))
+        paste(ids: [entry.id], plainText: store.settings.pastesPlainText(into: destination?.bundleIdentifier),
+              stackRequest: (state.stackOrder, entry))
     }
 
     func enqueueSelection() {
@@ -543,7 +545,7 @@ final class ClipboardPanelController {
             let clipboardVersion: Int
             do {
                 clipboardVersion = try await store.writeAsync(entryIDs: ids,
-                    plainText: plainText || store.settings.plainText, playSound: false,
+                    plainText: plainText || store.settings.pastesPlainText(into: target?.bundleIdentifier), playSound: false,
                     shouldCommit: { [self] in self.dismissalGeneration == versionAtRequest && stillCurrent() })
             } catch is CancellationError { return }
             catch { report(error.localizedDescription); return }

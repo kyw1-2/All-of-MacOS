@@ -195,6 +195,14 @@ struct ClipboardSettingsView: View {
             AOMToggleRow("Paste directly into the previous app", help: "Turn off direct paste to copy only.",
                          isOn: $store.settings.pasteDirectly)
             AOMToggleRow("Paste text without formatting by default", isOn: $store.settings.plainText)
+            if !store.settings.plainText {
+                AOMSettingRow("Always plain text in these apps",
+                              help: "Bundle IDs of apps that always get text without formatting, such as a terminal or a code editor.") {
+                    AOMTokenField(tokens: $store.settings.plainTextAppList, placeholder: "Add an app bundle ID", suggestions: [],
+                                  normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+                        .accessibilityLabel("Plain text apps")
+                }
+            }
             AOMSettingRow("Quick Paste modifier (1–9)") {
                 Picker("Quick Paste modifier (1–9)", selection: $preferences.quickModifier) {
                     ForEach(ClipboardPreferences.Modifier.allCases.filter { $0 != .shift }) { Text($0.symbol).tag($0) }

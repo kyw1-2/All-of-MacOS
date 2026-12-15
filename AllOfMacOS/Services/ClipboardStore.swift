@@ -42,6 +42,21 @@ final class ClipboardStore: ObservableObject {
         /// after this many hours (0 keeps them as long as other history).
         /// Optional so older settings decode; nil means 24 hours.
         var secretLifetime: Int?
+        /// 8.0.2 (Ghidra, Pure Paste 0002300 row 86 checks the frontmost
+        /// bundle ID against a list before converting): apps that always get
+        /// plain text. Optional so older settings decode.
+        var plainTextApps: [String]?
+        var plainTextAppList: [String] {
+            get { plainTextApps ?? [] }
+            set { plainTextApps = newValue.isEmpty ? nil : newValue }
+        }
+
+        /// Plain text when it's the default or the target app is on the list.
+        func pastesPlainText(into bundleID: String?) -> Bool {
+            if plainText { return true }
+            guard let id = bundleID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !id.isEmpty else { return false }
+            return plainTextAppList.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == id }
+        }
         var secretLifetimeHours: Int {
             get { min(24 * 30, max(0, secretLifetime ?? 24)) }
             set { secretLifetime = min(24 * 30, max(0, newValue)) }

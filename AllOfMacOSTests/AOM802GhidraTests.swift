@@ -97,4 +97,27 @@ final class AOM802GhidraTests: XCTestCase {
         XCTAssertNotEqual(same, OCRCacheKey(width: 1, height: 1, bytesPerRow: 4, pixels: Data([1, 2, 3, 5]), options: "a"))
         XCTAssertNotEqual(same, OCRCacheKey(width: 1, height: 1, bytesPerRow: 4, pixels: pixels, options: "b"))
     }
+
+    // MARK: N2 per-app plain-text paste (Pure Paste)
+
+    func testListedAppsAlwaysGetPlainText() throws {
+        var settings = ClipboardStore.Settings()
+        settings.plainTextAppList = [" com.apple.Terminal "]
+        XCTAssertTrue(settings.pastesPlainText(into: "com.apple.terminal"))
+        XCTAssertFalse(settings.pastesPlainText(into: "com.apple.TextEdit"))
+        XCTAssertFalse(settings.pastesPlainText(into: nil))
+        settings.plainText = true
+        XCTAssertTrue(settings.pastesPlainText(into: "com.apple.TextEdit"))
+        settings.plainTextAppList = []
+        XCTAssertNil(settings.plainTextApps)
+    }
+
+    func testSettingsSavedBeforeThePlainTextListStillDecode() throws {
+        let old = try JSONEncoder().encode(ClipboardStore.Settings())
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: old) as? [String: Any])
+        object.removeValue(forKey: "plainTextApps")
+        let decoded = try JSONDecoder().decode(ClipboardStore.Settings.self,
+                                               from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(decoded.plainTextAppList, [])
+    }
 }
