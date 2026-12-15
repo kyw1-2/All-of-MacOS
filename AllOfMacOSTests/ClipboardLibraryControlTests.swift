@@ -5,6 +5,14 @@ import XCTest
 
 @MainActor
 final class ClipboardLibraryControlTests: XCTestCase {
+    func testReadingTitleNamesTheEditedItemRatherThanItsTypeAndNeverUnmasksIt() {
+        var entry = ClipboardEntry(title: "회의 메모", text: "회의 메모", items: [])
+        XCTAssertEqual(ClipboardCardTitle.reader(entry, concealed: false), "회의 메모")
+        XCTAssertEqual(ClipboardCardTitle.reader(entry, concealed: true), ClipboardSecretDisplay.rowLabel)
+        entry.title = ""
+        XCTAssertEqual(ClipboardCardTitle.reader(entry, concealed: false), entry.kind.displayName)
+    }
+
     func testMasterAndSettingsAlwaysOverridePauseAndSaving() {
         for enabled in [false, true] {
             for paused in [false, true] {
@@ -109,6 +117,31 @@ final class ClipboardLibraryControlTests: XCTestCase {
         XCTAssertEqual(reads, 2)
         XCTAssertEqual(title, String(ClipboardSecretDisplay.title(sample).prefix(40)))
         XCTAssertEqual(board.string(forType: .string), text)
+        await store.flush()
+    }
+
+    func testPasteVersionBelongsToTheWriteAndItsOwnReorderDoesNotVetoPasteOnce() async throws {
+        let board = NSPasteboard(name: .init("AOMLibraryPaste.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ClipboardStore(directory: folder, pasteboard: board)
+        await store.ready()
+        let sample = try XCTUnwrap(store.createTextItem("Single use"))
+        _ = try XCTUnwrap(store.createTextItem("Another entry"))
+        store.setLifetime(.pasteOnce, entryIDs: [sample.id])
+        let reviewed = try XCTUnwrap(store.entries.first { $0.id == sample.id })
+        XCTAssertTrue(reviewed.pastesOnce)
+        var reads = 0
+        let version = try await ClipboardLibraryIntent(reviewed).writeVersion(to: store, plainText: true) {
+            reads += 1
+            return store.entries.first { $0.id == sample.id }
+        }
+        XCTAssertEqual(reads, 2, "The store's post-write Paste Once hook cannot reuse a changed selection.")
+        XCTAssertEqual(version, board.changeCount)
+        XCTAssertEqual(board.string(forType: .string), "Single use")
+        board.clearContents()
+        XCTAssertNotEqual(version, board.changeCount, "A newer clipboard cannot inherit this paste.")
         await store.flush()
     }
 

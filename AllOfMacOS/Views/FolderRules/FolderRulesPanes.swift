@@ -48,7 +48,10 @@ struct FolderRulesInspector: View {
             .buttonStyle(AOMRowButtonStyle())
             .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
             .aomDropTarget(testTargeted, radius: AOMRadius.card)
-            .accessibilityHint("Tests the rule without changing the file")
+            .accessibilityLabel(model.testFile == nil ? "Choose a file to test" : "Choose another file to test")
+            .accessibilityValue(model.testFile?.lastPathComponent ?? "")
+            .accessibilityHint(FolderRulesPageSamples.enabled ? "Unavailable in a read-only example" :
+                                "Tests the rule without changing the file")
             .dropDestination(for: URL.self) { urls, _ in
                 guard !FolderRulesPageSamples.enabled, let file = urls.first else { return false }
                 model.test(file)
@@ -59,7 +62,8 @@ struct FolderRulesInspector: View {
             } else if let file = model.testFile {
                 Button("Test Again", systemImage: "arrow.clockwise") { model.test(file) }
             } else {
-                Text("Check the conditions without changing the file.")
+                Text(FolderRulesPageSamples.enabled ? "File testing is unavailable in this read-only example." :
+                     "Check the conditions without changing the file.")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -87,7 +91,7 @@ struct FolderRulesInspector: View {
                 if result.state == .willRun {
                     Text("Expected Result").font(AOMFont.headline)
                 }
-                ForEach(Array(result.steps.enumerated()), id: \.offset) { _, step in
+                ForEach(Array(FolderRulesPreviewRow.visibleSteps(result).enumerated()), id: \.offset) { _, step in
                     Text(step).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -312,6 +316,7 @@ struct FolderRulesFolderView: View {
                                 }))
                                 .labelsHidden()
                                 .toggleStyle(.switch)
+                                .accessibilityLabel("Rule: " + (rule.name.isEmpty ? "Untitled rule" : rule.name))
                                 .help(rule.isEnabled ? "Turns the rule off" : "Shows its preview, then turns it on")
                             }
                         }

@@ -116,25 +116,43 @@ struct ClipboardLibraryIntent: Equatable {
         return current
     }
 
+    @MainActor
+    func write(to store: ClipboardStore, plainText: Bool = false, playSound: Bool = true,
+               current: @MainActor () -> ClipboardEntry?) async throws -> String {
+        var title = ""
+        _ = try await commit(to: store, plainText: plainText, playSound: playSound, current: current) { live in
+            title = String(ClipboardSecretDisplay.title(live).prefix(40))
+        }
+        return title
+    }
+
+    /// For paste delivery, return the store's exact committed change count.
+    /// Don't classify or retain a title that won't be shown.
+    @MainActor
+    func writeVersion(to store: ClipboardStore, plainText: Bool = false, playSound: Bool = false,
+                      current: @MainActor () -> ClipboardEntry?) async throws -> Int {
+        try await commit(to: store, plainText: plainText, playSound: playSound, current: current) { _ in }
+    }
+
     /// The caller owns visibility, selection and page generation. Ask for its
     /// current target both on task entry and after background preparation.
     /// A successful write can then reorder the list; the store's subsequent
     /// Paste Once hook belongs to that write, not to a new selection.
     @MainActor
-    func write(to store: ClipboardStore, plainText: Bool = false, playSound: Bool = true,
-               current: @MainActor () -> ClipboardEntry?) async throws -> String {
+    private func commit(to store: ClipboardStore, plainText: Bool, playSound: Bool,
+                        current: @MainActor () -> ClipboardEntry?,
+                        onAdmission: @MainActor (ClipboardEntry) -> Void) async throws -> Int {
         try Task.checkCancellation()
         guard !PresetManager.isUIPreview, resolve(current()) != nil else { throw CancellationError() }
-        var copiedTitle: String?
-        _ = try await store.writeAsync(entryIDs: [id], plainText: plainText, playSound: playSound,
+        var admitted = false
+        return try await store.writeAsync(entryIDs: [id], plainText: plainText, playSound: playSound,
             shouldCommit: {
-                if copiedTitle != nil { return true }
+                if admitted { return true }
                 guard let live = resolve(current()) else { return false }
-                copiedTitle = String(ClipboardSecretDisplay.title(live).prefix(40))
+                onAdmission(live)
+                admitted = true
                 return true
             })
-        guard let copiedTitle else { throw CancellationError() }
-        return copiedTitle
     }
 }
 
@@ -1307,7 +1325,7 @@ struct ClipboardStudioView: View {
     }
 
     private func detailHeader(_ entry: ClipboardEntry, hidden: Bool) -> some View {
-        let title = ClipboardCardTitle.header(entry, concealed: hidden)
+        let title = ClipboardCardTitle.reader(entry, concealed: hidden)
         let unavailable = liveEntry(addressedTo: entry.id)?.contentVersion != entry.contentVersion
         let kind = title == entry.kind.displayName ? nil : entry.kind.displayName
         return HStack(alignment: .center, spacing: AOMSpace.x3) {
@@ -1342,6 +1360,7 @@ struct ClipboardStudioView: View {
                             Text(title)
                                 .aomText(AOMFont.section, AOMColor.text)
                                 .lineLimit(2)
+                                .truncationMode(entry.kind == .link || entry.kind == .file ? .middle : .tail)
                                 .multilineTextAlignment(.leading)
                             Image(systemName: "pencil")
                                 .aomText(AOMFont.callout, AOMColor.textGuide)
@@ -1351,7 +1370,7 @@ struct ClipboardStudioView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(unavailable)
-                    .help("Rename this item")
+                    .help("Rename “\(title)”")
                     .accessibilityLabel("Rename title, \(title)")
                 }
                 Text([kind, entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)]
@@ -1600,7 +1619,10 @@ struct ClipboardStudioView: View {
     private var boardTabs: some View {
         ClipboardPinboardTabs(boards: store.boards, counts: boardCounts, historyCount: store.entries.count,
                               selection: search.board, paused: !saving.status.isSaving,
-                              onSelect: { search.board = $0 },
+                              onSelect: { id in
+                                  if let id, !store.boards.contains(where: { $0.id == id }) { return }
+                                  search.board = id
+                              },
                               onNew: presentNewBoard,
                               onRename: { board in
                                   boardNameDraft = board.name
