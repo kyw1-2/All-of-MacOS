@@ -120,4 +120,32 @@ final class AOM802GhidraTests: XCTestCase {
                                                from: JSONSerialization.data(withJSONObject: object))
         XCTAssertEqual(decoded.plainTextAppList, [])
     }
+
+    // MARK: N5 uninstall and cleanup Undo (AppCleaner trashURL restore)
+
+    func testUndoPutsTrashedItemsBackAndNeverOverwrites() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AOM802-\(UUID().uuidString)")
+        let trash = root.appendingPathComponent("Trash")
+        let home = root.appendingPathComponent("Library/Caches")
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let movable = CleanupTools.TrashedItem(original: home.appendingPathComponent("com.example.app"),
+                                               inTrash: trash.appendingPathComponent("com.example.app"))
+        try Data("cache".utf8).write(to: movable.inTrash)
+        let occupied = CleanupTools.TrashedItem(original: root.appendingPathComponent("taken.plist"),
+                                                inTrash: trash.appendingPathComponent("taken.plist"))
+        try Data("old".utf8).write(to: occupied.inTrash)
+        try Data("new".utf8).write(to: occupied.original)
+        let emptied = CleanupTools.TrashedItem(original: root.appendingPathComponent("gone"),
+                                               inTrash: trash.appendingPathComponent("gone"))
+
+        let outcome = CleanupTools.restoreFromTrash([movable, occupied, emptied])
+        XCTAssertEqual(outcome.restored, [movable.original])
+        XCTAssertEqual(outcome.failures.count, 2)
+        XCTAssertEqual(try String(contentsOf: movable.original, encoding: .utf8), "cache")
+        XCTAssertEqual(try String(contentsOf: occupied.original, encoding: .utf8), "new")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: occupied.inTrash.path))
+        XCTAssertTrue(outcome.summary.hasPrefix("Put back 1 item"))
+    }
 }

@@ -1166,8 +1166,23 @@ final class SystemToolsModel: ObservableObject {
             }
             return CleanupTools.moveToTrash(chosen)
         }) { outcome in
-            if outcome.failures.isEmpty { self.succeed(id, outcome.summary) }
+            if outcome.failures.isEmpty, !outcome.trashed.isEmpty {
+                // 8.0.2: the success toast offers Undo, which puts every moved item back.
+                self.lastResult = ToolResult(tool: id, message: outcome.summary, succeeded: true, date: Date())
+                self.toasts.show(outcome.summary, tone: .success, seconds: 10, actionTitle: "Undo") {
+                    self.undoTrash(id, outcome.trashed)
+                }
+                self.refreshSoon()
+            } else if outcome.failures.isEmpty { self.succeed(id, outcome.summary) }
             else { self.fail(id, "Some Items Stayed", outcome.summary) }
+        }
+    }
+
+    /// 8.0.2: Undo for a cleanup or uninstall: moves the items back from the Trash.
+    func undoTrash(_ id: SystemToolID, _ items: [CleanupTools.TrashedItem]) {
+        runInBackground(id, { CleanupTools.restoreFromTrash(items) }) { outcome in
+            if outcome.failures.isEmpty { self.succeed(id, outcome.summary) }
+            else { self.fail(id, "Not All Put Back", outcome.summary) }
         }
     }
 

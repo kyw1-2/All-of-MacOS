@@ -47,8 +47,36 @@ public struct CleanupCandidate: Identifiable, Equatable, Hashable {
 /// user picked to the Trash. The new cleanup tools never delete permanently:
 /// everything goes through `FileManager.trashItem`, so Put Back works.
 public enum CleanupTools {
+    /// 8.0.2 (Ghidra, AppCleaner `ACFile::setTrashURL_` 0000500 row 58 and
+    /// its restore, 0000800 rows 74-76): where each item landed in the Trash,
+    /// so the move can be undone.
+    public struct TrashedItem: Equatable, Sendable {
+        public let original: URL
+        public let inTrash: URL
+
+        public init(original: URL, inTrash: URL) {
+            self.original = original
+            self.inTrash = inTrash
+        }
+    }
+
+    public struct RestoreOutcome: Equatable {
+        public var restored: [URL] = []
+        /// "name: reason" per item that stayed in the Trash.
+        public var failures: [String] = []
+
+        public var summary: String {
+            let base = "Put back \(restored.count) item\(restored.count == 1 ? "" : "s")"
+            guard !failures.isEmpty else { return base }
+            return base + "; \(failures.count) stayed in the Trash: " + failures.prefix(3).joined(separator: "; ")
+                + (failures.count > 3 ? "; …" : "")
+        }
+    }
+
     public struct TrashOutcome: Equatable {
         public var moved: [URL] = []
+        /// 8.0.2: the Trash location of each moved item, for Undo.
+        public var trashed: [TrashedItem] = []
         public var freed: Int64 = 0
         /// "name: reason" per item that stayed.
         public var failures: [String] = []
@@ -69,12 +97,39 @@ public enum CleanupTools {
                 continue
             }
             do {
-                try fileManager.trashItem(at: candidate.url, resultingItemURL: nil)
+                var landed: NSURL?
+                try fileManager.trashItem(at: candidate.url, resultingItemURL: &landed)
                 outcome.moved.append(candidate.url)
+                if let landed { outcome.trashed.append(TrashedItem(original: candidate.url, inTrash: landed as URL)) }
                 outcome.freed += candidate.size
             } catch {
                 let reason = ((error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError)?.localizedDescription ?? error.localizedDescription
                 outcome.failures.append("\(candidate.url.lastPathComponent): \(reason)")
+            }
+        }
+        return outcome
+    }
+
+    /// 8.0.2: moves trashed items back where they were. An item whose old
+    /// place is taken again, or that already left the Trash, stays put.
+    public static func restoreFromTrash(_ items: [TrashedItem], fileManager: FileManager = .default) -> RestoreOutcome {
+        var outcome = RestoreOutcome()
+        for item in items {
+            let name = item.original.lastPathComponent
+            guard fileManager.fileExists(atPath: item.inTrash.path) else {
+                outcome.failures.append("\(name): no longer in the Trash")
+                continue
+            }
+            guard !fileManager.fileExists(atPath: item.original.path) else {
+                outcome.failures.append("\(name): something else is already there")
+                continue
+            }
+            do {
+                try fileManager.createDirectory(at: item.original.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fileManager.moveItem(at: item.inTrash, to: item.original)
+                outcome.restored.append(item.original)
+            } catch {
+                outcome.failures.append("\(name): \(error.localizedDescription)")
             }
         }
         return outcome
