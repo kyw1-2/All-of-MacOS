@@ -3,28 +3,72 @@ import XCTest
 @testable import AllOfMacOS
 
 final class MenuBarStreamLifecycleTests: XCTestCase {
-    func testEOFDrainsTheNewestFrameWithoutWaitingForScheduledDraw() {
+    func testOnlyCompleteFramesCanRequestDrawAndTheNewestReplacesQueuedFrames() {
         let inbox = MenuBarStreamInbox()
-        XCTAssertTrue(inbox.receive("First"))
-        for line in ["---", "Old row", "~~~", "Final", "---", "New row"] {
-            XCTAssertFalse(inbox.receive(line), "Only one UI callback may be pending")
-        }
-        XCTAssertEqual(inbox.finish().content, "Final\n---\nNew row")
+        XCTAssertFalse(inbox.receive("A"))
+        XCTAssertNil(inbox.drain())
+        XCTAssertTrue(inbox.receive("~~~"))
+        XCTAssertFalse(inbox.receive("B"))
+        XCTAssertEqual(inbox.drain()?.content, "A")
+        XCTAssertFalse(inbox.receive("---"))
+        XCTAssertFalse(inbox.receive("Action"))
+        XCTAssertNil(inbox.drain(), "Keep displaying A until B has a closing delimiter")
+        XCTAssertTrue(inbox.receive("~~~"))
+        XCTAssertFalse(inbox.receive("C"))
+        XCTAssertFalse(inbox.receive("~~~"), "Only one main-thread draw may be pending")
+        XCTAssertEqual(inbox.drain()?.content, "C")
+        XCTAssertNil(inbox.drain())
+    }
+
+    func testOrderlyEOFFlushesTheNewestValidTailWithoutWaitingForScheduledDraw() {
+        let inbox = MenuBarStreamInbox()
+        for line in ["First", "---", "Old row"] { XCTAssertFalse(inbox.receive(line)) }
+        XCTAssertTrue(inbox.receive("~~~"))
+        for line in ["Final", "---", "New row"] { XCTAssertFalse(inbox.receive(line)) }
+        XCTAssertEqual(inbox.finish(completeTail: true)?.content, "Final\n---\nNew row")
         XCTAssertNil(inbox.drain())
         XCTAssertFalse(inbox.receive("Late callback"))
     }
 
-    func testBurstCapacityAndResetSurviveIgnoredLines() {
-        let inbox = MenuBarStreamInbox()
-        let line = String(repeating: "a", count: 65_536)
-        XCTAssertTrue(inbox.receive(line))
-        for _ in 0..<1_000 { XCTAssertFalse(inbox.receive(line)) }
-        let first = inbox.drain()
-        XCTAssertEqual(first?.lines.count, 3)
-        XCTAssertLessThanOrEqual(first?.bytes ?? Int.max, MenuBarStreamBuffer.byteLimit)
+    func testOversizedFrameCannotPublishItsPrefixAndWarningIsOncePerStream() {
+        let warnings = WarningRecorder()
+        let inbox = MenuBarStreamInbox(onWarning: { warnings.record($0) })
+        for line in ["A", "---", "Previous safe action"] { XCTAssertFalse(inbox.receive(line)) }
         XCTAssertTrue(inbox.receive("~~~"))
+        let line = String(repeating: "a", count: 65_536)
+        for _ in 0..<1_000 { XCTAssertFalse(inbox.receive(line)) }
+        XCTAssertFalse(inbox.receive("~~~"), "Discard the entire over-limit frame")
+        XCTAssertEqual(inbox.drain()?.content, "A\n---\nPrevious safe action")
+        XCTAssertFalse(inbox.receive("Incomplete"))
+        inbox.limit(.stdoutLine)
+        XCTAssertFalse(inbox.receive("~~~"))
+        XCTAssertNil(inbox.drain())
         XCTAssertFalse(inbox.receive("Recovered"))
+        XCTAssertTrue(inbox.receive("~~~"))
         XCTAssertEqual(inbox.drain()?.content, "Recovered")
+        XCTAssertEqual(warnings.get(), [.frame])
+    }
+
+    func testEOFDoesNotFlushAKnownInvalidTail() {
+        let inbox = MenuBarStreamInbox(onWarning: { _ in })
+        XCTAssertFalse(inbox.receive("Good"))
+        XCTAssertTrue(inbox.receive("~~~"))
+        XCTAssertFalse(inbox.receive("Bad"))
+        inbox.limit(.stdoutLine)
+        XCTAssertEqual(inbox.finish(completeTail: true)?.content, "Good")
+    }
+
+    private final class WarningRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [MenuBarStreamInbox.Limit] = []
+
+        func record(_ value: MenuBarStreamInbox.Limit) {
+            lock.withLock { values.append(value) }
+        }
+
+        func get() -> [MenuBarStreamInbox.Limit] {
+            lock.withLock { values }
+        }
     }
 
     func testCancelAndLatestRestartNeverRequestASecondStop() {
@@ -52,8 +96,9 @@ final class MenuBarStreamLifecycleTests: XCTestCase {
         XCTAssertEqual(interval.id, stream.id)
         XCTAssertNotEqual(interval.approvalKey, stream.approvalKey)
 
-        var data = Data("01234567890123456\nshort\r\nnext".utf8)
-        XCTAssertEqual(StreamingCommand.takeLines(from: &data, limit: 16), ["short"])
+        var data = Data("Good\n~~~\n01234567890123456\nshort\r\nnext".utf8)
+        XCTAssertEqual(StreamingCommand.takeLineRecords(from: &data, limit: 16),
+                       [.text("Good"), .text("~~~"), .overLimit, .text("short")])
         XCTAssertEqual(String(decoding: data, as: UTF8.self), "next")
     }
 }

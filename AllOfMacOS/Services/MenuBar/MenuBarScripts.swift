@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import OSLog
 
 /// What a menu bar script printed, in the format SwiftBar and xbar plugins
 /// use: the first line is the title and the lines after the first `---` the
@@ -75,78 +76,110 @@ struct MenuBarScriptOutput: Equatable {
     }
 }
 
-/// 8.0.2 (Ghidra, SwiftBar `StreamablePlugin`, 0002800 rows 64-77): a
-/// streamable script keeps running and prints a new menu whenever it likes.
-/// A line `~~~` starts a new menu; what follows it replaces what is shown.
+/// AOM accepts the SwiftBar tag and delimiter, but publishes only complete
+/// frames: terminate each update with `~~~`. A successful EOF can end a tail.
 struct MenuBarStreamBuffer: Equatable {
     static let separator = "~~~"
     static let lineLimit = 500
     static let byteLimit = 256 * 1024
     private(set) var lines: [String] = []
     private(set) var bytes = 0
-    private(set) var resets = 0
 
     var content: String { lines.joined(separator: "\n") }
 
     @discardableResult
     mutating func append(_ line: String) -> Bool {
-        // Do not truncate an action line into a different command.
-        let byteCount = line.utf8.count
-        guard byteCount <= Self.byteLimit else { return false }
-        if line.trimmingCharacters(in: .whitespaces) == Self.separator {
-            let changed = !lines.isEmpty
-            lines.removeAll()
-            bytes = 0
-            resets &+= 1
-            return changed
-        }
-        let cost = byteCount + (lines.isEmpty ? 0 : 1)
+        let cost = line.utf8.count + (lines.isEmpty ? 0 : 1)
         guard lines.count < Self.lineLimit, bytes + cost <= Self.byteLimit else { return false }
         lines.append(line)
         bytes += cost
         return true
     }
 
-    /// Pure: SwiftBar's metadata tag in the script's first lines.
     static func isStreamable(header: String) -> Bool {
         header.range(of: "<swiftbar.type>streamable</swiftbar.type>", options: .caseInsensitive) != nil
     }
 }
 
-/// Consume the pipe on its own queue. One pending main-thread draw per
-/// session; the UI does not receive a closure for each output line.
+/// Keep only one candidate frame and the newest complete frame waiting to
+/// draw. After losing any of a frame, discard it rather than publish actions
+/// from a partial menu. The pipe never queues one main-thread task per line.
 final class MenuBarStreamInbox: @unchecked Sendable {
+    enum Limit: String, Sendable { case frame, stdoutLine, stderrLine, diagnosticCapture }
+
+    static let captureLimit = 64 * 1024
+    static let lineLimit = 64 * 1024
+    private static let log = Logger(subsystem: "com.kyw.allofmacos", category: "menuBarScripts")
+    private let onWarning: @Sendable (Limit) -> Void
     private let lock = NSLock()
-    private var buffer = MenuBarStreamBuffer()
-    private var dirty = false
+    private var partial = MenuBarStreamBuffer()
+    private var latest: MenuBarStreamBuffer?
+    private var frameRejected = false
+    private var warned = false
     private var scheduled = false
     private var closed = false
 
+    init(onWarning: @escaping @Sendable (Limit) -> Void = { MenuBarStreamInbox.logLimit($0) }) {
+        self.onWarning = onWarning
+    }
+
+    static func logLimit(_ reason: Limit) {
+        log.warning("Menu bar stream output limited: reason=\(reason.rawValue, privacy: .public) frameBytes=\(MenuBarStreamBuffer.byteLimit, privacy: .public) frameLines=\(MenuBarStreamBuffer.lineLimit, privacy: .public) lineBytes=\(lineLimit, privacy: .public) retainedStderrBytes=\(captureLimit, privacy: .public)")
+    }
+
     func receive(_ line: String) -> Bool {
         lock.lock()
-        defer { lock.unlock() }
-        guard !closed, buffer.append(line) else { return false }
-        dirty = true
-        guard !scheduled else { return false }
-        scheduled = true
-        return true
+        var warning: Limit?
+        defer { lock.unlock(); if let warning { onWarning(warning) } }
+        guard !closed else { return false }
+        if line.trimmingCharacters(in: .whitespaces) == MenuBarStreamBuffer.separator {
+            defer { partial = MenuBarStreamBuffer(); frameRejected = false }
+            guard !frameRejected else { return false }
+            latest = partial
+            guard !scheduled else { return false }
+            scheduled = true
+            return true
+        }
+        if !frameRejected, !partial.append(line) { warning = recordLimit(.frame) }
+        return false
+    }
+
+    func limit(_ reason: Limit) {
+        lock.lock()
+        let warning = closed ? nil : recordLimit(reason)
+        lock.unlock()
+        if let warning { onWarning(warning) }
+    }
+
+    // Call with the inbox lock held. A diagnostic-only loss does not taint stdout.
+    private func recordLimit(_ reason: Limit) -> Limit? {
+        if reason == .stdoutLine || reason == .frame {
+            frameRejected = true
+            partial = MenuBarStreamBuffer()
+        }
+        guard !warned else { return nil }
+        warned = true
+        return reason
     }
 
     func drain() -> MenuBarStreamBuffer? {
         lock.lock()
         defer { lock.unlock() }
         scheduled = false
-        guard !closed, dirty else { return nil }
-        dirty = false
-        return buffer
+        let next = latest
+        latest = nil
+        return next
     }
 
-    func finish() -> MenuBarStreamBuffer {
+    func finish(completeTail: Bool = false) -> MenuBarStreamBuffer? {
         lock.lock()
         defer { lock.unlock() }
+        guard !closed else { return nil }
         closed = true
-        let last = buffer
-        buffer = MenuBarStreamBuffer()
+        let hasTail = partial.lines.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let last = completeTail && !frameRejected && hasTail ? partial : latest
+        partial = MenuBarStreamBuffer()
+        latest = nil
         return last
     }
 }
@@ -221,13 +254,14 @@ final class MenuBarScripts: NSObject, ObservableObject {
     @MainActor private final class LiveScript {
         let script: Script
         let command: StreamingCommand
-        let inbox = MenuBarStreamInbox()
+        let inbox: MenuBarStreamInbox
         var watcher: DispatchSourceFileSystemObject?
         var retirement = MenuBarStreamRetirement<Script>()
 
-        init(script: Script, command: StreamingCommand) {
+        init(script: Script, command: StreamingCommand, inbox: MenuBarStreamInbox) {
             self.script = script
             self.command = command
+            self.inbox = inbox
         }
 
         func cancelWatch() {
@@ -355,9 +389,17 @@ final class MenuBarScripts: NSObject, ObservableObject {
     private func startStream(_ script: Script) {
         guard let fingerprint = trustTable[script.approvalKey] else { return }
         attemptedStreams[script.id] = fingerprint
+        let inbox = MenuBarStreamInbox()
         let command = Self.command(script.url, arguments: [], timeout: Self.streamTimeout,
-                                   captureLimit: 64 * 1024, liveLineLimit: 64 * 1024)
-        let session = LiveScript(script: script, command: command)
+                                   captureLimit: MenuBarStreamInbox.captureLimit, captureStdout: false,
+                                   liveLineLimit: MenuBarStreamInbox.lineLimit, onOutputLimit: { limit in
+            switch limit {
+            case .capture: inbox.limit(.diagnosticCapture)
+            case .line(.stdout): inbox.limit(.stdoutLine)
+            case .line(.stderr): inbox.limit(.stderrLine)
+            }
+        })
+        let session = LiveScript(script: script, command: command, inbox: inbox)
         session.watcher = watchStream(session)
         guard session.watcher != nil else {
             setStatus(.failed("Could not watch the script for changes."), script)
@@ -371,7 +413,6 @@ final class MenuBarScripts: NSObject, ObservableObject {
         streams[script.id] = session
         if shown[script.id] == nil { setStatus(.running, script) }
 
-        let inbox = session.inbox
         Task { @MainActor [weak self, weak session] in
             let result: StreamingCommand.Result
             do {
@@ -409,7 +450,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     private func showStreamBlock(_ output: MenuBarStreamBuffer, _ script: Script) {
         let content = output.content
-        if content.isEmpty {
+        if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             removeShown(script.id)
             setStatus(.running, script)
         } else {
@@ -422,7 +463,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
         guard streams[script.id] === session else { return }
         session.cancelWatch()
         streams[script.id] = nil
-        let final = session.inbox.finish()
+        let final = session.inbox.finish(completeTail: result.succeeded)
         guard isEnabled else { return }
         if let restart = session.retirement.next {
             run(restart)
@@ -433,7 +474,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
         if result.succeeded {
             // EOF can arrive before the 50-ms live draw; do not drop its
             // final menu or leave Settings marked Running indefinitely.
-            showStreamBlock(final, script)
+            if let final { showStreamBlock(final, script) }
             setStatus(.finished, script)
         } else {
             let reason = result.timedOut ? "Stopped after 7 days. Choose Refresh to start it again." : result.stderr
@@ -566,7 +607,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
     /// A script or a menu line's `bash=` command, in the script's folder with
     /// Homebrew on the PATH and the appearance the plugins of both apps read.
     static func command(_ url: URL, arguments: [String], timeout: TimeInterval,
-                        captureLimit: Int = StreamingCommand.storedLimit, liveLineLimit: Int? = nil) -> StreamingCommand {
+                        captureLimit: Int = StreamingCommand.storedLimit, captureStdout: Bool = true, liveLineLimit: Int? = nil,
+                        onOutputLimit: (@Sendable (StreamingCommand.OutputLimit) -> Void)? = nil) -> StreamingCommand {
         let start = PaletteScripts.invocation(for: url, firstLine: firstLine(url),
                                               isExecutable: FileManager.default.isExecutableFile(atPath: url.path))
         var environment = ProcessInfo.processInfo.environment
@@ -577,7 +619,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
         environment["AOM_MENU_BAR_SCRIPT"] = "1"
         return StreamingCommand(start.executable, start.arguments + arguments, environment: environment, timeout: timeout,
                                 currentDirectory: url.deletingLastPathComponent(),
-                                captureLimit: captureLimit, liveLineLimit: liveLineLimit)
+                                captureLimit: captureLimit, captureStdout: captureStdout,
+                                liveLineLimit: liveLineLimit, onOutputLimit: onOutputLimit)
     }
 
     private func show(_ script: Script, result: StreamingCommand.Result) {

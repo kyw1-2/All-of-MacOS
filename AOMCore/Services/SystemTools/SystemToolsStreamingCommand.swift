@@ -36,6 +36,11 @@ public final class StreamingCommand: @unchecked Sendable {
 
     public enum Stream: Sendable { case stdout, stderr }
 
+    public enum OutputLimit: Sendable {
+        case capture(Stream)
+        case line(Stream)
+    }
+
     public enum Failure: LocalizedError, Equatable {
         case notExecutable(String)
         public var errorDescription: String? {
@@ -52,7 +57,9 @@ public final class StreamingCommand: @unchecked Sendable {
     /// 7.3 (7.2.1 audit B14): where the command runs (a script's own folder).
     public let currentDirectory: URL?
     private let captureLimit: Int
+    private let captureStdout: Bool
     private let liveLineLimit: Int?
+    private let onOutputLimit: (@Sendable (OutputLimit) -> Void)?
     /// The longest unfinished line kept for `onLine` before it is passed on
     /// as it is (7.3: output without newlines grew without limit).
     public static let partialLineLimit = 64 * 1024
@@ -65,6 +72,7 @@ public final class StreamingCommand: @unchecked Sendable {
     private var stderrData = Data()
     private var partial: [Stream: Data] = [.stdout: Data(), .stderr: Data()]
     private var discardingLongLines: Set<Stream> = []
+    private var reportedCaptureLimit: Set<Stream> = []
     private var didTimeOut = false
     private var didCancel = false
     private var started = false
@@ -79,14 +87,17 @@ public final class StreamingCommand: @unchecked Sendable {
     public static let drainGrace: TimeInterval = 3
 
     public init(_ executable: URL, _ arguments: [String], environment: [String: String]? = nil, timeout: TimeInterval,
-         currentDirectory: URL? = nil, captureLimit: Int = StreamingCommand.storedLimit, liveLineLimit: Int? = nil) {
+         currentDirectory: URL? = nil, captureLimit: Int = StreamingCommand.storedLimit, captureStdout: Bool = true,
+         liveLineLimit: Int? = nil, onOutputLimit: (@Sendable (OutputLimit) -> Void)? = nil) {
         self.executable = executable
         self.arguments = arguments
         self.environment = environment
         self.timeout = timeout
         self.currentDirectory = currentDirectory
         self.captureLimit = max(0, captureLimit)
+        self.captureStdout = captureStdout
         self.liveLineLimit = liveLineLimit.map { max(1, $0) }
+        self.onOutputLimit = onOutputLimit
     }
 
     public var isRunning: Bool { locked { started && !finished } }
@@ -215,11 +226,17 @@ public final class StreamingCommand: @unchecked Sendable {
     }
 
     private func append(_ data: Data, to stream: Stream, onLine: (@Sendable (Stream, String) -> Void)?) {
-        var lines: [String] = []
+        var records: [LineRecord] = []
+        var hitCaptureLimit = false
         locked {
-            switch stream {
-            case .stdout: stdoutData.append(data.prefix(max(0, captureLimit - stdoutData.count)))
-            case .stderr: stderrData.append(data.prefix(max(0, captureLimit - stderrData.count)))
+            if stream != .stdout || captureStdout {
+                let retained = stream == .stdout ? stdoutData.count : stderrData.count
+                let remaining = max(0, captureLimit - retained)
+                if stream == .stdout { stdoutData.append(data.prefix(remaining)) }
+                else { stderrData.append(data.prefix(remaining)) }
+                if onOutputLimit != nil, data.count > remaining {
+                    hitCaptureLimit = reportedCaptureLimit.insert(stream).inserted
+                }
             }
             guard onLine != nil else { return }
             var buffer = partial[stream, default: Data()]
@@ -230,20 +247,28 @@ public final class StreamingCommand: @unchecked Sendable {
             } else {
                 buffer.append(data)
             }
-            lines = Self.takeLines(from: &buffer, limit: liveLineLimit)
+            records = Self.takeLineRecords(from: &buffer, limit: liveLineLimit)
             if buffer.count > (liveLineLimit ?? Self.partialLineLimit) {
                 if liveLineLimit == nil {
-                    lines.append(String(decoding: buffer, as: UTF8.self))
+                    records.append(.text(String(decoding: buffer, as: UTF8.self)))
                 } else {
                     // A plugin action must never be built from a truncated
                     // line or from the remainder arriving in the next read.
                     discardingLongLines.insert(stream)
+                    records.append(.overLimit)
                 }
                 buffer.removeAll(keepingCapacity: false)
             }
             partial[stream] = buffer
         }
-        lines.forEach { onLine?(stream, $0) }
+        if hitCaptureLimit { onOutputLimit?(.capture(stream)) }
+        // Deliver the drop inline, before any subsequent delimiter in this read.
+        for record in records {
+            switch record {
+            case .text(let line): onLine?(stream, line)
+            case .overLimit: onOutputLimit?(.line(stream))
+            }
+        }
     }
 
     private func flush(_ stream: Stream, onLine: (@Sendable (Stream, String) -> Void)?) {
@@ -255,18 +280,30 @@ public final class StreamingCommand: @unchecked Sendable {
         if let rest, !rest.isEmpty { onLine?(stream, rest) }
     }
 
-    /// Complete lines from the front of `buffer`; the unfinished tail stays.
-    /// A carriage return ends a line too (progress output rewrites one line).
+    enum LineRecord: Equatable {
+        case text(String)
+        case overLimit
+    }
+
     public static func takeLines(from buffer: inout Data, limit: Int? = nil) -> [String] {
-        var lines: [String] = []
+        takeLineRecords(from: &buffer, limit: limit).compactMap {
+            if case .text(let text) = $0 { return text }
+            return nil
+        }
+    }
+
+    /// Complete records from the front of `buffer`; the unfinished tail stays.
+    /// A carriage return ends a line too (progress output rewrites one line).
+    static func takeLineRecords(from buffer: inout Data, limit: Int?) -> [LineRecord] {
+        var lines: [LineRecord] = []
         var start = buffer.startIndex
         var index = buffer.startIndex
         while index < buffer.endIndex {
             let byte = buffer[index]
             if byte == 0x0A || byte == 0x0D {
-                if limit.map({ index - start <= $0 }) ?? true,
-                   !(byte == 0x0A && index > buffer.startIndex && buffer[buffer.index(before: index)] == 0x0D && index == start) {
-                    lines.append(String(decoding: buffer[start..<index], as: UTF8.self))
+                if !(byte == 0x0A && index > buffer.startIndex && buffer[buffer.index(before: index)] == 0x0D && index == start) {
+                    if let limit, index - start > limit { lines.append(.overLimit) }
+                    else { lines.append(.text(String(decoding: buffer[start..<index], as: UTF8.self))) }
                 }
                 start = buffer.index(after: index)
             }
