@@ -429,8 +429,7 @@ struct AOMMenuBarPanel: View {
                          detail: ago, symbol: Self.symbol(entry.kind), concealed: concealed,
                          onPaste: {
                              let copyOnly = NSEvent.modifierFlags.contains(.option)
-                             actions.close()
-                             AOMMenuBarPanelClips.paste(entry.id, copyOnly: copyOnly)
+                             AOMMenuBarPanelClips.paste(entry.id, copyOnly: copyOnly, closingPanel: true)
                          },
                          onCopy: { AOMMenuBarPanelClips.paste(entry.id, copyOnly: true) })
         }

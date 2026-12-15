@@ -83,17 +83,16 @@ enum AOMMenuBarPanelSearch {
             scored.append((3, .init(id: "p." + id.uuidString, title: entry.title.replacingOccurrences(of: "\n", with: " "),
                                     subtitle: "Copied \(AOMMenuBarPanel.ago(entry.lastCopiedAt)) ago · pastes it",
                                     symbol: AOMMenuBarPanel.symbol(entry.kind),
-                                    run: { close(); AOMMenuBarPanelClips.paste(id, copyOnly: false) })))
+                                    run: { AOMMenuBarPanelClips.paste(id, copyOnly: false, closingPanel: true) })))
         }
         return scored.sorted { $0.0 < $1.0 }.prefix(limit).map(\.1)
     }
 }
 
 /// Puts a copy back on the clipboard and pastes it into the app that was in
-/// front when the panel opened. 7.24.1 (agy §6.1-2): the same delivery as the
-/// shelf — give up the keys, activate the target and wait until it is in
-/// front, check the clipboard still holds this copy, then ⌘V — instead of a
-/// fixed 120 ms wait that raced the panel's own key focus.
+/// front when the panel opened. The nonactivating panel gives up the keys
+/// before preparing a paste; neither a newer panel nor a different app may
+/// inherit an asynchronous delivery.
 @MainActor
 enum AOMMenuBarPanelClips {
     static func mayOfferManualPaste(_ outcome: ClipboardPasteDelivery.Outcome,
@@ -104,36 +103,54 @@ enum AOMMenuBarPanelClips {
         }
     }
 
-    static func paste(_ id: UUID, copyOnly: Bool) {
-        let target = AOMStatusPanelController.shared.destination
+    static func paste(_ id: UUID, copyOnly: Bool, closingPanel: Bool = false) {
+        let panel = AOMStatusPanelController.shared
+        let store = ClipboardStore.shared
+        let foreground = NSWorkspace.shared.frontmostApplication
+        guard let entry = store.entries.first(where: { $0.id == id }),
+              let request = panel.beginClipboardRequest(closingPanel: closingPanel) else { return }
+        let target = request.target
+        let requestStillCurrent = {
+            guard panel.isCurrentClipboardRequest(request.generation, closedForRequest: closingPanel),
+                  store.entries.first(where: { $0.id == id })?.contentVersion == entry.contentVersion else { return false }
+            if let foreground { return ClipboardStackPasteMonitor.isFrontmost(foreground) }
+            return NSWorkspace.shared.frontmostApplication == nil
+        }
         Task { @MainActor in
-            let store = ClipboardStore.shared
-            let canPaste = !copyOnly && store.settings.pasteDirectly && AXIsProcessTrusted() && target?.isTerminated == false
+            guard requestStillCurrent() else { return }
+            let canPaste = closingPanel && !copyOnly && store.settings.pasteDirectly && AXIsProcessTrusted()
+                && target.map { ClipboardStackPasteMonitor.isFrontmost($0) } == true
             let version: Int
             do {
                 version = try await store.writeAsync(entryIDs: [id],
-                    plainText: canPaste && store.settings.pastesPlainText(into: target?.bundleIdentifier), playSound: false)
-            }
-            catch {
-                GestureHUD.shared.show(title: "Not Copied", detail: "Select the item again.")
+                    plainText: canPaste && store.settings.pastesPlainText(into: target?.bundleIdentifier),
+                    playSound: false, shouldCommit: requestStillCurrent)
+            } catch is CancellationError {
+                return
+            } catch {
+                if requestStillCurrent() { GestureHUD.shared.show(title: "Not Copied", detail: "Select the item again.") }
                 return
             }
+            guard requestStillCurrent() else { return }
             guard NSPasteboard.general.changeCount == version else {
                 GestureHUD.shared.show(title: "Clipboard Changed", detail: "Select the item again.")
                 return
             }
-            guard canPaste, let target, !target.isTerminated else {
+            guard canPaste, let target else {
                 GestureHUD.shared.show(title: "Copied", detail: "Press ⌘V to paste it")
                 return
             }
+            // We closed exactly the initiating panel before the async work.
+            // Never close a different presentation or activate an old app.
             let outcome = await ClipboardPasteDelivery.deliver(version: version, environment: .init(
-                relinquishFocus: { AOMStatusPanelController.shared.close() },
-                targetIsAlive: { !target.isTerminated },
+                relinquishFocus: {},
+                targetIsAlive: { requestStillCurrent() && !target.isTerminated && !ScreenLock.isLocked },
                 targetIsFrontmost: { ClipboardStackPasteMonitor.isFrontmost(target) },
-                activateTarget: { NSApp.yieldActivation(to: target); return target.activate(options: []) },
+                activateTarget: { false },
                 clipboardVersion: { NSPasteboard.general.changeCount },
-                send: { !PresetManager.isUIPreview && !PresetManager.isRunningTests && ClipboardStackPasteMonitor.sendPaste(to: target) }))
-            guard outcome != .pasted, outcome != .cancelled else { return }
+                send: { requestStillCurrent() && !PresetManager.isUIPreview && !PresetManager.isRunningTests
+                    && ClipboardStackPasteMonitor.sendPaste(to: target) }), attempts: 1)
+            guard requestStillCurrent(), outcome != .pasted, outcome != .cancelled else { return }
             if mayOfferManualPaste(outcome, sameVersion: NSPasteboard.general.changeCount == version) {
                 GestureHUD.shared.show(title: "Copied", detail: "Press ⌘V to paste it")
             } else {

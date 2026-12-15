@@ -53,10 +53,15 @@ final class ClipboardStore: ObservableObject {
 
         /// Per-app rules apply only to actual direct delivery, not to the
         /// native clipboard a copy-only action leaves for an unknown app.
-        func pastesPlainText(into bundleID: String?, forDirectPaste: Bool = true) -> Bool {
-            if plainText { return true }
-            guard forDirectPaste, let id = bundleID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !id.isEmpty else { return false }
-            return plainTextAppList.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == id }
+        func pastesPlainText(into bundleID: String?, forDirectPaste: Bool = true, explicitPlainText: Bool? = nil) -> Bool {
+            // An archived automation's explicit false still overrides the
+            // global default, but not the user's named "always plain" rule.
+            if forDirectPaste,
+               let id = bundleID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !id.isEmpty,
+               plainTextAppList.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == id }) {
+                return true
+            }
+            return explicitPlainText ?? plainText
         }
         var secretLifetimeHours: Int {
             get { min(24 * 30, max(0, secretLifetime ?? 24)) }
@@ -1211,8 +1216,9 @@ final class ClipboardStore: ObservableObject {
 
     func writeVersion(entryIDs: [UUID], plainText: Bool = false, separator: String = "\n", playSound: Bool = true) throws -> Int {
         let selected = try selectedEntries(entryIDs)
+        let expected = pasteboard.changeCount
         let payload = try ClipboardWritePayload.make(selected, plainText: plainText, separator: separator)
-        return try commitWrite(payload, ids: Set(selected.map(\.id)), playSound: playSound)
+        return try commitWrite(payload, ids: Set(selected.map(\.id)), playSound: playSound, expectedVersion: expected)
     }
 
     private let writeQueue = DispatchQueue(label: "com.kyw.allofmacos.clipboard-output", qos: .userInitiated)
@@ -1236,7 +1242,7 @@ final class ClipboardStore: ObservableObject {
         guard pasteboard.changeCount == expected else { throw StoreError.cannotWrite }
         let current = try selectedEntries(entryIDs)
         guard current.map(\.contentVersion) == selected.map(\.contentVersion) else { throw StoreError.emptySelection }
-        return try commitWrite(payload, ids: Set(selected.map(\.id)), playSound: playSound,
+        return try commitWrite(payload, ids: Set(selected.map(\.id)), playSound: playSound, expectedVersion: expected,
                                shouldCommit: { !Task.isCancelled && shouldCommit() })
     }
 
@@ -1253,7 +1259,7 @@ final class ClipboardStore: ObservableObject {
         return selected
     }
 
-    private func commitWrite(_ payload: [[String: Data]], ids seen: Set<UUID>, playSound: Bool,
+    private func commitWrite(_ payload: [[String: Data]], ids seen: Set<UUID>, playSound: Bool, expectedVersion: Int,
                              shouldCommit: @MainActor () -> Bool = { true }) throws -> Int {
         let objects = payload.map { data in
             let item = NSPasteboardItem()
@@ -1264,7 +1270,12 @@ final class ClipboardStore: ObservableObject {
         // The payload may have been prepared while a queue row was moved or
         // its session closed. From here through consumption there is no await.
         guard shouldCommit() else { throw CancellationError() }
-        pasteboard.clearContents()
+        // Other processes can write while we build NSPasteboardItems or
+        // validate the originating session. Check at the last possible point.
+        // This pre-write fence is separate from the post-write Paste Once hook.
+        guard pasteboard.changeCount == expectedVersion else { throw StoreError.cannotWrite }
+        let clearedVersion = pasteboard.clearContents()
+        guard pasteboard.changeCount == clearedVersion else { throw StoreError.cannotWrite }
         let result = pasteboard.writeObjects(objects)
         let writtenVersion = pasteboard.changeCount
         lastChangeCount = writtenVersion
