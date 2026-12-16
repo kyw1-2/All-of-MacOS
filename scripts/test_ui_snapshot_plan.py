@@ -33,6 +33,26 @@ class SnapshotPlanTests(unittest.TestCase):
         self.assertEqual(len(set(row.split()[0] for row in rows)), len(rows))
         return rows
 
+    def test_unavailable_launcher_favorite_needs_an_unclipped_focused_settings_sheet(self):
+        key = "launcher-favorites-manager"
+        item = PLAN.FIXTURES[key]
+        self.assertEqual(item.windows, 3)
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            report = out / f"{key}-light-w2.json"
+            report.with_suffix(".png").write_bytes(b"paired image")
+            def write(width=800, **overrides):
+                facts = item.expected | dict(appearance="light", size=[426, 36], visible=[426, 36]) | overrides
+                report.write_text(json.dumps(dict(frame=[484, 376], backingScaleFactor=1, png=[484, 376],
+                                                  sheetParent=dict(frame=[width, 620]), sections={item.section: facts})))
+            write()
+            PLAN.check_fixture(out, key, "light")
+            for change in (dict(width=900), dict(visible=[426, 24]), dict(reason=""), dict(count=2),
+                           dict(keyWindow=False), dict(appearance="dark")):
+                write(**change)
+                with self.assertRaises(ValueError):
+                    PLAN.check_fixture(out, key, "light")
+
     def test_full_is_still_the_default(self):
         plan = PLAN.plan({})
         self.assertEqual(plan["count"], 76)

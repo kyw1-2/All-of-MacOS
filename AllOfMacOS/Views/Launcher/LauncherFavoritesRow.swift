@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Settings is deliberately a list editor, not a second launcher. A hidden
@@ -14,6 +15,9 @@ struct LauncherFavoritesRow: View {
                 .accessibilityLabel("Manage launcher favorites")
                 .disabled(store.ids.isEmpty)
         }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .onAppear { if LauncherFavoritesPreview.managing { managing = true } }
+#endif
         .sheet(isPresented: $managing) {
             LauncherFavoritesManager(store: store)
         }
@@ -23,6 +27,25 @@ struct LauncherFavoritesRow: View {
 private struct LauncherFavoritesManager: View {
     @ObservedObject var store: LauncherFavorites
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var switches = AOMModuleSwitches.shared
+    @State private var listedApps: Set<String>?
+
+    init(store: LauncherFavorites) { self.store = store }
+
+    /// Share the launcher's last complete catalog. Never stat a path from
+    /// preferences or start a scan just to display a command-only list.
+    private func refreshApps() {
+        guard store.ids.contains(where: { $0.hasPrefix("app.") }) else { return }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if LauncherFavoritesPreview.managing { listedApps = []; return }
+#endif
+        guard let snapshot = PaletteApplications.current() else { return }
+        let running = NSWorkspace.shared.runningApplications.compactMap {
+            $0.activationPolicy == .regular && !$0.isTerminated ? $0.bundleURL : nil
+        }
+        let available = PaletteApplications.merged(snapshot.apps, running: running, known: snapshot.known)
+        listedApps = Set(available.map { "app.\($0.url.path)" })
+    }
 
     var body: some View {
         let entries = store.saved
@@ -34,10 +57,11 @@ private struct LauncherFavoritesManager: View {
                 ContentUnavailableView("No Favorites", systemImage: "star",
                                        description: Text("Star an app or command in the launcher."))
             } else {
-                Text("All saved items appear here, even when unavailable in the launcher.")
+                Text("Removing a favorite keeps the app or command.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 List(entries) { entry in
+                    let reason = entry.reason(listedApps: listedApps, switches: switches)
                     HStack(spacing: AOMSpace.x2) {
                         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                             Text(entry.title).lineLimit(1).truncationMode(.middle)
@@ -49,6 +73,12 @@ private struct LauncherFavoritesManager: View {
                         .help(entry.name)
                         .accessibilityElement(children: .combine)
                         Spacer(minLength: AOMSpace.x1)
+                        if let reason {
+                            Text(reason)
+                                .font(.callout).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .layoutPriority(1)
+                        }
                         AOMIconButton("arrow.up", label: "Move \(entry.name) up") {
                             store.manage(entry, .up)
                         }
@@ -62,6 +92,10 @@ private struct LauncherFavoritesManager: View {
                         }
                     }
                     .padding(.vertical, AOMSpace.x1)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                    .aomPreviewSection(LauncherFavoritesPreview.managing && entry.id == LauncherFavoritesPreview.unavailable
+                                       ? "launcher.favoriteUnavailable" : "", ["reason": reason ?? "", "count": entries.count])
+#endif
                 }
                 .aomListWell()
                 .accessibilityLabel("Saved apps and commands")
@@ -75,6 +109,8 @@ private struct LauncherFavoritesManager: View {
         }
         .padding(AOMSpace.x5)
         .frame(width: 484, height: 376)
+        .onAppear { refreshApps() }
+        .onReceive(NotificationCenter.default.publisher(for: PaletteApplications.didRefresh)) { _ in refreshApps() }
         .onExitCommand { dismiss() }
     }
 }

@@ -42,6 +42,9 @@ struct AOMPreviewSection: NSViewRepresentable {
                 var state = marker.facts
                 state["size"] = [Double(marker.bounds.width), Double(marker.bounds.height)]
                 state["visible"] = [Double(visible.width), Double(visible.height)]
+                if marker.name == "launcher.favoriteUnavailable" {
+                    state["keyWindow"] = marker.window?.isKeyWindow == true && marker.window === NSApp.keyWindow
+                }
                 if marker.name == "sidebar.footer" {
                     state["top"] = Double(marker.convert(marker.bounds, to: nil).maxY)
                 } else if marker.name == "sidebar.activity" {
