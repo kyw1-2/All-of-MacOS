@@ -10,7 +10,7 @@
   | 규칙 | 8.2.0 | 8.3.0 |
   |---|---:|---:|
   | 문장 글자 11 pt 미만 (`.caption`, `.footnote`, `size: <11`) | 0 | 0 |
-  | 11 pt 캡션 글자에 `textSecondary` (DESIGN.md 7.42부터 `textGuide`, 4.5:1) | 같은 줄 93 + 인접 14 | 아이콘·배경 10곳만 남음 |
+  | 11 pt 캡션에 `textSecondary`·`.secondary` (DESIGN.md 7.42부터 `textGuide`, 4.5:1) | 같은 줄 93 + 인접 14 | 75줄(41개 파일)을 고침. 남은 32곳은 아이콘 10, 배경 1, 계층형 `.secondary` 21(선택된 행에서 색이 따라 바뀌어 그대로 둠) |
   | 이름 없는 아이콘 전용 버튼·메뉴 | 1 | 0 |
   | 파일 이름이 끝에서 잘림 (`lineLimit(1)`에 `.middle` 없음) | 2 | 0 |
   | UI 문자열의 ASCII `...`·곧은따옴표 | 0 | 0 |
@@ -247,4 +247,25 @@ Exa 에이전트(15개 범주, 47회 검색)가 고른 1차 자료다. 줄 끝�
 
 ## 6. CI
 
-<!--CI-->
+마지막 코드 커밋 `8a23fc25` 기준.
+
+| 실행 | 결과 |
+|---|---|
+| 테스트 [49691455926](https://github.com/kyw1-2/All-of-MacOS/actions/runs/49691455926) | 성공. 1,699개 실행, 17개 건너뜀, 실패 0. 바꾼 파일에서 새 경고 없음(ClipboardSettingsView:29, TutorialView:229 경고는 이전부터 있던 줄) |
+| UI 스냅샷 [49691460448](https://github.com/kyw1-2/All-of-MacOS/actions/runs/49691460448) | 라이트·다크 모두 성공, 이미지 94장 |
+
+스냅샷으로 직접 본 화면:
+
+- System Tools: Battery & Power 카드에 제목이 한 번만 나오고, 헬퍼가 없는 빌드라 헬퍼 버튼이 없음. Sensors 행이 다른 설정 카드와 같은 줄에 맞음
+- Audio 인스펙터: Effects가 Overdrive, Balance, Magic Boost, Equalizer 네 행으로 나옴
+- 메뉴 막대 패널: Save Copies 아래에 "Nothing saved yet"
+- Workspace: 상태 ⋯ 메뉴가 회색
+- Activity: "33 inputs detected"
+- Folder Rules 예시: Select All이 흐리게(비활성) 나옴
+
+CI가 확인하지 못하는 것:
+
+- 헬퍼가 들어 있는 빌드에서 Enable/Refresh 버튼이 다시 나오는지
+- 실제 통화(마이크 사용), 발표, 전체 화면 앱에서 휴식 알림이 미뤄지는지
+- 각 단축키 녹화기에서 ⇧·⌥만 쓴 조합을 직접 눌렀을 때 거절 문구나 경고음이 나오는지
+- 실행기 재질 설명은 macOS 26 이상에서만 "Frosted blur or Liquid Glass"로 바뀌는데, 스냅샷의 해당 행은 화면 밖이라 보지 못함
