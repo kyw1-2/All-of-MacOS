@@ -82,7 +82,6 @@ struct MenuBarControlPage: View {
             AOMSystemStatsSettings()
             AOMSection("Hardware Sensors") {
                 SensorSettingsView()
-                    .padding(AOMSpace.cardPadding)
             }
             AOMSection("More Detail") {
                 AOMSettingRow("System Tools", detail: "Inspect processor history, memory pressure and free disk space",

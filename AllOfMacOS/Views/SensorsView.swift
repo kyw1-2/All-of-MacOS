@@ -8,21 +8,27 @@ struct SensorsView: View {
     @State private var showsCurve = false
 
     var body: some View {
-        AOMSection("Sensors", padding: AOMSpace.cardPadding) {
-            if let latest = history.entries.last, !latest.readings.isEmpty {
-                let previous = history.entries.filter { latest.time.timeIntervalSince($0.time) <= 60 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 12) {
-                    ForEach(latest.readings) { reading in
-                        readingCard(reading, time: latest.time, entries: previous)
+        // 8.3: the readings keep the card's padding; the setting rows below
+        // bring their own row inset, like every other settings card.
+        AOMSection("Sensors") {
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                if let latest = history.entries.last, !latest.readings.isEmpty {
+                    let previous = history.entries.filter { latest.time.timeIntervalSince($0.time) <= 60 }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: AOMSpace.x3) {
+                        ForEach(latest.readings) { reading in
+                            readingCard(reading, time: latest.time, entries: previous)
+                        }
                     }
+                } else {
+                    Text("Temperature, power and fan readings, where this Mac has them")
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
-            } else {
-                Text("Temperature, power and fan readings, where this Mac has them")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                if hardware.sample.fanCount ?? 0 > 0 {
+                    Button("Edit Fan Curve…") { showsCurve = true }.disabled(hardware.busy || !hardware.helperBundled)
+                }
             }
-            if hardware.sample.fanCount ?? 0 > 0 {
-                Button("Edit Fan Curve…") { showsCurve = true }.disabled(hardware.busy || !hardware.helperBundled)
-            }
+            .padding(AOMSpace.cardPadding)
+            AOMRowDivider()
             SensorSettingsView()
         }
         .sheet(isPresented: $showsCurve) {
@@ -75,7 +81,10 @@ struct SensorSettingsView: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            AOMToggleRow("Temperature and fan alerts", detail: "When the CPU stays hot, or a fan stops under manual control", isOn: $alerts)
+            AOMSettingRow("Temperature and fan alerts", detail: "When the CPU stays hot, or a fan stops under manual control",
+                          showsDivider: alerts) {
+                Toggle("Temperature and fan alerts", isOn: $alerts)
+            }
             if alerts {
                 AOMSettingRow("CPU threshold", indent: true) {
                     Stepper("\(Int(degrees)) °C", value: $degrees, in: 60...110, step: 1)
