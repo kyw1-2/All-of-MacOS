@@ -254,7 +254,6 @@ struct TextActionDetail: View {
     @Binding var settings: TextActionsSettings
     /// 7.36: the preview stage, under the action's title.
     var stage: AnyView? = nil
-    @ObservedObject private var clipboard = ClipboardStore.shared
 
     private var isOn: Binding<Bool> {
         Binding(get: { settings.isOn(id) }, set: { settings.setAction(id, isOn: $0) })
@@ -319,12 +318,7 @@ struct TextActionDetail: View {
         case .pinToClipboard:
             AOMSection("Pin To", footer: "The text is kept as a Clipboard item on this pinboard, even when Clipboard history is paused. Apps Clipboard never records stay unrecorded.") {
                 AOMSettingRow("Pinboard") {
-                    Picker("Pinboard", selection: $settings.pinboardID) {
-                        Text("Text Actions (made when needed)").tag(UUID?.none)
-                        if !clipboard.boards.isEmpty { Divider() }
-                        ForEach(clipboard.boards) { board in Text(board.name).tag(Optional(board.id)) }
-                    }
-                    .pickerStyle(.menu)
+                    TextActionPinboardPicker(selection: $settings.pinboardID)
                 }
             }
         case .askChatGPT:
@@ -377,5 +371,22 @@ struct TextActionDetail: View {
         case .base64: return "Decode appears when the text is Base64."
         default: return "Appears for any selected text."
         }
+    }
+}
+
+/// Other action editors don't use Clipboard. Even here, observe only the
+/// destination list, not incoming clips or the history's pause state.
+private struct TextActionPinboardPicker: View {
+    @Binding var selection: UUID?
+    @State private var boards = ClipboardStore.shared.boards
+
+    var body: some View {
+        Picker("Pinboard", selection: $selection) {
+            Text("Text Actions (made when needed)").tag(UUID?.none)
+            if !boards.isEmpty { Divider() }
+            ForEach(boards) { board in Text(board.name).tag(Optional(board.id)) }
+        }
+        .pickerStyle(.menu)
+        .onReceive(ClipboardStore.shared.$boards.removeDuplicates()) { boards = $0 }
     }
 }
