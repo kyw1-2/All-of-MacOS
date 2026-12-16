@@ -424,7 +424,7 @@ final class AOMLauncherPreviewReplay {
                     if !modeWasEnabled, let mode {
                         self.hangul["modeDisable"] = Int(TISDisableInputSource(mode))
                     }
-                    if !parentWasEnabled, let parent {
+                    if !parentWasEnabled, let parent, remaining < 4 {
                         self.hangul["parentDisable"] = Int(TISDisableInputSource(parent))
                     }
                     self.after(0.3) { restore(remaining - 1) }
@@ -453,7 +453,8 @@ final class AOMLauncherPreviewReplay {
     private func typeHangul(_ panel: AOMLauncherPanel, editor: NSTextView, finish: @escaping @MainActor (String) -> Void) {
         // An NSEvent constructed with explicit characters can insert those
         // Latin letters literally. Let the real input context translate raw
-        // key codes for 동, including key-up; nothing is posted system-wide.
+        // key codes for 동 through the actual editor. Key-up is not a
+        // second text edit, and nothing is posted system-wide.
         let keys: [UInt16] = [14, 4, 2]
         func typeKey(_ index: Int) {
             guard panel.isKeyWindow, panel.firstResponder === editor, panel.queryOwnsEditor,
@@ -462,13 +463,16 @@ final class AOMLauncherPreviewReplay {
                 return
             }
             if index < keys.count {
-                for down in [true, false] {
-                    guard let raw = CGEvent(keyboardEventSource: nil, virtualKey: keys[index], keyDown: down),
-                          let event = NSEvent(cgEvent: raw) else { finish("no-key-event"); return }
-                    let handled = context.handleEvent(event)
-                    if down { self.hangul["consumed-\(index)"] = handled }
+                guard let raw = CGEvent(keyboardEventSource: nil, virtualKey: keys[index], keyDown: true),
+                      let event = NSEvent(cgEvent: raw) else { finish("no-key-event"); return }
+                editor.keyDown(with: event)
+                self.hangul["marked-\(index)"] = editor.hasMarkedText()
+                self.hangul["length-\(index)"] = editor.string.utf16.count
+                self.after(0.10) {
+                    self.hangul["settledMark-\(index)"] = editor.hasMarkedText()
+                    self.hangul["settledLength-\(index)"] = editor.string.utf16.count
+                    typeKey(index + 1)
                 }
-                self.after(0.12) { typeKey(index + 1) }
                 return
             }
             self.after(0.35) {
