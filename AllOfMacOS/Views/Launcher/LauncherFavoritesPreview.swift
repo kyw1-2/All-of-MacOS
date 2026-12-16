@@ -6,17 +6,16 @@ import SwiftUI
 /// settings or usage history. The fixture never runs a command or app.
 @MainActor
 enum LauncherFavoritesPreview {
-    static let enabled = PresetManager.isUIPreview &&
-        ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher-favorites")
+    static let managing = PresetManager.isUIPreview &&
+        ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher-manager")
+    static let enabled = managing || (PresetManager.isUIPreview &&
+        ProcessInfo.processInfo.arguments.contains("--aom-preview-launcher-favorites"))
+    static let unavailable = "app./Applications/Example Utility.app"
     static let favorite = "window.screen.layouts"
     static let suggestion = "scratchpad"
 
     static func store() -> LauncherFavorites {
-        let suite = "AOMLauncherFavoritesPreview." + UUID().uuidString
-        guard let defaults = UserDefaults(suiteName: suite) else { return LauncherFavorites() }
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set([favorite], forKey: LauncherFavorites.key)
-        return LauncherFavorites(defaults: defaults)
+        LauncherFavorites(previewIDs: managing ? [favorite, unavailable, suggestion] : [favorite])
     }
 
     static let knowledge: PaletteKnowledge = {

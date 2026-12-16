@@ -44,11 +44,21 @@ final class LauncherFavorites: ObservableObject {
         return parts.last != ".app" && parts.allSatisfy { !$0.isEmpty && $0 != ".." && $0 != "." }
     }
 
-    init(defaults: UserDefaults? = nil) {
+    convenience init(defaults: UserDefaults? = nil) {
         let storage: UserDefaults? = defaults ?? ((PresetManager.isRunningTests || PresetManager.isUIPreview) ? nil : .standard)
+        self.init(storage: storage, initial: storage?.stringArray(forKey: Self.key) ?? [])
+    }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    convenience init(previewIDs: [String]) {
+        self.init(storage: nil, initial: previewIDs)
+    }
+#endif
+
+    private init(storage: UserDefaults?, initial: [String]) {
         self.defaults = storage
         var seen = Set<String>()
-        ids = (storage?.stringArray(forKey: Self.key) ?? []).filter {
+        ids = initial.filter {
             (Self.commands[$0] != nil || Self.isAppID($0)) && seen.insert($0).inserted
         }
         pinned = seen
@@ -72,6 +82,16 @@ final class LauncherFavorites: ObservableObject {
         let revision: UInt
 
         var name: String { folder.map { "\(title) in \($0)" } ?? title }
+
+        /// Neither a missing cache nor an empty result proves uninstallation.
+        @MainActor func reason(listedApps: Set<String>?, switches: AOMModuleSwitches) -> String? {
+            if folder != nil {
+                guard let listedApps else { return "Checking apps…" }
+                return listedApps.contains(id) ? nil : "Not in launcher list"
+            }
+            guard let owner = AOMModuleSwitch.owner(ofPaletteItem: id), !switches.isOn(owner) else { return nil }
+            return "\(owner.title) is off"
+        }
     }
 
     var saved: [Saved] {

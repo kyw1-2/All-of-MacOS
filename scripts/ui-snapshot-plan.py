@@ -140,6 +140,8 @@ class Fixture(NamedTuple):
 
     @property
     def windows(self):
+        if self.section == "launcher.favoriteUnavailable":
+            return 3  # Workspace, actual Settings and its sheet.
         if self.section in ("launcher.quick", "launcher.favorites.row"):
             return 2  # Workspace and the focused launcher panel
         return 2 if self.section.startswith(("settings.", "menu.editor.", "workspace.customize", "selection.panel")) else 1
@@ -168,6 +170,10 @@ def access(ready, expanded=False):
 
 
 FIXTURES = {
+    "launcher-favorites-manager": Fixture(("--aom-preview-settings", "--aom-preview-settings-width", "800",
+                                          "--aom-preview-settings-pane", "general", "--aom-preview-launcher-manager"),
+                                         "", (), "launcher.favoriteUnavailable",
+                                         dict(reason="Not in launcher list", count=3, keyWindow=True)),
     **{f"settings-shortcuts-{width}": settings(width, "shortcuts",
         dict(launcherRegistered=False, entryRegistered=False), "--aom-preview-settings-pane", "shortcuts")
        for width in (800, 920, 1100)},  # Isolated previews never register system keys.
@@ -350,6 +356,9 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: wrong appearance, empty or horizontally clipped section: {facts}")
         if item.section.startswith("settings.") and "settings.window" not in info["sections"]:
             raise ValueError(f"{prefix}: not the actual Settings window")
+    if key == "launcher-favorites-manager":
+        if not full_marker(facts) or info.get("sheetParent", {}).get("frame", [])[:1] != [800]:
+            raise ValueError(f"{prefix}: clipped favorite or not attached to the compact Settings window")
     if key in ("workspace-customize", "workspace-paused", "workspace-tools", "settings-search-scope-800",
                "clipboard-facets", "launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed",
                "activity-peak", "menu-context-draft",

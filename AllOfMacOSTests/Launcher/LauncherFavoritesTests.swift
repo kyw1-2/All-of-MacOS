@@ -143,6 +143,10 @@ final class LauncherFavoritesTests: XCTestCase {
         XCTAssertEqual(saved.map(\.title), ["Compare PDFs", "Missing", "Missing"])
         XCTAssertEqual(saved.map(\.folder), [nil, "/Applications", "/Other"])
         XCTAssertNotEqual(saved[1].name, saved[2].name)
+        XCTAssertEqual(saved[0].reason(listedApps: [], switches: switches), "Files is off")
+        XCTAssertEqual(saved[1].reason(listedApps: nil, switches: switches), "Checking apps…")
+        XCTAssertEqual(saved[1].reason(listedApps: [second], switches: switches), "Not in launcher list")
+        XCTAssertNil(saved[2].reason(listedApps: [second], switches: switches))
         XCTAssertFalse(store.manage(saved[0], .up))
         XCTAssertFalse(store.manage(saved[2], .down))
         XCTAssertTrue(store.manage(saved[1], .up))
@@ -156,6 +160,19 @@ final class LauncherFavoritesTests: XCTestCase {
         XCTAssertFalse(Store.allows(disabledCommand, switches: switches))
         XCTAssertEqual(invocations, 0)
     }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    func testManagerFixtureHasNoPersistenceAndCannotReplaceOtherFavorites() {
+        let prefs = defaults()
+        prefs.set([command], forKey: Store.key)
+        let before = UserDefaults.standard.stringArray(forKey: Store.key)
+        let preview = Store(previewIDs: [LauncherFavoritesPreview.unavailable, app, "clipboard.17"])
+        XCTAssertEqual(preview.ids, [LauncherFavoritesPreview.unavailable, app])
+        XCTAssertTrue(preview.manage(preview.saved[0], .remove))
+        XCTAssertEqual(Store(defaults: prefs).ids, [command])
+        XCTAssertEqual(UserDefaults.standard.stringArray(forKey: Store.key), before)
+    }
+#endif
 
     func testOneClickFavoriteIsBoundToExactDisplayedSourceAndLiveState() throws {
         let prefs = defaults(), switches = AOMModuleSwitches(defaults: prefs)
@@ -171,9 +188,8 @@ final class LauncherFavoritesTests: XCTestCase {
         key.route = "uninstallApps"
         XCTAssertNil(Palette.FavoriteChoice(item, source: key, store: store, switches: switches))
         key.route = ""
-        key.query = "Not"
-        XCTAssertFalse(choice.matches(item, source: key, store: store, switches: switches))
-        key.query = "Notes"
+        let differentQuery = PaletteResultsCache.Key(query: "Not", refresh: 1, generation: 1)
+        XCTAssertFalse(choice.matches(item, source: differentQuery, store: store, switches: switches))
         var disabled = item
         disabled.isDimmed = true
         XCTAssertFalse(choice.matches(disabled, source: key, store: store, switches: switches))
