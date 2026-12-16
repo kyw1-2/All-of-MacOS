@@ -12,9 +12,21 @@ struct FocusIdleAppsSection: View {
 
     static let help = "An app is idle while it isn't the app in front; times count from when Focus began watching. Quitting asks the app to quit the normal way, so it can ask to save changes; nothing is force quit."
 
+    // One saved permission, no timer. Never register the fixture with the
+    // controller or persist it (even in the isolated preview store).
+    private static let sampleRule: FocusIdleRule? = {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if AOMPreviewSection.enabled && ProcessInfo.processInfo.arguments.contains("--aom-preview-focus-low-memory") {
+            return FocusIdleRule(bundleID: "com.example.editor", name: "Sample Editor",
+                                 hideAfterMinutes: nil, quitAfterMinutes: nil, quitsUnderMemoryPressure: true)
+        }
+#endif
+        return nil
+    }()
+
     var body: some View {
         let options = settings.settings
-        let rules = lists.lists.idleRules
+        let rules = Self.sampleRule.map { [$0] } ?? lists.lists.idleRules
         AOMSection("Idle Apps", detail: rules.isEmpty ? "No rules" : rules.count == 1 ? "1 rule" : "\(rules.count) rules", help: Self.help,
                    // 7.68 (redesign P2): what is never touched and the
                    // wait after waking, under the rules rather than behind ⓘ.
@@ -27,7 +39,9 @@ struct FocusIdleAppsSection: View {
                     EmptyView()
                 }
             }
-            if !rules.isEmpty {
+            if let rule = Self.sampleRule {
+                FocusIdleRuleRow(row: FocusIdleRow(rule: rule), now: .distantPast, update: { _ in }, remove: {})
+            } else if !rules.isEmpty {
                 AOMPageTimeline(every: 5) { context in
                     let rows = idle.rows(now: context.date)
                     ForEach(rows) { row in
@@ -75,7 +89,7 @@ struct FocusIdleAppsSection: View {
         // An empty rule list needs neither a 10-second timer nor a scan
         // of running apps. Re-evaluate immediately on add or removal.
         .aomVisibleTask(id: rules.map(\.bundleID)) {
-            guard !rules.isEmpty else { return }
+            guard Self.sampleRule == nil, !rules.isEmpty else { return }
             while !Task.isCancelled {
                 idle.refreshMemory()
                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
@@ -153,6 +167,12 @@ struct FocusIdleRuleRow: View {
                     .accessibilityLabel("Allow quitting \(rule.name) when memory runs low")
                     .help("Applies separately from the quit timer when low-memory quitting is on in Memory.")
             }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("focus.idleControls", [
+                "quitTimer": rule.quitAfterMinutes != nil, "lowMemory": pressureBinding.wrappedValue,
+                "ruleEnabled": rule.isEnabled
+            ])
+#endif
             Toggle("Rule for \(rule.name)", isOn: Binding(get: { rule.isEnabled }, set: { var r = rule; r.isEnabled = $0; update(r) }))
                 .labelsHidden()
                 .toggleStyle(.switch)
