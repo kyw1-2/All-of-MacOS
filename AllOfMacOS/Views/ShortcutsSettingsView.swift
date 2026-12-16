@@ -203,6 +203,10 @@ struct ShortcutsSettingsView: View {
                 return nil
             }
             guard !shortcut.modifiers.subtracting(.function).isEmpty else { return nil }
+            if let reason = Self.typingConflict(shortcut) {
+                recordingConflict = reason
+                return nil
+            }
             let currentOwners = CaptureShortcutAction.allCases.compactMap { other -> String? in
                 guard other != action, shortcuts.shortcut(for: other) == shortcut else { return nil }
                 return other.displayName
@@ -225,6 +229,21 @@ struct ShortcutsSettingsView: View {
             return nil
         }
     }
+
+    /// 8.3 (UI pass; MASShortcutValidator and KeyboardShortcuts reject
+    /// these, and Shortcat's recorder in the Ghidra set, shard 0002200
+    /// row 42, counts only ⌘ ⌃ ⌥ ⇧ as modifiers): ⇧ or ⌥ without ⌘ or ⌃
+    /// is how people type capitals, symbols and select text, so such a
+    /// shortcut would take that key from every app. F-keys stay free.
+    static func typingConflict(_ shortcut: KeyboardShortcut) -> String? {
+        let mods = shortcut.modifiers.intersection([.command, .control, .option, .shift])
+        guard !mods.isEmpty, mods.isDisjoint(with: [.command, .control]),
+              !functionKeys.contains(Int(shortcut.keyCode)) else { return nil }
+        return "\(shortcut.displayString) is used for typing in other apps. Add ⌘ or ⌃."
+    }
+
+    static let functionKeys: Set<Int> = [kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
+                                         kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20]
 
     private func stopRecording() {
         if recordingAction != nil { KeyboardMonitor.endShortcutRecording() }

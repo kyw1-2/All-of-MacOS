@@ -567,6 +567,13 @@ enum AdvancedSheet: String, Identifiable {
 
 @MainActor
 enum SettingsCatalog {
+    /// 8.3 (UI pass): the requirement is named only on a Mac that lacks it
+    /// (it read "needs macOS 26" on macOS 26 and later too).
+    static var launcherMaterialNote: String {
+        if #available(macOS 26, *) { return "Frosted blur or Liquid Glass" }
+        return "Liquid Glass needs macOS 26"
+    }
+
     static func items(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         generalItems(sheet: sheet) + menuBarItems() + captureItems() + clipboardItems(sheet: sheet)
             + automationItems(sheet: sheet) + permissionItems(sheet: sheet)
@@ -706,7 +713,7 @@ enum SettingsCatalog {
             // 7.8: the launcher's theme (Raycast), opacity and material.
             item("launcherTheme", .general, "Launcher theme", "Colors for the launcher", ["theme", "테마", "런처", "launcher", "raycast", "dark", "light", "midnight", "ocean", "다크", "라이트"], AnyView(LauncherThemeRow())),
             item("launcherOpacity", .general, "Launcher opacity", "How much of the theme color lies over the blurred desktop", ["투명도", "불투명도", "opacity", "transparency", "런처", "launcher", "blur", "블러"], AnyView(HubSliderRow(icon: "square.lefthalf.filled", tint: .indigo, title: "Launcher opacity", subtitle: "Lower shows more of the desktop behind", key: AOMLauncherAppearance.opacityKey, fallback: AOMLauncherAppearance.defaultOpacity, range: AOMLauncherAppearance.opacityRange, step: 0.02, percent: true))),
-            item("launcherMaterial", .general, "Launcher material", "Frosted blur or Liquid Glass", ["glass", "liquid glass", "frosted", "blur", "유리", "블러", "런처", "launcher"], AnyView(HubChoiceRow(icon: "drop.halffull", tint: .indigo, title: "Launcher material", subtitle: "Liquid Glass needs macOS 26", key: AOMLauncherAppearance.materialKey, fallback: AOMLauncherMaterial.frosted.rawValue, options: AOMLauncherMaterial.allCases.map { ($0.title, $0.rawValue) }))),
+            item("launcherMaterial", .general, "Launcher material", "Frosted blur or Liquid Glass", ["glass", "liquid glass", "frosted", "blur", "유리", "블러", "런처", "launcher"], AnyView(HubChoiceRow(icon: "drop.halffull", tint: .indigo, title: "Launcher material", subtitle: Self.launcherMaterialNote, key: AOMLauncherAppearance.materialKey, fallback: AOMLauncherMaterial.frosted.rawValue, options: AOMLauncherMaterial.allCases.map { ($0.title, $0.rawValue) }))),
         ] + feedbackItems() + [
             // 7.3: module switches.
             item("modules", .general, "Modules", "Turn off the parts of AOM you don't use", ["module", "모듈", "끄기", "켜기", "off", "on", "files", "folder rules", "text actions", "focus", "mic", "input source", "ruler", "click hints", "성능", "performance"], AnyView(AOMModuleSwitchesRows())),

@@ -7,11 +7,13 @@ struct HardwareCareCard: View {
     @Environment(\.aomPageActivity) private var pageActivity
 
     var body: some View {
-        AOMSection("Battery & Hardware", padding: AOMSpace.cardPadding) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 20) {
+        // 8.3 (UI pass): Battery & Power already heads this card; a second
+        // "Battery & Hardware" title stood right under it.
+        AOMSection(padding: AOMSpace.cardPadding) {
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                HStack(spacing: AOMSpace.x5) {
                     ForEach(model.sample.sensors) { sensor in
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: AOMSpace.x1) {
                             Text(sensor.name).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                             Text("\(sensor.value, specifier: "%.1f") \(sensor.unit)").monospacedDigit()
                         }.help("SMC channel: \(sensor.id). Availability and meaning vary by model.")
@@ -48,10 +50,13 @@ struct HardwareCareCard: View {
                 HStack {
                     Text(model.helperStatus).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     Spacer()
-                    if !model.helperReady {
+                    // 8.3 (UI pass; AlDente shows its helper's state and
+                    // offers install only where it can work): a build
+                    // without the helper offers nothing it can't do.
+                    if model.helperBundled && !model.helperReady {
                         Button("Enable Hardware Helper…") { model.installHelper() }.disabled(model.busy)
+                        Button("Refresh Helper Status") { model.refreshHelper() }
                     }
-                    Button("Refresh Helper Status") { model.refreshHelper() }
                 }
                 if !model.message.isEmpty { Text(model.message).font(AOMFont.caption).textSelection(.enabled) }
                 if model.busy { ProgressView().controlSize(.small) }

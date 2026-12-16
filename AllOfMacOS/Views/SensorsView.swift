@@ -64,15 +64,29 @@ struct SensorSettingsView: View {
     @AppStorage(SensorHistory.durationKey) private var seconds = 300.0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AOMPicker("Sensor on the menu bar", selection: $metric, SensorMenuMetric.allCases) { Text($0.title).tag($0) }
-            Text(Self.guidance(for: metric, latest: history.entries.last))
-                .aomText(AOMFont.callout, AOMColor.textGuide)
-                .fixedSize(horizontal: false, vertical: true)
-            Toggle("Temperature and fan alerts", isOn: $alerts)
+        // 8.3 (UI pass; iStat Menus' sensor menus): setting rows like the
+        // rest of the page — the picker at its own width (it spanned the
+        // card) and the alert a switch (it was the page's only checkbox).
+        VStack(alignment: .leading, spacing: 0) {
+            AOMSettingRow("Sensor on the menu bar", detail: Self.guidance(for: metric, latest: history.entries.last)) {
+                Picker("Sensor on the menu bar", selection: $metric) {
+                    ForEach(SensorMenuMetric.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            AOMToggleRow("Temperature and fan alerts", detail: "A notification when the CPU stays hot", isOn: $alerts)
             if alerts {
-                Stepper("CPU threshold  \(Int(degrees)) °C", value: $degrees, in: 60...110, step: 1)
-                Stepper("Above threshold for  \(Int(seconds / 60)) min", value: $seconds, in: 60...900, step: 60)
+                AOMSettingRow("CPU threshold", indent: true) {
+                    Stepper("\(Int(degrees)) °C", value: $degrees, in: 60...110, step: 1)
+                        .fixedSize()
+                        .accessibilityLabel("CPU threshold, \(Int(degrees)) degrees")
+                }
+                AOMSettingRow("Above it for", indent: true, showsDivider: false) {
+                    Stepper("\(Int(seconds / 60)) min", value: $seconds, in: 60...900, step: 60)
+                        .fixedSize()
+                        .accessibilityLabel("Above the threshold for \(Int(seconds / 60)) minutes")
+                }
             }
         }
         .onChange(of: metric) { _, _ in SensorHistory.shared.refresh() }

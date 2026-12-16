@@ -2323,17 +2323,23 @@ private struct ApplicationAudioEffects: View {
                 if !mix.canInspect {
                     Text("This process has no saved app effects.")
                         .aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
+                } else if stacked {
+                    // 8.3 (UI pass; SoundSource's per-app options): in the
+                    // inspector the saved effects are rows like Volume and
+                    // Output above them, not a sentence that ran into "EQ off".
+                    AOMInspectorRow("Overdrive", text: "\(Int((app.overdrive * 100).rounded()))%")
+                    AOMInspectorRow("Balance", text: AudioBalance.spokenValue(app.balance))
+                    AOMInspectorRow("Magic Boost", text: app.magicBoost ? "On" : "Off")
+                    AOMInspectorRow("Equalizer", text: service.appEQEnabled(app.bundleID) ? service.appEQPreset(app.bundleID) : "Off")
                 } else {
                     Text(AOMMeta.phrase([
                         "Overdrive \(Int((app.overdrive * 100).rounded()))%",
-                        "Balance \(AudioBalance.shortLabel(app.balance))",
-                        app.magicBoost ? "Magic Boost on" : "Magic Boost off"
+                        "balance \(AudioBalance.spokenValue(app.balance).lowercased())",
+                        app.magicBoost ? "Magic Boost on" : "Magic Boost off",
+                        service.appEQEnabled(app.bundleID) ? "EQ \(service.appEQPreset(app.bundleID))" : "EQ off"
                     ]))
                     .aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
-                    Text(service.appEQEnabled(app.bundleID) ? "EQ \(service.appEQPreset(app.bundleID))" : "EQ off")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
                     if showsRoute {
                         Text(outputs.route(for: app).detail)
                             .aomText(AOMFont.caption, AOMColor.textGuide)

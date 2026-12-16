@@ -1032,6 +1032,9 @@ struct FolderRulesResultTable: View {
         HStack(spacing: AOMSpace.x2) {
             Button(all ? "Deselect All" : "Select All (\(readyCount))") { model.pickAll(!all) }
                 .buttonStyle(.link)
+                // 8.3 (UI pass; HIG: unavailable shows disabled): the
+                // read-only examples can't pick, so the link doesn't look live.
+                .disabled(FolderRulesPageSamples.enabled)
                 .monospacedDigit()
                 .accessibilityLabel(all ? "Deselect all eligible items" :
                     "Select \(readyCount) eligible \(readyCount == 1 ? "item" : "items") across all pages")

@@ -16,6 +16,8 @@ final class HardwareCareModel: ObservableObject {
     @Published private(set) var message = ""
     @Published private(set) var busy = false
     @Published private(set) var helperReady = false
+    /// False in a build without the helper: nothing can enable it.
+    @Published private(set) var helperBundled = true
     /// 6.10 (AlDente-style controls on macOS 27 firmware).
     @Published private(set) var power: BatteryTelemetry?
     /// The native macOS limit, nil when off; `nativeAvailable` once probed.
@@ -168,11 +170,12 @@ final class HardwareCareModel: ObservableObject {
 
     private func apply(helperStatus status: SMAppService.Status) {
         helperReady = status == .enabled
+        helperBundled = status != .notFound
         switch status {
         case .enabled: helperStatus = "Hardware helper enabled"
         case .requiresApproval: helperStatus = "Allow AOM in System Settings → General → Login Items"
         case .notRegistered: helperStatus = "Optional helper is not enabled"
-        default: helperStatus = "Helper is not bundled in this build"
+        default: helperStatus = "Fan control and Discharge need the hardware helper, which this build doesn’t include"
         }
     }
 
