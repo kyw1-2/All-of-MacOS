@@ -308,20 +308,13 @@ class AppState: ObservableObject {
     }
 
     @discardableResult
-    func saveDisplayProfile(name: String) -> Bool {
-        let ids = DisplayTopology.currentIDs
-        var profile = SnapLayoutProfile(name: name.trimmingCharacters(in: .whitespacesAndNewlines), displayIDs: ids,
-            zones: effectiveSnapZones, requiresOption: activeSnapProfile?.requiresOption ?? currentPreset.snappingRequiresOption,
-            showsPreview: activeSnapProfile?.showsPreview ?? currentPreset.snappingShowsPreview)
-        guard profile.isValid else { return false }
-        if let index = currentPreset.snapProfiles.firstIndex(where: { $0.displayIDs.sorted() == ids }) {
-            profile.id = currentPreset.snapProfiles[index].id
-            currentPreset.snapProfiles[index] = profile
-        } else {
-            guard currentPreset.snapProfiles.count < 16 else { return false }
-            currentPreset.snapProfiles.append(profile)
-        }
-        currentPreset.automaticSnapProfiles = true; displayIDs = ids; save(); return true
+    func saveDisplayProfile(name: String, draft: SnapProfileDraft, confirming replacement: SnapLayoutProfile?) -> Bool {
+        let current = SnapProfileDraft(preset: currentPreset, displays: displayIDs)
+        guard let profiles = draft.saving(name, confirming: replacement, current: current,
+                                           liveIDs: DisplayTopology.currentIDs, screenCount: NSScreen.screens.count) else { return false }
+        currentPreset.snapProfiles = profiles
+        save()
+        return true
     }
     func removeDisplayProfile(_ id: UUID) { currentPreset.snapProfiles.removeAll { $0.id == id }; save() }
     func setAutomaticSnapProfiles(_ enabled: Bool) { currentPreset.automaticSnapProfiles = enabled; save() }

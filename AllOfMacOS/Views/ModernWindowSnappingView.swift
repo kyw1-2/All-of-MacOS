@@ -8,10 +8,15 @@ import SwiftUI
 struct ModernWindowSnappingView: View {
     @EnvironmentObject var appState: AppState
     @State private var manualTiling = false
+    @State private var manualDisplayCount = 0
     @State private var pointerLayout: CustomSnapZone.Layout?
     @State private var focusedLayout: CustomSnapZone.Layout?
     @State private var zoneReview: SnapZoneStarters.Review?
-    private var previewLayout: CustomSnapZone.Layout? { pointerLayout ?? focusedLayout }
+    private var previewLayout: CustomSnapZone.Layout? {
+        guard let layout = pointerLayout ?? focusedLayout,
+              Self.canTile(layout, displayCount: manualDisplayCount) else { return nil }
+        return layout
+    }
     @StateObject private var toast = AOMToastModel()
     @ObservedObject private var placements = WindowManager.shared
     @State private var selectedDisplayID: Int?
@@ -294,7 +299,7 @@ struct ModernWindowSnappingView: View {
                                      set: { appState.setAutomaticSnapProfiles($0) }))
                     .toggleStyle(.switch)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button(profile.matched ? "Manage Profiles…" : "Save Profile…") { showingProfiles = true }
+                Button(profile.hasSavedProfile ? "Manage Profiles…" : "Save Profile…") { showingProfiles = true }
                     .help("Save or manage layouts for these displays")
                     .accessibilityLabel("Save or manage display profiles")
             }
@@ -373,7 +378,8 @@ struct ModernWindowSnappingView: View {
         let status = WindowTilingOverview.status(global: appState.globalEnabled, drag: drag, swipe: trackpadSnapOn,
                                                   hasZones: appState.effectiveSnapZones.contains { $0.isEnabled && $0.isValid },
                                                   monitoring: appState.snapMonitoring)
-        return AOMPageHeader("Window Tiling", status: manualTiling ? nil : status,
+        return AOMPageHeader(manualTiling ? "One-Time Placement" : "Automatic Placement",
+                             status: manualTiling ? nil : status,
                              help: "Snap Zones sets up automatic placement. Tile Window moves the front window once and includes window pinning.",
                              active: manualTiling || (appState.globalEnabled && (drag || trackpadSnapOn))) {
             Picker("Window placement", selection: $manualTiling) {
@@ -835,7 +841,8 @@ struct ModernWindowSnappingView: View {
                                 .frame(width: compact ? TilingGalleryMetrics.groupLabelCompact : TilingGalleryMetrics.groupLabel,
                                        alignment: .leading)
                             ForEach(0..<4, id: \.self) { index in
-                                if index < group.layouts.count {
+                                if index < group.layouts.count,
+                                   Self.canTile(group.layouts[index].layout, displayCount: manualDisplayCount) {
                                     let entry = group.layouts[index]
                                     SnapLayoutChip(
                                         layout: entry.layout,
@@ -861,6 +868,22 @@ struct ModernWindowSnappingView: View {
                 }
             }
         }
+        .onAppear { refreshManualDisplays() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            refreshManualDisplays()
+        }
+    }
+
+    private func refreshManualDisplays() {
+        manualDisplayCount = NSScreen.screens.count
+        if manualDisplayCount < 2 {
+            if pointerLayout == .nextDisplay { pointerLayout = nil }
+            if focusedLayout == .nextDisplay { focusedLayout = nil }
+        }
+    }
+
+    static func canTile(_ layout: CustomSnapZone.Layout, displayCount: Int) -> Bool {
+        layout != .nextDisplay || displayCount > 1
     }
 
     private var layoutPreview: some View {
@@ -889,16 +912,16 @@ struct ModernWindowSnappingView: View {
                     }
                     .frame(width: max(0, region.width), height: max(0, region.height))
                     .offset(x: inset + region.minX, y: inset + bar + region.minY)
-                    .animation(AOMMotion.panel, value: previewLayout)
-                Text(previewLayout.map { $0 == .nextDisplay ? "Maximize on the next display" : "Click to apply · \($0.rawValue)" }
-                     ?? "Point at a layout to preview it")
+                    .aomAnimation(.standard, value: previewLayout)
+                Text(previewLayout.map { $0 == .nextDisplay ? "Maximize on the next display" : $0.rawValue }
+                     ?? "Hover or focus a layout to preview it")
                     .aomText(AOMFont.caption, AOMColor.textGuide)
                     .padding(.horizontal, AOMSpace.x2)
                     .padding(.vertical, AOMSpace.x0_5)
                     .background(AOMColor.overlaySurface.opacity(0.9), in: Capsule())
-                    .frame(width: size.width, height: size.height, alignment: .bottomTrailing)
                     .padding(.trailing, AOMSpace.x2)
                     .padding(.bottom, AOMSpace.x2)
+                    .frame(width: size.width, height: size.height, alignment: .bottomTrailing)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -1058,6 +1081,15 @@ struct ModernWindowSnappingView: View {
     /// The action can fail or be cancelled after it has been queued. Show
     /// success only after the existing window action has actually succeeded.
     private func executeSnap(_ layout: CustomSnapZone.Layout) {
+        // A context menu can outlive the display it was opened for.
+        if layout == .nextDisplay {
+            let count = NSScreen.screens.count
+            guard Self.canTile(layout, displayCount: count) else {
+                let result = Self.tileResult(layout, success: false, displayCount: count)
+                toast.show(result.message, tone: result.tone)
+                return
+            }
+        }
         AOMTilingGeometry.apply(layout) { success in
             let result = Self.tileResult(layout, success: success, displayCount: NSScreen.screens.count)
             toast.show(result.message, tone: result.tone)

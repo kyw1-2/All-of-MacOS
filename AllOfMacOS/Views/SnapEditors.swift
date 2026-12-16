@@ -513,39 +513,113 @@ struct SnapProfilesEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var message = ""
+    @State private var pending: Review?
+
+    private struct Review {
+        let draft: SnapProfileDraft
+        let existing: SnapLayoutProfile
+        let replacementName: String?
+
+        var title: String { replacementName == nil ? "Remove “\(existing.name)”?" : "Replace “\(existing.name)”?" }
+        var detail: String {
+            if let replacementName {
+                let active = draft.automatic ? "The new profile will be active." : "Automatic switching will stay off."
+                return "Replace the saved layout (\(existing.zones.count) zones) with “\(replacementName)” (\(draft.zones.count) zones)? \(active)"
+            }
+            return draft.automatic && draft.existing == existing
+                ? "Removing this profile returns these displays to the default layout."
+                : "This saved display layout will be removed."
+        }
+    }
+
+    private var current: SnapProfileDraft { SnapProfileDraft(preset: appState.currentPreset, displays: appState.displayIDs) }
+
     var body: some View {
-        VStack(spacing: 0) {
+        let draft = current
+        let saved = draft.existing
+        let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let active = draft.automatic ? saved?.name : nil
+        return VStack(spacing: 0) {
             SnapSheetHeader(title: "Display Profiles") { dismiss() }
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 Toggle("Switch layouts automatically when displays change", isOn: Binding(
                     get: { appState.currentPreset.automaticSnapProfiles }, set: { appState.setAutomaticSnapProfiles($0) }))
-                Text("Connected: \(appState.displayIDs.count) displays · Active: \(appState.activeSnapProfile?.name ?? "Default layout")")
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
-                AOMEditorNote("Saves the current zones for exactly these displays; saving again updates that profile. Other display setups use the default layout, and Drag to Snap still turns snapping on or off.")
+                Text("\(displayCount(draft.displayIDs.count)) connected · Active: \(active ?? "Default layout")")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .lineLimit(2)
+                    .help(active ?? "Default layout")
+                AOMEditorNote(draft.automatic
+                    ? "Saving uses these zones whenever this display setup is connected."
+                    : "Saving keeps the default layout active until you switch automatically.")
                 HStack(spacing: AOMSpace.x2) {
-                    TextField("Profile name (e.g. MacBook / Desk)", text: $name)
-                    Button("Save for These Displays") {
-                        message = appState.saveDisplayProfile(name: name) ? "Profile saved. Edit its zones in Window Tiling." : "Enter a name and connect an available display."
-                    }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                List(appState.currentPreset.snapProfiles) { profile in
-                    HStack(spacing: AOMSpace.x2) {
-                        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                            Text(profile.name).font(AOMFont.headline)
-                            Text("\(profile.displayIDs.count) displays · \(profile.zones.count) zones")
-                                .aomText(AOMFont.caption, AOMColor.textGuide)
-                        }
-                        Spacer()
-                        if appState.activeSnapProfile?.id == profile.id { AOMStatusPill("Active", tone: .success) }
-                        Button("Remove") { appState.removeDisplayProfile(profile.id) }
+                    TextField("Profile name", text: $name)
+                    Button(saved == nil ? "Save for These Displays" : "Replace Profile…") {
+                        if let saved { pending = Review(draft: draft, existing: saved, replacementName: normalized) }
+                        else { save(normalized, draft: draft, confirming: nil) }
                     }
+                    .disabled(normalized.isEmpty || normalized.count > 128 || draft.displayIDs.isEmpty)
                 }
-                .frame(height: SnapEditorMetrics.sheetListHeight)
+                if normalized.count > 128 {
+                    AOMEditorNote("Use a name of 128 characters or fewer.")
+                }
+                if draft.profiles.isEmpty {
+                    AOMInlineEmpty(symbol: "display", message: "Name the current layout to save your first profile.")
+                } else {
+                    List(draft.profiles) { profile in
+                        HStack(spacing: AOMSpace.x2) {
+                            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                                Text(profile.name).font(AOMFont.headline).lineLimit(2).help(profile.name)
+                                Text("\(displayCount(profile.displayIDs.count)) · \(profile.zones.count) zones")
+                                    .aomText(AOMFont.caption, AOMColor.textGuide)
+                            }
+                            Spacer()
+                            if saved?.id == profile.id {
+                                AOMStatusPill(draft.automatic ? "Active" : "This Setup", tone: draft.automatic ? .success : .neutral)
+                            }
+                            Button("Remove…") { pending = Review(draft: draft, existing: profile, replacementName: nil) }
+                                .accessibilityLabel("Remove display profile: \(profile.name)")
+                        }
+                    }
+                    .frame(height: SnapEditorMetrics.sheetListHeight)
+                }
                 if !message.isEmpty { AOMEditorNote(message) }
             }
             .padding(AOMSpace.x4)
         }
         .frame(width: AOMSize.readableText)
+        .confirmationDialog(pending?.title ?? "Change Display Profile?", isPresented: Binding(
+            get: { pending != nil }, set: { if !$0 { pending = nil } }
+        ), titleVisibility: .visible, presenting: pending) { review in
+            Button(review.replacementName == nil ? "Remove Profile" : "Replace Profile", role: .destructive) {
+                if let next = review.replacementName {
+                    save(next, draft: review.draft, confirming: review.existing)
+                } else if review.draft == current, DisplayTopology.currentIDs == review.draft.displayIDs {
+                    appState.removeDisplayProfile(review.existing.id)
+                    report("Profile removed.")
+                } else {
+                    message = "Displays or profiles changed. Review the layout again."
+                }
+            }
+            Button("Cancel", role: .cancel) { pending = nil }
+        } message: { review in Text(review.detail) }
+    }
+
+    private func displayCount(_ count: Int) -> String { "\(count) \(count == 1 ? "display" : "displays")" }
+
+    private func save(_ title: String, draft: SnapProfileDraft, confirming old: SnapLayoutProfile?) {
+        guard appState.saveDisplayProfile(name: title, draft: draft, confirming: old) else {
+            message = draft.profiles.count >= 16 && old == nil
+                ? "Remove a profile before saving another. AOM can keep up to 16."
+                : "Displays or zones changed. Check the connected displays and try again."
+            return
+        }
+        name = ""
+        report(draft.automatic ? "Profile saved and selected." : "Profile saved. Automatic switching is still off.")
+    }
+
+    private func report(_ success: String) {
+        appState.flushPendingWrites()
+        message = appState.lastPresetSaveError == nil ? success : "Changed in AOM, but the profile could not be saved."
     }
 }
 

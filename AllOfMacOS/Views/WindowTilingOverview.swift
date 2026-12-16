@@ -33,10 +33,12 @@ enum WindowTilingOverview {
         let name: String
         let detail: String
         let matched: Bool
+        let hasSavedProfile: Bool
 
         init(automatic: Bool, profiles: [SnapLayoutProfile], displayIDs: [String]) {
             let match = DisplayTopology.matching(profiles, ids: displayIDs)
-            matched = automatic && match != nil
+            hasSavedProfile = match != nil
+            matched = automatic && hasSavedProfile
             if automatic, let match {
                 name = match.name
                 detail = displayIDs.count == 1 ? "Saved for this display" : "Saved for these \(displayIDs.count) displays"
@@ -47,5 +49,52 @@ enum WindowTilingOverview {
                 else { detail = "No profile for this setup" }
             }
         }
+    }
+}
+
+/// Capture only what the Display Profiles sheet reviews, never the whole
+/// preset. Automatic switching belongs to the switch, not to Save. Returning
+/// only a profile list makes a save unable to opt the user into switching.
+struct SnapProfileDraft: Equatable {
+    let presetID: UUID
+    let displayIDs: [String]
+    let profiles: [SnapLayoutProfile]
+    let automatic: Bool
+    let zones: [CustomSnapZone]
+    let requiresOption: Bool
+    let showsPreview: Bool
+
+    init(preset: Preset, displays: [String]) {
+        presetID = preset.id
+        displayIDs = displays.sorted()
+        profiles = preset.snapProfiles
+        automatic = preset.automaticSnapProfiles
+        let active = preset.automaticSnapProfiles ? DisplayTopology.matching(preset.snapProfiles, ids: displays) : nil
+        zones = active?.zones ?? preset.customSnapZones
+        requiresOption = active?.requiresOption ?? preset.snappingRequiresOption
+        showsPreview = active?.showsPreview ?? preset.snappingShowsPreview
+    }
+
+    var existing: SnapLayoutProfile? { DisplayTopology.matching(profiles, ids: displayIDs) }
+
+    /// The screen-change notification is debounced; save must instead
+    /// check live IDs (including the count of unidentified screens).
+    func saving(_ name: String, confirming replacement: SnapLayoutProfile?, current: Self,
+                liveIDs: [String], screenCount: Int) -> [SnapLayoutProfile]? {
+        guard current == self, !displayIDs.isEmpty, displayIDs.count == screenCount,
+              liveIDs.sorted() == displayIDs, replacement == existing else { return nil }
+        var profile = SnapLayoutProfile(name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                        displayIDs: displayIDs, zones: zones, requiresOption: requiresOption,
+                                        showsPreview: showsPreview)
+        guard profile.isValid else { return nil }
+        var updated = profiles
+        if let replacement, let index = profiles.firstIndex(of: replacement) {
+            profile.id = replacement.id
+            updated[index] = profile
+        } else {
+            guard profiles.count < 16 else { return nil }
+            updated.append(profile)
+        }
+        return updated
     }
 }

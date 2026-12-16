@@ -144,7 +144,8 @@ struct AOMMonitorCanvas: View {
         let targetID = preview.flatMap {
             AOMMonitorCanvasGeometry.exampleDestination($0.targetDisplay, from: selectedID, monitors: monitors)
         }
-        return AOMSection("Displays", help: "Choose a display and preview a zone. The dashed area is where you drop the window. The fill shows where it will land.",
+        return AOMSection("Displays", detail: offersStarter ? "Preview only" : nil,
+                          help: "Choose a display and preview a zone. The dashed area is where you drop the window. The fill shows where it will land.",
                           padding: AOMSpace.x3) {
             if offersStarter {
                 draftPicker(current: draft == nil ? nil : draftLayout)
@@ -346,7 +347,7 @@ struct AOMMonitorCanvas: View {
     private func draftPicker(current: CustomSnapZone.Layout?) -> some View {
         let selection = Binding<CustomSnapZone.Layout?>(get: { current }, set: { draftLayout = $0 })
         return Picker("Preview destination", selection: selection) {
-            Text("Preview All Zones").tag(CustomSnapZone.Layout?.none)
+            Text("All zones").tag(CustomSnapZone.Layout?.none)
             ForEach(shownStarter.layouts) { layout in
                 let unavailable = layout == .nextDisplay && monitors.count < 2
                 Label(unavailable ? "Needs a second display" : layout.rawValue, systemImage: layout.symbol)
@@ -387,7 +388,8 @@ struct AOMMonitorCanvas: View {
     }
 
     private func starterNote(_ set: CustomSnapZone.Collection) -> some View {
-        Text("\(set.layouts.count) zones. Turns on Drag to Snap.")
+        let needsDisplay = monitors.count < 2 && set.layouts.contains(.nextDisplay)
+        return Text("\(set.layouts.count) zones. Turns on Drag to Snap." + (needsDisplay ? " Next Display needs another screen." : ""))
             .aomText(AOMFont.callout, AOMColor.textGuide)
             .fixedSize(horizontal: false, vertical: true)
     }

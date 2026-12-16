@@ -31,6 +31,7 @@ final class WindowTilingOverviewTests: XCTestCase {
         XCTAssertEqual(active.name, name)
         let manual = WindowTilingOverview.Profile(automatic: false, profiles: [profile], displayIDs: ["desk", "main"])
         XCTAssertFalse(manual.matched)
+        XCTAssertTrue(manual.hasSavedProfile)
         XCTAssertEqual(manual.name, "Default layout")
         XCTAssertTrue(manual.detail.contains(name))
         for ids in [[], ["main"], ["desk", "other"], ["desk", "main", "extra"]] {
@@ -38,6 +39,77 @@ final class WindowTilingOverviewTests: XCTestCase {
             XCTAssertFalse(missing.matched)
             XCTAssertFalse(missing.detail.contains(name))
         }
+    }
+
+    func testSaveNeedsExplicitApprovalOfTheCurrentProfileAndPreservesItsIdentity() throws {
+        var preset = Preset(name: "AOM")
+        let old = SnapLayoutProfile(name: "Desk", displayIDs: ["desk", "mac"],
+                                    zones: [CustomSnapZone.Layout.rightHalf.zone()])
+        preset.snapProfiles = [old]
+        preset.customSnapZones = [CustomSnapZone.Layout.leftHalf.zone()]
+        preset.snappingRequiresOption = true
+        let ids = ["mac", "desk"]
+        let draft = SnapProfileDraft(preset: preset, displays: ids)
+        XCTAssertFalse(draft.automatic)
+        XCTAssertEqual(draft.existing, old)
+        XCTAssertNil(draft.saving("New", confirming: nil, current: draft, liveIDs: ids, screenCount: 2))
+        let updated = try XCTUnwrap(draft.saving(" New ", confirming: old, current: draft, liveIDs: ids, screenCount: 2))
+        XCTAssertEqual(updated.count, 1)
+        XCTAssertEqual(updated.first?.id, old.id)
+        XCTAssertEqual(updated.first?.name, "New")
+        XCTAssertEqual(updated.first?.zones, preset.customSnapZones)
+        XCTAssertEqual(updated.first?.requiresOption, true)
+        preset.snapProfiles = updated
+        let after = SnapProfileDraft(preset: preset, displays: ids)
+        XCTAssertFalse(after.automatic, "Saving a layout is separate from using it")
+        XCTAssertNil(after.saving("Other", confirming: old, current: after, liveIDs: ids, screenCount: 2))
+    }
+
+    func testProfileDraftRefusesStaleTopologyUnidentifiedScreensAndChangesDuringReview() throws {
+        var preset = Preset(name: "AOM")
+        let ids = ["mac", "desk"]
+        let draft = SnapProfileDraft(preset: preset, displays: ids)
+        func attempt(_ live: [String], screens: Int = 2) -> [SnapLayoutProfile]? {
+            draft.saving("Desk", confirming: nil, current: .init(preset: preset, displays: ids),
+                         liveIDs: live, screenCount: screens)
+        }
+        XCTAssertEqual(attempt(ids)?.count, 1)
+        XCTAssertNil(attempt(ids, screens: 3))
+        XCTAssertNil(attempt(["mac", "other"]))
+        XCTAssertNil(attempt(["mac"], screens: 1))
+        preset.customSnapZones = [CustomSnapZone.Layout.maximize.zone()]
+        XCTAssertNil(attempt(ids))
+        preset.customSnapZones = []
+        preset.automaticSnapProfiles = true
+        XCTAssertNil(attempt(ids))
+        preset.automaticSnapProfiles = false
+        preset.snapProfiles = [SnapLayoutProfile(name: "New", displayIDs: ids, zones: [])]
+        XCTAssertNil(attempt(ids))
+        preset = Preset(name: "AOM")
+        XCTAssertNil(attempt(ids))
+    }
+
+    func testRenamingAnActiveProfilePreservesItsOwnZonesAndOptions() throws {
+        var preset = Preset(name: "AOM")
+        let ids = ["mac"]
+        let active = SnapLayoutProfile(name: "Home", displayIDs: ids, zones: [CustomSnapZone.Layout.center.zone()],
+                                       requiresOption: true, showsPreview: false)
+        preset.automaticSnapProfiles = true
+        preset.snapProfiles = [active]
+        let draft = SnapProfileDraft(preset: preset, displays: ids)
+        let changed = try XCTUnwrap(draft.saving("Home 2", confirming: active, current: draft, liveIDs: ids, screenCount: 1))
+        var expected = active
+        expected.name = "Home 2"
+        XCTAssertEqual(changed, [expected])
+        XCTAssertNil(draft.saving("", confirming: active, current: draft, liveIDs: ids, screenCount: 1))
+    }
+
+    @MainActor func testManualGalleryOnlyOffersNextDisplayWhenConnected() {
+        for layout in CustomSnapZone.Layout.allCases {
+            XCTAssertEqual(ModernWindowSnappingView.canTile(layout, displayCount: 1), layout != .nextDisplay)
+            XCTAssertTrue(ModernWindowSnappingView.canTile(layout, displayCount: 2))
+        }
+        XCTAssertFalse(ModernWindowSnappingView.canTile(.nextDisplay, displayCount: 0))
     }
 
     func testMapAndControlsFitWithoutSqueezingMultipleDisplays() {
