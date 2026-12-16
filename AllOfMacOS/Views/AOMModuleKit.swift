@@ -87,8 +87,6 @@ struct AOMIconButton: View {
     let label: String
     var role: ButtonRole?
     let action: () -> Void
-    @State private var hovering = false
-    @Environment(\.isEnabled) private var isEnabled
 
     init(_ symbol: String, label: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
         self.symbol = symbol
@@ -102,19 +100,41 @@ struct AOMIconButton: View {
             Image(systemName: symbol)
                 .font(AOMFont.body.weight(.medium))
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(role == .destructive ? AOMColor.dangerText
-                                                      : (hovering && isEnabled ? AOMColor.text : AOMColor.textSecondary))
-                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                .background(hovering && isEnabled ? AOMColor.rowHover : .clear,
-                            in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .opacity(isEnabled ? 1 : 0.4)
-        .onHover { hovering = $0 }
-        .aomAnimation(.quick, value: hovering)
+        .buttonStyle(AOMIconButtonStyle(destructive: role == .destructive))
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+
+/// 8.4 (HIG Buttons: a custom button always shows its press): the icon
+/// button had a hover wash only; a press now deepens it and dips the button.
+private struct AOMIconButtonStyle: ButtonStyle {
+    let destructive: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        AOMIconButtonBody(configuration: configuration, destructive: destructive)
+    }
+}
+
+private struct AOMIconButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let destructive: Bool
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let lit = isEnabled && (hovering || configuration.isPressed)
+        configuration.label
+            .foregroundStyle(destructive ? AOMColor.dangerText : (lit ? AOMColor.text : AOMColor.textSecondary))
+            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+            .background(configuration.isPressed ? Color.primary.opacity(0.14) : (lit ? AOMColor.rowHover : .clear),
+                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? 1 : 0.4)
+            .aomPressDip(configuration.isPressed)
+            .onHover { hovering = $0 }
+            .aomAnimation(.quick, value: hovering)
     }
 }
 

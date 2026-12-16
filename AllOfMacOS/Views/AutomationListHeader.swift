@@ -24,7 +24,7 @@ struct AOMStatusStrip: View {
             Spacer(minLength: AOMSpace.x1)
             Button(actionTitle, action: action)
                 .buttonStyle(AOMSoftButtonStyle())
-                .controlSize(.mini)
+                .controlSize(.small)
         }
         .padding(.horizontal, AOMSpace.x3)
         .frame(height: 32)

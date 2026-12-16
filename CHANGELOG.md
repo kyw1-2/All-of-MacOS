@@ -1,3 +1,11 @@
+## [8.4.0] - 2026-12-16 — Bigger buttons that answer, text you can read
+
+- Press: every AOM button style shows its press (HIG Buttons). Buttons and tiles dip to 97 % and spring back, and the fill deepens; rows and cards change fill only; Reduce Motion keeps the fill without the dip. Icon buttons had a hover wash only and now have a press fill too.
+- Sizes (HIG and WCAG floors): buttons are mini 20, small 24, regular 28, large 36 and extra large 44 pt (large and extra large are capsules); icon buttons 28×28; setting rows 36 pt, 44 with a description, with regular pop-ups and steppers and small switches. Pages and cards default to regular controls and an empty page's starting action is large; inspectors, popovers, tables, the floating mixer and the menu bar panel stay small.
+- Text: metadata and row descriptions are 12 pt (Callout), badges and keycaps 11 pt; 24 hard-coded 10–11 pt labels (the selection size, the HiDPI badge, ⌘-number keycaps, touch labels, the launcher's AI tags) move up a step.
+- Nothing behind hover: the feature directory always shows each page's shortcut; a selected Clipboard card keeps Copy, Pin and Delete, and a selected panel card keeps Rename. Buttons over thumbnails still wait for the pointer.
+- Design: DESIGN.md retires "Nothing scales" and sets size by importance; docs/design-8.4.md has the sources (Apple HIG, WWDC25, Raycast, NN/g, WCAG), the Ghidra counts across 37 apps and the CI results.
+
 ## [8.3.0] - 2026-12-16 — A line-by-line UI pass
 
 - Shortcuts: one rule for all six recorders (Capture, Clipboard, Text Actions, Menu Bar, the tutorial and the launcher's hot keys): ⇧ or ⌥ without ⌘ or ⌃ on a key that types or selects text is refused with the reason; F-keys and ⌥Space stay free, saved keys keep working, and the F-key list exists once instead of three times.

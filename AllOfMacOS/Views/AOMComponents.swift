@@ -55,7 +55,9 @@ struct AOMPage<Content: View>: View {
             // Lazy: a page builds only the sections on screen, so opening it
             // no longer creates every switch, pop-up and chart below the fold.
             LazyVStack(alignment: .leading, spacing: spacing) { content }
-                .controlSize(.small)
+                // 8.4 (design-8.4 R1): pages default to regular controls;
+                // inspectors, list rows and logs keep their own small size.
+                .controlSize(.regular)
                 .frame(maxWidth: maxWidth ?? pageTab?.archetype.maxWidth ?? AOMSize.contentMaxWidth, alignment: .leading)
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.pageTop)
@@ -456,7 +458,8 @@ struct AOMSettingRow<Control: View>: View {
             control
                 .labelsHidden()
                 .toggleStyle(AOMRowSwitchStyle())
-                .controlSize(.small)
+                // 8.4 (design-8.4 R1): regular pop-ups and steppers.
+                .controlSize(.regular)
                 .fixedSize()
         }
         .padding(.leading, AOMSpace.rowInset + (indent ? AOMSpace.x5 : 0))
@@ -626,13 +629,14 @@ struct AOMToggleRow: View {
     }
 }
 
-/// Switches in grouped rows are mini switches so rows keep control height (R24).
-/// Checkboxes and other explicit styles set on the control itself still win.
+/// Switches in grouped rows are small switches (R24; 8.4: mini → small, a
+/// bigger target in the taller rows). Checkboxes and other explicit styles set
+/// on the control itself still win.
 struct AOMRowSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Toggle(configuration)
             .toggleStyle(.switch)
-            .controlSize(.mini)
+            .controlSize(.small)
     }
 }
 
@@ -1205,10 +1209,10 @@ struct AOMNotice<Actions: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: AOMSpace.x2) { actions }
                 .buttonStyle(AOMSoftButtonStyle())
-                .controlSize(.small)
+                .controlSize(.regular)
                 .fixedSize()
         }
-        // 8 pt above and below a small button, the row inset at the sides.
+        // 8 pt above and below a regular button (8.4), the row inset at the sides.
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x2)
         .background(AOMColor.surface, in: shape)

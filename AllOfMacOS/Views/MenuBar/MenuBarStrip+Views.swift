@@ -58,7 +58,7 @@ struct MenuBarStripView: View {
 
     private func barButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(AOMFont.callout.weight(.medium)).frame(width: 24, height: 24)
+            Image(systemName: symbol).font(AOMFont.callout.weight(.medium)).frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

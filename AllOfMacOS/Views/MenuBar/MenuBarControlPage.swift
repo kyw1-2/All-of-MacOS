@@ -111,7 +111,6 @@ struct MenuBarControlPage: View {
                     Label(setupDone || PresetManager.isUIPreview ? "Icon Guide" : "Set Up Icons…",
                           systemImage: "questionmark.circle")
                 }
-                .controlSize(.small)
                 .help("Learn how to place and reveal menu bar icons")
             }
         } else {
@@ -211,7 +210,6 @@ struct MenuBarControlPage: View {
                 Label("Read Icons Again", systemImage: "arrow.clockwise")
             }
         }
-        .controlSize(.small)
         .disabled(layout.busy)
         .help("Retries reading menu bar icons without moving them")
     }
@@ -232,7 +230,6 @@ struct MenuBarControlPage: View {
             }
         }
         .fixedSize()
-        .controlSize(.small)
         .help("General, Bar, Hotkeys, Advanced, Weather and Scripts")
     }
 

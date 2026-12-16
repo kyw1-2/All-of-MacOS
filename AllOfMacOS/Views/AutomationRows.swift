@@ -114,7 +114,7 @@ struct AOMAutomationRow: View, Equatable {
                     Toggle("Enabled", isOn: Binding(get: { trigger.isEnabled }, set: setEnabled))
                         .labelsHidden()
                         .toggleStyle(.switch)
-                        .controlSize(.mini)
+                        .controlSize(.small)
                         .disabled(trigger.valueBindingIssue != nil)
                         .accessibilityLabel("Enable \(trigger.aomListTitle)")
                 }

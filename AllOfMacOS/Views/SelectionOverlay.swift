@@ -813,7 +813,7 @@ private struct SelectionView: View {
             // Window Information Pill (App Name, Window Title, Dimensions)
             HStack(spacing: 6) {
                 Image(systemName: "macwindow")
-                    .aomText(.system(.subheadline, weight: .semibold), Color.accentColor)
+                    .aomText(.system(.callout, weight: .semibold), Color.accentColor)
 
                 Text(target.appName)
                     .aomText(.system(.callout, weight: .bold), .white)
@@ -822,7 +822,7 @@ private struct SelectionView: View {
                     Text("•")
                         .foregroundStyle(.white.opacity(0.5))
                     Text(target.title)
-                        .font(.system(.subheadline, weight: .medium))
+                        .font(.system(.callout, weight: .medium))
                         .lineLimit(1)
                         .foregroundStyle(.white.opacity(0.9))
                 }
@@ -849,7 +849,7 @@ private struct SelectionView: View {
         let height: Int = Int(size.height)
         let label: LocalizedStringKey = "\(width) × \(height)"
         return Text(label)
-            .font(.system(.caption2, design: .rounded, weight: .semibold).monospacedDigit())
+            .font(.system(.subheadline, design: .rounded, weight: .semibold).monospacedDigit())
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
             .background(Color.white.opacity(0.2), in: Capsule())
@@ -861,7 +861,7 @@ private struct SelectionView: View {
             Image(systemName: "camera.fill")
                 .font(.system(.body, weight: .bold))
             Text("Click to capture")
-                .font(.system(.subheadline, weight: .semibold))
+                .font(.system(.callout, weight: .semibold))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 8)
@@ -920,18 +920,18 @@ private struct SelectionView: View {
         HStack(spacing: 7) {
             if state.mode == .window {
                 Image(systemName: "camera.fill")
-                    .aomText(.system(.subheadline, weight: .semibold), Color.accentColor)
+                    .aomText(.system(.callout, weight: .semibold), Color.accentColor)
                 Text("Click a window to capture it.")
                     .font(.system(.body, weight: .semibold))
                 Text("Space for area · Esc to cancel")
-                    .aomText(.system(.subheadline), .white.opacity(0.85))
+                    .aomText(.system(.callout), .white.opacity(0.85))
             } else {
                 Image(systemName: "viewfinder")
-                    .aomText(.system(.subheadline, weight: .semibold), Color.accentColor)
+                    .aomText(.system(.callout, weight: .semibold), Color.accentColor)
                 Text(state.scope.areaInstruction)
                     .font(.system(.body, weight: .semibold))
                 Text(state.scope.areaShortcuts)
-                    .aomText(.system(.subheadline), .white.opacity(0.85))
+                    .aomText(.system(.callout), .white.opacity(0.85))
             }
         }
         .foregroundStyle(.white)
@@ -949,7 +949,7 @@ private struct SelectionView: View {
     private func dimensionLabel(rect: CGRect) -> some View {
         let pixels = pixelSize(for: rect)
         return Text("\(Int(pixels.width)) × \(Int(pixels.height))")
-            .font(.system(.subheadline, design: .rounded, weight: .semibold))
+            .font(.system(.callout, design: .rounded, weight: .semibold))
             .monospacedDigit()
             .foregroundStyle(.white)
             .padding(.horizontal, 7)
@@ -972,7 +972,7 @@ private struct SelectionView: View {
 
             // A small coordinate readout beside the cursor
             Text("\(Int((pointer.x * screen.backingScaleFactor).rounded())), \(Int((pointer.y * screen.backingScaleFactor).rounded()))")
-                .font(.system(.caption2, design: .rounded))
+                .font(.system(.subheadline, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .padding(.horizontal, 5)
@@ -1265,9 +1265,9 @@ private struct AllInOneToolbar: View {
         return Button { state.toggleRatioMenu() } label: {
             HStack(spacing: 3) {
                 Image(systemName: locked ? "lock.fill" : "aspectratio")
-                    .font(.system(.subheadline, weight: .semibold))
+                    .font(.system(.callout, weight: .semibold))
                 Text(locked ? state.aspectRatio.title : "Ratio")
-                    .font(.system(.subheadline, weight: .semibold).monospacedDigit())
+                    .font(.system(.callout, weight: .semibold).monospacedDigit())
                 Image(systemName: "chevron.down").font(.system(.caption2, weight: .bold))
             }
             .foregroundStyle(locked ? Color.white : Color.primary)
@@ -1441,7 +1441,7 @@ private struct MagnifierView: View {
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.35), lineWidth: 1))
 
             Text("\(Int((pointer.x * screen.backingScaleFactor).rounded())), \(Int((pointer.y * screen.backingScaleFactor).rounded()))")
-                .aomText(.system(.caption2, design: .rounded, weight: .medium).monospacedDigit(), .white)
+                .aomText(.system(.subheadline, design: .rounded, weight: .medium).monospacedDigit(), .white)
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(.black.opacity(0.8), in: Capsule())
         }

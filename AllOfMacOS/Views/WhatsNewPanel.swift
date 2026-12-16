@@ -29,6 +29,19 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.4.0
+        Item(version: "8.4.0", symbol: "hand.tap", title: "Buttons That Answer a Press",
+             detail: "Buttons and tiles dip when you press them and spring back. Page buttons are a size larger, icon buttons are 28 pt, and an empty page starts with a large button.",
+             note: "Improved"),
+        Item(version: "8.4.0", symbol: "textformat.size", title: "Larger Details",
+             detail: "Row descriptions, counts and times are 12 pt and badges 11 pt. Nothing in AOM is set smaller.",
+             note: "Improved"),
+        Item(version: "8.4.0", symbol: "slider.horizontal.3", title: "Roomier Setting Rows",
+             detail: "Setting rows are taller, with regular menus and steppers and larger switches. Inspectors, popovers and the menu bar panel stay compact.",
+             note: "Improved"),
+        Item(version: "8.4.0", symbol: "cursorarrow.rays", title: "Actions Without Hovering",
+             detail: "Page shortcuts are always shown, and a selected clipboard card keeps Copy, Pin, Delete and Rename in view.",
+             module: .clipboard, note: "Improved"),
         // 8.3.0
         Item(version: "8.3.0", symbol: "keyboard", title: "Shortcuts That Leave Typing Alone",
              detail: "Every shortcut recorder and the launcher refuse keys that type or select text, like ⇧A or ⌥E. F-keys and ⌥Space stay free.",

@@ -178,7 +178,7 @@ private struct QuickAccessDiagnosticsView: View {
                 Spacer(minLength: 0)
             }
             Text(resultDescription)
-                .aomText(.system(.caption, design: .monospaced), receivedBytesMatch ? .green : .secondary)
+                .aomText(.system(.subheadline, design: .monospaced), receivedBytesMatch ? .green : .secondary)
 
             Divider()
             Text("Live permission checks").font(AOMFont.caption.weight(.semibold))

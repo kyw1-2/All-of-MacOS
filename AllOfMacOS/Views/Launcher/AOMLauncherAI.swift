@@ -223,7 +223,7 @@ private struct AOMCodeBlock: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(language.isEmpty ? "code" : language)
-                    .aomText(.system(.subheadline, design: .monospaced).weight(.medium), AOMCraftColor.inkTertiary)
+                    .aomText(.system(.callout, design: .monospaced).weight(.medium), AOMCraftColor.inkTertiary)
                 Spacer()
                 Button {
                     let board = NSPasteboard.general

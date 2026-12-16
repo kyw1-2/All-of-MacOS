@@ -249,7 +249,8 @@ struct ClipboardCardView: View, Equatable {
                     Text(metadataLabel).font(compact ? AOMFont.caption : AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                         .truncationMode(entry.kind == .file ? .head : .tail)
                     if entry.kind != .image { Spacer(minLength: 0) }
-                    if isHovered && entry.kind != .image {
+                    // 8.4: the selected card keeps Rename visible, not only on hover.
+                    if (isHovered || isSelected) && entry.kind != .image {
                         Button { beginTitleEdit() } label: { Image(systemName: "pencil").font(AOMFont.badge) }
                             .buttonStyle(.plain).help("Rename Item")
                     }

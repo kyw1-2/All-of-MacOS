@@ -111,7 +111,7 @@ struct ActionCardView: View {
             .accessibilityValue(optionsVisible ? "Expanded" : "Collapsed")
             Toggle("Enabled", isOn: Binding(get: { action.isEnabled }, set: { _ in onToggleEnable() }))
                 .toggleStyle(.switch)
-                .controlSize(.mini)
+                .controlSize(.small)
                 .labelsHidden()
                 .help(action.isEnabled ? "Turn this step off" : "Turn this step on")
                 .accessibilityLabel("Step \(index) enabled")

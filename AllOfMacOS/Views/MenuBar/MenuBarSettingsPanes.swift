@@ -67,7 +67,6 @@ struct MenuBarGeneralPane: View {
                     Button("Show All") { MenuBarHider.shared.revealFromTrigger(includeAlways: true) }
                     Button("Hide") { MenuBarHider.shared.hideFromTrigger() }
                 }
-                .controlSize(.small)
             }
             .disabled(!on)
         }
@@ -673,7 +672,6 @@ struct MenuBarAOMMenuPane: View {
                 .fixedSize(horizontal: false, vertical: true)
             Button("Edit Menu…") { AOMMenuEditorNavigation.open(target: .menu) }
         }
-        .controlSize(.small)
     }
 
     private var panelSummary: String {

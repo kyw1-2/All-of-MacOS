@@ -87,8 +87,10 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
    (grey when the window is inactive or the search field has the keyboard); a selected row a full-row fill. The
    focus ring shows only after a navigation key (`AOMFocusVisibility`); a click never draws one. Text fields keep
    the system's own ring unless they sit in a rounded bar, which then shows focus on the bar.
-6. *Quiet interaction.* Hover is a 5 % fill, press 10 %, 0.12 s ease-out; no scale on rows or cards; objects lift
-   (shadow) on hover. Panels open in 0.2 s, no bounce. Reduce Motion crossfades.
+6. *Interaction answers.* Hover is a 5 % fill, press 10 %, 0.12 s ease-out. A button or tile also dips to 97 %
+   while pressed and springs back (`AOMMotion.pressScale`, `pressSpring`; HIG Buttons: a custom button always
+   shows its press); rows and cards change fill only, so a list never ripples, and Reduce Motion keeps the fill
+   without the dip. Objects lift (shadow) on hover. Panels open in 0.2 s, no bounce. Reduce Motion crossfades.
 7. *Copy is short.* Titles are nouns ("Clipboard"), state is words in a pill ("On · 1,204 clips"), buttons are
    verbs. No "is on" sentences as titles, no helper line under every row.
 8. *Sidebar like the system's.* Use `List(.sidebar)` with neutral SF Symbols and native selection.
@@ -111,9 +113,11 @@ Controls and page chrome never take an identity colour.
   `gaugeValue`).
 - One window title, in native toolbar chrome. Workspace can lead with the task and current context without a
   duplicate oversized title. A tool starts with its state or working control and no decorative mark.
-- Rows and sentences: Body 13 regular or medium; section titles semibold; metadata 11–12.
+- Rows and sentences: Body 13 regular or medium; section titles semibold; metadata 12 (`AOMFont.caption` is
+  Callout since 8.4); 11 only for badges, keycaps and units (`AOMFont.badge`).
 - Text styles, not fixed sizes: no numeric `.system(size:)`; sizes above Large Title live in `AOMDisplaySize`.
-- Nothing in a sentence is below 11 pt (`AOMFont.caption`).
+- Nothing in a sentence is below 12 pt, and nothing at all below 11 pt (8.4). Hierarchy comes from weight and
+  colour, never from smaller type.
 - Section titles (`AOMSectionTitle`, `AOMFont.section`) are Title 3 semibold in the label colour, a size
   above the rows; the count beside them stays secondary.
 - Headings are title style, as System Settings sets its groups: section titles, Settings groups and the launcher's
@@ -134,7 +138,7 @@ Controls and page chrome never take an identity colour.
   appearances.
 - No page-wide tints, bands or rails. `AOMPageTint` is a content background, not a sidebar or toolbar backdrop.
 - Hover and press are one curve, `AOMMotion.hoverCurve` (0.12 s ease-out): rows 5 % and 10 % of the label colour,
-  buttons a soft fill one step deeper. Nothing scales.
+  buttons a soft fill one step deeper plus the 97 % dip on `pressSpring`. Rows, cards and lists never scale.
 
 ## Header and sidebar
 
@@ -176,7 +180,7 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   page draws a band, rail or stations; Audio opens on its master line (a card), then its channels; Workspace on
   the launcher field, with recent work before the tools; Capture's stage fits without upscaling and pans within
   the capture;
-- no 10 pt secondary sentences; fixed sizes that equal a text style use the style;
+- no secondary sentences below 12 pt and no text below 11 pt; fixed sizes that equal a text style use the style;
 - no emoji as icons; menus mark the current choice with the system checkmark (`Toggle`), not "✓" in the title;
 - page headers read as phrases (no "A · B" strings, no "Word — fragment" labels);
 - a dotted metadata line has three parts at most (`AOMMeta`, `aomMetaLine()`); lists and sentences use commas;
@@ -238,9 +242,17 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   Borders); glass is never a card's fill; the object radius is 14; hover and press take 0.12 s (`hoverCurve`);
   a tool header keeps its explanation behind ⓘ (`toolText` has no subtitle line); the sidebar mark is
   `AOMSidebarGlyph` with no tile; scope chips are text-only with a label fill for the selection.
+- since 8.4: size follows importance (`AOMButtonMetrics`: mini 20, small 24, regular 28, large 36, extra
+  large 44; large and extra large are capsules). Pages and cards default to regular controls (`AOMPage`); an
+  empty page's starting action is large; inspectors, popovers, tables, the floating mixer and the menu bar panel
+  stay small, the dense exception Apple keeps. Icon buttons are 28×28 (`AOMIcon.hitArea`). An action or value
+  appears without hover: a page's shortcut is always shown, and a selected card keeps its actions; only buttons
+  over a thumbnail wait for the pointer, as in other capture and clipboard apps.
 
 ## Retired rules (and why)
 
+- **"Nothing scales"** (7.30–8.3): a button that only deepened its fill felt dead to the user, and HIG Buttons
+  asks every custom button for a visible press state. Since 8.4 buttons and tiles dip; rows and cards still don't.
 - **"Never bold"** (7.30–7.33): it flattened every page into one weight. A page title is bold at Large Title size,
   as Music and the App Store set theirs, and macOS sets sheet titles bold.
 - **Line colours** (7.34–7.38): a band and rule in the tool's colour on top of every page, a rail with stations
@@ -262,8 +274,8 @@ announces where it is, and gets the keyboard back after a move, a rename or Dese
 
 ## Rows
 
-One settings row for every page: `AOMSettingRow` (30 pt, 38 with a description, 20 pt glyph, one indent rule,
-small controls). Settings' `HubRowShell` only forwards to it; a switch row's title flips its switch through
+One settings row for every page: `AOMSettingRow` (36 pt, 44 with a description, 20 pt glyph, one indent rule,
+regular pop-ups and steppers, small switches; 8.4). Settings' `HubRowShell` only forwards to it; a switch row's title flips its switch through
 `onLabelTap`. A description wraps to a second line before it truncates (`AOMSettingRowText.detailLines`), and so
 does a section title (`AOMSectionTitleText.lines`); when a title, its detail and its button don't fit on one line,
 the detail moves under the title and wraps (`AOMSectionTitleText.detailLines`).

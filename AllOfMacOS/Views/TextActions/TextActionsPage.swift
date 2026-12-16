@@ -118,7 +118,7 @@ struct TextActionsPage: View {
                             .disabled(!settings.isOn)
                             .labelsHidden()
                             .toggleStyle(.switch)
-                            .controlSize(.mini)
+                            .controlSize(.small)
                             .accessibilityLabel("Include \(action.id.title) on the Selection Bar")
                             .help(settings.isOn
                                   ? (action.isOn ? "Leave \(action.id.title) off the bar" : "Put \(action.id.title) on the bar")

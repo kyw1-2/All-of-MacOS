@@ -1,13 +1,13 @@
-# AOM 8.4 계획: 큼직하고 반응하는 버튼, 잘 읽히는 글씨, 가려지지 않는 정보
+# AOM 8.4: 큼직하고 반응하는 버튼, 잘 읽히는 글씨, 가려지지 않는 정보
 
-8.3.0 다음 빌드에서 할 일이다. 사용자가 바란 것은 네 가지다.
+8.4.0(빌드 2026121604)에 적용했다. 사용자가 바란 것은 네 가지다.
 
 - 버튼이 큼직할 것
 - 누르면 반응할 것
 - 글씨가 너무 작지 않을 것
 - 그러면서도 필요한 정보는 계속 보일 것
 
-이 문서는 근거와 측정, 규칙, 적용 순서를 정리한다. 코드는 아직 바꾸지 않았다.
+이 문서는 근거와 측정, 규칙, 적용 순서를 정리한다. §1–§7은 계획 때 쓴 그대로 두었다. 실제로 바꾼 것은 §8, CI 결과는 §9, 참고 자료는 §10에 있다.
 
 ## 1. 근거
 
@@ -173,7 +173,50 @@ AOM 버튼은 `AOMButtonMetrics`로 직접 그리므로 macOS 14·15에서도 �
 - 그 만큼은 드문 설정을 Advanced로 옮기고, 넓은 창에서 카드 두 개를 나란히 두어 메운다.
 - 거의 모든 스냅샷이 바뀌므로, 8.4는 화면을 하나씩 보면서 확인해야 한다.
 
-## 8. 참고 자료
+## 8. 8.4.0에 적용한 것
+
+계획과 달라진 숫자: 버튼 높이를 계획(regular 26, extra large 38)보다 한 단계씩 더 올려, 공개된 기준선에 맞췄다.
+
+| 크기 | 8.3 | 8.4 | 기준 |
+|---|---|---|---|
+| mini | 18 | 20 | HIG: macOS 컨트롤 최소 20×20 |
+| small | 22 | 24 | WCAG 2.5.8: 24×24 |
+| regular | 26 | 28 | HIG: macOS 컨트롤 기본 28×28 |
+| large | 32 | 36 | |
+| extra large | 38 | 44 | HIG Buttons: 클릭 영역 44×44 |
+
+large와 extra large는 macOS 26처럼 캡슐 모양이다. 글씨도 크기를 따라 한 단계씩 올렸다(mini 11, extra large Title 3).
+
+**공통 부품** (앱 전체에 바로 퍼진다)
+- 행: `AOMSize.rowStandard` 30→36, `rowDetail` 38→44, `rowSingle` 26→30, `rowDouble` 38→42.
+- 설정 행(`AOMSettingRow`, 450여 곳): 팝업과 스테퍼 small→regular, 스위치 mini→small.
+- 아이콘 버튼(`AOMIconButton` 50곳): 24→28 pt. 전에는 호버 채움만 있었는데, 누르면 채움이 진해지고 살짝 들어간다.
+- 글씨: `AOMFont.caption` Subheadline 11→Callout 12(557곳), `AOMFont.badge` 10→11(51곳).
+- 페이지(`AOMPage`)와 알림(`AOMNotice`)의 기본 컨트롤 small→regular. 빈 페이지의 시작 버튼(`AOMEmptyState`) regular→large.
+
+**눌림 반응** (R3)
+- `AOMMotion.pressScale` 0.97, `pressSpring`(response 0.22, damping 0.62)을 더했다.
+- 버튼 스타일 12개가 모두 반응한다. 버튼과 타일 10개는 97 %로 들어가고, `AOMRowButtonStyle`은 메뉴 막대 패널의 Quick Actions 격자에서만 들어간다(`dips: true`). 목록 행은 채움만 바뀐다. 나머지 2개(Destructive, Tinted)는 Soft를 감싸서 그대로 따라온다.
+- 동작 줄이기가 켜져 있으면 크기는 그대로, 채움만 바뀐다.
+
+**페이지와 카드**
+- 직접 지정한 `.controlSize(.small)` 23곳을 뺐다(System Tools 타일 버튼, Hardware Care, Display Refresh, Audio의 Refresh·EQ·Edit…·Center·Read Again, Capture Studio 본문 3곳, Menu Bar 페이지 3곳, Settings의 Launcher·Menu Bar 버튼 4곳 등). 남은 188곳은 인스펙터, 팝오버, 표, 떠 있는 믹서, 메뉴 막대 패널, 로딩 표시다.
+- 행과 카드 안의 `.controlSize(.mini)` 9곳(로딩 표시 제외)을 small로 올렸다. 남은 mini는 로딩 표시 5곳뿐이다.
+- 28 pt보다 작던 아이콘 버튼 3곳(메뉴 막대 줄의 버튼, 레이아웃 편집기의 펼침 화살표, 녹화 막대의 다시 시작)을 28로 올렸다. 색 견본 옆의 +와 기호 격자는 견본 크기에 맞춰 두었다.
+- 숫자로 박힌 10–11 pt 글씨 24줄(8개 파일: 선택 영역 크기, HiDPI 배지, ⌘숫자 키캡, 터치 표시, Launcher AI 태그 등)을 한 단계 올렸다. 아이콘 글리프 3곳은 그대로 두었다.
+
+**가려진 정보** (R4)
+- 기능 목록의 페이지 단축키가 호버할 때만 보이던 것을 늘 보이게 했다.
+- Clipboard Studio 카드의 Copy·Pin·Delete와 Clipboard 패널 카드의 Rename이 선택된 카드에서도 보인다. 키보드로 고른 카드에서도 손이 닿는다.
+- 썸네일 위의 버튼(Capture Studio, Quick Access 오버레이)은 다른 캡처 앱처럼 호버로 둔다.
+- 나머지 호버 분기(자동화 행, 칩, Launcher 행)는 채움만 바꾸는 곳이라 정보가 숨지 않는다.
+
+**하지 않은 것**
+- 페이지마다 extra large 버튼 하나: 주 동작이 하나로 정해지는 페이지가 빈 페이지뿐이라, 빈 페이지의 시작 버튼만 large로 했다. 버튼을 억지로 키우면 HIG가 말하는 "크기 대신 스타일로 구분"에 어긋난다.
+- 드문 설정을 Advanced로 옮기기: 스냅샷에서 행이 커져 정말 넘치는 페이지가 보일 때 한다.
+- 새 햅틱, 크기 설정: §6 그대로.
+
+## 10. 참고 자료
 
 이번 주제로 60여 개를 찾았고, 그중 실제로 쓴 것만 적는다. 8.3의 139개는 `docs/design-8.3.md`에 있다.
 

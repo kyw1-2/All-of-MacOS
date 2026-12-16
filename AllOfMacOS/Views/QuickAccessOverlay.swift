@@ -1273,6 +1273,7 @@ private struct QuickAccessIconStyle: ButtonStyle {
             .background(AOMFeatureColor.mediaControl(pressed: configuration.isPressed, hovering: hovering), in: Circle())
             .overlay(Circle().strokeBorder(AOMFeatureColor.mediaControlEdge(hovering: hovering), lineWidth: 0.5))
             .contentShape(Circle())
+            .aomPressDip(configuration.isPressed)
             .onHover { hovering = $0 }
     }
 }
@@ -1280,10 +1281,11 @@ private struct QuickAccessIconStyle: ButtonStyle {
 private struct QuickAccessPillStyle: ButtonStyle {
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
-        // 7.46: quiet press — the fill deepens (mediaPill), no scale.
+        // 8.4: the fill deepens (mediaPill) and the pill dips (DESIGN.md §6).
         configuration.label
             .background(AOMFeatureColor.mediaPill(pressed: configuration.isPressed, hovering: hovering), in: Capsule())
             .overlay(Capsule().strokeBorder(AOMFeatureColor.mediaPillEdge(hovering: hovering), lineWidth: 0.5))
+            .aomPressDip(configuration.isPressed)
             .onHover { hovering = $0 }
             .aomAnimation(.quick, value: hovering)
     }

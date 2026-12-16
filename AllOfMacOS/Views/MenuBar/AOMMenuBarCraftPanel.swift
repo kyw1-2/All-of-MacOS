@@ -875,7 +875,7 @@ struct AOMMenuBarCraftPanel: View {
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: columns), spacing: AOMSpace.x2) {
             ForEach(items.prefix(Self.quickVisible(count: items.count, columns: columns))) { item in
                 Button(action: item.run) { quickCell(symbol: item.symbol, title: item.title) }
-                    .buttonStyle(AOMRowButtonStyle(radius: AOMMenuBarPanelStyle.rowRadius))
+                    .buttonStyle(AOMRowButtonStyle(radius: AOMMenuBarPanelStyle.rowRadius, dips: true))
                     .disabled(!item.isEnabled)
                     .help(item.fullTitle ?? item.title)
                     .accessibilityLabel(item.fullTitle ?? item.title)

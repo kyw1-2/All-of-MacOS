@@ -20,40 +20,46 @@ import UniformTypeIdentifiers
 // Increase Contrast adds a solid edge.
 
 enum AOMButtonMetrics {
+    /// 8.4 (design-8.4 R1): a step taller each, on the published floors —
+    /// mini 20 (HIG's macOS minimum control), small 24 (WCAG 2.5.8), regular
+    /// 28 (HIG's macOS default), large 36, extra large 44 (HIG Buttons' hit
+    /// region). Large and extra large are capsules, as on macOS 26.
     static func height(_ size: ControlSize) -> CGFloat {
         switch size {
-        case .mini: return 18
-        case .small: return 22
-        case .large: return 32
-        case .extraLarge: return 38
-        default: return 26
+        case .mini: return 20
+        case .small: return 24
+        case .large: return 36
+        case .extraLarge: return 44
+        default: return 28
         }
     }
 
     static func font(_ size: ControlSize) -> Font {
         switch size {
-        case .mini: return .caption.weight(.medium)
+        case .mini: return .subheadline.weight(.medium)
         case .small: return .callout.weight(.medium)
-        case .large, .extraLarge: return .body.weight(.semibold)
+        case .large: return .body.weight(.semibold)
+        case .extraLarge: return .title3.weight(.semibold)
         default: return .body.weight(.medium)
         }
     }
 
     static func horizontalPadding(_ size: ControlSize) -> CGFloat {
         switch size {
-        case .mini: return 6
-        case .small: return 8
-        case .large, .extraLarge: return 14
-        default: return 11
+        case .mini: return 7
+        case .small: return 10
+        case .large: return 16
+        case .extraLarge: return 20
+        default: return 12
         }
     }
 
     static func radius(_ size: ControlSize) -> CGFloat {
         switch size {
-        case .mini: return 4
-        case .small: return 6
-        case .large, .extraLarge: return 9
-        default: return 7
+        case .mini: return 5
+        case .small: return 7
+        case .large, .extraLarge: return height(size) / 2
+        default: return 8
         }
     }
 }
@@ -84,7 +90,7 @@ private struct AOMButtonBody: View {
 
     /// 7.40: the hover and press fades were literals that ignored Reduce Motion.
     private static let hoverCurve = AOMMotion.hoverCurve
-    private static let pressCurve = AOMMotion.hoverCurve
+    private static let pressCurve = AOMMotion.pressSpring
 
     private var destructive: Bool { configuration.role == .destructive }
 
@@ -120,6 +126,8 @@ private struct AOMButtonBody: View {
             }
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.42)
+            // 8.4: a press dips the button and springs back (DESIGN.md §6).
+            .scaleEffect(configuration.isPressed && !reduceMotion ? AOMMotion.pressScale : 1)
             .onHover { inside in if isEnabled { hovering = inside } else { hovering = false } }
             .animation(reduceMotion ? nil : Self.hoverCurve, value: hovering)
             .animation(reduceMotion ? nil : Self.pressCurve, value: configuration.isPressed)
@@ -129,6 +137,22 @@ private struct AOMButtonBody: View {
 extension View {
     /// The page default: buttons without a style of their own become soft.
     func aomButtonDefaults() -> some View { buttonStyle(AOMSoftButtonStyle()) }
+
+    /// 8.4 (HIG Buttons: "Always include a press state for a custom button"):
+    /// a button or tile dips while pressed and springs back. Rows and cards
+    /// don't move; Reduce Motion keeps only the fill change.
+    func aomPressDip(_ pressed: Bool) -> some View { modifier(AOMPressDip(pressed: pressed)) }
+}
+
+private struct AOMPressDip: ViewModifier {
+    let pressed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed && !reduceMotion ? AOMMotion.pressScale : 1)
+            .animation(reduceMotion ? nil : AOMMotion.pressSpring, value: pressed)
+    }
 }
 
 // Settings-row controls for the 3.3.3 audio and capture pages, built only on

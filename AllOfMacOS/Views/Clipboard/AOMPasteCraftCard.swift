@@ -73,7 +73,7 @@ struct AOMPasteCraftCard: View {
             // ⌘ 키 홀드 시 우상단 ⌘1~⌘9 키캡
             if showsQuickBadge, let idx = model.quickIndex, (1...9).contains(idx) {
                 Text("⌘\(idx)")
-                    .aomText(.system(.caption, design: .rounded).weight(.bold), .white)
+                    .aomText(.system(.subheadline, design: .rounded).weight(.bold), .white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                     .background(.black.opacity(0.65), in: Capsule())
@@ -166,7 +166,7 @@ struct AOMPasteCraftCard: View {
                     Text(hex.uppercased())
                         .aomText(.system(.title3, design: .monospaced).weight(.bold), fg)
                     Text("RGB \(Int(rgb.redComponent * 255)), \(Int(rgb.greenComponent * 255)), \(Int(rgb.blueComponent * 255))")
-                        .aomText(.system(.subheadline, design: .monospaced), fg)
+                        .aomText(.system(.callout, design: .monospaced), fg)
                 }
                 .padding(12)
                 .background(Color(nsColor: rgb.withAlphaComponent(1)))
@@ -175,7 +175,7 @@ struct AOMPasteCraftCard: View {
         case .code(let snippet, let language):
             VStack(alignment: .leading, spacing: 6) {
                 Text(ClipboardCodeHighlighter.attributed(snippet))
-                    .aomText(.system(.subheadline, design: .monospaced), .primary.opacity(0.9))
+                    .aomText(.system(.callout, design: .monospaced), .primary.opacity(0.9))
                     .lineLimit(7)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 4)

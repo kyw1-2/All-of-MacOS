@@ -286,7 +286,6 @@ struct CaptureStudioView: View {
                     .frame(height: CaptureFilmstrip.height)
             }
         }
-        .controlSize(.small)
         .padding(.horizontal, AOMSpace.pageMargin)
         .padding(.top, AOMSpace.pageTop)
         .padding(.bottom, AOMSpace.x3)
@@ -506,7 +505,6 @@ struct CaptureStudioView: View {
                     filterBar(frame)
                 }
             }
-            .controlSize(.small)
             .padding(.horizontal, AOMSpace.pageMargin)
             .padding(.top, AOMSpace.pageTop)
             .padding(.bottom, AOMSpace.x2)
@@ -525,7 +523,6 @@ struct CaptureStudioView: View {
                     // The ruler's settings come after the captures they sit beside.
                     ScreenRulerSection()
                 }
-                .controlSize(.small)
                 .padding(.horizontal, AOMSpace.pageMargin)
                 // Room for the selection ring above the first row.
                 .padding(.top, CaptureGalleryMetrics.gap)
@@ -2238,6 +2235,7 @@ private struct CaptureHoverActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(AOMColor.text.opacity(configuration.isPressed ? 0.12 : (hovering ? 0.07 : 0)), in: Capsule())
+            .aomPressDip(configuration.isPressed)
             .onHover { hovering = $0 }
             .aomAnimation(.hover, value: hovering)
     }

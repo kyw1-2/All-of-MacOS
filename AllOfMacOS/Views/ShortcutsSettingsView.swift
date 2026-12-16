@@ -305,7 +305,6 @@ struct LauncherShortcutSettings: View {
             } label: {
                 Label("Open Launcher", systemImage: "magnifyingglass")
             }
-            .controlSize(.small)
             .help("Open the launcher directly, even when its global shortcut is unavailable")
         }) {
             LauncherShortcutSection(embedded: true, visit: visit)
@@ -606,7 +605,6 @@ struct LauncherOptionsSettings: View {
                 guard !PresetManager.isUIPreview else { return }
                 AOMLauncherController.shared.show(query: "window")
             }
-            .controlSize(.small)
             .help("Preview the selected row size with a search for “window”")
         }) {
             LauncherDensityChoices(density: $density)

@@ -268,11 +268,11 @@ struct ClipboardPanelView: View {
                 }
                 ForEach(filterSuggestions, id: \.self) { token in
                     Button("+ " + token) { state.query = ClipboardSearchQuery.inserting(token: token, into: state.query); state.searchFocusToken = UUID() }
-                        .buttonStyle(AOMSoftButtonStyle()).controlSize(.mini)
+                        .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
                 }
                 if state.query.isEmpty {
                     ForEach(state.recentSearches.prefix(3), id: \.self) { query in
-                        Button(query) { state.query = query }.buttonStyle(AOMSoftButtonStyle()).controlSize(.mini)
+                        Button(query) { state.query = query }.buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
                     }
                 }
             }.padding(.horizontal, AOMSpace.x6).padding(.bottom, AOMSpace.x1 + AOMSpace.x0_5)

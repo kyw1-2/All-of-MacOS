@@ -204,6 +204,7 @@ private struct TextActionBarButtonBody: View {
                         .strokeBorder(AOMColor.strongLine, lineWidth: 1)
                 }
             }
+            .aomPressDip(configuration.isPressed)
             .onHover { hovering = $0 }
             .aomAnimation(.quick, value: hovering)
     }

@@ -574,6 +574,7 @@ private struct PinnedControlButtonStyle: ButtonStyle {
             configuration.label
                 .background(AOMFeatureColor.mediaControl(pressed: configuration.isPressed, hovering: hovering), in: Circle())
                 .overlay(Circle().strokeBorder(AOMFeatureColor.mediaControlEdge(hovering: hovering), lineWidth: 0.5))
+                .aomPressDip(configuration.isPressed)
                 .onHover { hovering = $0 }
                 .aomAnimation(.quick, value: hovering)
         }

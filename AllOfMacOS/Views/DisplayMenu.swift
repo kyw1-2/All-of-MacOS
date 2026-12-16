@@ -717,7 +717,7 @@ struct ResolutionSliderView: View {
 
                     if selected.isHiDPI {
                         Text("HiDPI")
-                            .aomText(.system(.caption2, weight: .bold), .white)
+                            .aomText(.system(.subheadline, weight: .bold), .white)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(Color.accentColor))
@@ -725,13 +725,13 @@ struct ResolutionSliderView: View {
 
                     if isDefault {
                         Text("Default")
-                            .aomText(.system(.caption2, weight: .medium), Color(nsColor: .secondaryLabelColor))
+                            .aomText(.system(.subheadline, weight: .medium), Color(nsColor: .secondaryLabelColor))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(Color.secondary.opacity(0.14)))
                     } else if let percentage {
                         Text("\(percentage)%")
-                            .aomText(.system(.caption2, weight: .medium).monospacedDigit(), Color(nsColor: .secondaryLabelColor))
+                            .aomText(.system(.subheadline, weight: .medium).monospacedDigit(), Color(nsColor: .secondaryLabelColor))
                     }
                 }
                 Spacer()

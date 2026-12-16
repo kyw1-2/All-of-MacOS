@@ -2084,11 +2084,12 @@ private struct ClipboardStudioCard: View, Equatable {
         .help(origin)
     }
 
-    /// The footer: the metadata at rest; Copy, Pin and Delete while hovered
-    /// (the same three the context menu holds). Pinboards are dots at the end.
+    /// The footer: the metadata at rest; Copy, Pin and Delete while hovered or
+    /// selected (8.4: a selected card keeps them, so the keyboard reaches them
+    /// too; the same three the context menu holds). Pinboards are dots at the end.
     private var footer: some View {
         HStack(spacing: AOMSpace.x2) {
-            if isHovered {
+            if isHovered || isSelected {
                 Button(action: onCopy) { Image(systemName: "doc.on.doc") }
                     .help("Copy").accessibilityLabel("Copy item")
                 Menu {

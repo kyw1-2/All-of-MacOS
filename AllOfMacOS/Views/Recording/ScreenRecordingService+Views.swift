@@ -39,7 +39,7 @@ struct ScreenRecordingBarView: View {
             Button { service.restartRecording() } label: {
                 Image(systemName: "arrow.counterclockwise")
                     .font(AOMFont.callout.weight(.semibold))
-                    .frame(width: 26, height: 26)
+                    .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

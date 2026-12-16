@@ -971,7 +971,7 @@ struct MenuBarItemSettingsList: View {
                 Button { toggle(app.bundle) } label: {
                     Image(systemName: "chevron.right").font(AOMFont.badge.weight(.semibold))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
-                        .frame(width: 24, height: 24)
+                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).foregroundStyle(AOMColor.textSecondary)

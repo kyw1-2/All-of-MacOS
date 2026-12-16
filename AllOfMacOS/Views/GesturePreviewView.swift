@@ -275,7 +275,7 @@ struct DoubleTapAnimation: View {
 
             // "x2" badge
             Text("x2")
-                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                .font(.system(.callout, design: .rounded, weight: .bold))
                 .foregroundColor(themeColor)
                 .offset(y: 28)
                 .opacity(phase == 2 ? 1 : 0)

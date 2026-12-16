@@ -193,7 +193,7 @@ private struct ScrollSessionView: View {
                 } else { ProgressView() }
             }.frame(maxHeight: .infinity)
             Text("\(Int(session.pixelSize.width)) × \(Int(session.pixelSize.height)) px · \(session.frameCount) frames")
-                .font(.system(.subheadline, design: .monospaced)).foregroundStyle(.secondary)
+                .font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(session.message).font(.system(.callout)).frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)

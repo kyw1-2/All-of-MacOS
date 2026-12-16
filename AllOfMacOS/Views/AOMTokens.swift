@@ -86,11 +86,12 @@ enum AOMSize {
     static let sidebarCompactIdeal: CGFloat = 208
     /// A settings row: one line, and one line with a description under it.
     /// 7.23 (DeepSeek 7.21 report §5.3): 34/44 → 30/38, System Settings' density.
-    static let rowStandard: CGFloat = 30
-    static let rowDetail: CGFloat = 38
+    /// 8.4 (design-8.4 R1): 36/44, for regular controls and 12 pt details.
+    static let rowStandard: CGFloat = 36
+    static let rowDetail: CGFloat = 44
     /// One- and two-line list rows (AOMListRow).
-    static let rowSingle: CGFloat = 26
-    static let rowDouble: CGFloat = 38
+    static let rowSingle: CGFloat = 30
+    static let rowDouble: CGFloat = 42
     /// A two-line row inside a `List`, including the list's own insets
     /// (`rowDouble` + 4). Used as the list's minimum row height so rows
     /// inserted at the top (a new copy, a new automation) are never measured short.
@@ -173,11 +174,11 @@ enum AOMSize {
 /// The macOS built-in text styles (HIG Typography): Body 13, Callout 12,
 /// Subheadline 11, Title 3 15, Title 2 17, Title 22. Styles, not fixed sizes,
 /// so optical sizing, tracking and the system text-size settings apply.
-/// Content is 13 pt and metadata 11–12 pt; hierarchy comes from weight,
-/// size and brightness. 7.34 (DESIGN.md): a page's title is bold at Large
+/// Content is 13 pt and metadata 12 pt (8.4: 11 → 12); hierarchy comes from
+/// weight, size and brightness. 7.34 (DESIGN.md): a page's title is bold at Large
 /// Title size (`pageDisplay`), as Music and the App Store set theirs; rows and
 /// sentences stay regular, medium or semibold. Nothing in a sentence is below
-/// 11 pt (DESIGN.md, Design rules).
+/// 12 pt and nothing at all below 11 pt (DESIGN.md, Design rules; 8.4).
 enum AOMFont {
     /// Large Title (26) bold: a page's title, once per page (7.34).
     static let pageDisplay = Font.largeTitle.weight(.bold)
@@ -200,10 +201,12 @@ enum AOMFont {
     static let body = Font.body
     /// Callout (12): one-line descriptions, tile status lines, token (pill) labels.
     static let callout = Font.callout
-    /// Subheadline (11): metadata (time, counts), section footers.
-    static let caption = Font.subheadline
-    /// Caption (10) medium: badges and keycaps, never sentences.
-    static let badge = Font.caption.weight(.medium)
+    /// Callout (12): metadata (time, counts), section footers, row details.
+    /// 8.4 (design-8.4 R2): was Subheadline (11); text people read is
+    /// 12 pt or more, and hierarchy comes from colour and weight.
+    static let caption = Font.callout
+    /// Subheadline (11) medium: badges and keycaps, never sentences (8.4: was 10).
+    static let badge = Font.subheadline.weight(.medium)
     /// Key codes, paths, logs, JSON.
     static let mono = Font.callout.monospaced()
     /// Body (13) medium: live values in rows; any changing number also gets
@@ -595,6 +598,9 @@ enum AOMMotion {
     static let quickCurve = Animation.snappy(duration: 0.2)
     /// 7.46: hover and press fills (rows, buttons, chips): 0.12 s ease-out, no bounce.
     static let hoverCurve = Animation.easeOut(duration: 0.12)
+    /// 8.4: buttons and tiles dip to 97 % while pressed and spring back.
+    static let pressScale: CGFloat = 0.97
+    static let pressSpring = Animation.spring(response: 0.22, dampingFraction: 0.62)
     static let standardCurve = Animation.smooth(duration: 0.3)
     static let inlineFold = Animation.smooth(duration: 0.18)
     static let stackPush = Animation.snappy(duration: 0.18, extraBounce: 0)
@@ -674,8 +680,9 @@ enum AOMIcon {
     static let headerBadge: CGFloat = 28
     /// Empty-state glyph.
     static let empty: CGFloat = 28
-    /// Hit area for icon buttons: one regular control high.
-    static let hitArea: CGFloat = 24
+    /// Hit area for icon buttons: one regular control high (8.4: 24 → 28,
+    /// HIG's default macOS control size).
+    static let hitArea: CGFloat = 28
     /// Status dot inside pills and badges.
     static let dot: CGFloat = 6
 

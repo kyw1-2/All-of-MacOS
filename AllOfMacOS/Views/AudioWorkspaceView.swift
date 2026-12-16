@@ -1240,7 +1240,7 @@ struct AudioMasterLine: View {
                         (level.writable ? "Level unavailable. Read again." : "Set volume on the device."))
                     .aomText(AOMFont.callout, AOMColor.textGuide)
                 if directory.current == nil || level.writable {
-                    Button("Refresh") { refresh() }.controlSize(.small)
+                    Button("Refresh") { refresh() }
                 }
                 Spacer(minLength: 0)
             }
@@ -1514,9 +1514,9 @@ private struct OutputEffectsPanel: View {
                     ForEach(Array(AudioEQ.presets.keys.sorted()), id: \.self) { Text($0).tag($0) }
                     if service.eqPreset == "Custom" { Text("Custom").tag("Custom") }
                 }
-                .labelsHidden().controlSize(.small).fixedSize()
+                .labelsHidden().fixedSize()
                 .disabled(!service.eqEnabled)
-                Button("Edit…") { showEQ = true }.controlSize(.small)
+                Button("Edit…") { showEQ = true }
                     .accessibilityLabel("Edit the output equalizer")
                 Spacer(minLength: 0)
             }
@@ -1541,7 +1541,7 @@ private struct OutputEffectsPanel: View {
                     .accessibilityHidden(true)
                     .help(canAdjustBalance ? "" : "This output has no left and right volume (HomePod and AirPlay have one)")
                 Button("Center") { setBalance(0, expected: output) }
-                    .controlSize(.small).disabled(!canAdjustBalance || gesture.active || balance == 0)
+                    .disabled(!canAdjustBalance || gesture.active || balance == 0)
                 Spacer(minLength: 0)
             }
             AirPlayProcessingControls(labelWidth: AudioRowMetrics.panelLabelWidth)
@@ -1766,7 +1766,6 @@ private struct SoundEffectsRow: View {
                         .aomText(AOMFont.callout, AOMColor.warningText)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Read Again") { refreshID &+= 1 }
-                        .controlSize(.small)
                         .accessibilityLabel("Read system alert volume again")
                 }
 #if DEBUG || AOM_INTERNAL_PREVIEWS

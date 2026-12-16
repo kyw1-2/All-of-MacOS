@@ -249,9 +249,9 @@ private struct AOMFeatureCard: View {
                 }
                 Spacer(minLength: AOMSpace.x1)
                 if let key = tab.pageShortcutLabel {
+                    // 8.4 (design-8.4 R4): the shortcut is always shown, not on hover.
                     Text(key)
                         .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textTertiary)
-                        .opacity(hovering ? 1 : 0)
                 }
                 Image(systemName: "chevron.right")
                     .aomText(AOMFont.caption.weight(.semibold), hovering ? AOMColor.textSecondary : AOMColor.textTertiary)

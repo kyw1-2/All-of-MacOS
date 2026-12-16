@@ -209,7 +209,6 @@ struct DisplayWorkspace: View {
                     Button {
                         if session.drafts.hasEdits { confirmRefresh = true } else { reload() }
                     } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                        .controlSize(.small)
                         .help("Read displays again. You’ll be asked before discarding drafts.")
                 }
                 .confirmationDialog("Discard brightness drafts?", isPresented: $confirmRefresh) {

@@ -123,7 +123,7 @@ struct FocusIdleRuleRow: View {
             Toggle("Rule for \(rule.name)", isOn: Binding(get: { rule.isEnabled }, set: { var r = rule; r.isEnabled = $0; update(r) }))
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .controlSize(.mini)
+                .controlSize(.small)
                 .help(rule.isEnabled ? "Turns this rule off" : "Turns this rule on")
             Menu {
                 menuItems

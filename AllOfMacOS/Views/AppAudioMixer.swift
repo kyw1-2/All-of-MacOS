@@ -97,7 +97,6 @@ struct AudioMixerScopePicker: View {
         }
         .labelsHidden()
         .pickerStyle(.menu)
-        .controlSize(.small)
         .fixedSize()
         .help(scope.detail)
         .accessibilityLabel("Applications to show")
@@ -1142,7 +1141,7 @@ struct EQSection: View {
                 Toggle("Equalizer", isOn: $service.eqEnabled)
                     .labelsHidden()
                     .toggleStyle(.switch)
-                    .controlSize(.mini)
+                    .controlSize(.small)
                     .help("Applies to every app you've adjusted")
                 Spacer(minLength: AOMSpace.x2)
                 Picker("Equalizer preset", selection: $service.eqPreset) {

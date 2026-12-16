@@ -235,15 +235,19 @@ struct AOMResizeDivider: View {
 /// it too, at `AOMRadius.control` (7.32.2: was a private copy there).
 struct AOMRowButtonStyle: ButtonStyle {
     var radius: CGFloat = AOMRadius.well
+    /// 8.4: a cell in a grid of tiles (the menu bar panel's Quick Actions)
+    /// dips when pressed, like a button; list rows stay still.
+    var dips = false
 
     func makeBody(configuration: Configuration) -> some View {
-        AOMRowButtonBody(configuration: configuration, radius: radius)
+        AOMRowButtonBody(configuration: configuration, radius: radius, dips: dips)
     }
 }
 
 private struct AOMRowButtonBody: View {
     let configuration: ButtonStyle.Configuration
     let radius: CGFloat
+    let dips: Bool
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
 
@@ -255,6 +259,7 @@ private struct AOMRowButtonBody: View {
             .background(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.10 : (hovering && isEnabled ? 0.05 : 0))))
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.45)
+            .aomPressDip(dips && configuration.isPressed)
             .aomAnimation(.hover, value: configuration.isPressed)
             .aomAnimation(.hover, value: hovering)
             .onHover { hovering = $0 }
@@ -593,7 +598,9 @@ struct AOMEmptyState<Actions: View>: View {
                 HStack(spacing: AOMSpace.x2) { actions }
                 VStack(alignment: .leading, spacing: AOMSpace.x2) { actions }
             }
-            .controlSize(.regular)
+            // 8.4 (design-8.4 R1): the action that starts an empty page
+            // is the page's one big button.
+            .controlSize(.large)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

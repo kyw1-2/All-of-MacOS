@@ -58,7 +58,7 @@ struct LiveTouchView: View {
                         HStack {
                             Spacer()
                             Text(touchState.isPressed ? "PRESS" : "TOUCH")
-                                .font(.system(.caption2, design: .monospaced, weight: .bold))
+                                .font(.system(.subheadline, design: .monospaced, weight: .bold))
                                 .foregroundColor(
                                     touchState.isPressed
                                         ? AOMColor.accent

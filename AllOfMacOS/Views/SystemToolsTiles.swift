@@ -26,6 +26,7 @@ private struct SystemTileButtonBody: View {
         configuration.label
             .background(configuration.isPressed ? AOMColor.surfacePressed : hovering ? AOMColor.surfaceHover : AOMColor.surface, in: shape)
             .contentShape(shape)
+            .aomPressDip(configuration.isPressed)
             .onHover { hovering = $0 }
             .aomAnimation(.quick, value: hovering)
     }
@@ -101,7 +102,6 @@ struct SystemToolTile: View {
                     ProgressView().controlSize(.small).accessibilityLabel("Working on \(info.title)")
                 } else {
                     Button(actionTitle, action: run)
-                        .controlSize(.small)
                         .fixedSize()
                         .help(info.help)
                         .accessibilityLabel("\(actionTitle) \(info.title)")
