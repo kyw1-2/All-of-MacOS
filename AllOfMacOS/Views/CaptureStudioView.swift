@@ -314,12 +314,14 @@ struct CaptureStudioView: View {
     }
 
     private func studioBar(_ entries: [CaptureHistoryEntry]) -> some View {
-        HStack(spacing: AOMSpace.x3) {
+        let destination = showsList ? "List" : "Gallery"
+        return HStack(spacing: AOMSpace.x3) {
             Button { studioView = false } label: {
-                Label("Gallery", systemImage: "chevron.backward")
+                Label(destination, systemImage: "chevron.backward")
             }
             .buttonStyle(AOMSoftButtonStyle())
-            .help("Back to the gallery (Esc)")
+            .help(stageActualSize ? "Back to the \(destination.lowercased()). Esc first fits the image."
+                  : "Back to the \(destination.lowercased()) (Esc)")
             Spacer(minLength: 0)
             if let entry = stageEntry, let index = entries.firstIndex(where: { $0.id == entry.id }) {
                 HStack(spacing: AOMSpace.x2) {
@@ -480,6 +482,13 @@ struct CaptureStudioView: View {
         let chosen = chosenIDs
         return ScrollViewReader { proxy in
             libraryPage(frame, focus: focus, chosen: chosen)
+                .onChange(of: density, initial: true) { _, _ in
+                    // A pointer can return from the filmstrip or change layout
+                    // without a keyboard focus event. Reveal only a real choice.
+                    if let id = selectedEntryID, frame.entries.contains(where: { $0.id == id }) {
+                        proxy.scrollTo(id)
+                    }
+                }
                 .onChange(of: focus, initial: true) { _, target in
                     guard let target, AOMFocusVisibility.shared.keyboardDriven else { return }
                     // No anchor: scroll only as far as needed to reveal the item.
@@ -774,7 +783,7 @@ struct CaptureStudioView: View {
 
     private func previewButton(_ preview: CaptureLibraryPreview?) -> some View {
         let explicit = preview?.anchor != nil
-        let hint = selection.isEmpty
+        let hint = preview == nil && selection.isEmpty ? "No capture to preview" : selection.isEmpty
             ? (explicit ? "Preview the selected capture in Studio (Space)" : "Preview the first capture in Studio")
             : "Select just one capture to preview"
         return Button {
@@ -783,7 +792,7 @@ struct CaptureStudioView: View {
             view(current)
         } label: {
             HStack(spacing: AOMSpace.x1) {
-                Label("Preview", systemImage: "eye")
+                Label(preview != nil && !explicit ? "Preview First" : "Preview", systemImage: "eye")
                 if explicit { AOMKeycap(text: "Space").accessibilityHidden(true) }
             }
         }
@@ -997,17 +1006,50 @@ struct CaptureStudioView: View {
         return max(1, Int((galleryWidth + CaptureGalleryMetrics.gap) / (gridMinimum + CaptureGalleryMetrics.gap)))
     }
 
-    private func periodHeading(_ group: CaptureLibraryTimeline.Group) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            Text(group.period.rawValue)
-                .aomText(AOMFont.section, AOMColor.text)
-            Text(group.range.count.formatted())
-                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+    /// Each period is a selection boundary within the current filtered view,
+    /// not a command to copy, keep or remove everything from that day.
+    private func periodHeading(_ group: CaptureLibraryTimeline.Group, library: CaptureGallerySearch.Library,
+                               chosen: Set<UUID>) -> some View {
+        let total = group.range.count
+        let selected = chosen.isEmpty ? 0 : library.entries[group.range].reduce(0) {
+            $0 + (chosen.contains($1.id) ? 1 : 0)
+        }
+        let all = selected == total
+        let status = selected == 0 ? total.formatted() : "\(selected.formatted()) of \(total.formatted()) selected"
+        return HStack(spacing: AOMSpace.x2) {
+            HStack(spacing: AOMSpace.x2) {
+                Text(group.period.rawValue).aomText(AOMFont.section, AOMColor.text)
+                Text(status).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
+            if total > 1 {
+                let action = all ? "Deselect" : "Select"
+                let hint = "\(action) \(total) captures, \(group.period.rawValue)"
+                Button {
+                    guard pageActivity.isActive, !studioView, chosenIDs == chosen else { return }
+                    let live = gallerySearch.library(in: history.entries, query: query, scope: selectedFilter)
+                    guard let next = library.toggleGroup(group, live: live, anchor: selectedEntryID, chosen: chosen) else {
+                        toast.show("Captures changed. Select the group again.", tone: .neutral)
+                        return
+                    }
+                    selectedEntryID = next.anchor
+                    selection = next.others
+                    galleryFocused = true
+                } label: {
+                    Text("\(action) \(total.formatted())")
+                        .aomText(AOMFont.callout.weight(.medium).monospacedDigit(), AOMColor.textGuide)
+                        .frame(minHeight: AOMIcon.hitArea)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .aomCalmHover(radius: AOMRadius.control)
+                .accessibilityLabel(hint)
+                .help(hint + ". Keep selections in other groups.")
+            }
         }
         .padding(.top, group.range.lowerBound == 0 ? 0 : AOMSpace.x2)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder
@@ -1034,7 +1076,7 @@ struct CaptureStudioView: View {
                                     .id(entry.id)
                                 }
                             } header: {
-                                periodHeading(group).padding(.vertical, AOMSpace.x2)
+                                periodHeading(group, library: library, chosen: chosen).padding(.vertical, AOMSpace.x1)
                             }
                         }
                     }
@@ -1051,7 +1093,7 @@ struct CaptureStudioView: View {
                                         .id(entry.id)
                                 }
                             } header: {
-                                periodHeading(group)
+                                periodHeading(group, library: library, chosen: chosen)
                             }
                         }
                     }
@@ -1482,7 +1524,7 @@ extension CaptureHistoryEntry {
 struct CaptureLibraryTimeline {
     enum Period: String { case today = "Today", yesterday = "Yesterday", recent = "Earlier This Week", older = "Earlier" }
 
-    struct Group: Identifiable {
+    struct Group: Identifiable, Equatable {
         let period: Period
         let range: Range<Int>
         var id: Int { range.lowerBound }
@@ -1598,6 +1640,19 @@ final class CaptureGallerySearch {
         func selection(_ chosen: Set<UUID>) -> CaptureSelectionSnapshot? {
             guard !chosen.isEmpty else { return nil }
             return CaptureSelectionSnapshot(entries.filter { chosen.contains($0.id) })
+        }
+
+        /// The ranges describe this render only. Refuse replaced or reordered
+        /// items, filter changes and a date boundary that moved the heading.
+        func toggleGroup(_ group: CaptureLibraryTimeline.Group, live: Self,
+                         anchor: UUID?, chosen: Set<UUID>) -> CaptureGallerySelection.Result? {
+            guard timeline.groups.contains(group), live.timeline.groups.contains(group),
+                  entries.elementsEqual(live.entries, by: { $0 === $1 }) else { return nil }
+            let ids = Set(entries[group.range].map(\.id))
+            let updated = ids.isSubset(of: chosen) ? chosen.subtracting(ids) : chosen.union(ids)
+            let retained = anchor.flatMap { updated.contains($0) ? $0 : nil }
+            return CaptureGallerySelection.reconcile(anchor: retained, others: updated,
+                                                     order: entries.map(\.id), stage: false)
         }
     }
 
@@ -1930,7 +1985,7 @@ private struct CaptureCard: View {
                 }
                 saveHistoryImage(entry)
             }
-            .accessibilityAction(named: "Quick Look", onView)
+            .accessibilityAction(named: "Preview in Studio", onView)
             .accessibilityAction(named: "Pin to Screen", onPin)
             .accessibilityAction(named: "Remove from History…", onDelete)
     }
@@ -2169,7 +2224,7 @@ private struct CaptureCard: View {
         if let onShowInFinder { Button("Show in Finder", action: onShowInFinder) }
         Button(isVideo ? "Edit Recording" : "Annotate", action: onEdit).disabled(!entry.studioMediaAvailable)
         Button("Pin to Screen", action: onPin)
-        Button("Quick Look", action: onView)
+        Button("Preview in Studio", action: onView)
         Divider()
         Button("Open in Window", action: onPreview)
         Button("Reopen in Quick Access", action: onRestoreOverlay)

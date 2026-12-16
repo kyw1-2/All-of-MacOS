@@ -47,6 +47,40 @@ final class CaptureGalleryTests: XCTestCase {
         XCTAssertTrue(search.library(in: history, query: "", scope: .kept).entries.isEmpty)
     }
 
+    func testSelectPeriodOnlyChangesVisibleCapturesAndPreservesOtherDays() throws {
+        let search = CaptureGallerySearch()
+        let now = Date()
+        let first = try sample(capturedAt: now), second = try sample(capturedAt: now)
+        let hidden = try sample(.videoRecording, capturedAt: now)
+        let old = try sample(capturedAt: now.addingTimeInterval(-3 * 86_400))
+        let page = search.library(in: [first, hidden, second, old], query: "", scope: .screenshots, now: now)
+        let group = try XCTUnwrap(page.timeline.groups.first)
+        XCTAssertEqual(group.range, 0..<2)
+        let selected = page.toggleGroup(group, live: page, anchor: first.id, chosen: [first.id, old.id])
+        XCTAssertEqual(selected, .init(anchor: first.id, others: [second.id, old.id]))
+        let deselect = page.toggleGroup(group, live: page, anchor: first.id, chosen: [first.id, second.id, old.id])
+        XCTAssertEqual(deselect, .init(anchor: old.id, others: []))
+        let cleared = page.toggleGroup(group, live: page, anchor: second.id, chosen: [first.id, second.id])
+        XCTAssertEqual(cleared, .init(anchor: nil, others: []))
+        XCTAssertEqual(search.scans, 1)
+    }
+
+    func testPeriodCommandsRejectReplacementReorderAndMidnightRegrouping() throws {
+        let search = CaptureGallerySearch()
+        let now = Date()
+        let first = try sample(capturedAt: now), second = try sample(capturedAt: now)
+        let replacement = CaptureHistoryEntry(id: second.id, image: second.image, kind: .area,
+                                              capturedAt: now, windowTitle: nil, fileURL: nil)
+        let original = search.library(in: [first, second], query: "", scope: .all, now: now)
+        let group = try XCTUnwrap(original.timeline.groups.first)
+        for history in [[first, replacement], [second, first], [first], []] {
+            let live = search.library(in: history, query: "", scope: .all, now: now)
+            XCTAssertNil(original.toggleGroup(group, live: live, anchor: first.id, chosen: [first.id]))
+        }
+        let later = search.library(in: [first, second], query: "", scope: .all, now: now.addingTimeInterval(172_800))
+        XCTAssertNil(original.toggleGroup(group, live: later, anchor: nil, chosen: []))
+    }
+
     func testUnchangedCaptureOrderRebasesAcrossMidnightAndZoneWithoutReindexing() throws {
         let search = CaptureGallerySearch()
         var cal = Calendar(identifier: .gregorian)
