@@ -64,6 +64,15 @@ shot() { # name, extra args...
   local pid=$!
   for _ in $(seq 1 40); do
     sleep 1
+    # Workspace may be written before the quick-copy panel. Do not kill
+    # its renderer on the first PNG; retain the same hard 40-second bound.
+    if [[ "$name" == launcher-quick-copy-* ]]; then
+      local pairs=0 file
+      for file in "$sdir"/window-*.png; do
+        [ -s "$file" ] && [ -s "${file%.png}.json" ] && pairs=$((pairs+1))
+      done
+      [ "$pairs" -ge "$need" ] || continue
+    fi
     ls "$sdir"/window-*.png >/dev/null 2>&1 && { sleep 1; break; }
   done
   kill "$pid" 2>/dev/null; sleep 0.5; kill -9 "$pid" 2>/dev/null

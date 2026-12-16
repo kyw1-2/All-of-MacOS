@@ -295,21 +295,34 @@ class SnapshotPlanTests(unittest.TestCase):
                             PLAN.check_fixture(Path(folder), key, "light")
 
     def test_quick_copy_exposes_only_the_expected_non_destructive_target(self):
-        with tempfile.TemporaryDirectory() as folder:
-            key = "launcher-quick-copy"
-            path = Path(folder) / f"{key}-light-w0.json"
-            path.with_suffix(".png").write_bytes(b"paired image")
-            def write(title="All of MacOS Launcher", **changes):
-                facts = dict(visible=[120, 24], size=[120, 24], appearance="light", kind="copy", key="⌘↩")
-                facts.update(changes)
-                path.write_text(json.dumps(dict(title=title, frame=[760, 380], png=[760, 380],
-                                backingScaleFactor=1, sections={"launcher.quick": facts})))
-            write()
-            PLAN.check_fixture(path.parent, key, "light")
-            for change in (dict(visible=[120, 12]), dict(kind="remove"), dict(key="↩"), dict(title="Workspace")):
-                write(**change)
-                with self.assertRaises(ValueError):
-                    PLAN.check_fixture(path.parent, key, "light")
+        key = "launcher-quick-copy"
+        rows = self.enumerate(PLAN.plan({"SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": key}))
+        for mode in ("light", "dark"):
+            self.assertIn(f"{key}-{mode} 2 --aom-preview-launcher --aom-preview-launcher-global "
+                          "--aom-preview-palette-query 2+2 --aom-preview-journey --aom-preview-activate", rows)
+            with tempfile.TemporaryDirectory() as folder:
+                # Regression: only the main window had landed in the dark run.
+                root = Path(folder)
+                workspace = root / f"{key}-{mode}-w0.json"
+                workspace.write_text(json.dumps(dict(title="Workspace", frame=[1024, 674])))
+                workspace.with_suffix(".png").write_bytes(b"workspace")
+                with self.assertRaisesRegex(ValueError, "found 0"):
+                    PLAN.check_fixture(root, key, mode)
+                path = root / f"{key}-{mode}-w1.json"
+                path.with_suffix(".png").write_bytes(b"paired image")
+                def write(title="All of MacOS Launcher", width=760, editor=True, **changes):
+                    facts = dict(visible=[120, 24], size=[120, 24], appearance=mode, kind="copy", key="⌘↩")
+                    facts.update(changes)
+                    path.write_text(json.dumps(dict(title=title, frame=[width, 500], png=[width, 500],
+                                    backingScaleFactor=1, launcherKeyboard=dict(key=True, visible=True, editor=editor),
+                                    sections={"launcher.quick": facts})))
+                write()
+                PLAN.check_fixture(root, key, mode)
+                for change in (dict(visible=[120, 12]), dict(kind="remove"), dict(key="↩"), dict(title="Workspace"),
+                               dict(width=580), dict(editor=False)):
+                    write(**change)
+                    with self.assertRaises(ValueError):
+                        PLAN.check_fixture(root, key, mode)
 
     def test_clipboard_filters_need_visible_controls_and_matching_selection(self):
         with tempfile.TemporaryDirectory() as folder:
