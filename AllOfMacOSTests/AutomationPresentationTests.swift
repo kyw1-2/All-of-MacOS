@@ -7,6 +7,14 @@ final class AutomationPresentationTests: XCTestCase {
     private var input: TriggerInput { .keyboardShortcut(KeyboardShortcut(keyCode: 17, modifiers: .option)) }
     private var start: Date { Date(timeIntervalSince1970: 1_800_001_800) }
 
+    func testEmptyFilterPreservesSearchWhenScopeOrInputAlreadyHasNoRows() {
+        let scoped = [Trigger(name: "집중 작업", input: input)]
+        XCTAssertEqual(ModernGesturesWorkspace.emptyFilter(in: [], input: .keyboard), .scope)
+        XCTAssertEqual(ModernGesturesWorkspace.emptyFilter(in: scoped, input: .trackpad), .input)
+        XCTAssertEqual(ModernGesturesWorkspace.emptyFilter(in: scoped, input: .keyboard), .search)
+        XCTAssertEqual(ModernGesturesWorkspace.emptyFilter(in: scoped, input: .all), .search)
+    }
+
     func testRunCountPrefersStableIDsAndRejectsAmbiguousLegacyInputAfterFiltering() {
         let a = Trigger(name: "Personal", input: input)
         let b = Trigger(name: "Shared", input: input)
