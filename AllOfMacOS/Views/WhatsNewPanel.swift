@@ -29,6 +29,19 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.6.0
+        Item(version: "8.6.0", symbol: "star", title: "Manage Launcher Favorites",
+             detail: "Star the selected app or command, spot saved favorites while searching, or reorder and remove them in Settings without running them.",
+             note: "Improved"),
+        Item(version: "8.6.0", symbol: "magnifyingglass", title: "Find Earlier Activity",
+             detail: "Search the event log within the current period or chart selection, including records beyond the first 50 shown.",
+             note: "Improved"),
+        Item(version: "8.6.0", symbol: "rectangle.split.2x2", title: "Review Display Profile Changes",
+             detail: "Confirm profile replacement or removal for the displays you reviewed. Saving does not turn on automatic switching.",
+             note: "Improved"),
+        Item(version: "8.6.0", symbol: "line.3.horizontal.decrease", title: "See the Scope Before You Act",
+             detail: "Clipboard shows the search scope, Folder Rules separates preview states, and Audio distinguishes saved settings from applied effects.",
+             note: "Improved"),
         // 8.5.0
         Item(version: "8.5.0", symbol: "star", title: "Launcher Favorites",
              detail: "Open Actions (⌘K) to pin, remove or move an app or supported command. Favorites sit above Suggestions before you start typing.",

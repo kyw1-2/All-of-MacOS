@@ -1,3 +1,11 @@
+## [8.6.0] - 2026-12-16 — Keep the target, state and next action visible
+
+- Launcher and Settings: star the current app or supported command, recognize saved favorites while searching, and remove or reorder unavailable items without launching them. Find contextual actions using English or Korean wording.
+- Workspace, Activity and Window Tiling: open a recent page directly, read the time of a repeated run, and search retained inputs and runs within the chosen Activity scope. Review display-profile replacement or removal without re-enabling automatic switching.
+- Clipboard, Capture and Files: make the pinboard search scope explicit, select a visible capture period, return to the same view after editing, and distinguish files added to the shelf from duplicates. Recent files show their preview and open keys.
+- Audio, Menu Bar, System Tools and Focus: distinguish stored effects from active ones, keep notch warnings off item labels, preserve access to menu bar statistics, and show the independent idle and low-memory options.
+- Automation, Folder Rules and Text Actions: recover from an empty search without clearing its other filters; browse eligible, excluded or selected files before review; try editable and read-only text examples without running an action.
+
 ## [8.5.0] - 2026-12-16 — A faster path to familiar launcher destinations
 
 - Launcher: pin frequently used apps and supported commands from Actions (⌘K). Move or remove them from that menu. Favorites appear above Suggestions on the empty All screen, without changing ordinary search ranking or showing unavailable tools.
