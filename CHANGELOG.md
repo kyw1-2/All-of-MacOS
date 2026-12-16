@@ -1,3 +1,11 @@
+## [8.3.0] - 2026-12-16 — A line-by-line UI pass
+
+- Shortcuts: one rule for all six recorders (Capture, Clipboard, Text Actions, Menu Bar, the tutorial and the launcher's hot keys): ⇧ or ⌥ without ⌘ or ⌃ on a key that types or selects text is refused with the reason; F-keys and ⌥Space stay free, saved keys keep working, and the F-key list exists once instead of three times.
+- Focus: eye and stand reminders hold while the microphone is in use, a presentation runs or a full-screen app is in front, and show within a minute of it ending (the reminder HUD skipped AOM's own HUD rules).
+- System Tools: Battery & Power has one heading; a build without the hardware helper offers no Enable button and disables Fans and Edit Fan Curve, saying what the helper is for; sensor settings are setting rows (the menu bar sensor picker at its own width, alerts a switch, the threshold rows under it).
+- Audio: a read-only app's saved effects are inspector rows (Overdrive, Balance, Magic Boost, Equalizer), no longer a sentence that ran into "EQ off".
+- Readability (DESIGN.md since 7.42): 11 pt detail text in 41 files moves from the secondary grey to the 4.5:1 guide ink; icons keep theirs. Two file names truncate in the middle, Activity says "inputs detected" beside its runs, Workspace's status menu is grey, the menu bar panel's Save Copies says how many are saved, Folder Rules' read-only examples disable Select All, Settings names Liquid Glass's macOS 26 requirement only on older systems, and the Menu Bar item editor's group menu has a name.
+
 ## [8.2.0] - 2026-12-16 — Workspace, menu, audio and clipboard refinements
 
 - Workspace and shell: Workspace leads with recent work, explicit commands and live destinations; sidebar customization has undo, and Recent Work is fenced against deleted, edited or superseded clips and captures.

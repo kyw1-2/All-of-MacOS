@@ -29,6 +29,19 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.3.0
+        Item(version: "8.3.0", symbol: "keyboard", title: "Shortcuts That Leave Typing Alone",
+             detail: "Every shortcut recorder and the launcher refuse keys that type or select text, like ⇧A or ⌥E. F-keys and ⌥Space stay free.",
+             note: "Improved"),
+        Item(version: "8.3.0", symbol: "eye", title: "Breaks Wait for Calls and Talks",
+             detail: "Eye and stand reminders hold during a call, a presentation or a full-screen app, and show once it ends.",
+             module: .focus, note: "Improved"),
+        Item(version: "8.3.0", symbol: "fan", title: "System Tools Offer Only What Works",
+             detail: "Battery & Power has one heading, fan controls wait for the hardware helper, and sensor settings use the page's switches and menus.",
+             module: .systemTools, note: "Improved"),
+        Item(version: "8.3.0", symbol: "textformat.size", title: "Easier-to-Read Details",
+             detail: "Small text across AOM meets 4.5:1 contrast, audio effects read as rows, and file names keep their extensions when space is short.",
+             note: "Improved"),
         // 8.2.0
         Item(version: "8.2.0", symbol: "rectangle.3.group", title: "Workspace Leads with Recent Work",
              detail: "Workspace opens on recent work with explicit commands and live destinations, and sidebar customization now has undo.",
