@@ -389,18 +389,57 @@ final class AOMLauncherPreviewReplay {
               let previousID = PaletteInputSource.id(of: previous),
               let korean = (TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource])?.first
         else { hangul["stage"] = "input-source-unavailable"; return }
-        let enabled = (TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource])?.isEmpty == false
-        if !enabled, TISEnableInputSource(korean) != noErr { hangul["stage"] = "cannot-enable"; return }
+        // TIS modes cannot be selected until their parent input method is
+        // enabled too. Re-query the enabled list after the settings settle;
+        // an installed-only mode handle may still return paramErr (-50).
+        let parentFilter = [kTISPropertyBundleID as String: "com.apple.inputmethod.Korean",
+                            kTISPropertyInputSourceType as String: kTISTypeKeyboardInputMethodModeEnabled as String] as CFDictionary
+        func source(_ filter: CFDictionary, all: Bool = false) -> TISInputSource? {
+            (TISCreateInputSourceList(filter, all)?.takeRetainedValue() as? [TISInputSource])?.first
+        }
+        let parent = source(parentFilter, all: true)
+        let parentWasEnabled = source(parentFilter) != nil
+        let modeWasEnabled = source(filter) != nil
+        hangul["parentFound"] = parent != nil
+        hangul["parentEnabled"] = parentWasEnabled
+        hangul["modeEnabled"] = modeWasEnabled
+        if let parent, !parentWasEnabled, TISEnableInputSource(parent) != noErr {
+            hangul["stage"] = "cannot-enable-parent"
+            return
+        }
         func finish(_ stage: String) {
             self.hangul["stage"] = stage
             let result = TISSelectInputSource(previous)
             self.after(0.35) {
                 let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
                 self.hangul["restored"] = result == noErr && PaletteInputSource.id(of: current) == previousID
-                self.hangul["enabledAsBefore"] = enabled || TISDisableInputSource(korean) == noErr
+                if !modeWasEnabled, let mode = source(filter) { TISDisableInputSource(mode) }
+                if !parentWasEnabled, let active = source(parentFilter) { TISDisableInputSource(active) }
+                self.after(0.25) {
+                    self.hangul["enabledAsBefore"] = (source(filter) != nil) == modeWasEnabled
+                        && (source(parentFilter) != nil) == parentWasEnabled
+                }
             }
         }
-        guard TISSelectInputSource(korean) == noErr else { finish("cannot-select"); return }
+        func select(remaining: Int) {
+            if let enabled = source(filter) {
+                let result = TISSelectInputSource(enabled)
+                self.hangul["selectStatus"] = Int(result)
+                if result == noErr { self.typeHangul(panel, editor: editor, finish: finish); return }
+            }
+            guard remaining > 0 else { finish("cannot-select"); return }
+            self.after(0.15) { select(remaining: remaining - 1) }
+        }
+        after(0.35) {
+            if source(filter) == nil, TISEnableInputSource(source(filter, all: true) ?? korean) != noErr {
+                finish("cannot-enable-mode")
+                return
+            }
+            select(remaining: 8)
+        }
+    }
+
+    private func typeHangul(_ panel: AOMLauncherPanel, editor: NSTextView, finish: @escaping (String) -> Void) {
         after(0.5) {
             guard editor.inputContext?.selectedKeyboardInputSource == self.twoSet else {
                 finish("input-source-not-visible-to-field")
