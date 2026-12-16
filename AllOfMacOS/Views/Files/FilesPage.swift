@@ -159,7 +159,16 @@ struct FilesPage: View {
                                            available: available, reserved: inspectorReserved)
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                page
+                ScrollViewReader { proxy in
+                    page.onChange(of: selection) { _, selected in
+                        guard pageActivity.isActive, AOMFocusVisibility.shared.keyboardDriven,
+                              let selected, recentScope.selection(for: selected.url) == selected,
+                              recentShown.contains(selected.url) else { return }
+                        // The inspector may take the bottom of a short window.
+                        // Reveal only as much of the current row as needed.
+                        proxy.scrollTo(selected.url)
+                    }
+                }
                 if arrangement.showsInspectorBeside, let inspectorURL {
                     AOMResizeDivider(width: $inspectorWidth, range: Self.inspectorRange,
                                      displayed: width, maximum: available - inspectorReserved)

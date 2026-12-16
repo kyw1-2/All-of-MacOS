@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import AOMCore
 @testable import AllOfMacOS
@@ -9,6 +10,23 @@ final class FilesRecentPresentationTests: XCTestCase {
     private func file(_ name: String, from parent: URL? = nil) -> FilesRecentFile {
         FilesRecentFile(url: (parent ?? folder).appendingPathComponent(name),
                         added: Date(timeIntervalSince1970: 12_000), size: 12, isFolder: false)
+    }
+
+    func testKeyboardOnlyTargetsRenderedRowsAndNeverSubstitutesAnOpenCommand() {
+        let files = (0...FilesRecentList.limit).map { file("\($0).txt") }
+        func moved(_ key: KeyEquivalent, _ index: Int? = nil) -> URL? {
+            FilesRecentSource.destination(for: key, selection: index.map { files[$0].url }, in: files)
+        }
+        XCTAssertEqual(moved(.downArrow), files[0].url)
+        XCTAssertEqual(moved(.upArrow), files[7].url)
+        XCTAssertEqual(moved(.downArrow, 8), files[0].url)
+        XCTAssertEqual(moved(.downArrow, 7), files[7].url)
+        XCTAssertEqual(moved(.upArrow, 0), files[0].url)
+        XCTAssertEqual(moved(.home, 3), files[0].url)
+        XCTAssertEqual(moved(.end, 3), files[7].url)
+        XCTAssertNil(moved(.return))
+        XCTAssertNil(moved(.space, 1))
+        XCTAssertNil(FilesRecentSource.destination(for: .home, selection: nil, in: []))
     }
 
     func testQuickLookUsesCurrentBoundedOrderAndRevisionNotTheOldIndex() throws {

@@ -514,6 +514,19 @@ struct FilesRecentSource: Equatable {
     }
 
     static let limit = 8
+
+    /// Select only a visible file. A stale URL behaves like no selection:
+    /// Down begins at the top, Up at the bottom. Nothing opens implicitly.
+    static func destination(for key: KeyEquivalent, selection: URL?, in files: [FilesRecentFile]) -> URL? {
+        let rows = files.prefix(limit)
+        guard !rows.isEmpty else { return nil }
+        if key == .home { return rows.first?.url }
+        if key == .end { return rows.last?.url }
+        guard key == .upArrow || key == .downArrow else { return nil }
+        let delta = key == .downArrow ? 1 : -1
+        let index = rows.firstIndex { $0.url == selection } ?? (delta > 0 ? -1 : rows.count)
+        return rows[min(max(index + delta, 0), rows.count - 1)].url
+    }
 }
 
 struct FilesRecentSection: View {
@@ -649,25 +662,27 @@ struct FilesRecentList: View {
                                    showsDivider: file.id != shown.first?.id,
                                    select: { onSelect(file.url); focused = true },
                                    perform: { perform($0, on: file) })
+                        .id(file.url)
                 }
+                AOMDivider()
+                keyboardGuide
             }
         }
         .focusable(loaded && readable && !files.isEmpty)
         .focused($focused)
         .focusEffectDisabled()
         // 7.46: no ring around the list; the selected row carries the selection.
-        .onKeyPress(.space) {
-            guard let file = selected else { return .ignored }
-            perform(.quickLook, on: file)
+        .onKeyPress(keys: [.space, .return], phases: .down) { press in
+            guard accepts(press), !FilesPageSamples.enabled, let file = selected else { return .ignored }
+            perform(press.key == .space ? .quickLook : .open, on: file)
             return .handled
         }
-        .onKeyPress(.return) {
-            guard !FilesPageSamples.enabled, let file = selected else { return .ignored }
-            perform(.open, on: file)
+        .onKeyPress(keys: [.downArrow, .upArrow, .home, .end]) { press in
+            guard accepts(press), let url = FilesRecentSource.destination(for: press.key,
+                selection: selection, in: files) else { return .ignored }
+            onSelect(url)
             return .handled
         }
-        .onKeyPress(.downArrow) { step(1) }
-        .onKeyPress(.upArrow) { step(-1) }
     }
 
     private var selected: FilesRecentFile? {
@@ -675,12 +690,41 @@ struct FilesRecentList: View {
         return shown.first { $0.url == selection }
     }
 
-    private func step(_ delta: Int) -> KeyPress.Result {
-        guard loaded, readable, !shown.isEmpty else { return .ignored }
-        let index = shown.firstIndex { $0.url == selection } ?? (delta > 0 ? -1 : shown.count)
-        let next = min(max(index + delta, 0), shown.count - 1)
-        onSelect(shown[next].url)
-        return .handled
+    private func accepts(_ press: KeyPress) -> Bool {
+        focused && pageActivity.isActive && loaded && readable &&
+        press.modifiers.intersection([.command, .option, .shift, .control]).isEmpty &&
+        (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true
+    }
+
+    /// A small legend, not another row of actions. Tab can find the list
+    /// without selecting a file or arming Return on the first one.
+    private var keyboardGuide: some View {
+        let count = files.count > shown.count ? "Latest \(shown.count)"
+            : shown.count == 1 ? "1 item" : "\(shown.count) items"
+        let hasSelection = selected != nil
+        return HStack(spacing: AOMSpace.x1) {
+            Text(count).monospacedDigit()
+            Spacer(minLength: AOMSpace.x1)
+            if !hasSelection {
+                AOMKeycap(text: "↑↓")
+                Text("Select")
+                Spacer().frame(width: AOMSpace.x1)
+            }
+            AOMKeycap(text: "Space")
+            Text("Quick Look")
+            if hasSelection {
+                Spacer().frame(width: AOMSpace.x1)
+                AOMKeycap(text: "↩")
+                Text("Open")
+            }
+        }
+        .aomText(AOMFont.callout, AOMColor.textGuide)
+        .padding(.horizontal, AOMSpace.rowInset)
+        .frame(minHeight: AOMSize.rowStandard)
+        .aomFocusRing(focused && !hasSelection, radius: AOMRadius.well)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(count). Use Up and Down to select, Space to preview and Return to open.")
+        .help("Up and Down select a file. Home and End jump to the first and last. Space shows Quick Look. Return opens.")
     }
 
     private func perform(_ action: FilesRecentAction, on file: FilesRecentFile) {
