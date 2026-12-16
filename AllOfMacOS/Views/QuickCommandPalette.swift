@@ -158,6 +158,8 @@ struct QuickCommandPalette: View {
         /// Listed under Suggestions (an empty palette's most used rows),
         /// keeping its own section's colour.
         var isSuggestion = false
+        /// 8.5: listed under Favorites, above Suggestions (Raycast).
+        var isFavorite = false
         var shortcut: String?
         let primary: PaletteAction
         /// ⌘↩ runs the first, ⇧↩ the second; all of them are in the Actions panel (⌘K).
@@ -384,18 +386,27 @@ struct QuickCommandPalette: View {
         /// row picked for this exact query comes first (Alfred), and rows of
         /// the same match quality order by use (Raycast).
         static func results(for items: [PaletteItem], query: String,
-                            knowledge: PaletteKnowledge = PaletteKnowledge(), now: Date = Date()) -> [PaletteItem] {
+                            knowledge: PaletteKnowledge = PaletteKnowledge(), favorites: [String] = [],
+                            now: Date = Date()) -> [PaletteItem] {
             let trimmed = trimmedQuery(query)
             let ranked = items.filter { $0.placement == .ranked }
             guard !trimmed.isEmpty else {
-                let suggested = knowledge.suggestions(among: ranked.map(\.id), limit: 5, now: now)
+                // 8.5: Favorites first, in the order chosen, then Suggestions.
+                let favorites = favorites.compactMap { id -> PaletteItem? in
+                    guard var item = ranked.first(where: { $0.id == id }) else { return nil }
+                    item.isFavorite = true
+                    return item
+                }
+                let pinned = Set(favorites.map(\.id))
+                let suggested = knowledge.suggestions(among: ranked.map(\.id).filter { !pinned.contains($0) }, limit: 5, now: now)
                 let suggestions = suggested.compactMap { id -> PaletteItem? in
                     guard var item = ranked.first(where: { $0.id == id }) else { return nil }
                     item.isSuggestion = true
                     return item
                 }
-                let groups = Dictionary(grouping: ranked.lazy.filter { !suggested.contains($0.id) }, by: \.section)
-                return suggestions + Section.emptyOrder.flatMap { groups[$0] ?? [] }
+                let groups = Dictionary(grouping: ranked.lazy.filter { !suggested.contains($0.id) && !pinned.contains($0.id) },
+                                        by: \.section)
+                return favorites + suggestions + Section.emptyOrder.flatMap { groups[$0] ?? [] }
             }
             // Fuzzy matches (rank 4) are ordered by how well they match:
             // "pms" puts Paste and Match Style before Pick Color from Screen.

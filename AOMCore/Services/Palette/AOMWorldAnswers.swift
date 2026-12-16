@@ -1,0 +1,336 @@
+import Foundation
+
+/// 8.5 (Raycast's calculator: time zones, dates and currencies): answers a
+/// launcher search shows above the results, like a sum. Closed grammars
+/// only; anything else returns nil and the search stays a search.
+public struct AOMWorldAnswer: Equatable, Sendable {
+    /// The answer, shown large and copied: "3:42 PM", "9 days", "₩145,230".
+    public let title: String
+    /// The question as read, with context: "Tokyo · Wed, Dec 16".
+    public let subtitle: String
+    /// What Copy puts on the clipboard (plain digits for money).
+    public let copy: String
+    public let kind: Kind
+
+    public enum Kind: String, Sendable { case time = "Time Zone", date = "Date", currency = "Currency" }
+}
+
+// MARK: Time zones
+
+public enum AOMWorldClock {
+    /// Korean and short names the time zone database doesn't spell.
+    static let names: [String: String] = [
+        "서울": "Asia/Seoul", "한국": "Asia/Seoul", "도쿄": "Asia/Tokyo", "일본": "Asia/Tokyo", "오사카": "Asia/Tokyo",
+        "뉴욕": "America/New_York", "nyc": "America/New_York", "워싱턴": "America/New_York", "보스턴": "America/New_York",
+        "la": "America/Los_Angeles", "엘에이": "America/Los_Angeles", "로스앤젤레스": "America/Los_Angeles",
+        "sf": "America/Los_Angeles", "샌프란시스코": "America/Los_Angeles", "실리콘밸리": "America/Los_Angeles",
+        "시애틀": "America/Los_Angeles", "시카고": "America/Chicago", "토론토": "America/Toronto", "밴쿠버": "America/Vancouver",
+        "런던": "Europe/London", "영국": "Europe/London", "파리": "Europe/Paris", "프랑스": "Europe/Paris",
+        "베를린": "Europe/Berlin", "독일": "Europe/Berlin", "로마": "Europe/Rome", "마드리드": "Europe/Madrid",
+        "암스테르담": "Europe/Amsterdam", "모스크바": "Europe/Moscow", "이스탄불": "Europe/Istanbul", "두바이": "Asia/Dubai",
+        "베이징": "Asia/Shanghai", "상하이": "Asia/Shanghai", "중국": "Asia/Shanghai", "홍콩": "Asia/Hong_Kong",
+        "타이베이": "Asia/Taipei", "대만": "Asia/Taipei", "싱가포르": "Asia/Singapore", "방콕": "Asia/Bangkok",
+        "하노이": "Asia/Ho_Chi_Minh", "호치민": "Asia/Ho_Chi_Minh", "베트남": "Asia/Ho_Chi_Minh", "자카르타": "Asia/Jakarta",
+        "마닐라": "Asia/Manila", "인도": "Asia/Kolkata", "뭄바이": "Asia/Kolkata", "델리": "Asia/Kolkata",
+        "시드니": "Australia/Sydney", "호주": "Australia/Sydney", "멜버른": "Australia/Melbourne",
+        "오클랜드": "Pacific/Auckland", "하와이": "Pacific/Honolulu", "호놀룰루": "Pacific/Honolulu",
+    ]
+
+    /// A place or zone: "tokyo", "new york", "도쿄", "pst", "utc+9" is not read.
+    public static func zone(named raw: String) -> TimeZone? {
+        let key = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        guard key.count >= 2, key.count <= 32 else { return nil }
+        if let id = names[key] { return TimeZone(identifier: id) }
+        if key.count <= 4, key.allSatisfy(\.isLetter), let zone = TimeZone(abbreviation: key.uppercased()) { return zone }
+        let city = "/" + key.replacingOccurrences(of: " ", with: "_")
+        return TimeZone.knownTimeZoneIdentifiers.first { $0.lowercased().hasSuffix(city) }.flatMap(TimeZone.init(identifier:))
+    }
+
+    /// "3pm", "3:30 pm", "15:00", "오후 3시", "3시 반" → hour and minute.
+    static func clock(_ raw: String) -> (hour: Int, minute: Int)? {
+        var text = raw.lowercased().replacingOccurrences(of: " ", with: "")
+        var offset = 0
+        for (word, add) in [("오전", 0), ("오후", 12), ("am", 0), ("pm", 12)] where text.hasPrefix(word) || text.hasSuffix(word) {
+            text = text.hasPrefix(word) ? String(text.dropFirst(word.count)) : String(text.dropLast(word.count))
+            offset = add == 12 ? 12 : -1
+            break
+        }
+        var minute = 0
+        if text.hasSuffix("반") { minute = 30; text.removeLast() }
+        if text.hasSuffix("분"), let at = text.firstIndex(of: "시") {
+            guard let value = Int(text[text.index(after: at)..<text.index(before: text.endIndex)]) else { return nil }
+            minute = value
+            text = String(text[..<text.index(after: at)])
+        }
+        if text.hasSuffix("시") { text.removeLast() }
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+        guard (1...2).contains(parts.count), parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }),
+              var hour = Int(parts[0]) else { return nil }
+        if parts.count == 2 { guard parts[1].count == 2, let value = Int(parts[1]) else { return nil }; minute = value }
+        else if offset == 0, minute == 0, !raw.contains("시") { return nil }   // a bare number is not a time
+        if offset == 12, hour < 12 { hour += 12 } else if offset == -1, hour == 12 { hour = 0 }
+        guard (0...23).contains(hour), (0...59).contains(minute) else { return nil }
+        return (hour, minute)
+    }
+
+    /// "time in tokyo", "tokyo time", "도쿄 시간", "3pm pst in seoul",
+    /// "9am in london", "seoul 3pm to new york", "뉴욕 오후 3시 서울".
+    public static func answer(_ text: String, now: Date = Date(), here: TimeZone = .current,
+                              locale: Locale = .current) -> AOMWorldAnswer? {
+        let query = text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        guard query.count <= 64 else { return nil }
+        for prefix in ["time in ", "what time is it in ", "current time in "] where query.hasPrefix(prefix) {
+            return zone(named: String(query.dropFirst(prefix.count))).map { current(in: $0, now: now, here: here, locale: locale) }
+        }
+        for suffix in [" time", " 시간", " 시각", " 몇시", " 지금 몇시"] where query.hasSuffix(suffix) {
+            if let zone = zone(named: String(query.dropLast(suffix.count))) { return current(in: zone, now: now, here: here, locale: locale) }
+        }
+        // A time somewhere, shown in another zone.
+        let pieces: [String]
+        if let range = query.range(of: " in ") ?? query.range(of: " to ") ?? query.range(of: " → ") {
+            pieces = [String(query[..<range.lowerBound]), String(query[range.upperBound...])]
+        } else {
+            // "뉴욕 오후 3시 서울": a place, a time, a place.
+            let words = query.split(separator: " ").map(String.init)
+            guard words.count >= 3, let last = words.last, zone(named: last) != nil else { return nil }
+            pieces = [words.dropLast().joined(separator: " "), last]
+        }
+        guard let target = zone(named: pieces[1]) else { return nil }
+        let words = pieces[0].split(separator: " ").map(String.init)
+        var source = here
+        var time: (hour: Int, minute: Int)?
+        if let last = words.last, words.count > 1, let zone = zone(named: last) {
+            source = zone; time = clock(words.dropLast().joined(separator: " "))
+        } else if let first = words.first, words.count > 1, let zone = zone(named: first) {
+            source = zone; time = clock(words.dropFirst().joined(separator: " "))
+        } else {
+            time = clock(pieces[0])
+        }
+        guard let time else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = source
+        guard let date = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: now) else { return nil }
+        let shown = format(date, in: target, locale: locale, withDay: true)
+        let asked = format(date, in: source, locale: locale, withDay: false)
+        return AOMWorldAnswer(title: shown.time, subtitle: "\(asked.time) \(place(source)) → \(place(target)) · \(shown.day)",
+                              copy: shown.time, kind: .time)
+    }
+
+    static func current(in zone: TimeZone, now: Date, here: TimeZone, locale: Locale) -> AOMWorldAnswer {
+        let shown = format(now, in: zone, locale: locale, withDay: true)
+        let hours = Double(zone.secondsFromGMT(for: now) - here.secondsFromGMT(for: now)) / 3600
+        let difference = hours == 0 ? "same as here"
+            : (hours > 0 ? "+" : "−") + abs(hours).formatted(.number.precision(.fractionLength(0...1))) + "h from here"
+        return AOMWorldAnswer(title: shown.time, subtitle: "\(place(zone)) · \(shown.day) · \(difference)", copy: shown.time, kind: .time)
+    }
+
+    static func place(_ zone: TimeZone) -> String {
+        zone.identifier.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? zone.identifier
+    }
+
+    static func format(_ date: Date, in zone: TimeZone, locale: Locale, withDay: Bool) -> (time: String, day: String) {
+        var time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale)
+        time.timeZone = zone
+        var day = Date.FormatStyle(locale: locale).weekday(.abbreviated).month(.abbreviated).day()
+        day.timeZone = zone
+        return (date.formatted(time), date.formatted(day))
+    }
+}
+
+// MARK: Dates
+
+public enum AOMDateMath {
+    /// "days until 12/25", "크리스마스까지", "d-day 2027-01-01", "100일 후",
+    /// "in 3 weeks", "today + 30 days", "오늘부터 100일".
+    public static func answer(_ text: String, now: Date = Date(), calendar: Calendar = .current,
+                              locale: Locale = .current) -> AOMWorldAnswer? {
+        let query = text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        guard query.count <= 48 else { return nil }
+        let today = calendar.startOfDay(for: now)
+        if let found = offset(query), let date = calendar.date(byAdding: found.1, value: found.0, to: today) {
+            let (count, unit) = found
+            let style = Date.FormatStyle(date: .complete, time: .omitted, locale: locale)
+            let unitName = unit == .day ? "day" : unit == .weekOfYear ? "week" : unit == .month ? "month" : "year"
+            return AOMWorldAnswer(title: date.formatted(style),
+                                  subtitle: "\(abs(count)) \(unitName)\(abs(count) == 1 ? "" : "s") \(count < 0 ? "before" : "from") today",
+                                  copy: isoDay(date, calendar: calendar), kind: .date)
+        }
+        var target: String?
+        for prefix in ["days until ", "days till ", "until ", "d-day ", "디데이 ", "days since ", "since "] where query.hasPrefix(prefix) {
+            target = String(query.dropFirst(prefix.count))
+        }
+        for suffix in ["까지 며칠", "까지 몇일", "까지", "부터 며칠", "부터"] where target == nil && query.hasSuffix(suffix) {
+            target = String(query.dropLast(suffix.count))
+        }
+        guard let target, let date = day(target, today: today, calendar: calendar) else { return nil }
+        let days = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: date)).day ?? 0
+        let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale).weekday(.abbreviated)
+        let title = days == 0 ? "Today" : "\(abs(days)) day\(abs(days) == 1 ? "" : "s")\(days < 0 ? " ago" : "")"
+        let dday = days == 0 ? "D-Day" : days > 0 ? "D-\(days)" : "D+\(-days)"
+        return AOMWorldAnswer(title: title, subtitle: "\(date.formatted(style)) · \(dday)", copy: String(abs(days)), kind: .date)
+    }
+
+    static func isoDay(_ date: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// "100일 후", "in 3 weeks", "today + 30 days", "2 months from now" → a count and unit.
+    static func offset(_ query: String) -> (Int, Calendar.Component)? {
+        var text = query
+        var sign = 1
+        for prefix in ["today + ", "today+", "오늘 + ", "오늘+", "오늘부터 ", "in "] where text.hasPrefix(prefix) {
+            text = String(text.dropFirst(prefix.count)); break
+        }
+        for prefix in ["today - ", "today-", "오늘 - ", "오늘-"] where text.hasPrefix(prefix) {
+            text = String(text.dropFirst(prefix.count)); sign = -1; break
+        }
+        let explicit = text != query
+        for suffix in [" from now", " later", " ago", " 후", "후", " 뒤", "뒤", " 전", "전"] where text.hasSuffix(suffix) {
+            if suffix.contains("ago") || suffix.contains("전") { sign = -1 }
+            text = String(text.dropLast(suffix.count)); break
+        }
+        guard explicit || text != query.trimmingCharacters(in: .whitespaces) else { return nil }
+        let digits = text.prefix(while: \.isNumber)
+        guard !digits.isEmpty, digits.count <= 5, let count = Int(digits) else { return nil }
+        let unit = text.dropFirst(digits.count).trimmingCharacters(in: .whitespaces)
+        switch unit {
+        case "d", "day", "days", "일": return (sign * count, .day)
+        case "w", "week", "weeks", "주", "주일": return (sign * count, .weekOfYear)
+        case "month", "months", "개월", "달": return (sign * count, .month)
+        case "y", "year", "years", "년": return (sign * count, .year)
+        default: return nil
+        }
+    }
+
+    /// "12/25", "12.25", "2027-01-01", "12월 25일", "dec 25", "christmas", "새해".
+    static func day(_ raw: String, today: Date, calendar: Calendar) -> Date? {
+        let text = raw.trimmingCharacters(in: .whitespaces)
+        let year = calendar.component(.year, from: today)
+        func upcoming(_ month: Int, _ day: Int, _ givenYear: Int?) -> Date? {
+            guard let date = calendar.date(from: DateComponents(year: givenYear ?? year, month: month, day: day)) else { return nil }
+            if givenYear == nil, date < today { return calendar.date(byAdding: .year, value: 1, to: date) }
+            return date
+        }
+        switch text {
+        case "christmas", "크리스마스", "성탄절": return upcoming(12, 25, nil)
+        case "new year", "new year's day", "새해", "신정": return upcoming(1, 1, nil)
+        default: break
+        }
+        let numbers = text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        let korean = text.contains("월")
+        if korean || text.allSatisfy({ $0.isNumber || "/.-년월일 ".contains($0) }) {
+            switch numbers.count {
+            case 2: return upcoming(numbers[0], numbers[1], nil)
+            case 3 where numbers[0] > 31: return upcoming(numbers[1], numbers[2], numbers[0])
+            case 3 where numbers[2] > 31: return upcoming(numbers[0], numbers[1], numbers[2])
+            default: return nil
+            }
+        }
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue),
+              let match = detector.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              match.range.length == (text as NSString).length, let date = match.date else { return nil }
+        return date
+    }
+}
+
+// MARK: Currencies
+
+public enum AOMCurrency {
+    public struct Request: Equatable, Sendable {
+        public let amount: Double
+        public let from: String
+        public let to: String?
+    }
+
+    static let words: [String: String] = [
+        "$": "USD", "dollar": "USD", "dollars": "USD", "달러": "USD", "불": "USD", "₩": "KRW", "원": "KRW", "won": "KRW",
+        "원화": "KRW", "¥": "JPY", "엔": "JPY", "yen": "JPY", "엔화": "JPY", "€": "EUR", "euro": "EUR", "euros": "EUR",
+        "유로": "EUR", "£": "GBP", "pound": "GBP", "pounds": "GBP", "파운드": "GBP", "위안": "CNY", "yuan": "CNY",
+        "rmb": "CNY", "위안화": "CNY", "홍콩달러": "HKD", "대만달러": "TWD", "바트": "THB", "동": "VND", "루피": "INR",
+    ]
+    static let multipliers: [String: Double] = ["k": 1e3, "천": 1e3, "만": 1e4, "백만": 1e6, "m": 1e6, "억": 1e8]
+
+    /// "100 usd", "$100 in krw", "100달러", "10만원 to usd", "50 eur → jpy",
+    /// "100달러 원화로". `known`: the codes rates exist for; any other three
+    /// letters are not money.
+    public static func parse(_ text: String, known: Set<String>) -> Request? {
+        let query = text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard query.count <= 40, !known.isEmpty else { return nil }
+        func request(_ left: String, _ target: String?) -> Request? {
+            guard let found = money(left, known: known), found.1 != target else { return nil }
+            return Request(amount: found.0, from: found.1, to: target)
+        }
+        for separator in [" in ", " to ", " → ", " -> ", " = "] {
+            guard let range = query.range(of: separator, options: .backwards),
+                  let target = code(String(query[range.upperBound...]), known: known) else { continue }
+            return request(String(query[..<range.lowerBound]), target)
+        }
+        if let space = query.lastIndex(of: " ") {
+            var tail = String(query[query.index(after: space)...])
+            for particle in ["으로", "로"] where tail.hasSuffix(particle) { tail.removeLast(particle.count); break }
+            if let target = code(tail, known: known), let found = request(String(query[..<space]), target) { return found }
+        }
+        return request(query, nil)
+    }
+
+    /// "$100", "usd 100", "100usd", "100 달러", "10만원", "3k eur" → amount and code.
+    static func money(_ raw: String, known: Set<String>) -> (Double, String)? {
+        let text = raw.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "")
+        let isDigit: (Character) -> Bool = { $0.isNumber || $0 == "." }
+        guard let first = text.first else { return nil }
+        if !isDigit(first) {
+            let word = text.prefix(while: { !isDigit($0) })
+            guard let amount = Double(text.dropFirst(word.count)), amount.isFinite, let from = code(String(word), known: known)
+            else { return nil }
+            return (amount, from)
+        }
+        let number = text.prefix(while: isDigit)
+        guard var amount = Double(number), amount.isFinite else { return nil }
+        var rest = String(text.dropFirst(number.count))
+        // "10만원", "3k usd": a multiplier rides on the number.
+        for (word, factor) in multipliers.sorted(by: { $0.key.count > $1.key.count }) where rest.hasPrefix(word) {
+            let after = String(rest.dropFirst(word.count))
+            if code(after, known: known) != nil { amount *= factor; rest = after; break }
+        }
+        return code(rest, known: known).map { (amount, $0) }
+    }
+
+    static func code(_ raw: String, known: Set<String>) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        if let code = words[text] { return known.contains(code) ? code : nil }
+        let upper = text.uppercased()
+        return upper.count == 3 && upper.allSatisfy(\.isLetter) && known.contains(upper) ? upper : nil
+    }
+
+    /// `rates`: units per euro (the ECB's reference rates), EUR included.
+    public static func convert(_ request: Request, to code: String, rates: [String: Double]) -> Double? {
+        guard let from = rates[request.from], let to = rates[code], from > 0 else { return nil }
+        return request.amount / from * to
+    }
+
+    /// The ECB's daily reference rates (eurofxref-daily.xml): code → rate, EUR = 1.
+    public static func rates(fromECB data: Data) -> [String: Double] {
+        guard let xml = String(data: data, encoding: .utf8) else { return [:] }
+        var rates: [String: Double] = ["EUR": 1]
+        for part in xml.components(separatedBy: "currency='").dropFirst() {
+            let code = String(part.prefix(3))
+            guard let start = part.range(of: "rate='"), let end = part[start.upperBound...].firstIndex(of: "'"),
+                  let rate = Double(part[start.upperBound..<end]), rate > 0, code.allSatisfy(\.isLetter) else { continue }
+            rates[code] = rate
+        }
+        return rates.count > 1 ? rates : [:]
+    }
+
+    public static func answer(_ request: Request, home: String, rates: [String: Double], date: String?,
+                              locale: Locale = .current) -> AOMWorldAnswer? {
+        let target = request.to ?? (request.from == home ? (home == "USD" ? "EUR" : "USD") : home)
+        guard let value = convert(request, to: target, rates: rates) else { return nil }
+        let digits = target == "KRW" || target == "JPY" ? 0 : 2
+        let title = value.formatted(.currency(code: target).precision(.fractionLength(digits)).locale(locale))
+        let asked = request.amount.formatted(.currency(code: request.from).precision(.fractionLength(0...2)).locale(locale))
+        let copy = value.formatted(.number.precision(.fractionLength(digits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+        return AOMWorldAnswer(title: title, subtitle: "\(asked) → \(target) · ECB rate\(date.map { " of \($0)" } ?? "")",
+                              copy: copy, kind: .currency)
+    }
+}

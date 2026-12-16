@@ -111,6 +111,30 @@ extension QuickCommandPalette {
         return actionTarget.matches(item, actions: actions) ? actions : []
     }
 
+    /// 8.5: the Return that committed a Korean syllable, acting on the
+    /// search as it now reads: the selected row's primary action, the
+    /// Actions panel's highlighted action, or the AI question. A destructive
+    /// action (Force Quit, Uninstall, Delete) still waits for its own Return.
+    func returnAfterComposition() {
+        guard isPresented, inlineActionEditor == nil else { return }
+        if navigation.current == .ai {
+            if !trimmed.isEmpty, !showsActions, isFieldFocused { askAI(trimmed) }
+            return
+        }
+        guard let item = selection(in: results) else { return }
+        if showsActions {
+            let actions = presentedActions(for: item)
+            guard let index = LauncherActionPanel.selectedIndex(actionIndex, rows: LauncherActionPanel.rows(actions, query: actionQuery)),
+                  actions.indices.contains(index), !actions[index].isDestructive else { return }
+            actionIndex = index
+            chooseAction(at: index, target: actionTarget)
+            return
+        }
+        guard !item.primary.isDestructive else { return }
+        actionTarget = nil
+        perform(item.primary, of: item)
+    }
+
     /// Row click, the footer and unmodified Return all pass this same gate.
     func chooseAction(at index: Int, target: ActionTarget?) {
         guard inlineActionEditor == nil, let target, target == actionTarget, let item = selection(in: results) else { return }

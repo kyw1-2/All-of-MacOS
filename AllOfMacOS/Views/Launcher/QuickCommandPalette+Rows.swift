@@ -288,6 +288,7 @@ extension QuickCommandPalette {
             // this Mac matched; the header says so before offering them.
             return Self.fallbackHeader(leadsResults: index == 0 && searching, standard: sectionTitle(.fallback))
         }
+        if item.isFavorite { return "Favorites" }
         if !searching, searchScope == .apps, !item.isSuggestion { return "Running Apps" }
         return item.isSuggestion ? "Suggestions" : sectionTitle(item.section)
     }

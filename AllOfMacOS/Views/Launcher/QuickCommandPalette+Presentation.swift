@@ -95,6 +95,7 @@ extension QuickCommandPalette {
         }
         // Every source of rows; hover and arrow keys reuse the cached list.
         .onReceive(clipboardStore.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(PaletteCurrencyRates.shared.$rates.dropFirst()) { _ in sourcesChanged() }
         .onReceive(ClipboardPreferences.shared.$concealSecrets.dropFirst().removeDuplicates()) { _ in sourcesChanged() }
         .onReceive(ClipboardPanelController.shared.state.objectWillChange) { _ in
             if navigation.current == .tool(.pasteStack) { sourcesChanged() }
@@ -217,9 +218,16 @@ extension QuickCommandPalette {
             return .handled
         }
         .onKeyPress(.return, phases: .down) { press in
-            // 7.36 (§15): a Return that commits Korean (or any marked) input
-            // only commits it, on every screen — never the selected row too.
-            if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
+            // 7.36 (§15) → 8.5: the input method commits marked text first.
+            // Japanese and Chinese stop there (that Return picked a
+            // conversion); a Korean syllable is the word as typed, so the
+            // row runs once it is in the search — one Return, as in Raycast.
+            if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true {
+                if AOMComposition.returnRunsAfterCommit(in: NSApp.keyWindow, modifiers: press.modifiers) {
+                    AOMComposition.afterCommit(in: NSApp.keyWindow) { returnAfterComposition() }
+                }
+                return .ignored
+            }
             if NSApp.currentEvent?.isARepeat == true { return .handled }
             if inlineActionEditor != nil {
                 guard isAliasFieldFocused, press.modifiers.intersection([.command, .option, .control, .shift]).isEmpty

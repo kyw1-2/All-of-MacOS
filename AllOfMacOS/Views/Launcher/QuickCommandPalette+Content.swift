@@ -375,6 +375,28 @@ extension QuickCommandPalette {
 
     func scriptRootItems() -> [PaletteItem] { data.scripts.map { scriptRow($0, group: nil) } }
 
+    /// 8.5 (Raycast's inline arguments): "<script title or alias> <argument>"
+    /// is that run, pinned above the results like a quicklink search, so
+    /// one Return runs it; the argument screen stays for a bare name.
+    func scriptArgumentItems() -> [PaletteItem] {
+        guard isSearching, trimmed.contains(" ") else { return [] }
+        let lowered = trimmed.lowercased()
+        for script in data.scripts where script.argument != nil {
+            let names = [script.title.lowercased()] + [aliasStore.aliases[script.id]?.lowercased()].compactMap { $0 }
+            guard let name = names.first(where: { lowered.hasPrefix($0 + " ") }) else { continue }
+            let argument = String(trimmed.dropFirst(name.count)).trimmingCharacters(in: .whitespaces)
+            guard !argument.isEmpty else { continue }
+            let asks = !PaletteScripts.isTrusted(script) || script.needsConfirmation || script.mode == .fullOutput
+            return [PaletteItem(id: "script.run.\(script.id)", title: "Run \(script.title) with “\(argument)”",
+                                subtitle: script.argument?.placeholder ?? "Argument", icon: "terminal", section: .scripts,
+                                primary: PaletteAction(title: "Run Script", symbol: "play", effect: asks ? .stay : .close) {
+                                    runScript(script, argument: argument)
+                                },
+                                placement: .pinned, accessory: script.packageName)]
+        }
+        return []
+    }
+
     /// Asks once per script contents, then runs; full output stays in the
     /// launcher, the rest report in a HUD (and keep running after it closes).
     func runScript(_ script: PaletteScript, argument: String?) {

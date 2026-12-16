@@ -93,6 +93,16 @@ extension QuickCommandPalette {
             }
             return true
         }
+        // 8.5 (Raycast): ⌘⇧F adds the selected root row to Favorites, or removes it.
+        if event.keyCode == 3, mods == [.command, .shift], navigation.isRoot, !showsActions {
+            if !event.isARepeat, let item = selection(in: results), item.hotkeyable {
+                LauncherFavorites.shared.toggle(item.id)
+                GestureHUD.shared.show(title: LauncherFavorites.shared.contains(item.id) ? "Added to Favorites" : "Removed from Favorites",
+                                       detail: item.title)
+                refreshToken += 1
+            }
+            return true
+        }
         // 7.3: Find a Shortcut — any key combination is looked up, nothing is set.
         if navigation.current == .hotkeyFinder {
             if event.keyCode == 53, mods.isEmpty { if !event.isARepeat { pop() }; return true }
@@ -213,6 +223,23 @@ extension QuickCommandPalette {
                                          panelGroup: .share) {})
         }
         if item.hotkeyable, navigation.isRoot {
+            // 8.5 (Raycast): Favorites lead the empty launcher.
+            let favorite = LauncherFavorites.shared.contains(item.id)
+            actions.append(PaletteAction(title: favorite ? "Remove from Favorites" : "Add to Favorites",
+                                         symbol: favorite ? "star.slash" : "star", effect: .stay, panelGroup: .configure) {
+                LauncherFavorites.shared.toggle(item.id)
+                refreshToken += 1
+            })
+            if favorite, !isSearching {
+                actions.append(PaletteAction(title: "Move Up in Favorites", symbol: "arrow.up", effect: .stay, panelGroup: .configure) {
+                    LauncherFavorites.shared.move(item.id, by: -1)
+                    refreshToken += 1
+                })
+                actions.append(PaletteAction(title: "Move Down in Favorites", symbol: "arrow.down", effect: .stay, panelGroup: .configure) {
+                    LauncherFavorites.shared.move(item.id, by: 1)
+                    refreshToken += 1
+                })
+            }
             let hotkeyTitle = hotkeys.binding(for: item.id).map { "Change Hotkey (\($0.display))…" } ?? "Set Hotkey…"
             actions.append(PaletteAction(title: hotkeyTitle, symbol: "keyboard", effect: .stay,
                                          panelGroup: .configure, inlineEditor: .hotkey) {})

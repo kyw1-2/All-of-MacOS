@@ -29,6 +29,22 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.5.0
+        Item(version: "8.5.0", symbol: "return", title: "One Return in Korean",
+             detail: "In the launcher, Return while Korean is still composing finishes the word and runs the selected row in the same press. Japanese and Chinese keep Return for choosing a conversion.",
+             note: "Improved"),
+        Item(version: "8.5.0", symbol: "star", title: "Launcher Favorites",
+             detail: "Press ⌘⇧F, or choose Add to Favorites in ⌘K, to keep a command, app, quicklink, snippet or script at the top of the empty launcher. Move Up and Move Down change the order.",
+             note: "New"),
+        Item(version: "8.5.0", symbol: "globe", title: "Time Zones, Dates and Currencies",
+             detail: "Type “time in tokyo”, “3pm pst in seoul”, “크리스마스까지”, “100일 후” or “100 usd in krw”. The answer shows above the results, and Return copies it.",
+             note: "New"),
+        Item(version: "8.5.0", symbol: "moon.fill", title: "Focus Sessions",
+             detail: "Start Focus Session, or type “focus 50m” or “집중 1시간”. Messaging, social and video apps stay hidden until the session ends.",
+             module: .focus, note: "New"),
+        Item(version: "8.5.0", symbol: "terminal", title: "Script Arguments in the Search",
+             detail: "Type a script's name, a space and its argument, then press Return once. The argument screen still opens for the name alone.",
+             note: "Improved"),
         // 8.4.0
         Item(version: "8.4.0", symbol: "hand.tap", title: "Buttons That Answer a Press",
              detail: "Buttons and tiles dip when you press them and spring back. Page buttons are a size larger, icon buttons are 28 pt, and an empty page starts with a large button.",

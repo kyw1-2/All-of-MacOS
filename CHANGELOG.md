@@ -1,3 +1,13 @@
+## [8.5.0] - 2026-12-16 — The launcher, checked against Raycast
+
+- Return once in Korean: in the launcher, Return while a Korean syllable is still composing commits it and then runs the selected row, the highlighted ⌘K action or the AI question. Before, the first Return only committed (7.36). Japanese and Chinese keep a Return that only commits, because there it picks a conversion. A destructive row (Force Quit, Uninstall, Delete) still waits for a Return of its own.
+- Favorites (Raycast): ⌘⇧F or Add to Favorites in ⌘K keeps a command, app (running or not), quicklink, snippet or script at the top of the empty launcher, above Suggestions. Move Up and Move Down in Favorites change the order. They are stored as row IDs on this Mac.
+- Calculator: "time in tokyo", "도쿄 시간", "3pm pst in seoul" and "뉴욕 오후 3시 서울" show the time there. "days until 12/25", "크리스마스까지", "d-day 2027-01-01", "100일 후" and "today + 30 days" count days. "100 usd in krw", "$100", "10만원 to usd" and "50 eur → jpy" convert money. The European Central Bank's daily rates are fetched on first use and every 12 hours; only that public file is requested.
+- Focus sessions (Raycast Focus): Start Focus Session (25 minutes), or "focus 50m" or "집중 1시간", hides messaging, social and video apps already open and any that come to the front, with a HUD that says how long is left. Nothing is quit. End Focus Session stops it early. The rows belong to the Focus module.
+- Script arguments inline: "<script name or alias> <argument>" is pinned as one run, so one Return runs it. A bare name still opens the argument screen.
+- 8.4.0's changes ship here: its release was skipped because main moved on (a README push) before it published.
+- docs/design-8.5.md has the Raycast audit, what AOM already covered and the Ghidra counts behind each choice.
+
 ## [8.4.0] - 2026-12-16 — Bigger buttons that answer, text you can read
 
 - Press: every AOM button style shows its press (HIG Buttons). Buttons and tiles dip to 97 % and spring back, and the fill deepens; rows and cards change fill only; Reduce Motion keeps the fill without the dip. Icon buttons had a hover wash only and now have a press fill too.

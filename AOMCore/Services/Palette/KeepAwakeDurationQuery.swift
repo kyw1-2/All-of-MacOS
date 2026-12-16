@@ -69,6 +69,28 @@ public enum KeepAwakeDurationQuery {
         return Request(minutes: minutes, keepDisplay: keepDisplay)
     }
 
+    /// 8.5 (Raycast Focus): the same closed grammar for a Focus session —
+    /// a Focus word first, then one duration ("focus 50m", "집중 1시간",
+    /// "pomodoro 25"). Nil when either is missing or another word is there.
+    static let focusTriggers = ["focus session", "focus", "pomodoro", "집중 모드", "집중모드", "집중", "포커스", "뽀모도로"]
+
+    public static func focusMinutes(_ text: String) -> Int? {
+        let rest = text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        guard rest.count <= maximumLength, let trigger = focusTriggers.first(where: { rest.hasPrefix($0) }) else { return nil }
+        var compact = ""
+        for raw in rest.dropFirst(trigger.count).split(whereSeparator: \.isWhitespace) {
+            var token = String(raw)
+            for suffix in ["동안", "만"] where token.count > suffix.count && token.hasSuffix(suffix) {
+                token.removeLast(suffix.count)
+            }
+            if fillers.contains(token) { continue }
+            if let last = compact.last, let first = token.first,
+               (last.isNumber || last == "."), (first.isNumber || first == ".") { return nil }
+            compact += token
+        }
+        return minutes(in: compact)
+    }
+
     /// "1h30m", "1시간반", "90", "1.5h" → minutes; nil for anything else.
     /// Hours come before minutes, each at most once; decimals only in hours;
     /// a bare number is minutes, or the minutes after an hour ("1h30").
