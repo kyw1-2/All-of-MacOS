@@ -72,7 +72,7 @@ struct BackupSheet: View {
                 } else {
                     Text([set.mode.title, set.schedule.title, set.lastRun.map { "Last \($0.formatted(.relative(presentation: .named)))" } ?? "Never run"]
                         .aomMetaLine() + (set.lastSummary.map { ". \($0)" } ?? ""))
-                        .aomText(AOMFont.caption, set.lastFailed ? AOMColor.dangerText : AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, set.lastFailed ? AOMColor.dangerText : AOMColor.textGuide)
                         .lineLimit(2)
                 }
             }

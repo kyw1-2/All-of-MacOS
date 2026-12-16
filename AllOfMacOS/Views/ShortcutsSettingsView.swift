@@ -157,7 +157,7 @@ struct ShortcutsSettingsView: View {
                     }
                 } else {
                     Text("Record Shortcut")
-                        .aomText(AOMFont.caption, AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                         .padding(.horizontal, AOMSpace.x2)
                         .padding(.vertical, AOMSpace.x1)
                         .background(shape.fill(AOMColor.track))

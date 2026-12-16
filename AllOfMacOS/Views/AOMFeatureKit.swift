@@ -331,7 +331,7 @@ struct AOMCardGroup<Content: View>: View {
                 .aomCard(padding: 0)
             if let footer, !footer.isEmpty {
                 Text(footer)
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, AOMSpace.rowInset)

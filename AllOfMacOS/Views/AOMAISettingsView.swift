@@ -150,7 +150,7 @@ private struct AOMAIProviderSettingsRow: View {
                         }
                     }
                     Text(status(ready: ready)).font(AOMFont.caption)
-                        .foregroundStyle(ready ? AOMColor.successText : AOMColor.textSecondary)
+                        .foregroundStyle(ready ? AOMColor.successText : AOMColor.textGuide)
                         .lineLimit(1)
                 }
                 Spacer()

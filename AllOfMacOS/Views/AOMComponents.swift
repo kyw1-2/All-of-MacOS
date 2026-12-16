@@ -316,7 +316,7 @@ struct AOMSectionTitle<Accessory: View>: View {
             // 7.14: a bare count is a capsule, like the sidebar's badges.
             let isCount = detail.allSatisfy(\.isNumber)
             Text(detail)
-                .aomText(isCount ? AOMFont.caption.weight(.semibold) : AOMFont.caption, AOMColor.textSecondary)
+                .aomText(isCount ? AOMFont.caption.weight(.semibold) : AOMFont.caption, AOMColor.textGuide)
                 .monospacedDigit()
                 .lineLimit(lines)
                 .fixedSize(horizontal: false, vertical: lines > 1)
@@ -373,7 +373,7 @@ struct AOMSection<Content: View, Accessory: View>: View {
             .aomCard(padding: padding)
             if let footer, !footer.isEmpty {
                 Text(footer)
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, AOMSpace.rowInset)

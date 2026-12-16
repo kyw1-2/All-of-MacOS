@@ -1115,7 +1115,7 @@ struct FilesShelfView: View {
                     .truncationMode(.middle)
                 Text(exists ? FilesShelfView.detail(item) : "Original missing")
                     .font(AOMFont.caption)
-                    .foregroundStyle(selected ? Color.white.opacity(0.85) : (exists ? AOMColor.textSecondary : AOMColor.warningText))
+                    .foregroundStyle(selected ? Color.white.opacity(0.85) : (exists ? AOMColor.textGuide : AOMColor.warningText))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

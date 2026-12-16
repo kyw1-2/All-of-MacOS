@@ -197,7 +197,7 @@ struct AddTriggerSheet: View {
                             Text(Self.shortTitle(item)).font(AOMFont.body.weight(.medium))
                                 .foregroundStyle(AOMColor.text)
                             Text(Self.railDetail(item)).font(AOMFont.caption)
-                                .foregroundStyle(AOMColor.textSecondary).lineLimit(2)
+                                .foregroundStyle(AOMColor.textGuide).lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
@@ -805,7 +805,7 @@ struct AddTriggerSheet: View {
                         Text("Types: " + preview)
                     }
                 }
-                    .aomText(AOMFont.caption, failed ? AOMColor.dangerText : AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, failed ? AOMColor.dangerText : AOMColor.textGuide)
                     .lineLimit(4)
                     .textSelection(.enabled)
             }

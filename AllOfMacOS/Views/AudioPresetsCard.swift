@@ -164,7 +164,7 @@ struct HeadphoneEQCard: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x1) {
                 Text("Headphone EQ")
-                    .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
+                    .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                     .accessibilityAddTraits(.isHeader)
                 AOMInfoButton(Self.help, topic: "Headphone EQ")
             }
@@ -179,7 +179,7 @@ struct HeadphoneEQCard: View {
             }
             if let message {
                 Text(message)
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

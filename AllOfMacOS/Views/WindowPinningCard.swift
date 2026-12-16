@@ -71,7 +71,7 @@ private struct PinnedWindowRow: View {
                     .controlSize(.small)
                     .accessibilityLabel("Opacity of \(pin.title)")
                 Text("\(Int((pin.opacity * 100).rounded()))%")
-                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
+                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                     .frame(width: AOMFeatureSize.sliderValue, alignment: .trailing)
             }
         }

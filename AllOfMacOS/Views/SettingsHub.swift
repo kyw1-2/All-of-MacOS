@@ -1665,7 +1665,7 @@ struct SettingsHubView: View {
 
     private var footer: some View {
         Label("Changes are applied and saved automatically.", systemImage: "checkmark.circle")
-            .aomText(AOMFont.caption, AOMColor.textSecondary)
+            .aomText(AOMFont.caption, AOMColor.textGuide)
             .padding(.leading, AOMSpace.x1)
             .padding(.top, AOMSpace.x2)
     }

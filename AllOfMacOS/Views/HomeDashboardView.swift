@@ -531,6 +531,9 @@ struct AOMHomeView: View {
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
+            // 8.3 (UI pass): a secondary menu, grey like Quick Links' More;
+            // the accent blue made it look like the row's one action.
+            .tint(AOMColor.textSecondary)
             .fixedSize()
             .help(showsOverview ? "Pause AOM, or open All Tools or Activity" : "Pause AOM, or open Now or Activity")
             .accessibilityLabel("Status menu")

@@ -1068,7 +1068,7 @@ private struct AppAudioMixerView: View {
         if !apps.isEmpty {
             if let title {
                 Text(title)
-                    .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
+                    .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                     .padding(.horizontal, AOMSpace.x3)
                     .padding(.top, AOMSpace.x2)
                     .padding(.bottom, AOMSpace.x0_5)
@@ -1117,7 +1117,7 @@ struct MasterBoostControls: View {
                 Text(service.allAppsBoostEnabled
                      ? "Listening ahead on each output to lift quiet passages without distortion."
                      : "Lifts quiet passages on every output without overdriving loud audio.")
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // The output's preset, under its switch and off with it.
@@ -1174,7 +1174,7 @@ struct AirPlayProcessingControls: View {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack(spacing: AOMSpace.x3) {
                     Text("HomePod effects")
-                        .aomText(AOMFont.caption, AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                         .lineLimit(1)
                         .frame(width: labelWidth, alignment: .leading)
                         .accessibilityHidden(true)
@@ -1232,7 +1232,7 @@ struct AirPlayProcessingControls: View {
                         ?? "Direct playback: effects and app volume are bypassed on AirPlay."))
             }
         }
-        .aomText(AOMFont.caption, AOMColor.textSecondary)
+        .aomText(AOMFont.caption, AOMColor.textGuide)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

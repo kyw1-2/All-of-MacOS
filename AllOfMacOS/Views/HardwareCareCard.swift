@@ -42,7 +42,7 @@ struct HardwareCareCard: View {
                             Text("Quiet").tag(FanPreset.quiet)
                             Text("Max").tag(FanPreset.max)
                             Text("Curve").tag(FanPreset.curve)
-                        }.frame(maxWidth: 240).disabled(model.busy)
+                        }.frame(maxWidth: 240).disabled(model.busy || !model.helperBundled)
                     }
                 }
                 AOMFootnote("Quiet returns to Auto at 75 °C or under thermal pressure", detail: "Quiet uses the verified minimum RPM and returns to Auto at 75 °C, high thermal pressure, or missing CPU/GPU readings. Max uses each fan’s verified maximum.")

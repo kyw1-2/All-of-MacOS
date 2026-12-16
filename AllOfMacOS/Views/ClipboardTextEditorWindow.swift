@@ -256,7 +256,7 @@ private struct ClipboardRichTextEditor: View {
                 .padding(.horizontal, AOMSpace.x1).padding(.top, AOMSpace.x0_5)
             HStack {
                 Text(error ?? model.summary).font(AOMFont.caption)
-                    .foregroundStyle(error == nil ? AOMColor.textSecondary : AOMColor.dangerText)
+                    .foregroundStyle(error == nil ? AOMColor.textGuide : AOMColor.dangerText)
                 Spacer(minLength: 0)
             }.padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowStandard)
         }

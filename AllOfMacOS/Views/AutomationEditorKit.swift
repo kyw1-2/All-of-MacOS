@@ -84,7 +84,7 @@ struct AOMEditorGroup<Content: View, Accessory: View>: View {
                 .accessibilityAddTraits(.isHeader)
             if let detail, !detail.isEmpty {
                 Text(detail)
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(1)
             }
             if let help { AOMInfoButton(help, topic: title) }
@@ -142,7 +142,7 @@ struct AOMEditorNote: View {
             .fixedSize(horizontal: false, vertical: true)
         } else {
             Text(text)
-                .aomText(AOMFont.caption, AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

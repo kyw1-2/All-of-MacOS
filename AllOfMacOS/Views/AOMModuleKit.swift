@@ -836,7 +836,7 @@ struct AOMStatusHeader<Actions: View>: View {
                         .minimumScaleFactor(0.6)
                     if let unit {
                         Text(unit)
-                            .aomText(AOMFont.caption, AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textGuide)
                     }
                 }
                 .padding(.horizontal, AOMSpace.x3)
@@ -933,7 +933,7 @@ struct AOMLogRow<Trailing: View>: View {
             Spacer(minLength: AOMSpace.x2)
             if let source = entry.source {
                 Text(source)
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: 160, alignment: .trailing)

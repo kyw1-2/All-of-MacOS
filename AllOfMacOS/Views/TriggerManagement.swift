@@ -135,7 +135,7 @@ struct WorkflowVariablesView: View {
                 }.disabled(selection == nil)
                 Spacer()
                 Text("\(values.count) / 128")
-                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
+                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
             }
             if let error { AOMEditorNote(error, tone: .danger) }
         }

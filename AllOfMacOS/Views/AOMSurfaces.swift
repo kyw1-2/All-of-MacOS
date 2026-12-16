@@ -522,7 +522,7 @@ private struct AOMStatCell: View {
                     .foregroundStyle(AOMColor.textSecondary)
                     .accessibilityHidden(true)
                 Text(item.title)
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(1)
                 if navigates {
                     Image(systemName: "chevron.right")
@@ -540,13 +540,13 @@ private struct AOMStatCell: View {
                         .minimumScaleFactor(0.6)
                     if let unit = item.unit {
                         Text(unit)
-                            .aomText(AOMFont.caption, AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textGuide)
                             .lineLimit(1)
                     }
                 }
                 if let detail = item.detail {
                     Text(detail)
-                        .aomText(AOMFont.caption, AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                         .lineLimit(1)
                 }
             }

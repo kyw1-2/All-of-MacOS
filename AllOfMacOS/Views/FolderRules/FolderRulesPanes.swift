@@ -221,7 +221,7 @@ struct FolderRulesActivityRow: View {
                 if let detail = entry.detail, !detail.isEmpty {
                     Text(compact || activity.ruleName.isEmpty ? detail : "\(activity.ruleName) · \(detail)")
                         .font(compact ? AOMFont.caption : AOMFont.callout)
-                        .foregroundStyle(entry.tone == .danger ? AOMColor.dangerText : AOMColor.textSecondary)
+                        .foregroundStyle(entry.tone == .danger ? AOMColor.dangerText : AOMColor.textGuide)
                         .lineLimit(compact ? 2 : 3)
                         .fixedSize(horizontal: false, vertical: true)
                 }

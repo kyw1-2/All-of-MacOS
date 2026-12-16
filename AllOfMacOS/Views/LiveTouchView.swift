@@ -87,7 +87,7 @@ struct LiveTouchView: View {
                             .aomText(.system(.title2), AOMColor.textTertiary)
                             .accessibilityHidden(true)
                         Text("Touch the trackpad")
-                            .aomText(AOMFont.caption, AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textGuide)
                     }
                 }
             }

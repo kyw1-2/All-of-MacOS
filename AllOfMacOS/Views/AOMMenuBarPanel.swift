@@ -634,7 +634,7 @@ struct AOMMenuBarPanel: View {
                                                    paused: clipboard.paused,
             resumesSoon: clipboard.pauseRemainingSeconds > 0, loading: clipboard.isLoading, storage: clipboard.storageStatus)
         return .init(status: status, enabled: clipboard.settings.enabled,
-                     loading: clipboard.isLoading, expiring: model.clipboardExpiring)
+                     loading: clipboard.isLoading, expiring: model.clipboardExpiring, saved: clipboard.entries.count)
     }
 
     private var clipboardTile: AOMMenuBarCraftPanel.ToggleTile {
@@ -723,13 +723,16 @@ enum AOMPanelTileState {
         return listening ? "On" : "Not listening"
     }
 
-    static func clipboard(on: Bool, loading: Bool, locked: Bool, expiring: Int, engineOn: Bool = true) -> String {
+    static func clipboard(on: Bool, loading: Bool, locked: Bool, expiring: Int, engineOn: Bool = true, saved: Int = 0) -> String {
         // 7.40.2: AOM paused stops collecting, whatever Clipboard's own switch says.
         if !engineOn { return "Paused with AOM" }
         if locked { return "Locked, Try Again" }
         if loading { return "Getting ready" }
         if !on { return "Paused" }
-        return expiring > 0 ? "\(expiring) expire in 1 h" : "Saving copies"
+        // 8.3 (UI pass; Paste and Maccy lead with the history itself): the
+        // switch already says it saves; the line says what it holds.
+        if expiring > 0 { return "\(expiring) expire in 1 h" }
+        return saved > 0 ? "\(saved.formatted()) saved" : "Nothing saved yet"
     }
 }
 
@@ -741,7 +744,7 @@ struct AOMPanelClipboardState: Equatable {
     let control: Control
     let detail: String
 
-    init(status: ClipboardSavingStatus, enabled: Bool, loading: Bool, expiring: Int) {
+    init(status: ClipboardSavingStatus, enabled: Bool, loading: Bool, expiring: Int, saved: Int = 0) {
         isSaving = enabled && status.isSaving && !loading
         if !enabled {
             control = .settings
@@ -769,7 +772,7 @@ struct AOMPanelClipboardState: Equatable {
             detail = loading ? "Unlocking history" : status.tileStatus
         case .saving:
             control = loading ? .waiting : .toggle
-            detail = AOMPanelTileState.clipboard(on: true, loading: loading, locked: false, expiring: expiring)
+            detail = AOMPanelTileState.clipboard(on: true, loading: loading, locked: false, expiring: expiring, saved: saved)
         }
     }
 }

@@ -147,7 +147,7 @@ struct FilesDialogPanelView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Go to Folder").font(AOMFont.headline).foregroundStyle(AOMColor.text).lineLimit(1)
                 Text(model.appName.isEmpty ? (model.kind == .save ? "Save dialog" : "Open dialog") : model.appName)
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x1)
@@ -225,7 +225,7 @@ struct FilesDialogPanelView: View {
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
-                .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
+                .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                 .padding(.horizontal, AOMSpace.x2)
                 .frame(height: 26, alignment: .bottomLeading)
                 .accessibilityAddTraits(.isHeader)
@@ -250,7 +250,7 @@ struct FilesDialogPanelView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(detail)
-                        .aomText(AOMFont.caption, AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }

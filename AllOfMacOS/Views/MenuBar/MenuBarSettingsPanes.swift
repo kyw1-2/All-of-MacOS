@@ -197,7 +197,7 @@ struct MenuBarBarPane: View {
                                            startPoint: .top, endPoint: .bottom),
                             in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 Text("Click an icon in the Bar to open its menu: AOM brings that icon back into the menu bar for a moment, clicks it, and hides it again when you're done. ← → choose, ↩ opens, 1–9 open the first nine.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Open the Bar") { MenuBarStripController.shared.show() }.controlSize(.small)
                     Button("Search Icons…") { shelf.show() }.controlSize(.small)
@@ -264,7 +264,7 @@ struct MenuBarHotkeysPane: View {
                 Text("Activation").frame(width: 210, alignment: .leading)
                 Color.clear.frame(width: 24)
             }
-            .font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+            .font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
             .padding(.horizontal, 12).padding(.vertical, 7)
             ForEach(itemBindings) { binding in
                 if let parsed = MenuBarHotkeys.parseItem(binding.itemID) { row(binding, parsed) }

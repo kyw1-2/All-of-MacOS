@@ -54,13 +54,13 @@ struct PaletteShortcutSheetView: View {
                 Text("\(content.appName) Shortcuts").font(AOMFont.headline).foregroundStyle(AOMColor.text)
                 Spacer(minLength: AOMSpace.x4)
                 Text(content.sticky ? (content.onRun == nil ? "Press any key to close" : "Click to run · any key closes") : "Release ⌘ to close")
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
             }
             HStack(alignment: .top, spacing: AOMSpace.x4) {
                 ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
                         Text(column.title)
-                            .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
+                            .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                             .padding(.bottom, AOMSpace.x0_5)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(column.items) { item in

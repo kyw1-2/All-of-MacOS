@@ -81,7 +81,7 @@ struct AudioEqualizerControls: View {
             }
             .frame(height: Metrics.sliderHeight)
         }
-        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
+        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
         .frame(width: Metrics.scaleWidth)
         .accessibilityHidden(true)
     }
@@ -97,7 +97,7 @@ struct AudioEqualizerControls: View {
                             enabled: enabled, label: Self.spokenFrequency(band))
                 .frame(width: Metrics.bandWidth - AOMSpace.x1, height: Metrics.sliderHeight)
             Text(Self.frequencyText(band))
-                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             HStack(spacing: AOMSpace.x1) {

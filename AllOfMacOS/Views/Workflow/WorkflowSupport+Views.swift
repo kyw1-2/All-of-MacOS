@@ -110,7 +110,7 @@ struct CheatSheetView: View {
                             .font(AOMFont.section)
                         Text("Scope: \(app)")
                             .help(bundleID ?? app)
-                            .aomText(AOMFont.caption, AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textGuide)
                     }
                 }
                 Spacer()
@@ -155,10 +155,10 @@ struct CheatSheetView: View {
                                             .font(AOMFont.section)
                                         if trigger.input.category == .keyboard {
                                             Text(trigger.keyboardPhase.rawValue)
-                                                .aomText(AOMFont.caption, AOMColor.textSecondary)
+                                                .aomText(AOMFont.caption, AOMColor.textGuide)
                                         } else if !trigger.modifierLabel.isEmpty {
                                             Text(trigger.modifierLabel)
-                                                .aomText(AOMFont.caption, AOMColor.textSecondary)
+                                                .aomText(AOMFont.caption, AOMColor.textGuide)
                                         }
                                     }
                                 }
@@ -191,7 +191,7 @@ struct CheatSheetView: View {
                                 // App badge
                                 Text(trigger.appBundleID.map(AOMAppDisplayName.name) ?? "All Apps")
                                     .help(trigger.appBundleID ?? "All Apps")
-                                    .aomText(AOMFont.caption.weight(.medium), AOMColor.textSecondary)
+                                    .aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(Capsule().fill(AOMColor.track))

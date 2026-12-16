@@ -541,7 +541,7 @@ struct CaptureSettingsView: View {
             }
             // The section footer, selectable so a preview can be copied.
             Text("Preview: " + namingPreview)
-                .aomText(AOMFont.caption.monospaced(), AOMColor.textSecondary)
+                .aomText(AOMFont.caption.monospaced(), AOMColor.textGuide)
                 .lineLimit(2)
                 .textSelection(.enabled)
                 .padding(.horizontal, AOMSpace.x1)

@@ -193,7 +193,7 @@ private struct QuickAccessDiagnosticsView: View {
                 }
             }
             AOMFootnote("To test other apps, attach to a draft and don’t send it", detail: "For Finder, drag a real Quick Access card into a temporary Finder folder. For messaging apps, test adding an attachment to a draft only; do not send it. The diagnostic above validates local drag transfer, not third-party acceptance.")
-                .aomText(AOMFont.caption, AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textGuide)
         }
         .padding(20)
         .onAppear(perform: refreshPermissions)

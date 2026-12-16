@@ -110,7 +110,7 @@ private struct WorkspaceSetupStep: View {
                         Image(systemName: "checkmark").font(AOMFont.caption.weight(.bold)).foregroundStyle(.white)
                     } else {
                         Text("\(item.number)").font(AOMFont.caption.weight(.semibold))
-                            .foregroundStyle(isNext ? Color.white : AOMColor.textSecondary)
+                            .foregroundStyle(isNext ? Color.white : AOMColor.textGuide)
                     }
                 }
                 .frame(width: AOMIcon.row + AOMSpace.x0_5, height: AOMIcon.row + AOMSpace.x0_5)
@@ -150,7 +150,7 @@ struct WorkspaceRecordingClock: View {
 
     var body: some View {
         Text(AOMHomeView.elapsed(recording.elapsedSeconds))
-            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
+            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
             .accessibilityLabel(FocusDurationFormat.spoken(TimeInterval(recording.elapsedSeconds)))
     }
 }

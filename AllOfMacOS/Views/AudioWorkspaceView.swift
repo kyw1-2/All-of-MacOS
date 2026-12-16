@@ -1474,7 +1474,7 @@ private struct PanelLabel: View {
     init(_ text: String) { self.text = text }
     var body: some View {
         Text(text)
-            .aomText(AOMFont.caption, AOMColor.textSecondary)
+            .aomText(AOMFont.caption, AOMColor.textGuide)
             .lineLimit(1)
             .frame(width: AudioRowMetrics.panelLabelWidth, alignment: .leading)
             .accessibilityHidden(true)
@@ -2334,7 +2334,7 @@ private struct ApplicationAudioEffects: View {
                 } else {
                     Text(AOMMeta.phrase([
                         "Overdrive \(Int((app.overdrive * 100).rounded()))%",
-                        "balance \(AudioBalance.spokenValue(app.balance).lowercased())",
+                        AudioBalance.percent(app.balance) == 0 ? "balance centered" : "balance \(AudioBalance.spokenValue(app.balance))",
                         app.magicBoost ? "Magic Boost on" : "Magic Boost off",
                         service.appEQEnabled(app.bundleID) ? "EQ \(service.appEQPreset(app.bundleID))" : "EQ off"
                     ]))

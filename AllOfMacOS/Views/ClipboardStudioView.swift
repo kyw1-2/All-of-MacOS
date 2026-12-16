@@ -2402,7 +2402,7 @@ struct ClipboardLockNotice: View {
             Text(ClipboardEmptyContent.lockReason)
                 .aomText(AOMFont.callout.weight(.medium), AOMColor.warningText)
             Text(ClipboardEmptyContent.lockRetryTimes)
-                .aomText(AOMFont.caption, AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textGuide)
         }
         .lineLimit(wrap ? nil : 1)
         .fixedSize(horizontal: false, vertical: wrap)
@@ -2420,7 +2420,7 @@ struct ClipboardLockNotice: View {
             HStack(spacing: AOMSpace.x1) {
                 ProgressView().controlSize(.small)
                 Text("Answer the Keychain prompt")
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
             }
         } else {
             Button("Try Again") { Task { await store.retrySavingNow() } }

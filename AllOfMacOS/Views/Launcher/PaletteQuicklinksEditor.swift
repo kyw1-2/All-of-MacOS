@@ -39,7 +39,7 @@ struct PaletteQuicklinksEditor: View {
                 Text("URL").frame(maxWidth: .infinity, alignment: .leading)
                 Color.clear.frame(width: AOMIcon.row, height: 0)
             }
-            .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
+            .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.x5)
             .padding(.vertical, AOMSpace.x2)
             .accessibilityHidden(true)

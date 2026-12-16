@@ -179,7 +179,7 @@ private struct AOMRecipeStepRows: View {
             switch step.runStatus {
             case .idle:
                 Text("\(step.index)").font(AOMFont.caption.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .foregroundStyle(AOMColor.textGuide)
             case .running:
                 ProgressView().controlSize(.mini)
             case .succeeded:

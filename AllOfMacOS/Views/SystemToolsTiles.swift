@@ -229,7 +229,7 @@ struct SystemToolValue: View {
 
     var body: some View {
         Text(state.text)
-            .aomText(AOMFont.caption.monospacedDigit(), state.tone == .success ? AOMColor.successText : AOMColor.textSecondary)
+            .aomText(AOMFont.caption.monospacedDigit(), state.tone == .success ? AOMColor.successText : AOMColor.textGuide)
             .lineLimit(1)
             .fixedSize()
     }
@@ -410,7 +410,7 @@ struct CleanupReviewContent: View {
                 let second = review.hints[item.id] ?? (review.groupsByNote ? item.url.deletingLastPathComponent().path
                     .replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~") : item.note)
                 Text(second)
-                    .aomText(AOMFont.caption, review.hints[item.id] == nil ? AOMColor.textSecondary : AOMColor.warningText)
+                    .aomText(AOMFont.caption, review.hints[item.id] == nil ? AOMColor.textGuide : AOMColor.warningText)
                     .lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: AOMSpace.x2)

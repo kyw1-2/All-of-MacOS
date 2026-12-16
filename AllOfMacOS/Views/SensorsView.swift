@@ -21,7 +21,7 @@ struct SensorsView: View {
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             if hardware.sample.fanCount ?? 0 > 0 {
-                Button("Edit Fan Curve…") { showsCurve = true }.disabled(hardware.busy)
+                Button("Edit Fan Curve…") { showsCurve = true }.disabled(hardware.busy || !hardware.helperBundled)
             }
             SensorSettingsView()
         }
@@ -75,7 +75,7 @@ struct SensorSettingsView: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            AOMToggleRow("Temperature and fan alerts", detail: "A notification when the CPU stays hot", isOn: $alerts)
+            AOMToggleRow("Temperature and fan alerts", detail: "When the CPU stays hot, or a fan stops under manual control", isOn: $alerts)
             if alerts {
                 AOMSettingRow("CPU threshold", indent: true) {
                     Stepper("\(Int(degrees)) °C", value: $degrees, in: 60...110, step: 1)

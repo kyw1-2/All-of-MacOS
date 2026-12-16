@@ -88,7 +88,7 @@ private struct GesturePreviewContent: View {
             .onDisappear { autoPhase = false; hovering = false }
 
             Text(gesture.rawValue)
-                .aomText(AOMFont.caption, AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textGuide)
         }
         .padding(8)
         .environment(\.themeColor, appState.accentColorChoice.color)

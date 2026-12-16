@@ -593,7 +593,7 @@ struct ModernWindowSnappingView: View {
                     Text("Drag to edges: \(NativeTiling.dragToEdgeLabel(options))")
                     Text("Margins: \(NativeTiling.marginsLabel(options))")
                 }
-                .aomText(AOMFont.caption, AOMColor.textSecondary)
+                .aomText(AOMFont.caption, AOMColor.textGuide)
                 .accessibilityElement(children: .combine)
             }
             .help(Self.systemTilingHelp)
@@ -758,7 +758,7 @@ struct ModernWindowSnappingView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title).font(AOMFont.body).foregroundStyle(AOMColor.text).lineLimit(1)
                         Text(item.detail)
-                            .aomText(AOMFont.caption, AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textGuide)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -830,7 +830,7 @@ struct ModernWindowSnappingView: View {
                     ForEach(layoutGroups) { group in
                         GridRow {
                             Text(group.title)
-                                .aomText(AOMFont.caption.weight(.medium), AOMColor.textSecondary)
+                                .aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
                                 .lineLimit(1)
                                 .frame(width: compact ? TilingGalleryMetrics.groupLabelCompact : TilingGalleryMetrics.groupLabel,
                                        alignment: .leading)
@@ -892,7 +892,7 @@ struct ModernWindowSnappingView: View {
                     .animation(AOMMotion.panel, value: previewLayout)
                 Text(previewLayout.map { $0 == .nextDisplay ? "Maximize on the next display" : "Click to apply · \($0.rawValue)" }
                      ?? "Point at a layout to preview it")
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .padding(.horizontal, AOMSpace.x2)
                     .padding(.vertical, AOMSpace.x0_5)
                     .background(AOMColor.overlaySurface.opacity(0.9), in: Capsule())
@@ -985,7 +985,7 @@ struct ModernWindowSnappingView: View {
                 .accessibilityLabel(label)
                 .accessibilityValue("\(Int(value.wrappedValue.rounded())) points")
             Text("\(Int(value.wrappedValue.rounded())) pt")
-                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 .frame(width: AOMRowControlMetrics.valueWidth, alignment: .trailing)
         }
     }

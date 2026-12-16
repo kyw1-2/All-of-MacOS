@@ -139,9 +139,9 @@ struct CustomSnapZonesEditor: View {
                     .aomText(AOMFont.headline, AOMColor.text)
                     .accessibilityAddTraits(.isHeader)
                 AOMFootnote("Drag a window into an area to resize it; Esc cancels", detail: "Drag a window by its title bar into a highlighted area and let go to resize it; Esc cancels.")
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                 Text("Editing \(profileName). \(appState.snapStatus).")
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x3)
@@ -190,7 +190,7 @@ struct CustomSnapZonesEditor: View {
             HStack(spacing: AOMSpace.x2) {
                 // Sentence case, never tracked caps (c.2).
                 Text("Zones in this set")
-                    .aomText(AOMFont.caption.weight(.semibold), AOMColor.textSecondary)
+                    .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Button("Turn On All") {
@@ -224,7 +224,7 @@ struct CustomSnapZonesEditor: View {
                         .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                         .lineLimit(1)
                     Text("\(Int(zone.targetWidth * 100))% × \(Int(zone.targetHeight * 100))%\(zone.isEnabled ? "" : " · Off")")
-                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textSecondary)
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 }
                 Spacer(minLength: 0)
                 if selected {
@@ -533,7 +533,7 @@ struct SnapProfilesEditor: View {
                         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                             Text(profile.name).font(AOMFont.headline)
                             Text("\(profile.displayIDs.count) displays · \(profile.zones.count) zones")
-                                .aomText(AOMFont.caption, AOMColor.textSecondary)
+                                .aomText(AOMFont.caption, AOMColor.textGuide)
                         }
                         Spacer()
                         if appState.activeSnapProfile?.id == profile.id { AOMStatusPill("Active", tone: .success) }

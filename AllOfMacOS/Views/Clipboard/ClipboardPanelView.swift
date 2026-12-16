@@ -801,7 +801,7 @@ struct ClipboardPanelView: View {
                         Text(store.isLoading ? "Loading Clipboard…" : emptyTitle)
                             .aomText(AOMFont.headline, AOMColor.text)
                         Text(emptyMessage)
-                            .aomText(AOMFont.caption, AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textGuide)
                             .multilineTextAlignment(.center)
                         // One quiet action per state: fix a broken store, or
                         // resume recording; a merely empty history stays text-only.

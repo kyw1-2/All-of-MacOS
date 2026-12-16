@@ -283,7 +283,9 @@ struct StatisticsView: View {
         let start = now.addingTimeInterval(-interval)
         let from = start.formatted(date: .abbreviated, time: .shortened)
         let to = now.formatted(date: .abbreviated, time: .shortened)
-        return "\(from) – \(to) · \(figures.detected.formatted()) \(figures.detected == 1 ? "input" : "inputs")"
+        // 8.3 (UI pass): "33 inputs" beside "26 runs" read as two counts
+        // of one thing; inputs are what was detected, runs what matched.
+        return "\(from) – \(to) · \(figures.detected.formatted()) \(figures.detected == 1 ? "input" : "inputs") detected"
     }
 
     // MARK: - Activity chart (design-336 #26–28, #70, #84)
@@ -933,12 +935,12 @@ private struct GestureStatRow: View {
                         // mid-sentence, so "Just now" starts lower case.
                         let when = AOMRelativeTime.string(last)
                         Text("Last used \(when.prefix(1).lowercased() + when.dropFirst())")
-                            .aomText(AOMFont.caption, AOMColor.textSecondary)
+                            .aomText(AOMFont.caption, AOMColor.textGuide)
                             .lineLimit(1)
                     }
                     if entry.firedCount > 0 {
                         Text("\(entry.firedCount) fired")
-                            .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textSecondary)
+                            .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textGuide)
                             .lineLimit(1)
                     }
                     Text("\(entry.totalCount)")

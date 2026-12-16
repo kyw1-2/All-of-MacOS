@@ -621,11 +621,11 @@ private struct WindowSwitcherView: View {
         HStack(spacing: AOMSpace.x3) {
             if let note = controller.note {
                 Label(note, systemImage: "info.circle")
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(1)
             } else if !controller.screenRecordingAllowed {
                 Label("Pictures need Screen Recording", systemImage: "rectangle.dashed")
-                    .aomText(AOMFont.caption, AOMColor.textSecondary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x2)
@@ -691,7 +691,7 @@ private struct WindowSwitcherCard: View {
                     .lineLimit(1).truncationMode(.middle)
                 if !item.title.isEmpty {
                     Text(item.appName)
-                        .aomText(AOMFont.caption, AOMColor.textSecondary)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                         .lineLimit(1)
                 }
             }
