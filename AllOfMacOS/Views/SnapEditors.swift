@@ -593,11 +593,15 @@ struct SnapProfilesEditor: View {
             Button(review.replacementName == nil ? "Remove Profile" : "Replace Profile", role: .destructive) {
                 if let next = review.replacementName {
                     save(next, draft: review.draft, confirming: review.existing)
-                } else if review.draft == current, DisplayTopology.currentIDs == review.draft.displayIDs {
+                } else {
+                    let screens = NSScreen.screens
+                    guard review.draft.isCurrent(current, liveIDs: screens.compactMap(DisplayTopology.identifier),
+                                                 screenCount: screens.count) else {
+                        message = "Displays or profiles changed. Review the layout again."
+                        return
+                    }
                     appState.removeDisplayProfile(review.existing.id)
                     report("Profile removed.")
-                } else {
-                    message = "Displays or profiles changed. Review the layout again."
                 }
             }
             Button("Cancel", role: .cancel) { pending = nil }

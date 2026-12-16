@@ -77,12 +77,15 @@ struct SnapProfileDraft: Equatable {
 
     var existing: SnapLayoutProfile? { DisplayTopology.matching(profiles, ids: displayIDs) }
 
-    /// The screen-change notification is debounced; save must instead
-    /// check live IDs (including the count of unidentified screens).
+    /// Screen-change notifications are debounced. Both replacing and
+    /// removing the active profile can change which zones apply right now.
+    func isCurrent(_ current: Self, liveIDs: [String], screenCount: Int) -> Bool {
+        current == self && !displayIDs.isEmpty && displayIDs.count == screenCount && liveIDs.sorted() == displayIDs
+    }
+
     func saving(_ name: String, confirming replacement: SnapLayoutProfile?, current: Self,
                 liveIDs: [String], screenCount: Int) -> [SnapLayoutProfile]? {
-        guard current == self, !displayIDs.isEmpty, displayIDs.count == screenCount,
-              liveIDs.sorted() == displayIDs, replacement == existing else { return nil }
+        guard isCurrent(current, liveIDs: liveIDs, screenCount: screenCount), replacement == existing else { return nil }
         var profile = SnapLayoutProfile(name: name.trimmingCharacters(in: .whitespacesAndNewlines),
                                         displayIDs: displayIDs, zones: zones, requiresOption: requiresOption,
                                         showsPreview: showsPreview)

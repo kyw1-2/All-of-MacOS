@@ -104,6 +104,19 @@ final class WindowTilingOverviewTests: XCTestCase {
         XCTAssertNil(draft.saving("", confirming: active, current: draft, liveIDs: ids, screenCount: 1))
     }
 
+    func testRemoveReviewRejectsSameIDListWithAnUnidentifiedScreenAndStaleSelection() {
+        var preset = Preset(name: "Mac")
+        let ids = ["screen"]
+        preset.snapProfiles = [SnapLayoutProfile(name: "Home", displayIDs: ids, zones: [])]
+        preset.automaticSnapProfiles = true
+        let review = SnapProfileDraft(preset: preset, displays: ids)
+        XCTAssertTrue(review.isCurrent(review, liveIDs: ids, screenCount: 1))
+        XCTAssertFalse(review.isCurrent(review, liveIDs: ids, screenCount: 2))
+        XCTAssertFalse(review.isCurrent(review, liveIDs: ["other"], screenCount: 1))
+        preset.snapProfiles.removeAll()
+        XCTAssertFalse(review.isCurrent(.init(preset: preset, displays: ids), liveIDs: ids, screenCount: 1))
+    }
+
     @MainActor func testManualGalleryOnlyOffersNextDisplayWhenConnected() {
         for layout in CustomSnapZone.Layout.allCases {
             XCTAssertEqual(ModernWindowSnappingView.canTile(layout, displayCount: 1), layout != .nextDisplay)

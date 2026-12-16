@@ -310,8 +310,10 @@ class AppState: ObservableObject {
     @discardableResult
     func saveDisplayProfile(name: String, draft: SnapProfileDraft, confirming replacement: SnapLayoutProfile?) -> Bool {
         let current = SnapProfileDraft(preset: currentPreset, displays: displayIDs)
+        let screens = NSScreen.screens
         guard let profiles = draft.saving(name, confirming: replacement, current: current,
-                                           liveIDs: DisplayTopology.currentIDs, screenCount: NSScreen.screens.count) else { return false }
+                                           liveIDs: screens.compactMap(DisplayTopology.identifier),
+                                           screenCount: screens.count) else { return false }
         currentPreset.snapProfiles = profiles
         save()
         return true
