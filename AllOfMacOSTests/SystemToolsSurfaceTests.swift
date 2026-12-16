@@ -18,6 +18,7 @@ final class SystemToolsSurfaceTests: XCTestCase {
                 let pins = favorites.filter { id in matches.contains { $0.id == id } }
                 XCTAssertEqual(result.pinned.map(\.id), pins)
                 let unpinned = matches.filter { !pins.contains($0.id) && (!term.isEmpty || $0.groupedInto == nil) }
+                XCTAssertEqual(result.count, pins.count + unpinned.count)
                 let groups = SystemToolGroup.allCases.filter { group in
                     unpinned.contains { $0.group == group } ||
                     (group == .power && term.isEmpty && (scope == nil || scope == .power))
@@ -28,6 +29,31 @@ final class SystemToolsSurfaceTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testCategoriesSurviveSearchAndPinsButDoNotAdvertiseUnavailableTools() {
+        let available = SystemToolCatalog.all.filter { $0.id == .darkMode || $0.id == .resolution }
+        let empty = SystemToolsProjection(available: available, favorites: [.darkMode], selected: nil, term: "no such tool")
+        XCTAssertEqual(empty.count, 0)
+        XCTAssertEqual(empty.categories, [.toggles, .display, .power])
+        let pinned = SystemToolsProjection(available: available, favorites: [.darkMode, .darkMode, .homebrew], selected: nil, term: "")
+        XCTAssertEqual(pinned.count, 2)
+        XCTAssertEqual(pinned.categories, empty.categories)
+        let removed = SystemToolsProjection(available: available, favorites: [], selected: .homebrew, term: "")
+        XCTAssertTrue(removed.categories.contains(.homebrew), "Keep the selected category until the person leaves it")
+        XCTAssertEqual(removed.count, 0)
+    }
+
+    @MainActor
+    func testResultRetryCannotReplayReplacedDismissedOrBusyTool() {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let result = SystemToolsModel.ToolResult(tool: .darkMode, message: "Changed", succeeded: true, date: at)
+        let replacement = SystemToolsModel.ToolResult(tool: .darkMode, message: "Changed", succeeded: true,
+                                                       date: at.addingTimeInterval(1))
+        XCTAssertTrue(result.canRepeat(current: result, running: [.brightness]))
+        XCTAssertFalse(result.canRepeat(current: replacement, running: []))
+        XCTAssertFalse(result.canRepeat(current: nil, running: []))
+        XCTAssertFalse(result.canRepeat(current: result, running: [.darkMode]))
     }
 
     @MainActor
