@@ -5,6 +5,37 @@ import XCTest
 
 @MainActor
 final class FolderRulesPreviewDisplayTests: XCTestCase {
+    func testPreviewScopesPreservePageOrderAndNeverCountBlockedPicks() {
+        typealias Scope = FolderRulesPreviewPage.Scope
+        let states: [FolderRulePreviewItem.State] = [.willRun, .waiting, .handled, .earlierRule("Images"),
+                                                     .needsReview("Check name"), .cloudOnly(.skip), .noMatch, .willRun]
+        let items = (0..<85).map { i in
+            FolderRulePreviewItem(id: "\(i)", info: FolderRuleFileInfo(url: URL(fileURLWithPath: "/Sample/\(i).pdf")),
+                                  state: states[i % states.count], steps: [], conditionResults: [])
+        }
+        let preview = FolderRulePreview(ruleID: UUID(), folderState: .ok(items: items.count),
+                                        items: items, inProgress: 0, scanned: items.count)
+        let picked = Set(stride(from: 0, to: 92, by: 2).map { String($0) })
+        let tally = FolderPreviewTally(preview, picked: picked)
+        let expected: [Scope: [FolderRulePreviewItem]] = [
+            .all: items, .ready: preview.willRun,
+            .other: items.filter { $0.state != .willRun },
+            .picked: preview.willRun.filter { picked.contains($0.id) }
+        ]
+        for scope in Scope.allCases {
+            let count = scope.count(total: items.count, tally: tally)
+            var pages: [FolderRulePreviewItem] = []
+            for start in stride(from: 0, to: count, by: FolderRulesPreviewPage.size) {
+                let range = FolderRulesPreviewPage.range(page: start / FolderRulesPreviewPage.size, count: count)
+                let rows = scope.items(in: preview, range: range, picked: picked)
+                XCTAssertLessThanOrEqual(rows.count, FolderRulesPreviewPage.size)
+                pages.append(contentsOf: rows)
+            }
+            XCTAssertEqual(count, pages.count)
+            XCTAssertEqual(pages, expected[scope] ?? [])
+        }
+    }
+
     func testSameNameUnderDifferentParentsHasADistinctSpokenSource() {
         var file = FolderRuleFileInfo(url: URL(fileURLWithPath: "/Sample/Inbox/April/영수증.pdf"), name: "영수증.pdf")
         let top = FolderPreviewSource(file)
