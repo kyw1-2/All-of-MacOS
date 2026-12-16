@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.5.0
+        Item(version: "8.5.0", symbol: "star", title: "Launcher Favorites",
+             detail: "Open Actions (⌘K) to pin, remove or move an app or supported command. Favorites sit above Suggestions before you start typing.",
+             note: "New"),
+        Item(version: "8.5.0", symbol: "return", title: "Return After Korean Composition",
+             detail: "When the last Hangul syllable commits and the selected app or page still matches, Return can open it. Other actions still need a separate Return.",
+             note: "Improved"),
         // 8.4.0
         Item(version: "8.4.0", symbol: "hand.tap", title: "Buttons That Answer a Press",
              detail: "Buttons and tiles dip when you press them and spring back. Page buttons are a size larger, icon buttons are 28 pt, and an empty page starts with a large button.",

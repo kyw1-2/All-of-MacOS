@@ -1,3 +1,9 @@
+## [8.5.0] - 2026-12-16 — A faster path to familiar launcher destinations
+
+- Launcher: pin frequently used apps and supported commands from Actions (⌘K). Move or remove them from that menu. Favorites appear above Suggestions on the empty All screen, without changing ordinary search ranking or showing unavailable tools.
+- Korean input: the launcher lets the input method handle Return first. One plain Return can also open the same app or AOM page when the final Hangul syllable commits and the query, active field and selected result still match. Conversions, commands that perform other actions, drafts and uncertain matches still need a separate Return.
+- Includes the larger buttons, clearer labels and persistent controls from the 8.4 changes below.
+
 ## [8.4.0] - 2026-12-16 — Bigger buttons that answer, text you can read
 
 - Press: every AOM button style shows its press (HIG Buttons). Buttons and tiles dip to 97 % and spring back, and the fill deepens; rows and cards change fill only; Reduce Motion keeps the fill without the dip. Icon buttons had a hover wash only and now have a press fill too.
