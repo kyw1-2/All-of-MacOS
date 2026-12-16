@@ -1085,7 +1085,7 @@ enum ParityActions {
     @MainActor
     private static func pasteHistoryItem(_ p: ActionParameters, _ completion: @escaping (Bool) -> Void) {
         let store = ClipboardStore.shared
-        var pool = store.entries
+        var pool = store.visibleEntries()
         if let name = nonEmpty(p.pinboardName) {
             guard let board = store.boards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
                 log("No pinboard named “\(name)”"); completion(false); return

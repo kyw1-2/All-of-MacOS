@@ -142,7 +142,8 @@ enum ClipboardMCPHandler {
 
     private static func entry(_ arguments: [String: Any], store: ClipboardStore, key: String = "id") throws -> ClipboardEntry {
         guard let raw = arguments[key] as? String, let id = UUID(uuidString: raw),
-              let entry = store.entries.first(where: { $0.id == id }) else {
+              // 8.9 (R-242): an item in a locked pinboard is never given to MCP.
+              let entry = store.visibleEntries().first(where: { $0.id == id }) else {
             throw ToolError("No clipboard item found with id \(arguments[key] as? String ?? "(missing)"). Use search to find ids.")
         }
         return entry
@@ -150,7 +151,7 @@ enum ClipboardMCPHandler {
 
     private static func board(_ arguments: [String: Any], store: ClipboardStore) throws -> ClipboardPinboard {
         guard let raw = arguments["pinboard_id"] as? String, let id = UUID(uuidString: raw),
-              let board = store.boards.first(where: { $0.id == id }) else {
+              let board = store.boards.first(where: { $0.id == id && $0.isLocked != true }) else {
             throw ToolError("Unknown pinboard. Use list_pinboards to see valid ids.")
         }
         return board
@@ -166,7 +167,8 @@ enum ClipboardMCPHandler {
             let after = (arguments["after"] as? String).flatMap(iso.date(from:))
             let before = (arguments["before"] as? String).flatMap(iso.date(from:))
             let limit = min(100, max(1, arguments["limit"] as? Int ?? 20))
-            var matches = store.filtered(query: query, kind: kind, source: nil, board: boardID, since: after)
+            var matches = store.filtered(query: query, kind: kind, source: nil, board: boardID, since: after,
+                                         revealOpenBoard: false)
                 .filter { before == nil || $0.lastCopiedAt < before! }
             // A match on a hidden item's content would tell the client what it
             // holds, one guess at a time; such items answer metadata only.
@@ -222,7 +224,7 @@ enum ClipboardMCPHandler {
             }
             return ["copied": item.id.uuidString]
         case "list_pinboards":
-            return ["pinboards": store.boards.map { board in
+            return ["pinboards": store.boards.filter { $0.isLocked != true }.map { board in
                 ["id": board.id.uuidString, "name": board.name, "color": board.color,
                  "itemCount": store.entries.filter { $0.pinboardIDs.contains(board.id) }.count] as [String: Any]
             }]
@@ -261,7 +263,7 @@ enum ClipboardMCPHandler {
             let context = ClipboardIntelligence.shared.lastContext
             guard !context.blocksSuggestions else { return ["app": "", "kind": ClipboardDestinationKind.unknown.rawValue, "items": [Any]()] }
             return ["app": front?.localizedName ?? "", "kind": context.kind.rawValue,
-                    "items": ids.compactMap { id in store.entries.first { $0.id == id } }.map { summary($0, store: store) }]
+                    "items": ids.compactMap { id in store.visibleEntries().first { $0.id == id } }.map { summary($0, store: store) }]
         default:
             throw ToolError("Unknown tool \(name).")
         }

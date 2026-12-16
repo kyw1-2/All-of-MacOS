@@ -601,6 +601,9 @@ enum AOMMotion {
     /// 8.4: buttons and tiles dip to 97 % while pressed and spring back.
     static let pressScale: CGFloat = 0.97
     static let pressSpring = Animation.spring(response: 0.22, dampingFraction: 0.62)
+    /// 8.9 (R-04): glass buttons use the system press bounce on macOS 27
+    /// and later; AOM's own styles keep the 97 % dip there and on 26.
+    static func usesSystemGlassPress(onMajorVersion major: Int) -> Bool { major >= 27 }
     static let standardCurve = Animation.smooth(duration: 0.3)
     static let inlineFold = Animation.smooth(duration: 0.18)
     static let stackPush = Animation.snappy(duration: 0.18, extraBounce: 0)

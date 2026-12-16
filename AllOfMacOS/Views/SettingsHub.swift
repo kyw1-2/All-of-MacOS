@@ -886,6 +886,12 @@ enum SettingsCatalog {
             item("version", .about, "Version", "\(version) (build \(build))", ["버전", "빌드"], AnyView(HubActionRow(icon: "app.badge", tint: .blue, title: "Version", subtitle: "\(version) (build \(build))") {
                 Button("Release Notes") { NotificationCenter.default.post(name: .aomOpenReleaseNotes, object: nil) }
             })),
+            // 8.9 (R-191): a permission macOS applies only to a new process.
+            item("relaunch", .about, "Relaunch AOM", "Quit and reopen, for example after allowing a permission",
+                 ["재시작", "다시 실행", "restart"], AnyView(HubActionRow(icon: "arrow.triangle.2.circlepath", tint: .gray, title: "Relaunch AOM",
+                                                                     subtitle: "Quit and reopen, for example after allowing a permission") {
+                Button("Relaunch") { AOMRelaunch.relaunch() }
+            })),
         ]
     }
 }

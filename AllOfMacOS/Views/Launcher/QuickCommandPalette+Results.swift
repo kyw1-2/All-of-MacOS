@@ -413,11 +413,13 @@ extension QuickCommandPalette {
         let pasteTitle = canPaste ? "Paste to \(target?.localizedName ?? "App")" : "Copy"
         let search = isSearching ? ClipboardSearchQuery(trimmed) : nil
         let boards = clipboardStore.boards
-        let matching = search.map { query in clipboardStore.entries.lazy.filter { query.matches($0, boards: boards, contentHidden: { ClipboardSecretDisplay.conceals($0) }) } }
+        // 8.9 (R-242): items in a locked pinboard never show in the launcher.
+        let visible = clipboardStore.visibleEntries()
+        let matching = search.map { query in visible.lazy.filter { query.matches($0, boards: boards, contentHidden: { ClipboardSecretDisplay.conceals($0) }) } }
         // 7.2 (report 05 §3-E): the kind filter of the chips (⇥).
         let kind = clipboardFilter
         let source: LazyFilterSequence<[ClipboardEntry]> = matching
-            ?? clipboardStore.entries.lazy.filter { _ in true }
+            ?? visible.lazy.filter { _ in true }
         let entries: [ClipboardEntry] = Array(source.filter { kind == nil || $0.kind == kind }.prefix(300))
         return entries.map { entry in
             let intent = ClipboardLibraryIntent(entry)

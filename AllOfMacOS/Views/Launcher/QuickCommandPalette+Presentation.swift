@@ -508,7 +508,7 @@ extension QuickCommandPalette {
                     push(.killApps)
                     confirmQuitAll(PaletteKillApps.entries().filter { !$0.isProtected }, keeping: session.target?.name ?? "Finder")
                 case "clipDiff":
-                    let texts = clipboardStore.entries.filter { $0.kind == .text }
+                    let texts = clipboardStore.visibleEntries().filter { $0.kind == .text }
                     if texts.count >= 2 { push(.clipboardDiff(texts[1].id, texts[0].id)) }
                 case let review where review.hasPrefix("review:"):
                     push(.uninstallApps)

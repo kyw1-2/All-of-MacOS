@@ -319,9 +319,16 @@ extension WorkspaceValueProjection where Value == WorkspaceClipboardSummary {
         let masks = NotificationCenter.default.publisher(for: ClipboardPreferences.changed)
             .map { _ in ClipboardPreferences.shared.concealSecrets }
             .prepend(ClipboardPreferences.shared.concealSecrets)
-            .removeDuplicates().dropFirst().map { _ in clipboard.entries }
-        let changes = clipboard.$entries.dropFirst().merge(with: masks)
-        self.init(initial: WorkspaceClipboardSummary(clipboard.entries), publisher: changes) {
+            .removeDuplicates().dropFirst().map { _ in clipboard.visibleEntries() }
+        // 8.9 (R-242): items in a locked pinboard stay off the overview.
+        let locks = clipboard.$boards.dropFirst().map { boards in
+            ClipboardStore.withoutLocked(clipboard.entries,
+                                         locked: Set(boards.filter { $0.isLocked == true }.map(\.id)))
+        }
+        let changes = clipboard.$entries.dropFirst()
+            .map { ClipboardStore.withoutLocked($0, locked: clipboard.lockedBoardIDs) }
+            .merge(with: masks, locks)
+        self.init(initial: WorkspaceClipboardSummary(clipboard.visibleEntries()), publisher: changes) {
             WorkspaceClipboardSummary($0)
         }
     }

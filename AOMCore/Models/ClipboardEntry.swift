@@ -191,9 +191,15 @@ public struct ClipboardPinboard: Identifiable, Codable, Equatable, Sendable {
     public var color: String = "blue"
     /// Optional for archives created before manual pinboard ordering.
     public var itemOrder: [UUID]? = nil
+    /// 8.9 (R-242): a locked pinboard opens only after Touch ID or the login
+    /// password, and its items stay out of history, search, the launcher,
+    /// suggestions and MCP. Optional, so older archives read as unlocked.
+    public var isLocked: Bool? = nil
 
-    public init(id: UUID = UUID(), name: String, color: String = "blue", itemOrder: [UUID]? = nil) {
+    public init(id: UUID = UUID(), name: String, color: String = "blue", itemOrder: [UUID]? = nil,
+                isLocked: Bool? = nil) {
         self.id = id; self.name = name; self.color = color; self.itemOrder = itemOrder
+        self.isLocked = isLocked
     }
 }
 

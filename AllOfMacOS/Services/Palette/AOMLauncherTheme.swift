@@ -134,6 +134,12 @@ final class AOMLauncherAppearance: ObservableObject {
     /// (7.7's base was 86 % over glass, so almost nothing showed).
     nonisolated static let defaultOpacity = 0.68
     nonisolated static let opacityRange: ClosedRange<Double> = 0.3...1
+    /// 8.9 (R-02): over Liquid Glass set to Clear, a thin tint let text fall
+    /// under 4.5:1 on a bright wallpaper. Glass keeps at least this tint.
+    nonisolated static let glassMinimumOpacity: Double = 0.6
+    nonisolated static func legibleOpacity(_ opacity: Double, glass: Bool) -> Double {
+        glass ? max(opacity, glassMinimumOpacity) : opacity
+    }
 
     @Published private(set) var theme: AOMLauncherTheme
     @Published private(set) var opacity: Double
@@ -225,7 +231,7 @@ struct AOMLauncherSurfaceModifier: ViewModifier {
         let solid = reduceTransparency || contrast == .increased
         let theme = look.shown
         let based = content
-            .background(theme.base(opacity: solid ? 1 : look.opacity), in: shape)
+            .background(theme.base(opacity: solid ? 1 : AOMLauncherAppearance.legibleOpacity(look.opacity, glass: look.material == .glass)), in: shape)
             .clipShape(shape)
             .overlay {
                 shape.strokeBorder(

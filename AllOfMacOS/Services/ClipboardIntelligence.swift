@@ -910,7 +910,7 @@ final class ClipboardIntelligence {
         let pid = target?.pid, bundleID = target?.bundleID
         let appName = target?.appName
         let isolated = PresetManager.isUIPreview || PresetManager.isRunningTests
-        let entries = Array(store.entries.prefix(400))
+        let entries = Array(store.visibleEntries().prefix(400))
         let events = log(for: store).events
         let cache = classCache
         let excluded = store.settings.excludedBundleIDs
@@ -993,7 +993,7 @@ final class ClipboardIntelligence {
                             refined.source = .model
                             self.lastContext = refined
                             let rankedExclusions = store.settings.excludedBundleIDs
-                            self.publish(ClipboardSuggestionRanker.rank(store.entries, context: refined,
+                            self.publish(ClipboardSuggestionRanker.rank(store.visibleEntries(), context: refined,
                                                                         events: self.log(for: store).events, classes: self.itemClass,
                                                                         excludedBundleIDs: rankedExclusions),
                                          generation: generation, bundleID: bundleID, store: store,
@@ -1021,7 +1021,7 @@ final class ClipboardIntelligence {
         let isolated = PresetManager.isUIPreview || PresetManager.isRunningTests
         let context = destinationReader(target?.pid, target?.bundleID, target?.appName, isolated)
         lastContext = context
-        return ClipboardSuggestionRanker.rank(store.entries, context: context, events: log(for: store).events,
+        return ClipboardSuggestionRanker.rank(store.visibleEntries(), context: context, events: log(for: store).events,
                                               classes: itemClass, excludedBundleIDs: store.settings.excludedBundleIDs)
     }
 

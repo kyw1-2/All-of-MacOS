@@ -1666,6 +1666,11 @@ struct ClipboardStudioView: View {
                               selection: search.board, paused: !saving.status.isSaving,
                               onSelect: { id in
                                   if let id, !store.boards.contains(where: { $0.id == id }) { return }
+                                  // 8.9 (R-242): a locked pinboard opens after Touch ID.
+                                  if let id, let board = store.boards.first(where: { $0.id == id }), !store.isBoardOpen(id) {
+                                      Task { if await ClipboardBoardLock.unlock(board, in: store) { search.board = id } }
+                                      return
+                                  }
                                   search.board = id
                               },
                               onNew: presentNewBoard,

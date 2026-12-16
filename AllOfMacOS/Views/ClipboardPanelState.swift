@@ -377,7 +377,7 @@ final class ClipboardPanelState: ObservableObject {
         if pendingSearchKey != key {
             searchTask?.cancel()
             pendingSearchKey = key
-            let snapshot = store.entries, boards = store.boards
+            let snapshot = store.visibleEntries(revealing: key.board), boards = store.boards
             let range = Self.dateRange(for: recentDays)
             // 7.23 (7.22 open item): a hidden secret is not found by typing
             // part of its value — the card stayed hidden but still showed up

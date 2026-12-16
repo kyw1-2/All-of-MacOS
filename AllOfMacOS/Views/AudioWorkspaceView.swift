@@ -315,10 +315,9 @@ struct AudioWorkspaceView: View {
                 }
                 .disabled(!service.isSupported || !service.soundEnabled)
                 Button("Screen & System Audio Recording…", systemImage: "lock.shield") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                        NSWorkspace.shared.open(url)
-                    }
+                    NSWorkspace.shared.open(AudioPermissionRecovery.privacyURL)
                 }
+                Button("Relaunch AOM", systemImage: "arrow.triangle.2.circlepath") { AOMRelaunch.relaunch() }
             } label: {
                 Label("Audio Options", systemImage: "slider.horizontal.3")
             }
@@ -333,6 +332,17 @@ struct AudioWorkspaceView: View {
         if service.competingMixer != nil && service.soundEnabled {
             AOMNotice(.warning, "SoundSource is also running", detail: "Two mixers can compete for the same audio.") {
                 Button("Quit SoundSource & Reconnect") { service.quitCompetingMixer() }
+            }
+        }
+        // 8.9 (R-191): macOS 27.3 asks separately for AirPlay and for system
+        // audio. A refusal gets a way to retry, the setting, and a relaunch
+        // for a permission macOS applies only to a new process.
+        if service.soundEnabled, AudioPermissionRecovery.isRefusal(service.lastError) {
+            AOMNotice(.warning, "macOS refused audio capture",
+                      detail: "Allow AOM in Screen & System Audio Recording (AirPlay is asked for separately on macOS 27.3), then try again. If it is already allowed, relaunch AOM.") {
+                Button("Try Again") { service.reconnectAll() }
+                Button("Open Privacy Settings") { NSWorkspace.shared.open(AudioPermissionRecovery.privacyURL) }
+                Button("Relaunch AOM") { AOMRelaunch.relaunch() }
             }
         }
     }

@@ -449,8 +449,23 @@ struct ClipboardPanelView: View {
                     HStack(spacing: AOMSpace.x3) {
                         boardButton("Clipboard", color: AOMColor.textSecondary, icon: "clock.arrow.circlepath", id: nil)
                         ForEach(store.boards) { board in
-                            boardButton(board.name, color: PasteClipboardPalette.board(board.color), icon: nil, id: board.id)
+                            boardButton(board.name, color: PasteClipboardPalette.board(board.color),
+                                        icon: board.isLocked == true ? "lock.fill" : nil, id: board.id)
                                 .contextMenu {
+                                    // 8.9 (R-242): lock a pinboard behind Touch ID.
+                                    if board.isLocked == true {
+                                        Button("Lock Now") {
+                                            store.relockBoards()
+                                            if state.board == board.id { state.selectBoard(nil) }
+                                        }
+                                        Button("Remove Lock…") { Task { await ClipboardBoardLock.removeLock(board, in: store) } }
+                                    } else {
+                                        Button("Lock with Touch ID") {
+                                            store.setBoardLocked(id: board.id, locked: true)
+                                            if state.board == board.id { state.selectBoard(nil) }
+                                        }
+                                    }
+                                    Divider()
                                     Button("Rename") {
                                         state.editor = .init(operation: .renameBoard(board.id), title: "Rename Pinboard", text: board.name)
                                     }
@@ -590,7 +605,12 @@ struct ClipboardPanelView: View {
 
     private func boardButton(_ name: String, color: Color, icon: String?, id: UUID?) -> some View {
         Button {
-            state.selectBoard(id)
+            // 8.9 (R-242): a locked pinboard opens after Touch ID.
+            if let id, let board = store.boards.first(where: { $0.id == id }), !store.isBoardOpen(id) {
+                Task { if await ClipboardBoardLock.unlock(board, in: store) { state.selectBoard(id) } }
+            } else {
+                state.selectBoard(id)
+            }
         } label: {
             boardLabel(name, color: color, icon: icon, id: id)
         }

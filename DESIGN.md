@@ -87,8 +87,9 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
    (grey when the window is inactive or the search field has the keyboard); a selected row a full-row fill. The
    focus ring shows only after a navigation key (`AOMFocusVisibility`); a click never draws one. Text fields keep
    the system's own ring unless they sit in a rounded bar, which then shows focus on the bar.
-6. *Interaction answers.* Hover is a 5 % fill, press 10 %, 0.12 s ease-out. A button or tile also dips to 97 %
-   while pressed and springs back (`AOMMotion.pressScale`, `pressSpring`; HIG Buttons: a custom button always
+6. *Interaction answers.* Hover is a 5 % fill on buttons, tiles and objects; list and settings rows show no hover
+   fill, only press 10 % and selection (8.9, R-13). 0.12 s ease-out. A button or tile also dips to 97 %
+   while pressed (on macOS 27 and later a glass button uses the system's own press bounce instead, R-04) and springs back (`AOMMotion.pressScale`, `pressSpring`; HIG Buttons: a custom button always
    shows its press); rows and cards change fill only, so a list never ripples, and Reduce Motion keeps the fill
    without the dip. Objects lift (shadow) on hover. Panels open in 0.2 s, no bounce. Reduce Motion crossfades.
    An animation earns its place by telling what happened: use the build for a week, and an animation that has
@@ -141,7 +142,7 @@ Controls and page chrome never take an identity colour.
 - An instrument's master strip (`AOMDisplayPlate`, Audio's output line) is a card like any other, in both
   appearances.
 - No page-wide tints, bands or rails. `AOMPageTint` is a content background, not a sidebar or toolbar backdrop.
-- Hover and press are one curve, `AOMMotion.hoverCurve` (0.12 s ease-out): rows 5 % and 10 % of the label colour,
+- Hover and press are one curve, `AOMMotion.hoverCurve` (0.12 s ease-out): rows 10 % of the label colour on press only (no hover fill),
   buttons a soft fill one step deeper plus the 97 % dip on `pressSpring`. Rows, cards and lists never scale.
 
 ## Header and sidebar

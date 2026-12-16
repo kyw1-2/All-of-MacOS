@@ -2069,10 +2069,9 @@ private struct CaptureCard: View {
         .padding(.vertical, AOMSpace.x2)
         .background {
             let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+            // 8.9 (R-13): list rows show only the selection fill.
             if isSelected {
                 shape.fill(AOMColor.selectionFill(active: active))
-            } else if isHovered {
-                shape.fill(AOMColor.rowHover)
             }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS

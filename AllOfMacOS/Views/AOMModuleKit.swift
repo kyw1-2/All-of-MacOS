@@ -72,7 +72,8 @@ private struct AOMHoverHighlight: ViewModifier {
         content
             .background {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(hovering && enabled ? AOMColor.rowHover : .clear)
+                    // 8.9 (R-13): shelf and file rows keep no hover fill.
+                    .fill(Color.clear)
             }
             .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .onHover { hovering = $0 }

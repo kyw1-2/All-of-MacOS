@@ -535,7 +535,7 @@ struct AOMMenuBarPanel: View {
     /// front, ⌥-click only copies. Secrets show as a lock.
     private var recentClips: [AOMMenuBarCraftPanel.ClipSlot] {
         guard !clipboard.paused, clipboard.settings.enabled else { return [] }
-        let rows = AOMMenuBarPanelClips.rows(clipboard.entries, in: .recent) { ClipboardSecretDisplay.conceals($0) }
+        let rows = AOMMenuBarPanelClips.rows(clipboard.visibleEntries(), in: .recent) { ClipboardSecretDisplay.conceals($0) }
         return rows.map { entry, clip in
             let concealed = clip.concealed
             let ago = Self.ago(entry.lastCopiedAt)

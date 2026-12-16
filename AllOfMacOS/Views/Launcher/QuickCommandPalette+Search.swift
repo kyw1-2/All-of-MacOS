@@ -716,7 +716,7 @@ extension QuickCommandPalette {
     }
 
     private func clipboardItems() -> [PaletteItem] {
-        clipboardStore.entries.prefix(20).map { entry in
+        clipboardStore.visibleEntries().prefix(20).map { entry in
             let intent = ClipboardLibraryIntent(entry)
             var item = PaletteItem(
                 id: "clipboard.\(entry.id.uuidString)", title: ClipboardSecretDisplay.title(entry),

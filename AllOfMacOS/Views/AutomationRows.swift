@@ -236,7 +236,8 @@ struct AutomationListRow: View, Equatable {
         .background {
             if isSelected {
                 shape.fill(AOMColor.selectionFill(active: active))
-            } else if hovering || isPreviewed {
+            } else if isPreviewed {
+                // 8.9 (R-13): no hover fill on list rows; a previewed row keeps it.
                 shape.fill(AOMColor.rowHover)
             }
         }

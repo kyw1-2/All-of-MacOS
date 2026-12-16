@@ -242,6 +242,13 @@ struct AOMRowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         AOMRowButtonBody(configuration: configuration, radius: radius, dips: dips)
     }
+
+    /// 8.9 (R-13): list and settings rows show no hover fill, only the
+    /// press and selection fills. Tiles (`dips`) are objects and keep it.
+    static func fillOpacity(pressed: Bool, hovering: Bool, enabled: Bool, dips: Bool) -> Double {
+        if pressed { return 0.10 }
+        return dips && hovering && enabled ? 0.05 : 0
+    }
 }
 
 private struct AOMRowButtonBody: View {
@@ -256,7 +263,7 @@ private struct AOMRowButtonBody: View {
         configuration.label
             // A disabled row shows no hover (it would promise a click).
             // 7.46: hover 5 %, press 10 % of the label colour, 0.12 s, no scale.
-            .background(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.10 : (hovering && isEnabled ? 0.05 : 0))))
+            .background(shape.fill(Color.primary.opacity(AOMRowButtonStyle.fillOpacity(pressed: configuration.isPressed, hovering: hovering, enabled: isEnabled, dips: dips))))
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.45)
             .aomPressDip(dips && configuration.isPressed)

@@ -259,7 +259,8 @@ private struct AOMFeatureCard: View {
             .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
             .padding(.vertical, AOMSpace.x1)
             .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail + AOMSpace.x3, alignment: .leading)
-            .background(hovering ? AOMColor.rowHover : Color.clear,
+            // 8.9 (R-13): no hover fill on directory rows.
+            .background(Color.clear,
                         in: RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
         }

@@ -312,9 +312,9 @@ struct PaletteRowButton<Label: View>: View {
                     } else if selected {
                         shape.fill(tint.map { $0.opacity(0.14) } ?? launcherSelection)
                         if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
-                    } else if hovering {
-                        shape.fill(AOMCraftColor.rowHover)
                     }
+                    // 8.9 (R-13): result rows show no hover fill; the
+                    // keyboard selection is the only highlight.
                 }
                 .contentShape(Rectangle())
         }

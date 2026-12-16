@@ -1286,7 +1286,7 @@ struct AOMHomeView: View {
             do {
                 let title = try await entry.intent.write(to: clipboard) {
                     guard current(), showsOverview, showsRecent else { return nil }
-                    return entry.candidate(in: clipboard.entries, limit: Self.recentLimit)
+                    return entry.candidate(in: clipboard.visibleEntries(), limit: Self.recentLimit)
                 }
                 if current() { toast.show("Copied “\(title)”") }
             } catch is CancellationError {

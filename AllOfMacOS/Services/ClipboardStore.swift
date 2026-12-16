@@ -603,8 +603,13 @@ final class ClipboardStore: ObservableObject {
     }
 
     func filtered(query: String = "", kind: ClipboardEntry.Kind? = nil, source: String? = nil,
-                  board: UUID? = nil, since: Date? = nil) -> [ClipboardEntry] {
-        if query.isEmpty, kind == nil, source == nil, board == nil, since == nil { return entries }
+                  board: UUID? = nil, since: Date? = nil, revealOpenBoard: Bool = true) -> [ClipboardEntry] {
+        // 8.9 (R-242): items in a locked pinboard are left out unless that
+        // pinboard is the one being viewed and was unlocked (never for MCP).
+        let hiddenBoards = lockedBoardsHidden(viewing: revealOpenBoard ? board : nil)
+        if query.isEmpty, kind == nil, source == nil, board == nil, since == nil {
+            return Self.withoutLocked(entries, locked: hiddenBoards)
+        }
         let search = ClipboardSearchQuery(query, boards: boards)
         // 7.23: hidden secrets are not found by their words (see ClipboardSearchQuery.matches).
         let conceal: ((ClipboardEntry) -> Bool)? = ClipboardPreferences.shared.concealSecrets
@@ -613,6 +618,7 @@ final class ClipboardStore: ObservableObject {
             (kind == nil || entry.kind == kind) &&
             (source == nil || entry.sourceBundleID == source || entry.sourceName == source) &&
             (board == nil || entry.pinboardIDs.contains(board!)) &&
+            entry.pinboardIDs.isDisjoint(with: hiddenBoards) &&
             (since == nil || entry.lastCopiedAt >= since!) &&
             search.matches(entry, boards: boards, contentHidden: conceal)
         }
@@ -694,6 +700,64 @@ final class ClipboardStore: ObservableObject {
               let index = boards.firstIndex(where: { $0.id == id }) else { return }
         boards[index].color = color
         scheduleSave()
+    }
+
+    // MARK: 8.9 (R-242): locked pinboards
+
+    /// Board id → when its unlock ends. Kept for this run only, never saved.
+    @Published private(set) var boardUnlocks: [UUID: Date] = [:] { didSet { revision &+= 1 } }
+    /// How long one Touch ID unlock keeps a locked pinboard open.
+    nonisolated static let boardUnlockDuration: TimeInterval = 5 * 60
+
+    var lockedBoardIDs: Set<UUID> { Set(boards.lazy.filter { $0.isLocked == true }.map(\.id)) }
+
+    func isBoardLocked(_ id: UUID) -> Bool { boards.first { $0.id == id }?.isLocked == true }
+
+    /// A locked pinboard is open after an unlock until its time runs out.
+    func isBoardOpen(_ id: UUID) -> Bool {
+        guard isBoardLocked(id) else { return true }
+        return (boardUnlocks[id] ?? .distantPast) > now()
+    }
+
+    func setBoardLocked(id: UUID, locked: Bool) {
+        guard let index = boards.firstIndex(where: { $0.id == id }) else { return }
+        boards[index].isLocked = locked ? true : nil
+        boardUnlocks[id] = nil
+        scheduleSave()
+    }
+
+    func markBoardUnlocked(id: UUID) {
+        guard isBoardLocked(id) else { return }
+        let until = now().addingTimeInterval(Self.boardUnlockDuration)
+        boardUnlocks[id] = until
+        // Close it again when the time runs out, so a cached result list
+        // doesn't keep showing its items.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.boardUnlockDuration * 1_000_000_000))
+            guard let self, self.boardUnlocks[id] == until else { return }
+            self.boardUnlocks[id] = nil
+        }
+    }
+
+    /// Locks every pinboard again (the Lock Now button, sleep, screen lock).
+    func relockBoards() { if !boardUnlocks.isEmpty { boardUnlocks = [:] } }
+
+    /// The locked pinboards whose items stay hidden; `viewing` is shown when
+    /// it was unlocked.
+    func lockedBoardsHidden(viewing board: UUID?) -> Set<UUID> {
+        var locked = lockedBoardIDs
+        if let board, isBoardOpen(board) { locked.remove(board) }
+        return locked
+    }
+
+    /// What history, search, the launcher, suggestions and automations see.
+    func visibleEntries(revealing board: UUID? = nil) -> [ClipboardEntry] {
+        Self.withoutLocked(entries, locked: lockedBoardsHidden(viewing: board))
+    }
+
+    nonisolated static func withoutLocked(_ entries: [ClipboardEntry], locked: Set<UUID>) -> [ClipboardEntry] {
+        guard !locked.isEmpty else { return entries }
+        return entries.filter { $0.pinboardIDs.isDisjoint(with: locked) }
     }
 
     /// A confirmation can outlive a change made on another surface. Compare

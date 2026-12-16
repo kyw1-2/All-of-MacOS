@@ -115,8 +115,18 @@ extension View {
 
     /// Standard buttons remain legible without placing a glass pill on a
     /// second layer of glass. The compatibility name keeps older callers.
+    /// 8.9 (R-04): on macOS 27 and later these are the system glass styles,
+    /// so a press gets the system's own bounce; earlier systems keep the
+    /// bordered styles. HUDs sit on material, not glass, so this is never
+    /// glass on glass.
     @ViewBuilder func aomGlassButton(prominent: Bool = false) -> some View {
-        if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+        if #available(macOS 27.0, *), AOMMotion.usesSystemGlassPress(onMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion) {
+            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+        } else if prominent {
+            buttonStyle(.borderedProminent)
+        } else {
+            buttonStyle(.bordered)
+        }
     }
 
     /// The one top-edge treatment for every page: the automatic scroll edge
