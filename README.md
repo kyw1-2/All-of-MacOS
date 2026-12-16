@@ -9,6 +9,8 @@
 
 ![All of MacOS Workspace](docs/images/workspace.png)
 
+<sub>Screenshots are the 8.4 UI as rendered by the CI snapshot run, with sample data.</sub>
+
 ---
 
 ## Why AOM
@@ -65,7 +67,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
 - **Menu Bar Pocket Panel (`360 pt`)**:
   - Immediate live search across AOM commands, hidden menu bar icons (`↩` reveals & opens its menu), and non-secret clipboard entries.
   - One-tap `Focus` and `Keep Awake 1 h` chips (switching cleanly to live session rows with timers/Stop controls when running).
-  - Embedded Sound strip (output device picker, Mute toggle, volume slider, App Audio switch), Battery Care row (Limit / Hold Here / Discharge / Top Up), tool rows with switches (`Clipboard`, `Drag to Snap`, `Gesture HUD`, Drop Shelf) whose choices slide in, Recent Copies with destination-aware pasting (`⌥`-click copies), and one row of quick-action keys.
+  - Embedded Sound strip (output device picker, Mute toggle, volume slider, App Audio switch), Battery Care row (Limit / Hold Here / Discharge / Top Up), tool rows with switches (`Save Copies`, `Drag to Snap`, `On-screen feedback`, Drop Shelf) whose choices slide in, Recent Copies with destination-aware pasting (`⌥`-click copies), and one row of quick-action keys.
 - **Command Launcher (`⌥Space` / `⌘K`) & Ask AI (`⇥`)**:
   - **Search & Utilities**: Launch apps, Spotlight file search (`in:`, `kind:`, `modified:`), saved searches, folder browsing, browser tabs (Safari, Chrome, Arc, Edge, Brave, Vivaldi), arithmetic/unit/hex/currency calculator (`12 * 11`, `20% of 150`, `10 km in mi`), Emoji & Symbol pickers (`:fire`, `arrow`, `won`), Dynamic Snippets, **Kill Apps / Kill Process**, App Uninstaller, Shortcut Conflict Finder, Calendar availability (**Copy Free Times**), and **13 Launcher Themes** with adjustable opacity and Frosted/Glass material.
   - **Ask AI (`⇥`)**: Streams responses from **Apple Intelligence**, **Anthropic**, **OpenAI**, **DeepSeek**, **Ollama**, **Local Proxy**, **Claude Code CLI**, **Codex CLI**, or **DeepSeek Harness**, with explicit opt-in context attachments (`@window`, `@screen`, `@clip`, `@wiki`, `@chats`, `@shell`, `@ssh`, `@files` / `@~/path`).
@@ -164,6 +166,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
 
 - **Focus**: idle-app rules that hide or quit apps you left (never a force quit; apps with unsaved work ask first), a memory saver for 8 GB Macs, and eye and stand-up break reminders, with the next break and the time left at the top of the page. The Pomodoro session timer was removed in 7.58.
 
+![Focus](docs/images/focus.png)
 
 ---
 
@@ -195,7 +198,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
   - **Display & Power**: Display Resolution/Refresh Rate switcher, hardware DDC/CI Brightness, Battery Care (`80–100%` native charge limit, Hold Here, Discharge/Top Up), Sleep Timer, Awake While App Runs, Wake Assertions.
   - **Apps & Storage**: CPU/Memory Activity sheet, Kill Apps, Relaunch App, **App Uninstaller** (scans `~/Library` leftovers), Login Items, **Free Up Space** (Storage Map / Duplicates / Xcode junk / Caches), Eject Volumes, `.dmg` Installer.
   - **Network, Homebrew, Fix It & Tweaks**: Live Network Throughput 60s graph, Network Info, Apple `networkQuality` Speed Test, VPN / Tailscale controls, Flush DNS, Homebrew package/service manager, Restart Finder/Dock/Menu Bar, Repair Launch Services & Spotlight, and grouped Finder/Dock/Screenshot/Menu Bar Spacing tweaks.
-- **Settings Hub (`⌘,`)**: Fast keyword-searchable settings across `General`, `Capture`, `Clipboard`, `Automation`, `AI`, `Shortcuts`, `Permissions`, `Data`, and `About`, including **Appearance (`System` / `Light` / `Dark`, one row with window samples behind Preview)** and **Window Glass (`Subtle` / `Balanced` / `Clear`)** applied app-wide across the main window, Menu Bar Panel, Quick Entry, Drop Shelf, and Launcher.
+- **Settings Hub (`⌘,`)**: Fast keyword-searchable settings in three groups, **Essentials** (`General`, `Shortcuts`, `Menu Bar`), **Tools** (`Windows`, `Typing`, `Capture`, `Clipboard`, `Automation`, `AI`) and **System** (`Permissions`, `Data`, `About`), with Jump To, including **Appearance (`System` / `Light` / `Dark`, one row with window samples behind Preview)** and **Window Glass (`Subtle` / `Balanced` / `Clear`)** applied app-wide across the main window, Menu Bar Panel, Quick Entry, Drop Shelf, and Launcher.
 
 | System Tools | Settings Hub (`⌘,`) |
 | :---: | :---: |
