@@ -225,26 +225,27 @@ struct AudioWorkspaceView: View {
     private func audioInspector(_ app: AppAudioState) -> some View {
         let mix = outputs.presentation(for: app, enabled: service.soundEnabled,
                                        airPlayEffects: service.airPlayProcessingEnabled)
-        let until = service.timedMuteEnds[app.bundleID]
+        let until = mix.activeMuteEnd(muted: app.muted, deadline: service.timedMuteEnds[app.bundleID])
         let percent = Int((min(max(app.gain, 0), 1) * app.overdrive * 100).rounded())
         return AOMInspector {
             AOMInspectorSection(app.name, showsDivider: false) {
-                if service.soundEnabled {
-                    AOMInspectorRow("Status", text: mix.rowStatus(muted: app.muted, timed: until != nil))
-                }
+                AOMInspectorRow("App mix", text: mix.status == .off ? "Not applied" : mix.rowStatus(muted: app.muted, timed: until != nil))
                 AOMInspectorRow("Volume", text: "\(percent)%")
                 if mix.canEdit {
                     AOMInspectorRow("Output") {
                         AudioAppRouteMenu(app: app, compact: true)
                     }
                 } else {
-                    AOMInspectorRow("Output", text: outputs.route(for: app).label)
+                    let route = outputs.route(for: app)
+                    AOMInspectorRow("Output", text: route.label).help(route.detail)
                 }
-                if service.soundEnabled, let until {
+                if let until {
                     AOMInspectorRow("Muted until", text: until.formatted(date: .omitted, time: .shortened))
+                } else if app.muted && mix.effectMode != .applied && mix.canInspect {
+                    AOMInspectorRow("Mute", text: "On when applied")
                 }
             }
-            AOMInspectorSection("Effects") {
+            AOMInspectorSection(mix.canInspect && !mix.canEdit ? "Saved Effects" : "Effects") {
                 ApplicationAudioEffects(app: app, stacked: true, showsRoute: false)
                     .id(app.bundleID)
             }
@@ -934,6 +935,18 @@ struct AudioMixPresentation: Equatable {
         case .applied: return percent
         default: return "\(status.rawValue), saved value \(percent)"
         }
+    }
+
+    /// The timer entry survives while the audio engine changes routes.
+    /// A time in the table or inspector is a claim about the live app, not
+    /// evidence that a preference or a pending operation exists.
+    func activeMuteEnd(muted: Bool, deadline: Date?, now: Date? = nil) -> Date? {
+        guard effectMode == .applied, muted, let deadline, deadline > (now ?? .now) else { return nil }
+        return deadline
+    }
+
+    func showsBoost(_ volume: Double) -> Bool {
+        effectMode == .applied && volume > 1.0001
     }
 
     func rowSymbol(muted: Bool, timed: Bool = false) -> String {
@@ -1961,7 +1974,8 @@ struct ApplicationAudioRow: View {
     }
 
     private func row(_ display: AudioMixPresentation) -> some View {
-        HStack(spacing: compact ? AOMSpace.x1 : AOMSpace.x3) {
+        let until = display.activeMuteEnd(muted: app.muted, deadline: service.timedMuteEnds[app.bundleID])
+        return HStack(spacing: compact ? AOMSpace.x1 : AOMSpace.x3) {
             HStack(spacing: AOMSpace.x2) {
                 AudioIdentityIcon(app: app, size: AOMIcon.row)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
@@ -1980,7 +1994,7 @@ struct ApplicationAudioRow: View {
                         }
                     }
                     if service.soundEnabled {
-                        AudioAppStatusLabel(app: app, mix: display, timedMute: service.timedMuteEnds[app.bundleID] != nil)
+                        AudioAppStatusLabel(app: app, mix: display, timedMute: until != nil)
                     }
                 }
             }
@@ -1989,11 +2003,11 @@ struct ApplicationAudioRow: View {
                    maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
             AudioAppRouteMenu(app: app, compact: true)
                 .frame(width: compact ? AudioRowMetrics.compactRouteWidth : AudioRowMetrics.routeWidth, alignment: .leading)
-            volumeControls(display)
+            volumeControls(display, until: until)
         }
     }
 
-    @ViewBuilder private func volumeControls(_ display: AudioMixPresentation) -> some View {
+    @ViewBuilder private func volumeControls(_ display: AudioMixPresentation, until: Date?) -> some View {
         MuteButton(symbol: app.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                    muted: app.muted && display.effectMode == .applied) {
             _ = service.toggleMute(bundleID: app.bundleID)
@@ -2002,7 +2016,7 @@ struct ApplicationAudioRow: View {
         .accessibilityValue(display.effectMode == .applied ? (app.muted ? "Muted" : "Unmuted")
                             : (app.muted ? "Saved as muted" : "Saved as unmuted"))
         .disabled(!display.canEdit)
-        .help(!service.soundEnabled ? "Saved mute preference" : service.timedMuteEnds[app.bundleID].map { "Muted until \($0.formatted(date: .omitted, time: .standard))" }
+        .help(display.effectMode != .applied ? "Saved mute preference" : until.map { "Muted until \($0.formatted(date: .omitted, time: .standard))" }
               ?? (app.muted ? "Unmute" : "Mute"))
         // The single 0–400% track names the boost range instead of coloring it.
         AOMOverdriveSlider(value: Binding(get: { volume }, set: { setCombinedVolume($0) }),
@@ -2022,8 +2036,8 @@ struct ApplicationAudioRow: View {
         .accessibilityLabel("Volume for \(app.name)")
         .accessibilityValue(display.volumeValue(volumeLabel))
         .accessibilityHint(volume > 1.0001 ? "Above 100 percent uses Volume Overdrive." : "")
-        AudioVolumeValue(label: volumeLabel, boosted: volume > 1.0001, compact: compact)
-            .help(!service.soundEnabled ? "Saved; applies when mixing is on"
+        AudioVolumeValue(label: volumeLabel, boosted: display.showsBoost(volume), compact: compact)
+            .help(display.effectMode != .applied ? "Stored volume, not currently applied"
                   : volume > 1.0001 ? "Volume Overdrive \(volumeLabel)" : "Volume")
         MagicBoostButton(isOn: app.magicBoost, label: "Magic Boost for \(app.name)", savedOnly: display.effectMode != .applied) {
             service.toggleMagicBoost(bundleID: app.bundleID)
@@ -2118,9 +2132,15 @@ private struct AudioIdentityIcon: View {
         Group {
             if let icon = app.icon ?? (app.bundleID.hasPrefix("pid-") ? nil : AppMetadataCache.shared.icon(for: app.bundleID)) {
                 Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit)
+            } else if let initial = app.name.first(where: { $0.isLetter || $0.isNumber }) {
+                // Use the actual app name, including Hangul, rather than
+                // identical dashed placeholders for every missing icon.
+                Text(String(initial.uppercased().prefix(1)))
+                    .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
+                    .frame(width: size, height: size)
+                    .background(AOMColor.groupPressed, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             } else {
-                Image(systemName: "app.dashed")
-                    .aomText(AOMFont.headline, AOMColor.textSecondary)
+                Image(systemName: "app").aomText(AOMFont.headline, AOMColor.textGuide)
             }
         }
         .frame(width: size, height: size)
@@ -2666,7 +2686,8 @@ struct AudioChannelStrip: View {
                 AudioAppRouteMenu(app: app, compact: true)
                     .frame(maxWidth: .infinity)
                 if service.soundEnabled {
-                    AudioAppStatusLabel(app: app, mix: display, timedMute: service.timedMuteEnds[app.bundleID] != nil)
+                    AudioAppStatusLabel(app: app, mix: display,
+                                        timedMute: display.activeMuteEnd(muted: app.muted, deadline: service.timedMuteEnds[app.bundleID]) != nil)
                 }
             }
             AudioChannelFader(volume: Binding(get: { volume }, set: { newValue in
@@ -2683,14 +2704,14 @@ struct AudioChannelStrip: View {
             VStack(spacing: 0) {
                 Text("\(Int((volume * 100).rounded()))%")
                     .font(AOMFont.metricLarge)
-                    .foregroundStyle(!service.soundEnabled || app.muted ? AOMColor.textSecondary : AOMColor.text)
+                    .foregroundStyle(display.effectMode != .applied || app.muted ? AOMColor.textGuide : AOMColor.text)
                     .contentTransition(.numericText())
                 Text("Boost").aomText(AOMFont.caption, AOMColor.textGuide)
-                    .opacity(volume > 1.0001 ? 1 : 0)
-                    .accessibilityHidden(volume <= 1.0001)
+                    .opacity(display.showsBoost(volume) ? 1 : 0)
+                    .accessibilityHidden(!display.showsBoost(volume))
             }
             .accessibilityElement(children: .combine)
-            .help(service.soundEnabled ? "" : "Saved; applies when App Audio is on")
+            .help(display.effectMode == .applied ? "" : "Stored volume, not currently applied")
             HStack(spacing: AOMSpace.x1) {
                 Button(app.muted ? "Unmute" : "Mute") { _ = service.toggleMute(bundleID: app.bundleID) }
                     .controlSize(.regular)
