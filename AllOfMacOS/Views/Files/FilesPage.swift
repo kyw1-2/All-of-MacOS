@@ -243,8 +243,7 @@ struct FilesPage: View {
                                guard !PresetManager.isUIPreview, !FilesPageSamples.enabled, pageActivity.isActive,
                                      selection == source, source?.url == url, destination == shelf.activeID,
                                      recentScope.reconcile(source, visible: recentShown) == source else { return }
-                               let added = shelf.add([url], to: destination)
-                               if !added.isEmpty { toast.show("“\(url.lastPathComponent)” is on the shelf") }
+                               FilesShelfPlacement.place([url], on: shelf, destination: destination, toast: toast)
                            }, close: { selection = nil })
             .id(url)
             .accessibilityElement(children: .contain)

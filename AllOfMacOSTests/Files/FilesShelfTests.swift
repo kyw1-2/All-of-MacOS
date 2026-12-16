@@ -34,6 +34,28 @@ final class AOM712Tests: XCTestCase {
     // MARK: NEW-1 — named shelves
 
     @MainActor
+    func testShelfPlacementCountsUniqueNewItemsAndDoesNotRetargetAStaleDrop() throws {
+        let store = FilesShelfStore(directory: folder)
+        let first = try touch("회의.pdf"), second = try touch("발표.pdf")
+        let destination = store.activeID
+        let toast = AOMToastModel()
+        defer { toast.dismiss() }
+        XCTAssertTrue(FilesShelfPlacement.place([first, first], on: store, destination: destination, toast: toast))
+        XCTAssertEqual(toast.message, "Added “회의.pdf” to the shelf")
+        XCTAssertTrue(FilesShelfPlacement.place([first, second, second], on: store, destination: destination, toast: toast))
+        XCTAssertEqual(toast.message, "Added 1 item. 1 already on the shelf.")
+        let expected = [FilesPath.key(second.path), FilesPath.key(first.path)]
+        XCTAssertEqual(store.items.map(\.path), expected)
+        XCTAssertTrue(FilesShelfPlacement.place([first], on: store, destination: destination, toast: toast))
+        XCTAssertEqual(toast.tone, .neutral)
+        XCTAssertEqual(toast.message, "“회의.pdf” is already on the shelf")
+        XCTAssertEqual(store.items.map(\.path), expected)
+        _ = store.createShelf(named: "Other")
+        XCTAssertFalse(FilesShelfPlacement.place([first], on: store, destination: destination, toast: toast))
+        XCTAssertTrue(store.items.isEmpty)
+    }
+
+    @MainActor
     func testShelvesShareAFileAndAMoveUpdatesEveryShelf() throws {
         let store = FilesShelfStore(directory: folder)
         let file = try touch("견적.pdf")

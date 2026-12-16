@@ -135,6 +135,38 @@ struct FilesFavoriteRow: View {
 
 // MARK: - Drop Shelf
 
+/// The picker, a drop and the inspector share one receipt. add() returns
+/// existing items too, including the same ID twice for a repeated URL.
+@MainActor
+enum FilesShelfPlacement {
+    @discardableResult
+    static func place(_ files: [URL], on shelf: FilesShelfStore, destination: UUID, toast: AOMToastModel) -> Bool {
+        guard !PresetManager.isUIPreview, !files.isEmpty, files.allSatisfy(\.isFileURL) else { return false }
+        guard destination == shelf.activeID, shelf.shelf(destination) != nil else {
+            toast.show("Shelf changed. Choose the files again.", tone: .neutral)
+            return false
+        }
+        let before = shelf.items.count
+        let accepted = shelf.add(files, to: destination)
+        guard let first = accepted.first else { return false }
+        let added = shelf.items.count - before
+        let total = Set(accepted.lazy.map(\.id)).count
+        let name = (first.path as NSString).lastPathComponent
+        if shelf.problem?.blocksSaving == true {
+            toast.show("On the shelf for this session only. AOM can’t save the shelf.", tone: .warning)
+        } else if added == 0 {
+            toast.show(total == 1 ? "“\(name)” is already on the shelf"
+                                  : "\(total) items are already on the shelf", tone: .neutral)
+        } else if added == total {
+            toast.show(added == 1 ? "Added “\(name)” to the shelf"
+                                  : "Added \(added) items to the shelf")
+        } else {
+            toast.show("Added \(added) \(added == 1 ? "item" : "items"). \(total - added) already on the shelf.")
+        }
+        return true
+    }
+}
+
 /// The Drop Shelf's settings and what is on it now.
 struct FilesShelfSection: View {
     @ObservedObject var settings: FilesSettings
@@ -211,6 +243,7 @@ struct FilesShelfSection: View {
     private var itemsCard: some View {
         let shelves = shelf.shelves
         let items = shelf.items
+        let destination = shelf.activeID
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             if !items.isEmpty || shelves.count > 1 {
                 AOMSectionTitle(shelves.count > 1 ? "Drop Shelf" : "On the Shelf",
@@ -285,11 +318,7 @@ struct FilesShelfSection: View {
         }
         .aomDropTarget(targeted)
         .dropDestination(for: URL.self) { urls, _ in
-            let files = urls.filter(\.isFileURL)
-            guard !PresetManager.isUIPreview, !files.isEmpty else { return false }
-            shelf.add(files)
-            toast.show(files.count == 1 ? "Added “\(files[0].lastPathComponent)” to the shelf" : "Added \(files.count) items to the shelf")
-            return true
+            FilesShelfPlacement.place(urls.filter(\.isFileURL), on: shelf, destination: destination, toast: toast)
         } isTargeted: { targeted = $0 }
     }
 
@@ -314,12 +343,7 @@ struct FilesShelfSection: View {
             guard response == .OK, !open.urls.isEmpty else { return }
             let files = open.urls
             MainActor.assumeIsolated {
-                guard shelf.activeID == destination else {
-                    toast.show("Shelf changed. Choose the files again.", tone: .neutral)
-                    return
-                }
-                shelf.add(files)
-                toast.show(files.count == 1 ? "Added “\(files[0].lastPathComponent)” to the shelf" : "Added \(files.count) items to the shelf")
+                _ = FilesShelfPlacement.place(files, on: shelf, destination: destination, toast: toast)
             }
         }
     }
