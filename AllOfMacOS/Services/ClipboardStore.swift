@@ -1971,7 +1971,7 @@ final class ClipboardStore: ObservableObject {
         case .ok:
             return nil
         case .transientFailure:
-            return "Your saved clipboard history and pinboards are waiting for the login Keychain. New items are kept in memory and saved once it is available; nothing saved has been changed. Choose Try Again, then Always Allow."
+            return "AOM needs the login Keychain to unlock clipboard history and pinboards. Saved items are unchanged. New copies stay in memory until AOM can save them. Choose Try Again to request access."
         case .unreadableArchive:
             return "Clipboard history could not be read, so saving is paused to protect the existing file. Use “Recover Clipboard Storage” to archive the unreadable file and resume saving. Your saved file has not been changed."
         }

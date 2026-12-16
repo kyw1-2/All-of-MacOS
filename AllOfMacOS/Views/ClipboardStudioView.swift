@@ -28,8 +28,8 @@ enum ClipboardEmptyContent: Equatable {
     var isStorageProblem: Bool { self == .keychainUnavailable || self == .unreadableArchive }
 
     /// 7.34 (UX-03): the lock in one line each — why, and when AOM asks again.
-    static let lockReason = "Saved history waits for the login Keychain"
-    static let lockRetryTimes = "AOM asks again on unlock, wake or when you open it"
+    static let lockReason = "History is locked. New copies are only in memory."
+    static let lockRetryTimes = "AOM retries Keychain access on unlock, wake or reopening Clipboard."
 
     var title: String { aomTitleMetadata.title }
 
@@ -47,9 +47,9 @@ enum ClipboardEmptyContent: Equatable {
     var message: String {
         switch self {
         case .loading:
-            return "If macOS asks for your login keychain password, choose Always Allow."
+            return "If a Keychain prompt appears, check that All of MacOS is requesting access."
         case .keychainUnavailable:
-            return "Your saved history and pinboards are still there, waiting for the login Keychain to unlock them. Nothing has been deleted or overwritten. AOM asks again when you wake or unlock the Mac or open the clipboard; choose Try Again to ask now, then Always Allow. New copies are kept until then."
+            return "Your saved history and pinboards are unchanged. New copies stay in memory until AOM can save them. Choose Try Again to request Keychain access now, or wait until you unlock your Mac."
         case .unreadableArchive:
             return "The saved history file could not be decoded, so AOM stopped saving to protect it. The file has not been changed. Recover Storage keeps it under a new name and starts a new history."
         case .empty(let paused):
@@ -61,8 +61,8 @@ enum ClipboardEmptyContent: Equatable {
     /// The shorter line for the ⇧⌘V shelf.
     var compactMessage: String {
         switch self {
-        case .loading: return "If macOS asks for your login keychain password, choose Always Allow."
-        case .keychainUnavailable: return "Saved history waits for the login Keychain. AOM asks again on unlock or wake."
+        case .loading: return message
+        case .keychainUnavailable: return "History is locked. New copies are only in memory. AOM retries Keychain access on unlock or wake."
         case .unreadableArchive: return "The history file can't be read. It is kept unchanged; recover it in Clipboard Settings."
         case .empty(let paused):
             return paused ? "Clipboard history is paused. Resume it from the ⋯ menu (⌘T)."
@@ -2465,13 +2465,13 @@ struct ClipboardLockNotice: View {
         if store.isLoading {
             HStack(spacing: AOMSpace.x1) {
                 ProgressView().controlSize(.small)
-                Text("Answer the Keychain prompt")
+                Text("Requesting Keychain access…")
                     .aomText(AOMFont.caption, AOMColor.textGuide)
             }
         } else {
             Button("Try Again") { Task { await store.retrySavingNow() } }
                 .controlSize(compact ? .small : .regular)
-                .help("Ask macOS for the key now, then choose Always Allow")
+                .help("Ask macOS for access to the key that unlocks clipboard history")
         }
     }
 }
