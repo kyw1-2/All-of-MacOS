@@ -8,6 +8,19 @@ final class AOMLauncherPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     weak var queryMarker: LauncherQueryAnchor.Marker?
+    let composition = AOMComposition()
+
+    override func resignKey() {
+        composition.cancel()
+        super.resignKey()
+    }
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let previous = firstResponder
+        let changed = super.makeFirstResponder(responder)
+        if firstResponder !== previous { composition.cancel() }
+        return changed
+    }
 
     private var attachedMarker: LauncherQueryAnchor.Marker? {
         guard let marker = queryMarker, marker.window === self, let root = contentView,
@@ -59,7 +72,26 @@ final class AOMLauncherPanel: NSPanel {
     var onHeldKey: (() -> Void)?
 
     override func sendEvent(_ event: NSEvent) {
-        guard holdsTyping, event.type == .keyDown else { super.sendEvent(event); return }
+        guard event.type == .keyDown else { super.sendEvent(event); return }
+        if !holdsTyping {
+            guard event.keyCode == 36 || event.keyCode == 76 else {
+                composition.otherKey(marked: (firstResponder as? NSTextView)?.hasMarkedText() == true)
+                super.sendEvent(event)
+                return
+            }
+            let editor = firstResponder as? NSTextView
+            let marker = attachedMarker
+            let launcher = AOMLauncherController.shared
+            let presentation = launcher.presentation
+            composition.sendReturn(event, editor: editor, source: { editor?.inputContext?.selectedKeyboardInputSource },
+                                   ownsQuery: {
+                event.window === self && isKeyWindow && isVisible && !holdsTyping && launcher.isVisible
+                    && presentation == launcher.presentation && attachedSheet == nil && NSApp.modalWindow == nil
+                    && firstResponder === editor && editor?.isFieldEditor == true
+                    && attachedMarker === marker && marker?.wantsQuery == true && queryOwnsEditor
+            }, prepare: marker?.prepareReturn, native: { super.sendEvent(event) })
+            return
+        }
         let kind = LauncherKeyboardHandoff.earlyKey(keyCode: event.keyCode, modifiers: event.modifierFlags,
                                                     characters: event.characters)
         if kind == .pass { super.sendEvent(event); return }

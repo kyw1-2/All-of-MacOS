@@ -124,14 +124,16 @@ struct LauncherKeyboardHandoff {
 
 /// A noninteractive marker behind only the query control. It follows the
 /// SwiftUI field through late attachment, secure-field swaps and kept opens.
-/// No query text, accessibility permission or key-event interception.
+/// No cached editor contents or global event interception.
 struct LauncherQueryAnchor: NSViewRepresentable {
     let wantsQuery: Bool
     @Binding var focused: Bool
+    var prepareReturn: AOMComposition.Prepare? = nil
 
     final class Marker: NSView {
         var wantsQuery = true
         var focus: (() -> Void)?
+        var prepareReturn: AOMComposition.Prepare?
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func viewDidMoveToWindow() {
@@ -144,10 +146,12 @@ struct LauncherQueryAnchor: NSViewRepresentable {
     func updateNSView(_ view: Marker, context: Context) {
         view.wantsQuery = wantsQuery
         view.focus = { if !focused { focused = true } }
+        view.prepareReturn = prepareReturn
     }
 
     static func dismantleNSView(_ view: Marker, coordinator: ()) {
         view.focus = nil
+        view.prepareReturn = nil
         if let panel = view.window as? AOMLauncherPanel, panel.queryMarker === view { panel.queryMarker = nil }
     }
 }

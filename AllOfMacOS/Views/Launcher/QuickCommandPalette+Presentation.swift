@@ -217,9 +217,11 @@ extension QuickCommandPalette {
             return .handled
         }
         .onKeyPress(.return, phases: .down) { press in
-            // 7.36 (§15): a Return that commits Korean (or any marked) input
-            // only commits it, on every screen — never the selected row too.
-            if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
+            // AppKit owns all marked input. Even if it already cleared the
+            // mark during this event, never run the ordinary Return path too.
+            let window = NSApp.currentEvent?.window ?? NSApp.keyWindow
+            if (window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
+            if (window as? AOMLauncherPanel)?.composition.deliveringMarkedReturn == true { return .handled }
             if NSApp.currentEvent?.isARepeat == true { return .handled }
             if inlineActionEditor != nil {
                 guard isAliasFieldFocused, press.modifiers.intersection([.command, .option, .control, .shift]).isEmpty

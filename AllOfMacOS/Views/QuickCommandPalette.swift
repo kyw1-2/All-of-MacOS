@@ -111,6 +111,9 @@ struct QuickCommandPalette: View {
         /// and a lack of destructive styling are not permission to promote it.
         enum QuickRole: String { case copy, reveal }
         var quickRole: QuickRole? = nil
+        /// Set only at trusted navigation sites; no inference from a title,
+        /// row ID or the absence of destructive styling.
+        var opensOnHangulCommit = false
         let run: () -> Void
     }
 
