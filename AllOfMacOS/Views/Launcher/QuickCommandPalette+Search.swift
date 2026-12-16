@@ -1094,8 +1094,12 @@ extension QuickCommandPalette {
             } else {
                 let gated = AOMModuleSwitches.gated(allItems.map { ($0.id, $0) }, isSearching: isSearching,
                                                     mark: { $0.accessory = "Off" }, turnOnRow: moduleTurnOnRow)
+                var knowledge = PaletteKnowledgeStore.shared.knowledge
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                if LauncherFavoritesPreview.enabled { knowledge = LauncherFavoritesPreview.knowledge }
+#endif
                 items = LauncherFavorites.shared.results(for: gated, query: query, scope: searchScope,
-                                                         knowledge: PaletteKnowledgeStore.shared.knowledge, switches: .shared)
+                                                         knowledge: knowledge, switches: .shared)
             }
             screens.remember(items.map(\.id))
             return items

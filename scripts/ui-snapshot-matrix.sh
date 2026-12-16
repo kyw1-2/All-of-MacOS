@@ -64,9 +64,9 @@ shot() { # name, extra args...
   local pid=$!
   for _ in $(seq 1 40); do
     sleep 1
-    # Workspace may be written before the quick-copy panel. Do not kill
-    # its renderer on the first PNG; retain the same hard 40-second bound.
-    if [[ "$name" == launcher-quick-copy-* ]]; then
+    # Workspace may be written before the launcher. Do not kill the
+    # renderer on the first PNG; retain the same hard 40-second bound.
+    if [[ "$name" == launcher-quick-copy-* || "$name" == launcher-favorites-* ]]; then
       local pairs=0 file
       for file in "$sdir"/window-*.png; do
         [ -s "$file" ] && [ -s "${file%.png}.json" ] && pairs=$((pairs+1))

@@ -140,7 +140,7 @@ class Fixture(NamedTuple):
 
     @property
     def windows(self):
-        if self.section == "launcher.quick":
+        if self.section in ("launcher.quick", "launcher.favorites.row"):
             return 2  # Workspace and the focused launcher panel
         return 2 if self.section.startswith(("settings.", "menu.editor.", "workspace.customize", "selection.panel")) else 1
 
@@ -201,6 +201,14 @@ FIXTURES = {
     "launcher-quick-copy": Fixture(("--aom-preview-launcher", "--aom-preview-launcher-global",
                                     "--aom-preview-palette-query", "2+2"),
         "All of MacOS Launcher", (760,), "launcher.quick", dict(kind="copy", key="⌘↩")),
+    "launcher-favorites": Fixture(("--aom-preview-launcher", "--aom-preview-launcher-global",
+                                    "--aom-preview-launcher-favorites"),
+        "All of MacOS Launcher", (760,), "launcher.favorites.row",
+        dict(id="window.screen.layouts", index=0, favorited=True, searching=False)),
+    "launcher-favorites-typed": Fixture(("--aom-preview-launcher", "--aom-preview-launcher-global",
+                                          "--aom-preview-launcher-favorites", "--aom-preview-palette-query", "window"),
+        "All of MacOS Launcher", (760,), "launcher.favorites.row",
+        dict(id="window.screen.layouts", favorited=False, searching=True)),
     "launcher-toggle-hidden": page(1, "Workspace", SIZES[0], "Launcher Toggle",
         dict(initiallyHidden=True, coldKeptMainHidden=True, rapidReopenKeptMainHidden=True, closedWithMainHidden=True,
              transientReopenBlocked=True, warmReopenKeptMainHidden=True, settledWithMainHidden=True,
@@ -329,14 +337,27 @@ def check_fixture(folder, key, mode):
         if item.section.startswith("settings.") and "settings.window" not in info["sections"]:
             raise ValueError(f"{prefix}: not the actual Settings window")
     if key in ("workspace-customize", "workspace-paused", "workspace-tools", "settings-search-scope-800",
-               "clipboard-facets", "launcher-quick-copy", "activity-peak", "menu-context-draft",
+               "clipboard-facets", "launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed",
+               "activity-peak", "menu-context-draft",
                "capture-list", "selection-actions", "files-recent", "automation-filtered",
                "tiling-draft", "text-sample-json", "text-sample-korean") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
-    if key == "launcher-quick-copy":
+    if key in ("launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed"):
         keyboard = info.get("launcherKeyboard", {})
         if not all(keyboard.get(k) is True for k in ("key", "visible", "editor")):
             raise ValueError(f"{prefix}: launcher did not receive query focus")
+    if key in ("launcher-favorites", "launcher-favorites-typed"):
+        sections = info["sections"]
+        favorite = sections.get("launcher.favorites.heading")
+        suggestion = sections.get("launcher.suggestions.heading")
+        if key == "launcher-favorites":
+            if (not favorite or not suggestion or not full_marker(favorite) or not full_marker(suggestion)
+                    or favorite.get("appearance") != mode or suggestion.get("appearance") != mode
+                    or favorite.get("title") != "Favorites" or favorite.get("index") != 0
+                    or suggestion.get("title") != "Suggestions" or suggestion.get("index") != 1):
+                raise ValueError(f"{prefix}: pinned result must lead the visible Suggestions section")
+        elif favorite is not None or suggestion is not None:
+            raise ValueError(f"{prefix}: typed search still shows a Favorites or Suggestions header")
     if key == "workspace-tools":
         grid = info.get("sections", {}).get("workspace.tools", {})
         if (grid.get("filtered") is not False or grid.get("count") != 12 or grid.get("appearance") != mode
