@@ -250,14 +250,21 @@ extension QuickCommandPalette {
                     ForEach(IndexedResults(items: items)) { result in
                         VStack(alignment: .leading, spacing: 0) {
                             if showsHeader(at: result.index, in: items, searching: searching) {
-                                Text(headerTitle(result.item, index: result.index, searching: searching))
+                                let heading = headerTitle(result.item, index: result.index, searching: searching)
+                                Text(heading)
                                     .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                                     .padding(.horizontal, AOMSpace.x2)
                                     .padding(.top, result.index == 0 ? 0 : browsing ? AOMSpace.x1 : AOMSpace.x3)
                                     .padding(.bottom, AOMSpace.x1)
                                     .accessibilityAddTraits(.isHeader)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                                    .launcherFavoritesPreviewHeading(heading, resultID: result.id, index: result.index)
+#endif
                             }
                             row(result.item, selected: result.id == selected?.id, index: result.index, style: style)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                                .launcherFavoritesPreviewRow(result.item, index: result.index, searching: searching)
+#endif
                         }
                         .id(result.id)
                     }

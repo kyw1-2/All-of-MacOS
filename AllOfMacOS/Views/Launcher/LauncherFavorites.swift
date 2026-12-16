@@ -7,7 +7,12 @@ import SwiftUI
 @MainActor
 final class LauncherFavorites {
     typealias Item = QuickCommandPalette.PaletteItem
-    static let shared = LauncherFavorites()
+    static let shared: LauncherFavorites = {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if LauncherFavoritesPreview.enabled { return LauncherFavoritesPreview.store() }
+#endif
+        return LauncherFavorites()
+    }()
     static let heading = "Favorites"
     static let key = "AOMLauncherFavorites.v1"
     private let defaults: UserDefaults?

@@ -324,6 +324,43 @@ class SnapshotPlanTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         PLAN.check_fixture(root, key, mode)
 
+    def test_launcher_favorites_lead_only_empty_search(self):
+        extras = "launcher-favorites launcher-favorites-typed"
+        rows = self.enumerate(PLAN.plan({"SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": extras}))
+        for key in extras.split():
+            for mode in ("light", "dark"):
+                self.assertTrue(any(row.startswith(f"{key}-{mode} 2 ") for row in rows))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            marker = dict(visible=[140, 22], size=[140, 22], appearance="light")
+            keyboard = dict(key=True, visible=True, editor=True)
+            for searching in (False, True):
+                key = "launcher-favorites-typed" if searching else "launcher-favorites"
+                path = root / f"{key}-light-w1.json"
+                path.with_suffix(".png").write_bytes(b"paired image")
+                favorite = "launcher.favorites.heading"
+                suggestions = "launcher.suggestions.heading"
+                sections = {"launcher.favorites.row": marker | dict(id="window.screen.layouts", index=0,
+                            searching=searching, favorited=not searching)}
+                headings = {favorite: marker | dict(title="Favorites", index=0),
+                            suggestions: marker | dict(title="Suggestions", index=1)}
+                if not searching:
+                    sections |= headings
+                def write(facts):
+                    path.write_text(json.dumps(dict(title="All of MacOS Launcher", frame=[760, 500], png=[760, 500],
+                                    backingScaleFactor=1, launcherKeyboard=keyboard, sections=facts)))
+                write(sections)
+                PLAN.check_fixture(root, key, "light")
+                bad = [sections | headings] if searching else [
+                    {k: v for k, v in sections.items() if k != suggestions},
+                    sections | {suggestions: headings[suggestions] | dict(index=0)},
+                    sections | {favorite: headings[favorite] | dict(visible=[140, 10])},
+                ]
+                for facts in bad:
+                    write(facts)
+                    with self.assertRaises(ValueError):
+                        PLAN.check_fixture(root, key, "light")
+
     def test_clipboard_filters_need_visible_controls_and_matching_selection(self):
         with tempfile.TemporaryDirectory() as folder:
             key = "clipboard-facets"
