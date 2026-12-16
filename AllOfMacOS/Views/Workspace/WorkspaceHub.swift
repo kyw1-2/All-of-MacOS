@@ -90,6 +90,14 @@ enum WorkspaceEntryPolicy {
         return found
     }
 
+    /// An empty or disabled layout needs a choice, not activation of a
+    /// different starter set. A paused engine cannot make a zone active.
+    enum TilingOffer: Equatable { case configure, enable }
+    static func tilingOffer(engine: Bool, drag: Bool, swipe: Bool, zones: [CustomSnapZone]) -> TilingOffer? {
+        guard engine, !drag, !swipe else { return nil }
+        return zones.contains { $0.isEnabled && $0.isValid } ? .enable : .configure
+    }
+
     static func needsFirstAutomation(hasTriggers: Bool, hasFired: Bool, hasRuns: Bool) -> Bool {
         !hasTriggers && !hasFired && !hasRuns
     }

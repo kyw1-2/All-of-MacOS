@@ -40,6 +40,27 @@ final class WorkspaceEntryTests: XCTestCase {
         }
     }
 
+    func testTilingSuggestionSeparatesPausedSetupAndReadyLayouts() {
+        let valid = CustomSnapZone.Layout.leftHalf.zone()
+        var off = valid
+        off.isEnabled = false
+        var invalid = valid
+        invalid.targetWidth = 0
+        for engine in [true, false] {
+            for drag in [true, false] {
+                for swipe in [true, false] {
+                    let available = engine && !drag && !swipe
+                    func offer(_ zones: [CustomSnapZone]) -> WorkspaceEntryPolicy.TilingOffer? {
+                        WorkspaceEntryPolicy.tilingOffer(engine: engine, drag: drag, swipe: swipe, zones: zones)
+                    }
+                    XCTAssertEqual(offer([]), available ? .configure : nil)
+                    XCTAssertEqual(offer([off, invalid]), available ? .configure : nil)
+                    XCTAssertEqual(offer([valid]), available ? .enable : nil)
+                }
+            }
+        }
+    }
+
     func testTodayLinksOpenTheirRealCollections() {
         XCTAssertEqual(WorkspaceDay.Kind.actions.destination, .insights)
         XCTAssertEqual(WorkspaceDay.Kind.captures.destination, .capture)

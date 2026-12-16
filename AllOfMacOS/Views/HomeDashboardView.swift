@@ -693,10 +693,25 @@ struct AOMHomeView: View {
                                             text: "Connect a gesture, key or mouse button to an action.",
                                             actionTitle: "New Automation", action: newAutomation))
         }
-        if !appState.currentPreset.snappingEnabled && !titleBarSnapOn {
-            items.append(WorkspaceAttention(id: "suggest.tiling", kind: .suggestion, tone: .info,
-                                            text: "Enable Drag to Snap to tile windows at the screen edge.",
-                                            actionTitle: "Turn On") { appState.setSnappingEnabled(true) })
+        if let offer = WorkspaceEntryPolicy.tilingOffer(engine: appState.globalEnabled,
+                                                       drag: appState.currentPreset.snappingEnabled,
+                                                       swipe: titleBarSnapOn, zones: appState.effectiveSnapZones) {
+            let draft = SnapProfileDraft(preset: appState.currentPreset, displays: appState.displayIDs)
+            let prompt = offer == .enable ? "Use your saved snap zones when dragging windows."
+                                          : "Choose where to drop windows and preview the layout first."
+            items.append(WorkspaceAttention(id: "suggest.tiling", kind: .suggestion, tone: .info, text: prompt,
+                                            actionTitle: offer == .enable ? "Turn On" : "Set Up Tiling") {
+                guard appState.globalEnabled, !appState.currentPreset.snappingEnabled,
+                      !UserDefaults.standard.bool(forKey: TitleBarWindowSnap.enabledKey) else { return }
+                guard offer == .enable else { appState.selectedMainTab = .snapping; return }
+                let screens = NSScreen.screens
+                guard draft.isCurrent(.init(preset: appState.currentPreset, displays: appState.displayIDs),
+                                      liveIDs: screens.compactMap(DisplayTopology.identifier), screenCount: screens.count) else {
+                    toast.show("Display setup changed. Review Window Tiling first.", tone: .warning)
+                    return
+                }
+                appState.setSnappingEnabled(true)
+            })
         }
         return items.filter { $0.kind != .suggestion || !layout.hidden.contains($0.id) }
     }
