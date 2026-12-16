@@ -216,6 +216,23 @@ large와 extra large는 macOS 26처럼 캡슐 모양이다. 글씨도 크기를 
 - 드문 설정을 Advanced로 옮기기: 스냅샷에서 행이 커져 정말 넘치는 페이지가 보일 때 한다.
 - 새 햅틱, 크기 설정: §6 그대로.
 
+## 9. CI 결과 (커밋 9f9b6f1b)
+
+| 확인 | 결과 |
+|---|---|
+| 테스트(run 49697475566) | 통과. 1,699개 실행, 17개 건너뜀, 실패 0. 테스트 코드는 고치지 않았다(행 높이·글씨 크기를 단정하는 테스트가 없었고, `testButtonScaleGrowsWithControlSize`는 새 높이로도 통과) |
+| 경고 | 바꾼 파일의 경고 5개는 모두 이번에 건드리지 않은 줄(AOMTokens 344, AppAudioMixer 118·851, QuickAccessOverlay 721·723)에 있던 것 |
+| 스냅샷(run 49697479357) | 라이트·다크 모두 통과, 47장씩 |
+| 린트(§5) | 행과 카드의 `.controlSize(.mini)` 0곳(로딩 표시 5곳 제외), 직접 만든 ButtonStyle 12개 모두 눌림에 반응, 문장에 쓰인 10 pt 글씨 0곳 |
+
+스냅샷은 980×652에서 한 장씩 보았다(Workspace, Automation, Window Tiling, Capture, Clipboard, Audio, System Tools, Activity, Folder Rules, Text Actions, Files, Focus, Menu Bar, Settings, 메뉴 막대 패널, System Tools 다크). 잘리거나 겹친 곳은 없었다.
+
+- System Tools의 "Open…"·"Toggle"·"Show Chart"·"Menu Bar Stats", Audio의 "Mix" 메뉴와 "+", Folder Rules의 "Edit Rule"·"Test a File"·"Refresh"·"Review Selection…", Workspace의 "Turn On"이 28 pt로 커졌다.
+- Capture 상단 줄(Capture Area부터 Record Screen까지)과 S·M·L·List는 980 폭에 그대로 들어간다.
+- 설정 행은 설명이 12 pt로 커지고 행이 높아졌지만, General 화면의 Appearance·Startup·Launcher 세 묶음이 한 화면에 들어간다.
+
+CI가 확인하지 못하는 것: 누를 때 들어가는 움직임 자체(스냅샷은 정지 화면), 동작 줄이기를 켠 상태, 빈 페이지의 large 버튼(스냅샷 화면에 빈 페이지가 없다), 선택한 클립보드 카드의 버튼.
+
 ## 10. 참고 자료
 
 이번 주제로 60여 개를 찾았고, 그중 실제로 쓴 것만 적는다. 8.3의 139개는 `docs/design-8.3.md`에 있다.
