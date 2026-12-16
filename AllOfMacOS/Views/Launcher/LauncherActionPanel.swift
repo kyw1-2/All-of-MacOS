@@ -53,16 +53,36 @@ enum LauncherActionPanel {
             if title == needle { return (index, 0, 0) }
             if title.hasPrefix(needle) { return (index, 1, 0) }
             if title.localizedCaseInsensitiveContains(needle) { return (index, 2, 0) }
+            if matchesIntent(action, term: needle) { return (index, 3, 0) }
             guard let score = PaletteFuzzy.score(fuzzy, text: action.title) else { return nil }
-            return (index, 3, -score)
+            return (index, 4, -score)
         }
         // Prefer definite matches in this tiny, action-bearing list. Use
         // fuzzy completion only when nothing contains the query; “set”
         // must not put “Send To” under the next Return press.
-        let containsLiteralMatch = matches.contains { $0.rank < 3 }
-        return matches.filter { !containsLiteralMatch || $0.rank < 3 }
+        let hasDefinite = matches.contains { $0.rank < 4 }
+        return matches.filter { !hasDefinite || $0.rank < 4 }
             .sorted { ($0.rank, $0.score, $0.index) < ($1.rank, $1.score, $1.index) }
             .map { Row(index: $0.index, heading: nil) }
+    }
+
+    /// Search only verbs offered on this item, never content, hidden
+    /// commands or global aliases. In particular "pin" can't mean "unpin".
+    private static func matchesIntent(_ action: QuickCommandPalette.PaletteAction, term: String) -> Bool {
+        guard !action.isDestructive else { return false }
+        switch action.inlineEditor {
+        case .hotkey: return ["shortcut", "key binding", "단축키", "핫키"].contains(term)
+        case .alias: return ["nickname", "별칭", "별명"].contains(term)
+        case nil: break
+        }
+        guard case .editFavorite(let edit, _) = action.effect else { return false }
+        if term == "즐겨찾기" || term == "favourite" || term == "favourites" { return true }
+        switch edit {
+        case .add: return ["pin", "star", "고정", "즐겨찾기 추가"].contains(term)
+        case .remove: return ["unpin", "unstar", "고정 해제", "즐겨찾기 해제", "즐겨찾기 제거"].contains(term)
+        case .up: return ["위로", "즐겨찾기 위로"].contains(term)
+        case .down: return ["아래로", "즐겨찾기 아래로"].contains(term)
+        }
     }
 
     static func selectedIndex(_ previous: Int, rows: [Row]) -> Int? {

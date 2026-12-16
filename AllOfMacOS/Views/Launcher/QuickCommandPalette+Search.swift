@@ -1065,7 +1065,8 @@ extension QuickCommandPalette {
         let route = navigation.current
         return resultsCache.items(for: .init(query: query, refresh: refreshToken, generation: generation,
                                              route: route.map { "\($0)" } ?? "",
-                                             scope: route == nil ? searchScope : .all)) {
+                                             scope: route == nil ? searchScope : .all,
+                                             favoritesRevision: route == nil ? launcherFavorites.revision : 0)) {
             let items: [PaletteItem]
             if let route {
                 switch route {
@@ -1117,7 +1118,11 @@ extension QuickCommandPalette {
     func perform(_ action: PaletteAction?, of item: PaletteItem) {
         guard let action, !item.isDimmed else { return }
         // Editing the list neither invokes its item nor trains suggestions.
-        if action.panelGroup == .favorites { action.run(); return }
+        if case .editFavorite(_, let revision) = action.effect {
+            guard revision == launcherFavorites.revision else { return }
+            action.run()
+            return
+        }
         if navigation.isRoot, item.group == LauncherFavorites.heading,
            !LauncherFavorites.allows(item, switches: .shared) {
             actionTarget = nil
@@ -1162,6 +1167,7 @@ extension QuickCommandPalette {
         case .push(let route):
             push(route)
             return
+        case .editFavorite: return // Handled before recording picks.
         case .stay:
             action.run()
             sourcesChanged()

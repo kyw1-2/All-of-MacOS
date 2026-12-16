@@ -368,6 +368,9 @@ extension QuickCommandPalette {
 
     func accessibilityLabel(_ item: PaletteItem, subtitle: String) -> String {
         var parts = [item.title, subtitle]
+        if navigation.isRoot, launcherFavorites.contains(item.id), LauncherFavorites.allows(item, switches: .shared) {
+            parts.append("Favorite")
+        }
         if let accessory = item.accessory { parts.append(accessory) }
         if let keys = item.shortcut { parts.append(keys) }
         if item.isDimmed, item.accessory != item.disabledLabel { parts.append(item.disabledLabel) }
@@ -438,9 +441,23 @@ extension QuickCommandPalette {
             }
             .layoutPriority(1)
             Spacer(minLength: 0)
+            if navigation.isRoot, !showsActions, launcherFavorites.contains(item.id),
+               Self.showsFavoriteMark(item, selected: selected, quickRun: quickRun),
+               LauncherFavorites.allows(item, switches: .shared) {
+                Image(systemName: "star.fill")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .accessibilityHidden(true)
+            }
             rowMetadata(item, style: style, quickRun: quickRun)
         }
         .frame(height: style.height)
+    }
+
+    /// The selected item has a real footer button; grouped rows are already
+    /// named by their header. Never displace a state, key or check mark.
+    static func showsFavoriteMark(_ item: PaletteItem, selected: Bool, quickRun: Int?) -> Bool {
+        !selected && item.group != LauncherFavorites.heading && quickRun == nil
+            && item.accessory == nil && item.checked == nil && item.shortcut == nil
     }
 
     @ViewBuilder
@@ -532,6 +549,7 @@ extension QuickCommandPalette {
             offersActions: target != nil || hasAdditionalActions(item),
             actionsOpen: target != nil,
             quick: quickChoice(item, width: width),
+            favorite: favoriteButton(item),
             onPrimary: {
                 if let target {
                     chooseAction(at: index, target: target)

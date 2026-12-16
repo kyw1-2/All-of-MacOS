@@ -1,4 +1,5 @@
 import AOMCore
+import SwiftUI
 import XCTest
 @testable import AllOfMacOS
 
@@ -126,5 +127,113 @@ final class LauncherFavoritesTests: XCTestCase {
         let updated = store.results(for: live, query: "", scope: .all, knowledge: .init(), switches: switches)
         XCTAssertTrue(store.apply(.down(app), id: command, in: updated, switches: switches))
         XCTAssertEqual(store.ids, [app, missing, command, "scratchpad"])
+    }
+
+    func testSettingsMayReorderAndRemoveMissingOrOffItemsWithoutExecution() throws {
+        let prefs = defaults()
+        let off = "files.tool.comparePDFs", missing = "app./Applications/Missing.app"
+        let second = "app./Other/Missing.app"
+        prefs.set([off, missing, second, "app./../bad.app", "clipboard.1"], forKey: Store.key)
+        prefs.set(["files"], forKey: AOMModuleSwitches.key)
+        let store = Store(defaults: prefs), switches = AOMModuleSwitches(defaults: prefs)
+        var invocations = 0
+        let disabledCommand = row(off) { invocations += 1 }
+        XCTAssertFalse(Store.allows(disabledCommand, switches: switches))
+        let saved = store.saved
+        XCTAssertEqual(saved.map(\.title), ["Compare PDFs", "Missing", "Missing"])
+        XCTAssertEqual(saved.map(\.folder), [nil, "/Applications", "/Other"])
+        XCTAssertNotEqual(saved[1].name, saved[2].name)
+        XCTAssertFalse(store.manage(saved[0], .up))
+        XCTAssertFalse(store.manage(saved[2], .down))
+        XCTAssertTrue(store.manage(saved[1], .up))
+        XCTAssertEqual(store.ids, [missing, off, second])
+        XCTAssertFalse(store.manage(saved[1], .remove), "old row invalid after the move")
+        XCTAssertTrue(store.manage(store.saved[0], .remove))
+        XCTAssertTrue(store.manage(store.saved[0], .remove))
+        XCTAssertFalse(store.contains(missing))
+        XCTAssertTrue(store.contains(second))
+        XCTAssertEqual(Store(defaults: prefs).ids, [second])
+        XCTAssertFalse(Store.allows(disabledCommand, switches: switches))
+        XCTAssertEqual(invocations, 0)
+    }
+
+    func testOneClickFavoriteIsBoundToExactDisplayedSourceAndLiveState() throws {
+        let prefs = defaults(), switches = AOMModuleSwitches(defaults: prefs)
+        let store = Store(defaults: prefs), item = row(app, .applications)
+        var key = PaletteResultsCache.Key(query: "Notes", refresh: 1, generation: 1)
+        let choice = try XCTUnwrap(Palette.FavoriteChoice(item, source: key, store: store, switches: switches))
+        XCTAssertEqual(choice.edit, .add)
+        XCTAssertTrue(choice.matches(item, source: key, store: store, switches: switches))
+        XCTAssertFalse(choice.matches(row(command), source: key, store: store, switches: switches))
+        key.scope = .apps
+        XCTAssertFalse(choice.matches(item, source: key, store: store, switches: switches))
+        key.scope = .all
+        key.route = "uninstallApps"
+        XCTAssertNil(Palette.FavoriteChoice(item, source: key, store: store, switches: switches))
+        key.route = ""
+        key.query = "Not"
+        XCTAssertFalse(choice.matches(item, source: key, store: store, switches: switches))
+        key.query = "Notes"
+        var disabled = item
+        disabled.isDimmed = true
+        XCTAssertFalse(choice.matches(disabled, source: key, store: store, switches: switches))
+        XCTAssertTrue(store.apply(choice.edit, id: choice.id, in: [item], switches: switches))
+        XCTAssertNil(Palette.FavoriteChoice(item, source: key, store: store, switches: switches))
+        key.favoritesRevision = store.revision
+        let updated = try XCTUnwrap(Palette.FavoriteChoice(item, source: key, store: store, switches: switches))
+        XCTAssertEqual(updated.edit, .remove)
+        XCTAssertFalse(choice.matches(item, source: key, store: store, switches: switches))
+        XCTAssertTrue(store.manage(store.saved[0], .remove))
+        key.favoritesRevision = store.revision
+        XCTAssertFalse(choice.matches(item, source: key, store: store, switches: switches), "ABA after settings edit")
+    }
+
+    func testFavoriteIndicatorDoesNotDuplicateTheButtonOrCrowdStatusOrKeys() {
+        var item = row(app, .applications)
+        XCTAssertTrue(Palette.showsFavoriteMark(item, selected: false, quickRun: nil))
+        XCTAssertFalse(Palette.showsFavoriteMark(item, selected: true, quickRun: nil))
+        XCTAssertFalse(Palette.showsFavoriteMark(item, selected: false, quickRun: 1))
+        item.accessory = "Running"
+        XCTAssertFalse(Palette.showsFavoriteMark(item, selected: false, quickRun: nil))
+        item.accessory = nil
+        item.shortcut = "⌘⇧X"
+        XCTAssertFalse(Palette.showsFavoriteMark(item, selected: false, quickRun: nil))
+        item.shortcut = nil
+        item.group = Store.heading
+        XCTAssertFalse(Palette.showsFavoriteMark(item, selected: false, quickRun: nil))
+    }
+
+    func testFavoriteManagementHasSeparateSearchResultWithoutChangingLauncherShortcut() {
+        let index = SettingsSearch.Index(SettingsCatalog.items(sheet: .constant(nil)))
+        for phrase in ["Launcher favorites", "런처 즐겨찾기", "런치바 고정", "런처 즐겨찾기 해제"] {
+            let hits = index.sections(query: phrase, category: .general).flatMap(\.items)
+            XCTAssertEqual(hits.first?.id, "launcherFavorites", phrase)
+            XCTAssertEqual(hits.first?.group, "Launcher")
+        }
+        XCTAssertEqual(index.sections(query: "런처", category: .general).flatMap(\.items).first?.id,
+                       "launcherShortcut")
+    }
+
+    func testFavoriteActionsFilterByIntentWithoutChangingIndexOrTarget() {
+        let item = row(command)
+        func action(_ edit: Store.Edit, revision: UInt = 0) -> Palette.PaletteAction {
+            .init(title: edit.label.title, effect: .editFavorite(edit, revision: revision), panelGroup: .favorites) {
+                XCTFail("Searching must not edit or run a command")
+            }
+        }
+        let actions = [item.primary, action(.remove), action(.up(app)), action(.down("scratchpad")),
+                       Palette.PaletteAction(title: "Set Hotkey…", inlineEditor: .hotkey) {},
+                       Palette.PaletteAction(title: "Set Alias…", inlineEditor: .alias) {}]
+        for (term, expected) in [("즐겨찾기", [1, 2, 3]), ("고정 해제", [1]), ("위로", [2]), ("아래로", [3]),
+                                 ("단축키", [4]), ("별칭", [5]), ("unpin", [1]), ("shortcut", [4])] {
+            XCTAssertEqual(LauncherActionPanel.rows(actions, query: term).map(\.index), expected, term)
+        }
+        XCTAssertEqual(LauncherActionPanel.rows([item.primary, action(.add)], query: "고정").map(\.index), [1])
+        let target = Palette.ActionTarget(item: item, actions: actions)
+        var changed = actions
+        changed[2] = action(.up("quickentry"))
+        XCTAssertFalse(target.matches(item, actions: changed))
+        changed[2] = action(.up(app), revision: 1)
+        XCTAssertFalse(target.matches(item, actions: changed))
     }
 }
