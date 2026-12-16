@@ -196,6 +196,9 @@ struct WorkspaceActivity: Identifiable, WorkspaceGrouping {
     var count: Int { max(1, dates.count) }
     var groupingKey: String { groupKey ?? title }
 
+    /// A deleted or ambiguous automation opens the list, not its editor.
+    var verb: String { module == .automation && subject == nil ? "Open List" : openLabel }
+
     var primaryLabel: String {
         switch module {
         case .automation:
@@ -417,6 +420,36 @@ final class WorkspaceRecentOrder {
     }
 }
 
+/// Keep the primary row compact. Only on disclosure, group consecutive run
+/// times by local calendar day and combine identical displayed seconds. Do
+/// not collapse the repeated wall-clock hour when daylight saving ends.
+struct WorkspaceRunDay {
+    struct Instant {
+        let date: Date
+        var count: Int = 1
+    }
+
+    let start: Date
+    var times: [Instant]
+
+    static func grouped(_ dates: [Date], calendar: Calendar = .current) -> [Self] {
+        var days: [Self] = []
+        for date in dates {
+            let start = calendar.startOfDay(for: date)
+            if days.last?.start != start { days.append(Self(start: start, times: [])) }
+            let index = days.count - 1
+            if let last = days[index].times.last,
+               last.date.timeIntervalSinceReferenceDate.rounded(.down) == date.timeIntervalSinceReferenceDate.rounded(.down) {
+                let lastIndex = days[index].times.count - 1
+                days[index].times[lastIndex].count += 1
+            } else {
+                days[index].times.append(.init(date: date))
+            }
+        }
+        return days
+    }
+}
+
 struct WorkspaceActivityRow: View {
     let event: WorkspaceActivity
     var showsDivider = true
@@ -441,10 +474,6 @@ struct WorkspaceActivityRow: View {
                             HStack(spacing: AOMSpace.x1) {
                                 Text(event.module.title)
                                 Text("·")
-                                if event.count > 1 {
-                                    Text("\(event.count) runs")
-                                    Text("·")
-                                }
                                 AOMPageTimeline(every: 30) { context in
                                     Text(AOMRelativeTime.string(event.date, now: context.date))
                                 }
@@ -453,7 +482,7 @@ struct WorkspaceActivityRow: View {
                             .lineLimit(1)
                         }
                         Spacer(minLength: AOMSpace.x1)
-                        Text(event.openLabel)
+                        Text(event.verb)
                             .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                             .fixedSize()
                     }
@@ -474,10 +503,17 @@ struct WorkspaceActivityRow: View {
                         .accessibilityHidden(true)
                         .allowsHitTesting(false)
                     Button { expanded.toggle() } label: {
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                            .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
-                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                            .contentShape(Rectangle())
+                        HStack(spacing: AOMSpace.x1) {
+                            Text("\(event.count) runs")
+                                .font(AOMFont.callout.monospacedDigit())
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                .font(AOMFont.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(AOMColor.textGuide)
+                        .padding(.horizontal, AOMSpace.x2)
+                        .frame(minHeight: AOMIcon.hitArea)
+                        .fixedSize()
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(AOMRowButtonStyle())
                     .help(event.disclosureLabel(expanded: expanded))
@@ -486,25 +522,22 @@ struct WorkspaceActivityRow: View {
                 }
             }
             if expanded, event.count > 1 {
-                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    ForEach(Array(event.dates.enumerated()), id: \.offset) { _, date in
-                        Text(date.formatted(date: .abbreviated, time: .standard))
-                            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    ForEach(Array(WorkspaceRunDay.grouped(event.dates).enumerated()), id: \.offset) { _, day in
+                        runTimes(day)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, AOMSpace.rowSymbolInset)
                 .padding(.trailing, AOMSpace.rowInset)
                 .padding(.bottom, AOMSpace.x2)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Times: \(event.dates.map { $0.formatted(date: .omitted, time: .standard) }.joined(separator: ", "))")
             }
         }
         .overlay(alignment: .top) {
             if showsDivider { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
         }
         .contextMenu {
-            Button(event.openLabel, action: event.open)
+            Button(event.verb, action: event.open)
             ForEach(Array(event.menu.enumerated()), id: \.offset) { _, item in
                 Button(item.0, action: item.1)
             }
@@ -512,6 +545,22 @@ struct WorkspaceActivityRow: View {
         // The primary and disclosure buttons are separate targets. The
         // container must not advertise a third redundant Open action.
         .accessibilityElement(children: .contain)
+    }
+
+    private func runTimes(_ day: WorkspaceRunDay) -> some View {
+        let date = day.start.formatted(date: .abbreviated, time: .omitted)
+        let times = day.times.map { instant in
+            let value = instant.date.formatted(date: .omitted, time: .standard)
+            return instant.count > 1 ? "\(value) (\(instant.count) runs)" : value
+        }
+        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            Text(date).font(AOMFont.callout.weight(.medium))
+            Text(times.joined(separator: "   ·   "))
+                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(date): \(times.joined(separator: ", "))")
     }
 }
 
