@@ -1,6 +1,6 @@
 # All of MacOS (AOM)
 
-**All of MacOS** is a native macOS productivity suite built with SwiftUI and AppKit for macOS 14 and later. It unifies multi-input automation, window management, screen capture & recording studio, annotation, encrypted clipboard history, contextual text actions, file organization & folder rules, idle-app rules, per-app audio & equalizer control, menu bar management, a floating command & AI launcher, MCP integration, and 40+ system utilities into one native workbench.
+**All of MacOS** is a native macOS workbench for the everyday things a Mac power user otherwise needs a dozen utilities for: a launcher with Ask AI, encrypted clipboard history, screen capture and a recording studio, window tiling, multi-input automation, per-app audio and EQ, menu bar management, file tools and folder rules, focus rules and 40+ system tools. It is built with SwiftUI and AppKit for macOS 14 and later and keeps your data on your Mac.
 
 [![Latest Release](https://img.shields.io/github/v/release/kyw1-2/All-of-MacOS?label=release)](https://github.com/kyw1-2/All-of-MacOS/releases)
 ![Platform](https://img.shields.io/badge/macOS-14%2B-blue)
@@ -11,39 +11,57 @@
 
 ---
 
-## Workbench 8.0
+## Why AOM
 
-Open tools from Workspace, continue from recent work, and use the command and selection surfaces without losing your place. The workspace keeps the native macOS controls, saved shortcuts and verified action targets.
+- **One app instead of many.** Launcher, clipboard manager, screenshot and recording tool, window snapping, gesture automation, audio mixer, menu bar hider and file utilities share one window, one settings search and one set of shortcuts, so they never fight over the same keys.
+- **Private by default.** Clipboard history is encrypted with AES-GCM and a Keychain key, detected secrets are hidden and skipped by search, Ask AI sends nothing until you submit and only the context you attach, and the MCP server listens on a local socket, never on the network.
+- **Keyboard first.** The main pages have `⌘` numbers, the launcher (`⌥Space`) reaches commands, files, tabs and settings, and shortcut recorders refuse keys that would break typing.
+- **It says what really happened.** Actions recheck their target before they run (the clip you saw, the window you picked, the output you chose), refusals explain themselves, and destructive steps end in a review you confirm.
 
-[Design rules](DESIGN.md) · [93-app UX benchmark (Korean)](docs/design-8.0-benchmark-ko.md)
+## What's new in 8.x
+
+| Version | What changed | What it does for you |
+| --- | --- | --- |
+| **8.4** *(in development on `main`)* | Every button shows its press; buttons, icon buttons and setting rows follow Apple HIG and WCAG minimum sizes; detail text is 12 pt; controls that only appeared on hover are always visible. | Easier targets, readable text and buttons you can find without hunting with the pointer. |
+| **8.3.0** | One shortcut rule for all six recorders, Focus reminders that wait for meetings, presentations and full-screen apps, clearer Battery & Power and sensor settings, higher-contrast detail text. | Shortcuts that never swallow typing, and break reminders that don't interrupt a call. |
+| **8.2.0** | Workspace leads with recent work and live destinations; sound commands are paired with the output actually shown; launcher and Clipboard actions recheck the item you saw. | What you click is what gets acted on, even if the list changed underneath. |
+| **8.1.1** | One shared on-screen HUD with **Off / Failures Only / All Feedback** (Failures Only by default), the native macOS sidebar, Clipboard sections **Pinned / Today / Archive**. | Fewer pop-ups: you only see feedback when something needs your attention. |
+| **8.1.0** | Safer file operations (remote sync, preset restore, backups, Studio export) and steadier everyday controls. | Files are never replaced or removed unless they still match what you reviewed. |
+| **8.0.2** | Separate horizontal scroll direction and per-app smoothing exclusions, plain-text paste per app, scripts in the menu bar, Trash put-back that checks the original location. | Finer control over input and paste without global side effects. |
+| **8.0.1** | Audio reliability: stale snapshots and reused device IDs are ignored, output settles after sleep. | Per-app volume and EQ survive sleep and device changes. |
+| **8.0.0** | **Workbench**: Workspace arranged around starting an action and continuing recent work; Capture and Clipboard give the preview most of the space. | Open a tool, pick up where you left off, and keep your place. |
+
+Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHub Releases](https://github.com/kyw1-2/All-of-MacOS/releases) · [Design rules](DESIGN.md) · [93-app UX benchmark (Korean)](docs/design-8.0-benchmark-ko.md)
 
 ## Feature Map
 
-| Module | What It Does | Shortcut / Entry |
-| --- | --- | --- |
-| **Workspace** | Unified status, attention cards, customizable quick actions, live sessions | `⌘1` |
-| **Command Launcher & Ask AI** | Search apps/files/tabs/symbols/math/snippets & query local/API/CLI AI | `⌥Space` / `⌘K` (`⇥` for AI) |
-| **Menu Bar Pocket Panel** | Search, Focus/Keep Awake chips, Sound strip, 4 feature tiles, recent pastes | Click Menu Bar Icon |
-| **Quick Entry** | Non-activating floating capture for Notes, Reminders & natural-language events | `⌃⌥N` |
-| **Automation & Workflows** | Trackpad, keyboard, mouse, drawing, MIDI, watchers, UI/image actions, scripts | `⌘2` |
-| **Window Tiling & Scenes** | Title-bar gestures, Drag-to-Snap zones, starter sets, pinning, switcher, Scenes | `⌘3` / `⌃⇥` |
-| **Capture & Studio** | Screenshots, scrolling, OCR, ruler, MP4/GIF studio, annotation | `⌘4` / `⇧⌘3–7` |
-| **Clipboard History** | AES-GCM encrypted history, pinboards, secrets masking, `~` semantic search, diff | `⌘5` / `⇧⌘V` |
-| **Audio & Headphone EQ** | Per-app volume (`0–400%`), balance, 10-band EQ + AutoEQ, AUv2, HomePod health | `⌘6` |
-| **System Tools** | Toggles, DDC display, Battery limit, Uninstaller, Storage Map, Network, Brew, VPN | `⌘7` |
-| **Activity & Telemetry** | Trigger counts, hit/recognition rates, time-bucket charts, filtered event logs | `⌘8` |
-| **Folder Rules** | Watch folders with Dry-Run previews, `{year}-{month}`, PDF OCR, auto-`.dmg` install | `⌘9` |
-| **Text Actions & Click Hints** | Selection toolbar, Korean/English layout conversion, keyboard click labels | Sidebar / `⇧⌘Space` |
-| **Files & Drop Shelf** | Open/Save sidebar, pointer-shake Drop Shelf, Dual-Pane Browser, PDF/Folder Diff | Sidebar |
-| **Focus & Keep Awake** | Idle-app rules, memory saver, break reminders, Keep Awake timer | Sidebar |
-| **Menu Bar Manager** | Shown/Hidden/Always Hidden lanes, collapsible secondary Bar, Weather, AOM Menu | Sidebar |
-| **MCP Server & `aom://`** | Unix-socket stdio MCP server (`--mcp`) for clipboard/automation + URL triggers | Settings › AI / Clipboard |
+| Module | What It Does | What You Get | Shortcut / Entry |
+| --- | --- | --- | --- |
+| **Workspace** | Recent work, quick actions, live sessions, attention cards | Start or continue a task from one screen | `⌘1` |
+| **Command Launcher & Ask AI** | Apps, files, tabs, symbols, math, snippets, local/API/CLI AI | One keystroke to anything on the Mac | `⌥Space` / `⌘K` (`⇥` for AI) |
+| **Menu Bar Pocket Panel** | Search, Focus/Keep Awake, sound strip, tool switches, recent copies | Everyday controls without opening the app | Click Menu Bar Icon |
+| **Quick Entry** | Floating capture for notes, reminders and natural-language events | Jot something down without losing focus | `⌃⌥N` |
+| **Automation & Workflows** | Trackpad, keyboard, mouse, drawing, MIDI, watchers, UI/image actions, scripts | Turn repeated steps into one gesture or key | `⌘2` |
+| **Window Tiling & Scenes** | Title-bar gestures, Drag-to-Snap zones, pinning, switcher, Scenes | Tidy windows in one move, restore whole setups | `⌘3` / `⌃⇥` |
+| **Capture & Studio** | Screenshots, scrolling, OCR, ruler, MP4/GIF studio, annotation | Capture, explain and share without another app | `⌘4` / `⇧⌘3–7` |
+| **Clipboard History** | Encrypted history, pinboards, secret masking, `~` semantic search, diff | Never lose a copy; find it by meaning | `⌘5` / `⇧⌘V` |
+| **Audio & Headphone EQ** | Per-app volume (`0–400%`), balance, 10-band EQ + AutoEQ, AUv2, AirPlay routing | Each app at the level and output you want | `⌘6` |
+| **System Tools** | Toggles, displays, battery limit, uninstaller, storage map, network, Homebrew, VPN | Maintenance tasks in one searchable place | `⌘7` |
+| **Activity** | Trigger counts, recognition rates, time-bucket charts, event log | See which automations you actually use | `⌘8` |
+| **Folder Rules** | Watch folders with dry-run previews, templates, PDF OCR, `.dmg` install | Downloads and Desktop that sort themselves | `⌘9` |
+| **Text Actions & Click Hints** | Selection toolbar, Korean/English layout fix, keyboard click labels | Act on selected text; click without the mouse | Sidebar / `⇧⌘Space` |
+| **Files & Drop Shelf** | Open/Save sidebar, Drop Shelf, two-pane browser, PDF/folder compare | Faster file dialogs and drag-and-drop | Sidebar |
+| **Focus & Keep Awake** | Idle-app rules, memory saver, break reminders, Keep Awake timer | Less clutter and memory pressure, regular breaks | Sidebar |
+| **Menu Bar Manager** | Shown / Hidden / Always Hidden lanes, secondary bar, weather | A clean menu bar that still has everything | Sidebar |
+| **MCP Server & `aom://`** | Local Unix-socket MCP server (`--mcp`) and URL triggers | Let AI agents and scripts use AOM safely | Settings › AI / Clipboard |
 
 ---
 
 ## 1. Workspace, Launcher (`⌥Space`), Menu Bar Panel & Quick Entry
 
-- **Workspace (`⌘1`) & App-Wide Appearance**: Opens on the launcher field and a status menu (Pause, All Tools, Insights), permission attention banners, three customizable Quick Actions in your order, recent work beside today's counts, and favorite sidebar pinning. Supports System, Light, and Dark appearance across the main window and all floating panels, with configurable Translucent Window glass levels (`Subtle`, `Balanced`, `Clear`).
+**What you get:** one place to start: type into the launcher, pick a quick action or continue recent work, and reach sound, Focus and recent copies from the menu bar without opening the main window.
+
+- **Workspace (`⌘1`) & App-Wide Appearance**: Leads with recent work, explicit commands and live destinations beside the launcher field and a status menu (Pause, All Tools, Insights), with permission attention banners, three customizable Quick Actions in your order, and favorite sidebar pinning (sidebar customization has Undo). The main window uses the native macOS sidebar. Supports System, Light, and Dark appearance across the main window and all floating panels, with configurable Translucent Window glass levels (`Subtle`, `Balanced`, `Clear`).
 - **Menu Bar Pocket Panel (`360 pt`)**:
   - Immediate live search across AOM commands, hidden menu bar icons (`↩` reveals & opens its menu), and non-secret clipboard entries.
   - One-tap `Focus` and `Keep Awake 1 h` chips (switching cleanly to live session rows with timers/Stop controls when running).
@@ -61,12 +79,15 @@ Open tools from Workspace, continue from recent work, and use the command and se
 
 ## 2. Multi-Input Automation & Activity Telemetry (`⌘2`, `⌘8`)
 
+**What you get:** any input you already use (a trackpad swipe, a mouse button, a key, a MIDI pad) can run a multi-step action, and Activity shows which ones earn their place.
+
 - **Trigger Sources**:
   - **Trackpad**: 1-to-5 finger swipes, taps, pinches, rotations, edge swipes, touch start / long touch holds, release-last-finger, Force Touch, and modifier-held trackpad scrolling.
   - **Keyboard**: Global hotkeys, key sequences, Hyper Key (`⌃⌥⇧⌘`), key remapping, and app/window activation conditions.
   - **Normal Mouse & Devices**: Buttons 3–32 (click, double, triple, long press, 4-direction drag & scroll), pointer-aware **Mouse Back / Forward everywhere** (automatically falls back to each app's native navigation shortcut or AX menu-item cache while typing), Drawing gestures, MIDI, Ulanzi Deck & UGREEN HID device groups, and **`.bttpreset` import**.
   - **Watchers & Custom Triggers**: Microphone on/off, localized on-screen OCR **Text Appears**, system signals, Named Triggers, and customizable **Floating Menus & Widgets**.
 - **Action Engine & Scripting**: Over 100 native actions organized into **Steps | Recipe** workflows with drag reordering, `If / Else`, `Wait`, variables (`{{var:name}}`), window/mouse/keystroke synthesis, Accessibility (`AXPress` / value setting), local image template matching, and sandboxed AppleScript / Shell / JXA / Swift execution via the `com.kyw.allofmacos.ScriptRunner` XPC helper.
+- **On-Screen Feedback**: one shared HUD with `Off`, `Failures Only` (default) and `All Feedback`. Window moves and Space gestures stay quiet; refusals and permission prompts stay up long enough to read.
 - **Activity (`⌘8`)**: `24h` / `7d` / `All Time` charts with the period and its total beside the chart, an event log of the same span (pick a bar to narrow both), most-used triggers, input recognition hit-rate and configuration totals.
 
 | Automation (`Steps \| Recipe`) | Activity & Analytics |
@@ -76,6 +97,8 @@ Open tools from Workspace, continue from recent work, and use the command and se
 ---
 
 ## 3. Window Tiling, Scenes, Pinning & Window Switcher (`⌘3`)
+
+**What you get:** windows go where you want with one gesture or drag, and a whole working setup (apps, window places, audio, Focus) comes back with one Scene.
 
 - **Title-Bar Trackpad Gestures**: Hover two fingers over any window title bar to swipe left/right (halves & thirds), up (maximize / almost-maximize / top half), diagonal L-shapes (quarters), down (unsnap / minimize), or pinch (close / quit / fullscreen).
 - **Drag-to-Snap & Zone Profiles**: Drag windows to customizable screen edge zones across multiple displays, start immediately with **Starter Sets** (`Essentials`, `Corners & Halves`, `Complete Set`) picked under the display map and drawn on it before Use, switch per-display profiles, or restore **Saved Windows** snapshots with move/skip previews.
@@ -90,6 +113,8 @@ Open tools from Workspace, continue from recent work, and use the command and se
 
 ## 4. Screen Capture, Recording Studio & Annotation (`⌘4`)
 
+**What you get:** capture, annotate, redact and record from one toolbar, then edit the recording without a separate video app.
+
 - **Capture Modes**: Slim adaptive toolbar led by **Capture Area** (`⇧⌘4`), **Window** (`⇧⌘5`) and **Full Screen** (`⇧⌘3`), with **All-In-One**, **Scrolling Capture** (`⌥⇧⌘S`), **OCR Text Capture (`⇧⌘2`)**, QR recognition and **Screen Ruler (`⇧⌘7`)** under More and **Record Screen** (`⌥⇧⌘R`) at its end, plus Self-Timer, Pin Last Capture (`⌥⇧⌘P`), Toggle Desktop Icons (`⌥⇧⌘D`), and Capture History (`⇧⌘6`), which opens the capture gallery in a window of its own.
 - **Recording Studio & Export**: Records screen MP4/GIF with 60 Hz pointer tracking, One-Euro cursor smoothing, zoom follow & manual zoom ranges, click rings, keystroke overlay, camera bubble (auto-fading during pauses), custom canvas/backgrounds, and non-destructive pause removal (**Cut Silences**).
 - **Annotation Editor**: Layered vector editor with arrows, shapes, callouts, numbered steps, blur/pixelate/secure redaction, crop presets, image overlays, plus macOS Preview/Thumbnail/Share extensions.
@@ -100,8 +125,10 @@ Open tools from Workspace, continue from recent work, and use the command and se
 
 ## 5. Encrypted Clipboard (`⇧⌘V`) & Text Actions (`⌘5`)
 
+**What you get:** everything you copied is kept, encrypted, and findable by text, by meaning or by app; secrets stay hidden, and selected text gets a toolbar of actions.
+
 - **Encrypted Clipboard History (`⇧⌘V`)**:
-  - **Library**: Opens as a list with the selected item beside it, each row led by its source app's icon; Gallery shows the same items as cards.
+  - **Library**: Opens as a list with the selected item beside it, each row led by its source app's icon, in **Pinned**, **Today** and **Archive** sections that filter as you type; Gallery shows the same items as cards. Send To, Paste Once and collection actions act on the clip you see at the moment you confirm.
   - AES-GCM + Keychain encrypted storage in Application Support, colored **Pinboards**, `Paste Stack` (`⇧⌘C`) sequential pasting, and Smart Paste Delivery (relinquishes focus → activates destination → checks `changeCount` → `⌘V`).
   - **Secret Protection & Expiry**: Detects API keys, tokens, private keys, and passwords (hidden behind a lock icon and skipped in free-text search; `⌥`-click or Show reveals temporarily). Items can auto-expire (`1 Hour`, `Tomorrow`, `In a Week`, or `After Pasting Once`).
   - **Search, OCR & Diff**: Full image OCR indexing, **Compare With…** side-by-side text diff, local semantic `~` search, and structured operators (`type:`, `from:`, `board:`, `is:pinned|secret`, `after:|before:|on:`, `"phrase"`, `-exclude`).
@@ -117,6 +144,8 @@ Open tools from Workspace, continue from recent work, and use the command and se
 
 ## 6. Files, Drop Shelf & Folder Rules (`⌘9`)
 
+**What you get:** file dialogs jump straight to the folder you need, dragged files have somewhere to wait, and watched folders sort new files after you preview what each rule will do.
+
 - **Files Workspace**:
   - **Open/Save Dialog Panel**: Attaches a quick-jump sidebar beside standard macOS file dialogs showing open Finder windows, Favorites (`⌘⌥1–⌘⌥9`), recent folders, and the clipboard path.
   - **Drop Shelf**: Shake the pointer or push dragged files to the screen edge to collect items into multiple named/pinned shelves.
@@ -131,12 +160,16 @@ Open tools from Workspace, continue from recent work, and use the command and se
 
 ## 7. Focus & Productivity
 
+**What you get:** apps you left idle stop using memory, and reminders to rest your eyes or stand up arrive at sensible times, not in the middle of a call or presentation.
+
 - **Focus**: idle-app rules that hide or quit apps you left (never a force quit; apps with unsaved work ask first), a memory saver for 8 GB Macs, and eye and stand-up break reminders, with the next break and the time left at the top of the page. The Pomodoro session timer was removed in 7.58.
 
 
 ---
 
 ## 8. Menu Bar Management, Weather & Per-App Audio (`⌘6`)
+
+**What you get:** a clean menu bar that still has every icon a click away, and each app's sound at its own level, EQ and output.
 
 - **Menu Bar Manager (`⌘13`)**:
   - **3-Lane Layout Editor**: Drag real status items between three short **Shown**, **Hidden**, and **Always Hidden** lanes rendered with your calmed menu bar tint (`MenuBarLaneColor`), or move them from the keyboard (`⌥←` / `⌥→` on the map), with **Presets**; lock indicators mark macOS-pinned items (Clock, Control Center).
@@ -154,6 +187,8 @@ Open tools from Workspace, continue from recent work, and use the command and se
 ---
 
 ## 9. System Tools (`⌘7`) & Settings (`⌘,`)
+
+**What you get:** maintenance, display, battery, network and cleanup tools in one searchable page, and settings that say whether a change applies.
 
 - **System Tools (`⌘7`)**: Searchable maintenance & utility grid across 9 categories, listed beside the tools; the page starts with the quick toggles and the Mac's figures in one line (the CPU / memory / disk chart behind Show Chart):
   - **Quick Toggles**: Dark Mode, Keep Awake, Hide Menu Bar, Dock Auto-Hide, Hidden Files, Desktop Icons, Wi-Fi, Bluetooth Device, Low Power Mode.
@@ -243,6 +278,9 @@ All of MacOS can expose a local stdio MCP server (`AllOfMacOS --mcp`) over an au
 ---
 
 ## Default Keyboard Shortcuts
+
+Shortcut recorders (Capture, Clipboard, Text Actions, Menu Bar, the tutorial and the launcher's hot keys) refuse `⇧` or `⌥` without `⌘` or `⌃` on a key that types or selects text, so a shortcut never swallows your typing. F-keys and `⌥Space` stay free.
+
 
 | Feature | Shortcut | Feature | Shortcut |
 | --- | --- | --- | --- |
