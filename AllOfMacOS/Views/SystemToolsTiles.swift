@@ -34,6 +34,26 @@ private struct SystemTileButtonBody: View {
 
 // MARK: - Tool tiles
 
+/// A pin has its own hit area. Clicking it must never invoke the tool, even
+/// when the neighboring action is a one-click system switch.
+private struct SystemToolFavoriteButton: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: selected ? "star.fill" : "star")
+                .foregroundStyle(selected ? AOMColor.accent : AOMColor.textGuide)
+                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(selected ? "Remove from Favorites" : "Add to Favorites")
+        .accessibilityLabel(selected ? "Remove \(title) from Favorites" : "Add \(title) to Favorites")
+    }
+}
+
 /// 7.46 (Paste's and CleanShot's objects): a tool as a tile of its own — a
 /// monochrome glyph, the name, its live reading in words, and one action at
 /// the foot ("Run", "Open…", "Choose…"). Favourites show a star at the top.
@@ -79,15 +99,7 @@ struct SystemToolTile: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button(action: toggleFavorite) {
-                    Image(systemName: isFavorite ? "star.fill" : "star")
-                        .foregroundStyle(isFavorite ? AOMColor.accent : AOMColor.textGuide)
-                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(isFavorite ? "Remove from Favorites" : "Add to Favorites")
-                .accessibilityLabel("\(isFavorite ? "Unfavorite" : "Favorite") \(info.title)")
+                SystemToolFavoriteButton(title: info.title, selected: isFavorite, action: toggleFavorite)
             }
             HStack(spacing: AOMSpace.x2) {
                 if let reading {
@@ -159,8 +171,18 @@ struct SystemToggleTile: View {
     }
 
     var body: some View {
+        HStack(spacing: 0) {
+            primaryAction
+            SystemToolFavoriteButton(title: info.title, selected: isFavorite, action: toggleFavorite)
+                .padding(.trailing, AOMSpace.x1)
+        }
+        .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var primaryAction: some View {
         Button(action: run) {
-            HStack(spacing: AOMSpace.x3) {
+            HStack(spacing: AOMSpace.x2) {
                 ZStack {
                     Circle().fill(AOMColor.track)
                     if isRunning {
@@ -177,16 +199,18 @@ struct SystemToggleTile: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(info.title)
                         .aomText(AOMFont.headline, AOMColor.text)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     Text(stateLine)
                         .aomText(AOMFont.callout, isOn && !isRunning ? AOMColor.successText : AOMColor.textGuide)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .truncationMode(.tail)
+                        .help(stateLine)
                 }
-                .layoutPriority(1)
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, AOMSpace.x3)
+            .padding(.leading, AOMSpace.rowInset)
+            .padding(.vertical, AOMSpace.x1)
             .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
         }
         .buttonStyle(SystemTileButtonStyle(radius: AOMRadius.card))

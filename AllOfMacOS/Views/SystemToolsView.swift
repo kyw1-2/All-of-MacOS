@@ -29,13 +29,18 @@ final class SystemToolsReadings: ObservableObject {
 struct SystemToolsProjection {
     let pinned: [SystemToolInfo]
     let groups: [(group: SystemToolGroup, tools: [SystemToolInfo])]
+    let categories: [SystemToolGroup]
+
+    var count: Int { groups.reduce(pinned.count) { $0 + $1.tools.count } }
 
     init(available: [SystemToolInfo], favorites: [SystemToolID], selected: SystemToolGroup?, term: String) {
         let searching = !term.isEmpty
         let wanted = Set(favorites)
         var matches: [SystemToolID: SystemToolInfo] = [:]
         var buckets: [SystemToolGroup: [SystemToolInfo]] = [:]
+        var availableGroups: Set<SystemToolGroup> = [.power]
         for info in available {
+            if info.groupedInto == nil { availableGroups.insert(info.group) }
             if searching {
                 guard info.matches(term) else { continue }
             } else if let selected, info.group != selected { continue }
@@ -45,6 +50,9 @@ struct SystemToolsProjection {
                 buckets[info.group, default: []].append(info)
             }
         }
+        // Categories describe this Mac, not just matches. Keep a selected
+        // group in place if its last tool goes away while the page is open.
+        categories = SystemToolGroup.allCases.filter { availableGroups.contains($0) || $0 == selected }
         pinned = favorites.compactMap { matches.removeValue(forKey: $0) }
         groups = SystemToolGroup.allCases.compactMap { group in
             if let tools = buckets[group] { return (group, tools) }
@@ -88,7 +96,7 @@ struct SystemToolsView: View {
     @Environment(\.aomPageActivity) private var pageActivity
 
     private static let tileMinimumWidth: CGFloat = 228
-    private static let toggleMinimumWidth: CGFloat = 188
+    private static let toggleMinimumWidth: CGFloat = 208
     /// 7.53.8 (A50): one normalized query decides searching, the cards and
     /// the category list — spaces or a line break alone are not a search.
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -110,23 +118,26 @@ struct SystemToolsView: View {
 
     var body: some View {
         AOMPage {
+            let projection = SystemToolsProjection(available: SystemToolCatalog.available, favorites: model.favorites,
+                                                   selected: selectedGroup, term: term)
+            // A result reports the previous action, never replaces navigation.
+            AOMPageHeader(searching ? "Search Results" : "This Mac",
+                          status: searching ? AOMStatus(projection.count == 1 ? "1 tool" : "\(projection.count) tools", tone: .neutral) : nil,
+                          help: "Search all categories. Star a tool to keep it at the top.") {
+                Button { AOMSetupRoute.stats.open() } label: {
+                    Label("Menu Bar Stats", systemImage: "cpu")
+                }
+                .help("Show CPU, memory or network speed beside the AOM icon")
+            }
             if let result = model.lastResult {
                 lastResultStrip(result)
-            } else {
-                // 7.46: a noun for the title; the explanation sits behind ⓘ.
-                AOMPageHeader("This Mac", help: "Check this Mac or find a tool by name. Star a tool to keep it at the top.") {
-                    Button { AOMSetupRoute.stats.open() } label: {
-                        Label("Menu Bar Stats", systemImage: "cpu")
-                    }
-                    .help("Show CPU, memory or network speed beside the AOM icon")
-                }
             }
             // 7.68 (redesign P2): the categories are a short list beside the
             // tools, and the tools start with the quick toggles; the Mac's
             // figures are one line under them, the chart behind Show Chart.
             HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
-                categoryList
-                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) { tools }
+                categoryList(projection.categories)
+                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) { tools(projection) }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -208,12 +219,10 @@ struct SystemToolsView: View {
         if pageActivity.isActive { model.refreshStates() }
     }
 
-    @ViewBuilder private var tools: some View {
+    @ViewBuilder private func tools(_ projection: SystemToolsProjection) -> some View {
         if !searching && selectedGroup == .display {
             DisplayWorkspace(session: displaySession)
         }
-        let projection = SystemToolsProjection(available: SystemToolCatalog.available, favorites: model.favorites,
-                                               selected: selectedGroup, term: term)
         let pinned = projection.pinned
         let shown = projection.groups
         // The figures follow the toggles, or the favorites when every
@@ -285,10 +294,10 @@ struct SystemToolsView: View {
     /// 7.68 (redesign P2): the categories as a short list (6.1's tab row
     /// wrapped and pushed the toggles down). A search looks through all of
     /// them and none is marked while it does.
-    private var categoryList: some View {
+    private func categoryList(_ categories: [SystemToolGroup]) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
             categoryRow(nil, title: "All", symbol: "square.grid.2x2")
-            ForEach(SystemToolGroup.allCases, id: \.self) { group in
+            ForEach(categories, id: \.self) { group in
                 categoryRow(group, title: group.name, symbol: group.symbol)
             }
         }
@@ -323,20 +332,28 @@ struct SystemToolsView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text("\(info.title) · \(AOMRelativeTime.string(result.date))").font(AOMFont.callout.weight(.medium))
-                Text(result.message).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                Text(result.message).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                 if let note = SystemToolUndoNote.note(result.tool, kind: info.kind) {
                     Text(note).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
             }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: AOMSpace.x2)
-            Button(result.succeeded ? "Run Again" : "Try Again") { model.run(result.tool) }
-                .controlSize(.small)
-                .disabled(model.running.contains(result.tool))
+            Button(result.succeeded ? "Run Again" : "Try Again") {
+                guard result.canRepeat(current: model.lastResult, running: model.running), info.isAvailable else { return }
+                model.run(result.tool)
+            }
+            .controlSize(.small)
+            .disabled(model.running.contains(result.tool) || !info.isAvailable)
+            .accessibilityLabel(result.succeeded ? "Run \(info.title) again" : "Try \(info.title) again")
+            AOMIconButton("xmark", label: "Dismiss result for \(info.title)") {
+                if model.lastResult == result { model.lastResult = nil }
+            }
         }
         .padding(AOMSpace.x3)
         .aomCard(padding: 0)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: - Pieces
@@ -387,6 +404,14 @@ struct SystemToolsView: View {
                 .help(info.help)
             }
         }
+    }
+}
+
+extension SystemToolsModel.ToolResult {
+    /// The strip can remain focused while a new action finishes. Do not
+    /// replay the result it replaced or initiate a second in-flight request.
+    func canRepeat(current: Self?, running: Set<SystemToolID>) -> Bool {
+        self == current && !running.contains(tool)
     }
 }
 
