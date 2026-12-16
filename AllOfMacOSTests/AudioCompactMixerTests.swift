@@ -124,6 +124,29 @@ final class AudioCompactMixerTests: XCTestCase {
         XCTAssertEqual(verified.rowStatus(muted: true, timed: true), "Timed Mute")
     }
 
+    func testOnlyAppliedMixCanAdvertiseBoostOrUnexpiredMute() {
+        let route = AudioWorkspaceDirectory().route(for: nil)
+        let source = app(10, "music", processing: .applied("local"))
+        let active = AudioMixPresentation(app: source, enabled: true, route: route, currentUID: "local")
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let end = now.addingTimeInterval(10)
+        XCTAssertTrue(active.showsBoost(1.5))
+        XCTAssertFalse(active.showsBoost(1))
+        XCTAssertEqual(active.activeMuteEnd(muted: true, deadline: end, now: now), end)
+        XCTAssertNil(active.activeMuteEnd(muted: false, deadline: end, now: now))
+        XCTAssertNil(active.activeMuteEnd(muted: true, deadline: end, now: end))
+        XCTAssertNil(active.activeMuteEnd(muted: true, deadline: nil, now: now))
+        let native = app(10, "music", processing: .native)
+        for inactive in [
+            AudioMixPresentation(app: source, enabled: false, route: route, currentUID: "local"),
+            AudioMixPresentation(app: source, enabled: true, route: route, currentUID: "new"),
+            AudioMixPresentation(app: native, enabled: true, route: route, currentUID: "local", airPlayBypass: true)
+        ] {
+            XCTAssertFalse(inactive.showsBoost(1.5))
+            XCTAssertNil(inactive.activeMuteEnd(muted: true, deadline: end, now: now))
+        }
+    }
+
     func testRouteMenuRequiresTheSameEditableAppAtOpenAndDispatch() {
         let source = app(10, "music", processing: .applied("studio"), output: "studio")
         let idle = app(10, "music", processing: .idle, output: "studio")
