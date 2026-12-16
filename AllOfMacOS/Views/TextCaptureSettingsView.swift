@@ -231,7 +231,10 @@ struct TextCaptureSettingsSection: View {
             if event.keyCode == 51 || event.keyCode == 117 { set(nil); stopRecording(); return nil }
             let mods = event.modifierFlags.intersection([.command, .option, .control, .shift, .function])
             if !mods.isEmpty {
-                set(KeyboardShortcut(keyCode: event.keyCode, modifiers: mods))
+                let shortcut = KeyboardShortcut(keyCode: event.keyCode, modifiers: mods)
+                // 8.3: a key that types (⇧A, ⌥E) is refused with a beep.
+                guard shortcut.typingRefusal == nil else { NSSound.beep(); return nil }
+                set(shortcut)
                 stopRecording()
             }
             return nil

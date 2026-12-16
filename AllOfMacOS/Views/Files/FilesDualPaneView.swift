@@ -544,7 +544,7 @@ struct FilesPaneColumn: View {
                     .disabled(model.folder.deletingLastPathComponent().path == model.folder.path)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(model.folder.lastPathComponent.isEmpty ? "/" : model.folder.lastPathComponent)
-                        .font(AOMFont.callout.weight(.semibold)).lineLimit(1)
+                        .font(AOMFont.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                     Text(FolderRulesSafety.display(model.folder))
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         .lineLimit(1).truncationMode(.head)

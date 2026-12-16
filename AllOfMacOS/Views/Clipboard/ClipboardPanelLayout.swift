@@ -218,7 +218,8 @@ struct ClipboardFilesPreview: View {
                     }.padding(AOMSpace.x4).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 HStack {
-                    Text(url.lastPathComponent).font(AOMFont.caption).foregroundStyle(AOMColor.text).lineLimit(1)
+                    // 8.3 (UI pass, HIG lists): a file name keeps its extension.
+                    Text(url.lastPathComponent).font(AOMFont.caption).foregroundStyle(AOMColor.text).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     Button("Open") { NSWorkspace.shared.open(url) }

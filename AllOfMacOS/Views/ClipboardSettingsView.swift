@@ -414,6 +414,10 @@ struct ClipboardSettingsView: View {
                 recordingNote = "Include Command, Option or Control."
                 return nil
             }
+            if let refusal = KeyboardShortcut(keyCode: event.keyCode, modifiers: modifiers).typingRefusal {
+                recordingNote = refusal
+                return nil
+            }
             if let duplicate = ClipboardShortcuts.Command.allCases.first(where: {
                 $0 != command && shortcuts.shortcut(for: $0)?.keyCode == event.keyCode && shortcuts.shortcut(for: $0)?.modifiers == modifiers
             }) {

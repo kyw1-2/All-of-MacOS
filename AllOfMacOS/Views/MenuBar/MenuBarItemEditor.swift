@@ -66,6 +66,9 @@ struct MenuBarItemAliasEditor: View {
                             ForEach(aliases.groups, id: \.self) { name in Button(name) { group = name } }
                         } label: { Image(systemName: "chevron.down") }
                         .menuStyle(.borderlessButton).fixedSize()
+                        // 8.3 (UI pass, HIG: name icon-only controls).
+                        .help("Choose an existing group")
+                        .accessibilityLabel("Existing groups")
                     }
                 }
             }

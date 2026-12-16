@@ -448,10 +448,12 @@ struct KeyboardShortcut: Codable, Equatable, Hashable {
         modifiers = Self.normalized(NSEvent.ModifierFlags(rawValue: raw), keyCode: keyCode)
     }
 
+    /// F1–F20's virtual key codes.
+    static let functionKeys: Set<UInt16> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
+
     private static func normalized(_ flags: NSEvent.ModifierFlags, keyCode: UInt16) -> NSEvent.ModifierFlags {
         var result = flags.intersection([.command, .option, .control, .shift, .function])
         // macOS marks F-key events as secondary-Fn even without a physical Fn press.
-        let functionKeys: Set<UInt16> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
         if functionKeys.contains(keyCode) { result.remove(.function) }
         return result
     }

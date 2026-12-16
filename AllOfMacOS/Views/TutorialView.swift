@@ -327,7 +327,10 @@ struct TutorialOverlayView: View {
             if event.keyCode == 53 { stopRecording(); return nil }
             let mods = event.modifierFlags.intersection([.command, .option, .control, .shift, .function])
             guard !mods.isEmpty else { return nil }
-            record(KeyboardShortcut(keyCode: event.keyCode, modifiers: mods))
+            let shortcut = KeyboardShortcut(keyCode: event.keyCode, modifiers: mods)
+            // 8.3: a key that types (⇧A, ⌥E) is refused with a beep, as in Settings.
+            guard shortcut.typingRefusal == nil else { NSSound.beep(); return nil }
+            record(shortcut)
             stopRecording()
             return nil
         }

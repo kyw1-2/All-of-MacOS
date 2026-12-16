@@ -370,6 +370,7 @@ struct MenuBarHotkeysPane: View {
             if event.keyCode == 53 { stopRecording(); return nil }
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
             let shortcut = KeyboardShortcut(keyCode: event.keyCode, modifiers: flags)
+            if let refusal = shortcut.typingRefusal { problem = refusal; return nil }
             stopRecording()
             do {
                 try store.set(shortcut, for: id, title: title)
