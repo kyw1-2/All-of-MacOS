@@ -114,6 +114,13 @@ final class FocusReminderController {
             schedule(kind, at: now.addingTimeInterval(interval(for: kind)))
             return .rested
         }
+        // 8.3: due while held (a call, a presentation, a full-screen app),
+        // it looks again in a minute and shows once that ends.
+        if system.holdsReminders, now >= reminderClock.lastRestAt.addingTimeInterval(interval(for: kind)) {
+            let retry = now.addingTimeInterval(60)
+            schedule(kind, at: retry)
+            return .wait(until: retry)
+        }
         let decision = reminderClock.evaluate(now: now, interval: interval(for: kind),
                                               secondsSinceInput: system.secondsSinceLastInput)
         clocks[kind] = reminderClock

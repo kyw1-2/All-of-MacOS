@@ -26,6 +26,8 @@ protocol FocusSystem: AnyObject {
     var pausedApps: Set<String> { get }
     // Input
     var secondsSinceLastInput: TimeInterval { get }
+    /// A due reminder waits while this is true (a call, a presentation).
+    var holdsReminders: Bool { get }
 }
 
 @MainActor
@@ -94,4 +96,16 @@ final class FocusLiveSystem: FocusSystem {
     // MARK: Input
 
     var secondsSinceLastInput: TimeInterval { FocusSystemProbes.secondsSinceLastInput() }
+
+    /// 8.3 (UI pass; LookAway's Smart Pause, Time Out's deferral): a
+    /// presentation, a full-screen app in front or a microphone in use holds
+    /// a due reminder, so it never covers a talk, a film or a call.
+    var holdsReminders: Bool {
+        guard let app = NSApp else { return false }
+        let options = app.currentSystemPresentationOptions
+        if options.contains(.fullScreen) || options.contains(.hideMenuBar) || options.contains(.disableProcessSwitching) {
+            return true
+        }
+        return MicrophoneActivityWatcher.defaultInputDevice().map(MicrophoneActivityWatcher.isRunning) ?? false
+    }
 }
