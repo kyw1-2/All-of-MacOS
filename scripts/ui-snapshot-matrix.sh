@@ -274,7 +274,8 @@ for path in sorted(pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")):
     # window; NSApp.isActive and didBecomeActive are printed above as found.
     ok = (probe.get("stage") == "done" and probe.get("frontIsAOMAtReveal") is False and
           probe.get("windowsAtReveal") == probe.get("windowsBefore") and
-          probe.get("key") is True and probe.get("editor") is True and probe.get("early") == "ab" and
+          probe.get("key") is True and probe.get("editor") is True and
+          probe.get("openingDelivery") == [0, 36, 48, 11] and probe.get("early") == "ab" and
           probe.get("afterTyping") == "abc" and probe.get("closedByEsc") is True)
     # 7.53.4 (Astra): Kill Process on a test-only sleep. Every press before
     # the last left it running; only a plain Return pressed again after it

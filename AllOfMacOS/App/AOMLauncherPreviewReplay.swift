@@ -205,10 +205,14 @@ final class AOMLauncherPreviewReplay {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { self.leaveFront(remaining: remaining - 1) }
     }
 
+    private func keyDown(_ panel: AOMLauncherPanel, _ text: String, _ code: UInt16) -> NSEvent? {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                         windowNumber: panel.windowNumber, context: nil, characters: text,
+                         charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)
+    }
+
     private func post(_ panel: AOMLauncherPanel, _ text: String, _ code: UInt16) {
-        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                           windowNumber: panel.windowNumber, context: nil, characters: text,
-                                           charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) else { return }
+        guard let event = keyDown(panel, text, code) else { return }
         NSApp.postEvent(event, atStart: false)
     }
 
@@ -242,11 +246,22 @@ final class AOMLauncherPreviewReplay {
         inactive["serverActiveAfterShortcut"] = NSRunningApplication.current.isActive
         inactive["holdingAtShortcut"] = panel.holdsTyping
         inactive["editorAtShortcut"] = panel.queryOwnsEditor
-        // Typed straight after the shortcut, before SwiftUI has the field.
-        post(panel, "a", 0)
-        post(panel, "\r", 36)
-        post(panel, "\t", 48)
-        post(panel, "b", 11)
+        // This probe is for delivery during the opening hold, not OS event
+        // queue latency. The scheduled reveal can beat posted NSEvents to
+        // the panel, so dispatch these four through AppKit now. Never force
+        // the production hold on or extend it to make the fixture pass.
+        let opening: [(String, UInt16)] = [("a", 0), ("\r", 36), ("\t", 48), ("b", 11)]
+        var openingDelivery: [Int] = []
+        for (text, code) in opening {
+            guard panel.isKeyWindow, panel.holdsTyping, panel.alphaValue == 0,
+                  let event = keyDown(panel, text, code) else {
+                inactive["stage"] = "opening-delivery-missed-hold"
+                return
+            }
+            NSApp.sendEvent(event)
+            openingDelivery.append(Int(code))
+            inactive["openingDelivery"] = openingDelivery
+        }
         waitForReveal(panel, remaining: 180)
     }
 
