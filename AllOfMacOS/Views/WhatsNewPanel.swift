@@ -29,6 +29,16 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.8.0
+        Item(version: "8.8.0", symbol: "eye.slash", title: "Don't Show Again in Free Up Space",
+             detail: "Right-click a cache, leftover or other row and choose Don't Show Again. It stays out of later scans until you pick Show Again from Hidden Items. Nothing on disk changes.",
+             note: "New"),
+        Item(version: "8.8.0", symbol: "hourglass", title: "Clipboard Search While It Loads",
+             detail: "Opening Clipboard in the launcher right after launch says the history is being read instead of showing an empty list.",
+             note: "Improved"),
+        Item(version: "8.8.0", symbol: "sidebar.left", title: "Sidebar Icons on macOS 27",
+             detail: "On macOS 27 the sidebar icons take your accent colour, as in Finder and Mail. The menu bar map also says when it shows app icons because Screen Recording is off.",
+             note: "Improved"),
         // 8.7.0
         Item(version: "8.7.0", symbol: "globe", title: "Time Zones, Dates and Currencies",
              detail: "Type “time in tokyo”, “3pm pst in seoul”, “크리스마스까지”, “100일 후” or “100 usd in krw”. The answer shows above the results, and Return copies it.",

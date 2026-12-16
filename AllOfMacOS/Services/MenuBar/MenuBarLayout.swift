@@ -196,6 +196,8 @@ enum MenuBarItemImager {
     }
 
     static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }
+    /// 8.8 (R-192): the map's one line while Screen Recording is off.
+    static let withoutPermissionNote = "Showing app icons: Screen Recording is off"
 
     /// Pure-ish: pixels close to the picture's border colour (the menu bar
     /// behind the icon) become transparent, with a soft edge.

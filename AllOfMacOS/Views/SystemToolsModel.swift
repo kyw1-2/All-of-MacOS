@@ -31,8 +31,22 @@ struct CleanupReview: Identifiable {
     let id = UUID()
     let title: String
     let detail: String
-    let candidates: [CleanupCandidate]
+    var candidates: [CleanupCandidate]
     var selected: Set<String>
+    /// 8.8 (R-110): Free Up Space rows offer Don't Show Again, and the review
+    /// says how many rows the ignore list kept out.
+    var allowsIgnore = false
+    var hiddenByIgnoreList = 0
+
+    /// The same review without one row (hidden by Don't Show Again).
+    func removing(_ id: String) -> CleanupReview {
+        var copy = self
+        copy.candidates.removeAll { $0.id == id }
+        copy.selected.remove(id)
+        copy.hiddenByIgnoreList += 1
+        return copy
+    }
+
     /// False for read-only lists (Folder Sizes): no checkboxes, no Trash.
     var allowsTrash = true
     /// Rows in sections by their note (the uninstaller's folders).
@@ -116,6 +130,8 @@ final class SystemToolsModel: ObservableObject {
     @Published var cleanupScan: CleanupScan = .folderSizes
     /// The last scan that found nothing to review.
     @Published var cleanupNotice: CleanupNotice?
+    /// 8.8 (R-110): what Free Up Space no longer lists (Don't Show Again).
+    @Published private(set) var cleanupIgnored = CleanupIgnoreList(defaults: .standard)
     /// Processes that hold a port or a file, with Quit.
     @Published var processReview: ProcessReview?
     /// The Network Info sheet opens from its tile and the This Mac strip.
@@ -1130,13 +1146,49 @@ final class SystemToolsModel: ObservableObject {
     }
 
     func review(_ id: SystemToolID, title: String, detail: String, items: [CleanupCandidate], preselect: Bool, empty: String) {
+        let shown = id == .freeUpSpace ? cleanupIgnored.filter(items) : (items, 0)
+        let items = shown.kept
         guard !items.isEmpty else {
-            if id == .freeUpSpace { nothingToReview(empty) } else { succeed(id, empty) }
+            if id == .freeUpSpace { nothingToReview(Self.emptyResult(empty, hidden: shown.hidden)) } else { succeed(id, empty) }
             return
         }
         cleanupTool = id
-        cleanupReview = CleanupReview(title: title, detail: detail, candidates: items,
-                                      selected: preselect ? Set(items.map(\.id)) : [])
+        var review = CleanupReview(title: title, detail: detail, candidates: items,
+                                   selected: preselect ? Set(items.map(\.id)) : [])
+        if id == .freeUpSpace {
+            review.allowsIgnore = true
+            review.hiddenByIgnoreList = shown.hidden
+        }
+        cleanupReview = review
+    }
+
+    /// "Nothing found" stays true when the only finds were rows the user hid.
+    nonisolated static func emptyResult(_ empty: String, hidden: Int) -> String {
+        guard hidden > 0 else { return empty }
+        return "Only items you chose not to see again were found (\(hidden))"
+    }
+
+    /// Don't Show Again on a Free Up Space row: it leaves this review and later
+    /// scans until Show Again. Nothing on disk changes.
+    func ignoreCleanupItem(_ item: CleanupCandidate) {
+        guard cleanupIgnored.add(item.url) else { return }
+        cleanupIgnored.save(to: .standard)
+        if let review = cleanupReview, review.candidates.contains(item) {
+            cleanupReview = review.removing(item.id)
+        }
+        toasts.show("\(item.url.lastPathComponent) won't be listed again", tone: .neutral, seconds: 8,
+                    actionTitle: "Undo") { self.showCleanupItemAgain(item.url.path) }
+    }
+
+    func showCleanupItemAgain(_ path: String) {
+        guard cleanupIgnored.remove(path) else { return }
+        cleanupIgnored.save(to: .standard)
+    }
+
+    func showAllCleanupItemsAgain() {
+        guard !cleanupIgnored.paths.isEmpty else { return }
+        cleanupIgnored.removeAll()
+        cleanupIgnored.save(to: .standard)
     }
 
     /// Called by the review sheet's Move to Trash button.
@@ -1284,13 +1336,18 @@ final class SystemToolsModel: ObservableObject {
             let items = CleanupTools.orphanedFiles(library: library, installed: CleanupTools.isInstalledOrRunning)
             return (items, Dictionary(uniqueKeysWithValues: items.map { ($0.id, CleanupTools.orphanHint(for: $0.url)) }))
         }) { result in
-            guard !result.items.isEmpty else { self.nothingToReview("No data of removed apps found"); return }
-            let total = result.items.reduce(0) { $0 + $1.size }
-            let apps = Set(result.items.map(\.note)).count
+            let shown = self.cleanupIgnored.filter(result.items)
+            guard !shown.kept.isEmpty else {
+                self.nothingToReview(Self.emptyResult("No data of removed apps found", hidden: shown.hidden)); return
+            }
+            let total = shown.kept.reduce(0) { $0 + $1.size }
+            let apps = Set(shown.kept.map(\.note)).count
             self.cleanupTool = .freeUpSpace
             var review = CleanupReview(title: "Data of \(apps) Removed App\(apps == 1 ? "" : "s")",
                                        detail: "\(SystemStatus.size(total)) in your Library is named after apps that are no longer installed, grouped by app. Nothing is checked: a helper or a framework can share an app's ID, so check only what you recognise.",
-                                       candidates: result.items, selected: [])
+                                       candidates: shown.kept, selected: [])
+            review.allowsIgnore = true
+            review.hiddenByIgnoreList = shown.hidden
             review.groupsByNote = true
             review.hints = result.hints
             self.cleanupReview = review
@@ -1321,6 +1378,11 @@ final class SystemToolsModel: ObservableObject {
     private func scanCaches() {
         let root = MacMagicSystemToolService.shared.diskCacheSize()
         scanInBackground({ CleanupTools.caches(in: root) }) { scan in
+            let shown = self.cleanupIgnored.filter(scan.candidates)
+            if scan.candidates.isEmpty == false && shown.kept.isEmpty {
+                self.nothingToReview(Self.emptyResult(scan.emptyResult, hidden: shown.hidden))
+                return
+            }
             guard !scan.candidates.isEmpty else {
                 if scan.rootUnreadable {
                     self.cleanupNotice = CleanupNotice(scan: .cache, text: scan.emptyResult, symbol: "lock")
@@ -1330,11 +1392,13 @@ final class SystemToolsModel: ObservableObject {
                 }
                 return
             }
-            let total = scan.candidates.reduce(Int64(0)) { $0 + $1.size }
+            let total = shown.kept.reduce(Int64(0)) { $0 + $1.size }
             self.cleanupTool = .freeUpSpace
             var review = CleanupReview(title: "\(SystemStatus.size(total)) in Caches",
                                        detail: "Apps rebuild their caches when needed, so some may start slower once. All of MacOS's own cache is not listed.",
-                                       candidates: scan.candidates, selected: Set(scan.candidates.map(\.id)))
+                                       candidates: shown.kept, selected: Set(shown.kept.map(\.id)))
+            review.allowsIgnore = true
+            review.hiddenByIgnoreList = shown.hidden
             review.skippedNote = scan.skippedNote
             review.skipped = scan.unreadable
             // Running apps use their caches: Return cancels; moving them is a click.

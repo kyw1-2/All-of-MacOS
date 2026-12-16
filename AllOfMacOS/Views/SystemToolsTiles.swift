@@ -392,12 +392,16 @@ struct CleanupReviewContent: View {
     let review: CleanupReview
     let onTrash: (CleanupReview) -> Void
     let onCancel: () -> Void
+    /// 8.8 (R-110): Don't Show Again, for reviews that allow it.
+    let onIgnore: ((CleanupCandidate) -> Void)?
     @State private var selected: Set<String>
 
-    init(review: CleanupReview, onTrash: @escaping (CleanupReview) -> Void, onCancel: @escaping () -> Void) {
+    init(review: CleanupReview, onTrash: @escaping (CleanupReview) -> Void, onCancel: @escaping () -> Void,
+         onIgnore: ((CleanupCandidate) -> Void)? = nil) {
         self.review = review
         self.onTrash = onTrash
         self.onCancel = onCancel
+        self.onIgnore = onIgnore
         _selected = State(initialValue: review.selected)
     }
 
@@ -449,6 +453,14 @@ struct CleanupReviewContent: View {
             Button("Copy Path") {
                 AOMPlainText.write(item.url.path)
             }
+            if review.allowsIgnore, let onIgnore {
+                Divider()
+                Button("Don't Show Again") {
+                    selected.remove(item.id)
+                    onIgnore(item)
+                }
+                .help("Leave \(item.url.lastPathComponent) out of this and later scans. Nothing on disk changes.")
+            }
         }
     }
 
@@ -463,6 +475,11 @@ struct CleanupReviewContent: View {
                     Text(SystemToolUndoNote.trashRecovery)
                         .aomText(AOMFont.callout, AOMColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                if review.hiddenByIgnoreList > 0 {
+                    Label("\(review.hiddenByIgnoreList) item\(review.hiddenByIgnoreList == 1 ? "" : "s") you chose not to see again \(review.hiddenByIgnoreList == 1 ? "isn't" : "aren't") listed",
+                          systemImage: "eye.slash")
+                        .aomText(AOMFont.callout, AOMColor.textSecondary)
                 }
                 if let note = review.skippedNote {
                     Label(note, systemImage: "lock")

@@ -91,10 +91,14 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
    while pressed and springs back (`AOMMotion.pressScale`, `pressSpring`; HIG Buttons: a custom button always
    shows its press); rows and cards change fill only, so a list never ripples, and Reduce Motion keeps the fill
    without the dip. Objects lift (shadow) on hover. Panels open in 0.2 s, no bounce. Reduce Motion crossfades.
+   An animation earns its place by telling what happened: use the build for a week, and an animation that has
+   become boring by then goes (Things 3's test; 8.8).
 7. *Copy is short.* Titles are nouns ("Clipboard"), state is words in a pill ("On · 1,204 clips"), buttons are
    verbs. No "is on" sentences as titles, no helper line under every row.
-8. *Sidebar like the system's.* Use `List(.sidebar)` with neutral SF Symbols and native selection.
-   Active and inactive selection follow the window; no custom tint layer or colored tile.
+8. *Sidebar like the system's.* Use `List(.sidebar)` with SF Symbols and native selection.
+   Active and inactive selection follow the window; no custom tint layer or colored tile. The icon colour is
+   the system's: from macOS 27 (WWDC26) the sidebar draws its icons in the accent colour, so AOM sets no ink
+   there; on macOS 26 and earlier idle icons take the neutral adaptive ink (`AOMSidebarRoutes.systemTintsIcons`, 8.8).
 
 ## Palette
 

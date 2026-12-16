@@ -33,7 +33,8 @@ struct FreeUpSpaceSheet: View {
                     } else if let review = model.cleanupReview {
                         CleanupReviewContent(review: review,
                                              onTrash: { model.trashSelected($0) },
-                                             onCancel: { model.cleanupReview = nil })
+                                             onCancel: { model.cleanupReview = nil },
+                                             onIgnore: { model.ignoreCleanupItem($0) })
                     } else {
                         VStack(spacing: AOMSpace.x3) {
                             Image(systemName: model.cleanupScan.symbol)
@@ -52,6 +53,8 @@ struct FreeUpSpaceSheet: View {
                                     .aomText(AOMFont.callout, AOMColor.textSecondary)
                                     .multilineTextAlignment(.center)
                             }
+                            hiddenItemsMenu
+                                .padding(.top, AOMSpace.x2)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -66,6 +69,28 @@ struct FreeUpSpaceSheet: View {
         .onExitCommand { dismiss() }
         // Closing the sheet stops a measurement still running.
         .onDisappear { model.storageMap?.cancel() }
+    }
+}
+
+extension FreeUpSpaceSheet {
+    /// 8.8 (R-110): the rows hidden with Don't Show Again, each with Show Again.
+    @ViewBuilder var hiddenItemsMenu: some View {
+        let paths = model.cleanupIgnored.paths
+        if !paths.isEmpty {
+            Menu {
+                ForEach(paths.reversed(), id: \.self) { path in
+                    Button("Show \(URL(fileURLWithPath: path).lastPathComponent) Again") { model.showCleanupItemAgain(path) }
+                        .help(path)
+                }
+                Divider()
+                Button("Show All Again") { model.showAllCleanupItemsAgain() }
+            } label: {
+                Label("\(paths.count) Hidden Item\(paths.count == 1 ? "" : "s")", systemImage: "eye.slash")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Items you chose not to see again in any scan")
+        }
     }
 }
 

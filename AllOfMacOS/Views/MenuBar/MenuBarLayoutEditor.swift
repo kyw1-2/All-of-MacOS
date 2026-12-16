@@ -315,6 +315,11 @@ struct MenuBarLayoutEditor: View {
     private var layoutControls: some View {
         HStack(spacing: AOMSpace.x2) {
             if !MenuBarItemImager.hasPermission && !model.isSample {
+                // 8.8 (R-192, Bartender 7): without Screen Recording the map
+                // still works, with app icons; say so in one line.
+                Text(MenuBarItemImager.withoutPermissionNote)
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    .lineLimit(1).truncationMode(.tail)
                 Button("Show Real Icons…") { _ = CGRequestScreenCaptureAccess() }
                     .help("Allow Screen Recording to draw each icon as it looks")
             }

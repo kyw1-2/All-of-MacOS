@@ -564,7 +564,10 @@ struct AOMSidebar: View, Equatable {
                 .imageScale(.medium)
                 .frame(width: AOMIcon.sidebarGlyph, height: AOMIcon.sidebarGlyph)
                 .accessibilityHidden(true)
-            if selected == tab { glyph } else { glyph.foregroundStyle(AOMColor.text) }
+            // 8.8 (R-01): macOS 27 colours sidebar icons with the accent
+            // colour, as Finder and Mail do, so AOM leaves them to the system
+            // there; the adaptive ink is only for macOS 26 and earlier.
+            if selected == tab || AOMSidebarRoutes.systemTintsIcons { glyph } else { glyph.foregroundStyle(AOMColor.text) }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .background {
@@ -603,6 +606,12 @@ struct AOMSidebarRoutes {
     }
 
     static let launcherSymbol = "command.square"
+
+    /// 8.8 (R-01, WWDC26): from macOS 27 the system draws sidebar icons in
+    /// the accent colour (List and Label do it, per item if tinted). AOM
+    /// paints idle icons with its adaptive ink only before that.
+    static func tintsIcons(onMajorVersion major: Int) -> Bool { major >= 27 }
+    static let systemTintsIcons: Bool = Self.tintsIcons(onMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
 
     /// Outline resolution consults AppKit for symbol availability. System
     /// symbols don't change with the selected page, appearance or shortcuts.

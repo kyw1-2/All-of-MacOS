@@ -158,6 +158,12 @@ extension QuickCommandPalette {
         scopeMenu(compact: compact)
     }
 
+    /// 8.8 (R-180): the Clipboard screen while the saved history is still being read.
+    private var clipboardReading: Bool {
+        if case .clipboard? = navigation.current { return clipboardStore.isLoading }
+        return false
+    }
+
     /// 6.7: "No search results" and "nothing to list" read differently,
     /// and a screen never falls back to a web search.
     private var emptyTitle: String {
@@ -167,6 +173,8 @@ extension QuickCommandPalette {
         case .killApps?: return isSearching ? "No running app matches “\(query)”" : "No app AOM can quit is running"
         case .killProcess?: return screens.processes == nil ? "Reading processes…" : (isSearching ? "No process matches “\(query)”" : "No process to end")
         case .uninstallApps?: return isSearching ? "No installed app matches “\(query)”" : "No app AOM can uninstall"
+        // 8.8 (R-180, NN/g): never say "empty" before the saved history is read.
+        case .clipboard? where clipboardStore.isLoading: return LauncherClipboardLoading.title
         case .clipboard? where clipboardFilter != nil:
             let kind = Self.filterTitle(clipboardFilter).lowercased()
             return isSearching ? "No \(kind) match “\(query)”" : "No \(kind) in clipboard history"
@@ -182,6 +190,7 @@ extension QuickCommandPalette {
         case .killApps?: return "Only apps with a Dock icon are listed; Finder and AOM itself are never quit from here."
         case .killProcess?: return "Your apps, menu bar apps, helpers and command-line processes. ↩ asks, ↩ again force quits the selected one."
         case .uninstallApps?: return "Apps that come with macOS and All of MacOS itself aren't listed."
+        case .clipboard? where clipboardStore.isLoading: return LauncherClipboardLoading.detail
         // 7.12: an empty history isn't a search with no match.
         case .clipboard? where !isSearching && clipboardFilter == nil:
             return "What you copy shows up here. Clipboard collecting can be paused from the AOM menu."
@@ -191,7 +200,7 @@ extension QuickCommandPalette {
 
     var emptyState: some View {
         VStack(spacing: AOMSpace.x2) {
-            Image(systemName: isSearching ? "magnifyingglass" : "tray")
+            Image(systemName: clipboardReading ? LauncherClipboardLoading.symbol : (isSearching ? "magnifyingglass" : "tray"))
                 .font(AOMFont.title.weight(.regular)).imageScale(.large)
                 .foregroundStyle(AOMCraftColor.inkSecondary)
                 .padding(.bottom, AOMSpace.x1)
@@ -841,4 +850,13 @@ extension QuickCommandPalette {
         .aomCalmHover(radius: AOMRadius.control)
         .accessibilityAddTraits(.aomSelected(isCurrent, base: .isButton))
     }
+}
+
+/// 8.8 (R-180, NN/g empty states): while Clipboard's saved history is still
+/// being read the launcher says so, instead of "Clipboard history is empty"
+/// turning into clips a moment later.
+enum LauncherClipboardLoading {
+    static let title = "Reading clipboard history…"
+    static let detail = "Saved clips appear here as soon as they are read."
+    static let symbol = "hourglass"
 }

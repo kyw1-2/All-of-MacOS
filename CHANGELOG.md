@@ -1,3 +1,12 @@
+## [8.8.0] - 2026-12-16 — Fixes from the external reference spec
+
+- Free Up Space ignore list (spec R-110, after CleanMyMac): right-click a row in a Free Up Space, Caches or leftovers review and choose Don't Show Again. The row leaves the review and later scans; an ignored folder hides everything inside it. The review says how many rows it hid, a scan that found only hidden items says so, and Hidden Items beside Start brings one back or all of them. Undo is in the notice. The list only hides rows: nothing on disk moves and nothing is protected. It holds up to 500 paths in AOM's settings. Duplicates are not covered.
+- Launcher clipboard (spec R-180, after Raycast): opening Clipboard in the launcher while the saved history is still being read shows "Reading clipboard history…" with an hourglass, instead of briefly saying the history is empty.
+- Sidebar icons on macOS 27 (spec R-01): macOS 27 draws sidebar icons in the accent colour, as Finder and Mail do, so AOM no longer paints idle icons grey there. macOS 26 and earlier keep the neutral ink. DESIGN.md rule 8 now says this.
+- Menu bar map (spec R-192, after Bartender 7): without Screen Recording the map already showed app icons; it now also says so in one line next to Show Real Icons.
+- DESIGN.md rule 6 adds the one-week test for animations (spec R-170, after Things 3).
+- The spec itself is now in docs/AOM-UIUX-외부레퍼런스-조사-명세서.md. Not in this release: the macOS 27.3 permission split for app protection and AirPlay (R-191, needs a helper and permission work that can't be checked yet), glass contrast and corner measurements (R-02, R-03, need macOS 27 snapshots), the glass bounce (R-04), locked pinboards (R-242, changes clipboard storage) and removing hover-only controls (R-13).
+
 ## [8.7.0] - 2026-12-16 — Answers, Focus sessions and script arguments in the launcher
 
 - Time zones, days and currencies: "time in tokyo", "도쿄 시간", "3pm pst in seoul" and "뉴욕 오후 3시 서울" show the time there. "days until 12/25", "크리스마스까지", "d-day 2027-01-01", "100일 후" and "today + 30 days" count days. "100 usd in krw", "$100", "10만원 to usd" and "50 eur → jpy" convert money. The answer is pinned above the results and Return copies it. The European Central Bank's daily reference rates are fetched on first use and again after 12 hours; only that public file is requested, and the last rates are kept so a conversion works offline and names their day.
