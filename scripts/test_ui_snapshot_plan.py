@@ -361,6 +361,27 @@ class SnapshotPlanTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         PLAN.check_fixture(root, key, "light")
 
+    def test_library_drilldowns_require_visible_and_correct_controls(self):
+        for key, title, section, expected, wrong in [
+                ("clipboard-pinboard-search", "Clipboard", "clipboard.pinboard.scope",
+                 dict(narrowed=True, matches=1), dict(narrowed=False)),
+                ("capture-studio-list", "Capture", "capture.studio.return",
+                 dict(destination="List", selected=True, frames=12), dict(destination="Gallery"))]:
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / f"{key}-light-w0.json"
+                path.with_suffix(".png").write_bytes(b"paired image")
+                def write(**changes):
+                    facts = dict(visible=[90, 26], size=[90, 26], appearance="light", **expected)
+                    facts.update(changes)
+                    path.write_text(json.dumps(dict(title=title, frame=[980, 652], png=[980, 652],
+                                    backingScaleFactor=1, sections={section: facts})))
+                write()
+                PLAN.check_fixture(path.parent, key, "light")
+                for change in (dict(visible=[90, 10]), wrong):
+                    write(**change)
+                    with self.assertRaises(ValueError):
+                        PLAN.check_fixture(path.parent, key, "light")
+
     def test_clipboard_filters_need_visible_controls_and_matching_selection(self):
         with tempfile.TemporaryDirectory() as folder:
             key = "clipboard-facets"

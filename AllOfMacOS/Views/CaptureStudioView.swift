@@ -149,6 +149,9 @@ struct CaptureStudioView: View {
                         if CommandLine.arguments.contains("--aom-preview-capture-list") {
                             density = 3
                             selectedEntryID = history.entries.first(where: \.isPinned)?.id ?? id
+                            if CommandLine.arguments.contains("--aom-preview-capture-studio-list") {
+                                studioView = true
+                            }
                         } else {
                             selectedEntryID = id
                         }
@@ -322,6 +325,11 @@ struct CaptureStudioView: View {
             .buttonStyle(AOMSoftButtonStyle())
             .help(stageActualSize ? "Back to the \(destination.lowercased()). Esc first fits the image."
                   : "Back to the \(destination.lowercased()) (Esc)")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("capture.studio.return", [
+                "destination": destination, "selected": selectedEntry != nil, "frames": entries.count
+            ])
+#endif
             Spacer(minLength: 0)
             if let entry = stageEntry, let index = entries.firstIndex(where: { $0.id == entry.id }) {
                 HStack(spacing: AOMSpace.x2) {

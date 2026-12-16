@@ -261,6 +261,11 @@ FIXTURES = {
         dict(narrow=True, shown=True), "--aom-preview-sidebar-shown", *flags)
        for tab, title in ((1, "Workspace"), (8, "Activity"))
        for suffix, flags in (("", ()), ("-contrast", ("--aom-preview-accessibility", "increase-contrast")))},
+    "clipboard-pinboard-search": page(5, "Clipboard", SIZES[0], "clipboard.pinboard.scope",
+        dict(narrowed=True, matches=1), "--aom-preview-sidebar-shown", "--aom-preview-clipboard-pinboard-search"),
+    "capture-studio-list": page(4, "Capture", SIZES[0], "capture.studio.return",
+        dict(destination="List", selected=True, frames=12), "--aom-preview-sidebar-shown",
+        "--aom-preview-capture-selection", "--aom-preview-capture-list", "--aom-preview-capture-studio-list"),
     "clipboard-ages": page(5, "Clipboard", SIZES[0], "clipboard.ages", dict(pinned=2, today=2, archive=2),
         "--aom-preview-clipboard-age-sections"),
     "audio-effects-saved": page(6, "Audio", SIZES[0], "Audio Mixing",
@@ -387,6 +392,8 @@ def check_fixture(folder, key, mode):
         if (timed.get("fixture") is not True or timed.get("title", "").strip() != "Awake 18m" or
                 timed.get("accessibilityLabel") != "All of MacOS, Keep Awake, 18 minutes remaining"):
             raise ValueError(f"{prefix}: timed menu item receipt missing")
+    if key in ("clipboard-pinboard-search", "capture-studio-list") and not full_marker(facts):
+        raise ValueError(f"{prefix}: clipped library control: {facts}")
     for field, value in item.expected.items():
         actual = facts.get(field)
         if type(actual) is not type(value) or actual != value:

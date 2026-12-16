@@ -373,6 +373,11 @@ struct ClipboardStudioView: View {
                 .fixedSize()
                 .accessibilityLabel("Search scope")
                 .help("Search all lists or just this pinboard. Keep the same words and filters.")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                .aomPreviewSection("clipboard.pinboard.scope", [
+                    "narrowed": search.scopeBoard(in: store) == board, "matches": search.displayedIDs.count
+                ])
+#endif
             }
             AOMDivider(axis: .vertical).frame(height: AOMIcon.row)
             HStack(spacing: AOMSpace.x2) {
@@ -570,6 +575,12 @@ struct ClipboardStudioView: View {
             samples.entries = (Array(pinned) + others).sorted { $0.lastCopiedAt > $1.lastCopiedAt }
         }
         store.seedWorkbenchPreview(entries: samples.entries, boards: samples.boards)
+        if CommandLine.arguments.contains("--aom-preview-clipboard-pinboard-search"),
+           let board = samples.boards.first?.id, store.boards.contains(where: { $0.id == board }) {
+            search.board = board
+            search.query = "회의"
+            search.setBoardOnly(true, expecting: board, in: store)
+        }
         if CommandLine.arguments.contains("--aom-preview-clipboard-facets") {
             search.kind = .text
             search.source = "com.apple.Notes"
