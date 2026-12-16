@@ -618,7 +618,7 @@ struct SnapProfilesEditor: View {
             return
         }
         name = ""
-        report(draft.automatic ? "Profile saved and selected." : "Profile saved. Automatic switching is still off.")
+        report("Profile saved.")
     }
 
     private func report(_ success: String) {
