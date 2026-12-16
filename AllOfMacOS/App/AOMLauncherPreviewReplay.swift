@@ -413,7 +413,7 @@ final class AOMLauncherPreviewReplay {
             self.after(0.35) {
                 let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
                 self.hangul["restored"] = result == noErr && PaletteInputSource.id(of: current) == previousID
-                func restore(_ remaining: Int) {
+                @MainActor func restore(_ remaining: Int) {
                     let mode = source(filter)
                     let parent = source(parentFilter)
                     self.hangul["modeAfter"] = mode != nil
@@ -450,7 +450,7 @@ final class AOMLauncherPreviewReplay {
         }
     }
 
-    private func typeHangul(_ panel: AOMLauncherPanel, editor: NSTextView, finish: @escaping (String) -> Void) {
+    private func typeHangul(_ panel: AOMLauncherPanel, editor: NSTextView, finish: @escaping @MainActor (String) -> Void) {
         // An NSEvent constructed with explicit characters can insert those
         // Latin letters literally. Let the real input context translate raw
         // key codes for 동, including key-up; nothing is posted system-wide.
