@@ -164,7 +164,12 @@ Two windows outside the main one follow the same rules. The launcher (⌥Space) 
 searches, the event about to start, clips, captures, files — and opens up as you type to the results with the
 selected row's summary beside them; its search scope is a menu at the search line's end (7.67), so the results
 start right under the search; the footer says where the row is from, what Return does and Actions ⌘K, not the
-row's name again; Return while composing Korean only commits the text. The menu bar panel reads as Control Center
+row's name again. Return while composing text belongs to the input method.
+Only a plain, nonrepeating Return committing a single final syllable in the
+Apple Korean root search may also open the same visible app or AOM page.
+Require the same live editor, query and result before and after native commit.
+Conversions, actions, drafts and ambiguous cases need a separate Return.
+The menu bar panel reads as Control Center
 (since 7.54): the app's mark, its state and one large switch on top, with round Arrange and Settings buttons; the
 running session; then (7.67) one row of the person's first quick actions as rounded keys, the rest a search or All
 Commands away; the tools as rows of one group — a glyph, the name and state, the switch at the end — with the Drop

@@ -111,6 +111,49 @@ extension QuickCommandPalette {
         return actionTarget.matches(item, actions: actions) ? actions : []
     }
 
+    /// A marked Return cannot follow a selection to its neighbour, rerank
+    /// onto a different row, or run any command except an opted-in Open.
+    struct ComposedDestination: Equatable {
+        let source: PaletteResultsCache.Key
+        let build: Int
+        let selectedID: String?
+        let target: ActionTarget
+
+        init?(_ item: PaletteItem?, source: PaletteResultsCache.Key?, build: Int,
+              selectedID: String?, text: String) {
+            guard let item, let source, source.route.isEmpty, !text.isEmpty,
+                  source.query.utf8.elementsEqual(text.utf8),
+                  selectedID == nil || selectedID == item.id,
+                  item.section == .applications || item.section == .navigation,
+                  item.primary.opensOnHangulCommit, item.primary.effect == .close,
+                  !item.isDimmed, !item.primary.isDestructive, item.primary.inlineEditor == nil,
+                  item.sourceIntent == nil else { return nil }
+            self.source = source
+            self.build = build
+            self.selectedID = selectedID
+            target = ActionTarget(item: item, actions: [item.primary])
+        }
+    }
+
+    private func composedDestination(_ text: String) -> (ComposedDestination, PaletteItem)? {
+        guard host == .launcher, isPresented, navigation.isRoot, !showsActions,
+              inlineActionEditor == nil, confirmation == nil, !editingQuicklinks, !editingLinkRouter,
+              query.utf8.elementsEqual(text.utf8),
+              let key = resultsCache.key, key.scope == searchScope, key.refresh == refreshToken,
+              key.generation == generation, let row = selection(in: resultsCache.items),
+              let destination = ComposedDestination(row, source: key, build: resultsCache.builds,
+                                                    selectedID: selectedID, text: text) else { return nil }
+        return (destination, row)
+    }
+
+    func prepareComposedReturn(_ text: String) -> AOMComposition.Action? {
+        guard let (expected, _) = composedDestination(text) else { return nil }
+        return {
+            guard let (actual, row) = composedDestination(text), actual == expected else { return }
+            perform(row.primary, of: row)
+        }
+    }
+
     /// Row click, the footer and unmodified Return all pass this same gate.
     func chooseAction(at index: Int, target: ActionTarget?) {
         guard inlineActionEditor == nil, let target, target == actionTarget, let item = selection(in: results) else { return }

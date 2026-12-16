@@ -73,7 +73,8 @@ extension QuickCommandPalette {
                         LauncherQueryAnchor(
                             wantsQuery: navigation.current?.isSearchable != false && !showsActions
                                 && !editingQuicklinks && !editingLinkRouter,
-                            focused: Binding(get: { isFieldFocused }, set: { isFieldFocused = $0 })
+                            focused: Binding(get: { isFieldFocused }, set: { isFieldFocused = $0 }),
+                            prepareReturn: prepareComposedReturn
                         )
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)

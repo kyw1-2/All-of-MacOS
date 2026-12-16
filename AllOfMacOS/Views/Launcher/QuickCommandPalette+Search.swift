@@ -822,7 +822,7 @@ extension QuickCommandPalette {
             var item = PaletteItem(id: "go.\(tab.rawValue)", title: tab.title, subtitle: tab.subtitle,
                                   icon: tab.sidebarSymbol, section: .navigation,
                                   shortcut: tab.pageShortcutLabel,
-                                  primary: PaletteAction(title: "Open") { close(); appState.selectedMainTab = tab; showAOM() })
+                                  primary: PaletteAction(title: "Open", opensOnHangulCommit: true) { close(); appState.selectedMainTab = tab; showAOM() })
             item.keywords = tab.discoveryKeywords
             item.identity = tab.identity
             return item
@@ -830,7 +830,7 @@ extension QuickCommandPalette {
         items += SettingsCategory.allCases.map { category in
             var item = PaletteItem(id: "settings.\(category.rawValue)", title: "\(category.title) Settings",
                         subtitle: "Settings › \(category.title)", icon: category.symbol, section: .navigation,
-                        primary: PaletteAction(title: "Open Settings") {
+                        primary: PaletteAction(title: "Open Settings", opensOnHangulCommit: true) {
                             close(); openAOMSettings()
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                                 NotificationCenter.default.post(name: .aomShowSettingsCategory, object: category.rawValue)
@@ -849,7 +849,7 @@ extension QuickCommandPalette {
         }
         items.append(PaletteItem(id: "go.settings", title: "Settings", subtitle: "Open All of MacOS Settings",
                                  icon: "gearshape", section: .navigation, shortcut: "⌘,",
-                                 primary: PaletteAction(title: "Open") { close(); openAOMSettings() }))
+                                 primary: PaletteAction(title: "Open", opensOnHangulCommit: true) { close(); openAOMSettings() }))
         return items
     }
 
@@ -903,7 +903,7 @@ extension QuickCommandPalette {
         }
         return PaletteItem(id: "app.\(app.url.path)", title: app.name, subtitle: app.url.deletingLastPathComponent().path,
                            icon: "app", section: .applications,
-                           primary: PaletteAction(title: "Open", symbol: "arrow.up.forward.app") {
+                           primary: PaletteAction(title: "Open", symbol: "arrow.up.forward.app", opensOnHangulCommit: true) {
                                close(); NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
                            },
                            secondaries: secondaries, accessory: isRunning ? "Running" : nil,
