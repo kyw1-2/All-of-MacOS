@@ -468,6 +468,9 @@ struct ClipboardCardView: View, Equatable {
         }.keyboardShortcut("c", modifiers: .command)
         Divider()
         if !many {
+            if state.isFiltering {
+                Button("Show in History") { state.showInHistory(entry.id) }
+            }
             Button(entry.kind == .image ? "Edit Image…" : "Edit…") { controller.editEntry(entry) }
                 .keyboardShortcut("e", modifiers: .command)
                 .disabled(concealed || entry.kind == .file)

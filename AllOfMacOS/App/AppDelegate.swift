@@ -720,11 +720,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     /// (CleanShot leads with its capture modes; HIG: verbs, sections, toggles
     /// that show their state, one level of submenus). The version lives in
     /// Settings › About instead of heading the menu.
+    nonisolated static func statusClickWantsMenu(rightClick: Bool, modifiers: NSEvent.ModifierFlags) -> Bool {
+        rightClick || modifiers.contains(.option) || modifiers.contains(.control)
+    }
+
     @objc private func statusItemClicked() {
         // 6.0: a left click opens the control panel; ⌥-click or a right
-        // click opens the full command menu, as before.
+        // click opens the full command menu, as before. 8.9 (R-232): a
+        // Control-click is a right click on the Mac, so it opens the menu too.
         let event = NSApp.currentEvent
-        let wantsMenu = event?.type == .rightMouseUp || event?.modifierFlags.contains(.option) == true
+        let wantsMenu = Self.statusClickWantsMenu(rightClick: event?.type == .rightMouseUp,
+                                                  modifiers: event?.modifierFlags ?? [])
             || UserDefaults.standard.bool(forKey: "AOMClassicStatusMenu")
         if !wantsMenu {
             MainActor.assumeIsolated { toggleStatusPanel() }

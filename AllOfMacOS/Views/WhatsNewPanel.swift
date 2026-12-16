@@ -29,6 +29,16 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.9.0
+        Item(version: "8.9.0", symbol: "lock.fill", title: "Locked Pinboards",
+             detail: "Right-click a pinboard and choose Lock with Touch ID. Its items stay out of history, search, the launcher and AI tools until you open it with Touch ID.",
+             note: "New"),
+        Item(version: "8.9.0", symbol: "airplay.audio", title: "Audio Permission Recovery",
+             detail: "When macOS refuses audio capture, the Audio page offers Try Again, the privacy setting and Relaunch AOM. Relaunch AOM is also in Settings › About.",
+             note: "Improved"),
+        Item(version: "8.9.0", symbol: "list.bullet", title: "Calmer Lists",
+             detail: "List and settings rows no longer light up under the pointer; selection and press still show. Show in History takes a search result back to the full history.",
+             note: "Improved"),
         // 8.8.0
         Item(version: "8.8.0", symbol: "eye.slash", title: "Don't Show Again in Free Up Space",
              detail: "Right-click a cache, leftover or other row and choose Don't Show Again. It stays out of later scans until you pick Show Again from Hidden Items. Nothing on disk changes.",

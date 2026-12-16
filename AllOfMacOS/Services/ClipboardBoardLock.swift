@@ -1,5 +1,6 @@
 import Foundation
 import LocalAuthentication
+import AOMCore
 
 /// 8.9 (R-242): opens a locked pinboard with Touch ID, or the login password
 /// where Touch ID is missing or off. Nothing about the board's items is

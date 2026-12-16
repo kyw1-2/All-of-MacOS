@@ -80,3 +80,31 @@ final class AOM89Tests: XCTestCase {
         XCTAssertTrue(store.filtered().contains { $0.id == secret.id })
     }
 }
+
+@MainActor
+final class AOM89MoreTests: XCTestCase {
+    // MARK: R-232
+
+    func testControlClickOpensTheStatusMenu() {
+        XCTAssertTrue(AppDelegate.statusClickWantsMenu(rightClick: false, modifiers: .control))
+        XCTAssertTrue(AppDelegate.statusClickWantsMenu(rightClick: true, modifiers: []))
+        XCTAssertTrue(AppDelegate.statusClickWantsMenu(rightClick: false, modifiers: .option))
+        XCTAssertFalse(AppDelegate.statusClickWantsMenu(rightClick: false, modifiers: []))
+    }
+
+    // MARK: R-240
+
+    func testShowInHistoryClearsFiltersAndSelectsTheItem() {
+        let state = ClipboardPanelState()
+        let id = UUID()
+        state.query = "invoice"
+        state.kind = .text
+        state.recentDays = 7
+        XCTAssertTrue(state.isFiltering)
+        state.showInHistory(id)
+        XCTAssertFalse(state.isFiltering)
+        XCTAssertEqual(state.selected, [id])
+        XCTAssertEqual(state.focusedID, id)
+        XCTAssertEqual(state.keyboardScrollTarget, id)
+    }
+}
