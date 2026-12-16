@@ -366,14 +366,14 @@ final class AOMLauncherPreviewReplay {
         }
         hangul["stage"] = "opening"
         after(0.6) {
-            AOMLauncherController.shared.show(query: "activity")
+            AOMLauncherController.shared.show(query: "activity 활")
             self.waitForHangulField(remaining: 180)
         }
     }
 
     private func waitForHangulField(remaining: Int) {
         guard let panel = AOMLauncherController.shared.previewPanel, panel.isVisible, panel.isKeyWindow,
-              panel.alphaValue == 1, !panel.holdsTyping, panel.queryEditorText?.text == "activity",
+              panel.alphaValue == 1, !panel.holdsTyping, panel.queryEditorText?.text == "activity 활",
               let editor = panel.firstResponder as? NSTextView else {
             guard remaining > 0 else { hangul["stage"] = "no-query-editor"; return }
             after(1.0 / 60) { self.waitForHangulField(remaining: remaining - 1) }
@@ -413,12 +413,23 @@ final class AOMLauncherPreviewReplay {
             self.after(0.35) {
                 let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
                 self.hangul["restored"] = result == noErr && PaletteInputSource.id(of: current) == previousID
-                if !modeWasEnabled, let mode = source(filter) { TISDisableInputSource(mode) }
-                if !parentWasEnabled, let active = source(parentFilter) { TISDisableInputSource(active) }
-                self.after(0.25) {
-                    self.hangul["enabledAsBefore"] = (source(filter) != nil) == modeWasEnabled
-                        && (source(parentFilter) != nil) == parentWasEnabled
+                func restore(_ remaining: Int) {
+                    let mode = source(filter)
+                    let parent = source(parentFilter)
+                    self.hangul["modeAfter"] = mode != nil
+                    self.hangul["parentAfter"] = parent != nil
+                    let restored = (mode != nil) == modeWasEnabled && (parent != nil) == parentWasEnabled
+                    self.hangul["enabledAsBefore"] = restored
+                    guard !restored, remaining > 0 else { return }
+                    if !modeWasEnabled, let mode {
+                        self.hangul["modeDisable"] = Int(TISDisableInputSource(mode))
+                    }
+                    if !parentWasEnabled, let parent {
+                        self.hangul["parentDisable"] = Int(TISDisableInputSource(parent))
+                    }
+                    self.after(0.3) { restore(remaining - 1) }
                 }
+                restore(4)
             }
         }
         func select(remaining: Int) {
@@ -440,17 +451,32 @@ final class AOMLauncherPreviewReplay {
     }
 
     private func typeHangul(_ panel: AOMLauncherPanel, editor: NSTextView, finish: @escaping (String) -> Void) {
-        after(0.5) {
-            guard editor.inputContext?.selectedKeyboardInputSource == self.twoSet else {
+        // An NSEvent constructed with explicit characters can insert those
+        // Latin letters literally. Let the real input context translate raw
+        // key codes for 동, including key-up; nothing is posted system-wide.
+        let keys: [UInt16] = [14, 4, 2]
+        func typeKey(_ index: Int) {
+            guard panel.isKeyWindow, panel.firstResponder === editor, panel.queryOwnsEditor,
+                  let context = editor.inputContext, context.selectedKeyboardInputSource == self.twoSet else {
                 finish("input-source-not-visible-to-field")
                 return
             }
-            // Real 2-Set keystrokes for 활동; no setMarkedText or direct action.
-            self.typeText(panel, " ghkfehd")
-            self.after(0.65) {
+            if index < keys.count {
+                for down in [true, false] {
+                    guard let raw = CGEvent(keyboardEventSource: nil, virtualKey: keys[index], keyDown: down),
+                          let event = NSEvent(cgEvent: raw) else { finish("no-key-event"); return }
+                    let handled = context.handleEvent(event)
+                    if down { self.hangul["consumed-\(index)"] = handled }
+                }
+                self.after(0.12) { typeKey(index + 1) }
+                return
+            }
+            self.after(0.35) {
                 let now = panel.queryEditorText
+                self.hangul["fieldStillKorean"] = editor.inputContext?.selectedKeyboardInputSource == self.twoSet
                 self.hangul["marked"] = now?.marked == true
                 self.hangul["queryMatches"] = now?.text == self.hangulQuery
+                self.hangul["literalLatin"] = now?.text == "activity 활ehd"
                 guard now?.marked == true, now?.text == self.hangulQuery, panel.isKeyWindow else {
                     finish("no-matching-marked-query")
                     return
@@ -465,6 +491,7 @@ final class AOMLauncherPreviewReplay {
                 }
             }
         }
+        after(0.85) { typeKey(0) }
     }
 
     // MARK: Kill Process (7.53.4, Astra)
