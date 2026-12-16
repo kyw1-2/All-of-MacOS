@@ -45,6 +45,71 @@ final class ClipboardLibraryInteractionTests: XCTestCase {
         XCTAssertEqual(state.stackRouting, .manual)
     }
 
+    func testTransientScopeNeverWidensSavedPreferencesOrLeaksToAnotherBoard() async {
+        let store = ClipboardStore()
+        await store.ready()
+        let a = store.createBoard(name: "Work").id, b = store.createBoard(name: "Home").id
+        let state = ClipboardPanelState()
+        store.settings.searchesAllLists = true
+        state.board = a
+        state.query = "회의록"
+        state.source = "Notes"
+        XCTAssertTrue(state.searchesAllLists(in: store))
+        state.setBoardOnly(true, expecting: a, in: store)
+        state.query += " 2026"
+        XCTAssertEqual(state.scopeBoard(in: store), a)
+        XCTAssertEqual(state.source, "Notes")
+        XCTAssertTrue(store.settings.searchesAllLists)
+        state.board = b
+        state.setBoardOnly(true, expecting: a, in: store)
+        XCTAssertTrue(state.searchesAllLists(in: store))
+        state.setBoardOnly(true, expecting: b, in: store)
+        XCTAssertEqual(state.scopeBoard(in: store), b)
+        state.clear(.search)
+        XCTAssertEqual(state.scopeBoard(in: store), b)
+        state.query = "New search"
+        XCTAssertTrue(state.searchesAllLists(in: store))
+        store.settings.searchesAllLists = false
+        state.setBoardOnly(false, expecting: b, in: store)
+        XCTAssertFalse(state.searchesAllLists(in: store))
+        XCTAssertEqual(state.scopeBoard(in: store), b)
+    }
+
+    func testNarrowingSearchRejectsOutstandingCrossBoardResultsAndRetainsWords() async throws {
+        let store = ClipboardStore()
+        await store.ready()
+        store.settings.searchesAllLists = true
+        let board = store.createBoard(name: "Notes").id
+        let first = try XCTUnwrap(store.createTextItem("Meeting agenda"))
+        store.pin(entryID: first.id, boardID: board)
+        let other = try XCTUnwrap(store.createTextItem("Meeting minutes"))
+        let state = ClipboardPanelState()
+        state.board = board
+        state.query = "meeting"
+        state.kind = .text
+        state.selectNeighbor(at: 0, in: store)
+        state.setBoardOnly(true, expecting: board, in: store)
+        XCTAssertNil(state.displayedSnapshot(in: store))
+        XCTAssertTrue(state.displayedIDs.isEmpty)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while state.isSearchPending {
+            if ContinuousClock.now >= deadline { throw POSIXError(.ETIMEDOUT) }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(state.displayedIDs, [first.id])
+        XCTAssertTrue(state.selected.isEmpty)
+        state.setBoardOnly(false, expecting: board, in: store)
+        XCTAssertNil(state.displayedSnapshot(in: store))
+        while state.isSearchPending {
+            if ContinuousClock.now >= deadline { throw POSIXError(.ETIMEDOUT) }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(Set(state.displayedIDs), [first.id, other.id])
+        XCTAssertEqual(state.board, board)
+        XCTAssertEqual(state.query, "meeting")
+        XCTAssertEqual(state.kind, .text)
+    }
+
     func testClearingTheFieldDoesNotChangeToolbarFilters() {
         let state = ClipboardPanelState()
         state.query = "의미: 영수증"

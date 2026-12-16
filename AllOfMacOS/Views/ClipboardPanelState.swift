@@ -10,7 +10,9 @@ final class ClipboardPanelState: ObservableObject {
     nonisolated static func multiCopyStatus(count: Int) -> String {
         "\(count == 1 ? "Copied" : "Copied \(count) items") — the shelf stays open for more. Return pastes, Esc closes."
     }
-    @Published var query = ""
+    @Published var query = "" {
+        didSet { if query.isEmpty, thisBoardOnly { thisBoardOnly = false } }
+    }
     /// 7.22: secret items the user revealed in this panel session. Cleared
     /// when the panel closes, so nothing stays revealed by accident.
     @Published var revealedSecrets = Set<UUID>()
@@ -39,7 +41,11 @@ final class ClipboardPanelState: ObservableObject {
     }
     @Published var kind: ClipboardEntry.Kind?
     @Published var source: String?
-    @Published var board: UUID?
+    @Published var board: UUID? {
+        didSet { if oldValue != board, thisBoardOnly { thisBoardOnly = false } }
+    }
+    /// Narrow one search, not the saved preference or any other window.
+    @Published private var thisBoardOnly = false
     @Published var recentDays = 0
 
     /// Toolbar filters are a layer on top of the query. Even a typed
@@ -270,7 +276,13 @@ final class ClipboardPanelState: ObservableObject {
     /// filtering the one you're in"); AOM does too unless the user turned
     /// that off. A typed `board:` filter still narrows the results.
     func scopeBoard(in store: ClipboardStore) -> UUID? {
-        isSearching && store.settings.searchesAllLists ? nil : board
+        isSearching && !thisBoardOnly && store.settings.searchesAllLists ? nil : board
+    }
+
+    func setBoardOnly(_ only: Bool, expecting id: UUID, in store: ClipboardStore) {
+        guard board == id, !query.isEmpty, store.settings.searchesAllLists,
+              store.boards.contains(where: { $0.id == id }), only != thisBoardOnly else { return }
+        thisBoardOnly = only
     }
 
     /// True while results come from every list although a pinboard is open.

@@ -357,9 +357,23 @@ struct ClipboardStudioView: View {
     /// A pinboard is a place, not a filter. Changing facets above never
     /// displaces a drop target or opens another row over the results.
     private var boardBar: some View {
-        HStack(spacing: AOMSpace.x3) {
+        let showScope = search.board != nil && !search.query.isEmpty && store.settings.searchesAllLists
+        return HStack(spacing: AOMSpace.x3) {
             boardTabs
-                .frame(minWidth: 250, maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: showScope ? 156 : 250, maxWidth: .infinity, alignment: .leading)
+            if showScope, let board = search.board {
+                Picker("Search in", selection: Binding(get: { !search.searchesAllLists(in: store) }, set: { only in
+                    search.setBoardOnly(only, expecting: board, in: store)
+                })) {
+                    Text("All Lists").tag(false)
+                    Text("This Pinboard").tag(true)
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel("Search scope")
+                .help("Search all lists or just this pinboard. Keep the same words and filters.")
+            }
             AOMDivider(axis: .vertical).frame(height: AOMIcon.row)
             HStack(spacing: AOMSpace.x2) {
                 historyControl
@@ -810,8 +824,10 @@ struct ClipboardStudioView: View {
                 }
                 .onKeyPress(.return) { copyFromSelection() }
                 .onKeyPress(characters: .init(charactersIn: "cC")) { press in copyFromSelection(press) }
+                .onKeyPress(phases: .down) { press in filterFromCollection(press, focused: galleryFocused) }
                 .aomPageDeleteCommand { if let entry = liveEntry() { delete(entry) } }
                 .accessibilityLabel("Clipboard items")
+                .accessibilityHint("Type to filter, or press Command F to focus search.")
                 // 7.66: switching from the list keeps the same item in view.
                 .task { if let id = target.selected { proxy.scrollTo(id, anchor: .center) } }
             }
@@ -903,7 +919,7 @@ struct ClipboardStudioView: View {
         let interactive = styled
             .onKeyPress(.return) { copyFromSelection() }
             .onKeyPress(characters: .init(charactersIn: "cC")) { press in copyFromSelection(press) }
-            .onKeyPress(phases: .down) { press in filterFromList(press) }
+            .onKeyPress(phases: .down) { press in filterFromCollection(press, focused: listFocused) }
             .onChange(of: historyGrouping) { _, _ in
                 if let id = target.selected { proxy.scrollTo(id, anchor: .center) }
             }
@@ -948,7 +964,14 @@ struct ClipboardStudioView: View {
                 presentedRow(entries[row.offset], matching: terms, previewID: previewID)
             }
         } header: {
-            Text(section.id.rawValue)
+            HStack(spacing: AOMSpace.x2) {
+                Text(section.id.rawValue)
+                    .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
+                Text(section.rows.count.formatted())
+                    .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+            }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
                 .accessibilityHint(section.id == .archive ? "Older copies, still saved in history" : "")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 .aomPreviewSection("clipboard.age.\(section.id.rawValue.lowercased())", ["count": section.rows.count])
@@ -972,9 +995,9 @@ struct ClipboardStudioView: View {
             .listRowBackground(target.selected == nil && previewID == entry.id ? AOMColor.track : Color.clear)
     }
 
-    private func filterFromList(_ press: KeyPress) -> KeyPress.Result {
+    private func filterFromCollection(_ press: KeyPress, focused: Bool) -> KeyPress.Result {
         guard pageActivity.isActive, !searchFocused, renamingID == nil, previewID == nil,
-              let seed = AOMListTypeToFilter.seed(press, listFocused: listFocused) else { return .ignored }
+              let seed = AOMListTypeToFilter.seed(press, listFocused: focused) else { return .ignored }
         if findRequest { search.query += seed } else { search.query = seed }
         findRequest = true
         return .handled
@@ -1031,6 +1054,17 @@ struct ClipboardStudioView: View {
         } else if store.entries.isEmpty {
             AOMEmptyState(state.title, systemImage: state.systemImage, message: state.message) {
                 storageActions(state)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let board = search.board, !search.query.isEmpty,
+                  store.settings.searchesAllLists, !search.searchesAllLists(in: store), !search.hasFacetFilters {
+            AOMEmptyState("No Matches on This Pinboard", systemImage: "magnifyingglass",
+                          message: "Try the same search in history and all pinboards.") {
+                Button("Search All Lists") {
+                    search.setBoardOnly(false, expecting: board, in: store)
+                    searchFocused = true
+                }
+                .buttonStyle(AOMSoftButtonStyle())
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let relief = search.searchRelief {
