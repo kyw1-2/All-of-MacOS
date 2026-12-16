@@ -5,7 +5,7 @@ import SwiftUI
 /// Filter the names, not the action closures. Indices always address the
 /// original stamped action list; a filtered row can never acquire a new verb.
 enum LauncherActionPanel {
-    enum Group: String, Equatable { case primary = "Primary", related = "Actions", share = "Share", configure = "Configure", manage = "Manage" }
+    enum Group: String, Equatable { case primary = "Primary", related = "Actions", share = "Share", configure = "Configure", manage = "Manage", favorites = "Favorites" }
     enum Editor: String, Equatable { case hotkey, alias }
 
     struct Row: Identifiable, Equatable {
