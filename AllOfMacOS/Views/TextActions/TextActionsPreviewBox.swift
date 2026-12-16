@@ -57,10 +57,10 @@ enum TextActionsPreviewSample: String, CaseIterable, Identifiable {
 /// apps or network requests are involved in showing the result.
 enum TextActionsStage {
     static func items(settings: TextActionsSettings, sample: TextActionsPreviewSample,
-                      installed: Bool) -> [TextActionBarItem] {
+                      installed: Bool, readOnly: Bool = false) -> [TextActionBarItem] {
         let traits = TextSelectionClassifier.classify(sample.text)
         let context = TextActionContext(
-            editability: .editable,
+            editability: readOnly ? .readOnly : .editable,
             calculation: settings.isOn(.calculate) && traits.isCalculatorCandidate ? AOMCalculator.evaluate(traits.text) : nil,
             chatGPTInstalled: installed,
             clipboardHasContent: true)
@@ -131,11 +131,17 @@ struct TextActionsPreviewPane: View {
     let selectedAction: TextActionID?
     let actionIsOn: Bool
     @Binding var sample: TextActionsPreviewSample
+    @Binding var readOnly: Bool
     let edit: (TextActionID) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             AOMSectionTitle("Sample Preview", detail: "No actions run") {
+                Toggle("Read-only", isOn: $readOnly)
+                    .toggleStyle(.checkbox)
+                    .fixedSize()
+                    .help("Try a read-only selection, as on a web page. Cut and Paste disappear and rewrites would be copied.")
+                    .accessibilityLabel("Preview read-only text")
                 AOMInfoButton("Try the bar on sample text. This preview never reads or changes the clipboard, opens another app or sends text.",
                               topic: "Sample Preview")
             }
@@ -149,7 +155,7 @@ struct TextActionsPreviewPane: View {
                         .pickerStyle(.menu)
                 }
                 TextActionsPreviewBox(settings: settings, sample: $sample, selectedAction: selectedAction,
-                                      actionIsOn: actionIsOn, edit: edit)
+                                      actionIsOn: actionIsOn, readOnly: $readOnly, edit: edit)
             }
             .padding(AOMSpace.x4)
             .frame(maxWidth: .infinity)
@@ -165,6 +171,7 @@ struct TextActionsPreviewBox: View {
     @Binding var sample: TextActionsPreviewSample
     let selectedAction: TextActionID?
     let actionIsOn: Bool
+    @Binding var readOnly: Bool
     let edit: (TextActionID) -> Void
     @StateObject private var model = TextActionBarModel()
     @State private var inspected: TextActionID?
@@ -199,6 +206,7 @@ struct TextActionsPreviewBox: View {
                     "state": settings.isOn ? "on" : "off",
                     "item": item?.id.rawValue ?? "none",
                     "sample": sample.rawValue,
+                    "readOnly": readOnly,
                     "enabled": item.map { $0.id == selectedAction ? actionIsOn : settings.isOn($0.id) } ?? false,
                     "localOnly": item != nil && model.submenu == nil && model.confirmation == nil
                 ])
@@ -208,7 +216,7 @@ struct TextActionsPreviewBox: View {
             barWidth = min(TextActionBarMetrics.maxWidth, max(150, width - 2 * AOMSpace.x1))
         }
         .onChange(of: PreviewKey(actions: settings.enabledActions, names: settings.showsNames, sample: sample,
-                                 installed: installed, width: barWidth, selection: selectedAction), initial: true) { previous, next in
+                                 installed: installed, readOnly: readOnly, width: barWidth, selection: selectedAction), initial: true) { previous, next in
             if previous.sample != next.sample || previous.selection != next.selection {
                 inspected = nil
                 variant = nil
@@ -216,7 +224,7 @@ struct TextActionsPreviewBox: View {
             // Narrowing the pane or showing labels only changes pagination.
             // Keep the local calculation and classification for this sample.
             let reuse = !model.items.isEmpty && previous.actions == next.actions
-                && previous.sample == next.sample && previous.installed == next.installed
+                && previous.sample == next.sample && previous.installed == next.installed && previous.readOnly == next.readOnly
             rebuild(reusingItems: reuse)
         }
         .aomPageLifecycle(onActivate: {
@@ -268,6 +276,11 @@ struct TextActionsPreviewBox: View {
                     .foregroundStyle(item.kind == .action ? AOMColor.textGuide : AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("Preview result: \(result)")
+                if !variants.isEmpty {
+                    Label(readOnly ? "Would copy the result" : "Would replace the selection",
+                          systemImage: readOnly ? "doc.on.doc" : "character.cursor.ibeam")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                }
             }
         } else if let id = selectedAction {
             let suitable = TextActionsPreviewSample.best(for: id)
@@ -276,7 +289,9 @@ struct TextActionsPreviewBox: View {
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if suitable != sample, id != .askChatGPT {
+                if readOnly && (id == .cut || id == .paste) {
+                    Button("Try Editable Text") { readOnly = false }
+                } else if suitable != sample, id != .askChatGPT {
                     Button("Try \(suitable.title)") { sample = suitable }
                 }
             }
@@ -301,12 +316,14 @@ struct TextActionsPreviewBox: View {
         let names: Bool
         let sample: TextActionsPreviewSample
         let installed: Bool
+        let readOnly: Bool
         let width: CGFloat
         let selection: TextActionID?
     }
 
     private func rebuild(reusingItems: Bool) {
-        let items = reusingItems ? model.items : TextActionsStage.items(settings: settings, sample: sample, installed: installed)
+        let items = reusingItems ? model.items : TextActionsStage.items(settings: settings, sample: sample,
+                                                                         installed: installed, readOnly: readOnly)
         model.set(items, showsNames: settings.showsNames, maxWidth: barWidth)
         if let inspected, !items.contains(where: { $0.id == inspected }) { self.inspected = nil }
         if let id = focusedItem?.id, let index = items.firstIndex(where: { $0.id == id }),

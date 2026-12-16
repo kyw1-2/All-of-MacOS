@@ -5,6 +5,27 @@ import XCTest
 
 @MainActor
 final class TextActionsSamplePreviewTests: XCTestCase {
+    func testReadOnlySampleMatchesTheBarWithoutMutatingTheSavedConfiguration() throws {
+        var config = TextActionsSettings()
+        for id: TextActionID in [.cut, .paste, .formatJSON] { config.setAction(id, isOn: true) }
+        let original = config
+        for sample in TextActionsPreviewSample.allCases {
+            let editable = TextActionsStage.items(settings: config, sample: sample, installed: false)
+            let page = TextActionsStage.items(settings: config, sample: sample, installed: false, readOnly: true)
+            XCTAssertTrue(editable.contains { $0.id == .cut })
+            XCTAssertTrue(editable.contains { $0.id == .paste })
+            XCTAssertEqual(page.map(\.id), editable.map(\.id).filter { $0 != .cut && $0 != .paste })
+            XCTAssertNil(TextActionsStage.focus(in: page, sample: sample, inspected: nil, editing: .cut))
+            if sample == .json {
+                let item = try XCTUnwrap(page.first { $0.id == .formatJSON })
+                XCTAssertTrue(item.help.contains("copy the result"))
+                XCTAssertFalse(TextActionPerformer.hidesBarFirst(item, variant: nil, alternate: false, editability: .readOnly))
+                XCTAssertTrue(TextActionPerformer.hidesBarFirst(item, variant: nil, alternate: false, editability: .editable))
+            }
+        }
+        XCTAssertEqual(config, original)
+    }
+
     func testBuiltInSamplesSuggestApplicableEffectsWithoutChangingAnyPreference() throws {
         let saved = TextActionsSettings()
         XCTAssertFalse(saved.isOn)

@@ -28,6 +28,7 @@ struct TextActionsPage: View {
     @AppStorage("AOMTextActionsListWidth") private var listWidth = AOMSize.moduleListIdeal
     @State private var selection: TextActionsPageItem? = Self.initialSelection()
     @State private var sample: TextActionsPreviewSample = .text
+    @State private var readOnlySample = false
     @State private var showsPreview = true
     /// 7.36: a sample picked on the stage wins over the one that suits the
     /// selected action, until another item is selected.
@@ -78,6 +79,7 @@ struct TextActionsPage: View {
         return TextActionsPreviewPane(settings: previewSettings, selectedAction: selectedAction,
                                       actionIsOn: selectedAction.map { settings.isOn($0) } ?? true,
                                       sample: Binding(get: { effective }, set: { sample = $0; sampleChosen = true }),
+                                      readOnly: $readOnlySample,
                                       edit: { selection = .action($0) })
     }
 
