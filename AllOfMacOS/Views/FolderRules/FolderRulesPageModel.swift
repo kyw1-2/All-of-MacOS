@@ -347,7 +347,9 @@ final class FolderRulesPageModel: ObservableObject {
             toast.show("The preview or selection changed. Review it again.", tone: .warning)
             return
         }
-        engine.runSelected(review.rule, items: review.items)
+        // A pause can land after Review opens. The engine owns that final
+        // check. A rejection must not discard any checks or refresh the list.
+        guard engine.runSelected(review.rule, items: review.items) else { return }
         pickedPreviewItems = []
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refreshPreview() }
     }

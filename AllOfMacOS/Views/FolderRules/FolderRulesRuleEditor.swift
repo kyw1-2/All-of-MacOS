@@ -1114,8 +1114,9 @@ struct FolderRulesResultTable: View {
     @ViewBuilder private func selectionBar(_ readyCount: Int, currentPicks: Bool) -> some View {
         let count = model.pickedPreviewItems.count
         let all = count == readyCount
-        let available = currentPicks && !model.hasConflict && !engine.isRunning && rule.problems.isEmpty
-        let guidance = reviewGuidance(count: count, available: available)
+        let gateOpen = engine.gateIsOpen()
+        let available = gateOpen && currentPicks && !model.hasConflict && !engine.isRunning && rule.problems.isEmpty
+        let guidance = reviewGuidance(count: count, available: available, gateOpen: gateOpen)
         HStack(spacing: AOMSpace.x2) {
             if scope == .picked {
                 Button("Show All Results") { show(.all) }.buttonStyle(.link)
@@ -1160,12 +1161,12 @@ struct FolderRulesResultTable: View {
 
     /// An off rule can still be run by hand. Explain the difference between
     /// checking an item in Preview and confirming a one-time run.
-    private func reviewGuidance(count: Int, available: Bool) -> String? {
+    private func reviewGuidance(count: Int, available: Bool, gateOpen: Bool) -> String? {
         if FolderRulesPageSamples.enabled { return "This example is read-only. You can’t select or run items." }
         if model.hasConflict { return "Resolve the rule conflict before reviewing items." }
         if !rule.problems.isEmpty { return "Complete the rule before reviewing items." }
         if engine.isRunning { return "Review is available when the current run finishes." }
-        if !engine.gateIsOpen() { return "Resume AOM before running the checked items." }
+        if !gateOpen { return "Resume AOM before running the checked items." }
         if count == 0 { return "Check items to review a one-time run." }
         if !available { return "Refresh the preview and check the items again." }
         if !savedRuleIsOn { return "Running once leaves automatic checks off." }
