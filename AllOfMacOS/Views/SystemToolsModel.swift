@@ -1146,7 +1146,8 @@ final class SystemToolsModel: ObservableObject {
     }
 
     func review(_ id: SystemToolID, title: String, detail: String, items: [CleanupCandidate], preselect: Bool, empty: String) {
-        let shown = id == .freeUpSpace ? cleanupIgnored.filter(items) : (items, 0)
+        let shown: (kept: [CleanupCandidate], hidden: Int) = id == .freeUpSpace
+            ? cleanupIgnored.filter(items) : (kept: items, hidden: 0)
         let items = shown.kept
         guard !items.isEmpty else {
             if id == .freeUpSpace { nothingToReview(Self.emptyResult(empty, hidden: shown.hidden)) } else { succeed(id, empty) }
