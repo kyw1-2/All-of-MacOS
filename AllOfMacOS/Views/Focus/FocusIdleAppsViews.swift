@@ -15,11 +15,11 @@ struct FocusIdleAppsSection: View {
     var body: some View {
         let options = settings.settings
         let rules = lists.lists.idleRules
-        AOMSection("Idle Apps", detail: rules.isEmpty ? nil : "\(rules.count)", help: Self.help,
+        AOMSection("Idle Apps", detail: rules.isEmpty ? "No rules" : rules.count == 1 ? "1 rule" : "\(rules.count) rules", help: Self.help,
                    // 7.68 (redesign P2): what is never touched and the
                    // wait after waking, under the rules rather than behind ⓘ.
                    footer: "Never touched: Finder, All of MacOS, the app in front, and apps playing or recording audio. Nothing is hidden or quit in the first \(Int(FocusIdleAppsController.wakeGrace / 60)) minutes after the Mac wakes.") {
-            AOMToggleRow("Hide or quit idle apps", detail: "Only the apps listed here, after the time you set",
+            AOMToggleRow("Hide or quit idle apps", detail: Self.automationDetail(rules, options: options, moduleOn: idle.moduleOn),
                          symbol: "moon.zzz", isOn: $settings.settings.idleAppsEnabled)
             if FocusSystemProbes.isAudioCheckUnsupported {
                 AOMSettingRow("Idle rules need macOS 14.2 or later", symbol: "info.circle",
@@ -31,8 +31,12 @@ struct FocusIdleAppsSection: View {
                 AOMPageTimeline(every: 5) { context in
                     let rows = idle.rows(now: context.date)
                     ForEach(rows) { row in
-                        FocusIdleRuleRow(row: row, now: context.date, enabled: options.idleAppsEnabled,
-                                         update: { lists.updateIdleRule($0) }, remove: { remove(row.rule) })
+                        FocusIdleRuleRow(row: row, now: context.date, update: { changed in
+                            // A picker or menu can outlive another edit. Never
+                            // restore older timers or quit permissions with it.
+                            guard lists.lists.idleRules.first(where: { $0.id == row.id }) == row.rule else { return }
+                            lists.updateIdleRule(changed)
+                        }, remove: { remove(row.rule) })
                     }
                 }
             }
@@ -41,13 +45,17 @@ struct FocusIdleAppsSection: View {
                     lists.addIdleRule(for: app)
                 }
                 if rules.isEmpty {
-                    Text("Add an app to set its idle time.")
+                    Text("Choose when each app hides or quits.")
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: AOMSpace.x2)
                 if !rules.isEmpty {
                     let canReview = Self.hasQuitRule(in: rules)
+                    Text(canReview ? "Manual review ignores timers and AOM pause."
+                                   : "Enable a quit timer or allow low-memory quits first.")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                        .fixedSize(horizontal: false, vertical: true)
                     Button {
                         guard !PresetManager.isUIPreview, Self.hasQuitRule(in: lists.lists.idleRules) else { return }
                         FocusModule.quitIdleAppsNow()
@@ -78,48 +86,73 @@ struct FocusIdleAppsSection: View {
     static func hasQuitRule(in rules: [FocusIdleRule]) -> Bool {
         rules.contains { $0.isEnabled && $0.mayQuit }
     }
+
+    static func automationDetail(_ rules: [FocusIdleRule], options: FocusSettings, moduleOn: Bool) -> String {
+        guard moduleOn else { return "Focus is off. Automatic actions are paused." }
+        guard !rules.isEmpty else { return "Only apps you add here can be hidden or quit." }
+        guard options.idleAppsEnabled else { return "Your rules are saved. Automatic actions are off." }
+        let timers = rules.contains { $0.isEnabled && ($0.hideAfterMinutes != nil || $0.quitAfterMinutes != nil) }
+        let memory = options.memoryPressureEnabled && rules.contains { $0.isEnabled && $0.quitsUnderMemoryPressure }
+        switch (timers, memory) {
+        case (true, true): return "Timers apply. Low memory can also trigger a quit."
+        case (true, false): return "Only the timers below can hide or quit apps."
+        case (false, true): return "Apps can quit when memory runs low, even without a timer."
+        case (false, false): return "Set a timer or enable a low-memory rule."
+        }
+    }
 }
 
 /// One idle-app rule.
 struct FocusIdleRuleRow: View {
     let row: FocusIdleRow
     let now: Date
-    let enabled: Bool
     let update: (FocusIdleRule) -> Void
     let remove: () -> Void
 
     var body: some View {
         let rule = row.rule
+        let status = row.statusLine(now: now)
         HStack(spacing: AOMSpace.x2) {
             FocusAppIconView(bundleID: rule.bundleID)
                 .opacity(row.app == nil ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 Text(rule.name)
-                    .aomText(AOMFont.body, rule.isEnabled ? AOMColor.text : AOMColor.textSecondary)
+                    .aomText(AOMFont.body, rule.isEnabled ? AOMColor.text : AOMColor.textGuide)
                     .lineLimit(1)
-                Text(row.statusLine(now: now))
+                    .help(rule.name)
+                Text(status)
                     .aomText(AOMFont.callout.monospacedDigit(), statusColor)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(status)
             }
             .layoutPriority(1)
             Spacer(minLength: AOMSpace.x2)
-            Picker("Hide", selection: Binding(get: { rule.hideAfterMinutes }, set: { var r = rule; r.hideAfterMinutes = $0; update(r) })) {
-                Text("Never Hide").tag(Int?.none)
-                ForEach(FocusIdleRule.hideChoices, id: \.self) { Text("Hide After \($0) min").tag(Int?.some($0)) }
-            }
-            .labelsHidden()
-            .fixedSize()
-            .help("Hides \(rule.name) after it has been idle this long")
-            Picker("Quit", selection: Binding(get: { rule.quitAfterMinutes }, set: { var r = rule; r.quitAfterMinutes = $0; update(r) })) {
-                Text("Never Quit").tag(Int?.none)
-                ForEach(FocusIdleRule.quitChoices, id: \.self) { minutes in
-                    Text("Quit After \(FocusDurationFormat.short(TimeInterval(minutes * 60)))").tag(Int?.some(minutes))
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                HStack(spacing: AOMSpace.x2) {
+                    Picker("Hide timer for \(rule.name)", selection: Binding(get: { rule.hideAfterMinutes }, set: { var r = rule; r.hideAfterMinutes = $0; update(r) })) {
+                        Text("Never Hide").tag(Int?.none)
+                        ForEach(FocusIntervalChoices.including(rule.hideAfterMinutes, in: FocusIdleRule.hideChoices), id: \.self) {
+                            Text("Hide After \($0) min").tag(Int?.some($0))
+                        }
+                    }
+                    .help("Hides \(rule.name) after it has been idle this long")
+                    Picker("Quit timer for \(rule.name)", selection: Binding(get: { rule.quitAfterMinutes }, set: { var r = rule; r.quitAfterMinutes = $0; update(r) })) {
+                        Text("No Quit Timer").tag(Int?.none)
+                        ForEach(FocusIntervalChoices.including(rule.quitAfterMinutes, in: FocusIdleRule.quitChoices), id: \.self) { minutes in
+                            Text("Quit After \(FocusDurationFormat.short(TimeInterval(minutes) * 60))").tag(Int?.some(minutes))
+                        }
+                    }
+                    .help("This timer is separate from quitting when memory runs low.")
                 }
+                .labelsHidden()
+                .fixedSize()
+                Toggle("Allow low-memory quits", isOn: pressureBinding)
+                    .toggleStyle(.checkbox)
+                    .font(AOMFont.callout)
+                    .accessibilityLabel("Allow quitting \(rule.name) when memory runs low")
+                    .help("Applies separately from the quit timer when low-memory quitting is on in Memory.")
             }
-            .labelsHidden()
-            .fixedSize()
-            .help("Quits \(rule.name) after it has been idle this long")
             Toggle("Rule for \(rule.name)", isOn: Binding(get: { rule.isEnabled }, set: { var r = rule; r.isEnabled = $0; update(r) }))
                 .labelsHidden()
                 .toggleStyle(.switch)
@@ -145,22 +178,24 @@ struct FocusIdleRuleRow: View {
         .overlay(alignment: .top) { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
         .contextMenu { menuItems }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(rule.name), \(row.statusLine(now: now))")
+        .accessibilityLabel("\(rule.name), \(status)")
+    }
+
+    private var pressureBinding: Binding<Bool> {
+        Binding(get: { row.rule.quitsUnderMemoryPressure }, set: { var r = row.rule; r.quitsUnderMemoryPressure = $0; update(r) })
     }
 
     @ViewBuilder private var menuItems: some View {
         let rule = row.rule
-        Toggle("Quit Early When Memory Runs Low", isOn: Binding(get: { rule.quitsUnderMemoryPressure },
-                                                              set: { var r = rule; r.quitsUnderMemoryPressure = $0; update(r) }))
+        Toggle("Allow Low-Memory Quits", isOn: pressureBinding)
         Divider()
         Button("Remove \(rule.name)", action: remove)
     }
 
     private var statusColor: Color {
         switch row.exclusion {
-        case .playingAudio?, .recording?, .frontmost?: return AOMColor.textSecondary
         case .aomPaused?, .pausedForApp?, .audioUnknown?: return AOMColor.warningText
-        default: return AOMColor.textSecondary
+        default: return AOMColor.textGuide
         }
     }
 }
@@ -187,14 +222,16 @@ struct FocusMemorySection: View {
                             detail: "by quitting idle apps", systemImage: "memorychip", tint: AOMModule.focus.hue)
             ])
             AOMRowDivider()
-            AOMToggleRow("When memory runs low, quit idle apps first",
-                         detail: options.idleAppsEnabled ? "The idlest eligible app first, until pressure is normal"
+            AOMToggleRow("Quit idle apps when memory runs low",
+                         detail: options.idleAppsEnabled ? "Only apps that allow low-memory quits, longest idle first"
                                                           : "Turn on idle-app rules above to use this", symbol: "memorychip",
                          isOn: $settings.settings.memoryPressureEnabled)
                 .disabled(!options.idleAppsEnabled)
             AOMSettingRow("Only apps idle for at least", indent: true) {
                 Picker("Only apps idle for at least", selection: $settings.settings.memoryPressureMinimumIdleMinutes) {
-                    ForEach(Self.minimumIdleChoices, id: \.self) { Text("\($0) min").tag($0) }
+                    ForEach(FocusIntervalChoices.including(options.memoryPressureMinimumIdleMinutes, in: Self.minimumIdleChoices), id: \.self) {
+                        Text("\($0) min").tag($0)
+                    }
                 }
             }
             .disabled(!options.idleAppsEnabled || !options.memoryPressureEnabled)

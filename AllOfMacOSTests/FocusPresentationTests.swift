@@ -31,6 +31,42 @@ final class FocusPresentationTests: XCTestCase {
         XCTAssertTrue(FocusIdleAppsSection.hasQuitRule(in: [hide, timed]))
     }
 
+    func testNoQuitTimerIsNotAnAssuranceThatLowMemoryCannotQuitTheApp() {
+        var options = FocusSettings()
+        var rule = FocusIdleRule(bundleID: "com.example.a", name: "A", hideAfterMinutes: nil,
+                                 quitAfterMinutes: nil, quitsUnderMemoryPressure: true)
+        func detail(_ moduleOn: Bool = true) -> String {
+            FocusIdleAppsSection.automationDetail([rule], options: options, moduleOn: moduleOn)
+        }
+        let timerless = "Apps can quit when memory runs low, even without a timer."
+        XCTAssertTrue(FocusIdleAppsSection.hasQuitRule(in: [rule]))
+        XCTAssertTrue(detail().contains("saved"))
+        options.idleAppsEnabled = true
+        XCTAssertNotEqual(detail(), timerless)
+        options.memoryPressureEnabled = true
+        XCTAssertEqual(detail(), timerless)
+        XCTAssertTrue(detail(false).contains("paused"))
+        rule.isEnabled = false
+        XCTAssertNotEqual(detail(), timerless)
+        rule.isEnabled = true
+        rule.quitAfterMinutes = 30
+        XCTAssertTrue(detail().contains("also"))
+        rule.quitsUnderMemoryPressure = false
+        XCTAssertTrue(detail().contains("Only the timers"))
+    }
+
+    func testCustomIntervalsStayVisibleOnceAndWholeHoursDoNotShowZeroMinutes() {
+        XCTAssertEqual(FocusIntervalChoices.including(47, in: [30, 45, 60]), [30, 45, 47, 60])
+        XCTAssertEqual(FocusIntervalChoices.including(45, in: [30, 45, 60]), [30, 45, 60])
+        XCTAssertEqual(FocusIntervalChoices.including(nil, in: [15]), [15])
+        XCTAssertEqual(FocusIntervalChoices.including(.max, in: [15]), [15])
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(FocusNextBreak.remaining(now, now: now), "now")
+        XCTAssertEqual(FocusNextBreak.remaining(now.addingTimeInterval(1), now: now), "in 1 min")
+        XCTAssertEqual(FocusNextBreak.remaining(now.addingTimeInterval(3600), now: now), "in 1 h")
+        XCTAssertEqual(FocusNextBreak.remaining(now.addingTimeInterval(3601), now: now), "in 1 h 1 min")
+    }
+
     func testRestorePreservesUnrelatedEditsAndExpiresAfterKeyboardUndoRedo() throws {
         try withRules { store, rule in
             let change = try XCTUnwrap(FocusRuleRemoval(rule, store: store))
