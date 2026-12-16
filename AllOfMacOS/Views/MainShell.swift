@@ -418,6 +418,9 @@ struct AOMSidebar: View, Equatable {
     private func favoritesEditor(_ favorites: [AOMMainTab]) -> some View {
         Menu {
             Text("Favorites · \(favorites.count) of \(AOMSidebarFavorites.limit)")
+            if favorites.count >= AOMSidebarFavorites.limit {
+                Text("Uncheck a favorite to add another.")
+            }
             ForEach(AOMFeatureGroup.allCases) { group in
                 Section {
                     ForEach(group.tabs, id: \.self) { tab in
@@ -499,7 +502,10 @@ struct AOMSidebar: View, Equatable {
                 Toggle(module.title, isOn: Binding(get: { status.isOn ?? false }, set: { setOn($0) }))
             }
         case .insights:
-            Toggle("Keep in Sidebar", isOn: $showsActivity)
+            // A pinned page is always in Favorites. This preference only
+            // controls whether Activity stays visible after it is unpinned.
+            Toggle(pinned.contains(.insights) ? "Keep in Sidebar After Unpinning" : "Keep in Sidebar",
+                   isOn: $showsActivity)
         default:
             EmptyView()
         }
@@ -522,7 +528,7 @@ struct AOMSidebar: View, Equatable {
                     }
                 }
             } else {
-                Button("Add to Favorites") {
+                Button(pinned.count >= AOMSidebarFavorites.limit ? "Favorites Full (\(AOMSidebarFavorites.limit))" : "Add to Favorites") {
                     favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: true)
                 }
                 .disabled(pinned.count >= AOMSidebarFavorites.limit)
@@ -684,13 +690,15 @@ private struct AOMHistoryButtons: View {
         }
         .disabled(!history.canGoBack)
         .accessibilityHint(history.backTarget.map { "From \(page) to \($0.title)" } ?? "")
-        .help(history.backTarget.map { "Back to \($0.title) (⌘[)" } ?? "Back (⌘[)")
+        .help(history.backTarget.map { "Back to \($0.title) (⌘[). Right-click for earlier pages." } ?? "Back (⌘[)")
+        .contextMenu { AOMHistoryPaths(appState: appState, direction: .back) }
         Button { history.goForward(appState) } label: {
             Label("Forward", systemImage: "chevron.right").labelStyle(.iconOnly)
         }
         .disabled(!history.canGoForward)
         .accessibilityHint(history.forwardTarget.map { "From \(page) to \($0.title)" } ?? "")
-        .help(history.forwardTarget.map { "Forward to \($0.title) (⌘])" } ?? "Forward (⌘])")
+        .help(history.forwardTarget.map { "Forward to \($0.title) (⌘]). Right-click for later pages." } ?? "Forward (⌘])")
+        .contextMenu { AOMHistoryPaths(appState: appState, direction: .forward) }
     }
 }
 
@@ -712,6 +720,7 @@ final class AOMNavigationHistory: ObservableObject {
     @Published private(set) var canGoForward = false
     /// The page Back or Forward is about to select.
     private var pending: AOMMainTab?
+    private var visit: UInt64 = 0
 
     var backTarget: AOMMainTab? { backStack.last }
     var forwardTarget: AOMMainTab? { forwardStack.last }
@@ -724,6 +733,7 @@ final class AOMNavigationHistory: ObservableObject {
     /// Called for every page change.
     func record(from old: AOMMainTab, to new: AOMMainTab) {
         guard old != new else { return }
+        visit &+= 1
         if pending == new {
             pending = nil
             return
@@ -752,6 +762,50 @@ final class AOMNavigationHistory: ObservableObject {
         backStack.append(current)
         pending = target
         return target
+    }
+
+    enum Direction { case back, forward }
+
+    struct Destination: Identifiable {
+        let id: AOMMainTab
+        fileprivate let source: AOMMainTab
+        fileprivate let direction: Direction
+        fileprivate let visit: UInt64
+    }
+
+    /// One entry per destination, nearest visit first. Do not flatten or
+    /// deduplicate the underlying trail: Forward must retrace every step.
+    func destinations(from source: AOMMainTab, direction: Direction) -> [Destination] {
+        var seen: Set<AOMMainTab> = [source]
+        let path = direction == .back ? backStack : forwardStack
+        return path.reversed().compactMap { tab in
+            guard seen.insert(tab).inserted else { return nil }
+            return Destination(id: tab, source: source, direction: direction, visit: visit)
+        }
+    }
+
+    /// A menu may outlive a visit, even if the current page looks identical.
+    /// Transfer the skipped entries without rendering any intermediate page.
+    @discardableResult
+    func jump(_ destination: Destination, in appState: AppState) -> Bool {
+        let current = appState.selectedMainTab
+        guard pending == nil, destination.visit == visit, current == destination.source,
+              current != destination.id else { return false }
+        let goingBack = destination.direction == .back
+        let path = goingBack ? backStack : forwardStack
+        guard let index = path.lastIndex(of: destination.id) else { return false }
+        let skipped = [current] + Array(path.dropFirst(index + 1).reversed())
+        let rest = Array(path.prefix(index))
+        if goingBack {
+            backStack = rest
+            forwardStack += skipped
+        } else {
+            forwardStack = rest
+            backStack += skipped
+        }
+        pending = destination.id
+        appState.selectedMainTab = destination.id
+        return true
     }
 
     func goBack(_ appState: AppState) {
@@ -821,6 +875,26 @@ final class AOMPaletteShortcutModel: ObservableObject {
     }
 }
 
+/// Track selection in the menu leaf only; normal visits do not publish
+/// on the history object if Back/Forward availability is unchanged.
+private struct AOMHistoryPaths: View {
+    let appState: AppState
+    let direction: AOMNavigationHistory.Direction
+    var afterJump: (() -> Void)? = nil
+    @ObservedObject private var navigation = AOMNavigation.shared
+
+    var body: some View {
+        let history = AOMNavigationHistory.shared
+        ForEach(history.destinations(from: navigation.selected, direction: direction)) { destination in
+            Button {
+                if history.jump(destination, in: appState) { afterJump?() }
+            } label: {
+                Label(destination.id.title, systemImage: AOMSidebarRoutes.symbol(for: destination.id))
+            }
+        }
+    }
+}
+
 struct AOMHistoryMenuItems: View {
     let appState: AppState
     let showMainWindow: () -> Void
@@ -839,6 +913,15 @@ struct AOMHistoryMenuItems: View {
         }
         .keyboardShortcut("]", modifiers: .command)
         .disabled(!history.canGoForward)
+        Menu("Page History") {
+            if history.canGoBack {
+                Section("Back") { AOMHistoryPaths(appState: appState, direction: .back, afterJump: showMainWindow) }
+            }
+            if history.canGoForward {
+                Section("Forward") { AOMHistoryPaths(appState: appState, direction: .forward, afterJump: showMainWindow) }
+            }
+        }
+        .disabled(!history.canGoBack && !history.canGoForward)
     }
 }
 

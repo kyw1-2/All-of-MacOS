@@ -49,6 +49,45 @@ final class AOMNavigationTests: XCTestCase {
         XCTAssertEqual(history.backStack, [.home, .audio])
     }
 
+    func testHistoryMenuJumpsDirectlyAndPreservesEachForwardStep() throws {
+        let history = AOMNavigationHistory()
+        let navigation = AOMNavigation(history: history, persistsLastPage: false)
+        let state = AppState(navigation: navigation)
+        for tab in [AOMMainTab.capture, .audio, .capture, .files] { navigation.selected = tab }
+        let choices = history.destinations(from: .files, direction: .back)
+        XCTAssertEqual(choices.map(\.id), [.capture, .audio, .home])
+        let captureBefore = navigation.activity(for: .capture).generation
+        XCTAssertTrue(history.jump(try XCTUnwrap(choices.last), in: state))
+        XCTAssertEqual(navigation.selected, .home)
+        XCTAssertEqual(history.forwardStack, [.files, .capture, .audio, .capture])
+        XCTAssertEqual(navigation.activity(for: .capture).generation, captureBefore)
+        let forward = history.destinations(from: .home, direction: .forward)
+        XCTAssertEqual(forward.map(\.id), [.capture, .audio, .files])
+        XCTAssertTrue(history.jump(try XCTUnwrap(forward.last), in: state))
+        XCTAssertEqual(navigation.selected, .files)
+        XCTAssertEqual(history.backStack, [.home, .capture, .audio, .capture])
+        XCTAssertFalse(history.jump(try XCTUnwrap(choices.first), in: state), "A menu from an older visit cannot jump")
+        history.goBack(state)
+        XCTAssertEqual(navigation.selected, .capture)
+        XCTAssertEqual(history.backTarget, .audio)
+    }
+
+    func testHistoryMenuNeverJumpsToCurrentOrDistantDuplicate() throws {
+        let history = AOMNavigationHistory()
+        let navigation = AOMNavigation(history: history, persistsLastPage: false)
+        let state = AppState(navigation: navigation)
+        for tab in [AOMMainTab.files, .audio, .files, .audio, .files] { navigation.selected = tab }
+        let menu = history.destinations(from: .files, direction: .back)
+        XCTAssertEqual(menu.map(\.id), [.audio, .home])
+        XCTAssertTrue(history.jump(try XCTUnwrap(menu.first), in: state))
+        XCTAssertEqual(history.forwardStack, [.files])
+        XCTAssertEqual(history.backStack, [.home, .files, .audio, .files])
+        let forward = try XCTUnwrap(history.destinations(from: .audio, direction: .forward).first)
+        navigation.selected = .clipboard
+        XCTAssertFalse(history.jump(forward, in: state))
+        XCTAssertEqual(navigation.selected, .clipboard)
+    }
+
     func testHistoryPublishesOnlyWhenAvailabilityChanges() {
         let history = AOMNavigationHistory()
         var changes = 0
