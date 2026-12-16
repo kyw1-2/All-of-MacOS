@@ -11,17 +11,20 @@ struct HardwareCareCard: View {
         // "Battery & Hardware" title stood right under it.
         AOMSection(padding: AOMSpace.cardPadding) {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                HStack(spacing: AOMSpace.x5) {
-                    ForEach(model.sample.sensors) { sensor in
-                        VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                            Text(sensor.name).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                            Text("\(sensor.value, specifier: "%.1f") \(sensor.unit)").monospacedDigit()
-                        }.help("SMC channel: \(sensor.id). Availability and meaning vary by model.")
-                    }
-                }
                 if model.sample.sensors.isEmpty {
-                    Text("No supported SMC temperature or power channels on this Mac.")
+                    Text("Temperature and power readings are unavailable.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                } else {
+                    AOMFlowLayout(spacing: AOMSpace.x5, lineSpacing: AOMSpace.x2) {
+                        ForEach(model.sample.sensors) { sensor in
+                            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                                Text(sensor.name).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                                Text("\(sensor.value, specifier: "%.1f") \(sensor.unit)").monospacedDigit()
+                            }
+                            .help("SMC channel: \(sensor.id). Availability and meaning vary by model.")
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
                 }
                 if model.power?.percent != nil || model.sample.batteryPercent != nil {
                     BatteryCareSection(model: model)
@@ -29,9 +32,9 @@ struct HardwareCareCard: View {
                 }
                 HStack {
                     if model.sample.fanCount == 0 {
-                        Text("This Mac has no fans.").foregroundStyle(AOMColor.textSecondary)
+                        Text("This Mac has no fans.").foregroundStyle(AOMColor.textGuide)
                     } else if model.sample.fans.isEmpty {
-                        Text("Fan telemetry unavailable.").foregroundStyle(AOMColor.textSecondary)
+                        Text("Fan speed is unavailable.").foregroundStyle(AOMColor.textGuide)
                     } else {
                         ForEach(model.sample.fans) { fan in
                             Text("Fan \(fan.id + 1): \(fan.rpm, specifier: "%.0f") RPM").monospacedDigit()
@@ -45,8 +48,10 @@ struct HardwareCareCard: View {
                         }.frame(maxWidth: 240).disabled(model.busy || !model.helperBundled)
                     }
                 }
-                AOMFootnote("Quiet returns to Auto at 75 °C or under thermal pressure", detail: "Quiet uses the verified minimum RPM and returns to Auto at 75 °C, high thermal pressure, or missing CPU/GPU readings. Max uses each fan’s verified maximum.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                if model.sample.fanCount != 0 && !model.sample.fans.isEmpty && model.helperBundled {
+                    AOMFootnote("Quiet returns to Auto at 75 °C or under thermal pressure", detail: "Quiet uses the verified minimum RPM and returns to Auto at 75 °C, high thermal pressure, or missing CPU/GPU readings. Max uses each fan’s verified maximum.")
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                }
                 HStack {
                     Text(model.helperStatus).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     Spacer()
@@ -103,7 +108,7 @@ struct BatteryCareSection: View {
                     Text(percent.map { "\($0)%" } ?? "—").font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()
                     Text(Self.stateLine(power: model.power, limit: model.nativeLimit, discharging: model.dischargeTarget,
                                         topUp: model.topUpRestore != nil))
-                        .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                 }
                 Spacer()
                 if let power = model.power {
@@ -123,10 +128,10 @@ struct BatteryCareSection: View {
             }
             if let request = model.pendingNativeLimit {
                 let confirmed = model.nativeLimit.map { "Last confirmed: \($0)%" } ?? model.nativeStatus
-                Text("Applying \(request) · \(confirmed)").aomText(AOMFont.callout, AOMColor.textSecondary)
+                Text("Applying \(request) · \(confirmed)").aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             } else if !model.nativeAvailable {
-                Text(model.nativeStatus).aomText(AOMFont.callout, AOMColor.textSecondary)
+                Text(model.nativeStatus).aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: AOMSpace.x2) {
@@ -173,7 +178,7 @@ struct BatteryCareSection: View {
                 }.font(AOMFont.caption)
             }
             AOMFootnote("macOS 27 limits charge control below 80%", detail: "macOS 27 firmware no longer lets apps pause charging below 80% (Apple locked those controls), so limits and Hold use macOS's own charge limit, which stays after AOM quits. Discharge cuts the adapter through the helper; it ends at the target, on sleep or if AOM quits.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

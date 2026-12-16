@@ -96,7 +96,8 @@ struct SystemToolsView: View {
     @Environment(\.aomPageActivity) private var pageActivity
 
     private static let tileMinimumWidth: CGFloat = 228
-    private static let toggleMinimumWidth: CGFloat = 208
+    // 206 pt each at 1320 × 860 with the default sidebar: keep four across.
+    private static let toggleMinimumWidth: CGFloat = 200
     /// 7.53.8 (A50): one normalized query decides searching, the cards and
     /// the category list — spaces or a line break alone are not a search.
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
