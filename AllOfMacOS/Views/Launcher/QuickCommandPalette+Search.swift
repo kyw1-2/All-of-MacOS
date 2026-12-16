@@ -1111,6 +1111,11 @@ extension QuickCommandPalette {
     /// the app that was in front is active again when the action runs.
     func perform(_ action: PaletteAction?, of item: PaletteItem) {
         guard let action, !item.isDimmed else { return }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if PresetManager.isUIPreview, !AOMLauncherPreviewReplay.shared.allowsHangulProbeAction(
+            id: item.id, query: query, open: action.opensOnHangulCommit
+        ) { return }
+#endif
         if let target = item.latestFile, !recentFiles.contains(target) {
             actionTarget = nil
             screens.show("The latest file changed. Select it again.")

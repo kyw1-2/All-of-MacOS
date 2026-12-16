@@ -35,7 +35,7 @@ SETUP_STATES = ("setup-guide", "system-stats", "menu-settings")
 MENU_STATES = ("menu-live", "menu-selection", "menu-customize")
 LAUNCHER_STATES = ("launcher-results", "launcher-detail", "launcher-actions")
 # 7.53: asked for by name only (it changes the input source while it runs).
-LAUNCHER_PROBES = ("launcher-inactive",)
+LAUNCHER_PROBES = ("launcher-inactive", "launcher-hangul")
 DESIGN_LAUNCHER_STATES = ("launcher-actions-filter", "launcher-actions-hotkey", "launcher-actions-alias")
 HUD_PROBE = ("feedback-hud", "feedback-hud-textedit")
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"

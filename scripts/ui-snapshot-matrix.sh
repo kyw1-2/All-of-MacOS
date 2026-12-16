@@ -24,6 +24,11 @@ if [[ "$LIST_ONLY" != 1 && "$EXTRAS" != all ]] && wants feedback-hud-textedit &&
   echo "TextEdit focus fixture runs only on GitHub-hosted macOS." >&2
   exit 1
 fi
+if [[ "$LIST_ONLY" != 1 && "$EXTRAS" != all ]] && wants launcher-hangul &&
+   [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  echo "Korean input-source fixture runs only on GitHub-hosted macOS." >&2
+  exit 1
+fi
 DOMAIN=AllOfMacOS
 SAMPLES=unused
 if [ "$LIST_ONLY" != 1 ]; then
@@ -366,6 +371,24 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   # 7.53 (Astra's review): opened while another app is in front, keys posted
   # at once; by name only. The record is on the main window (Esc closed the
   # launcher before the picture).
+  if [ "$EXTRAS" != all ] && wants launcher-hangul; then
+    SNAPSHOT_DELAY=10 MIN_WINDOWS=1 shot "launcher-hangul-${mode}" --aom-preview-launcher-hangul --aom-preview-activate
+    if [ "$LIST_ONLY" != 1 ]; then
+      python3 -I - "$OUT" "launcher-hangul-${mode}" <<'PY_HANGUL' || echo "$mode: unverified Korean Return" >> "$OUT/failures.txt"
+import json, pathlib, sys
+for path in sorted(pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")):
+    probe = json.loads(path.read_text()).get("launcherHangul")
+    if not probe:
+        continue
+    print(sys.argv[2], json.dumps(probe, sort_keys=True))
+    checks = ("marked", "queryMatches", "prepared", "expectedTarget", "nativeCommit",
+              "activity", "closed", "restored", "enabledAsBefore")
+    sys.exit(0 if probe.get("stage") == "done" and probe.get("actions") == 1 and
+             all(probe.get(key) is True for key in checks) else 1)
+sys.exit("Missing Korean input probe")
+PY_HANGUL
+    fi
+  fi
   if [ "$EXTRAS" != all ] && wants launcher-inactive; then
     # 7.53.4: the probe goes on to Kill Process, so the picture waits for it.
     SNAPSHOT_DELAY=22 MIN_WINDOWS=1 shot "launcher-inactive-${mode}" --aom-preview-launcher-inactive

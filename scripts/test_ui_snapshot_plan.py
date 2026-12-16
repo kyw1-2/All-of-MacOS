@@ -91,6 +91,11 @@ class SnapshotPlanTests(unittest.TestCase):
         self.assertEqual({row.split()[0] for row in self.enumerate(plan)},
                          {"tab01-980x652-light", "tab13-980x652-light", "launcher-light", "menubarpanel-light"})
 
+    def test_hangul_probe_is_explicit_only(self):
+        plan = PLAN.plan({"SNAPSHOT_SCOPE": "smoke", "SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": "launcher-hangul"})
+        self.assertEqual(self.enumerate(plan), ["launcher-hangul-light 1 --aom-preview-launcher-hangul --aom-preview-activate"])
+        self.assertFalse(any("launcher-hangul" in row for row in self.enumerate(PLAN.plan({}))))
+
     def test_launchers_are_panels_not_tabs(self):
         plan = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: [
             "AllOfMacOS/Views/Launcher/QuickCommandPalette+Results.swift",

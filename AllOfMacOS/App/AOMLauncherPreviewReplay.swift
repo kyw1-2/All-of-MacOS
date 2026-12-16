@@ -181,6 +181,10 @@ final class AOMLauncherPreviewReplay {
     /// part of what this shows.
     func startInactiveIfRequested() {
         let args = ProcessInfo.processInfo.arguments
+        if PresetManager.isUIPreview, args.contains("--aom-preview-launcher-hangul") {
+            startHangul()
+            return
+        }
         guard PresetManager.isUIPreview, args.contains("--aom-preview-launcher-inactive"), inactive.isEmpty else { return }
         inactive["stage"] = "starting"
         AOMLauncherController.previewKeepsAppInactive = true
@@ -330,6 +334,97 @@ final class AOMLauncherPreviewReplay {
             self.inactive["windowsAtEnd"] = self.otherWindows()
             if let watch = self.activationWatch { NotificationCenter.default.removeObserver(watch) }
             self.killProbe()
+        }
+    }
+
+    // MARK: One Return on real 2-Set Korean input (hosted previews only)
+
+    private(set) var hangul: [String: Any] = [:]
+    private let twoSet = "com.apple.inputmethod.Korean.2SetKorean"
+    private let hangulQuery = "activity 활동"
+
+    /// The fixture can only visit Activity. Count attempts at the production
+    /// dispatch boundary, including duplicate or misrouted Returns.
+    func allowsHangulProbeAction(id: String, query: String, open: Bool) -> Bool {
+        guard !hangul.isEmpty else { return true }
+        let count = (hangul["actions"] as? Int ?? 0) + 1
+        hangul["actions"] = count
+        let panel = AOMLauncherController.shared.previewPanel
+        let exact = id == "go.\(AOMMainTab.insights.rawValue)" && query == hangulQuery && open
+        hangul["expectedTarget"] = exact
+        let committed = panel?.composition.deliveringMarkedReturn == true
+            && panel?.queryEditorText?.marked == false && panel?.queryEditorText?.text == hangulQuery
+        hangul["nativeCommit"] = committed
+        return count == 1 && exact && committed
+    }
+
+    private func startHangul() {
+        let env = ProcessInfo.processInfo.environment
+        guard env["GITHUB_ACTIONS"] == "true", env["RUNNER_ENVIRONMENT"] == "github-hosted" else {
+            hangul["stage"] = "not-hosted"
+            return
+        }
+        hangul["stage"] = "opening"
+        after(0.6) {
+            AOMLauncherController.shared.show(query: "activity")
+            self.waitForHangulField(remaining: 180)
+        }
+    }
+
+    private func waitForHangulField(remaining: Int) {
+        guard let panel = AOMLauncherController.shared.previewPanel, panel.isVisible, panel.isKeyWindow,
+              panel.alphaValue == 1, !panel.holdsTyping, panel.queryEditorText?.text == "activity",
+              let editor = panel.firstResponder as? NSTextView else {
+            guard remaining > 0 else { hangul["stage"] = "no-query-editor"; return }
+            after(1.0 / 60) { self.waitForHangulField(remaining: remaining - 1) }
+            return
+        }
+        guard let tab = AppDelegate.current?.appState?.selectedMainTab, tab != .insights else {
+            hangul["stage"] = "no-distinct-start-page"
+            return
+        }
+        editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
+        let filter = [kTISPropertyInputSourceID as String: twoSet] as CFDictionary
+        guard let previous = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+              let previousID = PaletteInputSource.id(of: previous),
+              let korean = (TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource])?.first
+        else { hangul["stage"] = "input-source-unavailable"; return }
+        let enabled = (TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource])?.isEmpty == false
+        if !enabled, TISEnableInputSource(korean) != noErr { hangul["stage"] = "cannot-enable"; return }
+        func finish(_ stage: String) {
+            self.hangul["stage"] = stage
+            let result = TISSelectInputSource(previous)
+            self.after(0.35) {
+                let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+                self.hangul["restored"] = result == noErr && PaletteInputSource.id(of: current) == previousID
+                self.hangul["enabledAsBefore"] = enabled || TISDisableInputSource(korean) == noErr
+            }
+        }
+        guard TISSelectInputSource(korean) == noErr else { finish("cannot-select"); return }
+        after(0.5) {
+            guard editor.inputContext?.selectedKeyboardInputSource == self.twoSet else {
+                finish("input-source-not-visible-to-field")
+                return
+            }
+            // Real 2-Set keystrokes for 활동; no setMarkedText or direct action.
+            self.typeText(panel, " ghkfehd")
+            self.after(0.65) {
+                let now = panel.queryEditorText
+                self.hangul["marked"] = now?.marked == true
+                self.hangul["queryMatches"] = now?.text == self.hangulQuery
+                guard now?.marked == true, now?.text == self.hangulQuery, panel.isKeyWindow else {
+                    finish("no-matching-marked-query")
+                    return
+                }
+                self.hangul["prepared"] = panel.queryMarker?.prepareReturn?(self.hangulQuery) != nil
+                self.press(panel, 36)
+                self.after(0.9) {
+                    self.hangul["activity"] = AppDelegate.current?.appState?.selectedMainTab == .insights
+                    self.hangul["closed"] = !panel.isVisible
+                    self.hangul["stillMarked"] = panel.queryEditorText?.marked == true
+                    finish("done")
+                }
+            }
         }
     }
 

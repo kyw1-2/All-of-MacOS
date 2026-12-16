@@ -178,6 +178,7 @@ enum AOMPreviewSnapshot {
         let replay = AOMLauncherPreviewReplay.shared
         if replay.stage != "idle" { info["launcherReplayStage"] = replay.stage }
         if !replay.inactive.isEmpty { info["launcherInactive"] = replay.inactive }
+        if !replay.hangul.isEmpty { info["launcherHangul"] = replay.hangul }
         if let launcher = window as? AOMLauncherPanel {
             info["launcherKeyboard"] = [
                 "globalEditorKept": replay.editorKept,
