@@ -29,6 +29,53 @@ final class ActivityReportTests: XCTestCase {
         XCTAssertEqual(lines.map(\.status), ["Ran", "Ran", "Ran", "Detected", "Ran"])
     }
 
+    @MainActor func testFindSearchesRetainedEventsBeforeApplyingTheVisibleCap() throws {
+        let now = Date(timeIntervalSince1970: 1_800_003_600)
+        let earlier = GestureEvent(gesture: "⌥E", timestamp: now.addingTimeInterval(-500), fired: true,
+                                   triggerID: UUID(), triggerName: "정리 Work")
+        let latest = (0...AOMActivityLog.limit).map { n in
+            GestureEvent(gesture: "Click", timestamp: now.addingTimeInterval(-Double(n)), fired: true)
+        }.reversed()
+        let stats = GestureStatistics(testEvents: [earlier] + Array(latest))
+        let projection = StatisticsView.ActivityProjection()
+        let snapshot = projection.read(stats, period: .week, now: now, includesBreakdown: false, calendar: utc)
+        let bar = try XCTUnwrap(snapshot.series.busiest?.start)
+        func find(_ query: String) -> [GestureEvent] {
+            projection.log(stats, snapshot: snapshot, period: .week, now: now, bucketStart: bar,
+                           runsOnly: true, calendar: utc, query: query)
+        }
+        let initial = find("")
+        XCTAssertEqual(initial.count, AOMActivityLog.limit)
+        XCTAssertFalse(initial.contains(earlier))
+        XCTAssertEqual(find(" 정리 "), [earlier])
+        XCTAssertEqual(find("work"), [earlier])
+        XCTAssertEqual(find("⌥E"), [earlier])
+        XCTAssertTrue(find("missing").isEmpty)
+        XCTAssertEqual(find("   "), initial)
+        XCTAssertEqual(find(""), initial)
+        XCTAssertEqual(snapshot.series.total, AOMActivityLog.limit + 2)
+        stats.reset()
+        XCTAssertTrue(find("정리").isEmpty)
+    }
+
+    func testEventFindNeverWidensThePeriodBarOrType() {
+        let now = Date(timeIntervalSince1970: 1_800_003_600)
+        func item(_ age: TimeInterval, fired: Bool = true) -> GestureEvent {
+            GestureEvent(gesture: "Wheel", timestamp: now.addingTimeInterval(-age), fired: fired, triggerName: "Mac")
+        }
+        let history = [item(86400), item(180), item(10), item(0, fired: false), item(-1)]
+        func find(_ query: String, runsOnly: Bool) -> [GestureEvent] {
+            AOMActivityLog.events(history, now: now, within: 60, bucketStart: now,
+                                  hourly: false, runsOnly: runsOnly, calendar: utc, query: query)
+        }
+        XCTAssertEqual(find("wheel", runsOnly: true), [item(10)])
+        XCTAssertEqual(find("wheel", runsOnly: false), [item(0, fired: false), item(10)])
+        XCTAssertEqual(find("Mac", runsOnly: false), [item(10)], "A detection hides its run name")
+        XCTAssertTrue(AOMActivityLog.events(history, now: now, within: 60,
+                                            bucketStart: now.addingTimeInterval(-86400), hourly: false,
+                                            runsOnly: false, calendar: utc, query: "Wheel").isEmpty)
+    }
+
     @MainActor func testNoRecentRunsCanStillRevealDetectedInputsOrLifetimeTotals() {
         typealias Route = StatisticsView.EmptyRoute
         XCTAssertEqual(Route(hasInputs: true, olderRuns: true), .inputs)

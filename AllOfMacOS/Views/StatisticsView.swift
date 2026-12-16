@@ -17,6 +17,9 @@ struct StatisticsView: View {
     /// The bar under the pointer (or clicked): its exact value is shown on
     /// the chart (design-3.4.0 #169).
     @State private var selectedBucket: Date?
+    @State private var requestEventFind = false
+    @State private var eventQuery = ""
+    private enum Anchor: Hashable { case log }
     /// D30: the event log shows runs only, or every input.
     @AppStorage("AOMInsightsLogRunsOnly") private var logRunsOnly = true
     /// 7.36 (spec §08): the totals and most-used inputs fold under the log.
@@ -133,15 +136,18 @@ struct StatisticsView: View {
         }
 
         func log(_ stats: GestureStatistics, snapshot: Snapshot, period: Period, now: Date, bucketStart: Date?,
-                 runsOnly: Bool, calendar: Calendar = .current) -> [GestureEvent] {
+                 runsOnly: Bool, calendar: Calendar = .current, query: String = "") -> [GestureEvent] {
             let events = stats.events
             let unit = snapshot.series.unit
-            guard let last, source === stats, last.snapshot === snapshot,
+            // Never search just the 50 cached offsets or retain user queries
+            // in the chart cache. Search the full in-scope log before capping.
+            guard query.isEmpty, let last, source === stats, last.snapshot === snapshot,
                   last.revision == stats.eventRevision, last.period == period,
                   last.calendar == calendar, last.valid.contains(now),
                   bucketStart == nil || snapshot.series.buckets.contains(where: { $0.start == bucketStart }) else {
                 return AOMActivityLog.events(events, now: now, within: period.interval, bucketStart: bucketStart,
-                                             hourly: unit == .hour, runsOnly: runsOnly, calendar: calendar, bucketUnit: unit)
+                                             hourly: unit == .hour, runsOnly: runsOnly, calendar: calendar,
+                                             bucketUnit: unit, query: query)
             }
             let key = LogKey(date: bucketStart, runsOnly: runsOnly)
             if let offsets = visited[key] { return offsets.map { events[$0] } }
@@ -197,6 +203,7 @@ struct StatisticsView: View {
         .confirmationDialog("Reset gesture statistics?", isPresented: $confirmingReset) {
             Button("Reset Statistics", role: .destructive) {
                 selectedBucket = nil
+                eventQuery = ""
                 stats.reset()
                 toast.show("Statistics reset; counting starts again now")
             }
@@ -216,56 +223,82 @@ struct StatisticsView: View {
             let hasInputs = period == .all && series.buckets.isEmpty
                 ? stats.events.contains(where: { !$0.fired && $0.timestamp <= now })
                 : figures.detected > 0
-            AOMPage {
-                // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §08, UX-06): the time
-                // axis across the full width first, the events of the chosen
-                // span right under it (Timing); the totals and the most-used
-                // inputs fold below, as the record's captions.
-                if series.buckets.isEmpty {
-                    if logRunsOnly || !hasInputs { noRuns(figures, hasInputs: hasInputs) }
-                } else {
-                    activitySection(snapshot, now: now, wide: geometry.size.width >= AOMSize.readableText + AOMSpace.pageMargin * 2)
-                }
-                if !series.buckets.isEmpty || (hasInputs && !logRunsOnly) {
-                    eventLogSection(snapshot, now: now)
-                }
-                DisclosureGroup(isExpanded: $showsTotals) {
-                    if showsTotals {
-                        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                            AOMSection("Overview", detail: snapshot.partial ? "Partial history" : nil, padding: AOMSpace.x1) {
-                                if snapshot.partial {
-                                    AOMInfoButton("The log kept only the latest \(GestureStatistics.recentEventLimit.formatted()) events. All Time uses the full totals.", topic: "Partial history")
-                                }
-                                Button("Reset Statistics…") { confirmingReset = true }
-                                    .controlSize(.small)
-                                    .disabled(stats.totalGestures == 0 && stats.totalFired == 0)
-                                    .help("Start counting again from zero")
-                            } content: {
-                                overviewStrip(figures)
-                            }
-                            switch layout {
-                            case .threeColumns, .twoColumns:
-                                HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
-                                    mostUsedSection(figures)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                                        inputsSection
-                                        configurationSection
-                                    }
-                                    .frame(width: layout == .threeColumns ? AOMSize.tileMax : AOMSize.drawerWidth.lowerBound)
-                                }
-                            case .stacked:
-                                mostUsedSection(figures)
-                                inputsSection
-                                configurationSection
-                            }
+            let hasLog = !series.buckets.isEmpty || (hasInputs && !logRunsOnly)
+            ScrollViewReader { reader in
+                gesturesContent(snapshot, layout: layout, now: now, width: geometry.size.width,
+                                hasInputs: hasInputs, hasLog: hasLog)
+                    .background {
+                        // The log can be outside the lazy stack after Run Counts
+                        // is expanded. Publish Find even before its field exists.
+                        if hasLog {
+                            Color.clear.aomPageFocusedSceneValue(\.pageFind, AOMPageFind {
+                                requestEventFind = true
+                                reader.scrollTo(Anchor.log, anchor: .top)
+                            })
                         }
-                        .padding(.top, AOMSpace.x2)
                     }
-                } label: {
-                    Text("Totals and Most-Used Inputs")
-                        .aomText(AOMFont.section, AOMColor.text)
+                    .onChange(of: hasLog) { _, present in
+                        if !present { requestEventFind = false; eventQuery = "" }
+                    }
+                    .onDisappear { requestEventFind = false }
+            }
+        }
+    }
+
+    private func gesturesContent(_ snapshot: ActivityProjection.Snapshot, layout: Layout, now: Date,
+                                 width: CGFloat, hasInputs: Bool, hasLog: Bool) -> some View {
+        let figures = snapshot.figures
+        let series = snapshot.series
+        return AOMPage {
+            // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §08, UX-06): the time
+            // axis across the full width first, the events of the chosen
+            // span right under it (Timing); the totals and the most-used
+            // inputs fold below, as the record's captions.
+            if series.buckets.isEmpty {
+                if logRunsOnly || !hasInputs { noRuns(figures, hasInputs: hasInputs) }
+            } else {
+                activitySection(snapshot, now: now, wide: width >= AOMSize.readableText + AOMSpace.pageMargin * 2)
+            }
+            if hasLog {
+                eventLogSection(snapshot, now: now, narrow: width < 620)
+                    .id(Anchor.log)
+            }
+            DisclosureGroup(isExpanded: $showsTotals) {
+                if showsTotals {
+                    VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                        AOMSection("Overview", detail: snapshot.partial ? "Partial history" : nil, padding: AOMSpace.x1) {
+                            if snapshot.partial {
+                                AOMInfoButton("The log kept only the latest \(GestureStatistics.recentEventLimit.formatted()) events. All Time uses the full totals.", topic: "Partial history")
+                            }
+                            Button("Reset Statistics…") { confirmingReset = true }
+                                .controlSize(.small)
+                                .disabled(stats.totalGestures == 0 && stats.totalFired == 0)
+                                .help("Start counting again from zero")
+                        } content: {
+                            overviewStrip(figures)
+                        }
+                        switch layout {
+                        case .threeColumns, .twoColumns:
+                            HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
+                                mostUsedSection(figures)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                                    inputsSection
+                                    configurationSection
+                                }
+                                .frame(width: layout == .threeColumns ? AOMSize.tileMax : AOMSize.drawerWidth.lowerBound)
+                            }
+                        case .stacked:
+                            mostUsedSection(figures)
+                            inputsSection
+                            configurationSection
+                        }
+                    }
+                    .padding(.top, AOMSpace.x2)
                 }
+            } label: {
+                Text("Totals and Most-Used Inputs")
+                    .aomText(AOMFont.section, AOMColor.text)
             }
         }
     }
@@ -553,96 +586,127 @@ struct StatisticsView: View {
     }
 #endif
 
-    private func eventLogSection(_ snapshot: ActivityProjection.Snapshot, now: Date) -> some View {
+    private func eventLogSection(_ snapshot: ActivityProjection.Snapshot, now: Date, narrow: Bool) -> some View {
         let series = snapshot.series
-        let filter = eventFilter
-        let runsOnly = filter.wrappedValue
         let bucketStart = bucket(at: selectedBucket, in: series)?.start
-        let shown = projection.log(stats, snapshot: snapshot, period: period, now: now,
-                                    bucketStart: bucketStart, runsOnly: runsOnly)
-        let scope = bucketStart.map(series.detailLabel(for:)) ?? period.rawValue
-        // 7.36 (frontend-design: structure is information; Web Interface
-        // Guidelines: content handling): the log sits under its days, and a
-        // run of the same input with the same result is one line with a
-        // count — not five identical rows each with the full date.
-        let days = AOMActivityLog.days(shown)
-        return AOMSection("Event Log", detail: shown.isEmpty ? scope : "\(scope) · \(shown.count == AOMActivityLog.limit ? "Latest " : "")\(shown.count.formatted()) \(shown.count == 1 ? "event" : "events")",
-                          help: "The latest \(AOMActivityLog.limit) recorded events in the selected period or bar.") {
-            Picker("Event type", selection: filter) {
-                Text("Runs").tag(true)
-                Text("All Events").tag(false)
-            }
-            .aomSegmented()
-            .labelsHidden()
-            .fixedSize()
-            .controlSize(.regular)
-            .help("All Events includes both detected inputs and automation runs.")
+        let scope = bucketStart.map(series.detailLabel(for:)) ?? (period == .all ? "Recent log" : period.rawValue)
+        return EventLog(query: $eventQuery, requestFind: $requestEventFind, runsOnly: eventFilter,
+                        scope: scope, now: now, narrow: narrow, focused: bucketStart != nil) { runs, query in
+            projection.log(stats, snapshot: snapshot, period: period, now: now,
+                           bucketStart: bucketStart, runsOnly: runs, query: query)
+        }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-            .aomPreviewSection("activity.scope", [
-                "focused": bucketStart != nil, "runsOnly": runsOnly, "events": shown.count,
-                "hasDetections": shown.contains { !$0.fired }, "hasRuns": shown.contains { $0.fired }
-            ])
-            .onAppear {
-                if Self.previewPeak { selectedBucket = series.busiest?.start }
-            }
+        .onAppear {
+            if Self.previewPeak { selectedBucket = series.busiest?.start }
+        }
 #endif
-        } content: {
-            if shown.isEmpty {
-                AOMInlineEmpty(symbol: "list.bullet.rectangle",
-                               message: runsOnly ? "No runs recorded in this period." : "No events recorded in this period.")
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    // Imported events can return to a previous day. These rows
-                    // hold no state; use the section position, not a repeated date.
-                    ForEach(Array(days.enumerated()), id: \.offset) { dayIndex, day in
-                        Text(AOMActivityLog.dayTitle(day.start, now: now))
-                            .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
-                            .padding(.horizontal, AOMSpace.rowInset)
-                            .padding(.top, dayIndex == 0 ? AOMSpace.x2 : AOMSpace.x3)
-                            .padding(.bottom, AOMSpace.x1)
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(Array(day.lines.enumerated()), id: \.offset) { index, line in
-                            eventLine(line, showsDivider: index > 0)
+    }
+
+    /// Only the list reads query while typing; do not recompute charts or
+    /// lifetime totals per keystroke. No query is persisted or logged.
+    private struct EventLog: View {
+        @Binding var query: String
+        @Binding var requestFind: Bool
+        @Binding var runsOnly: Bool
+        let scope: String
+        let now: Date
+        let narrow: Bool
+        let focused: Bool
+        let events: (Bool, String) -> [GestureEvent]
+
+        var body: some View {
+            let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            let shown = events(runsOnly, term)
+            let days = AOMActivityLog.days(shown)
+            let unit = term.isEmpty ? (shown.count == 1 ? "event" : "events") : (shown.count == 1 ? "match" : "matches")
+            let count = "\(shown.count == AOMActivityLog.limit ? "Latest " : "")\(shown.count.formatted()) \(unit)"
+            let controls = narrow ? AnyLayout(VStackLayout(alignment: .trailing, spacing: AOMSpace.x1))
+                                  : AnyLayout(HStackLayout(spacing: AOMSpace.x2))
+            return AOMSection("Event Log", detail: "\(scope) · \(count)",
+                              help: "Shows up to \(AOMActivityLog.limit) recent matches. Search filters this log, not the chart.") {
+                controls {
+                    AOMToolbarSearchField(text: $query, prompt: "Filter events", focusRequest: $requestFind)
+                        .frame(width: narrow ? 160 : 194)
+                        .accessibilityLabel("Filter events by input or automation name")
+                        .help("Find an input or automation in this period (⌘F)")
+                    Picker("Event type", selection: $runsOnly) {
+                        Text("Runs").tag(true)
+                        Text("All Events").tag(false)
+                    }
+                    .aomSegmented()
+                    .labelsHidden()
+                    .fixedSize()
+                    .controlSize(.regular)
+                    .help("All Events includes both detected inputs and automation runs.")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                    .aomPreviewSection("activity.scope", [
+                        "focused": focused, "runsOnly": runsOnly, "events": shown.count,
+                        "hasDetections": shown.contains { !$0.fired }, "hasRuns": shown.contains { $0.fired }
+                    ])
+#endif
+                }
+            } content: {
+                if shown.isEmpty, !term.isEmpty {
+                    AOMInlineEmpty(symbol: "magnifyingglass",
+                                   message: runsOnly ? "No matching runs in this range." : "No matching events in this range.",
+                                   actionTitle: "Clear Search") { query = "" }
+                } else if shown.isEmpty {
+                    AOMInlineEmpty(symbol: "list.bullet.rectangle",
+                                   message: runsOnly ? "No runs recorded in this range." : "No events recorded in this range.")
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        // Imported events can return to a previous day. These rows
+                        // hold no state; use the section position, not a repeated date.
+                        ForEach(Array(days.enumerated()), id: \.offset) { dayIndex, day in
+                            Text(AOMActivityLog.dayTitle(day.start, now: now))
+                                .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
+                                .padding(.horizontal, AOMSpace.rowInset)
+                                .padding(.top, dayIndex == 0 ? AOMSpace.x2 : AOMSpace.x3)
+                                .padding(.bottom, AOMSpace.x1)
+                                .accessibilityAddTraits(.isHeader)
+                            ForEach(Array(day.lines.enumerated()), id: \.offset) { index, line in
+                                eventLine(line, showsDivider: index > 0)
+                            }
                         }
                     }
                 }
             }
         }
-    }
 
-    /// One line of the log: the time (or the span of a run), the input, how
-    /// many times in a row, and the result.
-    private func eventLine(_ line: AOMActivityLog.Line, showsDivider: Bool) -> some View {
-        HStack(spacing: AOMSpace.x3) {
-            Text(AOMActivityLog.timeText(line))
-                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
-                .frame(minWidth: 72, alignment: .leading)
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(line.title)
-                    .font(AOMFont.body.weight(.medium))
-                    .lineLimit(1).truncationMode(.middle).help(line.title)
-                if let detail = line.detail {
-                    Text(detail).aomText(AOMFont.caption, AOMColor.textGuide)
-                        .lineLimit(1).truncationMode(.middle).help(detail)
+        /// One line of the log: the time (or the span of a run), the input, how
+        /// many times in a row, and the result.
+        private func eventLine(_ line: AOMActivityLog.Line, showsDivider: Bool) -> some View {
+            HStack(spacing: AOMSpace.x3) {
+                Text(AOMActivityLog.timeText(line))
+                    .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                    .frame(minWidth: 72, alignment: .leading)
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text(line.title)
+                        .font(AOMFont.body.weight(.medium))
+                        .lineLimit(1).truncationMode(.middle).help(line.title)
+                    if let detail = line.detail {
+                        Text(detail).aomText(AOMFont.caption, AOMColor.textGuide)
+                            .lineLimit(1).truncationMode(.middle).help(detail)
+                    }
                 }
+                .padding(.vertical, AOMSpace.x1)
+                if line.count > 1 {
+                    Text("\(line.count.formatted()) times")
+                        .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textGuide)
+                        .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
+                        .padding(.vertical, AOMSpace.x0_5)
+                        .background(AOMColor.sunken, in: Capsule())
+                }
+                Spacer(minLength: AOMSpace.x2)
+                Label(line.status, systemImage: line.fired ? "play.circle" : "waveform.path")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize()
             }
-            .padding(.vertical, AOMSpace.x1)
-            if line.count > 1 {
-                Text("\(line.count.formatted()) times")
-                    .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textGuide)
-                    .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
-                    .padding(.vertical, AOMSpace.x0_5)
-                    .background(AOMColor.sunken, in: Capsule())
-            }
-            Spacer(minLength: AOMSpace.x2)
-            Label(line.status, systemImage: line.fired ? "play.circle" : "waveform.path")
-                .aomText(AOMFont.callout, AOMColor.textGuide)
-                .fixedSize()
+            .frame(minHeight: AOMSize.rowSingle + AOMSpace.x2)
+            .padding(.horizontal, AOMSpace.rowInset)
+            .overlay(alignment: .top) { if showsDivider { AOMRowDivider(inset: AOMSpace.rowInset) } }
+            .accessibilityElement(children: .combine)
         }
-        .frame(minHeight: AOMSize.rowSingle + AOMSpace.x2)
-        .padding(.horizontal, AOMSpace.rowInset)
-        .overlay(alignment: .top) { if showsDivider { AOMRowDivider(inset: AOMSpace.rowInset) } }
-        .accessibilityElement(children: .combine)
     }
 
     /// The span next to the chosen one (from the newest when none is chosen).
@@ -978,13 +1042,15 @@ enum AOMActivityLog {
 
     static func events(_ events: [GestureEvent], now: Date, within interval: TimeInterval?, bucketStart: Date?,
                        hourly: Bool, runsOnly: Bool, calendar: Calendar = .current,
-                       bucketUnit: Calendar.Component? = nil) -> [GestureEvent] {
+                       bucketUnit: Calendar.Component? = nil, query: String = "") -> [GestureEvent] {
         recent(events, now: now, within: interval, bucketStart: bucketStart,
-               unit: bucketUnit ?? (hourly ? .hour : .day), runsOnly: runsOnly, calendar: calendar) { events[$0] }
+               unit: bucketUnit ?? (hourly ? .hour : .day), runsOnly: runsOnly, calendar: calendar,
+               query: query.trimmingCharacters(in: .whitespacesAndNewlines)) { events[$0] }
     }
 
     fileprivate static func recent<T>(_ events: [GestureEvent], now: Date, within interval: TimeInterval?, bucketStart: Date?,
-                                      unit: Calendar.Component, runsOnly: Bool, calendar: Calendar, collect: (Int) -> T) -> [T] {
+                                      unit: Calendar.Component, runsOnly: Bool, calendar: Calendar,
+                                      query: String = "", collect: (Int) -> T) -> [T] {
         let earliest = interval.map { now.addingTimeInterval(-$0) }
         let bin = bucketStart.flatMap { calendar.dateInterval(of: unit, for: $0) }
         var result: [T] = []
@@ -994,6 +1060,8 @@ enum AOMActivityLog {
             guard event.timestamp <= now else { continue }
             if runsOnly && !event.fired { continue }
             if let bin, !(bin.start..<bin.end).contains(event.timestamp) { continue }
+            if !query.isEmpty, !event.gesture.localizedStandardContains(query),
+               !(event.fired && event.triggerName?.localizedStandardContains(query) == true) { continue }
             result.append(collect(i))
             if result.count == limit { break }
         }
