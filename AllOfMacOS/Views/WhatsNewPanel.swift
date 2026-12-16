@@ -29,6 +29,16 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.7.0
+        Item(version: "8.7.0", symbol: "globe", title: "Time Zones, Dates and Currencies",
+             detail: "Type “time in tokyo”, “3pm pst in seoul”, “크리스마스까지”, “100일 후” or “100 usd in krw”. The answer shows above the results, and Return copies it.",
+             note: "New"),
+        Item(version: "8.7.0", symbol: "moon.fill", title: "Focus Sessions",
+             detail: "Start Focus Session, or type “focus 50m” or “집중 1시간”. Messaging, social and video apps stay hidden until the session ends.",
+             module: .focus, note: "New"),
+        Item(version: "8.7.0", symbol: "terminal", title: "Script Arguments in the Search",
+             detail: "Type a script's name, a space and its argument, then press Return once. The argument screen still opens for the name alone.",
+             note: "Improved"),
         // 8.6.0
         Item(version: "8.6.0", symbol: "star", title: "Manage Launcher Favorites",
              detail: "Star the selected app or command, spot saved favorites while searching, or reorder and remove them in Settings without running them.",

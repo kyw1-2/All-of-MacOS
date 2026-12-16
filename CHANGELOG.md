@@ -1,3 +1,10 @@
+## [8.7.0] - 2026-12-16 — Answers, Focus sessions and script arguments in the launcher
+
+- Time zones, days and currencies: "time in tokyo", "도쿄 시간", "3pm pst in seoul" and "뉴욕 오후 3시 서울" show the time there. "days until 12/25", "크리스마스까지", "d-day 2027-01-01", "100일 후" and "today + 30 days" count days. "100 usd in krw", "$100", "10만원 to usd" and "50 eur → jpy" convert money. The answer is pinned above the results and Return copies it. The European Central Bank's daily reference rates are fetched on first use and again after 12 hours; only that public file is requested, and the last rates are kept so a conversion works offline and names their day.
+- Focus sessions: Start Focus Session (25 minutes), or "focus 50m", "집중 1시간" or "pomodoro 25", hides messaging, social and video apps already open and any that come to the front, with a HUD that says how long is left. Nothing is quit and nothing is stored. End Focus Session stops it early; the session also ends at its time, when AOM quits or when the Focus module is turned off, and its rows belong to the Focus module.
+- Script arguments inline: "<script name or alias> <argument>" is pinned as one run, so one Return runs it (a script that asks first or shows full output still does). A bare name still opens the argument screen.
+- Ported from an unreleased 8.5 launcher branch onto 8.6.0. Its Korean one-Return and Favorites parts were left out, because 8.5.0 and 8.6.0 already ship those.
+
 ## [8.6.0] - 2026-12-16 — Keep the target, state and next action visible
 
 - Launcher and Settings: star the current app or supported command, recognize saved favorites while searching, and remove or reorder unavailable items without launching them. Find contextual actions using English or Korean wording.

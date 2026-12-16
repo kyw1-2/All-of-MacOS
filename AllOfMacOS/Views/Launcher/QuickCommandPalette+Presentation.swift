@@ -95,6 +95,7 @@ extension QuickCommandPalette {
         }
         // Every source of rows; hover and arrow keys reuse the cached list.
         .onReceive(clipboardStore.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(PaletteCurrencyRates.shared.$rates.dropFirst()) { _ in sourcesChanged() }
         .onReceive(ClipboardPreferences.shared.$concealSecrets.dropFirst().removeDuplicates()) { _ in sourcesChanged() }
         .onReceive(ClipboardPanelController.shared.state.objectWillChange) { _ in
             if navigation.current == .tool(.pasteStack) { sourcesChanged() }

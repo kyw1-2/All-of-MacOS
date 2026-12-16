@@ -182,7 +182,7 @@ extension AOMModuleSwitch {
         if id.hasPrefix("rules.") || id.hasPrefix("ruleitem.") || id == "go.\(AOMMainTab.folderRules.rawValue)" { return .folderRules }
         if id == "go.\(AOMMainTab.files.rawValue)" || id.hasPrefix("files.tool.") { return .files }
         if id == "go.\(AOMMainTab.textActions.rawValue)" { return .textActions }
-        if id == "go.\(AOMMainTab.focus.rawValue)" { return .focus }
+        if id == "go.\(AOMMainTab.focus.rawValue)" || id.hasPrefix("focus.") { return .focus }
         return nil
     }
 

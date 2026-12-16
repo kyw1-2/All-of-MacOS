@@ -178,7 +178,7 @@ extension QuickCommandPalette {
             return applicationItems().map(withHotkey)
         case .commands:
             let related = isSearching ? menuItems() + scriptRootItems() : []
-            let commands = keepAwakeDurationItems() + commandItems()
+            let commands = keepAwakeDurationItems() + focusDurationItems() + commandItems()
             return (commands + navigationItems() + related).map(withHotkey)
         case .automations:
             return automationItems().map(withHotkey)
@@ -192,9 +192,12 @@ extension QuickCommandPalette {
         items += upNextItems()
         items += emojiRootItems()
         items += calculatorItems()
-        let duration = keepAwakeDurationItems()
-        items += duration.isEmpty ? sentenceItems() : duration
+        let world = worldItems()
+        items += world
+        let duration = keepAwakeDurationItems() + focusDurationItems()
+        items += duration.isEmpty && world.isEmpty ? sentenceItems() : duration
         items += quicklinkItems()
+        items += scriptInlineArgumentItems()
         items += commandItems()
         items += automationItems()
         items += clipboardItems()
@@ -224,6 +227,38 @@ extension QuickCommandPalette {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
         GestureHUD.shared.show(title: "Copied", detail: announce)
+    }
+
+    /// 8.7 (from 8.5, Raycast's calculator): the time somewhere ("time in tokyo",
+    /// "3pm pst in seoul"), days to a date ("크리스마스까지", "100일 후") and
+    /// money ("100 usd in krw", "10만원"), pinned and copied like a sum.
+    private func worldItems() -> [PaletteItem] {
+        guard isSearching, AOMCalculator.evaluate(trimmed) == nil else { return [] }
+        var answer = AOMWorldClock.answer(trimmed) ?? AOMDateMath.answer(trimmed)
+        if answer == nil {
+            let money = PaletteCurrencyRates.shared
+            guard let request = AOMCurrency.parse(trimmed, known: money.known) else { return [] }
+            money.refreshIfStale()
+            answer = AOMCurrency.answer(request, home: money.home, rates: money.rates, date: money.day)
+            if answer == nil {
+                return [PaletteItem(id: "calculator.world", title: "Getting Exchange Rates…",
+                                    subtitle: "The ECB's daily rates · needs the internet once", icon: "dollarsign.circle",
+                                    section: .calculator, primary: PaletteAction(title: "Wait", effect: .stay) {},
+                                    placement: .pinned, accessory: "Currency")]
+            }
+        }
+        guard let answer else { return [] }
+        var row = PaletteItem(
+            id: "calculator.world", title: answer.title, subtitle: answer.subtitle, icon: "equal.square", section: .calculator,
+            primary: PaletteAction(title: "Copy Answer", symbol: "doc.on.doc") {
+                close(); copyToClipboard(answer.copy, announce: answer.title)
+            },
+            secondaries: [PaletteAction(title: "Copy Full Answer", symbol: "text.quote", quickRole: .copy) {
+                close(); copyToClipboard("\(answer.title) (\(answer.subtitle))", announce: answer.title)
+            }],
+            placement: .pinned, accessory: answer.kind.rawValue)
+        row.sendText = answer.copy
+        return [row]
     }
 
     private func calculatorItems() -> [PaletteItem] {
@@ -277,6 +312,21 @@ extension QuickCommandPalette {
                 KeepAwakeService.shared.start(minutes: request.minutes, keepDisplay: request.keepDisplay)
             },
             placement: .pinned, accessory: KeepAwakeService.shared.isActive ? "Replaces session" : nil)
+        row.usesCatalogCaption = true
+        return [row]
+    }
+
+    /// 8.7 (from 8.5, Raycast Focus): "focus 50m", "집중 1시간" is that session,
+    /// pinned above the results like a Keep Awake length; Return starts it.
+    private func focusDurationItems() -> [PaletteItem] {
+        guard isSearching, let minutes = KeepAwakeDurationQuery.focusMinutes(trimmed) else { return [] }
+        let ends = Date().addingTimeInterval(TimeInterval(minutes * 60)).formatted(date: .omitted, time: .shortened)
+        var row = PaletteItem(
+            id: "focus.custom", title: "Focus for \(KeepAwakeDurationQuery.title(minutes: minutes))",
+            subtitle: "Until \(ends) · messaging, social and video apps stay hidden · 집중 모드", icon: "moon.fill",
+            section: .commands,
+            primary: PaletteAction(title: "Start") { close(); FocusSession.shared.start(minutes: minutes) },
+            placement: .pinned, accessory: FocusSession.shared.endsAt != nil ? "Replaces session" : nil)
         row.usesCatalogCaption = true
         return [row]
     }
@@ -411,6 +461,15 @@ extension QuickCommandPalette {
                 keywords: "presentify magnifier magnify zoom lens loupe pointer present 돋보기 확대 렌즈 발표") { PresenterOverlay.shared.togglePointer(.magnifier) }
         command("scratchpad", "Scratchpad", "Notes at the screen edge; a line ending in = adds up · 스크래치패드", "note.text",
                 keywords: "sidenotes scratch scratchpad notes jot sticky memo calculator 메모 스크래치 노트 계산") { ScratchpadController.shared.toggle() }
+        if let left = FocusSession.shared.minutesLeft {
+            command("focus.end", "End Focus Session", "\(KeepAwakeDurationQuery.title(minutes: left)) left · 집중 끝내기", "moon.zzz",
+                    keywords: "focus end stop session pomodoro 집중 종료 끝내기 포커스") { FocusSession.shared.stop(announce: true) }
+        } else {
+            command("focus.start", "Start Focus Session", "25 minutes; type “focus 50m” for another length · 집중 모드", "moon.fill",
+                    keywords: "focus session pomodoro block distraction apps 집중 모드 방해 차단 뽀모도로 포커스") {
+                FocusSession.shared.start(minutes: 25)
+            }
+        }
         command("vault.2fa", "2FA Codes", "Two-factor codes after Touch ID · 2단계 인증 코드", "lock.shield",
                 keywords: "2fa totp otp authenticator step two two-factor verification code 인증 코드 2단계 otp") { AOMFileToolsLauncher.twoFactorCodes() }
         for account in TwoFactorVault.shared.accounts {

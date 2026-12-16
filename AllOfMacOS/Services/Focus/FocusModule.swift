@@ -105,7 +105,11 @@ enum FocusModule {
 
     /// 7.3: the module switch. Idle-app rules and break reminders stop; the
     /// lists and the activity stay.
-    static func stop() { environment.moduleOn = false }
+    static func stop() {
+        environment.moduleOn = false
+        // 8.7: a running Focus session ends with its module.
+        FocusSession.shared.stop(announce: false)
+    }
 
     /// The status menu's Productivity item: "Quit Idle Apps Now" while there
     /// are idle-app rules.
