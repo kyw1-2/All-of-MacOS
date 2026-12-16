@@ -941,6 +941,41 @@ enum FolderRulesPreviewPage {
         let here = Set(visible.lazy.filter { $0.state == .willRun }.map(\.id))
         return picked.count - here.lazy.filter { picked.contains($0) }.count
     }
+
+    enum Scope: String, CaseIterable {
+        case all = "All"
+        case ready = "Ready"
+        case other = "Not Eligible"
+        case picked = "Selected"
+
+        func count(total: Int, tally: FolderPreviewTally) -> Int {
+            switch self {
+            case .all: total
+            case .ready: tally.ready
+            case .other: total - tally.ready
+            case .picked: tally.pickedReady
+            }
+        }
+
+        /// Never allocate a second copy of a large preview just to show
+        /// eight icons. Keep the unfiltered path a direct array slice.
+        func items(in preview: FolderRulePreview, range: Range<Int>, picked: Set<String>) -> [FolderRulePreviewItem] {
+            if self == .all { return Array(preview.items[range]) }
+            var results: [FolderRulePreviewItem] = []
+            var index = 0
+            for item in preview.items {
+                if index >= range.upperBound { break }
+                if self == .other {
+                    guard item.state != .willRun else { continue }
+                } else {
+                    guard item.state == .willRun, self != .picked || picked.contains(item.id) else { continue }
+                }
+                if index >= range.lowerBound { results.append(item) }
+                index += 1
+            }
+            return results
+        }
+    }
 }
 
 struct FolderRulesResultTable: View {
@@ -948,6 +983,7 @@ struct FolderRulesResultTable: View {
     @ObservedObject var engine: FolderRulesEngine
     let rule: FolderRule
     @State private var page = 0
+    @State private var scope = FolderRulesPreviewPage.Scope.all
     @State private var confirmation: FolderRulesPageModel.RunReview?
 
     var body: some View {
@@ -972,54 +1008,99 @@ struct FolderRulesResultTable: View {
             } else if stale {
                 AOMInlineEmpty(symbol: "clock.arrow.circlepath", message: "The rule changed. Refresh to see the new results.")
             } else if let preview = current {
-                results(preview, readyCount: tally?.ready ?? 0, currentPicks: currentPicks)
+                if let problem = preview.folderState.problem {
+                    AOMInlineEmpty(symbol: "exclamationmark.triangle", message: problem)
+                } else if preview.items.isEmpty {
+                    AOMInlineEmpty(symbol: "checkmark.circle", message: "Checked \(preview.scanned) items. Nothing will change.")
+                } else if let tally {
+                    results(preview, tally: tally, currentPicks: currentPicks)
+                }
             } else {
                 AOMInlineEmpty(symbol: "eye", message: "Refresh to check the folder without changing any files.")
             }
         }
         .onChange(of: model.previewLoading) { _, loading in
-            if loading { page = 0; confirmation = nil }
+            if loading { show(.all) }
         }
-        .onChange(of: rule) { _, _ in confirmation = nil }
+        .onChange(of: rule) { _, _ in show(.all) }
+        .onChange(of: tally?.pickedReady) { _, n in
+            if scope == .picked && (n ?? 0) == 0 { show(.all) }
+        }
     }
 
-    @ViewBuilder private func results(_ preview: FolderRulePreview, readyCount: Int, currentPicks: Bool) -> some View {
-        if let problem = preview.folderState.problem {
-            AOMInlineEmpty(symbol: "exclamationmark.triangle", message: problem)
-        } else if preview.items.isEmpty {
-            AOMInlineEmpty(symbol: "checkmark.circle", message: "Checked \(preview.scanned) items. Nothing will change.")
-        } else {
-            let range = FolderRulesPreviewPage.range(page: page, count: preview.items.count)
-            let items = Array(preview.items[range])
-            if readyCount > 0 {
-                selectionBar(readyCount, currentPicks: currentPicks)
-                let other = FolderRulesPreviewPage.offPageCount(model.pickedPreviewItems, visible: items)
-                if other > 0 {
-                    Label("\(other) selected on other pages", systemImage: "checklist")
-                        .aomText(AOMFont.callout, AOMColor.textGuide)
-                        .padding(.horizontal, AOMSpace.rowInset)
-                        .padding(.bottom, AOMSpace.x2)
+    private func show(_ next: FolderRulesPreviewPage.Scope) {
+        scope = next
+        page = 0
+        confirmation = nil
+    }
+
+    @ViewBuilder private func results(_ preview: FolderRulePreview, tally: FolderPreviewTally, currentPicks: Bool) -> some View {
+        let total = preview.items.count
+        let count = scope.count(total: total, tally: tally)
+        let range = FolderRulesPreviewPage.range(page: page, count: count)
+        let items = scope.items(in: preview, range: range, picked: model.pickedPreviewItems)
+        previewControls(tally: tally, total: total, items: items, currentPicks: currentPicks)
+        ViewThatFits(in: .horizontal) {
+            table(items)
+            VStack(spacing: 0) {
+                ForEach(items) { item in
+                    FolderRulesPreviewRow(item: item,
+                                          picked: item.state == .willRun ? model.pickedPreviewItems.contains(item.id) : nil,
+                                          onPick: { model.togglePicked(item) })
                 }
             }
-            ViewThatFits(in: .horizontal) {
-                table(items)
-                VStack(spacing: 0) {
-                    ForEach(items) { item in
-                        FolderRulesPreviewRow(item: item,
-                                              picked: item.state == .willRun ? model.pickedPreviewItems.contains(item.id) : nil,
-                                              onPick: { model.togglePicked(item) })
+        }
+        if count > FolderRulesPreviewPage.size {
+            HStack(spacing: AOMSpace.x2) {
+                Text("\(range.lowerBound + 1)–\(range.upperBound) of \(count)")
+                    .font(AOMFont.callout.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
+                Spacer()
+                Button("Previous") { page = range.lowerBound / FolderRulesPreviewPage.size - 1 }.disabled(range.lowerBound == 0)
+                Button("Next") { page = range.upperBound / FolderRulesPreviewPage.size }.disabled(range.upperBound == count)
+            }
+            .padding(AOMSpace.rowInset)
+        }
+    }
+
+    @ViewBuilder private func previewControls(tally: FolderPreviewTally, total: Int,
+                                              items: [FolderRulePreviewItem], currentPicks: Bool) -> some View {
+        if (tally.ready > 0 && tally.ready < total) || (total > FolderRulesPreviewPage.size && tally.pickedReady > 0) {
+            Picker("Show", selection: Binding(get: { scope }, set: show)) {
+                ForEach(FolderRulesPreviewPage.Scope.allCases, id: \.self) { choice in
+                    let n = choice.count(total: total, tally: tally)
+                    if n > 0 && (choice != .ready || n != total) {
+                        Text("\(choice.rawValue) (\(n))").tag(choice)
                     }
                 }
             }
-            if preview.items.count > FolderRulesPreviewPage.size {
-                HStack(spacing: AOMSpace.x2) {
-                    Text("\(range.lowerBound + 1)–\(range.upperBound) of \(preview.items.count)")
-                        .font(AOMFont.callout.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
-                    Spacer()
-                    Button("Previous") { page -= 1 }.disabled(range.lowerBound == 0)
-                    Button("Next") { page += 1 }.disabled(range.upperBound == preview.items.count)
+            .pickerStyle(.menu)
+            .accessibilityLabel("Filter preview results")
+            .padding(.horizontal, AOMSpace.rowInset)
+            .padding(.top, AOMSpace.rowInset)
+            .help("Filter this preview without changing the rule or your selection.")
+        }
+        if scope == .other {
+            // There is deliberately no way to select all or run files
+            // while every eligible target is outside the current filter.
+            if tally.pickedReady > 0 {
+                Button("Show \(tally.pickedReady) Selected") { show(.picked) }
+                    .buttonStyle(.link)
+                    .padding(.horizontal, AOMSpace.rowInset)
+                    .padding(.top, AOMSpace.x2)
+            }
+        } else if tally.ready > 0 {
+            selectionBar(tally.ready, currentPicks: currentPicks)
+            let other = FolderRulesPreviewPage.offPageCount(model.pickedPreviewItems, visible: items)
+            if other > 0 && tally.pickedReady > 0 {
+                HStack {
+                    Label("\(other) selected on other pages", systemImage: "checklist")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                    if scope != .picked {
+                        Button("Show Selected") { show(.picked) }.buttonStyle(.link)
+                    }
                 }
-                .padding(AOMSpace.rowInset)
+                .padding(.horizontal, AOMSpace.rowInset)
+                .padding(.bottom, AOMSpace.x2)
             }
         }
     }
@@ -1030,15 +1111,17 @@ struct FolderRulesResultTable: View {
         let available = currentPicks && !model.hasConflict && !engine.isRunning && rule.problems.isEmpty
         let guidance = reviewGuidance(count: count, available: available)
         HStack(spacing: AOMSpace.x2) {
-            Button(all ? "Deselect All" : "Select All (\(readyCount))") { model.pickAll(!all) }
-                .buttonStyle(.link)
-                // 8.3 (UI pass; HIG: unavailable shows disabled): the
-                // read-only examples can't pick, so the link doesn't look live.
-                .disabled(FolderRulesPageSamples.enabled)
-                .monospacedDigit()
-                .accessibilityLabel(all ? "Deselect all eligible items" :
-                    "Select \(readyCount) eligible \(readyCount == 1 ? "item" : "items") across all pages")
-                .help("Select or clear all files that would run, including other pages")
+            if scope == .picked {
+                Button("Show All Results") { show(.all) }.buttonStyle(.link)
+            } else {
+                Button(all ? "Deselect All" : "Select All (\(readyCount))") { model.pickAll(!all) }
+                    .buttonStyle(.link)
+                    .disabled(FolderRulesPageSamples.enabled)
+                    .monospacedDigit()
+                    .accessibilityLabel(all ? "Deselect all eligible items" :
+                        "Select \(readyCount) eligible \(readyCount == 1 ? "item" : "items") across all pages")
+                    .help("Select or clear all files that would run, including other pages")
+            }
             Spacer(minLength: 0)
             // 7.67 (redesign P1): the preview is the review; running is its
             // own step, with a last look that gives the counts and the clashes.
