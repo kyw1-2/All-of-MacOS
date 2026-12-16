@@ -61,7 +61,9 @@ struct MenuBarLayoutEditor: View {
     private var hiderOn: Bool { modules.isOn(.menuBarHider) || model.isSample }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+        // Keep each configured lane within the minimum viewport even with
+        // the selected-item row open. Button and icon hit areas are unchanged.
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
             if let applied { presetRow(applied).disabled(model.mirrorReadOnly) }
             if !AXIsProcessTrusted() && !model.isSample {
                 permissionNotice
@@ -600,7 +602,7 @@ struct MenuBarLayoutEditor: View {
                 }
             }
             .padding(.horizontal, AOMSpace.x3)
-            .padding(.vertical, AOMSpace.x2)
+            .padding(.vertical, AOMSpace.x1)
             .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Selected icon")
