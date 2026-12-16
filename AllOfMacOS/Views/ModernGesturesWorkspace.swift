@@ -739,6 +739,12 @@ struct ModernGesturesWorkspace: View {
                     searchQuery = ""
                     searchPresented = true
                 }
+                #if DEBUG || AOM_INTERNAL_PREVIEWS
+                .aomPreviewSection("automation.recovery", [
+                    "input": selectedDeviceCategory != .all, "search": !searchQuery.isEmpty,
+                    "results": page.ordered.count, "selected": page.explicit != nil, "preview": page.selected != nil
+                ])
+                #endif
             }
         }
     }
@@ -1700,6 +1706,9 @@ struct ModernGesturesWorkspace: View {
         if ProcessInfo.processInfo.arguments.contains("--aom-preview-automation-filter") {
             selectedDeviceCategory = .keyboard
             selectScope(.all)
+            if ProcessInfo.processInfo.arguments.contains("--aom-preview-automation-no-match") {
+                searchQuery = "Invoice reminder"
+            }
         }
         // Keep the actual page layout and selection policy in the snapshot.
         // An optional explicit recipe preview gives nested steps coverage too.

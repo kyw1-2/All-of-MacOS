@@ -275,6 +275,28 @@ class SnapshotPlanTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, key, "light")
 
+    def test_filter_recovery_preview_scope_and_read_only_sample_must_be_fully_visible(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            full = dict(appearance="light", size=[220, 38], visible=[220, 38])
+            for key, wrong in (("automation-no-match", dict(selected=True)), ("folderrules-mixed", dict(ready=11)),
+                               ("text-sample-read-only", dict(readOnly=False))):
+                item = PLAN.FIXTURES[key]
+                path = out / f"{key}-light-w0.json"
+                path.with_suffix(".png").write_bytes(b"paired image")
+                def check(change, last=full):
+                    sections = {item.section: full | item.expected | change, "textActions.clickHints": last}
+                    path.write_text(json.dumps(dict(title=item.title, frame=[980, 652], png=[980, 652],
+                                                    backingScaleFactor=1, sections=sections)))
+                    PLAN.check_fixture(out, key, "light")
+                check({})
+                for change in (wrong, dict(visible=[220, 12])):
+                    with self.assertRaises(ValueError):
+                        check(change)
+                if key == "text-sample-read-only":
+                    with self.assertRaises(ValueError):
+                        check({}, full | dict(visible=[220, 26]))
+
     def test_text_action_samples_show_feedback_for_the_requested_local_example(self):
         with tempfile.TemporaryDirectory() as folder:
             for key, sample, state, item, enabled in (("text-sample-korean", "korean", "on", "translate", True),

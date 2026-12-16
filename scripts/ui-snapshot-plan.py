@@ -224,6 +224,12 @@ FIXTURES = {
              liveMeters=2, appliedRows=3), "--aom-preview-mix-on", layout=True),
     "automation-filtered": page(2, "Automation", SIZES[0], "automation.filters",
         dict(scope=False, input=True, results=1, selected=False, preview=True), "--aom-preview-automation-filter"),
+    "automation-no-match": page(2, "Automation", SIZES[0], "automation.recovery",
+        dict(input=True, search=True, results=0, selected=False, preview=False),
+        "--aom-preview-automation-filter", "--aom-preview-automation-no-match"),
+    "folderrules-mixed": page(9, "Folder Rules", SIZES[0], "folderRules.scope",
+        dict(scope="All", total=11, ready=8, other=3, picked=0, pageSize=8),
+        "--aom-preview-rules-mixed"),
     "activity-peak": page(8, "Activity", SIZES[0], "activity.scope",
         dict(focused=True, runsOnly=False, hasDetections=True, hasRuns=True, events=50),
         "--aom-preview-insights-sample", "--aom-preview-activity-peak"),
@@ -240,6 +246,9 @@ FIXTURES = {
     "text-sample-korean": page(10, "Text Actions", SIZES[0], "textActions.sample",
         dict(state="on", item="translate", enabled=True, localOnly=True, sample="korean"),
         "--aom-preview-text-actions-item", "translate", "--aom-preview-text-actions-on"),
+    "text-sample-read-only": page(10, "Text Actions", SIZES[0], "textActions.sample",
+        dict(state="off", item="formatJSON", enabled=False, localOnly=True, sample="json", readOnly=True),
+        "--aom-preview-text-actions-item", "formatJSON", "--aom-preview-text-read-only"),
     "workspace-tools": page(1, "Workspace", SIZES[0], "workspace.status",
         dict(state="running", overview=False), "--aom-preview-workspace-tools", "--aom-preview-sidebar-shown"),
     "workspace-paused": page(1, "Workspace", SIZES[0], "workspace.status",
@@ -387,6 +396,12 @@ def check_fixture(folder, key, mode):
         if (timed.get("fixture") is not True or timed.get("title", "").strip() != "Awake 18m" or
                 timed.get("accessibilityLabel") != "All of MacOS, Keep Awake, 18 minutes remaining"):
             raise ValueError(f"{prefix}: timed menu item receipt missing")
+    if key in ("automation-no-match", "folderrules-mixed", "text-sample-read-only") and not full_marker(facts):
+        raise ValueError(f"{prefix}: clipped recovery, scope or sample feedback: {facts}")
+    if key == "text-sample-read-only":
+        last_row = info["sections"].get("textActions.clickHints", {})
+        if last_row.get("appearance") != mode or not full_marker(last_row):
+            raise ValueError(f"{prefix}: clipped or missing Click Hints shortcut: {last_row}")
     for field, value in item.expected.items():
         actual = facts.get(field)
         if type(actual) is not type(value) or actual != value:

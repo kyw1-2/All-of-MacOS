@@ -354,7 +354,7 @@ private struct FolderPreviewFile: View {
 
     var body: some View {
         let source = FolderPreviewSource(item.info)
-        if let picked, item.state == .willRun {
+        if let picked, item.state == .willRun, !FolderRulesPageSamples.enabled {
             Toggle(isOn: Binding(get: { picked }, set: { next in if next != picked { onPick() } })) {
                 label(source)
             }
@@ -1075,6 +1075,12 @@ struct FolderRulesResultTable: View {
             }
             .pickerStyle(.menu)
             .accessibilityLabel("Filter preview results")
+            #if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("folderRules.scope", [
+                "scope": scope.rawValue, "total": total, "ready": tally.ready, "other": total - tally.ready,
+                "picked": tally.pickedReady, "pageSize": items.count
+            ])
+            #endif
             .padding(.horizontal, AOMSpace.rowInset)
             .padding(.top, AOMSpace.rowInset)
             .help("Filter this preview without changing the rule or your selection.")
