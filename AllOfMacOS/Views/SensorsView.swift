@@ -8,8 +8,8 @@ struct SensorsView: View {
     @State private var showsCurve = false
 
     var body: some View {
-        // 8.3: the readings keep the card's padding; the setting rows below
-        // bring their own row inset, like every other settings card.
+        // 8.3: the readings sit at the row inset (aomRowInset) so they line
+        // up with the setting rows below them, as in every settings card.
         AOMSection("Sensors") {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 if let latest = history.entries.last, !latest.readings.isEmpty {
@@ -27,7 +27,7 @@ struct SensorsView: View {
                     Button("Edit Fan Curve…") { showsCurve = true }.disabled(hardware.busy || !hardware.helperBundled)
                 }
             }
-            .padding(AOMSpace.cardPadding)
+            .aomRowInset()
             AOMRowDivider()
             SensorSettingsView()
         }
@@ -74,27 +74,23 @@ struct SensorSettingsView: View {
         // rest of the page — the picker at its own width (it spanned the
         // card) and the alert a switch (it was the page's only checkbox).
         VStack(alignment: .leading, spacing: 0) {
-            AOMSettingRow("Sensor on the menu bar", detail: Self.guidance(for: metric, latest: history.entries.last)) {
+            AOMSettingRow("Sensor on the menu bar", detail: Self.guidance(for: metric, latest: history.entries.last),
+                          showsDivider: false) {
                 Picker("Sensor on the menu bar", selection: $metric) {
                     ForEach(SensorMenuMetric.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()
                 .fixedSize()
             }
-            AOMSettingRow("Temperature and fan alerts", detail: "When the CPU stays hot, or a fan stops under manual control",
-                          showsDivider: alerts) {
-                Toggle("Temperature and fan alerts", isOn: $alerts)
-            }
+            AOMToggleRow("Temperature and fan alerts", detail: "When the CPU stays hot, or a fan stops under manual control",
+                         isOn: $alerts)
             if alerts {
                 AOMSettingRow("CPU threshold", indent: true) {
-                    Stepper("\(Int(degrees)) °C", value: $degrees, in: 60...110, step: 1)
-                        .fixedSize()
-                        .accessibilityLabel("CPU threshold, \(Int(degrees)) degrees")
+                    AOMRowStepper("CPU threshold", value: $degrees, in: 60...110, step: 1, display: "\(Int(degrees)) °C")
                 }
-                AOMSettingRow("Above it for", indent: true, showsDivider: false) {
-                    Stepper("\(Int(seconds / 60)) min", value: $seconds, in: 60...900, step: 60)
-                        .fixedSize()
-                        .accessibilityLabel("Above the threshold for \(Int(seconds / 60)) minutes")
+                AOMSettingRow("Above it for", indent: true) {
+                    AOMRowStepper("Above the threshold for", value: $seconds, in: 60...900, step: 60,
+                                  display: "\(Int(seconds / 60)) min")
                 }
             }
         }
