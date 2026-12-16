@@ -140,6 +140,8 @@ class Fixture(NamedTuple):
 
     @property
     def windows(self):
+        if self.section == "launcher.quick":
+            return 2  # Workspace and the focused launcher panel
         return 2 if self.section.startswith(("settings.", "menu.editor.", "workspace.customize", "selection.panel")) else 1
 
 
@@ -195,8 +197,10 @@ FIXTURES = {
                                         dict(mode=0, optionTitles=["Same as vertical", "Don't reverse", "Always reverse"])),
     "audio-alert-unavailable": page(6, "Audio", SIZES[0], "audio.alerts",
         dict(unavailable=True, muteAvailable=False, applying=False), "--aom-preview-alert-unavailable"),
-    "launcher-quick-copy": Fixture(("--aom-preview-launcher", "--aom-preview-palette-query", "2+2"),
-        "All of MacOS Launcher", (), "launcher.quick", dict(kind="copy", key="⌘↩")),
+    # Wait for Workspace activation before opening, just like launcher-results.
+    "launcher-quick-copy": Fixture(("--aom-preview-launcher", "--aom-preview-launcher-global",
+                                    "--aom-preview-palette-query", "2+2"),
+        "All of MacOS Launcher", (760,), "launcher.quick", dict(kind="copy", key="⌘↩")),
     "launcher-toggle-hidden": page(1, "Workspace", SIZES[0], "Launcher Toggle",
         dict(initiallyHidden=True, coldKeptMainHidden=True, rapidReopenKeptMainHidden=True, closedWithMainHidden=True,
              transientReopenBlocked=True, warmReopenKeptMainHidden=True, settledWithMainHidden=True,
@@ -329,6 +333,10 @@ def check_fixture(folder, key, mode):
                "capture-list", "selection-actions", "files-recent", "automation-filtered",
                "tiling-draft", "text-sample-json", "text-sample-korean") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
+    if key == "launcher-quick-copy":
+        keyboard = info.get("launcherKeyboard", {})
+        if not all(keyboard.get(k) is True for k in ("key", "visible", "editor")):
+            raise ValueError(f"{prefix}: launcher did not receive query focus")
     if key == "workspace-tools":
         grid = info.get("sections", {}).get("workspace.tools", {})
         if (grid.get("filtered") is not False or grid.get("count") != 12 or grid.get("appearance") != mode
