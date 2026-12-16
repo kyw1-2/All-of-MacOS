@@ -177,7 +177,16 @@ struct FocusNextBreak: View {
     static func remaining(_ date: Date, now: Date) -> String {
         let minutes = Int((date.timeIntervalSince(now) / 60).rounded(.up))
         guard minutes > 0 else { return "now" }
-        return minutes < 60 ? "in \(minutes) min" : "in \(minutes / 60) h \(minutes % 60) min"
+        return "in \(FocusDurationFormat.short(TimeInterval(minutes * 60)))"
+    }
+}
+
+/// Older settings can contain valid values between the listed presets.
+/// Keep the current selection visible without changing the stored interval.
+enum FocusIntervalChoices {
+    static func including(_ current: Int?, in presets: [Int]) -> [Int] {
+        guard let current, FocusIdleRule.minuteRange.contains(current), !presets.contains(current) else { return presets }
+        return (presets + [current]).sorted()
     }
 }
 
@@ -191,10 +200,13 @@ struct FocusRemindersSection: View {
                    help: "Reminders wait while AOM is paused, and during a call, a presentation or a full-screen app. Time away from the Mac (five minutes without input, sleep or a locked screen) counts as a break.") {
             AOMToggleRow("Eye breaks", detail: "Every 20 minutes, look 20 feet away for 20 seconds", symbol: "eye",
                          isOn: $settings.settings.eyeBreaksEnabled)
-            AOMToggleRow("Stand-up reminders", detail: "After \(options.standMinutes) min at the screen", symbol: "figure.stand",
+            AOMToggleRow("Stand-up reminders", detail: "Take a moment to stand up and stretch", symbol: "figure.stand",
                          isOn: $settings.settings.standBreaksEnabled)
-            AOMSettingRow("Remind after", indent: true) {
-                AOMPicker("Remind after", selection: $settings.settings.standMinutes, Self.standChoices, id: \.self) { Text("\($0) min").tag($0) }
+            AOMSettingRow("Stand-up interval", indent: true) {
+                AOMPicker("Stand-up interval", selection: $settings.settings.standMinutes,
+                          FocusIntervalChoices.including(options.standMinutes, in: Self.standChoices), id: \.self) {
+                    Text("\($0) min").tag($0)
+                }
             }
             .disabled(!options.standBreaksEnabled)
         }
