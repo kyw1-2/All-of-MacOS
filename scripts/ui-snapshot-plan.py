@@ -243,6 +243,8 @@ FIXTURES = {
         dict(enabled=True, savedPreview=False, master="Applied", masterAdjustable=True, rows=5,
              liveMeters=2, appliedRows=3, channelStrips=5),
         "--aom-preview-audio-channels", "--aom-preview-mix-on", layout=True),
+    "focus-low-memory": page(12, "Focus", SIZES[0], "focus.idleControls",
+        dict(quitTimer=False, lowMemory=True, ruleEnabled=True), "--aom-preview-focus-low-memory"),
     "tiling-draft": page(3, "Window Tiling", SIZES[0], "tiling.destination",
         dict(draft=True, savedCount=0, selectedSource=True, sameScreen=True, fullArea=True),
         "--aom-preview-zone-draft"),
@@ -361,7 +363,7 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: clipped favorite or not attached to the compact Settings window")
     if key in ("workspace-customize", "workspace-paused", "workspace-tools", "settings-search-scope-800",
                "clipboard-facets", "launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed",
-               "activity-peak", "menu-context-draft",
+               "activity-peak", "menu-context-draft", "focus-low-memory",
                "capture-list", "selection-actions", "files-recent", "automation-filtered",
                "tiling-draft", "text-sample-json", "text-sample-korean") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
