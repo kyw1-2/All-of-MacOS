@@ -289,6 +289,7 @@ extension QuickCommandPalette {
             // this Mac matched; the header says so before offering them.
             return Self.fallbackHeader(leadsResults: index == 0 && searching, standard: sectionTitle(.fallback))
         }
+        if !searching, item.group == LauncherFavorites.heading { return LauncherFavorites.heading }
         if !searching, searchScope == .apps, !item.isSuggestion { return "Running Apps" }
         return item.isSuggestion ? "Suggestions" : sectionTitle(item.section)
     }
@@ -303,6 +304,9 @@ extension QuickCommandPalette {
         }
         if !searching {
             guard let previous else { return true }
+            if item.group == LauncherFavorites.heading || previous.group == LauncherFavorites.heading {
+                return item.group != previous.group
+            }
             return previous.isSuggestion != item.isSuggestion || (!item.isSuggestion && previous.section != item.section)
         }
         if item.placement == .fallback { return previous?.placement != .fallback }

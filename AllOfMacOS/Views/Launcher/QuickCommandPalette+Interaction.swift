@@ -222,6 +222,7 @@ extension QuickCommandPalette {
                                              panelGroup: .configure, inlineEditor: .alias) {})
             }
         }
+        actions += favoriteActions(for: item)
         return actions
     }
 

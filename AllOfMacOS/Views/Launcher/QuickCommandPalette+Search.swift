@@ -888,7 +888,7 @@ extension QuickCommandPalette {
     private func suggestedApplicationItems() -> [PaletteItem] {
         let apps = PaletteApplications.listed(running: runningAppURLs)
         let byID = Dictionary(apps.map { ("app.\($0.url.path)", $0) }, uniquingKeysWith: { first, _ in first })
-        let picked = PaletteKnowledgeStore.shared.knowledge.suggestions(among: Array(byID.keys), limit: 5, now: Date())
+        let picked = LauncherFavorites.shared.applicationIDs(among: Array(byID.keys), knowledge: PaletteKnowledgeStore.shared.knowledge)
         guard !picked.isEmpty else { return [] }
         let runningKeys = PaletteAppControl.runningKeys()
         return picked.compactMap { byID[$0] }.map { applicationItem($0, runningKeys: runningKeys) }
@@ -1092,9 +1092,10 @@ extension QuickCommandPalette {
                 default: items = PaletteSearch.filtered(routeItems(route), query: query)
                 }
             } else {
-                items = PaletteSearch.results(for: AOMModuleSwitches.gated(allItems.map { ($0.id, $0) }, isSearching: isSearching,
-                                                                           mark: { $0.accessory = "Off" }, turnOnRow: moduleTurnOnRow),
-                                              query: query, knowledge: PaletteKnowledgeStore.shared.knowledge)
+                let gated = AOMModuleSwitches.gated(allItems.map { ($0.id, $0) }, isSearching: isSearching,
+                                                    mark: { $0.accessory = "Off" }, turnOnRow: moduleTurnOnRow)
+                items = LauncherFavorites.shared.results(for: gated, query: query, scope: searchScope,
+                                                         knowledge: PaletteKnowledgeStore.shared.knowledge, switches: .shared)
             }
             screens.remember(items.map(\.id))
             return items
@@ -1111,6 +1112,14 @@ extension QuickCommandPalette {
     /// the app that was in front is active again when the action runs.
     func perform(_ action: PaletteAction?, of item: PaletteItem) {
         guard let action, !item.isDimmed else { return }
+        // Editing the list neither invokes its item nor trains suggestions.
+        if action.panelGroup == .favorites { action.run(); return }
+        if navigation.isRoot, item.group == LauncherFavorites.heading,
+           !LauncherFavorites.allows(item, switches: .shared) {
+            actionTarget = nil
+            sourcesChanged()
+            return
+        }
         if let target = item.latestFile, !recentFiles.contains(target) {
             actionTarget = nil
             screens.show("The latest file changed. Select it again.")
