@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import AOMCore
@@ -101,6 +102,30 @@ final class ShelfAndRuleReviewTests: XCTestCase {
         let model = FolderRulesPageModel(engine: engine)
         model.selection = .rule(rule.id)
         return model
+    }
+
+    func testPauseAfterReviewKeepsChecksAndNeverQueuesTheSelection() async throws {
+        let model = try ruleModel()
+        let loaded = expectation(description: "Initial preview finished")
+        let token = model.$previewLoading.filter { !$0 }.prefix(1).sink { _ in loaded.fulfill() }
+        await fulfillment(of: [loaded], timeout: 5)
+        token.cancel()
+        let rule = try XCTUnwrap(model.draft)
+        let url = try scratch().appendingPathComponent("fixture.txt")
+        let item = FolderRulePreviewItem(id: "sample", info: FolderRuleFileInfo(url: url),
+                                         state: .willRun, steps: [], conditionResults: [true])
+        model.preview = FolderRulePreview(ruleID: rule.id, folderState: .ok(items: 1),
+                                          items: [item], inProgress: 0, scanned: 1)
+        model.engine.gateIsOpen = { true }
+        model.pickAll(true)
+        let review = try XCTUnwrap(model.reviewPicked())
+        model.engine.gateIsOpen = { false }
+        model.runPicked(review)
+        XCTAssertEqual(model.pickedItems, [item])
+        XCTAssertEqual(model.engine.message?.text, "AOM is paused. Resume it to run the rule.")
+        XCTAssertFalse(model.engine.isRunning)
+        model.engine.gateIsOpen = { true }
+        XCTAssertEqual(model.reviewPicked()?.items, [item])
     }
 
     func testDraftAuthorityDoesNotReachSavedTrashActionBeforeApply() throws {

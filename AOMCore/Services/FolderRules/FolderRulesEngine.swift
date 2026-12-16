@@ -92,7 +92,9 @@ public final class FolderRulesEngine: ObservableObject {
     private var jobs = 0 { didSet { isRunning = jobs > 0 } }
     private var grants: [String: Date] = [:]
     private var deferredWhilePaused = false
-    private var lastGate = true
+    // Review availability changes on pause/resume even when no rule,
+    // watched folder or preview has changed.
+    @Published private var lastGate = true
     private var observers: [NSObjectProtocol] = []
     private var gateObservation: NSKeyValueObservation?
     private var cancellables: Set<AnyCancellable> = []
@@ -428,12 +430,13 @@ public final class FolderRulesEngine: ObservableObject {
     /// picked — the click is the approval, so items that would ask run too.
     /// Each item is re-read and re-matched first; one replaced or changed
     /// since the preview is left alone and counted in the message.
-    public func runSelected(_ rule: FolderRule, items: [FolderRulePreviewItem]) {
+    /// True means accepted for processing, not that any file changed.
+    public func runSelected(_ rule: FolderRule, items: [FolderRulePreviewItem]) -> Bool {
         let picked = items.filter { $0.state == .willRun }
-        guard !picked.isEmpty else { return }
+        guard !picked.isEmpty else { return false }
         guard gateIsOpen() else {
             message = FolderRulesMessage(text: "AOM is paused. Resume it to run the rule.", tone: .warning)
-            return
+            return false
         }
         var config = self.config
         if let index = config.rules.firstIndex(where: { $0.id == rule.id }) {
@@ -472,6 +475,7 @@ public final class FolderRulesEngine: ObservableObject {
                                                        failed: output.runs.filter(\.outcome.failed).count)
             }
         }
+        return true
     }
 
     /// Pure: the toast after Run Selected.
