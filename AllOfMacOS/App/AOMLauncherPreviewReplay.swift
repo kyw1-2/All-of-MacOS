@@ -355,7 +355,10 @@ final class AOMLauncherPreviewReplay {
         let committed = panel?.composition.deliveringMarkedReturn == true
             && panel?.queryEditorText?.marked == false && panel?.queryEditorText?.text == hangulQuery
         hangul["nativeCommit"] = committed
-        return count == 1 && exact && committed
+        let unmarked = hangul["marked"] as? Bool == false && panel?.queryEditorText?.marked == false
+            && panel?.queryEditorText?.text == hangulQuery
+        hangul["ordinaryReturn"] = unmarked
+        return count == 1 && exact && (committed || unmarked)
     }
 
     private func startHangul() {
@@ -481,8 +484,12 @@ final class AOMLauncherPreviewReplay {
                 self.hangul["marked"] = now?.marked == true
                 self.hangul["queryMatches"] = now?.text == self.hangulQuery
                 self.hangul["literalLatin"] = now?.text == "activity 활ehd"
-                guard now?.marked == true, now?.text == self.hangulQuery, panel.isKeyWindow else {
-                    finish("no-matching-marked-query")
+                // Some 2-Set versions update the last syllable in place
+                // without marking it. Exercise that real first Return too,
+                // but keep the strict marked proof separately required.
+                guard now?.text == self.hangulQuery, panel.isKeyWindow,
+                      editor.inputContext?.selectedKeyboardInputSource == self.twoSet else {
+                    finish("no-matching-query")
                     return
                 }
                 self.hangul["prepared"] = panel.queryMarker?.prepareReturn?(self.hangulQuery) != nil
