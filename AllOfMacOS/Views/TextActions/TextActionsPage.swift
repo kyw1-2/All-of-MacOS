@@ -198,10 +198,15 @@ struct TextActionsPage: View {
                     .tag(TextActionsPageItem.excludedApps)
                     ClickHintsListRow()
                         .tag(TextActionsPageItem.clickHints)
+                        #if DEBUG || AOM_INTERNAL_PREVIEWS
+                        .aomPreviewSection("textActions.clickHints", [:])
+                        #endif
                 }
             }
             .listStyle(.inset(alternatesRowBackgrounds: false))
-            .frame(height: 176)
+            // Three two-line rows, including Click Hints' shortcut. Native
+            // section chrome and the list's insets also need room.
+            .frame(height: 3 * (AOMSize.rowDetail + 2 * AOMSpace.rowPadding) + AOMSpace.x12)
             .accessibilityLabel("Bar and Apps")
         }
     }
@@ -343,6 +348,9 @@ struct TextActionsPage: View {
     private func previewSetup() {
         guard PresetManager.isUIPreview else { return }
         let args = ProcessInfo.processInfo.arguments
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        if args.contains("--aom-preview-text-read-only") { readOnlySample = true }
+        #endif
         if args.contains("--aom-preview-sample-data") { preferences.settings.actions = TextActionsSettings.defaultActions }
         if args.contains("--aom-preview-text-actions-on") { preferences.settings.isOn = true }
         if args.contains("--aom-preview-text-actions-names") { preferences.settings.showsNames = true }

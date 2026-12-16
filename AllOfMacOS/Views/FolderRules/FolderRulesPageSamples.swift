@@ -35,7 +35,21 @@ enum FolderRulesPageSamples {
         let steps = FolderRulePlanDescriber.describe(rule, info: file, now: Date(), counter: 1)
         let item = FolderRulePreviewItem(id: url.path, info: file, state: .willRun,
                                          steps: steps, conditionResults: rule.conditions.map { _ in true })
-        return FolderRulePreview(ruleID: rule.id, folderState: .ok(items: 1), items: [item], inProgress: 0, scanned: 1)
+        var items = [item]
+        if CommandLine.arguments.contains("--aom-preview-rules-mixed") {
+            let states: [FolderRulePreviewItem.State] = [.needsReview("Check PDF"), .waiting, .handled]
+            for index in 0..<10 {
+                let state: FolderRulePreviewItem.State = index < states.count ? states[index] : .willRun
+                let name = "Invoice \(index + 1).pdf"
+                let url = folder.url.appendingPathComponent(name)
+                let source = FolderRuleFileInfo(url: url, name: name)
+                let steps = state == .willRun ? FolderRulePlanDescriber.describe(rule, info: source, now: Date(), counter: index + 2) : []
+                items.append(FolderRulePreviewItem(id: url.path, info: source, state: state, steps: steps,
+                                                   conditionResults: rule.conditions.map { _ in true }))
+            }
+        }
+        return FolderRulePreview(ruleID: rule.id, folderState: .ok(items: items.count),
+                                 items: items, inProgress: 0, scanned: items.count)
     }
     #else
     static var enabled: Bool { false }
