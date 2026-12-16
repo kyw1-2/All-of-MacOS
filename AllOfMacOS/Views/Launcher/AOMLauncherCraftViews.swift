@@ -130,6 +130,7 @@ struct AOMLauncherFooterBar: View {
     var actionsOpen = false
     var editing = false
     var quick: QuickButton? = nil
+    var favorite: AOMIconButton? = nil
     let onPrimary: () -> Void
     let onActionsPanel: () -> Void
 
@@ -164,10 +165,14 @@ struct AOMLauncherFooterBar: View {
 
     var body: some View {
         HStack(spacing: AOMSpace.x2) {
-            Image(systemName: breadcrumbSymbol)
-                .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.inkSecondary)
-                .frame(width: PaletteMetrics.rowBadge)
-                .accessibilityHidden(true)
+            if let favorite {
+                favorite
+            } else {
+                Image(systemName: breadcrumbSymbol)
+                    .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.inkSecondary)
+                    .frame(width: AOMIcon.hitArea)
+                    .accessibilityHidden(true)
+            }
             Text(breadcrumbPath)
                 .aomText(AOMFont.callout, AOMColor.textGuide)
                 .lineLimit(1)

@@ -52,6 +52,7 @@ struct QuickCommandPalette: View {
     @State var inlineActionEditor: InlineActionEditor?
     @State var holdsInlineCapture = false
     @ObservedObject var aliasStore = LauncherAliasStore.shared
+    @ObservedObject var launcherFavorites = LauncherFavorites.shared
     @State var editingQuicklinks = false
     @State var editingLinkRouter = false
     /// Bumped when a suggestion is forgotten, so the list redraws.
@@ -98,6 +99,9 @@ struct QuickCommandPalette: View {
         /// `.push` opens one of the launcher's screens.
         enum Effect: Equatable {
             case close, stay, push(PaletteRoute)
+            // A move means a specific neighbor, not whichever row takes
+            // its place between opening Actions and pressing Return.
+            case editFavorite(LauncherFavorites.Edit, revision: UInt)
         }
 
         let title: String

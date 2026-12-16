@@ -5,7 +5,7 @@ import SwiftUI
 /// Never persist text, icons, actions or results. In particular a stored path
 /// is only an ID to match in the current app catalog, never a URL to open.
 @MainActor
-final class LauncherFavorites {
+final class LauncherFavorites: ObservableObject {
     typealias Item = QuickCommandPalette.PaletteItem
     static let shared: LauncherFavorites = {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -18,12 +18,23 @@ final class LauncherFavorites {
     private let defaults: UserDefaults?
     private(set) var ids: [String]
 
-    private static let commands: Set<String> = [
-        "quickentry", "scratchpad", "automation.catalog", "window.screen.layouts",
-        "system.screen.keepAwake", "audio.screen.devices", "audio.mixer", "battery.screen",
-        "tools.btBatteries", "launcher.screen.themes", "menubar.editMenu",
-        "emoji.screen", "symbols.screen", "capture.area", "capture.window",
-        "files.tool.comparePDFs", "files.tool.compareFolders", "files.tool.zipExtract"
+    @Published private(set) var revision: UInt = 0
+    private var pinned: Set<String>
+
+    // A display name is available even if a module or its hardware is
+    // unavailable. This registry contains no executable commands.
+    private static let commands: [String: String] = [
+        "quickentry": "Quick Entry", "scratchpad": "Scratchpad",
+        "automation.catalog": PaletteRoute.automationCatalog.title,
+        "window.screen.layouts": PaletteRoute.windowLayouts.title,
+        "system.screen.keepAwake": PaletteRoute.keepAwake.title,
+        "audio.screen.devices": PaletteRoute.soundDevices.title,
+        "audio.mixer": "Floating Mixer", "battery.screen": PaletteRoute.battery.title,
+        "tools.btBatteries": "Bluetooth Batteries", "launcher.screen.themes": PaletteRoute.themes.title,
+        "menubar.editMenu": "Edit AOM Menu", "emoji.screen": PaletteRoute.emoji.title,
+        "symbols.screen": PaletteRoute.symbols.title, "capture.area": "Capture Area",
+        "capture.window": "Capture Window", "files.tool.comparePDFs": "Compare PDFs",
+        "files.tool.compareFolders": "Compare Folders", "files.tool.zipExtract": "Extract from ZIP"
     ]
 
     private static func isAppID(_ id: String) -> Bool {
@@ -38,8 +49,55 @@ final class LauncherFavorites {
         self.defaults = storage
         var seen = Set<String>()
         ids = (storage?.stringArray(forKey: Self.key) ?? []).filter {
-            (Self.commands.contains($0) || Self.isAppID($0)) && seen.insert($0).inserted
+            (Self.commands[$0] != nil || Self.isAppID($0)) && seen.insert($0).inserted
         }
+        pinned = seen
+    }
+
+    func contains(_ id: String) -> Bool { pinned.contains(id) }
+
+    private func save() {
+        pinned = Set(ids)
+        defaults?.set(ids, forKey: Self.key)
+        revision &+= 1
+    }
+
+    /// Settings must be able to forget an unavailable app or an off tool.
+    /// Only presentation data crosses this boundary, never a URL, a lookup
+    /// against the disk, an activation closure, or a trigger.
+    struct Saved: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let folder: String?
+        let revision: UInt
+
+        var name: String { folder.map { "\(title) in \($0)" } ?? title }
+    }
+
+    var saved: [Saved] {
+        ids.map { id in
+            if let title = Self.commands[id] {
+                return Saved(id: id, title: title, folder: nil, revision: revision)
+            }
+            let path = String(id.dropFirst("app.".count)) as NSString
+            return Saved(id: id, title: String(path.lastPathComponent.dropLast(".app".count)),
+                         folder: path.deletingLastPathComponent, revision: revision)
+        }
+    }
+
+    enum ManagementEdit { case up, down, remove }
+
+    @discardableResult
+    func manage(_ entry: Saved, _ edit: ManagementEdit) -> Bool {
+        guard entry.revision == revision, let i = ids.firstIndex(of: entry.id) else { return false }
+        switch edit {
+        case .up where i > 0: ids.swapAt(i, i - 1)
+        case .down where i + 1 < ids.count: ids.swapAt(i, i + 1)
+        case .remove: ids.remove(at: i)
+        default: return false
+        }
+        save()
+        return true
     }
 
     static func allows(_ item: Item, switches: AOMModuleSwitches) -> Bool {
@@ -48,7 +106,7 @@ final class LauncherFavorites {
         switch item.section {
         case .applications: return isAppID(item.id)
         case .commands:
-            guard commands.contains(item.id) else { return false }
+            guard commands[item.id] != nil else { return false }
             if let module = AOMModuleSwitch.owner(ofPaletteItem: item.id) { return switches.isOn(module) }
             return true
         default: return false
@@ -59,7 +117,6 @@ final class LauncherFavorites {
     /// them. Favorites do not consume any of the five learned suggestions.
     func applicationIDs(among available: [String], knowledge: PaletteKnowledge, now: Date = Date()) -> [String] {
         guard !ids.isEmpty else { return knowledge.suggestions(among: available, limit: 5, now: now) }
-        let pinned = Set(ids)
         let apps = available.filter { pinned.contains($0) }
         let others = apps.isEmpty ? available : available.filter { !pinned.contains($0) }
         return apps + knowledge.suggestions(among: others, limit: 5, now: now)
@@ -73,7 +130,6 @@ final class LauncherFavorites {
         guard scope == .all, Search.trimmedQuery(query).isEmpty, !ids.isEmpty else {
             return Search.results(for: items, query: query, knowledge: knowledge, now: now)
         }
-        let pinned = Set(ids)
         var live: [String: Item] = [:]
         var others: [Item] = []
         others.reserveCapacity(items.count)
@@ -104,7 +160,7 @@ final class LauncherFavorites {
 
     func edits(for item: Item, in rows: [Item], switches: AOMModuleSwitches) -> [Edit] {
         guard Self.allows(item, switches: switches) else { return [] }
-        guard ids.contains(item.id) else { return [.add] }
+        guard contains(item.id) else { return [.add] }
         guard item.group == Self.heading else { return [.remove] }
         let visible = rows.prefix { $0.group == Self.heading }
         guard let i = visible.firstIndex(where: { $0.id == item.id }) else { return [] }
@@ -129,30 +185,75 @@ final class LauncherFavorites {
                   Self.allows(neighbor, switches: switches) else { return false }
             ids.swapAt(a, b)
         }
-        defaults?.set(ids, forKey: Self.key)
+        save()
         return true
     }
 }
 
 extension QuickCommandPalette {
-    /// Shared by the Action Panel and the contextual menu. A context menu
-    /// can outlive a query, a scope change, or the row it was opened for.
+    /// Store the exact intent, not a row index or a callback. If the selection
+    /// or the saved list changed, an old "add" must never become a removal.
+    struct FavoriteChoice: Equatable {
+        let id: String
+        let title: String
+        let source: PaletteResultsCache.Key
+        let edit: LauncherFavorites.Edit
+
+        @MainActor init?(_ item: PaletteItem?, source: PaletteResultsCache.Key?,
+                         store: LauncherFavorites, switches: AOMModuleSwitches) {
+            guard let item, let source, source.route.isEmpty, source.favoritesRevision == store.revision,
+                  LauncherFavorites.allows(item, switches: switches) else { return nil }
+            id = item.id
+            title = item.title
+            self.source = source
+            edit = store.contains(item.id) ? .remove : .add
+        }
+
+        var label: String {
+            edit == .add ? "Add \(title) to Favorites" : "Remove \(title) from Favorites"
+        }
+
+        @MainActor func matches(_ item: PaletteItem?, source: PaletteResultsCache.Key?,
+                                store: LauncherFavorites, switches: AOMModuleSwitches) -> Bool {
+            self == Self(item, source: source, store: store, switches: switches)
+        }
+    }
+
+    func favoriteButton(_ item: PaletteItem?) -> AOMIconButton? {
+        guard navigation.isRoot, !showsActions,
+              let choice = FavoriteChoice(item, source: resultsCache.key, store: launcherFavorites, switches: .shared)
+        else { return nil }
+        return AOMIconButton(choice.edit == .add ? "star" : "star.fill", label: choice.label) {
+            guard isPresented, navigation.isRoot, !showsActions, !editingQuicklinks, !editingLinkRouter,
+                  NSApp.modalWindow == nil,
+                  (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true,
+                  choice.matches(selection(in: results), source: resultsCache.key,
+                                 store: launcherFavorites, switches: .shared) else { return }
+            editFavorite(choice.edit, id: choice.id, source: choice.source)
+        }
+    }
+
+    /// Shared by the footer, Action Panel and context menu. These paths
+    /// never run the primary command, save the query or teach suggestions.
+    private func editFavorite(_ edit: LauncherFavorites.Edit, id: String, source: PaletteResultsCache.Key) {
+        guard navigation.isRoot else { return }
+        let current = results
+        guard source == resultsCache.key, source.favoritesRevision == launcherFavorites.revision,
+              launcherFavorites.apply(edit, id: id, in: current, switches: .shared) else {
+            screens.show("Results changed. Choose the item again.")
+            return
+        }
+        selectedID = edit == .remove && !isSearching && searchScope == .all ? nil : id
+        isFieldFocused = true
+    }
+
     func favoriteActions(for item: PaletteItem) -> [PaletteAction] {
         guard navigation.isRoot, let source = resultsCache.key, source.route.isEmpty else { return [] }
-        let favorites = LauncherFavorites.shared
         let id = item.id
-        return favorites.edits(for: item, in: resultsCache.items, switches: .shared).map { edit in
-            PaletteAction(title: edit.label.title, symbol: edit.label.symbol, effect: .stay, panelGroup: .favorites) {
-                guard navigation.isRoot else { return }
-                let current = results
-                guard source == resultsCache.key,
-                      favorites.apply(edit, id: id, in: current, switches: .shared) else {
-                    screens.show("Results changed. Choose the item again.")
-                    return
-                }
-                selectedID = edit == .remove && !isSearching && searchScope == .all ? nil : id
-                refreshToken &+= 1
-                isFieldFocused = true
+        return launcherFavorites.edits(for: item, in: resultsCache.items, switches: .shared).map { edit in
+            PaletteAction(title: edit.label.title, symbol: edit.label.symbol,
+                          effect: .editFavorite(edit, revision: source.favoritesRevision), panelGroup: .favorites) {
+                editFavorite(edit, id: id, source: source)
             }
         }
     }
