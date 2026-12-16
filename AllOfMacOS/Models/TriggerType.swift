@@ -492,3 +492,17 @@ extension NSEvent.ModifierFlags: @retroactive Hashable {
         hasher.combine(rawValue)
     }
 }
+
+/// 8.3 (UI pass; MASShortcutValidator and KeyboardShortcuts refuse these):
+/// ⇧ or ⌥ without ⌘ or ⌃ is how people type capitals and symbols and select
+/// text, so such a shortcut would take that key from every app. F-keys type
+/// nothing and ⌥Space (key code 49) is the launchers' own key, so both stay
+/// free. Every shortcut recorder and the launcher's hot keys ask this rule.
+extension KeyboardShortcut {
+    var typingRefusal: String? {
+        let mods = modifiers.intersection([.command, .control, .option, .shift])
+        guard !mods.isEmpty, mods.isDisjoint(with: [.command, .control]), !Self.functionKeys.contains(keyCode),
+              !(keyCode == 49 && mods == .option) else { return nil }
+        return "\(displayString) types or selects text in other apps. Add ⌘ or ⌃."
+    }
+}

@@ -26,23 +26,24 @@ struct PaletteHotkey: Codable, Hashable, Identifiable {
 }
 
 enum PaletteHotkeyRules {
-    /// F1–F20.
-    static let functionKeys: Set<UInt16> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
     /// Esc, Return, Tab, Space, Delete and the arrows are never a hot key on their own.
     static let reservedBare: Set<UInt16> = [53, 36, 76, 48, 49, 51, 117, 123, 124, 125, 126]
 
     static let mask: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
 
-    /// Pure: a combination that cannot break typing — ⌘, ⌥ or ⌃ with a key
-    /// (⇧ alone would take a capital letter), or a bare F-key.
+    /// Pure: a combination that cannot break typing — ⌘ or ⌃ with a key, ⌥
+    /// with Space or an F-key (⌥ alone types symbols, ⇧ alone capitals), or
+    /// a bare F-key.
     static func problem(with shortcut: KeyboardShortcut) -> String? {
         let flags = shortcut.modifiers.intersection(mask)
         if [54, 55, 56, 58, 59, 60, 61, 62, 63].contains(shortcut.keyCode) { return "Press a key together with ⌘, ⌥ or ⌃" }
         if flags.isDisjoint(with: [.command, .option, .control]) {
-            if functionKeys.contains(shortcut.keyCode), flags.isEmpty { return nil }
+            if KeyboardShortcut.functionKeys.contains(shortcut.keyCode), flags.isEmpty { return nil }
             return reservedBare.contains(shortcut.keyCode) || flags.isEmpty || flags == .shift
                 ? "Use ⌘, ⌥ or ⌃ with the key so typing stays as it is" : nil
         }
+        // 8.3: the rule every shortcut recorder shares.
+        if let refusal = shortcut.typingRefusal { return refusal }
         // Only the launcher itself can opt in to ⌘Space, never a result.
         if flags == .command, shortcut.keyCode == 49 { return "Set ⌘Space for the launcher in Settings › Shortcuts" }
         if flags == .command, [12, 13, 48, 4].contains(shortcut.keyCode) { return "\(shortcut.displayString) belongs to macOS or every app" }
