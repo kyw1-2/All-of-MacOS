@@ -448,8 +448,9 @@ struct MenuBarLayoutEditor: View {
                 Spacer()
                 Button("Remove Applied Preset") { MenuBarPresets.removeApplied(); reloadPresets() }.controlSize(.small)
             }
-            Text("Changes made here while a preset is applied are not saved to the default menu bar layout or to the preset.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+            Text("Changes here won’t update this preset or your default layout.")
+                .aomText(AOMFont.caption, AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(10)
         .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
@@ -721,21 +722,20 @@ struct MenuBarLayoutEditor: View {
             } else if entry.lockedReason != nil {
                 Image(systemName: "lock.fill").font(AOMFont.caption)
             }
+            // Reserve space in the flow layout. An overlay here covered the
+            // last letters (often the number distinguishing sibling icons).
+            // The indexed accessibility name already includes the scan result.
+            if obstruction {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .aomText(AOMFont.caption.weight(.medium), selected ? AOMColor.selectionInk(active: active) : AOMColor.warningText)
+                    .fixedSize()
+                    .accessibilityHidden(true)
+            }
         }
             .foregroundStyle(selected ? AOMColor.selectionInk(active: active) : AOMColor.text)
             .padding(AOMSpace.x1)
             .frame(minHeight: AOMSize.rowStandard)
             .background(fill, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-            .overlay(alignment: .topTrailing) {
-                if obstruction {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .aomText(AOMFont.caption.weight(.medium), AOMColor.warningText)
-                        .padding(AOMSpace.x0_5)
-                        .background(AOMColor.overlaySurface, in: Circle())
-                        .accessibilityHidden(true)
-                        .allowsHitTesting(false)
-                }
-            }
             .aomTapTarget(isSelected: selected) { cursorID = entry.id; selectedID = entry.id }
             .accessibilityLabel(entry.item.displayName)
             .onHover { inside in
