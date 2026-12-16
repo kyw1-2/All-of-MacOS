@@ -475,7 +475,7 @@ struct ModernGesturesWorkspace: View {
                         .lineLimit(1)
                         .help(caption)
                     Spacer(minLength: 0)
-                    Button("Clear") {
+                    Button("Clear Filters") {
                         if activeScope { selectScope(.all) }
                         selectedDeviceCategory = .all
                     }
@@ -574,7 +574,14 @@ struct ModernGesturesWorkspace: View {
             }
             let editorLayout = stepInspectorShown ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             editorLayout {
-                editorPane(compact: compact, visible: showsEditor, inputs: inputs, current: selectedTrigger).frame(maxWidth: .infinity)
+                if !compact && page.ordered.isEmpty {
+                    // No visible automation to select. Offer one way out of
+                    // the empty state, not a second instruction to select it.
+                    filterRecovery(page)
+                } else {
+                    editorPane(compact: compact, visible: showsEditor, inputs: inputs, current: selectedTrigger)
+                        .frame(maxWidth: .infinity)
+                }
                 Group {
                     if stepInspectorShown, inspectedStepID != nil {
                         AOMResizeDivider(width: $stepInspectorWidth, range: Self.stepInspectorRange, paneEdge: .trailing,
@@ -700,27 +707,58 @@ struct ModernGesturesWorkspace: View {
 
     // MARK: - List column
 
+    enum EmptyFilter: Equatable { case scope, input, search }
+
+    /// Called only after filtering produced no rows. Clear the first
+    /// empty stage, not all the user's constraints. In particular, don't
+    /// erase a useful search when the chosen input doesn't exist here.
+    static func emptyFilter(in scoped: [Trigger], input: TriggerCategory) -> EmptyFilter {
+        if scoped.isEmpty { return .scope }
+        if input != .all && !scoped.contains(where: { $0.input.category == input }) { return .input }
+        return .search
+    }
+
+    @ViewBuilder private func filterRecovery(_ page: Presentation) -> some View {
+        switch Self.emptyFilter(in: page.scoped, input: selectedDeviceCategory) {
+        case .scope:
+            AOMEmptyState("No Automations in This Scope", systemImage: "app.dashed", message: scopeTitle) {
+                Button("Show All Scopes") { selectScope(.all) }
+            }
+        case .input:
+            AOMEmptyState("No \(Self.shortTitle(selectedDeviceCategory)) Automations",
+                          systemImage: selectedDeviceCategory.iconName,
+                          message: "Look across other inputs in this scope.") {
+                Button("Show All Inputs") { selectedDeviceCategory = .all }
+            }
+        case .search:
+            let restricted = selectedDeviceCategory != .all || !showsAllScopes
+            AOMEmptyState("No Matching Automations", systemImage: "magnifyingglass",
+                          message: restricted ? "Clear the search to see automations with the current filters."
+                                              : "Try another name, input, app or action.") {
+                Button("Clear Search") {
+                    searchQuery = ""
+                    searchPresented = true
+                }
+            }
+        }
+    }
+
     private func listPane(_ inputs: AutomationInputIndex, page: Presentation) -> some View {
         let current = page.ordered
         return VStack(spacing: 0) {
             AutomationStatusNotice()
             listControls(page)
             if current.isEmpty {
-                if page.scoped.isEmpty {
-                    AOMEmptyState("No Automations in This Scope", systemImage: "app.dashed", message: scopeTitle) {
-                        Button("New Automation") { presentAddTrigger(selectedDeviceCategory) }
-                        Button("Show All") { selectScope(.all) }
-                    }
-                } else if searchQuery.isEmpty {
-                    AOMEmptyState("No \(selectedDeviceCategory.rawValue) Automations",
-                                  systemImage: selectedDeviceCategory.iconName, message: "") {
-                        Button("Show All Inputs") { selectedDeviceCategory = .all }
-                    }
+                if arrangement == .drillIn {
+                    filterRecovery(page)
                 } else {
-                    ContentUnavailableView.search(text: searchQuery)
+                    Text("0 of \(appState.currentPreset.triggers.count) automations")
+                        .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                        .padding(AOMSpace.x3)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             } else if viewMode == .table {
-                table(current)
+                table(current, previewID: arrangement != .drillIn && page.explicit == nil ? page.selected?.id : nil)
             } else {
                 list(current, inputs: inputs, page: page)
             }
@@ -774,7 +812,7 @@ struct ModernGesturesWorkspace: View {
 
     private func list(_ current: [Trigger], inputs: AutomationInputIndex, page: Presentation) -> some View {
         let selectedID = page.explicit?.id
-        let previewID = selectedID == nil ? page.selected?.id : nil
+        let previewID = arrangement != .drillIn && selectedID == nil ? page.selected?.id : nil
         let stats = GestureStatistics.shared
         let appNames = Dictionary(appState.currentPreset.appTargets.compactMap { target in
             target.bundleID.map { ($0, target.name) } }, uniquingKeysWith: { first, _ in first })
@@ -894,7 +932,7 @@ struct ModernGesturesWorkspace: View {
         proxy.scrollTo(list[next].id, anchor: nil)
     }
 
-    private func table(_ rows: [Trigger]) -> some View {
+    private func table(_ rows: [Trigger], previewID: UUID?) -> some View {
         Table(rows, selection: selection, sortOrder: $sortOrder) {
             TableColumn("On") { trigger in
                 Toggle(trigger.displayName, isOn: Binding(get: { trigger.isEnabled },
@@ -916,6 +954,7 @@ struct ModernGesturesWorkspace: View {
                     if trigger.isFavorite {
                         Image(systemName: "pin.fill").font(AOMFont.badge).foregroundStyle(.secondary).accessibilityLabel("Pinned")
                     }
+                    if trigger.id == previewID { AutomationPreviewIndicator() }
                 }
                 .modifier(FiredFlash(triggerID: trigger.id))
             }

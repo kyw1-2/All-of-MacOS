@@ -125,6 +125,16 @@ struct AOMAutomationRow: View, Equatable {
 
 // MARK: - 6.2 list row
 
+/// The editor can show a row that is not a keyboard command target.
+struct AutomationPreviewIndicator: View {
+    var body: some View {
+        Image(systemName: "eye")
+            .aomText(AOMFont.caption, AOMColor.textGuide)
+            .help("Shown in the editor. Select this automation to use Run or Delete shortcuts.")
+            .accessibilityLabel("Shown in editor, not selected")
+    }
+}
+
 /// Source row: a custom name where present, then the actual input,
 /// its action and a trailing switch. A preview never implies selection.
 struct AutomationListRow: View, Equatable {
@@ -198,6 +208,7 @@ struct AutomationListRow: View, Equatable {
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if isPreviewed { AutomationPreviewIndicator() }
                     if sharedInput {
                         Image(systemName: "exclamationmark.triangle")
                             .help("Another enabled automation uses this input in the same scope")
@@ -234,7 +245,7 @@ struct AutomationListRow: View, Equatable {
         .help(detail)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(trigger.aomListTitle)
-        .accessibilityValue("\(enabled ? "On" : "Off"), \(detail)\(sharedInput ? ", shared input" : "")")
+        .accessibilityValue("\(isPreviewed ? "Shown in editor, not selected, " : "")\(enabled ? "On" : "Off"), \(detail)\(sharedInput ? ", shared input" : "")")
         .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
     }
 

@@ -31,12 +31,11 @@ struct AutomationStatusNotice: View {
             } else if let pause = automationPause {
                 AOMStatusStrip(tone: .neutral,
                                text: pause.recordingMacro ? "Automations paused for macro recording" : "Automations are paused",
-                               detail: pause.detail, actionTitle: "Resume Automations") {
-                    guard appState.globalEnabled else { return }
+                               detail: pause.detail, actionTitle: pause.recordingMacro ? nil : "Resume Automations") {
+                    guard appState.globalEnabled, !pause.recordingMacro else { return }
                     TriggerSuppression.shared.resumeGlobalPause(matching: pause)
                     refresh()
                 }
-                .disabled(pause.recordingMacro)
             }
         }
         // Only while the Automation page is selected and on screen.
