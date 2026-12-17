@@ -47,6 +47,8 @@ final class AppAudioEngine {
         var muteOnly = false
         /// Direct path: when the app last played (idle detach).
         var lastPlayingAt = ProcessInfo.processInfo.systemUptime
+        /// 8.10: sweeps in a row whose system tap list lacked this mute-only tap.
+        var missingTapStrikes = 0
         /// What status, the watchdog and diagnostics read, either kind.
         var capture: AppAudioActivitySource? { stream ?? transport }
         /// 3.3.3 (A03): the transport's ring and counters in the event log.
@@ -64,6 +66,9 @@ final class AppAudioEngine {
     }
 
     var sessions: [pid_t: Session] = [:]
+    /// 8.10 (analysis report P1-1): apps whose app-specific local tap went
+    /// after an hour of silence; attached again only when they play.
+    private var idleReleasedPIDs = Set<pid_t>()
     /// Until when sweeps read processes' input state (7.28).
     private var inputInterestUntil: TimeInterval = -.infinity
 
@@ -210,7 +215,15 @@ final class AppAudioEngine {
     private init() {
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
-            sleepObservers.append(workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            sleepObservers.append(workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                // 8.10 (analysis report P1-3): a quit app's tap, aggregate and
+                // AirPlay stream go now, not at the next sweep or after the
+                // five-minute idle hold.
+                if note.name == NSWorkspace.didTerminateApplicationNotification,
+                   let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                   self?.sessions[app.processIdentifier] != nil {
+                    self?.stop(pid: app.processIdentifier)
+                }
                 self?.invalidateAppIdentities()
                 Self.resetOwnerResolution()
                 self?.scheduleSync()
@@ -402,6 +415,9 @@ final class AppAudioEngine {
         // 7.28 (audio review P1-1): only queued sessions read their tap's
         // format; direct and mute-only ones never use it.
         request.tapIDs = Set(sessions.values.filter { !$0.isDirect && !$0.muteOnly }.map(\.tapID))
+        // 8.10 (analysis report P0-2): a mute-only tap has no stream or
+        // capture to fail, so the sweep checks the tap itself is still there.
+        request.muteOnlyTapIDs = Set(sessions.values.filter(\.muteOnly).map(\.tapID))
         request.liveDirectDevices = Set(sessions.values.compactMap { $0.stream?.deviceID })
         request.readsInput = ProcessInfo.processInfo.systemUptime < inputInterestUntil
         return request
@@ -607,6 +623,7 @@ final class AppAudioEngine {
         errors = errors.filter { livePIDs.contains($0.key) }
         retryAfter = retryAfter.filter { livePIDs.contains($0.key) }
         failedProcessIDs = failedProcessIDs.filter { livePIDs.contains($0.key) }
+        idleReleasedPIDs.formIntersection(livePIDs)
         var deviceGains: [String: Float] = [:]
         for app in apps where app.pid > 0 && app.pid != ProcessInfo.processInfo.processIdentifier {
             if let session = sessions[app.pid], session.bundleID != app.bundleID { stop(pid: app.pid) }
@@ -619,6 +636,19 @@ final class AppAudioEngine {
             let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(app.bundleID))
             let appPlaying = snapshot.playingOwners.contains(app.pid)
             if let session = sessions[app.pid], appPlaying { session.lastPlayingAt = snapshot.takenAt }
+            // 8.10 (analysis report P0-2): a mute-only tap coreaudiod no longer
+            // holds mutes nothing while the page says Muted. Rebuilt here;
+            // the decision below makes a new mute-only tap in this pass.
+            if let session = sessions[app.pid], session.muteOnly {
+                session.missingTapStrikes = AudioMuteOnlyTapCheck.strikes(
+                    previous: session.missingTapStrikes, checked: snapshot.checkedMuteOnlyTaps.contains(session.tapID),
+                    missing: snapshot.missingMuteOnlyTaps.contains(session.tapID))
+                if AudioMuteOnlyTapCheck.shouldRebuild(strikes: session.missingTapStrikes) {
+                    AudioEventLog.shared.record(.pathChange, source: "app:" + session.bundleID,
+                                                detail: "pid \(app.pid): mute-only tap no longer held by the system; rebuilding it")
+                    stop(pid: app.pid)
+                }
+            }
             if let route, snapshot.knownTransport(of: route) == nil {
                 // Other destinations can use the sweep. Do not treat an
                 // unknown transport as local or rebuild a live graph for it.
@@ -699,6 +729,17 @@ final class AppAudioEngine {
                AudioEffectsIdlePolicy.shouldDetach(effectsOnly: effectsOnly, playing: appPlaying,
                                                    idleSeconds: snapshot.takenAt - session.lastPlayingAt) {
                 GestureLog.shared.logFromAnyThread("Audio session idle: pid \(app.pid) (\(app.bundleID))", level: .noMatch)
+                stop(pid: app.pid)
+                continue
+            }
+            // 8.10 (analysis report P1-1): an app-specific local tap goes
+            // after an hour of silence too, and waits for playback to return.
+            if appPlaying { idleReleasedPIDs.remove(app.pid) }
+            if let session = sessions[app.pid], !session.isDirect, !session.muteOnly, localRoute, !wantsDirect, !effectsOnly,
+               AudioEffectsIdlePolicy.shouldDetachAppSpecific(muted: muted, gain: session.gain, playing: appPlaying,
+                                                              idleSeconds: snapshot.takenAt - session.lastPlayingAt) {
+                GestureLog.shared.logFromAnyThread("Audio session idle for an hour: pid \(app.pid) (\(app.bundleID))", level: .noMatch)
+                idleReleasedPIDs.insert(app.pid)
                 stop(pid: app.pid)
                 continue
             }
@@ -794,7 +835,8 @@ final class AppAudioEngine {
             // non-audio app. Process-list notifications attach new producers.
             // No default output during handover is not a capture failure.
             guard let route, !ids.isEmpty, decision == .attach,
-                  AudioEffectsIdlePolicy.mayAttach(effectsOnly: effectsOnly, playing: appPlaying) else { continue }
+                  AudioEffectsIdlePolicy.mayAttach(effectsOnly: effectsOnly || idleReleasedPIDs.contains(app.pid),
+                                                   playing: appPlaying) else { continue }
             // 6.5: a HomePod still reconnecting (after wake, or a receiver that
             // dropped) is not attached to: the tap would mute the app into a
             // device that plays nothing while its media controls keep working.
@@ -1394,6 +1436,16 @@ final class AppAudioEngine {
     /// Direct sessions stop here, off main: a 5 ms fade-out (waited for up to
     /// 30 ms), then IO, the IOProc, the aggregate and the tap, in that order.
     private static let directTeardown = DispatchQueue(label: "com.kyw.allofmacos.audio.direct.teardown", qos: .userInitiated)
+
+    /// 8.10 (analysis report P0-1): quitting waits, up to `timeout`, for the
+    /// direct teardowns already queued (IO, IOProc, aggregate, tap). The
+    /// queue is serial, so a marker behind them runs once they are done.
+    /// Bounded: an unbounded `sync` in `applicationWillTerminate` once hung
+    /// a quit (see GestureStatistics.flushPendingWrites).
+    @discardableResult
+    static func drainDirectTeardown(timeout: TimeInterval) -> Bool {
+        AOMBoundedDrain.wait(on: directTeardown, timeout: timeout)
+    }
 
     /// 7.28 (audio review P0-2): a muted app on the direct path — its tap
     /// alone, which keeps it silent with no aggregate and no IO thread.

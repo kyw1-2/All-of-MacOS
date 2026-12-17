@@ -405,9 +405,20 @@ enum AOMAIConfig {
         return imported
     }
 
+    /// Pure (8.10): `[A-Za-z_][A-Za-z0-9_]*`, at most 128 characters.
+    nonisolated static func isShellVariableName(_ name: String) -> Bool {
+        guard let first = name.unicodeScalars.first, name.unicodeScalars.count <= 128,
+              first == "_" || (first.isASCII && CharacterSet.letters.contains(first)) else { return false }
+        return name.unicodeScalars.allSatisfy { $0 == "_" || ($0.isASCII && CharacterSet.alphanumerics.contains($0)) }
+    }
+
     /// `printenv` for each name in an interactive login zsh, with a timeout.
     nonisolated static func shellEnvironment(_ names: [String]) -> [String: String] {
         // NUL-separated name=value pairs; nothing but these names is read.
+        // 8.10 (analysis report P3-5): only names that are shell identifiers
+        // reach the script, so none can carry shell source.
+        let names = names.filter(isShellVariableName)
+        guard !names.isEmpty else { return [:] }
         let script = names.map { "printf '%s=%s\\0' \($0) \"${\($0)}\"" }.joined(separator: "; ")
         // 7.27: the shared runner drains the pipe while zsh runs. Reading it
         // only after exit stalled zsh for the full 8 s once a .zshrc printed

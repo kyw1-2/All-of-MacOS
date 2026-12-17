@@ -83,7 +83,7 @@ extension QuickCommandPalette {
             let asking = screens.killConfirmation.armed == entry.id
             var item = screenRow(entry.id, entry.name, subtitle,
                                  icon: entry.kind == .process ? "terminal" : "app", group: "Processes · \(quittable)",
-                                 primary: PaletteAction(title: asking ? "강제 종료 확인" : "강제 종료…",
+                                 primary: PaletteAction(title: asking ? "Confirm Force Quit" : "Force Quit…",
                                                         symbol: "xmark.octagon.fill", effect: .stay, isDestructive: true) {
                                      let composing = (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true
                                      let input = PaletteProcesses.Confirmation.input(NSApp.currentEvent, composing: composing,

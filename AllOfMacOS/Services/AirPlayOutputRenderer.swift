@@ -120,6 +120,13 @@ final class AirPlayOutputRenderer {
         }
     }
 
+    /// 8.10 (analysis report P1-2): waits, at most `timeout`, for a `stop()`
+    /// already queued to have run its teardown. Never called on this
+    /// renderer's own queue.
+    func waitUntilStopped(timeout: TimeInterval) -> Bool {
+        AOMBoundedDrain.wait(on: queue, timeout: timeout)
+    }
+
     private func check(_ status: OSStatus, _ operation: String) -> Bool {
         guard status == noErr else {
             fail("AirPlay \(operation) failed (\(status)). Native playback restored; use Reconnect to retry.")

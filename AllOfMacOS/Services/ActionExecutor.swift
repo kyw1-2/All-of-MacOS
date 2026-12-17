@@ -723,7 +723,12 @@ class ActionExecutor {
         case .toggleCaptureOverlay:
             onMain { CaptureSettings.overlayEnabled.toggle() }
         default:
-            break // 1.1.4 actions are dispatched above (ExtendedActions, WindowManager, ControlFlowActions, runner).
+            // 1.1.4 actions are dispatched above (ExtendedActions, WindowManager,
+            // ControlFlowActions, runner) and return there. 8.10 (analysis
+            // report P2-1): one that reaches here has no handler, which is a
+            // failure, not a silent success.
+            GestureLog.shared.logFromAnyThread("No handler for \(action.actionType.rawValue)", level: .error)
+            result = false
         }
     }
 
@@ -1244,10 +1249,26 @@ class ActionExecutor {
             if let s = p.scriptContent { return " [\(s.utf8.count) bytes]" }
             return ""
         case .openURL:
-            if let u = p.url { return " [\(u.prefix(40))]" }
+            // 8.10 (analysis report P3-2): scheme and host only. A token in a
+            // path or query stayed in the log panel with the first 40 characters.
+            if let u = p.url { return " [\(redactedURL(u))]" }
             return ""
         default:
             return ""
         }
+    }
+}
+
+extension ActionExecutor {
+    /// 8.10 (analysis report P3-2): what the action log keeps of a URL —
+    /// its scheme and host, never its path, query, fragment or user info.
+    nonisolated static func redactedURL(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let components = URLComponents(string: trimmed), let scheme = components.scheme, !scheme.isEmpty else {
+            return "URL"
+        }
+        guard let host = components.host, !host.isEmpty else { return scheme + ":" }
+        let hasMore = !(components.path.isEmpty || components.path == "/") || components.query != nil || components.fragment != nil
+        return scheme + "://" + host + (hasMore ? "/…" : "")
     }
 }

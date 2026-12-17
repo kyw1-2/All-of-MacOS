@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.10.0
+        Item(version: "8.10.0", symbol: "power", title: "Cleaner Quit",
+             detail: "Quitting, or ending AOM from Terminal, now waits briefly for audio taps and AirPlay streams to close, so nothing is left running behind it.",
+             note: "Improved"),
+        Item(version: "8.10.0", symbol: "speaker.slash", title: "Mutes That Stay Muted",
+             detail: "A muted app is checked each pass and its mute is rebuilt if macOS dropped it. AOM also lets go of apps that stay silent for an hour until they play again.",
+             note: "Improved"),
         // 8.9.0
         Item(version: "8.9.0", symbol: "lock.fill", title: "Locked Pinboards",
              detail: "Right-click a pinboard and choose Lock with Touch ID. Its items stay out of history, search, the launcher and AI tools until you open it with Touch ID.",

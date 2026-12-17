@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import Foundation
 
@@ -6,9 +7,11 @@ import Foundation
 /// waits for this process to end, then opens the same app bundle again.
 enum AOMRelaunch {
     /// The shell line run after quitting: wait for `pid`, then reopen `path`.
+    /// 8.10 (analysis report P2-2): the one relaunch line, AppRelaunch's
+    /// (30 s at most, `--` before the path), instead of a second copy without
+    /// either.
     nonisolated static func arguments(pid: Int32, bundlePath: String) -> [String] {
-        ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$2\"",
-         "aom-relaunch", String(pid), bundlePath]
+        AppRelaunch.arguments(pid: pid, bundlePath: bundlePath)
     }
 
     @MainActor

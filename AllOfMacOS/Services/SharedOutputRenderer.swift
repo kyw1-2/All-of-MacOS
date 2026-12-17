@@ -365,11 +365,29 @@ final class SharedOutputRenderer {
         airPlayMissingSince.removeAll()
     }
 
-    func shutdown() {
-        for output in airPlayOutputs.values { output.stop() }
+    /// 8.10 (analysis report P1-2): waits, up to `timeout` in all, for
+    /// stopped AirPlay outputs to finish tearing down on their device queues.
+    /// True when all did.
+    @discardableResult
+    nonisolated static func drain(_ outputs: [AirPlayOutputRenderer], timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        var finished = true
+        for output in outputs where !output.waitUntilStopped(timeout: max(0, deadline.timeIntervalSinceNow)) {
+            finished = false
+        }
+        return finished
+    }
+
+    /// Stops every output. Returns the AirPlay outputs it stopped, whose HAL
+    /// teardown is still queued, for a quit to wait on (8.10).
+    @discardableResult
+    func shutdown() -> [AirPlayOutputRenderer] {
+        let stopped = Array(airPlayOutputs.values)
+        for output in stopped { output.stop() }
         airPlayOutputs.removeAll()
         for graph in graphs.values { graph.engine.stop(); graph.bus.removeAll() }
         graphs.removeAll()
+        return stopped
     }
 }
 

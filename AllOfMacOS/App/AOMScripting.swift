@@ -74,7 +74,9 @@ enum AOMScriptingRoute {
 
 /// Shared command plumbing: run on the main actor, report errors to the script.
 class AOMScriptCommand: NSScriptCommand {
-    func route() throws -> URL { fatalError("subclass") }
+    /// 8.10 (analysis report P3-3): the base class is never instantiated by
+    /// the sdef, but if it were, a script gets an error instead of a crash.
+    func route() throws -> URL { throw AOMScriptCommandError.unsupported }
 
     override func performDefaultImplementation() -> Any? {
         do {
@@ -117,4 +119,9 @@ final class AOMScriptRestoreCommand: AOMScriptCommand {
 @objc(AOMScriptOpenURLCommand)
 final class AOMScriptOpenURLCommand: AOMScriptCommand {
     override func route() throws -> URL { try AOMScriptingRoute.validated(directParameter as? String ?? "") }
+}
+
+enum AOMScriptCommandError: LocalizedError {
+    case unsupported
+    var errorDescription: String? { "This command isn’t supported." }
 }

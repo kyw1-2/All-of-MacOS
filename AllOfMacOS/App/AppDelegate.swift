@@ -155,6 +155,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         // animation gate needs a real visibility signal from the window server.
         AOMUIVisibility.shared.start()
         if !PresetManager.isRunningTests && !PresetManager.isUIPreview {
+            // 8.10 (analysis report P1-4): SIGTERM quits through applicationWillTerminate.
+            MainActor.assumeIsolated { AOMTerminationSignals.install() }
             // 6.5: ⌘K from any app (⌥Space unless changed in Settings › Shortcuts).
             MainActor.assumeIsolated {
                 GlobalHotKeyManager.shared.start { AOMLauncherController.shared.toggleFromGlobalShortcut() }
@@ -613,7 +615,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         // Key remaps live only while AOM runs; give back exactly AOM's pairs.
         if !PresetManager.isRunningTests && !PresetManager.isUIPreview { InputRemapService.shared.removeOwnedMappingsNow() }
         MainActor.assumeIsolated {
-            if #available(macOS 14.2, *) { AppAudioEngine.shared.stopAll() }
+            // 8.10 (analysis report P0-1): taps, aggregates and AirPlay
+            // output units are gone before the process exits, within 0.5 s.
+            if #available(macOS 14.2, *) { AppAudioEngine.shared.stopAllForTermination() }
             _ = AudioOutputRestore.restoreIfNeeded(reason: "quit")
             AudioOutputRestore.rememberLocalDefault()
             WindowPinningService.shared.unpinAll()

@@ -50,6 +50,9 @@ struct AudioControlGatherRequest: Sendable {
     /// Live sessions: whether their app terminated, and their taps' formats.
     var sessionPIDs = Set<pid_t>()
     var tapIDs = Set<AudioObjectID>()
+    /// 8.10 (analysis report P0-2): mute-only taps, checked against the
+    /// system's tap list.
+    var muteOnlyTapIDs = Set<AudioObjectID>()
 }
 
 /// Everything the audio control apply step reads from CoreAudio and
@@ -88,6 +91,10 @@ struct AudioControlSnapshot: Sendable {
     /// here failed its read (a transient during stream start).
     var tapFormats: [AudioObjectID: AudioStreamBasicDescription] = [:]
     var queriedTaps = Set<AudioObjectID>()
+    /// 8.10: the request's mute-only taps when the system's tap list was
+    /// read, and which of them it no longer holds.
+    var checkedMuteOnlyTaps = Set<AudioObjectID>()
+    var missingMuteOnlyTaps = Set<AudioObjectID>()
     /// Session PIDs whose application is gone.
     var terminatedPIDs = Set<pid_t>()
     /// The rebuilt identity list, or nil when the gather kept the current one.
@@ -211,6 +218,10 @@ struct AudioControlSnapshot: Sendable {
                 let gain = AudioOutputService.softwareGain(uid: device.uid, in: snapshot.devices,
                                                            appAudioEnabled: request.appAudioEnabled)
                 if gain != 1 { snapshot.softwareGains[device.uid] = gain }
+            }
+            if !request.muteOnlyTapIDs.isEmpty, let live = AppAudioEngine.systemTapList() {
+                snapshot.checkedMuteOnlyTaps = request.muteOnlyTapIDs
+                snapshot.missingMuteOnlyTaps = request.muteOnlyTapIDs.subtracting(live)
             }
             for tap in request.tapIDs {
                 snapshot.queriedTaps.insert(tap)

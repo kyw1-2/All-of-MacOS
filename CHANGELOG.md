@@ -1,3 +1,19 @@
+## [8.10.0] - 2026-12-17 — Fixes from the 8.9.0 analysis report
+
+- Quitting with audio running: AOM now waits up to half a second for its audio teardown (process taps, AirPlay streams and the shared AirPlay output) before it exits, instead of leaving that work queued while the process ended. If the teardown is still running at that point, the log says how long it took (report P0-1).
+- Quit by `kill` or Ctrl-C (SIGTERM, SIGINT): AOM now quits the normal way and runs the same cleanup as Quit, with an 8-second limit, instead of exiting at once and leaving audio taps and key mappings behind (report P1-4).
+- Muted apps: a mute that only holds a tap is now checked against the system's tap list each pass. When the tap has been gone for two checks in a row, AOM rebuilds it, so a mute no longer stops working silently after coreaudiod restarts (report P0-2).
+- Idle app audio: a tap held for an app's own setting is released after an hour without sound and comes back when the app plays again. Muted apps and apps with their own volume keep theirs; "AOMAudioKeepIdleSessions" keeps all of them (report P1-1). When an app quits, its audio session now ends at once instead of at the next pass (report P1-3, quit part).
+- Actions: an action type with no handler now fails and logs "No handler for …" instead of reporting success (report P2-1).
+- Relaunch AOM uses the one relaunch command, which waits 30 seconds at most and passes the app path after `--` (report P2-2).
+- The Force Quit command in the launcher is now titled in English like the rest of the palette (report P2-12).
+- The action log keeps only the scheme and host of an Open URL step, so a token in a link no longer lands in the log (report P3-2).
+- AppleScript: the base script command throws an error instead of crashing if it is ever run (report P3-3).
+- AI keys from the login shell: only names that are shell variable names are read (report P3-5).
+- Release workflow: every action is now pinned to the commit its v4 tag points to today, so a moved tag can't change a signed build (report P1-6).
+- Checked and left as they are: the "Start Preview" button that is disabled only in the sample preview of Display Workspace (P3-1), and the two `DispatchQueue.main.sync` calls, which already run inline on the main thread (P2-3).
+- Not in this release, and why: the signed AirPlay helper for macOS 27.3 (P0-3) and notarization with the hardened runtime (P1-5) need an Apple Developer ID and new entitlements that can't be signed or checked here; freeing an AirPlay stream's IOProc in deinit (P1-2) changes the real-time audio path and needs a listening test on a Mac, and every current path already stops the stream first; the 300-second AirPlay hold (P1-3) stays because releasing sooner brings back crackle at the next play; the Mission Control probe (P1-8) needs a measurement on a Mac first; the macOS 27 design items (P1-9, P2-13) need macOS 27 snapshots; the App Sandbox (P2-4) would break features that read other apps and files; the test hooks in release builds (P2-5) are used by the tests; tests for the remaining untested service files (P1-7), the smaller audio lifecycle items (P2-6 to P2-11), the performance leftovers (P2-14), the unpinned Homebrew cmake (P3-4) and the try! regexes (P3-6) are left for later releases.
+
 ## [8.9.0] - 2026-12-16 — Locked pinboards, calmer rows and audio permission recovery
 
 - Locked pinboards (spec R-242): right-click a pinboard and choose Lock with Touch ID. Its items leave history, search, the launcher, suggestions, the menu bar panel, the Workspace overview, automations and the MCP server. Opening the pinboard asks for Touch ID (or the login password) and keeps it open for 5 minutes; Lock Now closes it at once, and Remove Lock asks again. MCP never sees a locked pinboard, even while it is open. Older archives read as unlocked, so nothing is migrated.

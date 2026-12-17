@@ -22,4 +22,17 @@ public enum AudioEffectsIdlePolicy {
     public static func mayAttach(effectsOnly: Bool, playing: Bool, defaults: UserDefaults = .standard) -> Bool {
         !effectsOnly || playing || defaults.bool(forKey: keepKey)
     }
+
+    /// 8.10 (analysis report P1-1): a local tap held for an app's own
+    /// setting had no limit, and taps that render silence for hours keep
+    /// coreaudiod busy and block idle sleep (6.2.2: about 13 % CPU). After an
+    /// hour without playing it goes too, and comes back when the app plays.
+    /// Never for a muted app or one with its own volume (gain other than 1):
+    /// its first moment must not play at the native level. `AOMAudioKeepIdleSessions` keeps all.
+    public static let appSpecificDetachSeconds: TimeInterval = 3600
+
+    public static func shouldDetachAppSpecific(muted: Bool, gain: Float, playing: Bool, idleSeconds: TimeInterval,
+                                               defaults: UserDefaults = .standard) -> Bool {
+        !muted && abs(gain - 1) < 0.001 && !playing && idleSeconds >= appSpecificDetachSeconds && !defaults.bool(forKey: keepKey)
+    }
 }

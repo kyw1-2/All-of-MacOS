@@ -330,6 +330,23 @@ extension AppAudioEngine {
         return true
     }
 
+    /// 8.10 (analysis report P0-2): every process tap the system holds, or
+    /// nil when the list can't be read (which is not an empty list).
+    nonisolated static func systemTapList() -> Set<AudioObjectID>? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTapList,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr
+        else { return nil }
+        let count = Int(size) / MemoryLayout<AudioObjectID>.size
+        guard count > 0 else { return [] }
+        var taps = [AudioObjectID](repeating: kAudioObjectUnknown, count: count)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &taps) == noErr
+        else { return nil }
+        return Set(taps.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
+    }
+
     nonisolated static func property<T>(_ object: AudioObjectID, selector: AudioObjectPropertySelector,
                                                 as type: T.Type) -> T? {
         var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
@@ -437,7 +454,27 @@ extension AppAudioEngine {
         invalidatePendingControl()
         pendingAirPlayPIDs.removeAll()
         for pid in Array(sessions.keys) { stop(pid: pid) }
-        MainActor.assumeIsolated { SharedOutputRenderer.shared.shutdown() }
+        _ = MainActor.assumeIsolated { SharedOutputRenderer.shared.shutdown() }
+    }
+
+    /// 8.10 (analysis report P0-1, P1-2): quitting. Stops every session, then
+    /// waits a bounded time for the teardowns that run off main (AirPlay
+    /// direct streams and AirPlay output renderers), so no tap, aggregate or
+    /// output unit is left to the process exit. True when all finished.
+    @discardableResult
+    func stopAllForTermination(timeout: TimeInterval = AOMBoundedDrain.terminationBudget) -> Bool {
+        invalidatePendingControl()
+        pendingAirPlayPIDs.removeAll()
+        for pid in Array(sessions.keys) { stop(pid: pid) }
+        let outputs = MainActor.assumeIsolated { SharedOutputRenderer.shared.shutdown() }
+        let deadline = Date().addingTimeInterval(timeout)
+        let direct = Self.drainDirectTeardown(timeout: timeout)
+        let renderers = SharedOutputRenderer.drain(outputs, timeout: max(0, deadline.timeIntervalSinceNow))
+        if !direct || !renderers {
+            AudioEventLog.shared.record(.outputStopped, source: "system",
+                                        detail: "Quit: audio teardown still running after \(Int(timeout * 1000)) ms")
+        }
+        return direct && renderers
     }
 
     func session(pid: pid_t) -> Session? { sessions[pid] }
