@@ -150,6 +150,8 @@ struct AllOfMacOSApp: App {
                 // 7.40.2: in the sidebar's order, every page with a shortcut.
                 ForEach(AOMMainTab.displayOrder) { tab in
                     Button(tab.title) {
+                        // 8.12.1: ⌘1–⌘9 meant for the app under an AOM overlay.
+                        guard AOMOverlayActivation.mainWindowMenuCommandAllowed() else { return }
                         appState.selectedMainTab = tab
                         appDelegate.showMainWindow()
                     }

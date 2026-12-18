@@ -910,13 +910,17 @@ struct AOMHistoryMenuItems: View {
     @ObservedObject private var history = AOMNavigationHistory.shared
 
     var body: some View {
+        // 8.12.1: ⌘[ ⌘] meant for the app under a Quick Access card no longer
+        // raise the main window (AOMOverlayActivation.mainWindowMenuCommandAllowed).
         Button("Back") {
+            guard AOMOverlayActivation.mainWindowMenuCommandAllowed() else { return }
             showMainWindow()
             history.goBack(appState)
         }
         .keyboardShortcut("[", modifiers: .command)
         .disabled(!history.canGoBack)
         Button("Forward") {
+            guard AOMOverlayActivation.mainWindowMenuCommandAllowed() else { return }
             showMainWindow()
             history.goForward(appState)
         }

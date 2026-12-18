@@ -180,18 +180,57 @@ public enum AOMOverlayActivation {
             // does — after the old one-turn put-back had already run. The
             // window goes back when the activation lands, and twice more for
             // SwiftUI's own re-ordering.
+            // 8.12.1: macOS 14+ activation is cooperative and can land well
+            // after the last fixed delay below (a busy capture, another app
+            // slow to yield). The observer now waits for it, up to
+            // `lateActivationLimit`, and settles again after it lands.
             let observer = ActivationObserver()
             observer.token = NotificationCenter.default.addObserver(
                 forName: NSApplication.didBecomeActiveNotification, object: NSApp, queue: .main) { _ in
-                MainActor.assumeIsolated { settle(); observer.stop() }
+                MainActor.assumeIsolated {
+                    observer.stop()
+                    settle()
+                    for delay in settleDelays where delay > 0 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { settle() }
+                    }
+                }
             }
             for delay in settleDelays {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                     settle()
-                    if delay == settleDelays.last { observer.stop() }
+                    if delay == settleDelays.last, MainActor.assumeIsolated({ NSApp.isActive }) { observer.stop() }
                 }
             }
+            DispatchQueue.main.asyncAfter(deadline: .now() + lateActivationLimit) { observer.stop() }
         }
+    }
+
+    /// 8.12.1: how long a late activation is still put right.
+    public static let lateActivationLimit: TimeInterval = 2
+
+    /// 8.12.1 ("the main window pops up after a capture"): the View menu's page
+    /// shortcuts (⌘1–⌘9, ⌥⌘1–⌥⌘9) and Back/Forward (⌘[ ⌘]) open the main
+    /// window. After a capture AOM keeps the keyboard for its Quick Access card
+    /// (or another overlay), so a ⌘1 or ⌘[ meant for the browser underneath
+    /// reached AOM's menu and raised the main window. A key equivalent runs
+    /// only while the main window, or another ordinary AOM window, is key;
+    /// a choice made with the pointer in AOM's menu bar always runs.
+    public static func allowsMainWindowMenuCommand(fromKeyEvent: Bool, keyWindowIsMain: Bool,
+                                                   hasKeyWindow: Bool, keyWindowIsPanel: Bool) -> Bool {
+        guard fromKeyEvent else { return true }
+        if keyWindowIsMain { return true }
+        return hasKeyWindow && !keyWindowIsPanel
+    }
+
+    /// The live check for `allowsMainWindowMenuCommand`.
+    @MainActor
+    public static func mainWindowMenuCommandAllowed() -> Bool {
+        let key = NSApp.keyWindow
+        return allowsMainWindowMenuCommand(
+            fromKeyEvent: NSApp.currentEvent?.type == .keyDown,
+            keyWindowIsMain: key != nil && key === mainWindow,
+            hasKeyWindow: key != nil,
+            keyWindowIsPanel: key is NSPanel)
     }
 
     /// 7.43.1: when the main window is put back after an overlay's activation.
