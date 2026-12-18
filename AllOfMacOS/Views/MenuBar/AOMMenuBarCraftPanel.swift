@@ -331,6 +331,11 @@ struct AOMMenuBarCraftPanel: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            // A borderless menu drops its label's fill: the circle goes on
+            // the menu itself, so both header buttons read the same.
+            .frame(width: AOMMenuBarPanelStyle.headerButton, height: AOMMenuBarPanelStyle.headerButton)
+            .background(AOMMenuBarPanelStyle.controlFill, in: Circle())
+            .contentShape(Circle())
             .accessibilityLabel("Set up the menu bar")
             .help("Choose system stats or open Settings")
             masterButton
