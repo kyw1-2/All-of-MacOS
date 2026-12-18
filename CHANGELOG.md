@@ -1,3 +1,8 @@
+## [8.12.1] - 2026-12-19 — The main window stays down after a capture
+
+- After a capture, AOM keeps the keyboard for its Quick Access card, so a ⌘1–⌘9, ⌥⌘1–⌥⌘9, ⌘[ or ⌘] meant for the app underneath (a browser's tab or back key) reached AOM's View menu and brought the main window up. These shortcuts now open a page or go back and forward only while the main window, or another ordinary AOM window, is in front. Choosing the same items with the pointer in AOM's menu bar works as before.
+- When an overlay brings AOM forward and macOS finishes that switch late, AOM now waits up to 2 seconds for it and puts the main window back under the app that covered it. Before, it stopped watching after a quarter of a second, and a late switch left the main window in front.
+
 ## [8.12.0] - 2026-12-18 — The menu bar panel, redrawn as Control Center tiles
 
 - Menu bar panel, redrawn: the tools are tiles, two to a row. A tool that is on lights its whole tile in the accent colour, with white type and a white disc behind its glyph; off tiles are grey. Click anywhere on a tile to turn it on or off. Its chevron, or a right click, opens its choices. A tool that needs a step (Retry, Settings…) turns amber and the tile runs the step. The Drop Shelf is a tile with its item count on a badge.
