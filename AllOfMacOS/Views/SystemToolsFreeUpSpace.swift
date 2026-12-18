@@ -17,7 +17,10 @@ struct FreeUpSpaceSheet: View {
                         .foregroundStyle(AOMColor.textSecondary)
                 }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).aomPrimaryButton()
+                // 8.11 (UX-12): while a checklist is open, Return does nothing.
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(model.cleanupReview == nil ? .defaultAction : nil)
+                    .aomPrimaryButton()
             }
             HStack(alignment: .top, spacing: AOMSpace.x3) {
                 List(selection: Binding(get: { model.cleanupScan }, set: { model.selectCleanup($0 ?? model.cleanupScan) })) {
@@ -37,6 +40,7 @@ struct FreeUpSpaceSheet: View {
                                              onIgnore: { model.ignoreCleanupItem($0) })
                     } else {
                         VStack(spacing: AOMSpace.x3) {
+                            summaryTiles
                             Image(systemName: model.cleanupScan.symbol)
                                 .aomText(AOMFont.pageDisplay.weight(.light), AOMColor.textSecondary)
                             Text(model.cleanupScan.title).font(AOMFont.section)
@@ -73,6 +77,54 @@ struct FreeUpSpaceSheet: View {
 }
 
 extension FreeUpSpaceSheet {
+    /// 8.11 (spec UX-08, R-111): the scans run in this session as tiles —
+    /// the kind, its total and count, what Don't Show Again hid — each with
+    /// Review, which scans that kind again and opens its list. Nothing is
+    /// deleted from here; Caches still go to the Trash only after review.
+    @ViewBuilder var summaryTiles: some View {
+        let scans = SystemToolsModel.CleanupScan.allCases.filter { model.cleanupSummaries[$0] != nil }
+        if !scans.isEmpty {
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                Text("Found in This Session").font(AOMFont.callout.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: AOMSpace.x2)], spacing: AOMSpace.x2) {
+                    ForEach(scans) { scan in
+                        if let summary = model.cleanupSummaries[scan] { tile(scan, summary) }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, AOMSpace.x2)
+        }
+    }
+
+    private func tile(_ scan: SystemToolsModel.CleanupScan, _ summary: SystemToolsModel.CleanupSummary) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            Label(scan.title, systemImage: scan.symbol)
+                .font(AOMFont.callout.weight(.semibold))
+                .lineLimit(1)
+            Text(summary.text)
+                .aomText(AOMFont.callout.monospacedDigit(), summary.count > 0 ? AOMColor.text : AOMColor.textGuide)
+                .lineLimit(1)
+            if summary.hidden > 0 {
+                Text("\(summary.hidden) hidden")
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
+            }
+            Button("Review") {
+                model.selectCleanup(scan)
+                model.startCleanup(scan)
+            }
+            .controlSize(.small)
+            .disabled(model.running.contains(.freeUpSpace) || scan == .trash)
+            .help(scan == .trash ? "Empty the Trash from its own scan" : "Scan \(scan.title) again and review what it finds")
+        }
+        .padding(AOMSpace.x3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .aomObjectCard()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(scan.title), \(summary.text)")
+    }
+
     /// 8.8 (R-110): the rows hidden with Don't Show Again, each with Show Again.
     @ViewBuilder var hiddenItemsMenu: some View {
         let paths = model.cleanupIgnored.paths

@@ -121,7 +121,38 @@ final class SystemToolsModel: ObservableObject {
         }
     }
     /// A cleanup scan waiting for the user's review, and the tool reporting it.
-    @Published var cleanupReview: CleanupReview?
+    @Published var cleanupReview: CleanupReview? {
+        didSet {
+            // 8.11 (UX-08): each Free Up Space scan's totals, for the tiles.
+            guard showFreeUpSpace, cleanupTool == .freeUpSpace, let review = cleanupReview else { return }
+            cleanupSummaries[cleanupScan] = CleanupSummary(review)
+        }
+    }
+    /// 8.11 (spec UX-08, R-111): what the last scan of each kind found in
+    /// this session — shown as tiles; Review scans that kind again.
+    @Published var cleanupSummaries: [CleanupScan: CleanupSummary] = [:]
+
+    struct CleanupSummary: Equatable {
+        var bytes: Int64
+        var count: Int
+        var hidden: Int
+        var at = Date()
+
+        init(bytes: Int64, count: Int, hidden: Int, at: Date = Date()) {
+            self.bytes = bytes; self.count = count; self.hidden = hidden; self.at = at
+        }
+
+        init(_ review: CleanupReview, at: Date = Date()) {
+            self.init(bytes: review.candidates.reduce(0) { $0 + max(0, $1.size) }, count: review.candidates.count,
+                      hidden: review.hiddenByIgnoreList, at: at)
+        }
+
+        /// "1.2 GB in 14 items", "Nothing found".
+        var text: String {
+            guard count > 0 else { return "Nothing found" }
+            return "\(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) in \(count == 1 ? "1 item" : "\(count) items")"
+        }
+    }
     /// 7.5 (Codex F06): Folder Sizes' map, shown in place in Free Up Space.
     @Published var storageMap: StorageMapModel?
     var cleanupTool: SystemToolID = .freeUpSpace
@@ -1142,6 +1173,7 @@ final class SystemToolsModel: ObservableObject {
     /// its Start Scan button as well as in the toast.
     private func nothingToReview(_ message: String, symbol: String = "checkmark.circle") {
         cleanupNotice = CleanupNotice(scan: cleanupScan, text: message, symbol: symbol)
+        if showFreeUpSpace { cleanupSummaries[cleanupScan] = CleanupSummary(bytes: 0, count: 0, hidden: 0) }
         succeed(.freeUpSpace, message)
     }
 

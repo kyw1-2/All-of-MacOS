@@ -395,6 +395,8 @@ struct CleanupReviewContent: View {
     /// 8.8 (R-110): Don't Show Again, for reviews that allow it.
     let onIgnore: ((CleanupCandidate) -> Void)?
     @State private var selected: Set<String>
+    /// 8.11 (spec UX-12, R-211): the row the keyboard is on; Space checks it.
+    @State private var cursor: String?
 
     init(review: CleanupReview, onTrash: @escaping (CleanupReview) -> Void, onCancel: @escaping () -> Void,
          onIgnore: ((CleanupCandidate) -> Void)? = nil) {
@@ -429,6 +431,7 @@ struct CleanupReviewContent: View {
                                                                  set: { if $0 { selected.insert(item.id) } else { selected.remove(item.id) } }))
                     .toggleStyle(.checkbox)
                     .labelsHidden()
+                    .accessibilityHint(Self.position(of: item.id, in: review.candidates.map(\.id)))
             }
             Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
                 .resizable().frame(width: AOMIcon.row - 4, height: AOMIcon.row - 4)
@@ -487,7 +490,7 @@ struct CleanupReviewContent: View {
                         .help(review.skipped.prefix(12).joined(separator: ", ") + (review.skipped.count > 12 ? ", …" : ""))
                 }
             }
-            List {
+            List(selection: $cursor) {
                 if review.groupsByNote {
                     ForEach(sections, id: \.title) { section in
                         Section(section.title) {
@@ -501,6 +504,13 @@ struct CleanupReviewContent: View {
             .aomListWell(alternatesRows: !review.groupsByNote)
             .focusEffectDisabled()
             .frame(minHeight: 240)
+            // 8.11 (UX-12): ↑↓ move, Space checks the row, ⌘↩ runs; Return
+            // alone neither checks nor runs.
+            .onKeyPress(.space) {
+                guard review.allowsTrash, let cursor else { return .ignored }
+                selected = Self.toggling(cursor, in: selected)
+                return .handled
+            }
             HStack(spacing: AOMSpace.x2) {
                 if review.allowsTrash {
                     Button("Select All") { selected = Set(review.candidates.map(\.id)) }
@@ -517,8 +527,9 @@ struct CleanupReviewContent: View {
                     } else {
                         Button("Cancel", role: .cancel, action: onCancel).keyboardShortcut(.cancelAction)
                         Button("Move \(selected.count) to Trash") { trash() }
-                            .keyboardShortcut(.defaultAction).aomPrimaryButton()
-                            .disabled(selected.isEmpty)
+                            .keyboardShortcut(Self.runShortcut).aomPrimaryButton()
+                            .disabled(!Self.canRun(selected: selected, listed: review.candidates.map(\.id)))
+                            .help("Move the checked items to the Trash (⌘↩)")
                     }
                 } else {
                     Text("\(review.candidates.count) items").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
@@ -533,8 +544,29 @@ struct CleanupReviewContent: View {
 
     private func trash() {
         var chosen = review
-        chosen.selected = selected
+        // Only rows still listed run, whatever was checked before.
+        chosen.selected = selected.intersection(review.candidates.map(\.id))
         onTrash(chosen)
+    }
+
+    /// 8.11 (UX-12): ⌘↩ runs a checklist; Return alone never does.
+    static let runShortcut = KeyboardShortcut(.return, modifiers: .command)
+
+    static func toggling(_ id: String, in selected: Set<String>) -> Set<String> {
+        var next = selected
+        if next.contains(id) { next.remove(id) } else { next.insert(id) }
+        return next
+    }
+
+    /// Runs only with at least one checked row that is still listed.
+    static func canRun(selected: Set<String>, listed: [String]) -> Bool {
+        !selected.isDisjoint(with: listed)
+    }
+
+    /// VoiceOver: "3 of 12".
+    static func position(of id: String, in listed: [String]) -> String {
+        guard let index = listed.firstIndex(of: id) else { return "" }
+        return "\(index + 1) of \(listed.count)"
     }
 }
 

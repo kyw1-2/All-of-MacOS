@@ -29,6 +29,16 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.11.0
+        Item(version: "8.11.0", symbol: "switch.2", title: "Clearer Menu Bar Panel",
+             detail: "Each tool in the menu bar panel has a round switch that lights in the accent colour while it is on. Pause and Open All of MacOS are now real buttons that dip when pressed.",
+             note: "Improved"),
+        Item(version: "8.11.0", symbol: "sun.horizon.fill", title: "Display Warmth and Presets",
+             detail: "Warm the screen to 4500 K or 2700 K, or only from 20:00 to 07:00, from the menu bar panel or the display menu. Display Presets save each screen's resolution and brightness and bring them back.",
+             note: "New"),
+        Item(version: "8.11.0", symbol: "checklist", title: "Why a Folder Rule Matched",
+             detail: "In a rule's test results, Check Conditions shows each condition with ✓ or ✗ and the file's own value. The launcher now reports a finished command in its footer.",
+             note: "New"),
         // 8.10.0
         Item(version: "8.10.0", symbol: "power", title: "Cleaner Quit",
              detail: "Quitting, or ending AOM from Terminal, now waits briefly for audio taps and AirPlay streams to close, so nothing is left running behind it.",

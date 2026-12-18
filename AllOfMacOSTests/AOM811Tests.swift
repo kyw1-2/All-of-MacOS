@@ -1,9 +1,11 @@
+import AppKit
+import SwiftUI
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
 
 /// 8.11: the menu bar panel's lit switches and the 2026-12-18 UI/UX and
-/// Ghidra spec (UX-01, UX-06, U-01, U-02).
+/// Ghidra spec (UX-01, UX-03, UX-06, UX-08, UX-12, U-01, U-02).
 @MainActor
 final class AOM811Tests: XCTestCase {
     // MARK: Menu bar panel
@@ -176,5 +178,63 @@ final class AOM811Tests: XCTestCase {
         XCTAssertEqual(try DisplayPresetGallery.load(from: url), gallery)
         try Data("{".utf8).write(to: url)
         XCTAssertThrowsError(try DisplayPresetGallery.load(from: url), "a damaged file is reported, not replaced")
+    }
+
+    // MARK: UX-03 — focus goes back only where it is safe
+
+    func testFocusReturnsOnlyToAVisibleWindowOfTheActiveApp() {
+        XCTAssertTrue(AOMFocusReturn.canRestore(windowVisible: true, appActive: true, responderInWindow: true))
+        XCTAssertFalse(AOMFocusReturn.canRestore(windowVisible: true, appActive: false, responderInWindow: true),
+                       "another app in front keeps its focus")
+        XCTAssertFalse(AOMFocusReturn.canRestore(windowVisible: false, appActive: true, responderInWindow: true))
+        XCTAssertFalse(AOMFocusReturn.canRestore(windowVisible: true, appActive: true, responderInWindow: false),
+                       "a view that left the window is not focused")
+        XCTAssertNil(AOMFocusReturn.capture(nil))
+    }
+
+    func testFocusReturnKeepsTheCaretOfATextView() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled],
+                              backing: .buffered, defer: true)
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        text.string = "clipboard search"
+        window.contentView = text
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        XCTAssertTrue(window.makeFirstResponder(text))
+        text.setSelectedRange(NSRange(location: 4, length: 0))
+        let held = AOMFocusReturn.capture(window)
+        XCTAssertTrue(held?.responder === text)
+        XCTAssertEqual(held?.selection, NSRange(location: 4, length: 0))
+    }
+
+    // MARK: UX-08 — Free Up Space tiles
+
+    func testCleanupSummaryReadsSizeAndCount() {
+        typealias Summary = SystemToolsModel.CleanupSummary
+        XCTAssertEqual(Summary(bytes: 0, count: 0, hidden: 0).text, "Nothing found")
+        XCTAssertTrue(Summary(bytes: 2_000_000, count: 1, hidden: 0).text.hasSuffix("in 1 item"))
+        XCTAssertTrue(Summary(bytes: 2_000_000, count: 14, hidden: 3).text.hasSuffix("in 14 items"))
+        let home = URL(fileURLWithPath: "/tmp/aom-811")
+        let review = CleanupReview(title: "Caches", detail: "",
+                                   candidates: [CleanupCandidate(url: home.appendingPathComponent("a"), size: 300, note: ""),
+                                                CleanupCandidate(url: home.appendingPathComponent("b"), size: 700, note: "")],
+                                   selected: [])
+        let summary = Summary(review)
+        XCTAssertEqual(summary.bytes, 1000)
+        XCTAssertEqual(summary.count, 2)
+    }
+
+    // MARK: UX-12 — checklist by keyboard
+
+    func testChecklistRunsOnlyOnCommandReturnWithAListedRowChecked() {
+        XCTAssertEqual(CleanupReviewContent.runShortcut.key.character, KeyEquivalent.return.character)
+        XCTAssertEqual(CleanupReviewContent.runShortcut.modifiers, .command, "Return alone never runs")
+        XCTAssertEqual(CleanupReviewContent.toggling("a", in: ["a", "b"]), ["b"])
+        XCTAssertEqual(CleanupReviewContent.toggling("c", in: ["a"]), ["a", "c"])
+        XCTAssertFalse(CleanupReviewContent.canRun(selected: [], listed: ["a"]))
+        XCTAssertFalse(CleanupReviewContent.canRun(selected: ["gone"], listed: ["a"]), "a row no longer listed does not count")
+        XCTAssertTrue(CleanupReviewContent.canRun(selected: ["a", "gone"], listed: ["a"]))
+        XCTAssertEqual(CleanupReviewContent.position(of: "b", in: ["a", "b", "c"]), "2 of 3")
+        XCTAssertEqual(CleanupReviewContent.position(of: "x", in: ["a"]), "")
     }
 }

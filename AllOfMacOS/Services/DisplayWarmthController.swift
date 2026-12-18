@@ -49,7 +49,7 @@ final class DisplayWarmthController: ObservableObject {
     /// Starts only when something is chosen; otherwise AOM never touches
     /// the tables for warmth.
     func start() {
-        guard !AOMApp.isRunningTests else { return }
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         guard !DisplayWarmth.isNeutral(kelvin) || schedule.enabled else { return }
         observe()
         apply()

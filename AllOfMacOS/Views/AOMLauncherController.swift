@@ -148,6 +148,9 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     private var overlay = AOMOverlayCoordinator.Slot()
     private var clickMonitor: Any?
     private var previousApp: NSRunningApplication?
+    /// 8.11 (spec UX-03, R-32): what had the keyboard in AOM's own window
+    /// when ⌘K opened the launcher there; a plain close gives it back.
+    private var focusReturn: AOMFocusReturn?
     private var invocationApp: NSRunningApplication?
     private var hiding = false
     /// 6.8 (Codex review): bumped by every show, so a close animation that
@@ -292,6 +295,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         let own = ProcessInfo.processInfo.processIdentifier
         let origin = NSWorkspace.shared.frontmostApplication
         invocationApp = origin.flatMap { $0.processIdentifier == own ? nil : $0 }
+        focusReturn = invocationApp == nil ? AOMFocusReturn.capture(NSApp.keyWindow) : nil
         if let front = invocationApp {
             previousApp = front
         } else {
@@ -394,6 +398,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         // merely because it was the previous target of launcher commands.
         let target = restoringFocus ? (then == nil ? invocationApp : previousApp) : nil
         let inputOwner = invocationApp?.processIdentifier ?? ProcessInfo.processInfo.processIdentifier
+        let giveBack = restoringFocus && then == nil && invocationApp == nil ? focusReturn : nil
+        focusReturn = nil
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.08
             panel.animator().alphaValue = 0
@@ -423,6 +429,9 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 if PresetManager.isUIPreview { AOMLauncherPreviewReplay.shared.didDismiss(panel, ticket: ticket) }
 #endif
+                // 8.11 (UX-03): opened inside AOM — the field, row or
+                // control that had the keyboard gets it back, with its caret.
+                giveBack?.restore()
                 if let target, !target.isTerminated,
                    Self.shouldActivateOnDismiss(target: target.processIdentifier,
                                                 front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
@@ -796,4 +805,51 @@ extension Notification.Name {
     /// 7.53.6: the launcher appeared but its search never took the keys;
     /// userInfo["text"] says so in the launcher.
     static let aomLauncherTypingNotice = Notification.Name("AOMLauncherTypingNotice")
+}
+
+/// 8.11 (spec UX-03, R-32): the responder that had the keyboard in one of
+/// AOM's own windows, held weakly. Restored only while that window is still
+/// on screen, AOM is active and nothing else took the keyboard meanwhile;
+/// it never activates AOM or another app.
+@MainActor
+struct AOMFocusReturn {
+    weak var window: NSWindow?
+    weak var responder: NSResponder?
+    /// A text field's caret (the field editor's selection).
+    var selection: NSRange?
+
+    static func capture(_ window: NSWindow?) -> AOMFocusReturn? {
+        guard let window, !(window is NSPanel), window.isVisible else { return nil }
+        let first = window.firstResponder
+        // A text field is edited through the window's field editor: keep
+        // the field itself and the caret, not the shared editor.
+        if let editor = first as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView {
+            return AOMFocusReturn(window: window, responder: field, selection: editor.selectedRange())
+        }
+        if let text = first as? NSTextView {
+            return AOMFocusReturn(window: window, responder: text, selection: text.selectedRange())
+        }
+        guard let first, first !== window else { return nil }
+        return AOMFocusReturn(window: window, responder: first, selection: nil)
+    }
+
+    /// Pure: whether giving focus back is safe now.
+    static func canRestore(windowVisible: Bool, appActive: Bool, responderInWindow: Bool) -> Bool {
+        windowVisible && appActive && responderInWindow
+    }
+
+    func restore() {
+        guard let window, let responder else { return }
+        let inWindow = (responder as? NSView)?.window === window
+        guard Self.canRestore(windowVisible: window.isVisible, appActive: NSApp.isActive, responderInWindow: inWindow) else { return }
+        if !window.isKeyWindow { window.makeKey() }
+        guard window.firstResponder !== responder else { return }
+        guard window.makeFirstResponder(responder) else { return }
+        if let selection {
+            let editor = (window.firstResponder as? NSTextView) ?? (responder as? NSTextView)
+            if let editor, NSMaxRange(selection) <= (editor.string as NSString).length {
+                editor.setSelectedRange(selection)
+            }
+        }
+    }
 }
