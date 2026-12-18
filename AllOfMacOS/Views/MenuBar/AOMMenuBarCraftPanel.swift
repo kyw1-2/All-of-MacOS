@@ -657,10 +657,11 @@ struct AOMMenuBarCraftPanel: View {
         VStack(spacing: AOMMenuBarPanelStyle.sectionGap) {
             if !liveSessions.isEmpty { liveSection }
             if !isEngineRunning { pausedLine }
-            // Keep the output device within reach above a long switch list.
-            commandDeck
+            // 8.12: the switches first, as Control Center's tiles; then the
+            // sound bar; then the person's quick actions as round keys.
+            if !toggles.isEmpty || shelf != nil { toolGrid }
             if sound != nil { nowGroup }
-            if !toggles.isEmpty || shelf != nil { toolsGroup }
+            commandDeck
             if !recentClips.isEmpty { clipStrip }
             if let accessory { accessory }
         }
@@ -723,102 +724,95 @@ struct AOMMenuBarCraftPanel: View {
         subtitle.isEmpty ? nil : subtitle
     }
 
-    /// 7.67 (redesign P1): a tool is a row — its glyph, its name and state,
-    /// and its switch at the end; a step it needs (Retry, Settings…) takes
-    /// the switch's place. The name opens its choices or, without any,
-    /// works the switch. Tiles with a round badge each looked like the
-    /// quick actions above them.
-    /// 8.11 (Control Center): the tool's glyph is its switch — a round
-    /// button lit in the accent while the tool is on, grey while off, that
-    /// dips when pressed. The name beside it opens the tool's choices.
-    private func toggleCircle(_ tile: ToggleTile) -> some View {
-        let state: AOMPanelToggleGlyph.Look = tile.pending ? .pending
-            : (tile.onToggle == nil && tile.primary != nil ? .attention : (tile.isOn ? .on : .off))
-        return Button { badgeAction(tile) } label: {
-            AOMPanelToggleGlyph(symbol: tile.symbol, state: state)
-        }
-        .buttonStyle(AOMPanelPressStyle())
-        .disabled(tile.pending || (tile.onToggle == nil && tile.primary == nil))
-        .focusable(false)
-        .accessibilityLabel(tile.title)
-        .accessibilityValue(Text(tile.onToggle != nil ? (tile.isOn ? "On" : "Off") : tile.subtitle))
-        .accessibilityAddTraits(.aomIf(tile.onToggle != nil, .isToggle))
-        .help(tile.onToggle != nil ? (tile.isOn ? "Turn off \(tile.title)" : "Turn on \(tile.title)")
-              : (tile.primary?.title ?? tile.title))
-    }
+    // MARK: Tools (8.12: Control Center tiles)
 
-    private func moduleRow(_ tile: ToggleTile) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            toggleCircle(tile)
-            Button {
-                if tile.menu != nil { toggleMenu(openMenu == tile.id ? nil : tile.id) } else { badgeAction(tile) }
-            } label: {
-                HStack(spacing: AOMSpace.x2) {
-                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                        Text(tile.title)
-                            .aomText(AOMFont.callout.weight(.semibold), AOMCraftColor.ink)
-                            .lineLimit(1)
-                        if let detail = Self.rowDetail(tile.subtitle, hasSwitch: tile.onToggle != nil) {
-                            Text(detail)
-                                .aomText(AOMFont.caption, tile.primary == nil ? AOMColor.textGuide : AOMColor.warningText)
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    if tile.menu != nil {
-                        Image(systemName: "chevron.right")
-                            .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
-                            .accessibilityHidden(true)
-                    }
+    /// 8.12 (the owner: "redo it, not bigger text"): the tools are tiles, two
+    /// to a row, like Control Center's modules. A tool that is on lights its
+    /// whole tile — the accent, white type, a white disc — so what runs reads
+    /// at a glance; off is the panel's grey. The whole tile is the switch;
+    /// its chevron (or a right click) opens the tool's choices. A tool that
+    /// needs a step turns amber and the tile runs the step. An odd last tile
+    /// (usually the Drop Shelf) spans the row. ↑↓ still walk them in order.
+    private var toolGrid: some View {
+        VStack(spacing: AOMMenuBarPanelStyle.tileGap) {
+            ForEach(Self.tileRows(count: tileIDs.count), id: \.self) { row in
+                HStack(alignment: .top, spacing: AOMMenuBarPanelStyle.tileGap) {
+                    ForEach(row, id: \.self) { index in tileCell(index) }
                 }
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(tile.menu == nil && tile.onToggle == nil && tile.primary == nil)
-            .accessibilityLabel(tile.menu != nil ? "\(tile.title) options" : tile.title)
-            .accessibilityValue(Text(tile.subtitle))
-            .accessibilityHidden(tile.menu == nil)
-            .focusable(tile.menu != nil)
-            if tile.onToggle == nil, !tile.pending, let action = tile.primary {
-                Button(action.title) { onCommand(action) }
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .controlSize(.small)
-                    .fixedSize()
-                    .accessibilityLabel("\(tile.title): \(action.title)")
+                // Both tiles of a row take the taller one's height.
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.horizontal, AOMSpace.x2)
-        .padding(.vertical, AOMSpace.x1)
-        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.toolRowHeight, alignment: .leading)
     }
 
-    /// The tools as rows in one group, the Drop Shelf last; ↑↓ and ↩ with
-    /// the field empty, top to bottom.
-    private var toolsGroup: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(toggles.enumerated()), id: \.element.id) { index, tile in
-                if index > 0 { rowDivider }
-                moduleRow(tile)
-                    .background(selectedModule == index ? AOMMenuBarPanelStyle.selectionFill : .clear, in: AOMMenuBarPanelStyle.row)
-                    .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
-                    .accessibilityAddTraits(selectedModule == index ? .isSelected : [])
-                    .id(tile.id)
+    /// Pure: the tiles in rows of two; an odd last one alone.
+    static func tileRows(count: Int) -> [[Int]] {
+        stride(from: 0, to: max(0, count), by: 2).map { Array($0..<min($0 + 2, count)) }
+    }
+
+    /// Pure: how a tool's tile looks — pending, a step it needs, on or off.
+    static func tileLook(_ tile: ToggleTile) -> AOMPanelToggleGlyph.Look {
+        if tile.pending { return .pending }
+        if tile.onToggle == nil, tile.primary != nil { return .attention }
+        return tile.isOn ? .on : .off
+    }
+
+    static func tileHelp(_ tile: ToggleTile) -> String {
+        if tile.onToggle != nil, !tile.pending {
+            return (tile.isOn ? "Turn off " : "Turn on ") + tile.title
+        }
+        if let primary = tile.primary { return "\(tile.title): \(primary.title)" }
+        return tile.menu != nil ? "\(tile.title) options" : tile.title
+    }
+
+    @ViewBuilder
+    private func tileCell(_ index: Int) -> some View {
+        if toggles.indices.contains(index) {
+            toolTile(toggles[index], selected: selectedModule == index)
+                .id(toggles[index].id)
+        } else if let shelf {
+            shelfTile(shelf, selected: selectedModule == index)
+                .id(Self.shelfTileID)
+        }
+    }
+
+    private func toolTile(_ tile: ToggleTile, selected: Bool) -> some View {
+        let look = Self.tileLook(tile)
+        let acts = tile.onToggle != nil || tile.primary != nil || tile.menu != nil
+        let step = tile.onToggle == nil && !tile.pending ? tile.primary?.title : nil
+        return ZStack(alignment: .topTrailing) {
+            Button { badgeAction(tile) } label: {
+                AOMPanelTile(symbol: tile.symbol, title: tile.title,
+                             detail: Self.rowDetail(tile.subtitle, hasSwitch: tile.onToggle != nil),
+                             look: look, step: step, reservesCorner: tile.menu != nil && step == nil)
             }
-            if let shelf {
-                if !toggles.isEmpty { rowDivider }
-                shelfRow(shelf, selected: selectedModule == toggles.count)
-                    .id(Self.shelfTileID)
+            .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
+            .disabled(tile.pending || !acts)
+            .focusable(false)
+            .accessibilityLabel(tile.title)
+            .accessibilityValue(Text(tile.onToggle != nil ? (tile.isOn ? "On" : "Off") : tile.subtitle))
+            .accessibilityAddTraits(.aomIf(tile.onToggle != nil, .isToggle))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .help(Self.tileHelp(tile))
+            if tile.menu != nil, step == nil {
+                Button { toggleMenu(openMenu == tile.id ? nil : tile.id) } label: {
+                    AOMPanelTileChevron(lit: look == .on)
+                }
+                .buttonStyle(AOMPanelPressStyle())
+                .focusable(false)
+                .padding(AOMSpace.x2)
+                .accessibilityLabel("\(tile.title) options")
+                .help("\(tile.title) options (→)")
             }
         }
-        .padding(AOMSpace.x1)
-        .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
-    }
-
-    /// A hairline that starts under the names, past the glyphs.
-    private var rowDivider: some View {
-        Divider().padding(.leading, 2 * AOMSpace.x2 + AOMMenuBarPanelStyle.toggleCircle)
+        .contextMenu {
+            if let menu = tile.menu {
+                ForEach(menu, id: \.id) { command in
+                    Button { onCommand(command) } label: { Label(command.title, systemImage: command.symbol) }
+                }
+            }
+        }
+        .aomFocusRing(selected, radius: AOMMenuBarPanelStyle.tileRadius)
     }
 
     /// What is running, first (report §5.4: the live sessions on the top
@@ -910,20 +904,16 @@ struct AOMMenuBarCraftPanel: View {
 
     private func quickGrid(_ items: [QuickItem]) -> some View {
         let columns = Self.quickColumns(quickPerRow)
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: columns), spacing: AOMSpace.x2) {
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2, alignment: .top), count: columns),
+                         alignment: .center, spacing: AOMSpace.x2) {
             ForEach(items.prefix(Self.quickVisible(count: items.count, columns: columns))) { item in
-                Button(action: item.run) { quickCell(symbol: item.symbol, title: item.title) }
-                    .buttonStyle(AOMRowButtonStyle(radius: AOMMenuBarPanelStyle.rowRadius, dips: true))
+                Button(action: item.run) { AOMPanelCommandKey(title: item.title, symbol: item.symbol) }
+                    .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.keyPressScale))
                     .disabled(!item.isEnabled)
                     .help(item.fullTitle ?? item.title)
                     .accessibilityLabel(item.fullTitle ?? item.title)
             }
         }
-    }
-
-    private func quickCell(symbol: String, title: String) -> some View {
-        AOMPanelCommandKey(title: title, symbol: symbol)
-            .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
     }
 
     /// 7.54 (Control Center's Sound): the output as its own card — a title,
@@ -938,11 +928,14 @@ struct AOMMenuBarCraftPanel: View {
         }
     }
 
+    /// 8.12 (Control Center's Sound): a title with the output to switch and
+    /// the mixer, then one thick bar — drag or click anywhere on it — with
+    /// the level glyph inside and the mute switch at its end.
     private func soundRows(_ sound: SoundStrip) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x2) {
-                Text("Audio")
-                    .font(AOMFont.callout.weight(.semibold))
+                Text("Sound")
+                    .font(AOMFont.body.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x1)
                 Menu {
@@ -959,7 +952,8 @@ struct AOMMenuBarCraftPanel: View {
                 } label: {
                     Text(sound.deviceName)
                         .font(AOMFont.callout.weight(.medium))
-                        .lineLimit(2)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize(horizontal: false, vertical: true)
@@ -967,18 +961,12 @@ struct AOMMenuBarCraftPanel: View {
                 .accessibilityLabel("System output, \(sound.deviceName)")
                 if sound.appAudioAvailable {
                     Button(action: sound.onOpenMixer) {
-                        Text("Mixer…")
-                            .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
-                            .fixedSize()
-                            .padding(.horizontal, AOMSpace.x1)
-                            .frame(minHeight: AOMIcon.hitArea)
-                            .contentShape(Rectangle())
+                        AOMPanelRoundIcon(symbol: "slider.vertical.3", lit: sound.appAudioOn)
                     }
-                    .buttonStyle(.plain)
-                    .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
+                    .buttonStyle(AOMPanelPressStyle())
                     .accessibilityLabel("Open Audio, Mixer")
                     .accessibilityValue(sound.appAudioOn ? "App mixing on" : "App mixing off")
-                    .help(sound.appAudioOn ? "Open Audio · Mixing on" : "Open Audio · Mixing off")
+                    .help(sound.appAudioOn ? "Open the mixer · App mixing on" : "Open the mixer · App mixing off")
                 }
             }
             soundLevels(sound)
@@ -992,48 +980,38 @@ struct AOMMenuBarCraftPanel: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
-        .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, AOMSpace.x2)
+        .padding(AOMSpace.x3)
     }
 
     private func soundLevels(_ sound: SoundStrip) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            if sound.canMute {
-                Button(action: sound.onToggleMute) {
-                    AOMPanelToggleGlyph(symbol: sound.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                                        state: sound.muted ? .attention : .on)
-                }
-                .buttonStyle(AOMPanelPressStyle())
-                .disabled(sound.busy)
-                .accessibilityLabel((sound.muted ? "Unmute " : "Mute ") + sound.deviceName)
-                .help(sound.muted ? "Unmute output" : "Mute output")
-            }
             if let volume = sound.volume {
-                let label = "\(Int((volume * 100).rounded()))%"
-                Slider(value: Binding(get: { volume }, set: sound.onVolume), in: 0...1,
-                       onEditingChanged: { active in
-                           if active { sound.onVolumeBegan() } else { sound.onVolumeEnded() }
-                       })
-                    .tint(sound.muted ? AOMColor.textGuide : AOMColor.accent)
+                AOMPanelVolumeBar(value: volume, muted: sound.muted, deviceName: sound.deviceName,
+                                  onBegan: sound.onVolumeBegan, onChange: sound.onVolume,
+                                  onEnded: sound.onVolumeEnded, onCancelled: sound.onVolumeCancelled)
                     .disabled(sound.busy)
-                    .onDisappear(perform: sound.onVolumeCancelled)
-                    .accessibilityLabel("Volume for \(sound.deviceName)")
-                    .accessibilityValue(sound.muted ? "Muted, level \(label)" : label)
                     .help(sound.volumeIssue ?? "Output volume")
-                Text(sound.muted ? "Muted" : label)
-                    .aomText(AOMFont.metric, sound.muted ? AOMColor.warningText : AOMColor.textGuide)
-                    .frame(minWidth: 46, alignment: .trailing)
-                    .help(sound.muted ? "Muted, level \(label)" : label)
-                    .accessibilityHidden(true)
             } else {
                 Text(sound.levelNote)
                     .aomText(AOMFont.callout, sound.needsRead ? AOMColor.warningText : AOMColor.textGuide)
                 Spacer(minLength: 0)
                 if sound.needsRead {
                     Button("Read Again", action: sound.onRead)
+                        .buttonStyle(AOMSoftButtonStyle())
                         .controlSize(.small).disabled(sound.busy)
                         .accessibilityLabel("Read system output again")
                 }
+            }
+            if sound.canMute {
+                Button(action: sound.onToggleMute) {
+                    AOMPanelToggleGlyph(symbol: "speaker.slash.fill", state: sound.muted ? .attention : .off)
+                }
+                .buttonStyle(AOMPanelPressStyle())
+                .disabled(sound.busy)
+                .accessibilityLabel("Mute \(sound.deviceName)")
+                .accessibilityValue(sound.muted ? "On" : "Off")
+                .accessibilityAddTraits(.isToggle)
+                .help(sound.muted ? "Unmute output" : "Mute output")
             }
         }
     }
@@ -1131,18 +1109,6 @@ struct AOMMenuBarCraftPanel: View {
         .overlay(alignment: .top) { Divider().offset(y: -AOMSpace.x1) }
     }
 
-    /// 7.54: words only, on one line — with glyphs the three footer items
-    /// were wider than the panel and "All Commands" was cut.
-    private func footerLink(_ title: Text) -> some View {
-        title
-        .lineLimit(1)
-        .fixedSize()
-        .aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
-        .padding(.horizontal, 8)
-        .frame(height: AOMMenuBarPanelStyle.footerHeight)
-        .contentShape(Rectangle())
-    }
-
     // MARK: Tiles (MBP-3: one rule — the badge acts, the name opens)
 
     private func badgeAction(_ tile: ToggleTile) {
@@ -1231,34 +1197,20 @@ struct AOMMenuBarCraftPanel: View {
         }
     }
 
-    /// The Drop Shelf, the tools' last row — its count, opened in one click.
-    private func shelfRow(_ shelf: ShelfRow, selected: Bool) -> some View {
+    /// 8.12: the Drop Shelf as a tile — its count on an accent badge.
+    private func shelfTile(_ shelf: ShelfRow, selected: Bool) -> some View {
         Button(action: shelf.onOpen) {
-            HStack(spacing: AOMSpace.x2) {
-                AOMPanelToggleGlyph(symbol: shelf.count == 0 ? "tray" : "tray.full.fill",
-                                    state: shelf.count > 0 ? .on : .off)
-                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text("Drop Shelf").font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMCraftColor.ink)
-                    Text(Self.shelfText(shelf.count))
-                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, AOMSpace.x2)
-            .padding(.vertical, AOMSpace.x1)
-            .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.toolRowHeight, alignment: .leading)
-            .background(selected ? AOMMenuBarPanelStyle.selectionFill : .clear, in: AOMMenuBarPanelStyle.row)
-            .contentShape(Rectangle())
+            AOMPanelTile(symbol: shelf.count == 0 ? "tray" : "tray.full.fill", title: "Drop Shelf",
+                         detail: Self.shelfText(shelf.count), look: .off,
+                         badge: shelf.count > 0 ? "\(shelf.count)" : nil)
         }
-        .buttonStyle(.plain)
-        .aomCalmHover(radius: AOMMenuBarPanelStyle.rowRadius)
+        .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
+        .focusable(false)
         .help("Open the Drop Shelf")
         .accessibilityLabel("Drop Shelf, \(Self.shelfText(shelf.count))")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint("Opens the shelf")
+        .aomFocusRing(selected, radius: AOMMenuBarPanelStyle.tileRadius)
     }
 
     static func shelfText(_ count: Int) -> String {
@@ -1293,11 +1245,23 @@ enum AOMMenuBarPanelStyle {
     /// the row that holds it.
     static let toggleCircle: CGFloat = 34
     static let toolRowHeight: CGFloat = 50
+    /// 8.12: Control Center tiles — their corner, gap, least height, the
+    /// chevron in a corner, and how far a pressed tile or key dips.
+    static let tileRadius: CGFloat = AOMRadius.card + 4
+    static let tileGap: CGFloat = AOMSpace.x2
+    static let tileMinHeight: CGFloat = 92
+    static let tileCorner: CGFloat = 26
+    static let tileDisc: CGFloat = 38
+    static let tilePressScale: CGFloat = 0.96
+    static let keyPressScale: CGFloat = 0.93
+    /// The quick actions' round key and the sound bar's thickness.
+    static let keyDisc: CGFloat = 46
+    static let volumeBarHeight: CGFloat = 34
     /// A running session's round badge, a row's glyph column, a header
     /// button and the app's mark.
     static let badge: CGFloat = 28
     static let glyphWidth: CGFloat = 20
-    static let headerButton: CGFloat = 30
+    static let headerButton: CGFloat = 32
     static let appIcon: CGFloat = 30
     /// A glyph on the accent or a status fill.
     static let onAccent = Color.white
@@ -1335,30 +1299,26 @@ struct AOMPanelCommandKey: View {
     let symbol: String
     var selected = false
 
-    /// 7.67 (redesign P1): a rounded key, its glyph over its name — the
-    /// panel's quick actions and both editors' previews draw this one shape
-    /// (a circle on a grey module before, like the switches').
+    /// 8.12: a round key with its name under it (Control Center's small
+    /// modules) — the glyph in the accent on a grey disc; chosen in an
+    /// editor, the disc is the accent. The panel and both editors draw it.
     var body: some View {
         VStack(spacing: AOMSpace.x1) {
-            // 8.11: the glyph sits in an accent-tinted circle so a key reads
-            // as something to press, not as a label on a grey slab.
             Image(systemName: symbol)
-                .font(AOMFont.body.weight(.semibold))
+                .font(AOMFont.section)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(selected ? AOMMenuBarPanelStyle.onAccent : AOMColor.accent)
-                .frame(width: AOMMenuBarPanelStyle.toggleCircle - 4, height: AOMMenuBarPanelStyle.toggleCircle - 4)
-                .background(selected ? Color.white.opacity(0.22) : AOMColor.accent.opacity(0.14), in: Circle())
+                .frame(width: AOMMenuBarPanelStyle.keyDisc, height: AOMMenuBarPanelStyle.keyDisc)
+                .background(selected ? AOMColor.accent : AOMMenuBarPanelStyle.controlFill, in: Circle())
                 .accessibilityHidden(true)
             Text(title)
-                .aomText(AOMFont.caption.weight(.medium), selected ? AOMMenuBarPanelStyle.onAccent : AOMCraftColor.ink)
+                .aomText(AOMFont.caption.weight(.medium), selected ? AOMColor.accent : AOMCraftColor.ink)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, AOMSpace.x2)
-        .padding(.horizontal, AOMSpace.x1)
-        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.commandHeight)
-        .background(selected ? AOMColor.accent : AOMMenuBarPanelStyle.controlFill, in: AOMMenuBarPanelStyle.row)
+        .padding(.vertical, AOMSpace.x1)
+        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.commandHeight, alignment: .top)
         .contentShape(Rectangle())
     }
 }
@@ -1415,14 +1375,17 @@ struct AOMPanelToggleGlyph: View {
 /// springing back on release. Reduce Motion keeps the shade without the dip.
 struct AOMPanelPressStyle: ButtonStyle {
     static let pressScale: CGFloat = 0.92
+    /// 8.12: big tiles dip less than round buttons.
+    var scale: CGFloat = AOMPanelPressStyle.pressScale
 
     func makeBody(configuration: Configuration) -> some View {
-        AOMPanelPressBody(configuration: configuration)
+        AOMPanelPressBody(configuration: configuration, scale: scale)
     }
 }
 
 private struct AOMPanelPressBody: View {
     let configuration: ButtonStyle.Configuration
+    let scale: CGFloat
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1431,9 +1394,281 @@ private struct AOMPanelPressBody: View {
         configuration.label
             .brightness(configuration.isPressed ? -0.10 : (hovering && isEnabled ? 0.05 : 0))
             .opacity(isEnabled ? 1 : 0.45)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? AOMPanelPressStyle.pressScale : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .animation(reduceMotion ? nil : AOMMotion.pressSpring, value: configuration.isPressed)
             .animation(reduceMotion ? nil : AOMMotion.hoverCurve, value: hovering)
             .onHover { inside in hovering = inside && isEnabled }
+    }
+}
+
+/// 8.12 (the owner: "redo the menu bar, not bigger text"): one Control
+/// Center tile — a disc with the tool's glyph, the name, the state. On, the
+/// whole tile is lit: the accent with white type, a white disc with the glyph
+/// in the accent and a soft top highlight. Off is the panel's grey. Amber is
+/// a step the tool needs ("Retry"), drawn as a capsule in the corner.
+struct AOMPanelTile: View {
+    typealias Look = AOMPanelToggleGlyph.Look
+
+    let symbol: String
+    let title: String
+    let detail: String?
+    let look: Look
+    /// A step the tool needs, in the top corner ("Retry", "Settings…").
+    var step: String? = nil
+    /// Leaves the top corner to the chevron drawn over the tile.
+    var reservesCorner = false
+    /// A count in the corner (the Drop Shelf's items).
+    var badge: String? = nil
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static func fill(_ look: Look) -> Color {
+        switch look {
+        case .on: return AOMColor.accent
+        case .attention: return AOMColor.warning.opacity(0.16)
+        case .off, .pending: return AOMMenuBarPanelStyle.groupFill
+        }
+    }
+
+    static func discFill(_ look: Look) -> Color {
+        switch look {
+        case .on: return AOMMenuBarPanelStyle.onAccent
+        case .attention: return AOMColor.warning
+        case .off, .pending: return Color.primary.opacity(0.10)
+        }
+    }
+
+    static func glyphInk(_ look: Look) -> Color {
+        switch look {
+        case .on: return AOMColor.accent
+        case .attention: return AOMMenuBarPanelStyle.onAccent
+        case .off, .pending: return AOMCraftColor.ink
+        }
+    }
+
+    static func titleInk(_ look: Look) -> Color { look == .on ? AOMMenuBarPanelStyle.onAccent : AOMCraftColor.ink }
+
+    static func detailInk(_ look: Look) -> Color {
+        switch look {
+        case .on: return AOMMenuBarPanelStyle.onAccent.opacity(0.9)
+        case .attention: return AOMColor.warningText
+        case .off, .pending: return AOMColor.textGuide
+        }
+    }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.tileRadius, style: .continuous)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack(alignment: .top, spacing: AOMSpace.x1) {
+                disc
+                Spacer(minLength: 0)
+                if let step {
+                    Text(step)
+                        .aomText(AOMFont.caption.weight(.semibold), AOMMenuBarPanelStyle.onAccent)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, AOMSpace.x2)
+                        .frame(height: AOMMenuBarPanelStyle.tileCorner)
+                        .background(AOMColor.warning, in: Capsule())
+                } else if let badge {
+                    Text(badge)
+                        .aomText(AOMFont.caption.weight(.semibold).monospacedDigit(), AOMMenuBarPanelStyle.onAccent)
+                        .padding(.horizontal, AOMSpace.x2)
+                        .frame(minWidth: AOMMenuBarPanelStyle.tileCorner, minHeight: AOMMenuBarPanelStyle.tileCorner)
+                        .background(AOMColor.accent, in: Capsule())
+                } else if reservesCorner {
+                    Color.clear.frame(width: AOMMenuBarPanelStyle.tileCorner, height: AOMMenuBarPanelStyle.tileCorner)
+                }
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(title)
+                    .aomText(AOMFont.body.weight(.semibold), Self.titleInk(look))
+                    .lineLimit(1)
+                if let detail {
+                    Text(detail)
+                        .aomText(AOMFont.caption, Self.detailInk(look))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(AOMSpace.x3)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(minHeight: AOMMenuBarPanelStyle.tileMinHeight)
+        .background {
+            ZStack {
+                shape.fill(Self.fill(look))
+                if look == .on {
+                    // The lit tile's one detail: light from above.
+                    shape.fill(LinearGradient(colors: [Color.white.opacity(0.18), .clear],
+                                              startPoint: .top, endPoint: .center))
+                }
+            }
+        }
+        .overlay {
+            if contrast == .increased {
+                shape.strokeBorder(look == .on ? AOMMenuBarPanelStyle.onAccent.opacity(0.6) : AOMColor.hairline, lineWidth: 1)
+            }
+        }
+        .contentShape(shape)
+        .animation(reduceMotion ? nil : AOMMotion.quick, value: look)
+    }
+
+    private var disc: some View {
+        ZStack {
+            Circle().fill(Self.discFill(look))
+            if look == .pending {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: symbol)
+                    .font(AOMFont.section)
+                    .foregroundStyle(Self.glyphInk(look))
+                    .contentTransition(.symbolEffect(.replace))
+                    .modifier(AOMBounceOnChange(value: look, enabled: !reduceMotion))
+            }
+        }
+        .frame(width: AOMMenuBarPanelStyle.tileDisc, height: AOMMenuBarPanelStyle.tileDisc)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A tile's way into its choices: a small round chevron in its corner.
+struct AOMPanelTileChevron: View {
+    let lit: Bool
+
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .aomText(AOMFont.caption.weight(.bold), lit ? AOMMenuBarPanelStyle.onAccent : AOMCraftColor.inkSecondary)
+            .frame(width: AOMMenuBarPanelStyle.tileCorner, height: AOMMenuBarPanelStyle.tileCorner)
+            .background(lit ? AOMMenuBarPanelStyle.onAccent.opacity(0.24) : AOMMenuBarPanelStyle.controlFill, in: Circle())
+            .contentShape(Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+/// A round icon button of the panel (the mixer): grey, or the accent's
+/// wash while what it opens is on.
+struct AOMPanelRoundIcon: View {
+    let symbol: String
+    var lit = false
+
+    var body: some View {
+        Image(systemName: symbol)
+            .aomText(AOMFont.callout.weight(.semibold), lit ? AOMColor.accent : AOMCraftColor.ink)
+            .frame(width: AOMMenuBarPanelStyle.headerButton, height: AOMMenuBarPanelStyle.headerButton)
+            .background(lit ? AOMColor.accent.opacity(0.16) : AOMMenuBarPanelStyle.controlFill, in: Circle())
+            .contentShape(Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+/// A glyph that bounces once when its state changes; still under Reduce Motion.
+private struct AOMBounceOnChange<Value: Equatable>: ViewModifier {
+    let value: Value
+    let enabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled { content.symbolEffect(.bounce, value: value) } else { content }
+    }
+}
+
+/// 8.12 (Control Center's Sound): the output level as one thick bar. Click
+/// or drag anywhere on it; the level glyph sits inside at the start and the
+/// percentage at the end. VoiceOver adjusts it in sixteenths.
+struct AOMPanelVolumeBar: View {
+    let value: Double
+    let muted: Bool
+    let deviceName: String
+    let onBegan: () -> Void
+    let onChange: (Double) -> Void
+    let onEnded: () -> Void
+    let onCancelled: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var dragging = false
+
+    /// Pure: the level at a point of the bar.
+    static func fraction(x: CGFloat, width: CGFloat) -> Double {
+        guard width > 0 else { return 0 }
+        return min(1, max(0, Double(x / width)))
+    }
+
+    /// Pure: one step for the keys and VoiceOver.
+    static func step(_ value: Double, up: Bool) -> Double {
+        min(1, max(0, value + (up ? 1.0 : -1.0) / 16))
+    }
+
+    /// Pure: the speaker glyph for a level.
+    static func symbol(_ value: Double, muted: Bool) -> String {
+        if muted || value <= 0 { return "speaker.slash.fill" }
+        if value < 0.34 { return "speaker.wave.1.fill" }
+        return value < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+    }
+
+    var body: some View {
+        let level = min(1, max(0, value))
+        let label = "\(Int((level * 100).rounded()))%"
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let height = AOMMenuBarPanelStyle.volumeBarHeight
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.10))
+                if level > 0 {
+                    Capsule()
+                        .fill(muted ? AOMColor.textGuide : AOMColor.accent)
+                        .frame(width: max(height, width * level))
+                }
+                HStack(spacing: AOMSpace.x2) {
+                    Image(systemName: Self.symbol(level, muted: muted))
+                        .font(AOMFont.callout.weight(.semibold))
+                        .foregroundStyle(level > 0 ? AOMMenuBarPanelStyle.onAccent : AOMCraftColor.ink)
+                        .contentTransition(.symbolEffect(.replace))
+                    Spacer(minLength: 0)
+                    Text(muted ? "Muted" : label)
+                        .aomText(AOMFont.metric, level > 0.82 ? AOMMenuBarPanelStyle.onAccent : AOMColor.textGuide)
+                }
+                .padding(.horizontal, AOMSpace.x3)
+            }
+            .contentShape(Capsule())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        guard isEnabled else { return }
+                        if !dragging {
+                            dragging = true
+                            onBegan()
+                        }
+                        onChange(Self.fraction(x: drag.location.x, width: width))
+                    }
+                    .onEnded { _ in
+                        guard dragging else { return }
+                        dragging = false
+                        onEnded()
+                    }
+            )
+        }
+        .frame(height: AOMMenuBarPanelStyle.volumeBarHeight)
+        .opacity(isEnabled ? 1 : 0.5)
+        .onDisappear {
+            dragging = false
+            onCancelled()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Volume for \(deviceName)")
+        .accessibilityValue(muted ? "Muted, level \(label)" : label)
+        .accessibilityAdjustableAction { direction in
+            guard isEnabled else { return }
+            onBegan()
+            switch direction {
+            case .increment: onChange(Self.step(level, up: true))
+            case .decrement: onChange(Self.step(level, up: false))
+            @unknown default: break
+            }
+            onEnded()
+        }
     }
 }

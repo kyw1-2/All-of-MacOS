@@ -175,11 +175,14 @@ Apple Korean root search may also open the same visible app or AOM page.
 Require the same live editor, query and result before and after native commit.
 Conversions, actions, drafts and ambiguous cases need a separate Return.
 The menu bar panel reads as Control Center
-(since 7.54): the app's mark, its state and one large switch on top, with round Arrange and Settings buttons; the
-running session; then (7.67) one row of the person's first quick actions as rounded keys, the rest a search or All
-Commands away; the tools as rows of one group — a glyph, the name and state, the switch at the end — with the Drop
-Shelf last, the name opening a tool's choices and ↑↓ moving down the rows; Sound as its own card with the system
-slider. Capture's modes are quick actions, not a tool row. A tool that needs a step shows it in its switch's place.
+(since 7.54; tiles since 8.12): the app's mark, its state and one lit On/Paused switch on top, with round Arrange
+and Settings buttons; the running session; then the tools as tiles two to a row — a disc with the glyph, the name and
+state — the whole tile its switch and lit in the accent (white type, white disc) while on, grey while off, amber with
+the step in its corner when the tool needs one; a tile's chevron or a right click opens its choices, an odd last tile
+(the Drop Shelf, with its count) spans the row and ↑↓ walk the tiles in order; Sound as its own card with one thick
+bar to click or drag (the level glyph inside, the mute switch at its end); then one row of the person's first quick
+actions as round keys with their names under them, the rest a search or All Commands away. Tiles dip to 96 % and
+keys to 93 % when pressed. Capture's modes are quick actions, not a tile.
 
 ## Design rules
 
