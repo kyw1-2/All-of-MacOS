@@ -550,7 +550,7 @@ struct CleanupReviewContent: View {
     }
 
     /// 8.11 (UX-12): ⌘↩ runs a checklist; Return alone never does.
-    static let runShortcut = KeyboardShortcut(.return, modifiers: .command)
+    static let runShortcut = SwiftUI.KeyboardShortcut(.return, modifiers: .command)
 
     static func toggling(_ id: String, in selected: Set<String>) -> Set<String> {
         var next = selected
