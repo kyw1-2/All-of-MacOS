@@ -1228,13 +1228,17 @@ extension QuickCommandPalette {
             return
         case .editFavorite: return // Handled before recording picks.
         case .stay:
-            action.run()
+            runKeepingLauncher(action, of: item)
             sourcesChanged()
             return
         case .close:
             break
         }
-        guard host == .launcher, !PaletteLauncherRouting.keepsPanel(item.id) else { action.run(); return }
+        if host == .launcher, PaletteLauncherRouting.keepsPanel(item.id) {
+            runKeepingLauncher(action, of: item)
+            return
+        }
+        guard host == .launcher else { action.run(); return }
         AOMLauncherController.shared.dismiss(restoringFocus: PaletteLauncherRouting.restoresFocus(id: item.id,
                                                                                                  section: item.section,
                                                                                                  action: action.title)) { [clipboardStore] in
@@ -1272,5 +1276,20 @@ extension QuickCommandPalette {
     /// nothing on this Mac matched, and the header says that first.
     static func fallbackHeader(leadsResults: Bool, standard: String) -> String {
         leadsResults ? "No Matches on This Mac" : standard
+    }
+}
+
+extension QuickCommandPalette {
+    /// 8.11 (UX-01): a command that leaves the launcher open says what
+    /// happened in the footer. If it announced its own result that line
+    /// stands; otherwise the footer says the verb and its target were done.
+    func runKeepingLauncher(_ action: PaletteAction, of item: PaletteItem) {
+        let before = screens.feedbackTicketValue
+        let noticeBefore = screens.notice
+        action.run()
+        guard navigation.isRoot, host == .launcher, isPresented,
+              screens.feedbackTicketValue == before, screens.notice == noticeBefore else { return }
+        let subject = Self.footerSubject(verb: action.title, target: item.actionSubject)
+        screens.report(.success, LauncherFeedback.fallbackText(verb: subject.verb, target: subject.target))
     }
 }

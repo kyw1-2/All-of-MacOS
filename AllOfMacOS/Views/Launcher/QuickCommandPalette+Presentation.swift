@@ -171,6 +171,8 @@ extension QuickCommandPalette {
         .onChange(of: query) { _, _ in
             // 7.53.2: a new search drops a pending Kill Process question.
             screens.cancelForceQuit()
+            // 8.11 (UX-01): typing returns the footer to its hint at once.
+            screens.clearFeedback()
             // A popped screen gives its selected row back with its query.
             if let restore = pendingSelection {
                 selectedID = restore

@@ -17,6 +17,10 @@ final class PaletteRouteModels: ObservableObject {
     /// One line under the search after an action that keeps the screen
     /// ("Quitting Safari…", "Sound output: AirPods").
     @Published var notice: String?
+    /// 8.11 (UX-01): the footer's result line at the root.
+    @Published private(set) var feedback: LauncherFeedback?
+    private var feedbackTicket = 0
+    var feedbackTicketValue: Int { feedbackTicket }
 
     private var forwarding: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
@@ -42,6 +46,32 @@ final class PaletteRouteModels: ObservableObject {
 
     func neighbor(of id: String?) -> String? {
         Self.neighbor(of: id, previous: previousIDs, current: currentIDs)
+    }
+
+    /// 8.11 (UX-01): one line in the footer's left slot. A success clears
+    /// itself after 3.5 s; a failure waits for the next keystroke.
+    func report(_ kind: LauncherFeedback.Kind, _ text: String) {
+        feedbackTicket &+= 1
+        let ticket = feedbackTicket
+        let line = LauncherFeedback(kind: kind, text: text, ticket: ticket)
+        feedback = line
+        if kind != .running {
+            // VoiceOver reads the result once, not on every redraw.
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: text,
+                                            .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        }
+        guard kind == .success else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + LauncherFeedback.successSeconds) { [weak self] in
+            guard let self, self.feedback?.ticket == ticket else { return }
+            self.feedback = nil
+        }
+    }
+
+    func clearFeedback() {
+        guard feedback != nil else { return }
+        feedbackTicket &+= 1
+        feedback = nil
     }
 
     func show(_ text: String) {

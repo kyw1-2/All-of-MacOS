@@ -559,6 +559,7 @@ extension QuickCommandPalette {
             actionsOpen: target != nil,
             quick: quickChoice(item, width: width),
             favorite: favoriteButton(item),
+            feedback: LauncherFeedback.footerShows(screens.feedback, screenNotice: screens.notice) ? screens.feedback : nil,
             onPrimary: {
                 if let target {
                     chooseAction(at: index, target: target)

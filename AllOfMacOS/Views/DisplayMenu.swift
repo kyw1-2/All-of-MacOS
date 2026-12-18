@@ -86,6 +86,12 @@ enum DisplayMenu {
             }
         }
 
+        if target == nil {
+            submenu.addItem(.separator())
+            submenu.addItem(warmthItem())
+            submenu.addItem(presetsItem())
+        }
+
         if displays.contains(where: { !$0.isBuiltIn }) {
             submenu.addItem(.separator())
             let keys = NSMenuItem(title: "Use Media Keys for External Displays",
@@ -104,6 +110,87 @@ enum DisplayMenu {
         section.submenu = submenu
         section.image = NSImage(systemSymbolName: "display", accessibilityDescription: nil)
         return section
+    }
+
+    // MARK: - Warmth and presets (8.11, spec U-02 and U-01)
+
+    /// Warmth for every display: Off, Warm, Night, and the night window.
+    static func warmthItem() -> NSMenuItem {
+        let controller = DisplayWarmthController.shared
+        let item = NSMenuItem(title: "Warmth", action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: controller.isActive ? "sun.horizon.fill" : "sun.horizon",
+                             accessibilityDescription: nil)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let status = NSMenuItem(title: controller.statusText(), action: nil, keyEquivalent: "")
+        status.isEnabled = false
+        menu.addItem(status)
+        menu.addItem(.separator())
+        for (title, kelvin) in [("Off", DisplayWarmth.neutralKelvin), ("Warm (4500 K)", DisplayWarmth.warmKelvin),
+                                ("Night (2700 K)", DisplayWarmth.nightKelvin)] {
+            let choice = NSMenuItem(title: title, action: #selector(DisplayMenuAction.setWarmth(_:)), keyEquivalent: "")
+            choice.target = DisplayMenuAction.shared
+            choice.representedObject = kelvin
+            choice.state = controller.kelvin == kelvin ? .on : .off
+            menu.addItem(choice)
+        }
+        menu.addItem(.separator())
+        let window = "Night from \(WarmthSchedule.clock(controller.schedule.nightStartMinute)) to \(WarmthSchedule.clock(controller.schedule.nightEndMinute))"
+        let schedule = NSMenuItem(title: window, action: #selector(DisplayMenuAction.toggleWarmthSchedule(_:)), keyEquivalent: "")
+        schedule.target = DisplayMenuAction.shared
+        schedule.state = controller.schedule.enabled ? .on : .off
+        schedule.toolTip = "Turns Night on in this window and back to your choice in the morning."
+        menu.addItem(schedule)
+        if !controller.failed.isEmpty {
+            let warning = NSMenuItem(title: "Couldn’t tint \(controller.failed.joined(separator: ", "))", action: nil, keyEquivalent: "")
+            warning.isEnabled = false
+            warning.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+            menu.addItem(warning)
+        }
+        item.submenu = menu
+        return item
+    }
+
+    /// Saved display presets: apply one, save the current settings, delete.
+    static func presetsItem() -> NSMenuItem {
+        let store = DisplayPresetStore.shared
+        let item = NSMenuItem(title: "Display Presets", action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: nil)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let presets = store.presets
+        if let error = store.loadError {
+            let warning = NSMenuItem(title: error, action: nil, keyEquivalent: "")
+            warning.isEnabled = false
+            menu.addItem(warning)
+        }
+        for preset in presets {
+            let apply = NSMenuItem(title: preset.trimmedName, action: #selector(DisplayMenuAction.applyPreset(_:)), keyEquivalent: "")
+            apply.target = DisplayMenuAction.shared
+            apply.representedObject = preset.id
+            let names = preset.displays.values.map(\.name).sorted().joined(separator: ", ")
+            apply.toolTip = "Apply to \(names). Each mode change can be kept or reverted for 15 seconds."
+            menu.addItem(apply)
+        }
+        if !presets.isEmpty { menu.addItem(.separator()) }
+        let save = NSMenuItem(title: "Save Current Settings…", action: #selector(DisplayMenuAction.savePreset(_:)), keyEquivalent: "")
+        save.target = DisplayMenuAction.shared
+        save.isEnabled = store.loadError == nil
+        menu.addItem(save)
+        if !presets.isEmpty {
+            let delete = NSMenuItem(title: "Delete", action: nil, keyEquivalent: "")
+            let deleteMenu = NSMenu()
+            for preset in presets {
+                let row = NSMenuItem(title: preset.trimmedName, action: #selector(DisplayMenuAction.deletePreset(_:)), keyEquivalent: "")
+                row.target = DisplayMenuAction.shared
+                row.representedObject = preset.id
+                deleteMenu.addItem(row)
+            }
+            delete.submenu = deleteMenu
+            menu.addItem(delete)
+        }
+        item.submenu = menu
+        return item
     }
 
     // MARK: - Main Display Selection
@@ -396,6 +483,66 @@ final class DisplayMenuAction: NSObject {
 
     @objc func openSettings(_ sender: NSMenuItem) {
         SystemInfo.open(.displays)
+    }
+
+    @objc func setWarmth(_ sender: NSMenuItem) {
+        guard let kelvin = sender.representedObject as? Int else { return }
+        let controller = DisplayWarmthController.shared
+        controller.choose(kelvin)
+        GestureHUD.shared.show(title: "Warmth", detail: controller.failed.isEmpty ? controller.statusText()
+                               : "Couldn’t tint \(controller.failed.joined(separator: ", "))",
+                               icon: controller.isActive ? "sun.horizon.fill" : "sun.horizon")
+    }
+
+    @objc func toggleWarmthSchedule(_ sender: NSMenuItem) {
+        let controller = DisplayWarmthController.shared
+        controller.setScheduleEnabled(!controller.schedule.enabled)
+        GestureHUD.shared.show(title: controller.schedule.enabled ? "Night Schedule On" : "Night Schedule Off",
+                               detail: controller.statusText(), icon: "moon")
+    }
+
+    @objc func applyPreset(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID,
+              let preset = DisplayPresetStore.shared.presets.first(where: { $0.id == id }) else { return }
+        let result = DisplayPresetStore.shared.apply(preset)
+        GestureHUD.shared.show(title: "Display Preset", detail: result, icon: "rectangle.on.rectangle")
+    }
+
+    @objc func savePreset(_ sender: NSMenuItem) {
+        let alert = NSAlert()
+        alert.messageText = "Save Display Preset"
+        alert.informativeText = "Saves each connected display’s resolution and refresh rate under this name. A preset with the same name is replaced."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.placeholderString = "Desk"
+        let brightness = NSButton(checkboxWithTitle: "Include brightness", target: nil, action: nil)
+        brightness.state = .off
+        let stack = NSStackView(views: [field, brightness])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        stack.frame = NSRect(x: 0, y: 0, width: 260, height: 54)
+        alert.accessoryView = stack
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let result = DisplayPresetStore.shared.save(name: field.stringValue, includeBrightness: brightness.state == .on)
+        GestureHUD.shared.show(title: "Display Preset", detail: result, icon: "rectangle.on.rectangle")
+    }
+
+    @objc func deletePreset(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID,
+              let preset = DisplayPresetStore.shared.presets.first(where: { $0.id == id }) else { return }
+        let alert = NSAlert()
+        alert.messageText = "Delete “\(preset.trimmedName)”?"
+        alert.informativeText = "Your displays stay as they are."
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        DisplayPresetStore.shared.delete(id)
     }
 
     @objc func startPreview(_ sender: NSMenuItem) {

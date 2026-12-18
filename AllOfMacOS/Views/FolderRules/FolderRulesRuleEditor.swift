@@ -985,6 +985,8 @@ struct FolderRulesResultTable: View {
     @State private var page = 0
     @State private var scope = FolderRulesPreviewPage.Scope.all
     @State private var confirmation: FolderRulesPageModel.RunReview?
+    /// 8.11 (UX-06): the item whose conditions are shown ✓/✗.
+    @State private var inspected: String?
 
     var body: some View {
         let stale = model.isPreviewStale
@@ -1040,6 +1042,11 @@ struct FolderRulesResultTable: View {
         let range = FolderRulesPreviewPage.range(page: page, count: count)
         let items = scope.items(in: preview, range: range, picked: model.pickedPreviewItems)
         previewControls(tally: tally, total: total, items: items, currentPicks: currentPicks)
+        if let id = inspected, let item = preview.items.first(where: { $0.id == id }) {
+            FolderRuleConditionsReport(rule: rule, item: item) { inspected = nil }
+                .padding(.horizontal, AOMSpace.rowInset)
+                .padding(.bottom, AOMSpace.x2)
+        }
         ViewThatFits(in: .horizontal) {
             table(items)
             VStack(spacing: 0) {
@@ -1047,6 +1054,9 @@ struct FolderRulesResultTable: View {
                     FolderRulesPreviewRow(item: item,
                                           picked: item.state == .willRun ? model.pickedPreviewItems.contains(item.id) : nil,
                                           onPick: { model.togglePicked(item) })
+                        .overlay(alignment: .topTrailing) {
+                            conditionsButton(item).padding(.trailing, AOMSpace.rowInset).padding(.top, AOMSpace.x2)
+                        }
                 }
             }
         }
@@ -1195,6 +1205,21 @@ struct FolderRulesResultTable: View {
         return lines.joined(separator: "\n")
     }
 
+    /// 8.11 (UX-06): shows why the rule takes this item or leaves it.
+    private func conditionsButton(_ item: FolderRulePreviewItem) -> some View {
+        let open = inspected == item.id
+        return Button {
+            inspected = open ? nil : item.id
+        } label: {
+            Label(open ? "Hide Conditions" : "Check Conditions", systemImage: "checklist")
+                .labelStyle(.iconOnly)
+        }
+        .buttonStyle(AOMSoftButtonStyle())
+        .controlSize(.small)
+        .help(open ? "Hide the conditions for \(item.info.name)" : "Show each condition's ✓ or ✗ for \(item.info.name)")
+        .accessibilityLabel(open ? "Hide conditions for \(item.info.name)" : "Check conditions for \(item.info.name)")
+    }
+
     private func table(_ items: [FolderRulePreviewItem]) -> some View {
         Grid(alignment: .topLeading, horizontalSpacing: AOMSpace.x4, verticalSpacing: AOMSpace.x3) {
             GridRow {
@@ -1211,11 +1236,97 @@ struct FolderRulesResultTable: View {
                         .contextMenu {
                             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.info.url]) }
                         }
-                    FolderPreviewOutcome(item: item)
-                        .frame(minWidth: 190, minHeight: AOMIcon.hitArea, alignment: .leading)
+                    HStack(alignment: .top, spacing: AOMSpace.x2) {
+                        FolderPreviewOutcome(item: item)
+                            .frame(minWidth: 190, minHeight: AOMIcon.hitArea, alignment: .leading)
+                        Spacer(minLength: 0)
+                        conditionsButton(item)
+                    }
                 }
             }
         }
         .padding(AOMSpace.cardPadding)
+    }
+}
+
+/// 8.11 (spec UX-06, R-90): each If line for one file — ✓ or ✗ and the
+/// value it has — then the rule's answer. Read only: nothing runs here.
+struct FolderRuleConditionsReport: View {
+    let rule: FolderRule
+    let item: FolderRulePreviewItem
+    let onClose: () -> Void
+
+    static func symbol(_ verdict: FolderRuleConditionCheck.Verdict) -> (name: String, color: Color, word: String) {
+        switch verdict {
+        case .pass: return ("checkmark.circle.fill", AOMColor.successText, "matches")
+        case .fail: return ("xmark.circle.fill", AOMColor.dangerText, "doesn’t match")
+        case .unknown: return ("questionmark.circle", AOMColor.warningText, "can’t check")
+        }
+    }
+
+    static func overallText(_ rule: FolderRule, _ overall: FolderRuleConditionCheck.Overall) -> String {
+        let how: String
+        switch rule.match {
+        case .all: how = "All conditions must match"
+        case .any: how = "Any condition can match"
+        case .none: how = "No condition may match"
+        }
+        switch overall {
+        case .matches: return "\(how): the rule takes this item"
+        case .doesNotMatch: return "\(how): the rule leaves this item"
+        case .cannotCheck(let why): return "Can’t check: \(why)"
+        }
+    }
+
+    var body: some View {
+        let checks = FolderRuleConditionCheck.checks(rule, item.info, now: Date())
+        let overall = FolderRuleConditionCheck.overall(rule, checks)
+        let compact = checks.count > 3
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: "checklist").aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
+                    .accessibilityHidden(true)
+                Text(item.info.name)
+                    .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: AOMSpace.x2)
+                Text("Read only. Nothing runs.")
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
+                    .fixedSize()
+                Button("Done", action: onClose)
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .controlSize(.small)
+            }
+            ForEach(checks) { check in
+                let mark = Self.symbol(check.verdict)
+                HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                    Image(systemName: mark.name).aomText(AOMFont.callout.weight(.semibold), mark.color)
+                        .accessibilityHidden(true)
+                    Text(check.condition)
+                        .aomText(AOMFont.callout, AOMColor.text)
+                        .lineLimit(compact ? 1 : 2)
+                        .help(check.condition)
+                    Spacer(minLength: AOMSpace.x2)
+                    Text(Self.valueText(check))
+                        .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                        .lineLimit(1).truncationMode(.middle)
+                        .help(Self.valueText(check))
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(check.condition), \(mark.word), \(Self.valueText(check))")
+            }
+            Text(Self.overallText(rule, overall))
+                .aomText(AOMFont.callout.weight(.medium), overall == .matches ? AOMColor.successText : AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(AOMSpace.x3)
+        .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Conditions for \(item.info.name)")
+    }
+
+    static func valueText(_ check: FolderRuleConditionCheck) -> String {
+        if case .unknown(let why) = check.verdict { return why }
+        return check.actual.isEmpty ? "—" : check.actual
     }
 }

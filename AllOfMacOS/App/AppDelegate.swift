@@ -188,6 +188,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                     }
                 }
             DisplayMediaKeys.shared.start()
+            // 8.11 (U-02): only when a warmth or the night window was chosen.
+            MainActor.assumeIsolated { DisplayWarmthController.shared.start() }
             startMissionControlOverlay()
             AppAudioMixerService.shared.start()
             AudioOutputRestore.guardStartupOutputFlip()
@@ -630,7 +632,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             appState?.flushPendingWrites()
         }
         DisplayMediaKeys.shared.stop()
-        DisplayControlService.clearAllSoftwareDims()
+        // 8.11: dims and Display Warmth alike; no screen stays dark or tinted.
+        DisplayControlService.restoreAllGamma()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

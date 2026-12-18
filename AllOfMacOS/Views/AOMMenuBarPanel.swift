@@ -368,6 +368,8 @@ struct AOMMenuBarPanel: View {
     @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
     @AppStorage(AOMMenuBarStatus.pinnedKey) private var statsPin = AOMMenuBarStatus.Pinned.none.rawValue
     @AppStorage(MenuBarWeather.combinedKey) private var weatherPinned = false
+    /// 8.11 (U-02): Display Warmth as a tool row.
+    @ObservedObject private var warmth = DisplayWarmthController.shared
 
     /// The same actions power the live panel, the editor and the read-only
     /// layout preview. No status is inferred from a pinned command's title.
@@ -595,9 +597,29 @@ struct AOMMenuBarPanel: View {
     /// chips and live sessions (7.24); no Mute Mic tile (7.14, the user's
     /// request) — a mute started elsewhere shows as a live session.
     private var tiles: [AOMMenuBarCraftPanel.ToggleTile] {
-        [clipboardTile, snapTile,
+        [clipboardTile, snapTile, warmthTile,
          .init(id: "hud", title: "On-screen feedback", subtitle: model.hudMode.title, symbol: "rectangle.on.rectangle",
                tint: AOMModule.automation.hue, isOn: model.hudMode != .off, onToggle: model.toggleHUD)]
+    }
+
+    /// 8.11 (spec U-02): the round button turns Night on or everything
+    /// off; the name opens Off, Warm, Night and the night window.
+    private var warmthTile: AOMMenuBarCraftPanel.ToggleTile {
+        let controller = warmth
+        let choices: [AOMFeatureCommand] = [
+            .init(id: "warmth.off", title: "Off", symbol: "sun.max") { controller.choose(DisplayWarmth.neutralKelvin) },
+            .init(id: "warmth.warm", title: "Warm (4500 K)", symbol: "sun.horizon") { controller.choose(DisplayWarmth.warmKelvin) },
+            .init(id: "warmth.night", title: "Night (2700 K)", symbol: "moon") { controller.choose(DisplayWarmth.nightKelvin) },
+            .init(id: "warmth.schedule",
+                  title: controller.schedule.enabled ? "Turn Off Night Schedule" : "Night from 20:00 to 07:00",
+                  symbol: "clock") { controller.setScheduleEnabled(!controller.schedule.enabled) },
+        ]
+        return AOMMenuBarCraftPanel.ToggleTile(
+            id: "warmth", title: "Warmth", subtitle: controller.statusText(),
+            symbol: controller.isActive ? "sun.horizon.fill" : "sun.horizon", tint: AOMColor.warning,
+            isOn: controller.isActive,
+            onToggle: { controller.toggleQuick() },
+            menu: choices)
     }
 
     private var snapTile: AOMMenuBarCraftPanel.ToggleTile {

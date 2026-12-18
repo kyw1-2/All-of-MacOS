@@ -197,7 +197,13 @@ extension QuickCommandPalette {
     }
 
     /// A result line on a screen; at the root (the panel may be closing) a HUD.
+    /// 8.11 (UX-01): at the root of an open launcher the result is the
+    /// footer's line, not a HUD; a closing panel or the window keeps the HUD.
     func announce(_ text: String) {
+        if navigation.isRoot, host == .launcher, isPresented {
+            screens.report(.success, text)
+            return
+        }
         screens.show(text)
         if navigation.isRoot || host == .window { GestureHUD.shared.show(title: text, detail: nil) }
     }

@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 // MARK: - Calculator and unit conversion
@@ -131,6 +132,8 @@ struct AOMLauncherFooterBar: View {
     var editing = false
     var quick: QuickButton? = nil
     var favorite: AOMIconButton? = nil
+    /// 8.11 (UX-01): the last command's result, in the breadcrumb's place.
+    var feedback: LauncherFeedback? = nil
     let onPrimary: () -> Void
     let onActionsPanel: () -> Void
 
@@ -165,19 +168,23 @@ struct AOMLauncherFooterBar: View {
 
     var body: some View {
         HStack(spacing: AOMSpace.x2) {
-            if let favorite {
-                favorite
+            if let feedback {
+                feedbackLine(feedback)
             } else {
-                Image(systemName: breadcrumbSymbol)
-                    .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.inkSecondary)
-                    .frame(width: AOMIcon.hitArea)
-                    .accessibilityHidden(true)
+                if let favorite {
+                    favorite
+                } else {
+                    Image(systemName: breadcrumbSymbol)
+                        .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.inkSecondary)
+                        .frame(width: AOMIcon.hitArea)
+                        .accessibilityHidden(true)
+                }
+                Text(breadcrumbPath)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(breadcrumbPath)
             }
-            Text(breadcrumbPath)
-                .aomText(AOMFont.callout, AOMColor.textGuide)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(breadcrumbPath)
             Spacer(minLength: 0)
             if let status {
                 Text(status)
@@ -225,5 +232,33 @@ struct AOMLauncherFooterBar: View {
         .frame(height: PaletteMetrics.actionBarHeight)
         .background(AOMCraftColor.well)
         .overlay(alignment: .top) { AOMDivider() }
+    }
+
+    /// ✓ and the result, ⚠ and the reason, or a spinner and the verb.
+    /// Reduce Motion shows an hourglass instead of the spinner.
+    @ViewBuilder
+    private func feedbackLine(_ feedback: LauncherFeedback) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            switch feedback.kind {
+            case .running:
+                if AOMMotion.systemReduceMotion {
+                    Image(systemName: "hourglass").aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+            case .success:
+                Image(systemName: "checkmark.circle.fill").aomText(AOMFont.callout.weight(.semibold), AOMColor.successText)
+            case .failure:
+                Image(systemName: "exclamationmark.triangle.fill").aomText(AOMFont.callout.weight(.semibold), AOMColor.warningText)
+            }
+            Text(feedback.text)
+                .aomText(AOMFont.callout.weight(.medium), feedback.kind == .failure ? AOMColor.warningText : AOMCraftColor.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(feedback.text)
+        }
+        .frame(minWidth: AOMIcon.hitArea, alignment: .leading)
+        .transition(.opacity)
+        .accessibilityElement(children: .combine)
     }
 }

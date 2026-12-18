@@ -237,15 +237,60 @@ public enum DisplayControlService {
             blue = Array(b.prefix(Int(count)))
         }
 
-        func apply(to id: CGDirectDisplayID, gain: Float) -> Bool {
-            CGSetDisplayTransferByTable(id, UInt32(red.count), red.map { $0 * gain },
-                                        green.map { $0 * gain }, blue.map { $0 * gain }) == .success
+        /// 8.11 (U-02): the dim and the warmth multiply onto this one
+        /// original table and are written together, so neither overwrites
+        /// the other's base.
+        func apply(to id: CGDirectDisplayID, gain: Float, kelvin: Int = DisplayWarmth.neutralKelvin) -> Bool {
+            let warmth = DisplayWarmth.gain(kelvin: kelvin)
+            return CGSetDisplayTransferByTable(id, UInt32(red.count),
+                                               DisplayWarmth.compose(red, dim: gain, channel: warmth.red),
+                                               DisplayWarmth.compose(green, dim: gain, channel: warmth.green),
+                                               DisplayWarmth.compose(blue, dim: gain, channel: warmth.blue)) == .success
         }
     }
 
     private static var originalGamma: [CGDirectDisplayID: Gamma] = [:]
     private static var currentDim: [CGDirectDisplayID: Float] = [:]
+    /// 8.11 (U-02): the warmth written into each display's table.
+    private static var currentWarmth: [CGDirectDisplayID: Int] = [:]
     private static let gammaLock = NSLock()
+
+    public static func warmth(_ id: CGDirectDisplayID) -> Int? {
+        gammaLock.lock(); defer { gammaLock.unlock() }
+        return currentWarmth[id]
+    }
+
+    /// 8.11 (U-02): tints one display to `kelvin`, keeping its software dim.
+    /// 6500 K takes the tint away. False: the table couldn't be read or set,
+    /// and nothing changed.
+    @discardableResult
+    public static func setWarmth(_ id: CGDirectDisplayID, kelvin: Int) -> Bool {
+        let k = DisplayWarmth.clampedKelvin(kelvin)
+        gammaLock.lock(); defer { gammaLock.unlock() }
+        if DisplayWarmth.isNeutral(k) {
+            guard currentWarmth[id] != nil else { return true }
+            guard let base = originalGamma[id] else { currentWarmth[id] = nil; return true }
+            let dim = currentDim[id] ?? 1
+            guard base.apply(to: id, gain: dim) else { return false }
+            currentWarmth[id] = nil
+            if currentDim[id] == nil { originalGamma[id] = nil }
+            return true
+        }
+        guard let base = originalGamma[id] ?? Gamma(id), base.apply(to: id, gain: currentDim[id] ?? 1, kelvin: k) else { return false }
+        originalGamma[id] = base
+        currentWarmth[id] = k
+        return true
+    }
+
+    /// Puts every display's original table back — dims and warmth — for
+    /// quitting, so AOM never leaves a screen dark or tinted behind it.
+    public static func restoreAllGamma() {
+        gammaLock.lock(); defer { gammaLock.unlock() }
+        for (id, base) in originalGamma { _ = base.apply(to: id, gain: 1) }
+        originalGamma.removeAll()
+        currentDim.removeAll()
+        currentWarmth.removeAll()
+    }
 
     public static func softwareDim(_ id: CGDirectDisplayID) -> Float? {
         gammaLock.lock(); defer { gammaLock.unlock() }
@@ -256,7 +301,8 @@ public enum DisplayControlService {
     public static func setSoftwareDim(_ id: CGDirectDisplayID, _ level: Float) -> Bool {
         let gain = min(1, max(0, level))
         gammaLock.lock(); defer { gammaLock.unlock() }
-        guard let base = originalGamma[id] ?? Gamma(id), base.apply(to: id, gain: gain) else { return false }
+        guard let base = originalGamma[id] ?? Gamma(id),
+              base.apply(to: id, gain: gain, kelvin: currentWarmth[id] ?? DisplayWarmth.neutralKelvin) else { return false }
         originalGamma[id] = base
         currentDim[id] = gain
         return true
@@ -266,12 +312,19 @@ public enum DisplayControlService {
         gammaLock.lock(); defer { gammaLock.unlock() }
         originalGamma.removeValue(forKey: id)
         currentDim.removeValue(forKey: id)
+        currentWarmth.removeValue(forKey: id)
     }
 
+    /// Takes the dim away. A warmth on the same display stays (8.11).
     @discardableResult
     public static func clearSoftwareDim(_ id: CGDirectDisplayID) -> Bool {
         gammaLock.lock(); defer { gammaLock.unlock() }
         guard let base = originalGamma[id] else { return true }
+        if let kelvin = currentWarmth[id] {
+            guard base.apply(to: id, gain: 1, kelvin: kelvin) else { return false }
+            currentDim[id] = nil
+            return true
+        }
         guard base.apply(to: id, gain: 1) else { return false }
         originalGamma[id] = nil
         currentDim[id] = nil
