@@ -1,3 +1,11 @@
+## [8.12.0] - 2026-12-18 — The menu bar panel, redrawn as Control Center tiles
+
+- Menu bar panel, redrawn: the tools are tiles, two to a row. A tool that is on lights its whole tile in the accent colour, with white type and a white disc behind its glyph; off tiles are grey. Click anywhere on a tile to turn it on or off. Its chevron, or a right click, opens its choices. A tool that needs a step (Retry, Settings…) turns amber and the tile runs the step. The Drop Shelf is a tile with its item count on a badge.
+- Sound is one thick bar: click or drag anywhere on it. The level glyph sits inside it, the percentage at its end and the mute switch beside it. The mixer is a round button next to the output menu. VoiceOver adjusts the bar in sixteenths.
+- Quick actions are round keys with their names under them, also in the panel editors. Tiles dip to 96 % and keys to 93 % when pressed, and a glyph bounces once when its tool turns on or off (not with Reduce Motion).
+- The order is now: the running session, the tools, Sound, then quick actions. ↑↓ still walk the tools in order, → opens a tool's choices and Esc steps back as before.
+- Snapshot check for the launcher opened from another app: the four keys typed during the opening hold are sent through AppKit directly, so the check no longer depends on event queue timing (from an unmerged fixture branch).
+
 ## [8.11.0] - 2026-12-18 — A clearer menu bar panel, Display Warmth and Presets, and the UI/UX Ghidra spec
 
 - Menu bar panel: every tool row starts with a round switch that is lit in the accent colour while the tool is on, grey while it is off, and amber when it needs attention; clicking it turns the tool on or off and it dips under the pointer. The master switch is now a Pause / On button, the footer has Open All of MacOS as the main button beside All Commands, and the quick commands and rows are taller. The Sound row's mute button uses the same switch.

@@ -29,6 +29,10 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.12.0
+        Item(version: "8.12.0", symbol: "square.grid.2x2.fill", title: "A New Menu Bar Panel",
+             detail: "Your tools are now big tiles that light up while they are on; click a tile to switch it. Sound is one thick bar to click or drag, and quick actions are round keys.",
+             note: "New"),
         // 8.11.0
         Item(version: "8.11.0", symbol: "switch.2", title: "Clearer Menu Bar Panel",
              detail: "Each tool in the menu bar panel has a round switch that lights in the accent colour while it is on. Pause and Open All of MacOS are now real buttons that dip when pressed.",

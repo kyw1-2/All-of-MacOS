@@ -765,26 +765,30 @@ struct AOMMenuBarCraftPanel: View {
         return tile.menu != nil ? "\(tile.title) options" : tile.title
     }
 
+    /// Pure: an odd last tile spans the row as a slim bar.
+    static func tileIsWide(_ index: Int, count: Int) -> Bool { count % 2 == 1 && index == count - 1 }
+
     @ViewBuilder
     private func tileCell(_ index: Int) -> some View {
+        let wide = Self.tileIsWide(index, count: tileIDs.count)
         if toggles.indices.contains(index) {
-            toolTile(toggles[index], selected: selectedModule == index)
+            toolTile(toggles[index], selected: selectedModule == index, wide: wide)
                 .id(toggles[index].id)
         } else if let shelf {
-            shelfTile(shelf, selected: selectedModule == index)
+            shelfTile(shelf, selected: selectedModule == index, wide: wide)
                 .id(Self.shelfTileID)
         }
     }
 
-    private func toolTile(_ tile: ToggleTile, selected: Bool) -> some View {
+    private func toolTile(_ tile: ToggleTile, selected: Bool, wide: Bool) -> some View {
         let look = Self.tileLook(tile)
         let acts = tile.onToggle != nil || tile.primary != nil || tile.menu != nil
         let step = tile.onToggle == nil && !tile.pending ? tile.primary?.title : nil
-        return ZStack(alignment: .topTrailing) {
+        return ZStack(alignment: wide ? .trailing : .topTrailing) {
             Button { badgeAction(tile) } label: {
                 AOMPanelTile(symbol: tile.symbol, title: tile.title,
                              detail: Self.rowDetail(tile.subtitle, hasSwitch: tile.onToggle != nil),
-                             look: look, step: step, reservesCorner: tile.menu != nil && step == nil)
+                             look: look, step: step, reservesCorner: tile.menu != nil && step == nil, wide: wide)
             }
             .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
             .disabled(tile.pending || !acts)
@@ -1198,11 +1202,11 @@ struct AOMMenuBarCraftPanel: View {
     }
 
     /// 8.12: the Drop Shelf as a tile — its count on an accent badge.
-    private func shelfTile(_ shelf: ShelfRow, selected: Bool) -> some View {
+    private func shelfTile(_ shelf: ShelfRow, selected: Bool, wide: Bool) -> some View {
         Button(action: shelf.onOpen) {
             AOMPanelTile(symbol: shelf.count == 0 ? "tray" : "tray.full.fill", title: "Drop Shelf",
                          detail: Self.shelfText(shelf.count), look: .off,
-                         badge: shelf.count > 0 ? "\(shelf.count)" : nil)
+                         badge: shelf.count > 0 ? "\(shelf.count)" : nil, wide: wide)
         }
         .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
         .focusable(false)
@@ -1249,13 +1253,14 @@ enum AOMMenuBarPanelStyle {
     /// chevron in a corner, and how far a pressed tile or key dips.
     static let tileRadius: CGFloat = AOMRadius.card + 4
     static let tileGap: CGFloat = AOMSpace.x2
-    static let tileMinHeight: CGFloat = 92
+    static let tileMinHeight: CGFloat = 84
+    static let tileWideHeight: CGFloat = 56
     static let tileCorner: CGFloat = 26
-    static let tileDisc: CGFloat = 38
+    static let tileDisc: CGFloat = 34
     static let tilePressScale: CGFloat = 0.96
     static let keyPressScale: CGFloat = 0.93
     /// The quick actions' round key and the sound bar's thickness.
-    static let keyDisc: CGFloat = 46
+    static let keyDisc: CGFloat = 44
     static let volumeBarHeight: CGFloat = 34
     /// A running session's round badge, a row's glyph column, a header
     /// button and the app's mark.
@@ -1419,6 +1424,8 @@ struct AOMPanelTile: View {
     var reservesCorner = false
     /// A count in the corner (the Drop Shelf's items).
     var badge: String? = nil
+    /// The odd last tile: one slim bar across the row, the disc beside the name.
+    var wide = false
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -1461,44 +1468,33 @@ struct AOMPanelTile: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack(alignment: .top, spacing: AOMSpace.x1) {
-                disc
-                Spacer(minLength: 0)
-                if let step {
-                    Text(step)
-                        .aomText(AOMFont.caption.weight(.semibold), AOMMenuBarPanelStyle.onAccent)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, AOMSpace.x2)
-                        .frame(height: AOMMenuBarPanelStyle.tileCorner)
-                        .background(AOMColor.warning, in: Capsule())
-                } else if let badge {
-                    Text(badge)
-                        .aomText(AOMFont.caption.weight(.semibold).monospacedDigit(), AOMMenuBarPanelStyle.onAccent)
-                        .padding(.horizontal, AOMSpace.x2)
-                        .frame(minWidth: AOMMenuBarPanelStyle.tileCorner, minHeight: AOMMenuBarPanelStyle.tileCorner)
-                        .background(AOMColor.accent, in: Capsule())
-                } else if reservesCorner {
-                    Color.clear.frame(width: AOMMenuBarPanelStyle.tileCorner, height: AOMMenuBarPanelStyle.tileCorner)
+        Group {
+            if wide {
+                HStack(spacing: AOMSpace.x3) {
+                    disc
+                    names
+                    Spacer(minLength: 0)
+                    corner
                 }
-            }
-            Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(title)
-                    .aomText(AOMFont.body.weight(.semibold), Self.titleInk(look))
-                    .lineLimit(1)
-                if let detail {
-                    Text(detail)
-                        .aomText(AOMFont.caption, Self.detailInk(look))
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, AOMSpace.x3)
+                .padding(.vertical, AOMSpace.x2)
+                .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.tileWideHeight, alignment: .leading)
+            } else {
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    HStack(alignment: .top, spacing: AOMSpace.x1) {
+                        disc
+                        Spacer(minLength: 0)
+                        corner
+                    }
+                    Spacer(minLength: 0)
+                    names
                 }
+                .padding(.horizontal, AOMSpace.x3)
+                .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(minHeight: AOMMenuBarPanelStyle.tileMinHeight)
             }
         }
-        .padding(AOMSpace.x3)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .frame(minHeight: AOMMenuBarPanelStyle.tileMinHeight)
         .background {
             ZStack {
                 shape.fill(Self.fill(look))
@@ -1516,6 +1512,41 @@ struct AOMPanelTile: View {
         }
         .contentShape(shape)
         .animation(reduceMotion ? nil : AOMMotion.quick, value: look)
+    }
+
+    @ViewBuilder
+    private var corner: some View {
+        if let step {
+            Text(step)
+                .aomText(AOMFont.caption.weight(.semibold), AOMMenuBarPanelStyle.onAccent)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, AOMSpace.x2)
+                .frame(height: AOMMenuBarPanelStyle.tileCorner)
+                .background(AOMColor.warning, in: Capsule())
+        } else if let badge {
+            Text(badge)
+                .aomText(AOMFont.caption.weight(.semibold).monospacedDigit(), AOMMenuBarPanelStyle.onAccent)
+                .padding(.horizontal, AOMSpace.x2)
+                .frame(minWidth: AOMMenuBarPanelStyle.tileCorner, minHeight: AOMMenuBarPanelStyle.tileCorner)
+                .background(AOMColor.accent, in: Capsule())
+        } else if reservesCorner {
+            Color.clear.frame(width: AOMMenuBarPanelStyle.tileCorner, height: AOMMenuBarPanelStyle.tileCorner)
+        }
+    }
+
+    private var names: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            Text(title)
+                .aomText(AOMFont.body.weight(.semibold), Self.titleInk(look))
+                .lineLimit(1)
+            if let detail {
+                Text(detail)
+                    .aomText(AOMFont.caption, Self.detailInk(look))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private var disc: some View {
