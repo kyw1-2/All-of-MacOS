@@ -873,7 +873,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
 
         // The window, then Settings (HIG The menu bar, menu bar extras: every
         // item here is also in the window or the app's menus).
-        menu.addItem(entry("Open All of MacOS", "macwindow", #selector(showMainWindow)))
+        menu.addItem(entry("Open All of MacOS", "macwindow", #selector(showMainWindow as () -> Void)))
         menu.addItem(entry("Settings…", "gearshape", #selector(openSettings), key: ","))
 
         // More — the controls you set once in a while, kept out of the way.
