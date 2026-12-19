@@ -1322,7 +1322,8 @@ final class ClipboardStore: ObservableObject {
     var prepareWriteOverride: (@Sendable ([ClipboardEntry], Bool, String) throws -> [[String: Data]])?
     /// Selection and focus stay responsive while a large rich payload is built.
     /// A newer copy/cancel invalidates this request before replacing the board.
-    func writeAsync(entryIDs: [UUID], plainText: Bool = false, separator: String = "\n", playSound: Bool = true,
+    func writeAsync(entryIDs: [UUID], plainText: Bool = false, recipe: ClipboardRecipe? = nil,
+                    separator: String = "\n", playSound: Bool = true,
                     shouldCommit: @MainActor () -> Bool = { true }) async throws -> Int {
         let selected = try selectedEntries(entryIDs)
         let expected = pasteboard.changeCount
@@ -1330,6 +1331,8 @@ final class ClipboardStore: ObservableObject {
         let payload: [[String: Data]] = try await withCheckedThrowingContinuation { continuation in
             writeQueue.async {
                 continuation.resume(with: Result {
+                    // 8.13: Paste As writes the recipe's text; the item stays as it was.
+                    if let recipe { return try ClipboardWritePayload.make(selected, recipe: recipe, separator: separator) }
                     if let prepare { return try prepare(selected, plainText, separator) }
                     return try ClipboardWritePayload.make(selected, plainText: plainText, separator: separator)
                 })

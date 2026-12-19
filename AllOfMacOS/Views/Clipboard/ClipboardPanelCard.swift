@@ -462,6 +462,16 @@ struct ClipboardCardView: View, Equatable {
         Button("Paste as Plain Text") { controller.paste(ids: targets, plainText: true, dismissAfterCopy: true) }
             .keyboardShortcut(.return, modifiers: ClipboardPreferences.shared.plainModifier.eventModifiers)
             .disabled(!many && entry.text == nil && entry.fileURLs.isEmpty)
+        // 8.13 (spec C01, after Pastebot's filters): the text rewritten for this
+        // paste only; the item keeps its own text and formatting.
+        if many || ((entry.kind == .text || entry.kind == .link) && !concealed) {
+            Menu("Paste As") {
+                ForEach(ClipboardRecipe.allCases) { recipe in
+                    Button(recipe.title) { controller.paste(ids: targets, recipe: recipe, dismissAfterCopy: true) }
+                        .help(recipe.help)
+                }
+            }
+        }
         Button("Copy\(suffix)") {
             do { _ = try store.write(entryIDs: targets); state.status = ClipboardPanelState.multiCopyStatus(count: targets.count) }
             catch { state.status = error.localizedDescription }

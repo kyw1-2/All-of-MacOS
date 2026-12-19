@@ -146,6 +146,8 @@ struct AOMMenuBarCraftPanel: View {
     var onEditMenu: () -> Void = {}
     var onArrangeIcons: () -> Void = {}
     var onSetupStats: () -> Void = {}
+    /// 8.13: the Mac's state — processor, memory, disk, battery — on top.
+    var status: AnyView? = nil
     var accessory: AnyView? = nil
     var onCommand: (AOMFeatureCommand) -> Void = { $0.run() }
     var onResize: () -> Void = {}
@@ -318,12 +320,12 @@ struct AOMMenuBarCraftPanel: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            Button(action: onArrangeIcons) { headerButton("menubar.rectangle") }
-                .buttonStyle(AOMPanelPressStyle())
-                .accessibilityLabel("Arrange menu bar icons")
-                .help("Arrange menu bar icons")
+            // 8.13: one round button for the panel's rarer ways out (Arrange
+            // was a second round button beside it, a click used once a week).
             Menu {
-                Button("System Stats…", action: onSetupStats)
+                Button("Arrange Menu Bar Icons…", action: onArrangeIcons)
+                Button("Stats in the Menu Bar…", action: onSetupStats)
+                Divider()
                 Button("Settings…", action: onOpenSettings)
             } label: {
                 headerButton("gearshape")
@@ -336,8 +338,8 @@ struct AOMMenuBarCraftPanel: View {
             .frame(width: AOMMenuBarPanelStyle.headerButton, height: AOMMenuBarPanelStyle.headerButton)
             .background(AOMMenuBarPanelStyle.controlFill, in: Circle())
             .contentShape(Circle())
-            .accessibilityLabel("Set up the menu bar")
-            .help("Choose system stats or open Settings")
+            .accessibilityLabel("Menu bar and settings")
+            .help("Arrange menu bar icons, choose stats for the menu bar or open Settings")
             masterButton
         }
     }
@@ -657,8 +659,10 @@ struct AOMMenuBarCraftPanel: View {
         VStack(spacing: AOMMenuBarPanelStyle.sectionGap) {
             if !liveSessions.isEmpty { liveSection }
             if !isEngineRunning { pausedLine }
-            // 8.12: the switches first, as Control Center's tiles; then the
-            // sound bar; then the person's quick actions as round keys.
+            // 8.13: what the Mac is doing first (the owner: "put status where
+            // it looks empty"); then the two switches people use daily, the
+            // sound bar and the person's quick actions as round keys.
+            if let status { status }
             if !toggles.isEmpty || shelf != nil { toolGrid }
             if sound != nil { nowGroup }
             commandDeck

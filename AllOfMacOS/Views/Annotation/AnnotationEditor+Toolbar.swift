@@ -161,6 +161,10 @@ extension AnnotationEditorView {
             Button("Remove Background") { removeBackground() }
                 .help("Make everything except the subject transparent (Undo restores it)")
             Button("Smart Highlight Text…") { showingSmartHighlight = true }
+            // 8.13 (spec E31): covers what looks private before the capture is shared.
+            Button("Hide Private Info") { hidePrivateInfo() }
+                .disabled(smartHighlightBusy)
+                .help("Covers emails, phone and card numbers and keys with Secure Blur")
             Divider()
             Button("Layers…") { layersPopover = true }
             Button("Insert Image Layer From File…") { insertImageLayerFromFile() }
@@ -643,6 +647,54 @@ extension AnnotationEditorView {
                 status = "Text recognition failed: \(error.localizedDescription)"
             }
             smartHighlightBusy = false
+        }
+    }
+
+    /// 8.13 (spec E31): reads the text in the image, finds the lines that look
+    /// private and covers each with a Secure Blur the person can see, move or
+    /// undo. Nothing is shared or sent; a line already covered isn't covered twice.
+    func hidePrivateInfo() {
+        guard !smartHighlightBusy else { return }
+        let source = document.croppedImage
+        let backing = scale
+        smartHighlightBusy = true
+        status = "Looking for private info…"
+        Task {
+            defer { smartHighlightBusy = false }
+            do {
+                let lines = try await TextRecognitionService.recognizeWithLayout(source)
+                let found = SensitiveTextScanner.privateLines(lines.map(\.text))
+                let pixelSize = CGSize(width: source.width, height: source.height)
+                let covered = document.objects.filter { $0.kind.isRedaction }.map(\.rect)
+                var categories: [SensitiveCategory] = []
+                var additions: [AnnotationObject] = []
+                for line in found {
+                    let rect = AnnotationSmartTextMatcher.annotationRect(from: lines[line.index].box,
+                                                                         pixelSize: pixelSize, scale: backing)
+                        .insetBy(dx: -3, dy: -2)
+                    guard rect.width > 0, rect.height > 0 else { continue }
+                    categories += line.categories
+                    guard !covered.contains(where: { $0.contains(rect) }) else { continue }
+                    var redaction = AnnotationStyle()
+                    redaction.pixelBlockSize = 24
+                    additions.append(AnnotationObject(kind: .secureBlur, rect: rect, style: redaction))
+                }
+                guard !categories.isEmpty else {
+                    status = "Found nothing private. Text recognition can miss some, so check the image before sharing."
+                    return
+                }
+                guard !additions.isEmpty else {
+                    status = "Everything private found is already covered."
+                    return
+                }
+                document.addObjects(additions)
+                selectedID = nil
+                cropMode = false
+                tool = .move
+                status = "Covered \(SensitiveTextScanner.summary(categories)) with Secure Blur. Undo removes them."
+            } catch {
+                status = "Text recognition failed: \(error.localizedDescription)"
+            }
         }
     }
 

@@ -117,10 +117,10 @@ struct ClipboardLibraryIntent: Equatable {
     }
 
     @MainActor
-    func write(to store: ClipboardStore, plainText: Bool = false, playSound: Bool = true,
+    func write(to store: ClipboardStore, plainText: Bool = false, recipe: ClipboardRecipe? = nil, playSound: Bool = true,
                current: @MainActor () -> ClipboardEntry?) async throws -> String {
         var title = ""
-        _ = try await commit(to: store, plainText: plainText, playSound: playSound, current: current) { live in
+        _ = try await commit(to: store, plainText: plainText, recipe: recipe, playSound: playSound, current: current) { live in
             title = String(ClipboardSecretDisplay.title(live).prefix(40))
         }
         return title
@@ -131,7 +131,7 @@ struct ClipboardLibraryIntent: Equatable {
     @MainActor
     func writeVersion(to store: ClipboardStore, plainText: Bool = false, playSound: Bool = false,
                       current: @MainActor () -> ClipboardEntry?) async throws -> Int {
-        try await commit(to: store, plainText: plainText, playSound: playSound, current: current) { _ in }
+        try await commit(to: store, plainText: plainText, recipe: nil, playSound: playSound, current: current) { _ in }
     }
 
     /// The caller owns visibility, selection and page generation. Ask for its
@@ -139,13 +139,13 @@ struct ClipboardLibraryIntent: Equatable {
     /// A successful write can then reorder the list; the store's subsequent
     /// Paste Once hook belongs to that write, not to a new selection.
     @MainActor
-    private func commit(to store: ClipboardStore, plainText: Bool, playSound: Bool,
+    private func commit(to store: ClipboardStore, plainText: Bool, recipe: ClipboardRecipe?, playSound: Bool,
                         current: @MainActor () -> ClipboardEntry?,
                         onAdmission: @MainActor (ClipboardEntry) -> Void) async throws -> Int {
         try Task.checkCancellation()
         guard !PresetManager.isUIPreview, resolve(current()) != nil else { throw CancellationError() }
         var admitted = false
-        return try await store.writeAsync(entryIDs: [id], plainText: plainText, playSound: playSound,
+        return try await store.writeAsync(entryIDs: [id], plainText: plainText, recipe: recipe, playSound: playSound,
             shouldCommit: {
                 if admitted { return true }
                 guard let live = resolve(current()) else { return false }
@@ -1179,6 +1179,15 @@ struct ClipboardStudioView: View {
             Button("Copy as Plain Text") {
                 copy(item, fromRow: fromRow, plainText: true)
             }
+            // 8.13 (spec C01): the same text, rewritten on its way out.
+            if !ClipboardSecretDisplay.conceals(entry) {
+                Menu("Copy As") {
+                    ForEach(ClipboardRecipe.allCases) { recipe in
+                        Button(recipe.title) { copy(item, fromRow: fromRow, recipe: recipe) }
+                            .help(recipe.help)
+                    }
+                }
+            }
         }
         if entry.kind == .link, !ClipboardSecretDisplay.conceals(entry) {
             Button("Open Link") { openLink(resolve()) }
@@ -1801,18 +1810,23 @@ struct ClipboardStudioView: View {
         controller.showStack(startCollecting: false)
     }
 
-    private func copy(_ item: ClipboardLibraryIntent, fromRow: Bool = false, plainText: Bool = false) {
+    private func copy(_ item: ClipboardLibraryIntent, fromRow: Bool = false, plainText: Bool = false,
+                      recipe: ClipboardRecipe? = nil) {
         let id = fromRow ? nil : item.id
         let row = fromRow ? item.id : nil
         guard !PresetManager.isUIPreview, item.resolve(liveEntry(expecting: id, addressedTo: row)) != nil else { return }
         let pageGeneration = pageActivity.generation
         Task {
             do {
-                let copiedTitle = try await item.write(to: store, plainText: plainText) {
+                let copiedTitle = try await item.write(to: store, plainText: plainText, recipe: recipe) {
                     guard pageGeneration == pageActivity.generation else { return nil }
                     return liveEntry(expecting: id, addressedTo: row)
                 }
-                toast.show("Copied “\(copiedTitle)”")
+                if let recipe {
+                    toast.show("Copied as \(recipe.title)")
+                } else {
+                    toast.show("Copied “\(copiedTitle)”")
+                }
             } catch is CancellationError {
                 return
             } catch { toast.show("Couldn't copy because \(error.localizedDescription)", tone: .danger) }

@@ -29,6 +29,16 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.13.0
+        Item(version: "8.13.0", symbol: "gauge.with.dots.needle.33percent", title: "Status in the Menu Bar Panel",
+             detail: "The panel now opens with CPU, memory, disk and battery. Click a meter for System Tools, or the battery for its charge limit. Only Save Copies and Drag to Snap remain as tiles.",
+             note: "New"),
+        Item(version: "8.13.0", symbol: "wand.and.stars", title: "Paste As and Copy As",
+             detail: "Right-click a copy to paste it as clean text, a link without tracking, a Markdown link, sorted lines or formatted JSON. Files also have Copy Path As.",
+             note: "New"),
+        Item(version: "8.13.0", symbol: "eye.slash", title: "Hide Private Info",
+             detail: "In the capture editor, Hide Private Info finds email addresses, phone numbers, card numbers and keys in the image and covers them with Secure Blur.",
+             note: "New"),
         // 8.12.0
         Item(version: "8.12.0", symbol: "square.grid.2x2.fill", title: "A New Menu Bar Panel",
              detail: "Your tools are now big tiles that light up while they are on; click a tile to switch it. Sound is one thick bar to click or drag, and quick actions are round keys.",

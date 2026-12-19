@@ -175,14 +175,19 @@ Apple Korean root search may also open the same visible app or AOM page.
 Require the same live editor, query and result before and after native commit.
 Conversions, actions, drafts and ambiguous cases need a separate Return.
 The menu bar panel reads as Control Center
-(since 7.54; tiles since 8.12): the app's mark, its state and one lit On/Paused switch on top, with round Arrange
-and Settings buttons; the running session; then the tools as tiles two to a row — a disc with the glyph, the name and
-state — the whole tile its switch and lit in the accent (white type, white disc) while on, grey while off, amber with
-the step in its corner when the tool needs one; a tile's chevron or a right click opens its choices, an odd last tile
-(the Drop Shelf, with its count) spans the row and ↑↓ walk the tiles in order; Sound as its own card with one thick
-bar to click or drag (the level glyph inside, the mute switch at its end); then one row of the person's first quick
-actions as round keys with their names under them, the rest a search or All Commands away. Tiles dip to 96 % and
-keys to 93 % when pressed. Capture's modes are quick actions, not a tile.
+(since 7.54; tiles since 8.12; status since 8.13): the app's mark, its state and one lit On/Paused switch on top,
+with one round button for Arrange Menu Bar Icons…, menu bar stats and Settings…; the running session; then Status —
+CPU, memory, disk and battery (the network on a Mac without one) as four meters two to a row, each a name with its
+glyph, the figure large beside it, a thin bar in the System Tools hue and one line saying what the figure means;
+amber or red only with a warning glyph; a meter opens System Tools, the battery its charging choices; sampled every
+2 s only while the panel is open, fixed readings in snapshots. Then the two daily switches as tiles (Save Copies, Drag
+to Snap) — a disc with the glyph, the name and state — the whole tile its switch and lit in the accent (white type,
+white disc) while on, grey while off, amber with the step in its corner when the tool needs one; a tile's chevron or a
+right click opens its choices; the Drop Shelf joins them as a wide tile only while it holds something; ↑↓ walk the
+tiles in order; Sound as its own card with one thick bar to click or drag (the level glyph inside, the mute switch at
+its end); then one row of the person's first quick actions as round keys with their names under them, the rest a
+search or All Commands away. Tiles and meters dip to 96 % and keys to 93 % when pressed. Capture's modes are quick
+actions, not a tile; Warmth and On-Screen Feedback are found by the panel's search and All Commands, not tiles.
 
 ## Design rules
 

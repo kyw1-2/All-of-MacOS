@@ -366,10 +366,6 @@ struct AOMMenuBarPanel: View {
     // Re-evaluate the lock label and search results immediately when privacy changes.
     @ObservedObject private var clipboardPreferences = ClipboardPreferences.shared
     @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
-    @AppStorage(AOMMenuBarStatus.pinnedKey) private var statsPin = AOMMenuBarStatus.Pinned.none.rawValue
-    @AppStorage(MenuBarWeather.combinedKey) private var weatherPinned = false
-    /// 8.11 (U-02): Display Warmth as a tool row.
-    @ObservedObject private var warmth = DisplayWarmthController.shared
 
     /// The same actions power the live panel, the editor and the read-only
     /// layout preview. No status is inferred from a pinned command's title.
@@ -390,11 +386,12 @@ struct AOMMenuBarPanel: View {
             quickPerRow: menuStore.layout.effectivePanelColumns,
             launcherShortcutText: hotKeys.registeredLauncher?.displayString,
             sound: soundStrip,
-            // 7.42.2 (menu bar report): the shelf is the second pinned row.
-            shelf: .init(count: model.shelfCount) {
+            // 8.13: the shelf is a tile only while it holds something; an
+            // "Empty" tile took a row to say nothing (Quick Actions has Shelf).
+            shelf: model.shelfCount > 0 ? .init(count: model.shelfCount) {
                 actions.close()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { FilesShelfPanelController.shared.show() }
-            },
+            } : nil,
             recentClips: recentClips,
             idleChips: [
                 .init(id: "awake", title: "Awake 1 h", symbol: "cup.and.saucer", run: model.keepAwakeHour),
@@ -420,6 +417,13 @@ struct AOMMenuBarPanel: View {
                 actions.close()
                 DispatchQueue.main.async { AOMSetupRoute.stats.open() }
             },
+            status: AnyView(AOMPanelStatusCard(onOpenSystemTools: {
+                actions.close()
+                DispatchQueue.main.async {
+                    AppDelegate.current?.appState?.selectedMainTab = .tools
+                    AppDelegate.current?.showMainWindow()
+                }
+            })),
             accessory: panelAccessory,
             onCommand: { command in
                 // A capture or a window starts after the panel is gone.
@@ -460,23 +464,15 @@ struct AOMMenuBarPanel: View {
         .aomEvery(model.recording ? 1 : 5, while: model.hasActiveSessions) { model.refresh() }
     }
 
-    /// Additional readings. The stats rows mirror the status item's
-    /// existing sample when a reading was chosen; no panel-only monitor.
+    /// The calendar card, when the person turned it on. 8.13: the battery row
+    /// and the pinned stats readout became the status card on top (the
+    /// battery meter opens the same charging choices).
     private var panelAccessory: AnyView? {
-        let showsBattery = battery.power?.percent != nil
-        let showsCalendar = PanelCalendar.isEnabled
-        let showsStats = !weatherPinned && AOMMenuBarStatus.Pinned(rawValue: statsPin)?.isStat == true
-        guard showsStats || showsBattery || showsCalendar else { return nil }
-        return AnyView(VStack(spacing: AOMSpace.x2) {
-            if showsStats { AOMPanelStatsReadout() }
-            if showsBattery { batteryRow }
-            if showsCalendar {
-                PanelCalendarCard(onOpenSchedule: {
-                    actions.close()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { AOMLauncherController.shared.show(route: .schedule) }
-                })
-            }
-        })
+        guard PanelCalendar.isEnabled else { return nil }
+        return AnyView(PanelCalendarCard(onOpenSchedule: {
+            actions.close()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { AOMLauncherController.shared.show(route: .schedule) }
+        }))
     }
 
     /// One word or two under a quick action's symbol, so four fit.
@@ -591,35 +587,13 @@ struct AOMMenuBarPanel: View {
         return sessions
     }
 
-    /// 7.67 (redesign P1): three switches. Capture's modes are quick
-    /// actions and found by the search — a tile of their own showed Capture
-    /// twice. App Audio lives in the sound strip and Keep Awake in the
-    /// chips and live sessions (7.24); no Mute Mic tile (7.14, the user's
-    /// request) — a mute started elsewhere shows as a live session.
+    /// 8.13 (the owner: "still scattered, not features it needs"): the two
+    /// switches people use every day. Warmth lives in Displays (All Commands)
+    /// and the panel's search, On-Screen Feedback in All Commands and
+    /// Settings; Capture's modes are quick actions; App Audio is in the sound
+    /// strip; Keep Awake and a muted mic show as live sessions.
     private var tiles: [AOMMenuBarCraftPanel.ToggleTile] {
-        [clipboardTile, snapTile, warmthTile,
-         .init(id: "hud", title: "On-screen feedback", subtitle: model.hudMode.title, symbol: "rectangle.on.rectangle",
-               tint: AOMModule.automation.hue, isOn: model.hudMode != .off, onToggle: model.toggleHUD)]
-    }
-
-    /// 8.11 (spec U-02): the round button turns Night on or everything
-    /// off; the name opens Off, Warm, Night and the night window.
-    private var warmthTile: AOMMenuBarCraftPanel.ToggleTile {
-        let controller = warmth
-        let choices: [AOMFeatureCommand] = [
-            .init(id: "warmth.off", title: "Off", symbol: "sun.max") { controller.choose(DisplayWarmth.neutralKelvin) },
-            .init(id: "warmth.warm", title: "Warm (4500 K)", symbol: "sun.horizon") { controller.choose(DisplayWarmth.warmKelvin) },
-            .init(id: "warmth.night", title: "Night (2700 K)", symbol: "moon") { controller.choose(DisplayWarmth.nightKelvin) },
-            .init(id: "warmth.schedule",
-                  title: controller.schedule.enabled ? "Turn Off Night Schedule" : "Night from 20:00 to 07:00",
-                  symbol: "clock") { controller.setScheduleEnabled(!controller.schedule.enabled) },
-        ]
-        return AOMMenuBarCraftPanel.ToggleTile(
-            id: "warmth", title: "Warmth", subtitle: controller.statusText(),
-            symbol: controller.isActive ? "sun.horizon.fill" : "sun.horizon", tint: AOMColor.warning,
-            isOn: controller.isActive,
-            onToggle: { controller.toggleQuick() },
-            menu: choices)
+        [clipboardTile, snapTile]
     }
 
     private var snapTile: AOMMenuBarCraftPanel.ToggleTile {
@@ -688,46 +662,6 @@ struct AOMMenuBarPanel: View {
             symbol: "doc.on.clipboard", tint: AOMModule.clipboard.hue,
             isOn: state.isSaving, onToggle: toggle, menu: commands,
             primary: primary, pending: state.control == .waiting)
-    }
-
-    private var batteryRow: some View {
-        let power = battery.power
-        return HStack(spacing: 10) {
-            // 7.43.1: the panel's one mark shape.
-            AOMMenuBarPanelMark(symbol: power?.isCharging == true ? "battery.100percent.bolt" : "battery.75percent",
-                                glyph: battery.dischargeTarget != nil ? AOMColor.warning : AOMColor.success)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(power?.percent.map { "Battery \($0)%" } ?? "Battery").font(AOMFont.body.weight(.medium))
-                Text(BatteryCareSection.stateLine(power: power, limit: battery.nativeLimit, discharging: battery.dischargeTarget,
-                                                  topUp: battery.topUpRestore != nil))
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Menu {
-                // Below 80 % macOS can only charge to 80 %: say so (review 7.11).
-                Button("Hold Here") { battery.holdHere { GestureHUD.shared.show(title: "Battery", detail: $0) } }
-                Button("Top Up to 100%") { battery.topUp() }.disabled(!battery.canTopUp)
-                Divider()
-                ForEach(HardwareCareModel.limits, id: \.self) { limit in
-                    Toggle("Limit \(limit)%", isOn: Binding(get: { battery.nativeLimit == limit },
-                                                           set: { _ in battery.setLimit(limit) }))
-                }
-                Button("No Limit") { battery.setLimit(nil) }
-                Divider()
-                if battery.dischargeTarget != nil {
-                    Button("Stop Discharge") { battery.stopDischarge() }
-                } else {
-                    ForEach([80, 60], id: \.self) { target in
-                        Button("Discharge to \(target)%") { battery.discharge(to: target) }
-                    }
-                }
-            } label: { Text(battery.nativeLimit.map { "\($0)%" } ?? "No limit").font(AOMFont.caption) }
-            .menuStyle(.borderlessButton).fixedSize()
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 42)
-        // 7.40: the same group surface as the panel's other groups (it was its own 60 % surface).
-        .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
     }
 
 }

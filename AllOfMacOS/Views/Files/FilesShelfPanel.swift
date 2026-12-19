@@ -424,6 +424,11 @@ final class FilesShelfPanelController: NSObject {
         model.show(urls.count == 1 ? "Copied the path" : "Copied \(urls.count) paths")
     }
 
+    /// 8.13: Copy Path As from the shelf's More menu says what it copied.
+    func copied(_ format: FileReferenceFormat, count: Int) {
+        model.show(CopyPathAsMenu.status(format, count: count))
+    }
+
     func reveal() { FilesFileActions.reveal(targetURLs) }
 
     func quickLook() {
@@ -1157,6 +1162,7 @@ struct FilesShelfView: View {
         Button("Quick Look") { model.selection = [item.id]; controller.quickLook() }.disabled(!exists)
         Button("Show in Finder") { FilesFileActions.reveal([item.url]) }.disabled(!exists)
         Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
+        CopyPathAsMenu([item.url])
         if item.url.pathExtension.lowercased() == "zip" {
             Button("Extract Files…") { AOMFileToolsLauncher.openZip(item.url) }.disabled(!exists)
         }
@@ -1233,6 +1239,7 @@ struct FilesShelfView: View {
                     Task { _ = await ShareUpload.compressFiles(urls) }
                 }.disabled(urls.isEmpty)
                 Button("Copy Paths") { controller.copyPaths() }
+                CopyPathAsMenu(urls) { format, count in controller.copied(format, count: count) }
                 Button("Move To…") { controller.moveTo() }
                 Button("Copy To…") { controller.copyTo() }
                 Button("Show in Finder") { controller.reveal() }

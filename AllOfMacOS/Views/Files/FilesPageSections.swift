@@ -63,6 +63,7 @@ struct FilesFavoriteRow: View {
         Button("Show in Finder") { FilesFileActions.reveal([URL(fileURLWithPath: path)]) }
             .disabled(!exists || FilesPageSamples.enabled)
         Button("Copy Path") { FilesFileActions.copyPaths([URL(fileURLWithPath: path)]) }
+        CopyPathAsMenu([URL(fileURLWithPath: path)])
         LinkedItemsRow.menu(for: URL(fileURLWithPath: path))
         Divider()
         Button("Move Up") { move(index - 1) }.disabled(index == 0)
@@ -485,6 +486,7 @@ struct FilesShelfItemRow: View {
             Button("Show in Finder") { if item.exists { FilesFileActions.reveal([item.url]) } }
         }
         Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
+        CopyPathAsMenu([item.url])
         Divider()
         Button(item.isPinned ? "Unpin" : "Pin", action: togglePin)
         Button(item.received ? "Remove from Shelf…" : "Remove from Shelf", role: .destructive, action: remove)

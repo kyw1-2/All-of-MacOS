@@ -519,7 +519,7 @@ final class ClipboardPanelController {
         state.status = "\(state.stack.count) items queued. Choose Paste Next or enable ⌘V in Paste Stack."
     }
 
-    func paste(ids: [UUID], plainText: Bool = false, dismissAfterCopy: Bool = false,
+    func paste(ids: [UUID], plainText: Bool = false, recipe: ClipboardRecipe? = nil, dismissAfterCopy: Bool = false,
                stackRequest: (order: ClipboardStackOrder, entry: ClipboardEntry)? = nil) {
         guard !ids.isEmpty, !slidingOut, !state.isSearchPending else { return }
         pasteTask?.cancel()
@@ -545,9 +545,10 @@ final class ClipboardPanelController {
             do {
                 clipboardVersion = try await store.writeAsync(entryIDs: ids,
                     plainText: plainText || store.settings.pastesPlainText(into: target?.bundleIdentifier, forDirectPaste: canPaste),
-                    playSound: false,
+                    recipe: recipe, playSound: false,
                     shouldCommit: { [self] in self.dismissalGeneration == versionAtRequest && stillCurrent() })
             } catch is CancellationError { return }
+            catch let error as ClipboardRecipeError { report("Not pasted because \(error.localizedDescription)."); return }
             catch { report(error.localizedDescription); return }
             guard !Task.isCancelled, dismissalGeneration == versionAtRequest, stillCurrent() else { return }
             guard canPaste, let target, !target.isTerminated else {

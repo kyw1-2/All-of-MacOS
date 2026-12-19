@@ -27,6 +27,20 @@ enum AOMMenuBarPanelSearch {
         return score(route.destination, query: query) ?? 2
     }
 
+    /// 8.13: Warmth left the panel's tiles; typing "warm" or "night" still
+    /// reaches it here, as it does in All Commands → Displays.
+    static func warmthCommands() -> [AOMFeatureCommand] {
+        let controller = DisplayWarmthController.shared
+        var commands: [AOMFeatureCommand] = [
+            .init(id: "warmth.warm", title: "Warm Display (4500 K)", symbol: "sun.horizon") { controller.choose(DisplayWarmth.warmKelvin) },
+            .init(id: "warmth.night", title: "Night Warmth (2700 K)", symbol: "moon") { controller.choose(DisplayWarmth.nightKelvin) },
+        ]
+        if controller.isActive {
+            commands.append(.init(id: "warmth.off", title: "Turn Off Warmth", symbol: "sun.max") { controller.choose(DisplayWarmth.neutralKelvin) })
+        }
+        return commands
+    }
+
     static func results(for query: String, close: @escaping () -> Void) -> [AOMMenuBarCraftPanel.SearchResult] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return [] }
@@ -36,6 +50,7 @@ enum AOMMenuBarPanelSearch {
         }
         var seen = Set<String>()
         let features = AOMFeatureMenus.capture() + AOMFeatureMenus.clipboard() + AOMFeatureMenus.keepAwake()
+            + warmthCommands()
         for command in features where seen.insert(command.title).inserted {
             guard let s = score(command.title, query: trimmed) else { continue }
             scored.append((s, .init(id: "f." + command.id, title: command.title, subtitle: "Command", symbol: command.symbol,

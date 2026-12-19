@@ -4,6 +4,21 @@ import AppKit
 /// Prepare data before touching the pasteboard; rich-text composition may take
 /// time, but the UI and the previous clipboard remain available throughout.
 enum ClipboardWritePayload {
+    /// 8.13 (Paste As): the selected text through one recipe, as plain text.
+    /// Images and files have no text to rewrite, so they refuse the recipe.
+    static func make(_ selected: [ClipboardEntry], recipe: ClipboardRecipe, separator: String) throws -> [[String: Data]] {
+        guard !selected.isEmpty else { throw ClipboardStore.StoreError.emptySelection }
+        let texts = try selected.map { entry -> String in
+            guard entry.kind != .image, entry.kind != .file, entry.fileURLs.isEmpty, let text = entry.text else {
+                throw ClipboardRecipeError.notText
+            }
+            return text
+        }
+        let output = try ClipboardRecipeEngine.apply(recipe, to: texts.joined(separator: separator))
+        guard output.utf8.count <= ClipboardStore.maximumEntryBytes else { throw ClipboardStore.StoreError.tooLarge }
+        return [[NSPasteboard.PasteboardType.string.rawValue: Data(output.utf8)]]
+    }
+
     static func make(_ selected: [ClipboardEntry], plainText: Bool, separator: String) throws -> [[String: Data]] {
         guard !selected.isEmpty else { throw ClipboardStore.StoreError.emptySelection }
         let limit = ClipboardStore.maximumEntryBytes
