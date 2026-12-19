@@ -1,3 +1,10 @@
+## [8.14.0] - 2026-12-19 — Ghost code removed
+
+- Nothing you use changes. This release removes code that nothing in the app or its tests reached, found with a dead-code scan and checked one by one: 87 declarations and 21 import lines, about 740 lines in all. Among them: statistics for the audio log that nothing read, stop and is-running members nothing called, a status header and a peak meter no page showed, the menu bar panel's On-Screen Feedback toggle left over from 8.13, and sixteen design sizes and colours nobody used.
+- Repeated code folded into one place each: the ten spots that picked a page and then showed the main window; the menu bar panel's eight close-then-open steps, which used four different waits for the same job and now share two named ones; the two Timed Mute menus; the two Erase History confirmations. Fills that repeated a colour token's value now use the token.
+- Kept on purpose although the scan flagged them: settings read only through bindings, settings kept so a page redraws when they change, values that make two equal items distinct, and the XPC and battery helpers' types.
+- No decompiled code was used.
+
 ## [8.13.0] - 2026-12-19 — Status in the menu bar panel, Paste As, Copy Path As and Hide Private Info
 
 - Menu bar panel, slimmed around status: it now opens with four meters, two to a row: CPU (with its load in words), memory (with macOS's memory pressure), free disk space (with the disk's size) and the battery (charging, on battery or its charge limit). A Mac without a battery shows its network and address instead. Each figure is large, with a thin bar under it; a meter turns amber or red only with a warning glyph and words ("Almost full", "Warning pressure"). Clicking CPU, memory or disk opens System Tools; clicking the battery opens the charging choices the old battery row had (Hold Here, Top Up to 100%, Limit 80–100%, No Limit, Discharge). The readings are taken every 2 seconds only while the panel is open, and a line appears while macOS slows the Mac down to cool it.
