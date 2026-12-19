@@ -143,7 +143,6 @@ enum SystemTriggerKind: Codable, Hashable {
     /// app's status line is watched without the rest of the screen.
     case screenTextAppearsIn(text: String, intervalSeconds: Int, area: ScreenTextArea)
 
-    static let defaultHoverDwellMs = 300
     static let screenTextIntervalRange = 2...60
 
     /// 7.31: the one encoding of a screen-text trigger (the add sheet and the
@@ -161,7 +160,6 @@ enum SystemTriggerKind: Codable, Hashable {
         default: return nil
         }
     }
-    static let defaultEdgeDistancePx = 4
 
     var displayName: String {
         switch self {

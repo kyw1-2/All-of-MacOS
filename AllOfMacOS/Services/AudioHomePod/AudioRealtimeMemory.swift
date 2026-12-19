@@ -180,10 +180,6 @@ enum AudioRealtimeMemory {
     /// Keeps the touch loop's reads from being optimized away.
     private static let touchSink = AudioAtomicCounter()
 
-    /// Code bytes really wired by `mlock` right now (__DATA_CONST only on
-    /// macOS 27; audio-health.json `wiredCodeBytes`).
-    static var wiredCodeBytes: UInt64 { codeBytesCounter.load() }
-
     /// __TEXT bytes kept warm by the page-touch loop right now — read, not
     /// wired (audio-health.json `touchedCodeBytes`).
     static var touchedCodeBytes: UInt64 {
@@ -208,6 +204,4 @@ enum AudioRealtimeMemory {
 
     /// Bytes wired by AOM's audio buffers right now (any thread).
     static var wiredBytes: UInt64 { wiredBytesCounter.load() }
-    /// Buffers macOS refused to wire since launch (any thread).
-    static var failures: UInt64 { failureCounter.load() }
 }

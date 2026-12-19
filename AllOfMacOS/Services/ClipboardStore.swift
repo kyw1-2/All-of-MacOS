@@ -1232,9 +1232,6 @@ final class ClipboardStore: ObservableObject {
         return true
     }
 
-    /// Erase History: every unpinned item goes; pinboards and pinned items stay.
-    func eraseHistory() { clearUnpinned() }
-
     /// 7.53.6 (Astra 7.53.5 review): whether an erase reached the disk.
     enum EraseSave: Equatable {
         /// The encrypted history without the erased items is written.

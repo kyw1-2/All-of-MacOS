@@ -157,13 +157,6 @@ public final class FilesShelfStore: ObservableObject {
         commit()
     }
 
-    /// Received files (kept in AOM's Received folder) that only `shelfID`
-    /// names: deleting that shelf takes them to the Trash.
-    public func receivedOnlyIn(_ shelfID: UUID) -> [FilesShelfItem] {
-        guard let shelf = shelf(shelfID) else { return [] }
-        return shelf.items.filter { $0.received && !isReferenced($0.path, outside: shelfID) }
-    }
-
     /// Another shelf than `shelfID` names the file at `path`.
     public func isReferenced(_ path: String, outside shelfID: UUID) -> Bool {
         let key = FilesPath.key(path)

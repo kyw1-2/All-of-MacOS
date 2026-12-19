@@ -101,7 +101,7 @@ struct ScreenRecordingBarView: View {
                     Image(systemName: "xmark")
                         .aomText(AOMFont.badge.weight(.bold), .secondary)
                         .frame(width: 20, height: 20)
-                        .background(Color.primary.opacity(0.06), in: Circle())
+                        .background(AOMColor.chromeHover, in: Circle())
                 }
             }
             .buttonStyle(.plain)

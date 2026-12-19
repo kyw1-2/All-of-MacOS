@@ -530,37 +530,6 @@ final class AirPlayOutputRenderer {
         return true
     }
 
-    var statistics: [String: Any] {
-        var result = bridge.statistics
-        let mixer = mixer
-        result["delayedMixResets"] = mixer?.delayedMixResets.load() ?? 0
-        result["maximumMixDelayMS"] = Double(mixer?.maximumMixDelay.load() ?? 0) / 1_000_000
-        result["catchUpBlocks"] = mixer?.catchUpBlocks.load() ?? 0
-        result["realtimeMixer"] = mixer?.isRealtime ?? false
-        result["reconfigurations"] = reconfigurations.load()
-        // Crackle audit 3.3.2, follow-up: format notices that restarted
-        // nothing, and IO-size requests the device did not keep.
-        result["ignoredFormatNotices"] = ignoredFormatNotices.load()
-        // 3.3.3 (A01): the HAL's overload notices, and the cycle share it gives AOM.
-        result["processorOverloads"] = processorOverloads.load()
-        let usageBits = ioCycleUsageBits.load()
-        result["ioCycleUsage"] = usageBits == 0 ? -1 : Double(Float(bitPattern: UInt32(truncatingIfNeeded: usageBits)))
-        if let report = mixer?.timeline.report() {
-            // Start-up and sustained supply, separately (audit F12).
-            result["mixThreadStartMS"] = report.threadStart.map { Double($0) / 1_000_000 } ?? -1
-            result["mixFirstBlockMS"] = report.firstMix.map { Double($0) / 1_000_000 } ?? -1
-            result["mixRealtimeEffective"] = report.scheduling?.realtime ?? false
-            result["mixSchedulingPriority"] = Int(report.scheduling?.priority ?? -1)
-            result["mixLateWakes"] = report.lateWakes
-            result["mixBudgetLimitedWakes"] = report.budgetLimitedWakes
-            if let rate = report.sustainedRate(warmUp: 250_000_000) {
-                result["mixSustainedFramesPerSecond"] = rate.framesPerSecond.rounded()
-                result["mixWorstLagAfterWakeMS"] = Double(rate.worstLagAfterWake) / 1_000_000
-            }
-        }
-        return result
-    }
-
     /// Queue-confined: the scheduling state last written to the log.
     private var loggedRealtime: Bool?
 

@@ -1,6 +1,5 @@
 import CoreAudio
 import XCTest
-@testable import AOMCore
 @testable import AllOfMacOS
 
 /// Value-only proofs: no audio engine, HAL, stored routes or wall-clock waits.

@@ -79,8 +79,7 @@ enum FolderRulesModule {
 
     /// Shows the Folder Rules page in the main window.
     static func openPage() {
-        AppDelegate.current?.appState?.selectedMainTab = .folderRules
-        AppDelegate.current?.showMainWindow()
+        AppDelegate.current?.showMainWindow(on: .folderRules)
     }
 }
 

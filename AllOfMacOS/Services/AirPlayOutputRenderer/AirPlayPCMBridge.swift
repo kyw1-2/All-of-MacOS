@@ -116,13 +116,6 @@ final class AirPlayPCMBridge {
     private let costTotalTicks = AudioAtomicCounter()
     private let costCallbacks = AudioAtomicCounter()
 
-    /// The callback's cost so far: worst and mean, in microseconds.
-    var renderCost: (maximumMicros: Double, meanMicros: Double, callbacks: UInt64) {
-        let calls = costCallbacks.load()
-        let mean = calls > 0 ? Double(costTotalTicks.load()) / Double(calls) : 0
-        return (Double(costMaxTicks.load()) * secondsPerTick * 1e6, mean * secondsPerTick * 1e6, calls)
-    }
-
     /// Monotonic counters for the event log's totals (any non-realtime thread).
     var eventCounters: [String: UInt64] {
         let stats = queue.statistics
@@ -137,30 +130,6 @@ final class AirPlayPCMBridge {
         return result
     }
 
-    var statistics: [String: Any] {
-        var result = queue.statistics.mapValues { $0 as Any }
-        let rate = Double(bitPattern: outputRateBits.load())
-        result["outputRate"] = rate; result["targetFrames"] = targetValue.load()
-        result["adaptiveTargetFrames"] = effectiveTarget.load()
-        result["deviceBufferFrames"] = deviceFramesValue.load()
-        result["driftCorrectionPPM"] = queue.driftCorrectionPPM
-        result["deviceCycleGaps"] = cycleGaps.load()
-        result["deviceGapFrames"] = gapFrames.load()
-        result["gapFadeIns"] = gapFadeIns.load()
-        let cost = renderCost
-        result["renderCallbacks"] = cost.callbacks
-        result["renderCostMaxMicros"] = (cost.maximumMicros * 10).rounded() / 10
-        result["renderCostMeanMicros"] = (cost.meanMicros * 10).rounded() / 10
-        // The share of one device cycle the callback takes on average.
-        let cycleMicros = Double(deviceFramesValue.load()) / max(1, rate) * 1e6
-        result["renderCycleLoadPercent"] = cycleMicros > 0 ? (cost.meanMicros / cycleMicros * 1000).rounded() / 10 : 0
-        // 3.4.0: the realtime buffers AOM keeps resident (process-wide).
-        result["wiredKilobytes"] = AudioRealtimeMemory.wiredBytes / 1024
-        result["wireFailures"] = AudioRealtimeMemory.failures
-        result["wiredCodeBytes"] = AudioRealtimeMemory.wiredCodeBytes
-        result["touchedCodeBytes"] = AudioRealtimeMemory.touchedCodeBytes
-        return result
-    }
     /// Host ticks of the mix clock's last block and its size (3.3.3): the
     /// HAL callback counts that block as arriving over its period.
     private let pushTick = AudioAtomicCounter()

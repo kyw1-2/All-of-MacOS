@@ -2098,7 +2098,7 @@ struct ApplicationAudioRow: View {
             service.toggleHidden(app.bundleID)
             toast.show(service.isHidden(app.bundleID) ? "\(app.name) hidden; Show All lists it under Hidden" : "\(app.name) shown", tone: .info)
         }
-        Menu("Timed Mute") { timedMuteItems }
+        Menu("Timed Mute") { AudioTimedMuteItems(service: service, bundleID: app.bundleID) }
             .disabled(!service.soundEnabled || app.bundleID.isEmpty)
         Divider()
         Button("Reset Effects") {
@@ -2119,17 +2119,26 @@ struct ApplicationAudioRow: View {
         toast.show("Reconnecting \(app.name)", tone: .info)
     }
 
-    @ViewBuilder private var timedMuteItems: some View {
-        Button("30 Seconds") { service.timedMute(bundleID: app.bundleID, seconds: 30) }
-        Button("1 Minute") { service.timedMute(bundleID: app.bundleID, seconds: 60) }
-        Button("2 Minutes") { service.timedMute(bundleID: app.bundleID, seconds: 120) }
-        Button("5 Minutes") { service.timedMute(bundleID: app.bundleID, seconds: 300) }
-        if service.timedMuteEnds[app.bundleID] != nil {
+}
+
+/// 8.14: the Timed Mute choices, written once for the app row's menu and its
+/// effects pane (the same eight lines stood in both).
+struct AudioTimedMuteItems: View {
+    private struct Choice { let seconds: TimeInterval; let title: String }
+    private static let choices = [Choice(seconds: 30, title: "30 Seconds"), Choice(seconds: 60, title: "1 Minute"),
+                                  Choice(seconds: 120, title: "2 Minutes"), Choice(seconds: 300, title: "5 Minutes")]
+    let service: AppAudioMixerService
+    let bundleID: String
+
+    var body: some View {
+        ForEach(Self.choices, id: \.seconds) { choice in
+            Button(choice.title) { service.timedMute(bundleID: bundleID, seconds: choice.seconds) }
+        }
+        if service.timedMuteEnds[bundleID] != nil {
             Divider()
-            Button("End Timed Mute") { service.cancelTimedMute(bundleID: app.bundleID) }
+            Button("End Timed Mute") { service.cancelTimedMute(bundleID: bundleID) }
         }
     }
-
 }
 
 /// Rows and channels agree even when no native process icon is available.
@@ -2516,14 +2525,7 @@ private struct ApplicationAudioEffects: View {
 
     @ViewBuilder private var commands: some View {
         Menu("Timed Mute") {
-            Button("30 Seconds") { service.timedMute(bundleID: app.bundleID, seconds: 30) }
-            Button("1 Minute") { service.timedMute(bundleID: app.bundleID, seconds: 60) }
-            Button("2 Minutes") { service.timedMute(bundleID: app.bundleID, seconds: 120) }
-            Button("5 Minutes") { service.timedMute(bundleID: app.bundleID, seconds: 300) }
-            if service.timedMuteEnds[app.bundleID] != nil {
-                Divider()
-                Button("End Timed Mute") { service.cancelTimedMute(bundleID: app.bundleID) }
-            }
+            AudioTimedMuteItems(service: service, bundleID: app.bundleID)
         }
         .controlSize(.small).fixedSize()
         .disabled(!service.soundEnabled || app.bundleID.isEmpty)

@@ -1,4 +1,3 @@
-import AOMCore
 import XCTest
 @testable import AllOfMacOS
 

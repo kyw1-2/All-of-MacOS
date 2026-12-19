@@ -1,6 +1,5 @@
 import SwiftUI
 import XCTest
-@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 8.12: the menu bar panel as Control Center tiles — lit tool tiles, one

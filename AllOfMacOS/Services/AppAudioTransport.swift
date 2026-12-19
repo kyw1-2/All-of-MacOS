@@ -178,25 +178,6 @@ final class AppAudioTransport {
                 capture > 0 && now - Double(capture) * secondsPerTick < recentWindow,
                 render > 0 && now - Double(render) * secondsPerTick < recentWindow)
     }
-    var statistics: [String: Any] {
-        var result = queue.statistics.mapValues { $0 as Any }
-        result["sampleRate"] = Double(bitPattern: rateBits.load())
-        result["targetFrames"] = targetFrames
-        result["startFrames"] = Self.startFrames(rate: Double(bitPattern: rateBits.load()), airPlay: remote.load() == 1,
-                                                 largestPacket: Int(largestPacket.load()), capacity: capacity) ?? targetFrames
-        result["largestPacketFrames"] = largestPacket.load()
-        result["renderContentions"] = renderContentions.load()
-        result["driftCorrectionPPM"] = queue.driftCorrectionPPM
-        result["pulledFrames"] = pulledFrames.load()
-        result["handovers"] = handovers.load()
-        result["handoverTakeovers"] = handoverTakeovers.load()
-        result["softenedDropouts"] = softenedDropouts.load()
-        result["dropoutLookaheadFrames"] = softenerDelay.load()
-        result["captureGaps"] = captureGaps.load()
-        result["captureGapFrames"] = captureGapFrames.load()
-        result["captureClockResets"] = captureClockResets.load()
-        return result
-    }
 
     /// Monotonic counters for the event log's totals (any non-realtime thread).
     var eventCounters: [String: UInt64] {

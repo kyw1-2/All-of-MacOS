@@ -592,7 +592,6 @@ struct WorkspaceDay: Identifiable, Equatable {
     let captures: Int
     let copies: Int
     var id: Date { date }
-    var total: Int { actions + captures + copies }
 
     func count(_ kind: Kind) -> Int {
         switch kind {

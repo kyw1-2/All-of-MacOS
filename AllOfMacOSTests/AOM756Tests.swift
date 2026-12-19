@@ -9,14 +9,6 @@ import AOMCore
 /// and the menu bar panel opens on the icon's display, under the icon.
 @MainActor
 final class AOM756Tests: XCTestCase {
-    /// A window whose showing is tracked here, so the test needs no display.
-    private final class ProbeWindow: NSWindow {
-        var shown = false
-        override var isVisible: Bool { shown }
-        override func orderFrontRegardless() { shown = true }
-        override func makeKeyAndOrderFront(_ sender: Any?) { shown = true }
-        override func orderOut(_ sender: Any?) { shown = false }
-    }
 
     private func settle(_ seconds: TimeInterval) {
         let over = expectation(description: "settled")

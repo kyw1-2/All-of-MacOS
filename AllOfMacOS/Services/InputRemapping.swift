@@ -327,7 +327,6 @@ final class HyperKeyTap {
     fileprivate var held = false
     fileprivate var usedWhileHeld = false
     fileprivate var tapEscape = true
-    var isRunning: Bool { tap != nil }
     /// 7.1: what the settings ask for, so recovery can bring the tap back.
     private var wantsEnabled = false
     private var recoveryObservers: [(NotificationCenter, NSObjectProtocol)] = []

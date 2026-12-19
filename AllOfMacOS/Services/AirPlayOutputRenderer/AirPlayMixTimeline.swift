@@ -26,36 +26,6 @@ final class AirPlayMixTimeline {
         /// How the scheduler ran the thread at this wake-up.
         var realtime: Bool
         var realigned: Bool
-        var end: UInt64 { at + burst }
-    }
-
-    struct SustainedRate: Equatable {
-        var framesPerSecond: Double
-        /// Host time covered, nanoseconds, and wake-ups in that span.
-        var span: UInt64
-        var wakes: Int
-        /// The largest lag any of those wake-ups left behind.
-        var worstLagAfterWake: UInt64
-    }
-
-    struct Report {
-        /// `start()` to the thread running, and to its first block, ns.
-        var threadStart: UInt64?
-        var firstMix: UInt64?
-        /// Host times of `start()` and of the first block.
-        var startRequestedAt: UInt64?
-        var firstMixAt: UInt64?
-        var wakes: [Wake]
-        var lateWakes: UInt64
-        var budgetLimitedWakes: UInt64
-        var scheduling: AirPlayMixScheduling.Reading?
-
-        /// Supply after the warm-up: from the first wake-up that ends at least
-        /// `warmUp` after the first block to the last one recorded.
-        func sustainedRate(warmUp: UInt64, blockFrames: Int = AirPlayMixThread.blockFrames) -> SustainedRate? {
-            guard let firstMixAt else { return nil }
-            return AirPlayMixTimeline.sustainedRate(of: wakes, after: firstMixAt + warmUp, blockFrames: blockFrames)
-        }
     }
 
     /// Wake-ups kept: 2.56 s at one per period, much longer when throttled.
@@ -107,50 +77,4 @@ final class AirPlayMixTimeline {
         written.store(index + 1)
     }
 
-    /// The recorded wake-ups, oldest first.
-    var wakes: [Wake] {
-        let end = written.load()
-        let first = end > UInt64(Self.capacity) ? end - UInt64(Self.capacity) : 0
-        var result: [Wake] = []
-        result.reserveCapacity(Int(end - first))
-        for index in first..<end {
-            let slot = Int(index % UInt64(Self.capacity))
-            let at = slotAt[slot].load()
-            guard at != 0 else { continue }
-            let late = slotLate[slot].load(), counts = slotCounts[slot].load(), timing = slotTiming[slot].load()
-            // Rewritten while being read: skip it.
-            guard slotAt[slot].load() == at else { continue }
-            result.append(Wake(at: at, late: late, rendered: Int(counts >> 40 & 0xFFFF),
-                               totalBlocks: counts & Self.blockMask, burst: (timing >> 32) * 1000,
-                               lagAfter: (timing & 0xFFFF_FFFF) * 1000,
-                               realtime: counts & (1 << 56) != 0, realigned: counts & (1 << 57) != 0))
-        }
-        // A slot rewritten completely between reads holds a newer wake-up.
-        result.sort { $0.at < $1.at }
-        return result
-    }
-
-    func report() -> Report {
-        let requested = startRequested.load(), running = threadRunning.load(), mixed = firstMix.load()
-        func since(_ value: UInt64) -> UInt64? { requested != 0 && value >= requested ? value - requested : nil }
-        return Report(threadStart: since(running), firstMix: since(mixed),
-                      startRequestedAt: requested == 0 ? nil : requested, firstMixAt: mixed == 0 ? nil : mixed,
-                      wakes: wakes, lateWakes: lateWakes.load(), budgetLimitedWakes: budgetLimitedWakes.load(),
-                      scheduling: scheduling)
-    }
-
-    /// Frames per second between the first wake-up that ends at or after
-    /// `start` and the last one, measured at burst ends: there the clock has
-    /// either caught up (at most one block ahead) or says how far behind it
-    /// is, so the figure does not depend on when anyone looked.
-    static func sustainedRate(of wakes: [Wake], after start: UInt64, blockFrames: Int) -> SustainedRate? {
-        guard let firstIndex = wakes.firstIndex(where: { $0.end >= start }), let last = wakes.last else { return nil }
-        let first = wakes[firstIndex]
-        guard last.end > first.end, last.totalBlocks >= first.totalBlocks else { return nil }
-        let frames = Double(last.totalBlocks - first.totalBlocks) * Double(blockFrames)
-        let span = last.end - first.end
-        let lag = wakes[firstIndex...].map(\.lagAfter).max() ?? 0
-        return SustainedRate(framesPerSecond: frames * 1e9 / Double(span), span: span,
-                             wakes: wakes.count - firstIndex, worstLagAfterWake: lag)
-    }
 }

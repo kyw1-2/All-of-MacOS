@@ -46,7 +46,7 @@ enum AOMMenuBarPanelSearch {
         guard !trimmed.isEmpty else { return [] }
         var scored: [(Int, AOMMenuBarCraftPanel.SearchResult)] = []
         func later(_ work: @escaping @MainActor () -> Void) -> () -> Void {
-            { close(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { MainActor.assumeIsolated { work() } } }
+            { close(); DispatchQueue.main.asyncAfter(deadline: .now() + AOMMenuBarPanelStyle.captureDelay) { MainActor.assumeIsolated { work() } } }
         }
         var seen = Set<String>()
         let features = AOMFeatureMenus.capture() + AOMFeatureMenus.clipboard() + AOMFeatureMenus.keepAwake()

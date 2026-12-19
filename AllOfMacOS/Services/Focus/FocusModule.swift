@@ -152,13 +152,6 @@ enum FocusModule {
         }
     }
 
-    /// Shows the main window on the Focus page.
-    static func openPage() {
-        guard let delegate = AppDelegate.current else { return }
-        delegate.appState?.selectedMainTab = .focus
-        delegate.showMainWindow()
-    }
-
     /// Writes Workspace's Focus tile: on while idle-app rules or a break
     /// reminder run.
     static func publishStatus() {

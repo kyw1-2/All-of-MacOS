@@ -62,18 +62,6 @@ final class DisplayWarmthController: ObservableObject {
         apply()
     }
 
-    /// The panel's round button: on → everything off (a night window that
-    /// holds the tint now is turned off too, or the switch would stick);
-    /// off → Night.
-    func toggleQuick(now: Date = Date()) {
-        guard isActive else { choose(DisplayWarmth.nightKelvin); return }
-        if schedule.kelvin(atMinute: WarmthSchedule.minute(of: now)) != nil {
-            schedule.enabled = false
-            if let data = try? JSONEncoder().encode(schedule) { defaults.set(data, forKey: Self.scheduleKey) }
-        }
-        choose(DisplayWarmth.neutralKelvin)
-    }
-
     func setScheduleEnabled(_ enabled: Bool) {
         schedule.enabled = enabled
         if let data = try? JSONEncoder().encode(schedule) { defaults.set(data, forKey: Self.scheduleKey) }

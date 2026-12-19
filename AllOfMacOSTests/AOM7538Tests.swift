@@ -1,5 +1,4 @@
 import XCTest
-@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.53.8 (the rest of the 7.53.6 review that code can settle): What's New

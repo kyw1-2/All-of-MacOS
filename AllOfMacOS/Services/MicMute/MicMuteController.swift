@@ -456,9 +456,7 @@ final class MicMuteController: ObservableObject {
 
     /// The Audio page, where `MicMuteSection` lives.
     static func openSettings() {
-        guard let delegate = AppDelegate.current else { return }
-        delegate.appState?.selectedMainTab = .audio
-        delegate.showMainWindow()
+        AppDelegate.current?.showMainWindow(on: .audio)
     }
 
     // MARK: - Status menu

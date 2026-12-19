@@ -10,7 +10,6 @@ private let sideButtonLog = AOMApp.log("mouse")
 public final class MouseSideButtonHID {
     private var manager: IOHIDManager?
     private let openManager: (IOHIDManager) -> IOReturn
-    public var isRunning: Bool { manager != nil }
     public private(set) var held = Set<Int>()
     /// A disconnected keyboard/headset must not release a button held by the
     /// UGREEN mouse receiver. Keep ownership per HID device, not globally.

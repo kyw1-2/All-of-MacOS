@@ -68,7 +68,7 @@ struct AOMWindowLayoutMiniPreview: View {
                 let h = geo.size.height
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.primary.opacity(0.06))
+                        .fill(AOMColor.chromeHover)
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .strokeBorder(AOMCraftColor.hairline, lineWidth: 1)

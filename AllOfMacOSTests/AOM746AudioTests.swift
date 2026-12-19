@@ -1,5 +1,4 @@
 import XCTest
-@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.46 (Audio, System Tools, the menu bar panel and Displays): objects, not

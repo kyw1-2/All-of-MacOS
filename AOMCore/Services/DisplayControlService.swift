@@ -255,11 +255,6 @@ public enum DisplayControlService {
     private static var currentWarmth: [CGDirectDisplayID: Int] = [:]
     private static let gammaLock = NSLock()
 
-    public static func warmth(_ id: CGDirectDisplayID) -> Int? {
-        gammaLock.lock(); defer { gammaLock.unlock() }
-        return currentWarmth[id]
-    }
-
     /// 8.11 (U-02): tints one display to `kelvin`, keeping its software dim.
     /// 6500 K takes the tint away. False: the table couldn't be read or set,
     /// and nothing changed.
@@ -329,12 +324,6 @@ public enum DisplayControlService {
         originalGamma[id] = nil
         currentDim[id] = nil
         return true
-    }
-
-    /// Clears every software dim. Used when the app terminates so a crash or
-    /// quit never leaves the screen darkened.
-    public static func clearAllSoftwareDims() {
-        for id in displays().map(\.displayID) { clearSoftwareDim(id) }
     }
 
     // MARK: - Modes

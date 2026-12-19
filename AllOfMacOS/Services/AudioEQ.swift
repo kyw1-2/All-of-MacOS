@@ -199,8 +199,6 @@ final class AudioEQProcessor {
         wired = AudioRealtimeMemory.wire(regions: regions)
     }
 
-    var buffersWired: Bool { !wired.isEmpty && wired.allSatisfy { $0 } }
-
     /// In place over one deinterleaved channel.
     func process(_ buffer: UnsafeMutablePointer<Float>, frames: Int, channel: Int) {
         guard sectionCount > 0, frames > 0, (0..<2).contains(channel) else { return }

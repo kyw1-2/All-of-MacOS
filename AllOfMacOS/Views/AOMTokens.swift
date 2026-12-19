@@ -233,8 +233,6 @@ enum AOMFont {
     static let focus = Font.system(.title, design: .rounded).weight(.semibold)
     /// The focal number in digits that must not jump (a count, a size).
     static let focusNumber = Font.system(.title, design: .rounded).weight(.semibold).monospacedDigit()
-    /// 7.36 (spec §12): the time left in the middle of the Focus page.
-    static let focusStage = Font.system(size: AOMDisplaySize.focusStage, weight: .semibold, design: .rounded).monospacedDigit()
     /// A one-time code, read aloud digit by digit: Large Title, monospaced.
     static let focusCode = Font.system(.largeTitle, design: .monospaced).weight(.semibold)
 }
@@ -265,16 +263,11 @@ extension Array where Element == String {
 enum AOMDisplaySize {
     /// A detail's symbol, a large empty-state glyph.
     static let glyph: CGFloat = 34
-    static let glyphLarge: CGFloat = 40
     /// The weather card's temperature.
     static let number: CGFloat = 42
     /// A meeting alert over the whole screen.
     static let alertGlyph: CGFloat = 44
     static let alertTitle: CGFloat = 34
-    /// Focus's countdown.
-    static let focusStage: CGFloat = 56
-    /// An emoji shown large in the launcher.
-    static let emoji: CGFloat = 96
 }
 
 enum AOMRadius {
@@ -290,7 +283,6 @@ enum AOMRadius {
     static let panel: CGFloat = 14
     static let floatingPanel: CGFloat = 18
     static let launcherFrame: CGFloat = 26
-    static let floatingPopover: CGFloat = 16
     /// 7.23: dashed drop zones, a little inside a card's 12.
     static let dropZone: CGFloat = 10
     /// 7.46: object cards (a clip, a capture, a tile) — Paste's card corner.
@@ -804,14 +796,6 @@ enum AOMTranslucency {
             case .subtle: return (0.62, 0.55)
             case .balanced: return (0.46, 0.42)
             case .clear: return (0.30, 0.28)
-            }
-        }
-        /// The card fill over the page (light, dark).
-        var card: (light: CGFloat, dark: CGFloat) {
-            switch self {
-            case .subtle: return (0.82, 0.72)
-            case .balanced: return (0.72, 0.64)
-            case .clear: return (0.62, 0.55)
             }
         }
         /// The blur under everything — heavy at every level (7.9).

@@ -630,21 +630,7 @@ struct ClipboardStudioView: View {
             Text(ClipboardBoardDeletionCopy.message(onlyHere: review.onlyHere))
         }
         let erase = board
-        .confirmationDialog("Erase clipboard history?", isPresented: Binding(
-            get: { pendingHistoryErase != nil }, set: { if !$0 { pendingHistoryErase = nil } }
-        ), presenting: pendingHistoryErase) { review in
-            Button("Erase History", role: .destructive) {
-                // 7.53.6: "erased" only once the encrypted history is written.
-                Task { @MainActor in
-                    guard let saved = await store.eraseHistorySaving(ifUnchanged: review) else {
-                        toast.show("Clipboard changed. Nothing was erased.", tone: .warning)
-                        return
-                    }
-                    toast.show(ClipboardEraseCopy.result(saved), tone: saved == .saved ? .success : .warning)
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { review in Text(ClipboardEraseCopy.message(unpinned: review.count)) }
+        .clipboardEraseConfirmation($pendingHistoryErase, store: store, toast: toast)
         return erase
         .confirmationDialog("Recover clipboard storage?", isPresented: $showingRecoverConfirmation) {
             Button("Archive Unreadable File and Resume", role: .destructive) { Task { await store.recoverStorage() } }

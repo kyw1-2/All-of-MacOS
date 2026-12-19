@@ -730,20 +730,6 @@ enum ActionTree {
         copy.parameters.elseChildren = action.parameters.elseChildren.map { $0.map(duplicate) }
         return copy
     }
-    /// Moves `id` to sit directly before `targetID`, in whatever list holds the
-    /// target (so dropping onto a nested row also re-parents). Refuses to drop an
-    /// action into its own subtree. Returns false and leaves `actions` untouched
-    /// on any failure.
-    @discardableResult
-    static func move(_ actions: inout [TriggerAction], id: UUID, before targetID: UUID) -> Bool {
-        guard id != targetID, let moving = rows(actions).first(where: { $0.id == id })?.action,
-              !rows([moving]).contains(where: { $0.id == targetID }) else { return false }
-        var copy = actions
-        guard edit(&copy, id: id, change: { list, i in list.remove(at: i) }),
-              edit(&copy, id: targetID, change: { list, i in list.insert(moving, at: i) }) else { return false }
-        actions = copy
-        return true
-    }
 
     static func problem(_ actions: [TriggerAction]) -> String? {
         var ids = Set<UUID>(); var count = 0

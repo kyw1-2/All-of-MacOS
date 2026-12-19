@@ -1,5 +1,4 @@
 import XCTest
-@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.42.2: the 7.42.1 menu bar and shortcuts report — what runs beside AOM's

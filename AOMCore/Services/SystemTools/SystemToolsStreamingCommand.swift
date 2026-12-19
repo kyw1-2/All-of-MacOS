@@ -292,13 +292,6 @@ public final class StreamingCommand: @unchecked Sendable {
         case overLimit
     }
 
-    public static func takeLines(from buffer: inout Data, limit: Int? = nil) -> [String] {
-        takeLineRecords(from: &buffer, limit: limit).compactMap {
-            if case .text(let text) = $0 { return text }
-            return nil
-        }
-    }
-
     /// Complete records from the front of `buffer`; the unfinished tail stays.
     /// A carriage return ends a line too (progress output rewrites one line).
     static func takeLineRecords(from buffer: inout Data, limit: Int?) -> [LineRecord] {

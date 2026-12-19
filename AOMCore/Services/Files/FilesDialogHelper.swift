@@ -72,8 +72,6 @@ public final class FilesDialogHelper {
         model.refreshClipboard = { [weak self] in self?.loadClipboard() }
     }
 
-    public var isRunning: Bool { running }
-
     /// Starts or stops with the switch, the Accessibility permission and Pause AOM.
     /// 7.3: the Files module is switched off.
     public var suspended = false

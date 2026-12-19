@@ -124,9 +124,7 @@ struct ClipboardStackView: View {
         AOMEmptyState(state.stackCompleted > 0 ? "Stack Finished" : "Stack Is Empty", systemImage: "doc.on.clipboard",
                       message: state.stackMode ? "Copy items to queue them here." : "Turn on Collect copies to queue new items.") {
             Button("Open Clipboard Library") {
-                let delegate = AppDelegate.current
-                delegate?.appState?.selectedMainTab = .clipboard
-                delegate?.showMainWindow()
+                AppDelegate.current?.showMainWindow(on: .clipboard)
             }
         }
     }

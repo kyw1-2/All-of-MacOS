@@ -516,8 +516,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         case .presentSpotlight: PresenterOverlay.shared.togglePointer(.spotlight)
         case .scratchpad: ScratchpadController.shared.toggle()
         case .openFreeUpSpace:
-            appState?.selectedMainTab = .tools
-            showMainWindow()
+            showMainWindow(on: .tools)
             SystemToolsRequests.shared.requestFreeUpSpace()
         case .keystrokes(let mode):
             let overlay = KeystrokeOverlay.shared
@@ -1094,6 +1093,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 return
             }
         }
+    }
+
+    /// The main window on `tab` — one call for the pages opened from menus,
+    /// panels and modules (8.14: ten places set the tab and showed the
+    /// window in two lines each).
+    @MainActor
+    func showMainWindow(on tab: AOMMainTab) {
+        appState?.selectedMainTab = tab
+        showMainWindow()
     }
 
     // MARK: - Mission Control buttons

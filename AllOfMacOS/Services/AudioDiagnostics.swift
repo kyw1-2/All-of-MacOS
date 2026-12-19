@@ -405,17 +405,6 @@ final class AudioEventLog {
         return Snapshot(events: ordered, sinceReset: since, resetAt: resetAt, lost: lost)
     }
 
-    /// Starts the "since last reset" counters again from now (events stay).
-    func resetCounters() {
-        lock.lock()
-        let now = Date(), host = mach_absolute_time()
-        for source in sources.values { drain(source, now: now, host: host) }
-        baseline = totals
-        resetAt = now
-        lock.unlock()
-        record(.countersReset, source: "diagnostics")
-    }
-
     /// 7.65.1 (halving report §5 #4, "developer only"): the one read of the
     /// log left after the audio trouble tools went. The rings are drained now
     /// (no poller runs), then the last `capacity` events and the counters

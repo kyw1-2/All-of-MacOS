@@ -27,17 +27,6 @@ public enum ClipboardRecipe: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public var symbol: String {
-        switch self {
-        case .cleanText: return "text.alignleft"
-        case .hiddenCharacters: return "eye.slash"
-        case .cleanLink: return "link"
-        case .markdownLink: return "chevron.left.forwardslash.chevron.right"
-        case .sortedLines: return "arrow.up.arrow.down"
-        case .prettyJSON: return "curlybraces"
-        }
-    }
-
     /// What it does, for the menu item's help and VoiceOver.
     public var help: String {
         switch self {

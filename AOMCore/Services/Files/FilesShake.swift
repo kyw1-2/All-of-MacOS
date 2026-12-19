@@ -106,8 +106,6 @@ public final class FilesShakeMonitor {
     private var edgeEnabled = false
     private var isExcluded: (String?) -> Bool = { _ in false }
 
-    public var isRunning: Bool { !monitors.isEmpty }
-
     public func configure(shake: Bool, shift: Bool, edge: Bool = false, sensitivity: FilesShakeSensitivity,
                           isExcluded: @escaping (String?) -> Bool) {
         self.isExcluded = isExcluded

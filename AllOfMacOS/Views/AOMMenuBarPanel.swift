@@ -35,7 +35,6 @@ final class AOMMenuBarPanelModel: ObservableObject {
     @Published var snapListening = true
     @Published var appAudio = false
     @Published var keepAwake = false
-    @Published var hudMode = HUDFeedbackMode.failuresOnly
     @Published var micMuted = false
     /// 6.7: sessions that are running now, shown as rows with their control.
     @Published var recording = false
@@ -148,7 +147,6 @@ final class AOMMenuBarPanelModel: ObservableObject {
         set(\.keepAwake, awake.isActive)
         set(\.keepAwakeRemaining, awake.isActive ? awake.remainingDescription : nil)
         set(\.keepAwakeMinutesLeft, awake.isActive ? awake.endsAt.map { max(1, Int(($0.timeIntervalSinceNow / 60).rounded(.up))) } : nil)
-        set(\.hudMode, HUDPreferences.read().mode)
         set(\.micMuted, MicMuteController.shared.isMuted)
         set(\.recording, ScreenRecordingService.shared.isRecording)
         set(\.recordingElapsed, ScreenRecordingService.shared.elapsedSeconds)
@@ -341,11 +339,6 @@ final class AOMMenuBarPanelModel: ObservableObject {
         }
         refresh()
     }
-    func toggleHUD() {
-        let mode = HUDPreferences.toggleQuickMode()
-        set(\.hudMode, mode)
-        if mode == .off { GestureHUD.shared.dismiss() }
-    }
     func unmuteMic() { if MicMuteController.shared.isMuted { MicMuteModule.toggleMute() }; refresh() }
     func stopAwake() { KeepAwakeService.shared.stop(); refresh() }
 }
@@ -356,9 +349,6 @@ struct AOMMenuBarPanel: View {
     /// 6.10: the battery line (AlDente's menu bar controls).
     @ObservedObject private var battery = HardwareCareModel.shared
 
-    /// 6.8 (6.7 report §5): the first three quick actions of the user's own
-    /// Workspace order (Customize Workspace), labelled — not a fixed six.
-    @ObservedObject private var layout = AOMWorkspaceLayout.shared
     /// 7.8 (ME-02): the person's own quick commands and how many a row.
     @ObservedObject private var menuStore = AOMStatusMenuStore.shared
     /// 7.24: the recent copies strip.
@@ -378,8 +368,7 @@ struct AOMMenuBarPanel: View {
             quickActions: menuStore.panelCommands(panel: model).map { command in
                 AOMMenuBarCraftPanel.QuickAction(id: command.id, title: Self.shortTitle(command), symbol: command.symbol,
                                                   fullTitle: Self.actionDescription(command), isEnabled: command.isEnabled) {
-                    actions.close()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { command.run() }
+                    closeThen(after: AOMMenuBarPanelStyle.captureDelay) { command.run() }
                 }
             },
             // 7.24: four across by default (the spec's cross-tool four).
@@ -389,8 +378,7 @@ struct AOMMenuBarPanel: View {
             // 8.13: the shelf is a tile only while it holds something; an
             // "Empty" tile took a row to say nothing (Quick Actions has Shelf).
             shelf: model.shelfCount > 0 ? .init(count: model.shelfCount) {
-                actions.close()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { FilesShelfPanelController.shared.show() }
+                closeThen(after: AOMMenuBarPanelStyle.panelDelay) { FilesShelfPanelController.shared.show() }
             } : nil,
             recentClips: recentClips,
             idleChips: [
@@ -399,37 +387,22 @@ struct AOMMenuBarPanel: View {
             search: { AOMMenuBarPanelSearch.results(for: $0, close: actions.close) },
             onToggleMaster: model.toggleEngine,
             onOpenLauncher: { query in
-                actions.close()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { actions.openLauncher(query) }
+                closeThen(after: AOMMenuBarPanelStyle.panelDelay) { actions.openLauncher(query) }
             },
             onOpenMainWindow: { actions.close(); actions.openWindow() },
             onOpenSettings: { actions.close(); actions.openSettings() },
             onShowClassicMenu: actions.showAllCommands,
-            onEditMenu: {
-                actions.close()
-                DispatchQueue.main.async { AOMMenuEditorNavigation.open(target: .panel) }
-            },
-            onArrangeIcons: {
-                actions.close()
-                DispatchQueue.main.async { MenuBarNavigation.open(tab: .layout) }
-            },
-            onSetupStats: {
-                actions.close()
-                DispatchQueue.main.async { AOMSetupRoute.stats.open() }
-            },
+            onEditMenu: { closeThen { AOMMenuEditorNavigation.open(target: .panel) } },
+            onArrangeIcons: { closeThen { MenuBarNavigation.open(tab: .layout) } },
+            onSetupStats: { closeThen { AOMSetupRoute.stats.open() } },
             status: AnyView(AOMPanelStatusCard(onOpenSystemTools: {
-                actions.close()
-                DispatchQueue.main.async {
-                    AppDelegate.current?.appState?.selectedMainTab = .tools
-                    AppDelegate.current?.showMainWindow()
-                }
+                closeThen { AppDelegate.current?.showMainWindow(on: .tools) }
             })),
             accessory: panelAccessory,
             onCommand: { command in
                 // A capture or a window starts after the panel is gone.
                 if command.closesPanel {
-                    actions.close()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { command.run() }
+                    closeThen(after: AOMMenuBarPanelStyle.captureDelay) { command.run() }
                 } else {
                     command.run()
                     model.refresh()
@@ -470,9 +443,21 @@ struct AOMMenuBarPanel: View {
     private var panelAccessory: AnyView? {
         guard PanelCalendar.isEnabled else { return nil }
         return AnyView(PanelCalendarCard(onOpenSchedule: {
-            actions.close()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { AOMLauncherController.shared.show(route: .schedule) }
+            closeThen(after: AOMMenuBarPanelStyle.panelDelay) { AOMLauncherController.shared.show(route: .schedule) }
         }))
+    }
+
+    /// The panel goes first, then `work`: on the next turn of the run loop for
+    /// a window, or after a delay for another floating panel, the launcher or
+    /// a capture. 8.14: one helper for what eight places wrote out, with four
+    /// different delays (none, 0.08, 0.1 and 0.15 s) for the same job.
+    private func closeThen(after delay: TimeInterval? = nil, _ work: @escaping () -> Void) {
+        actions.close()
+        if let delay {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        } else {
+            DispatchQueue.main.async(execute: work)
+        }
     }
 
     /// One word or two under a quick action's symbol, so four fit.
@@ -516,8 +501,7 @@ struct AOMMenuBarPanel: View {
                      onToggleMute: { model.toggleMute(from: displayed) },
                      onToggleAppAudio: model.setAppAudio, onRead: model.retrySound,
                      onOpenMixer: {
-                         actions.close()
-                         DispatchQueue.main.async {
+                         closeThen {
                              guard let app = AppDelegate.current?.appState else { return }
                              WorkspaceEntryPolicy.audioMixer(in: app)
                              AppDelegate.current?.showMainWindow()

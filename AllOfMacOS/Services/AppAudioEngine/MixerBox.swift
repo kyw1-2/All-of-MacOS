@@ -169,9 +169,6 @@ final class MixerBox {
 
     /// The EQ processors of a wired box are wired as they are made.
     private var wantsWiredEQ = false
-    var eqWired: Bool { lock.lock(); defer { lock.unlock() }; return appEQ.buffersWired && masterEQ.buffersWired }
-
-    var buffersWired: Bool { !wired.isEmpty && wired.allSatisfy { $0 } }
 
     private func unwireBuffers() {
         for (buffer, ok) in zip(buffers, wired) {

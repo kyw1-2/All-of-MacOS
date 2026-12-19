@@ -8,7 +8,6 @@ import Foundation
 /// `AppAudioTransport` or an AirPlay direct stream.
 protocol AppAudioActivitySource: AnyObject {
     var activity: (captured: UInt64, rendered: UInt64, peak: Float, recent: Bool, rendering: Bool) { get }
-    var statistics: [String: Any] { get }
     var eventCounters: [String: UInt64] { get }
 }
 
@@ -235,66 +234,6 @@ enum AirPlayGapCause: UInt64, Equatable {
         return 7
     }
 
-    static let binLabels = ["≤1.1", "≤1.25", "≤1.5", "≤2", "≤3", "≤5", "≤10", ">10"]
-}
-
-struct AirPlayDirectCounters: Equatable {
-    var callbacks: UInt64 = 0
-    var frames: UInt64 = 0
-    var capturedFrames: UInt64 = 0
-    var ioGaps: UInt64 = 0
-    var ioGapFrames: UInt64 = 0
-    var overloads: UInt64 = 0
-    var costTicks: UInt64 = 0
-    var costCycles: UInt64 = 0
-    var costMaxTicks: UInt64 = 0
-    var secondsPerTick: Double = 1e-9
-    var bufferFrames: UInt64 = 0
-    var configuredIOFrames = 0
-    var oversizedCycles: UInt64 = 0
-    var sampleRate: Double = 48000
-    var peak: Float = 0
-    var wired = false
-    /// 7.28: the mixer's and the limiter's buffers are wired too.
-    var dspWired = false
-    /// 7.6 (Codex AUD-01).
-    var lateEntries: UInt64 = 0
-    var slowCycles: UInt64 = 0
-    var inputShortCycles: UInt64 = 0
-    var inputMissingCycles: UInt64 = 0
-    var gapsLateEntry: UInt64 = 0
-    var gapsInputShort: UInt64 = 0
-    var gapsClockJump: UInt64 = 0
-    var entryBins: [UInt64] = []
-    var entryMaxTicks: UInt64 = 0
-
-    private func micros(_ ticks: Double) -> Double { (ticks * secondsPerTick * 10_000_000).rounded() / 10 }
-
-    var json: [String: Any] {
-        ["direct": true,
-         "callbacks": callbacks,
-         "frames": frames,
-         "capturedFrames": capturedFrames,
-         "ioGaps": ioGaps,
-         "ioGapFrames": ioGapFrames,
-         "overloads": overloads,
-         "renderCostMeanMicros": costCycles == 0 ? 0.0 : micros(Double(costTicks) / Double(costCycles)),
-         "renderCostMaxMicros": micros(Double(costMaxTicks)),
-         "bufferFrames": bufferFrames,
-         "configuredIOFrames": configuredIOFrames,
-         "oversizedCycles": oversizedCycles,
-         "sampleRate": sampleRate,
-         "peak": peak.isFinite ? Double(peak) : 0,
-         "wired": wired,
-         "dspWired": dspWired,
-         "lateCallbacks": lateEntries,
-         "slowCycles": slowCycles,
-         "inputShortCycles": inputShortCycles,
-         "inputMissingCycles": inputMissingCycles,
-         "gapCauses": ["lateCallback": gapsLateEntry, "inputShort": gapsInputShort, "clockJump": gapsClockJump],
-         "callbackIntervalCycles": Dictionary(uniqueKeysWithValues: zip(AirPlayGapCause.binLabels, entryBins.count == 8 ? entryBins : Array(repeating: 0, count: 8))),
-         "callbackIntervalMaxMicros": micros(Double(entryMaxTicks))]
-    }
 }
 
 /// One app on an AirPlay receiver through a single clock: its muted process
@@ -728,20 +667,6 @@ final class AirPlayDirectStream: AppAudioActivitySource {
     /// Pure: a tick within the last 0.25 s.
     static func isRecent(_ tick: UInt64, now: UInt64, secondsPerTick: Double) -> Bool {
         tick > 0 && now >= tick && Double(now &- tick) * secondsPerTick < 0.25
-    }
-
-    var statistics: [String: Any] {
-        AirPlayDirectCounters(
-            callbacks: callbacks.load(), frames: framesRendered.load(), capturedFrames: framesCaptured.load(),
-            ioGaps: ioGaps.load(), ioGapFrames: ioGapFrames.load(), overloads: overloads.load(),
-            costTicks: costTicks.load(), costCycles: costCycles.load(), costMaxTicks: costMaxTicks.load(),
-            secondsPerTick: secondsPerTick, bufferFrames: bufferFrames.load(), configuredIOFrames: ioFrames,
-            oversizedCycles: oversizedCycles.load(), sampleRate: sampleRate,
-            peak: Float(bitPattern: UInt32(truncatingIfNeeded: peakBits.load())), wired: wired.left && wired.right,
-            dspWired: mixer.buffersWired && limiter.buffersWired && mixer.eqWired,
-            lateEntries: lateEntries.load(), slowCycles: slowCycles.load(), inputShortCycles: inputShortCycles.load(),
-            inputMissingCycles: inputMissingCycles.load(), gapsLateEntry: gapsLateEntry.load(), gapsInputShort: gapsInputShort.load(),
-            gapsClockJump: gapsClockJump.load(), entryBins: entryBins.map { $0.load() }, entryMaxTicks: entryMaxTicks.load()).json
     }
 
     var eventCounters: [String: UInt64] {

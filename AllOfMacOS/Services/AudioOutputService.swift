@@ -133,12 +133,6 @@ final class AudioOutputService {
     static func currentMuteState(_ device: AudioDeviceID) -> Bool? {
         muteValues(device, outputMuteProperties(device))?.allSatisfy { $0 }
     }
-    static func canAdjustOutputVolume() -> Bool {
-        guard let target = AudioOutputTarget.current else { return false }
-        if volumeProperty(target.id) != nil ||
-            MonitorControls.shared.outputLevel(device: target.id, uid: target.uid) != nil { return true }
-        return supportsSoftwareVolume(target.id)
-    }
     static func canAdjustBalance(expected: AudioOutputDevice? = nil) -> Bool {
         guard let target = AudioOutputTarget.current, target.matches(expected) else { return false }
         let device = target.id
@@ -479,13 +473,6 @@ final class AudioOutputService {
         }
     }
 
-    /// Whether the system output is an AirPlay receiver (a HomePod).
-    static func isAirPlayOutput() -> Bool {
-        guard let id = currentDeviceID() else { return false }
-        var property = address(kAudioDevicePropertyTransportType)
-        var type: UInt32 = 0; var size: UInt32 = 4
-        return AudioObjectGetPropertyData(id, &property, 0, nil, &size, &type) == noErr && type == kAudioDeviceTransportTypeAirPlay
-    }
     func select(name: String, uid: String?, completion: @escaping (Bool) -> Void) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { self.select(name: name, uid: uid, completion: completion) }
@@ -774,7 +761,6 @@ extension AudioOutputService {
         guard let device = defaultInputDeviceID() else { return false }
         return !inputMuteProperties(device).isEmpty || !inputVolumeProperties(device).isEmpty
     }
-    static func currentInputVolume() -> Float32? { defaultInputDeviceID().flatMap { inputVolume($0) } }
     /// One input device's volume, 0–1 (the mean of its channels).
     static func inputVolume(_ device: AudioDeviceID) -> Float32? {
         var total: Float = 0

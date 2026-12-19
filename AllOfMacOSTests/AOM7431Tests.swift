@@ -1,5 +1,4 @@
 import XCTest
-@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.43.1: Capture leaves the main window where it was, the menu bar panel

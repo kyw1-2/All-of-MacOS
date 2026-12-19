@@ -45,13 +45,6 @@ final class MissionControlHotKeyHandler {
         }
     }
 
-    func stop() {
-        if let monitor = eventMonitor {
-            NSEvent.removeMonitor(monitor)
-            eventMonitor = nil
-        }
-    }
-
     /// Global-key entry from KeyboardMonitor's session event tap — the only
     /// path that sees W/M/H while Mission Control (and therefore the Dock)
     /// owns keyboard focus.

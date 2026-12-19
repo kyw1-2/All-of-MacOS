@@ -136,8 +136,7 @@ struct CheatSheetView: View {
                               message: "Gestures and keys you set for this app show here.") {
                     Button("Open Automation") {
                         close()
-                        AppDelegate.current?.appState?.selectedMainTab = .gestures
-                        AppDelegate.current?.showMainWindow()
+                        AppDelegate.current?.showMainWindow(on: .gestures)
                     }
                 }
             } else {

@@ -92,9 +92,6 @@ enum AOMFeatureSize {
     static let quickAccessPillCompact: CGFloat = 70
     static let quickAccessInset: CGFloat = 7
     static let quickAccessInsetCompact: CGFloat = 5
-    /// Capture history: the search field and the strip of filters beside it.
-    static let historySearchField: CGFloat = 190
-    static let historyFilterStrip: CGFloat = 470
     /// The ⌘K palette's height (the width is `AOMSize.paletteWidth`).
     static let paletteHeight: CGFloat = 480
     /// The window switcher's thumbnails.
@@ -450,7 +447,6 @@ enum AOMCraftColor {
     static let inkTertiary = AOMColor.textSecondary
     static let launcherBaseOpaque = AOMColor.canvas
     static let selection = AOMColor.chromeSelection
-    static let selectionEdge = AOMColor.hairline
     static let well = AOMColor.chromeWell
     static let codeWell = AOMColor.sunken
 }
@@ -458,10 +454,8 @@ enum AOMCraftColor {
 enum AOMCraftRadius {
     static let launcherPanel = AOMRadius.launcherFrame
     static let floatingPanel = AOMRadius.floatingPanel
-    static let actionPopover = AOMRadius.floatingPopover
     static let row = AOMRadius.dropZone
     static let control = AOMRadius.well
-    static let keycap = AOMRadius.keycap
 }
 
 enum AOMCraftMotion {

@@ -1,5 +1,4 @@
 import XCTest
-@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.46 — Automation, Window Tiling and Activity: the calm list, the selection

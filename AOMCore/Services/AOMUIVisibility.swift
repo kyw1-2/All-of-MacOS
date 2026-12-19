@@ -49,13 +49,6 @@ public final class AOMUIVisibility: ObservableObject {
         recompute()
     }
 
-    public func stop() {
-        let center = NotificationCenter.default
-        for token in observers { center.removeObserver(token) }
-        observers.removeAll()
-        started = false
-    }
-
     /// Pure visibility rule, so the decision is testable without a window server.
     public nonisolated static func isVisible(windowIsVisible: Bool, isMiniaturized: Bool, occlusionVisible: Bool) -> Bool {
         windowIsVisible && !isMiniaturized && occlusionVisible

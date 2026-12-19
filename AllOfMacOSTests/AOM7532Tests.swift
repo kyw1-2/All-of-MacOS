@@ -1,7 +1,6 @@
 import AppKit
 import Combine
 import XCTest
-@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.53.2 (Astra's review of 7.53.1): Kill Process asks before it force

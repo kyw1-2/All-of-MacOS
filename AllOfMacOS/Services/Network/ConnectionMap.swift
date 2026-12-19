@@ -46,7 +46,6 @@ final class ConnectionMap: ObservableObject {
     @Published private(set) var processes: [ProcessRow] = []
     @Published private(set) var events: [Event] = []
     @Published private(set) var problem: String?
-    @Published var isPresented = false
 
     private var viewTimer: Timer?
     private var watchTimer: Timer?

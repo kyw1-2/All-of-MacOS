@@ -199,8 +199,6 @@ class GestureStatistics: ObservableObject {
         flushPendingWrites()
     }
 
-    var unmatchedCount: Int { totalGestures - totalFired }
-
     /// All-time breakdown survives trimming the bounded recent-event buffer.
     var sortedEntries: [GestureStatEntry] {
         summary.values.sorted {

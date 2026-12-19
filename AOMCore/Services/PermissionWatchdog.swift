@@ -74,15 +74,6 @@ public final class PermissionWatchdog {
         watchdogLog.info("Started (accessibility: \(accessState, privacy: .public))")
     }
 
-    public func stop() {
-        timer?.invalidate()
-        timer = nil
-        if let activationObserver { notifications.removeObserver(activationObserver) }
-        if let wakeObserver { workspaceNotifications.removeObserver(wakeObserver) }
-        activationObserver = nil
-        wakeObserver = nil
-    }
-
     private func schedule() {
         let interval: TimeInterval = granted && consecutiveFailures == 0 ? 10 : 2
         guard timer?.timeInterval != interval else { return }

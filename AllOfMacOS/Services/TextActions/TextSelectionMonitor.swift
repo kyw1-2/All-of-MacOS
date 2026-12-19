@@ -79,8 +79,6 @@ final class TextSelectionMonitor {
         }
     }
 
-    func stop() { update(Options()) }
-
     private static func isSynthetic(_ event: NSEvent) -> Bool {
         event.cgEvent?.getIntegerValueField(.eventSourceUserData) == TextActionPasteboard.syntheticTag
     }

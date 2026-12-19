@@ -258,13 +258,6 @@ public enum PaletteTextDiff {
         return ops
     }
 
-    /// The differing middle in extended grapheme clusters. Walk from both
-    /// ends instead of allocating an array of Character for each entire line.
-    public static func span(_ old: String, _ new: String) -> (Range<Int>, Range<Int>) {
-        // This caller never requests cancellation.
-        (try? spans(old, new, shouldStop: { false })) ?? (0..<old.count, 0..<new.count)
-    }
-
     private static func spans(_ old: String, _ new: String, shouldStop: () -> Bool) throws -> (Range<Int>, Range<Int>) {
         var a = old.startIndex, b = new.startIndex, prefix = 0
         while a < old.endIndex, b < new.endIndex, old[a] == new[b] {

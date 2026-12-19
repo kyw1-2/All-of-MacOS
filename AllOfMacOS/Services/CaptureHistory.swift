@@ -909,14 +909,6 @@ final class CaptureHistory: ObservableObject {
         trim()
     }
 
-    func removeUnpinned() {
-        let removed = entries.filter { !$0.isPinned }
-        removed.forEach { $0.retireManagedCache() }
-        entries.removeAll { !$0.isPinned }
-        CaptureDragFiles.shared.purge(Set(removed.map(\.id)))
-        persistIndex()
-    }
-
     func applyRetention() { trim() }
 
     private func trim(persistIfUnchanged: Bool = true) {

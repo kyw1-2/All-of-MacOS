@@ -94,10 +94,6 @@ enum AudioOutputRestore {
         AudioOutputService.string(id, kAudioObjectPropertyName)
     }
 
-    static func uid(of id: AudioDeviceID) -> String {
-        AudioOutputService.string(id, kAudioDevicePropertyDeviceUID)
-    }
-
     static func defaultOutputUID() -> String? { AudioOutputTarget.current?.uid }
 
     private static func availableOutput(_ uid: String) -> AudioOutputTarget? {

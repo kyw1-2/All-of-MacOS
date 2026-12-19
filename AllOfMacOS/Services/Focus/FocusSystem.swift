@@ -1,4 +1,3 @@
-import AOMCore
 import AppKit
 
 /// Everything Focus reads from or does to the rest of the Mac, behind one
@@ -22,7 +21,6 @@ protocol FocusSystem: AnyObject {
     func showHUD(symbol: String, title: String, detail: String?, seconds: TimeInterval)
     // Pause AOM (the master switch, a timed or indefinite pause, per-app pauses)
     var isAOMPaused: Bool { get }
-    func isPaused(forApp bundleID: String) -> Bool
     var pausedApps: Set<String> { get }
     // Input
     var secondsSinceLastInput: TimeInterval { get }
@@ -90,7 +88,6 @@ final class FocusLiveSystem: FocusSystem {
     // MARK: Pause AOM
 
     var isAOMPaused: Bool { !AutomationGate.isOn || TriggerSuppression.shared.isPaused }
-    func isPaused(forApp bundleID: String) -> Bool { TriggerSuppression.shared.isPaused(forApp: bundleID) }
     var pausedApps: Set<String> { TriggerSuppression.shared.pause.appBundleIDs }
 
     // MARK: Input

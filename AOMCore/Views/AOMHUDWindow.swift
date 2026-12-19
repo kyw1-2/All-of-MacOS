@@ -94,24 +94,6 @@ public enum AOMHUDWindow {
         return panel
     }
 
-    /// The window size for a card of `card` size.
-    public static func windowSize(card: NSSize) -> NSSize {
-        NSSize(width: card.width + margin * 2, height: card.height + margin * 2)
-    }
-
-    /// Mask for a behind-window `NSVisualEffectView`: the same continuous
-    /// rounded rectangle SwiftUI draws, so blur, tint and rim share one edge
-    /// (until 7.24 the blur had circular corners and the rim continuous ones,
-    /// leaving slivers of bare material at each corner).
-    public static func cardMask(size: NSSize, radius: CGFloat) -> NSImage {
-        NSImage(size: size, flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            context.addPath(RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect).cgPath)
-            context.setFillColor(NSColor.black.cgColor)
-            context.fillPath()
-            return true
-        }
-    }
 }
 
 /// Everything except the card: where the drawn shadow may show.

@@ -95,14 +95,6 @@ enum AOMWorkbenchPolicy {
     /// detail and reopens only with `hysteresis` to spare.
     static func inspectorFits(available: CGFloat, list: CGFloat, detailMinimum: CGFloat,
                               inspectorMinimum: CGFloat, current: Bool,
-                              hysteresis: CGFloat = hysteresis) -> Bool {
-        inspectorFits(available: available, list: list, detailMinimum: detailMinimum,
-                             inspectorMinimum: inspectorMinimum, current: current,
-                             hysteresis: hysteresis, dividerWidth: dividerAllowance)
-    }
-
-    static func inspectorFits(available: CGFloat, list: CGFloat, detailMinimum: CGFloat,
-                              inspectorMinimum: CGFloat, current: Bool,
                               hysteresis: CGFloat = hysteresis, dividerWidth: CGFloat) -> Bool {
         guard available.isFinite, available > 0 else { return false }
         let room = inspectorRoom(available: available, list: list, detailMinimum: detailMinimum, dividerWidth: dividerWidth)
@@ -183,8 +175,6 @@ enum AOMStableSelection {
 
 enum AOMHeaderContentID: Hashable {
     case pageTitle(AOMMainTab)
-    case state(module: AOMMainTab, value: String)
-    case summary(module: AOMMainTab, value: String)
 }
 
 enum AOMHeaderDedup {
@@ -469,11 +459,6 @@ enum AOMAutomationEditorStatus: Equatable {
 /// pointer) or an action explicitly addressed to a row can authorize a command.
 struct AOMActionTarget<ID: Hashable>: Equatable {
     var selected: ID?
-
-    func preview(in visible: [ID], autoHighlight: Bool) -> ID? {
-        if let selected, visible.contains(selected) { return selected }
-        return autoHighlight ? visible.first : nil
-    }
 
     mutating func reconcile(in visible: [ID], pending: Bool) {
         if !pending, let selected, !visible.contains(selected) { self.selected = nil }

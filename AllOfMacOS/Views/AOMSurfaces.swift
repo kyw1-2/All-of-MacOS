@@ -18,11 +18,6 @@ extension AOMColor {
     /// separator, full strength with Increase Contrast (`AOMDivider`).
     static let divider = hairline.opacity(0.5)
 
-    /// Category hues for small glyphs only, never large fills.
-    static let indigo = Color(nsColor: .systemIndigo)
-    static let purple = Color(nsColor: .systemPurple)
-    static let orange = Color(nsColor: .systemOrange)
-
     /// Label colour for text and glyphs on an accent fill. Light accents
     /// (yellow, orange, cyan, green) get near-black; the rest keep white.
     /// Derived from WCAG relative luminance of the fill, so it also holds for

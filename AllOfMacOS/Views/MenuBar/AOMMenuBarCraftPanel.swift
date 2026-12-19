@@ -1252,7 +1252,6 @@ enum AOMMenuBarPanelStyle {
     /// 8.11: a tool's round switch (Control Center's module buttons) and
     /// the row that holds it.
     static let toggleCircle: CGFloat = 34
-    static let toolRowHeight: CGFloat = 50
     /// 8.12: Control Center tiles — their corner, gap, least height, the
     /// chevron in a corner, and how far a pressed tile or key dips.
     static let tileRadius: CGFloat = AOMRadius.card + 4
@@ -1262,6 +1261,11 @@ enum AOMMenuBarPanelStyle {
     static let tileCorner: CGFloat = 26
     static let tileDisc: CGFloat = 34
     static let tilePressScale: CGFloat = 0.96
+    /// 8.14: how long a closing panel waits before another floating panel or
+    /// the launcher opens, and before a capture starts (it must not catch the
+    /// panel while the system fades it out).
+    static let panelDelay: TimeInterval = 0.08
+    static let captureDelay: TimeInterval = 0.15
     static let keyPressScale: CGFloat = 0.93
     /// The quick actions' round key and the sound bar's thickness.
     static let keyDisc: CGFloat = 44
@@ -1346,7 +1350,7 @@ struct AOMPanelToggleGlyph: View {
         switch state {
         case .on: return AOMColor.accent
         case .attention: return AOMColor.warning
-        case .off, .pending: return Color.primary.opacity(0.10)
+        case .off, .pending: return AOMColor.chromeSelection
         }
     }
 
@@ -1445,7 +1449,7 @@ struct AOMPanelTile: View {
         switch look {
         case .on: return AOMMenuBarPanelStyle.onAccent
         case .attention: return AOMColor.warning
-        case .off, .pending: return Color.primary.opacity(0.10)
+        case .off, .pending: return AOMColor.chromeSelection
         }
     }
 
@@ -1651,7 +1655,7 @@ struct AOMPanelVolumeBar: View {
             let width = geometry.size.width
             let height = AOMMenuBarPanelStyle.volumeBarHeight
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.10))
+                Capsule().fill(AOMColor.chromeSelection)
                 if level > 0 {
                     Capsule()
                         .fill(muted ? AOMColor.textGuide : AOMColor.accent)

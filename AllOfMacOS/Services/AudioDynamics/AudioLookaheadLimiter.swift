@@ -143,8 +143,6 @@ final class AudioLookaheadLimiter {
         detector?.wireBuffers()
     }
 
-    var buffersWired: Bool { !wiredRegions.isEmpty && wiredRegions.allSatisfy { $0 } }
-
     private func unwireBuffers() {
         AudioRealtimeMemory.unwire(regions: regions, wired: wiredRegions)
         wiredRegions = []

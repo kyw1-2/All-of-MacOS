@@ -1,27 +1,6 @@
 import AppKit
 import SwiftUI
 
-// MARK: - 1. SoundSource 고정 컬럼 앱 믹서 행
-
-// MARK: - 2. 12세그먼트 피크 미터
-
-struct AOMPeakMeterView: View {
-    let level: Double
-    private let segments = 12
-
-    var body: some View {
-        HStack(spacing: 1.5) {
-            ForEach(0..<segments, id: \.self) { idx in
-                let threshold = Double(idx + 1) / Double(segments)
-                let lit = level >= threshold - 0.05
-                let color: Color = idx >= 10 ? AOMColor.warning : AOMColor.accent
-                RoundedRectangle(cornerRadius: 1, style: .continuous)
-                    .fill(lit ? color : Color.primary.opacity(0.09))
-            }
-        }
-    }
-}
-
 // MARK: - 3. Single-accent volume with a 100% detent and labeled boost range
 
 struct AOMOverdriveSlider: View {
@@ -40,7 +19,7 @@ struct AOMOverdriveSlider: View {
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.primary.opacity(0.10))
+                    .fill(AOMColor.chromeSelection)
                     .frame(height: 6)
 
                 Capsule()

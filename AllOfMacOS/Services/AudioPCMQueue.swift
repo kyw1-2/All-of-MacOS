@@ -369,8 +369,6 @@ final class StereoPCMQueue {
         let r = read.load(), w = written.load()
         return w >= r ? Int(min(UInt64(capacity), w - r)) : 0
     }
-    /// The resampling correction last applied, in parts per million.
-    var driftCorrectionPPM: Double { Double(bitPattern: correctionBits.load()) * 1e6 }
 
     /// Setup only, before producer and consumer start (silence prebuffer).
     func prime(frames: Int) {

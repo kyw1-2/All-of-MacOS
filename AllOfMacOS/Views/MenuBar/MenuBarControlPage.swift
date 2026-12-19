@@ -290,8 +290,7 @@ enum MenuBarNavigation {
     /// The Menu Bar page; `setup` opens its Setup guide on top.
     static func open(setup: Bool = false, tab: MenuBarSettingsTab? = nil) {
         if let tab { UserDefaults.standard.set(tab.rawValue, forKey: MenuBarSettingsTab.key) }
-        AppDelegate.current?.appState?.selectedMainTab = .menuBar
-        AppDelegate.current?.showMainWindow()
+        AppDelegate.current?.showMainWindow(on: .menuBar)
         if setup { NotificationCenter.default.post(name: .aomMenuBarSetup, object: nil) }
     }
 }

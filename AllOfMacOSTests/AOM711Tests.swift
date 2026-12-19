@@ -1,6 +1,5 @@
 import AppKit
 import XCTest
-@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 7.11: Kill Process, weather units and fields, the panel's icon click.

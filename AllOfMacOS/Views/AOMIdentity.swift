@@ -232,10 +232,6 @@ struct AOMToolGlyph: View {
         self.active = active
     }
 
-    init(_ tab: AOMMainTab, active: Bool = true) {
-        self.init(tab.identity, active: active)
-    }
-
     var body: some View {
         let onSelection = prominence == .increased
         Image(systemName: identity.outlineSymbol)

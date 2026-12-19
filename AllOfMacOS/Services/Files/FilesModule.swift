@@ -95,9 +95,7 @@ enum FilesModule {
 
     /// Opens the Files page in the main window.
     static func openPage() {
-        guard let delegate = AppDelegate.current else { return }
-        delegate.appState?.selectedMainTab = .files
-        delegate.showMainWindow()
+        AppDelegate.current?.showMainWindow(on: .files)
     }
 
     /// Starts and stops the parts the settings turn on.

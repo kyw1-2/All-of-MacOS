@@ -32,21 +32,7 @@ struct ClipboardSettingsView: View {
         content
         .onDisappear { stopRecording() }
         .aomToast(toast)
-        .confirmationDialog("Erase clipboard history?", isPresented: Binding(
-            get: { pendingHistoryErase != nil }, set: { if !$0 { pendingHistoryErase = nil } }
-        ), presenting: pendingHistoryErase) { review in
-            Button("Erase History", role: .destructive) {
-                // 7.53.6: "erased" only once the encrypted history is written.
-                Task { @MainActor in
-                    guard let saved = await store.eraseHistorySaving(ifUnchanged: review) else {
-                        toast.show("Clipboard changed. Nothing was erased.", tone: .warning)
-                        return
-                    }
-                    toast.show(ClipboardEraseCopy.result(saved), tone: saved == .saved ? .success : .warning)
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { review in Text(ClipboardEraseCopy.message(unpinned: review.count)) }
+        .clipboardEraseConfirmation($pendingHistoryErase, store: store, toast: toast)
         .confirmationDialog("Delete the oldest items?", isPresented: Binding(get: { pendingLimit != nil },
                                                                              set: { if !$0 { pendingLimit = nil } })) {
             if let limit = pendingLimit {
@@ -434,5 +420,28 @@ struct ClipboardSettingsView: View {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
         if recording != nil { KeyboardMonitor.endShortcutRecording() }
         recording = nil
+    }
+}
+
+extension View {
+    /// 8.14: Erase History's confirmation, one copy for the clipboard library
+    /// and Clipboard settings (the same fifteen lines stood in both).
+    func clipboardEraseConfirmation(_ pending: Binding<ClipboardStore.HistoryEraseReview?>, store: ClipboardStore,
+                                    toast: AOMToastModel) -> some View {
+        confirmationDialog("Erase clipboard history?", isPresented: Binding(
+            get: { pending.wrappedValue != nil }, set: { if !$0 { pending.wrappedValue = nil } }
+        ), presenting: pending.wrappedValue) { review in
+            Button("Erase History", role: .destructive) {
+                // 7.53.6: "erased" only once the encrypted history is written.
+                Task { @MainActor in
+                    guard let saved = await store.eraseHistorySaving(ifUnchanged: review) else {
+                        toast.show("Clipboard changed. Nothing was erased.", tone: .warning)
+                        return
+                    }
+                    toast.show(ClipboardEraseCopy.result(saved), tone: saved == .saved ? .success : .warning)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { review in Text(ClipboardEraseCopy.message(unpinned: review.count)) }
     }
 }

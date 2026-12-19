@@ -149,8 +149,6 @@ final class InputSourceBadge {
     /// The launcher switches to English while its field has focus; that switch shows nothing.
     static var suppressedUntil = Date.distantPast
 
-    var isRunning: Bool { token != nil }
-
     func refresh() {
         if InputSourceBadgeSettings.isEnabled, AOMModuleSwitches.shared.isOn(.inputSources),
            !PresetManager.isRunningTests, !PresetManager.isUIPreview { start() } else { stop() }

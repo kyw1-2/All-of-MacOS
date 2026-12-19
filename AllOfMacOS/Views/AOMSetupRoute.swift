@@ -47,8 +47,7 @@ enum AOMSetupRoute: String, CaseIterable, Identifiable, Hashable {
         }
         guard let delegate = AppDelegate.current else { return }
         if page == .tools { AOMToolsDestination.shared.request(self) }
-        delegate.appState?.selectedMainTab = page
-        delegate.showMainWindow()
+        delegate.showMainWindow(on: page)
     }
 }
 

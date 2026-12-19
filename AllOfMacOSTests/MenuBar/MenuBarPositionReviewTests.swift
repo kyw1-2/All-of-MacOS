@@ -1,6 +1,5 @@
 import AppKit
 import XCTest
-@testable import AOMCore
 @testable import AllOfMacOS
 
 /// Synthetic screen rectangles and AX rows only. None of these tests moves

@@ -107,8 +107,6 @@ final class AOM736Tests: XCTestCase {
 
     // MARK: P1-06 — a drag file written for a removed capture is thrown away
 
-    private final class Gate: @unchecked Sendable { var started = false; var open = false }
-
     // MARK: P1-14 — the interrupted-recordings list survives a bad read
 
     @MainActor
