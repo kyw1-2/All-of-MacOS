@@ -268,8 +268,9 @@ public enum ClipboardRecipeEngine {
             .filter { seen.insert($0).inserted }
             .enumerated()
             .sorted { lhs, rhs in
-                let order = lhs.element.compare(rhs.element, options: [.caseInsensitive, .numeric],
-                                                range: nil, locale: Locale(identifier: "en_US_POSIX"))
+                // No locale: the POSIX collation orders by code point and
+                // ignores .caseInsensitive ("Item" came before "apple").
+                let order = lhs.element.compare(rhs.element, options: [.caseInsensitive, .numeric])
                 return order == .orderedSame ? lhs.offset < rhs.offset : order == .orderedAscending
             }
             .map(\.element)
