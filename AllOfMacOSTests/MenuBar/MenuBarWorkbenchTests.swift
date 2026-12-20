@@ -17,50 +17,6 @@ final class MenuBarWorkbenchTests: XCTestCase {
         return MenuBarLayoutItem(item: item, section: section)
     }
 
-    func testPanelPublishesOnlyVerifiedVolumeAndMakesFailedReadsRetryable() {
-        typealias Sound = AOMMenuBarPanelModel.Sound
-        let output = AudioOutputDevice(id: 4, uid: "studio", name: "Studio")
-        let active = AudioOutputReadback(level: 0.5, mute: false, writable: true)
-        let readable = Sound(devices: [output], current: output, reading: active)
-        XCTAssertEqual(readable.volume, 0.5)
-        XCTAssertEqual(readable.reading.muted, false)
-        XCTAssertFalse(readable.needsRead)
-        let hidden = Sound(devices: [output], current: nil, reading: active)
-        XCTAssertNil(hidden.volume)
-        XCTAssertNil(hidden.reading.muted)
-        XCTAssertTrue(hidden.needsRead)
-        let unavailable = Sound(devices: [output], current: output, reading: AudioOutputReadback(level: .nan, writable: true))
-        XCTAssertNil(unavailable.volume)
-        XCTAssertNil(unavailable.reading.muted)
-        XCTAssertTrue(unavailable.needsRead)
-        XCTAssertEqual(unavailable.levelNote, "Level unavailable")
-        let external = Sound(devices: [output], current: output, reading: AudioOutputReadback(mute: true))
-        XCTAssertNil(external.volume)
-        XCTAssertEqual(external.reading.muted, true)
-        XCTAssertFalse(external.needsRead)
-        XCTAssertEqual(external.levelNote, "Set volume on the device")
-    }
-
-    func testMenuDeviceAliasesSurviveReorderButDoNotAuthorizeAnOldRoute() throws {
-        typealias Model = AOMMenuBarPanelModel
-        let a = AudioOutputDevice(id: 7, uid: "a", name: "USB Audio")
-        let b = AudioOutputDevice(id: 8, uid: "b", name: "USB Audio")
-        let state = Model.Sound(devices: [b, a], current: a, generation: 12)
-        let active = try XCTUnwrap(state.stamp)
-        let first = try XCTUnwrap(state.choices.last)
-        XCTAssertEqual(Model.outputLabel(first, among: state.choices), "USB Audio (1)")
-        XCTAssertEqual(Model.outputLabel(first, among: Array(state.choices.reversed())), "USB Audio (1)")
-        let current = AudioOutputTarget(id: 7, uid: "a")
-        XCTAssertTrue(active.accepts(current, generation: 12))
-        XCTAssertFalse(active.accepts(current, generation: 13), "Changing away and back retires the old gesture")
-        XCTAssertFalse(active.accepts(AudioOutputTarget(id: 7, uid: "b"), generation: 12))
-        XCTAssertFalse(active.accepts(AudioOutputTarget(id: 8, uid: "a"), generation: 12))
-        XCTAssertFalse(active.accepts(nil, generation: 12))
-        let ambiguous = Model.Sound(devices: [a, a], current: a)
-        XCTAssertTrue(ambiguous.choices.isEmpty)
-        XCTAssertNil(ambiguous.stamp)
-    }
-
     func testOnlyAnEnabledReadyStoreShowsSavingAndOnlyAnIdleLockOffersRetry() {
         let cases: [(ClipboardSavingStatus, Bool, Bool, State.Control)] = [
             (.locked, true, false, .retry), (.locked, true, true, .waiting),

@@ -145,15 +145,6 @@ final class AOM7537Tests: XCTestCase {
         XCTAssertNil(ModernGesturesWorkspace.recipeRunSummary(.idle))
     }
 
-    // MARK: A31 — a volume drag stays on its output
-
-    func testVolumeDragIsPinnedToItsOutput() {
-        XCTAssertEqual(AOMMenuBarPanelModel.volumeDrag(pinned: nil, current: "BuiltIn"), .write(pin: "BuiltIn"))
-        XCTAssertEqual(AOMMenuBarPanelModel.volumeDrag(pinned: "BuiltIn", current: "BuiltIn"), .write(pin: "BuiltIn"))
-        XCTAssertEqual(AOMMenuBarPanelModel.volumeDrag(pinned: "BuiltIn", current: "AirPods"), .stop)
-        XCTAssertEqual(AOMMenuBarPanelModel.volumeDrag(pinned: nil, current: nil), .stop)
-    }
-
     // MARK: A37 / A38 — Convert Media
 
     func testConvertWritesResultsByFileAndRetriesFailuresOnPurpose() async throws {

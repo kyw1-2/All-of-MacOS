@@ -23,15 +23,4 @@ final class AOM7538Tests: XCTestCase {
         let versions = WhatsNew.items.map(\.version)
         XCTAssertEqual(versions, versions.sorted { WhatsNew.compare($0, $1) == .orderedDescending }, "newest first")
     }
-
-    // MARK: A32 — output switch
-
-    func testAnOutputSwitchNamesTwinsAndWhatIsStillInUse() {
-        typealias Device = AOMMenuBarCraftPanel.SoundStrip.Device
-        let a = Device(id: "u1", name: "USB Audio"), b = Device(id: "u2", name: "USB Audio"), c = Device(id: "u3", name: "MacBook Speakers")
-        XCTAssertEqual(AOMMenuBarPanelModel.outputLabel(b, among: [a, b, c]), "USB Audio (2)")
-        XCTAssertEqual(AOMMenuBarPanelModel.outputLabel(c, among: [a, b, c]), "MacBook Speakers")
-        let note = AOMMenuBarPanelModel.switchFailedNote("USB Audio (2)", still: "MacBook Speakers")
-        XCTAssertTrue(note.contains("USB Audio (2)") && note.contains("Still on MacBook Speakers"), note)
-    }
 }

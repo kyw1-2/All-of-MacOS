@@ -48,41 +48,6 @@ struct AOMMenuBarCraftPanel: View {
         let onRun: () -> Void
     }
 
-    /// 7.24 (SoundSource): the output and its volume, in the panel.
-    struct SoundStrip {
-        struct Device: Identifiable, Hashable {
-            let id: String
-            let name: String
-            var handle: UInt32 = 0
-        }
-        var deviceName: String
-        var devices: [Device]
-        var currentDeviceID: String?
-        /// 0…1; nil when the output has no volume AOM can set (AirPlay).
-        var volume: Double?
-        var muted: Bool
-        var canMute: Bool
-        var levelNote: String
-        var needsRead: Bool
-        var busy: Bool
-        var appAudioOn: Bool
-        var appAudioAvailable: Bool
-        var onSelectDevice: (Device) -> Void
-        var onVolume: (Double) -> Void
-        var onToggleMute: () -> Void
-        var onToggleAppAudio: (Bool) -> Void
-        var onRead: () -> Void
-        var onOpenMixer: () -> Void
-        var onVolumeBegan: () -> Void
-        /// 7.53.7 (A31): the drag ended; the next one picks its output anew.
-        var onVolumeEnded: () -> Void = {}
-        var onVolumeCancelled: () -> Void = {}
-        /// Set when a drag stopped because the output changed under it.
-        var volumeIssue: String? = nil
-        /// 7.53.8 (A32): a switch in progress or one that didn't take.
-        var outputNote: String? = nil
-    }
-
     /// 7.24 (Paste): one recent copy.
     struct ClipSlot: Identifiable {
         let id: UUID
@@ -108,7 +73,7 @@ struct AOMMenuBarCraftPanel: View {
     }
 
     /// 7.42.2 (menu bar report, recommended pin): the Drop Shelf beside the
-    /// sound output — its count and the way to open it.
+    /// tools — its count and the way to open it.
     struct ShelfRow {
         let count: Int
         let onOpen: () -> Void
@@ -131,7 +96,6 @@ struct AOMMenuBarCraftPanel: View {
     let quickActions: [QuickAction]
     var quickPerRow = 4
     let launcherShortcutText: String?
-    var sound: SoundStrip? = nil
     var shelf: ShelfRow? = nil
     var recentClips: [ClipSlot] = []
     var idleChips: [Chip] = []
@@ -661,10 +625,10 @@ struct AOMMenuBarCraftPanel: View {
             if !isEngineRunning { pausedLine }
             // 8.13: what the Mac is doing first (the owner: "put status where
             // it looks empty"); then the two switches people use daily, the
-            // sound bar and the person's quick actions as round keys.
+            // and the person's quick actions as round keys (8.15: the volume
+            // bar left — the menu bar's own Sound control does that job).
             if let status { status }
             if !toggles.isEmpty || shelf != nil { toolGrid }
-            if sound != nil { nowGroup }
             commandDeck
             if !recentClips.isEmpty { clipStrip }
             if let accessory { accessory }
@@ -924,106 +888,6 @@ struct AOMMenuBarCraftPanel: View {
         }
     }
 
-    /// 7.54 (Control Center's Sound): the output as its own card — a title,
-    /// the device to switch, and a wide level bar. The Drop Shelf moved to
-    /// the tiles.
-    private var nowGroup: some View {
-        Group {
-            if let sound {
-                soundRows(sound)
-                    .background(AOMMenuBarPanelStyle.groupFill, in: AOMMenuBarPanelStyle.group)
-            }
-        }
-    }
-
-    /// 8.12 (Control Center's Sound): a title with the output to switch and
-    /// the mixer, then one thick bar — drag or click anywhere on it — with
-    /// the level glyph inside and the mute switch at its end.
-    private func soundRows(_ sound: SoundStrip) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack(spacing: AOMSpace.x2) {
-                Text("Sound")
-                    .font(AOMFont.body.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: AOMSpace.x1)
-                Menu {
-                    ForEach(sound.devices) { device in
-                        Toggle(AOMMenuBarPanelModel.outputLabel(device, among: sound.devices),
-                               isOn: Binding(get: { device.id == sound.currentDeviceID },
-                                             set: { if $0 { sound.onSelectDevice(device) } }))
-                            .disabled(sound.busy || sound.currentDeviceID == nil)
-                    }
-                    if sound.appAudioAvailable {
-                        Divider()
-                        Toggle("App Mixing", isOn: Binding(get: { sound.appAudioOn }, set: sound.onToggleAppAudio))
-                    }
-                } label: {
-                    Text(sound.deviceName)
-                        .font(AOMFont.callout.weight(.medium))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize(horizontal: false, vertical: true)
-                .help("\(sound.deviceName) · System output")
-                .accessibilityLabel("System output, \(sound.deviceName)")
-                if sound.appAudioAvailable {
-                    Button(action: sound.onOpenMixer) {
-                        AOMPanelRoundIcon(symbol: "slider.vertical.3", lit: sound.appAudioOn)
-                    }
-                    .buttonStyle(AOMPanelPressStyle())
-                    .accessibilityLabel("Open Audio, Mixer")
-                    .accessibilityValue(sound.appAudioOn ? "App mixing on" : "App mixing off")
-                    .help(sound.appAudioOn ? "Open the mixer · App mixing on" : "Open the mixer · App mixing off")
-                }
-            }
-            soundLevels(sound)
-            // 7.53.8 (A31, A32): a switch that didn't take, or a drag that
-            // stopped, is said in the panel, not only in a tooltip.
-            if let note = sound.outputNote ?? sound.volumeIssue {
-                Text(note)
-                    .aomText(AOMFont.caption, AOMColor.warningText)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityAddTraits(.updatesFrequently)
-            }
-        }
-        .padding(AOMSpace.x3)
-    }
-
-    private func soundLevels(_ sound: SoundStrip) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            if let volume = sound.volume {
-                AOMPanelVolumeBar(value: volume, muted: sound.muted, deviceName: sound.deviceName,
-                                  onBegan: sound.onVolumeBegan, onChange: sound.onVolume,
-                                  onEnded: sound.onVolumeEnded, onCancelled: sound.onVolumeCancelled)
-                    .disabled(sound.busy)
-                    .help(sound.volumeIssue ?? "Output volume")
-            } else {
-                Text(sound.levelNote)
-                    .aomText(AOMFont.callout, sound.needsRead ? AOMColor.warningText : AOMColor.textGuide)
-                Spacer(minLength: 0)
-                if sound.needsRead {
-                    Button("Read Again", action: sound.onRead)
-                        .buttonStyle(AOMSoftButtonStyle())
-                        .controlSize(.small).disabled(sound.busy)
-                        .accessibilityLabel("Read system output again")
-                }
-            }
-            if sound.canMute {
-                Button(action: sound.onToggleMute) {
-                    AOMPanelToggleGlyph(symbol: "speaker.slash.fill", state: sound.muted ? .attention : .off)
-                }
-                .buttonStyle(AOMPanelPressStyle())
-                .disabled(sound.busy)
-                .accessibilityLabel("Mute \(sound.deviceName)")
-                .accessibilityValue(sound.muted ? "On" : "Off")
-                .accessibilityAddTraits(.isToggle)
-                .help(sound.muted ? "Unmute output" : "Mute output")
-            }
-        }
-    }
-
     private var clipStrip: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -1267,9 +1131,8 @@ enum AOMMenuBarPanelStyle {
     static let panelDelay: TimeInterval = 0.08
     static let captureDelay: TimeInterval = 0.15
     static let keyPressScale: CGFloat = 0.93
-    /// The quick actions' round key and the sound bar's thickness.
+    /// The quick actions' round key.
     static let keyDisc: CGFloat = 44
-    static let volumeBarHeight: CGFloat = 34
     /// A running session's round badge, a row's glyph column, a header
     /// button and the app's mark.
     static let badge: CGFloat = 28
@@ -1613,101 +1476,5 @@ private struct AOMBounceOnChange<Value: Equatable>: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if enabled { content.symbolEffect(.bounce, value: value) } else { content }
-    }
-}
-
-/// 8.12 (Control Center's Sound): the output level as one thick bar. Click
-/// or drag anywhere on it; the level glyph sits inside at the start and the
-/// percentage at the end. VoiceOver adjusts it in sixteenths.
-struct AOMPanelVolumeBar: View {
-    let value: Double
-    let muted: Bool
-    let deviceName: String
-    let onBegan: () -> Void
-    let onChange: (Double) -> Void
-    let onEnded: () -> Void
-    let onCancelled: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var dragging = false
-
-    /// Pure: the level at a point of the bar.
-    static func fraction(x: CGFloat, width: CGFloat) -> Double {
-        guard width > 0 else { return 0 }
-        return min(1, max(0, Double(x / width)))
-    }
-
-    /// Pure: one step for the keys and VoiceOver.
-    static func step(_ value: Double, up: Bool) -> Double {
-        min(1, max(0, value + (up ? 1.0 : -1.0) / 16))
-    }
-
-    /// Pure: the speaker glyph for a level.
-    static func symbol(_ value: Double, muted: Bool) -> String {
-        if muted || value <= 0 { return "speaker.slash.fill" }
-        if value < 0.34 { return "speaker.wave.1.fill" }
-        return value < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
-    }
-
-    var body: some View {
-        let level = min(1, max(0, value))
-        let label = "\(Int((level * 100).rounded()))%"
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            let height = AOMMenuBarPanelStyle.volumeBarHeight
-            ZStack(alignment: .leading) {
-                Capsule().fill(AOMColor.chromeSelection)
-                if level > 0 {
-                    Capsule()
-                        .fill(muted ? AOMColor.textGuide : AOMColor.accent)
-                        .frame(width: max(height, width * level))
-                }
-                HStack(spacing: AOMSpace.x2) {
-                    Image(systemName: Self.symbol(level, muted: muted))
-                        .font(AOMFont.callout.weight(.semibold))
-                        .foregroundStyle(level > 0 ? AOMMenuBarPanelStyle.onAccent : AOMCraftColor.ink)
-                        .contentTransition(.symbolEffect(.replace))
-                    Spacer(minLength: 0)
-                    Text(muted ? "Muted" : label)
-                        .aomText(AOMFont.metric, level > 0.82 ? AOMMenuBarPanelStyle.onAccent : AOMColor.textGuide)
-                }
-                .padding(.horizontal, AOMSpace.x3)
-            }
-            .contentShape(Capsule())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        guard isEnabled else { return }
-                        if !dragging {
-                            dragging = true
-                            onBegan()
-                        }
-                        onChange(Self.fraction(x: drag.location.x, width: width))
-                    }
-                    .onEnded { _ in
-                        guard dragging else { return }
-                        dragging = false
-                        onEnded()
-                    }
-            )
-        }
-        .frame(height: AOMMenuBarPanelStyle.volumeBarHeight)
-        .opacity(isEnabled ? 1 : 0.5)
-        .onDisappear {
-            dragging = false
-            onCancelled()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Volume for \(deviceName)")
-        .accessibilityValue(muted ? "Muted, level \(label)" : label)
-        .accessibilityAdjustableAction { direction in
-            guard isEnabled else { return }
-            onBegan()
-            switch direction {
-            case .increment: onChange(Self.step(level, up: true))
-            case .decrement: onChange(Self.step(level, up: false))
-            @unknown default: break
-            }
-            onEnded()
-        }
     }
 }
