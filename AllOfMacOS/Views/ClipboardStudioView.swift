@@ -1172,6 +1172,10 @@ struct ClipboardStudioView: View {
                 .aomShortcut("c", modifiers: [.command, .shift])
         }
         Button("Add to Paste Stack") { queueForLater(ClipboardLibraryIntent(entry), current: resolve()) }
+        // 8.16 (N03): a card that floats over other apps; never for a secret.
+        if entry.text != nil, !entry.hasImageRepresentation, entry.fileURLs.isEmpty, !ClipboardSecretDisplay.conceals(entry) {
+            Button("Pin as Card") { if let now = resolve() { ReferenceCardController.shared.pin(entry: now) } }
+        }
         if entry.kind == .text || entry.kind == .link {
             Button("Copy as Plain Text") {
                 copy(item, fromRow: fromRow, plainText: true)

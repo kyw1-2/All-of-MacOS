@@ -155,4 +155,105 @@ final class AOM816Tests: XCTestCase {
         XCTAssertEqual(state.exit("a"), .none, "a late exit from the previous row keeps the new dwell")
         XCTAssertEqual(state.dwellElapsed("b"), .open("b"))
     }
+
+    // MARK: Reference cards (N03)
+
+    func testColorParsingAndFormats() {
+        let blue = PinnedColor.parse("#1E90FF")
+        XCTAssertEqual(blue?.hex, "#1E90FF")
+        XCTAssertEqual(blue?.rgb, "rgb(30, 144, 255)")
+        XCTAssertEqual(blue?.hsb, "hsb(210°, 88%, 100%)")
+        XCTAssertEqual(PinnedColor.parse("#abc")?.hex, "#AABBCC")
+        XCTAssertEqual(PinnedColor.parse("rgb(255, 0, 0)")?.hex, "#FF0000")
+        XCTAssertEqual(PinnedColor.parse("a1b2c3")?.hex, "#A1B2C3")
+        XCTAssertNil(PinnedColor.parse("abc"), "three letters without # are a word")
+        XCTAssertNil(PinnedColor.parse("123456"), "six digits without # are a number")
+        XCTAssertNil(PinnedColor.parse("rgb(300, 0, 0)"))
+    }
+
+    func testCardKinds() {
+        XCTAssertEqual(PinnedContent.classify("https://example.com/a"), .link(URL(string: "https://example.com/a")!))
+        XCTAssertEqual(PinnedContent.classify("see https://example.com"), .text("see https://example.com"))
+        XCTAssertEqual(PinnedContent.classify("let x = 1", looksLikeCode: true), .code("let x = 1"))
+        XCTAssertEqual(PinnedContent.classify("#fff"), .color(PinnedColor(red: 1, green: 1, blue: 1)))
+        XCTAssertNil(PinnedContent.classify("   \n"))
+        XCTAssertEqual(PinnedContent.color(PinnedColor(red: 1, green: 0, blue: 0)).copyText, "#FF0000")
+    }
+
+    func testMoreThanSixCardsFold() {
+        XCTAssertFalse(ReferenceCardController.shouldCollapse(count: 6))
+        XCTAssertTrue(ReferenceCardController.shouldCollapse(count: 7))
+    }
+
+    // MARK: Approach chrome (N12)
+
+    func testApproachChromeLevels() {
+        let size = CGSize(width: 300, height: 200)
+        XCTAssertEqual(AOMApproachChrome.level(pointer: CGPoint(x: 10, y: 10), size: size, idle: false, focused: false, locked: true), .hidden)
+        XCTAssertEqual(AOMApproachChrome.level(pointer: nil, size: size, idle: false, focused: true, locked: false), .full,
+                       "keyboard and VoiceOver focus show everything")
+        XCTAssertEqual(AOMApproachChrome.level(pointer: nil, size: size, idle: false, focused: false, locked: false), .hidden)
+        XCTAssertEqual(AOMApproachChrome.level(pointer: CGPoint(x: 150, y: 20), size: size, idle: false, focused: false, locked: false), .full)
+        XCTAssertEqual(AOMApproachChrome.level(pointer: CGPoint(x: 150, y: 100), size: size, idle: false, focused: false, locked: false), .near)
+        XCTAssertEqual(AOMApproachChrome.level(pointer: CGPoint(x: 150, y: 20), size: size, idle: true, focused: false, locked: false), .minimal)
+        XCTAssertEqual(AOMApproachChrome.reach, 40)
+        XCTAssertEqual(AOMApproachChrome.idleDelay, 2)
+        XCTAssertGreaterThan(AOMApproachChrome.opacity(.minimal), 0, "resting chrome stays faintly visible")
+    }
+
+    // MARK: Signal strip (N04)
+
+    private func signal(_ mode: AudioMixPresentation.EffectMode, inspect: Bool = true, eq: String? = "Flat") -> AudioSignalStrip.Input {
+        .init(appName: "Music", mode: mode, canInspect: inspect, volumePercent: 80, muted: false, overdrivePercent: 100,
+              magicBoost: false, balanceLabel: "C", balanceCentered: true, equalizer: eq, outputEffect: nil, outputName: "Speakers")
+    }
+
+    func testSignalStripStates() {
+        let applied = AudioSignalStrip.blocks(signal(.applied))
+        XCTAssertEqual(applied.map(\.kind), AudioSignalStrip.Kind.allCases)
+        XCTAssertEqual(applied.first { $0.kind == .equalizer }?.state, .applied)
+        XCTAssertEqual(applied.first { $0.kind == .balance }?.state, .off, "a centred balance is neutral")
+        XCTAssertEqual(applied.first { $0.kind == .boost }?.state, .off)
+        XCTAssertEqual(applied.first { $0.kind == .outputEffect }?.value, "None")
+        XCTAssertNil(AudioSignalStrip.note(signal(.applied)))
+
+        let saved = AudioSignalStrip.blocks(signal(.saved))
+        XCTAssertEqual(saved.first { $0.kind == .equalizer }?.state, .saved)
+        XCTAssertEqual(AudioSignalStrip.note(signal(.saved)), "Direct · effects not in path")
+
+        let bypassed = AudioSignalStrip.blocks(signal(.bypassed))
+        XCTAssertEqual(bypassed.first { $0.kind == .equalizer }?.state, .bypassed)
+
+        let locked = AudioSignalStrip.blocks(signal(.saved, inspect: false))
+        XCTAssertEqual(locked.first { $0.kind == .equalizer }?.state, .unavailable)
+        XCTAssertEqual(AudioSignalStrip.spoken(applied[1]), "Volume, 80%, Applied")
+    }
+
+    // MARK: Smart guides (N11)
+
+    func testGuidesSnapToANeighboursEdgeOnWholePixels() {
+        let result = AnnotationSmartGuides.snap(moving: CGRect(x: 10, y: 10, width: 20, height: 20),
+                                                others: [CGRect(x: 33, y: 10, width: 20, height: 20)],
+                                                canvas: CGSize(width: 400, height: 300), tolerance: 5, scale: 2)
+        XCTAssertEqual(result.offset.width, 3)
+        XCTAssertEqual(result.offset.height, 0)
+        XCTAssertTrue(result.guides.contains { $0.axis == .vertical && $0.position == 33 })
+        XCTAssertEqual(result.distance?.label, "↔ 0 px")
+    }
+
+    func testEqualSpacingWhenNoEdgeIsNear() {
+        let result = AnnotationSmartGuides.snap(moving: CGRect(x: 21, y: 0, width: 10, height: 10),
+                                                others: [CGRect(x: 0, y: 0, width: 10, height: 10), CGRect(x: 50, y: 0, width: 10, height: 10)],
+                                                canvas: CGSize(width: 200, height: 200), tolerance: 5, scale: 1)
+        XCTAssertEqual(result.offset.width, 4)
+        XCTAssertTrue(result.guides.contains { $0.axis == .vertical && $0.position == 30 })
+    }
+
+    func testDistanceIsInPixelsAndBaselinesFlip() {
+        let gap = AnnotationSmartGuides.nearestGap(CGRect(x: 0, y: 0, width: 10, height: 10),
+                                                   others: [CGRect(x: 26, y: 0, width: 10, height: 10)], scale: 2)
+        XCTAssertEqual(gap?.label, "↔ 32 px")
+        XCTAssertEqual(AnnotationSmartGuides.pixelAligned(0.3, origin: 10, scale: 2), 0.5)
+        XCTAssertEqual(AnnotationSmartGuides.baselines(fromNormalized: [CGRect(x: 0, y: 0.25, width: 1, height: 0.1)], imageHeight: 100), [75])
+    }
 }

@@ -227,7 +227,7 @@ struct AudioWorkspaceView: View {
                                        airPlayEffects: service.airPlayProcessingEnabled)
         let until = mix.activeMuteEnd(muted: app.muted, deadline: service.timedMuteEnds[app.bundleID])
         let percent = Int((min(max(app.gain, 0), 1) * app.overdrive * 100).rounded())
-        return AOMInspector {
+        return ScrollViewReader { proxy in AOMInspector {
             AOMInspectorSection(app.name, showsDivider: false) {
                 AOMInspectorRow("App mix", text: mix.status == .off ? "Not applied" : mix.rowStatus(muted: app.muted, timed: until != nil))
                 AOMInspectorRow("Volume", text: "\(percent)%")
@@ -245,11 +245,29 @@ struct AudioWorkspaceView: View {
                     AOMInspectorRow("Mute", text: "On when applied")
                 }
             }
+            // 8.16 (N04): what the sound passes through, in order, read only.
+            AOMInspectorSection("Signal Path") {
+                AudioSignalStripView(input: signalInput(app, mix: mix), level: mix.showsMeter ? app.peakLevel : nil) { id in
+                    withAnimation(AOMMotion.standard) { proxy.scrollTo(id, anchor: .center) }
+                }
+                .aomCoachAnchor("audio.signal")
+            }
             AOMInspectorSection(mix.canInspect && !mix.canEdit ? "Saved Effects" : "Effects") {
                 ApplicationAudioEffects(app: app, stacked: true, showsRoute: false)
                     .id(app.bundleID)
             }
-        }
+        } }
+    }
+
+    private func signalInput(_ app: AppAudioState, mix: AudioMixPresentation) -> AudioSignalStrip.Input {
+        AudioSignalStrip.Input(
+            appName: app.name, mode: mix.effectMode, canInspect: mix.canInspect,
+            volumePercent: Int((min(max(app.gain, 0), 1) * 100).rounded()), muted: app.muted,
+            overdrivePercent: Int((app.overdrive * 100).rounded()), magicBoost: app.magicBoost,
+            balanceLabel: AudioBalance.shortLabel(app.balance), balanceCentered: AudioBalance.percent(app.balance) == 0,
+            equalizer: service.appEQEnabled(app.bundleID) ? service.appEQPreset(app.bundleID) : nil,
+            outputEffect: SharedOutputRenderer.shared.masterEffect?.name,
+            outputName: outputs.route(for: app).label)
     }
 
     // MARK: Header (d.9)
@@ -2516,6 +2534,8 @@ private struct ApplicationAudioEffects: View {
                 Text(label).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
                 HStack(spacing: AOMSpace.x2) { built }
             }
+            // 8.16 (N04): the signal strip's blocks scroll to their control.
+            .id("signal.\(label)")
         } else {
             HStack(spacing: AOMSpace.x3) {
                 PanelLabel(label)

@@ -178,6 +178,7 @@ private final class PinnedWindow: NSPanel {
         add("Save As…", "square.and.arrow.down", key: "s", mods: .command) { [weak self] in self?.saveAs() }
         add("Annotate", "pencil.tip.crop.circle", key: "e", mods: .command) { [weak self] in self?.annotate() }
         add("Extract Text", "text.viewfinder") { [weak self] in self?.extractText() }
+        add("Pin Text as Card", "note.text") { [weak self] in self?.extractText(asCard: true) }
         menu.addItem(.separator())
 
         let opacity = NSMenuItem(title: "Opacity", action: nil, keyEquivalent: "")
@@ -445,7 +446,8 @@ private final class PinnedWindow: NSPanel {
         }
     }
 
-    private func extractText() {
+    /// 8.16 (N03): the recognised text, copied or pinned as a card beside the picture.
+    private func extractText(asCard: Bool = false) {
         let image = entry.image
         Task { @MainActor in
             do {
@@ -453,6 +455,11 @@ private final class PinnedWindow: NSPanel {
                     image, keepsLineBreaks: CaptureSettings.ocrKeepsLineBreaks)
                 guard !text.isEmpty else {
                     GestureHUD.shared.show(title: "No Text Found", detail: nil)
+                    return
+                }
+                if asCard {
+                    ReferenceCardController.shared.pin(.ocrExcerpt(String(text.prefix(PinnedContent.maximumCharacters))),
+                                                       source: "Capture")
                     return
                 }
                 AOMPlainText.write(text)
@@ -483,7 +490,17 @@ private struct PinnedScreenshotView: View {
     let onLock: () -> Void
     @ObservedObject var interaction: PinnedInteractionState
 
-    @State private var isHovering = false
+    /// 8.16 (N12): the controls brighten near the top edge they sit on, rest
+    /// dim after 2 s still, and show in full for VoiceOver. A locked pin shows none.
+    @StateObject private var approach = AOMApproachTracker()
+    @State private var size: CGSize = .zero
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var chrome: AOMApproachChrome.Level {
+        AOMApproachChrome.level(pointer: approach.pointer, size: size, idle: approach.idle,
+                                focused: voiceOver, locked: interaction.clickThrough)
+    }
 
     var body: some View {
         ZStack {
@@ -501,7 +518,12 @@ private struct PinnedScreenshotView: View {
                 .shadow(color: interaction.hasShadow ? AOMFeatureColor.pinShadow : .clear,
                         radius: interaction.hasShadow ? 5 : 0, y: interaction.hasShadow ? 2 : 0)
 
-            if !interaction.clickThrough && isHovering { controls.transition(.opacity) }
+            if chrome != .hidden {
+                controls
+                    .opacity(AOMApproachChrome.opacity(chrome))
+                    .animation(reduceMotion ? nil : AOMMotion.quick, value: chrome)
+                    .transition(.opacity)
+            }
 
             if interaction.zoomBadgeVisible {
                 Text("\(Int((interaction.zoom * 100).rounded()))%")
@@ -515,8 +537,14 @@ private struct PinnedScreenshotView: View {
         }
         .padding(padding)
         .contentShape(Rectangle())
-        .onHover { hovering in
-            withAnimation(AOMMotion.quick) { isHovering = hovering }
+        .background(GeometryReader { proxy in
+            Color.clear.onAppear { size = proxy.size }.onChange(of: proxy.size) { _, new in size = new }
+        })
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let point): approach.moved(to: point)
+            case .ended: approach.moved(to: nil)
+            }
         }
         .aomAnimation(.quick, value: interaction.zoomBadgeVisible)
         .accessibilityElement(children: .contain)

@@ -490,6 +490,10 @@ struct ClipboardCardView: View, Equatable {
             }
             Button("Rename") { controller.requestRename(entry) }
                 .keyboardShortcut("r", modifiers: .command)
+            // 8.16 (N03): float it over other apps; never a secret.
+            if !concealed, entry.text != nil, !entry.hasImageRepresentation, entry.fileURLs.isEmpty {
+                Button("Pin as Card") { ReferenceCardController.shared.pin(entry: entry) }
+            }
         }
         Button("Delete\(suffix)", role: .destructive) {
             if many { state.pendingDeletion = targets } else { controller.delete(targets) }

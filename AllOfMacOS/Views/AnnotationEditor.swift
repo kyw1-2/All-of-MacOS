@@ -294,6 +294,11 @@ struct AnnotationEditorView: View {
     @State var cropHandleOriginal: CGRect?
     @State var cropAspect: CGFloat = 0
     @State var snapToEdges = true
+    /// 8.16 (N11): smart guides while moving objects (⌘ places freely).
+    @AppStorage("AOMAnnotationSmartGuides") var smartGuidesEnabled = true
+    @State var smartGuides: AnnotationSmartGuides.Result?
+    /// Text baselines in the picture, read once on the first guided move.
+    @State var textBaselines: [CGFloat]?
 
     /// Replacing the draft also invalidates the live freehand bounds.
     @State var canvasDraft = AnnotationCanvasDraft()

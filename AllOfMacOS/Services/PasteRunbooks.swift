@@ -152,7 +152,9 @@ final class PasteRunbookStore: ObservableObject {
 
     private let fileURL: URL?
 
-    init(fileURL: URL? = PasteRunbookStore.defaultURL) {
+    convenience init() { self.init(fileURL: Self.defaultURL) }
+
+    init(fileURL: URL?) {
         self.fileURL = fileURL
         load()
     }

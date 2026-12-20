@@ -774,6 +774,11 @@ extension AnnotationEditorView {
             if cropMode {
                 Toggle("Snap to edges", isOn: $snapToEdges).toggleStyle(.checkbox).font(AOMFont.callout)
                 Text("Hold Command ⌘ to disable snapping.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            } else if tool == .move {
+                // 8.16 (N11)
+                Toggle("Smart guides", isOn: $smartGuidesEnabled).toggleStyle(.checkbox).font(AOMFont.callout)
+                    .help("Snap to edges, centres, equal spacing and text lines while moving")
+                Text("Hold Command ⌘ to place freely.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             Spacer()
             Text("\(document.croppedImage.width) × \(document.croppedImage.height) px")

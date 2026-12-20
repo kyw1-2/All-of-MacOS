@@ -100,6 +100,7 @@ extension AnnotationEditorView {
                             }
                         }
                         if let draft, draft.kind != .blur && draft.kind != .pixelate { DraftOverlay(object: draft, fit: fit, scale: scale) }
+                        if let smartGuides { AnnotationSmartGuidesOverlay(result: smartGuides, fit: fit) }
                         if cropMode, let cropRect { cropOverlay(cropRect: cropRect, fit: fit, imageSize: imageSize) }
                         if tool == .eraser, let eraserLast {
                             // Black under white: the ring reads on light and dark
@@ -292,6 +293,16 @@ extension AnnotationEditorView {
 
     // MARK: - Gestures
 
+    /// 8.16 (N11): reads where text sits in the picture, once, for baseline guides.
+    private func readTextBaselines(imageSize: CGSize) {
+        textBaselines = []
+        let image = document.croppedImage
+        Task { @MainActor in
+            guard let lines = try? await TextRecognitionService.recognizeWithLayout(image) else { return }
+            textBaselines = AnnotationSmartGuides.baselines(fromNormalized: lines.prefix(200).map { $0.box }, imageHeight: imageSize.height)
+        }
+    }
+
     private func canvasGesture(fit: CGFloat, imageSize: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
@@ -342,8 +353,23 @@ extension AnnotationEditorView {
                         if let hit { style = hit.style }
                     }
                     if !moveOriginals.isEmpty {
-                        let dx = current.x - point.x, dy = current.y - point.y
+                        var dx = current.x - point.x, dy = current.y - point.y
                         guard dx != 0 || dy != 0 || moveHasChanged else { return }
+                        // 8.16 (N11): edges, centres, equal spacing, then text baselines.
+                        if smartGuidesEnabled && !NSEvent.modifierFlags.contains(.command) {
+                            let moving = moveOriginals.dropFirst().reduce(moveOriginals[0].rect) { $0.union($1.rect) }
+                            let movingIDs = Set(moveOriginals.map(\.id))
+                            let others = document.objects.filter { !movingIDs.contains($0.id) }.map(\.rect)
+                            if textBaselines == nil { readTextBaselines(imageSize: imageSize) }
+                            let guided = AnnotationSmartGuides.snap(moving: moving.offsetBy(dx: dx, dy: dy), others: others,
+                                                                    canvas: imageSize, tolerance: 6 / fit, scale: scale,
+                                                                    baselines: textBaselines ?? [])
+                            dx += guided.offset.width
+                            dy += guided.offset.height
+                            smartGuides = guided
+                        } else if smartGuides != nil {
+                            smartGuides = nil
+                        }
                         if !moveHasChanged {
                             document.beginChange()
                             moveHasChanged = true
@@ -378,7 +404,7 @@ extension AnnotationEditorView {
                                          points: tool == .line || tool == .arrow ? [point, current] : [])
             }
             .onEnded { value in
-                defer { dragStart = nil; activeHandle = nil; moveOriginals = []; moveHasChanged = false }
+                defer { dragStart = nil; activeHandle = nil; moveOriginals = []; moveHasChanged = false; smartGuides = nil }
                 if cropMode {
                     return
                 }
