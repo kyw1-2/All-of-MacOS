@@ -47,6 +47,8 @@ enum PreferenceResetRegistry {
             ("AOMCaptureHistoryCapacity", "how many captures the history keeps"),
             (CaptureSettings.PreferenceKey.historyRetentionDays, "how long the capture history keeps captures"),
             ("AOMWindowLayoutsV1", "\(made) (saved window layouts)"),
+            (SmartPinboardRuleStore.defaultsKey, "\(made) (pinboards' Smart Rules)"),
+            (MenuBarSceneMonitor.defaultsKey, "\(made) (rules that switch menu bar presets)"),
             ("AOMFloatingMenusV1", "\(made) (floating menus)"),
             ("AOMWorkflowVariables", "\(made) (automation variables)"),
             ("AOMActionFavorites.v1", "\(made) (favorite actions)"),

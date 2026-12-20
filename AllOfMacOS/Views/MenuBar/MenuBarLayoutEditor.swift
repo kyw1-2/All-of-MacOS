@@ -38,6 +38,8 @@ struct MenuBarLayoutEditor: View {
     @State private var naming = false
     /// 7.40.2: Delete Preset asks first, says what it did and can be undone.
     @State private var deleting: MenuBarPresets.Preset?
+    /// 8.15 (E18): the automatic switching rules.
+    @State private var showsScenes = false
     /// The page owns the overlay so it remains visible at any scroll position.
     let toast: AOMToastModel
     @State private var presetName = ""
@@ -149,6 +151,7 @@ struct MenuBarLayoutEditor: View {
             #endif
         }
         .sheet(isPresented: $naming) { presetSheet }
+        .sheet(isPresented: $showsScenes, onDismiss: reloadPresets) { MenuBarScenesSheet(presets: presets) }
         .confirmationDialog(deleting.map { "Delete the preset “\($0.name)”?" } ?? "",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { preset in
@@ -434,6 +437,7 @@ struct MenuBarLayoutEditor: View {
             }
             Divider()
             Button("Save Current Layout as Preset…") { presetName = ""; naming = true }
+            Button("Switch Automatically…") { showsScenes = true }
             if !presets.isEmpty {
                 Menu("Delete Preset") {
                     ForEach(presets) { preset in Button(preset.name + "…", role: .destructive) { deleting = preset } }

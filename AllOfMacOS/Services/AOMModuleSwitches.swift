@@ -126,7 +126,7 @@ final class AOMModuleSwitches: ObservableObject {
         case .inputSources: AppInputSourcesModule.start()
         case .screenRuler: ScreenRulerModule.start()
         case .clickHints: ClickHintsModule.start()
-        case .menuBarHider: MenuBarHider.shared.start()
+        case .menuBarHider: MenuBarHider.shared.start(); MenuBarSceneMonitor.shared.start()
         case .memoryWatch: MemoryWatch.shared.start()
         case .meetingAlerts: MeetingAlerts.shared.start()
         case .weather: MenuBarWeather.shared.start()
@@ -146,7 +146,7 @@ final class AOMModuleSwitches: ObservableObject {
         case .micMute: MicMuteModule.stop()
         case .inputSources: AppInputSourcesModule.stop()
         case .screenRuler, .clickHints: break
-        case .menuBarHider: MenuBarHider.shared.stop()
+        case .menuBarHider: MenuBarHider.shared.stop(); MenuBarSceneMonitor.shared.stop()
         case .memoryWatch: MemoryWatch.shared.stop()
         case .meetingAlerts: MeetingAlerts.shared.stop()
         case .weather: MenuBarWeather.shared.stop()
