@@ -158,7 +158,7 @@ Pages share the rules, not a template. `AOMMainTab.archetype` names each page's 
 
 | Archetype | Pages | Structure |
 |---|---|---|
-| Hub | Workspace | the launcher field first (Raycast, Linear) with the status beside it — its menu holds Pause, All Tools and Insights — then what needs you and what runs, then three quick actions of one width in the user's order (one accent and one keycap style) with the rest as rows, then recent work beside today's counts (repeated runs are one line with a count and their times; the week's chart is Insights'); Now lists no tool grids unless View › Show Tool Groups is on — View All Tools opens All Tools |
+| Hub | Workspace | on Now a greeting and the date with today's line in words first (8.15: the Today screens of Things, Cadence and OneMacTools), then the launcher field (Raycast, Linear) with the status beside it — its menu holds Pause, All Tools and Insights — then what needs you and what runs, then three quick actions of one width in the user's order (one accent and one keycap style) with the rest as rows, then recent work beside today's counts (repeated runs are one line with a count and their times); from 900 pt Today and This Mac stack instead of sharing a switch, and each figure carries seven thin bars for its week — today in the label colour, earlier days in the guide ink; the full charts are Insights' — and the status shows a thin ring for the share of modules ready beside the count in words; Now lists no tool grids unless View › Show Tool Groups is on — View All Tools opens All Tools |
 | Board | Clipboard, Activity | content first: Clipboard is a list with the item beside it (Notes, Mail; 7.66) — the source app's icon, the title over the kind and the source, the time at the end — and a saved Gallery choice keeps the board of cards, whose header is one neutral line with the app's icon at 16 pt. Activity opens on its chart with the period and its total beside it (the busiest bar a line under the total) and the event log under it, listing the same span; picking an hour (or ←/→ on the chart) narrows both, Esc returns; no failure filter, since a run's failure isn't recorded; totals fold away |
 | Studio | Capture, Menu Bar | Capture's bar: Capture Area (the one filled button), Window, Full Screen and More, Record Screen plain at its end until it records (7.66); the gallery's pictures fit on a light well, and a selection pins Copy (filled), Save As… and Annotate at the bottom. The studio: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted, so the page header counts nothing while all is well — over three short lanes (picture and name side by side at every width), the selected icon's moves and settings under them; on the map ⌥← and ⌥→ move the icon into the section beside it; the other panes sit behind a Settings menu (Bartender, Ice) |
 | Instrument | Audio, System Tools | the live state first: Audio's master line on one row (the output as a menu, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over the apps as a table — app, output, volume, options (7.66) — or, chosen, a channel strip per app (SoundSource); System Tools' categories as a short list beside the tools, the quick toggles first and the Mac's figures in one line under them, the live meter (processor, memory, disk) behind Show Chart; a search looks through every category |
@@ -184,8 +184,8 @@ amber or red only with a warning glyph; a meter opens System Tools, the battery 
 to Snap) — a disc with the glyph, the name and state — the whole tile its switch and lit in the accent (white type,
 white disc) while on, grey while off, amber with the step in its corner when the tool needs one; a tile's chevron or a
 right click opens its choices; the Drop Shelf joins them as a wide tile only while it holds something; ↑↓ walk the
-tiles in order; Sound as its own card with one thick bar to click or drag (the level glyph inside, the mute switch at
-its end); then one row of the person's first quick actions as round keys with their names under them, the rest a
+tiles in order; no Sound card since 8.15 — the system menu bar's Sound control and the Audio page set the volume, and
+a panel does not repeat what the menu bar already has; then one row of the person's first quick actions as round keys with their names under them, the rest a
 search or All Commands away. Tiles and meters dip to 96 % and keys to 93 % when pressed. Capture's modes are quick
 actions, not a tile; Warmth and On-Screen Feedback are found by the panel's search and All Commands, not tiles.
 
@@ -337,6 +337,9 @@ the detail moves under the title and wraps (`AOMSectionTitleText.detailLines`).
   it.
 
 ## How a change is checked
+
+A UI or UX change is backed by at least 100 outside references found with a search tool (Exa) and listed in
+`docs/AOM-<version>-UI-References.md` with what each change takes from them (8.15: 207 sources).
 
 Check a design pass against the agent design skills as well as this file: Anthropic's frontend-design (structure is
 information, empty states invite, the generated-design tells), Vercel's Web Interface Guidelines (content handling,

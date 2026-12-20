@@ -615,7 +615,7 @@ struct WorkspaceFigure: View {
     let value: Int
     let kind: WorkspaceDay.Kind
     /// 8.15: the last seven days, oldest first, today last (Stats' and
-    /// Screen Time's small bars: the figure says today, the bars the week).
+    /// iStat Menus' small charts: the figure says today, the bars the week).
     var week: [Int] = []
     let action: () -> Void
 
