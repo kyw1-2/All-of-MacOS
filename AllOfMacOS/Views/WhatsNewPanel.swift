@@ -29,6 +29,18 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.15.0
+        Item(version: "8.15.0", symbol: "wand.and.stars", title: "Smart Rules for Pinboards",
+             detail: "Right-click a pinboard and choose Smart Rules… to pin new copies there by kind, app, text, pattern, site or length. Secrets are never filed.",
+             note: "New"),
+        Item(version: "8.15.0", symbol: "eye", title: "Quick Look in the Launcher",
+             detail: "Select a file and press ⌘Y, or Space from the list, to preview it. The preview follows the arrow keys; Space or Esc closes it.",
+             note: "New"),
+        Item(version: "8.15.0", symbol: "menubar.rectangle", title: "Presets That Switch Themselves",
+             detail: "Menu Bar › Presets › Switch Automatically… applies a preset on battery, with an external display, when an app is in front or during work hours.",
+             note: "New"),
+        Item(version: "8.15.0", symbol: "sun.max", title: "A Livelier Workspace",
+             detail: "Workspace greets you with the date and today's work, shows each figure's week as small bars, and shows Today and This Mac together on wide windows."),
         // 8.13.0
         Item(version: "8.13.0", symbol: "gauge.with.dots.needle.33percent", title: "Status in the Menu Bar Panel",
              detail: "The panel now opens with CPU, memory, disk and battery. Click a meter for System Tools, or the battery for its charge limit. Only Save Copies and Drag to Snap remain as tiles.",
