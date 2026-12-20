@@ -468,9 +468,14 @@ struct ClipboardCardView: View, Equatable {
         if many || ((entry.kind == .text || entry.kind == .link) && !concealed) {
             Menu("Paste As") {
                 ForEach(ClipboardRecipe.allCases) { recipe in
-                    Button(recipe.title) { controller.paste(ids: targets, recipe: recipe, dismissAfterCopy: true) }
+                    Button(recipe.title) { controller.paste(ids: targets, recipe: .builtIn(recipe), dismissAfterCopy: true) }
                         .help(recipe.help)
                 }
+                // 8.17 (U01): the person's own recipes, and Original to skip an app's recipe.
+                PasteRecipeMenuSection { controller.paste(ids: targets, recipe: .recipe($0), dismissAfterCopy: true) }
+                Divider()
+                Button("Original") { controller.paste(ids: targets, dismissAfterCopy: true, autoRecipe: false) }
+                    .help("Pastes the item as it is, without the recipe set for this app")
             }
         }
         Button("Copy\(suffix)") {

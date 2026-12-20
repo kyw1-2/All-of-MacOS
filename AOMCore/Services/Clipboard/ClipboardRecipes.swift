@@ -5,7 +5,7 @@ import Foundation
 /// in the Clipboard page. The saved item never changes; only what is written
 /// to the pasteboard for this one paste does. Pure Foundation, no regex the
 /// person types: the six recipes are fixed, so none can run away.
-public enum ClipboardRecipe: String, CaseIterable, Identifiable, Sendable {
+public enum ClipboardRecipe: String, CaseIterable, Identifiable, Sendable, Codable {
     case cleanText
     case hiddenCharacters
     case cleanLink

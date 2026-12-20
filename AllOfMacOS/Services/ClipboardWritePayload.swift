@@ -6,7 +6,7 @@ import AppKit
 enum ClipboardWritePayload {
     /// 8.13 (Paste As): the selected text through one recipe, as plain text.
     /// Images and files have no text to rewrite, so they refuse the recipe.
-    static func make(_ selected: [ClipboardEntry], recipe: ClipboardRecipe, separator: String) throws -> [[String: Data]] {
+    static func make(_ selected: [ClipboardEntry], recipe: ClipboardRewrite, separator: String) throws -> [[String: Data]] {
         guard !selected.isEmpty else { throw ClipboardStore.StoreError.emptySelection }
         let texts = try selected.map { entry -> String in
             guard entry.kind != .image, entry.kind != .file, entry.fileURLs.isEmpty, let text = entry.text else {
@@ -14,7 +14,7 @@ enum ClipboardWritePayload {
             }
             return text
         }
-        let output = try ClipboardRecipeEngine.apply(recipe, to: texts.joined(separator: separator))
+        let output = try recipe.apply(to: texts.joined(separator: separator))
         guard output.utf8.count <= ClipboardStore.maximumEntryBytes else { throw ClipboardStore.StoreError.tooLarge }
         return [[NSPasteboard.PasteboardType.string.rawValue: Data(output.utf8)]]
     }

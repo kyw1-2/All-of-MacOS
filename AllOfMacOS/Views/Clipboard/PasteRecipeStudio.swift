@@ -1,0 +1,429 @@
+import AOMCore
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// 8.17 (U01): the person's recipes in Paste As and Copy As. A recipe with a
+/// problem (no step on, a bad pattern) is listed but can't be chosen.
+struct PasteRecipeMenuSection: View {
+    @ObservedObject private var store = PasteRecipeStore.shared
+    let choose: (PasteRecipe) -> Void
+
+    var body: some View {
+        let own = store.recipes.filter(\.isEnabled)
+        if !own.isEmpty {
+            Divider()
+            Section("My Recipes") {
+                ForEach(own) { recipe in
+                    let problem = PasteRecipeEngine.problem(in: recipe)
+                    Button(recipe.name) { choose(recipe) }
+                        .disabled(problem != nil)
+                        .help(problem.map { "Can't be used: \($0.localizedDescription)" } ?? recipe.note)
+                }
+            }
+        }
+        Button("Edit Recipes…") {
+            AppDelegate.current?.showMainWindow(on: .clipboard)
+            store.showsStudio = true
+        }
+    }
+}
+
+struct PasteRecipesToolbarButton: View {
+    @ObservedObject private var store = PasteRecipeStore.shared
+
+    var body: some View {
+        Button { store.showsStudio = true } label: { Label("Recipes", systemImage: "wand.and.stars") }
+            .help("Paste recipes: stack rewrite steps, try them on sample text, apply one by itself in chosen apps")
+    }
+}
+
+struct PasteRecipePageSheet: ViewModifier {
+    @ObservedObject private var store = PasteRecipeStore.shared
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $store.showsStudio) { PasteRecipeStudio() }
+    }
+}
+
+/// The Recipes sheet: a recipe's steps top to bottom, a searchable step
+/// library, sample text with the original and the result side by side, and
+/// the apps that get a recipe by themselves. Nothing is saved until Save.
+struct PasteRecipeStudio: View {
+    @ObservedObject private var store = PasteRecipeStore.shared
+    @Environment(\.dismiss) private var dismiss
+
+    enum Pane: String, CaseIterable, Identifiable { case recipes = "Recipes", apps = "Apps"; var id: String { rawValue } }
+
+    @State private var pane: Pane = .recipes
+    @State private var selectedID: UUID?
+    @State private var draft: PasteRecipe?
+    @State private var librarySearch = ""
+    @State private var sample = "Hello  “world” — see https://example.com/page?utm_source=news&id=7 [1]\n• first\n• second\n"
+    @State private var preview: (output: String?, trace: [PasteRecipeTrace]) = (nil, [])
+    @State private var previewTask: Task<Void, Never>?
+
+    private var selected: PasteRecipe? { selectedID.flatMap { id in store.all.first { $0.id == id } } }
+    private var isDirty: Bool { draft != nil && draft != selected }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            HStack {
+                Text("Paste Recipes").font(AOMFont.title)
+                Spacer()
+                Picker("Show", selection: $pane) { ForEach(Pane.allCases) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+            }
+            if let error = store.lastError {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(AOMColor.warningText).font(AOMFont.callout)
+            }
+            switch pane {
+            case .recipes: recipesPane
+            case .apps: PasteRecipeAppRules()
+            }
+            HStack {
+                Text("The saved item never changes: a recipe rewrites only what one paste or copy writes.")
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                Spacer()
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                if pane == .recipes {
+                    Button("Save") { save() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!isDirty || draft?.name.trimmingCharacters(in: .whitespaces).isEmpty != false)
+                }
+            }
+        }
+        .padding(AOMSpace.x5)
+        .frame(minWidth: 900, minHeight: 620)
+        .onAppear { if selectedID == nil { select(store.all.first?.id) } }
+        .onChange(of: draft) { _, _ in recompute() }
+        .onChange(of: sample) { _, _ in recompute() }
+    }
+
+    // MARK: Recipes
+
+    private var recipesPane: some View {
+        HStack(alignment: .top, spacing: AOMSpace.x3) {
+            recipeList.frame(width: 220)
+            if let binding = Binding($draft) {
+                VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                    editor(binding)
+                    samplePane
+                }
+            } else {
+                AOMEmptyState("No Recipe Selected", systemImage: "wand.and.stars",
+                              message: "Choose a recipe, or make one from New.") { Button("New Recipe") { newRecipe() } }
+            }
+        }
+    }
+
+    private var recipeList: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            List(selection: Binding(get: { selectedID }, set: { select($0) })) {
+                Section("Built In") {
+                    ForEach(PasteRecipe.builtIns) { recipe in
+                        Label(recipe.name, systemImage: "lock").tag(Optional(recipe.id))
+                    }
+                }
+                Section("My Recipes") {
+                    if store.recipes.isEmpty {
+                        Text("None yet").foregroundStyle(AOMColor.textGuide)
+                    }
+                    ForEach(store.recipes) { recipe in
+                        let problem = PasteRecipeEngine.problem(in: recipe)
+                        Label(recipe.name, systemImage: problem == nil ? "wand.and.stars" : "exclamationmark.triangle")
+                            .tag(Optional(recipe.id))
+                            .help(problem?.localizedDescription ?? recipe.note)
+                    }
+                }
+            }
+            .aomListWell()
+            HStack(spacing: AOMSpace.x2) {
+                Button("New") { newRecipe() }
+                Button("Duplicate") { duplicate() }.disabled(selected == nil)
+                Spacer()
+                Button("Delete", role: .destructive) { deleteSelected() }
+                    .disabled(selected == nil || selected?.isBuiltIn == true)
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private func editor(_ recipe: Binding<PasteRecipe>) -> some View {
+        let builtIn = recipe.wrappedValue.isBuiltIn
+        return HStack(alignment: .top, spacing: AOMSpace.x3) {
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                HStack {
+                    TextField("Name", text: recipe.name).textFieldStyle(.roundedBorder).disabled(builtIn)
+                    Toggle("On", isOn: recipe.isEnabled).toggleStyle(.switch).controlSize(.small).disabled(builtIn)
+                }
+                TextField("Note (optional)", text: recipe.note).textFieldStyle(.roundedBorder).disabled(builtIn)
+                if builtIn {
+                    Text("Built-in recipes can't be changed. Duplicate one to add steps to it.")
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                }
+                if let problem = PasteRecipeEngine.problem(in: recipe.wrappedValue) {
+                    Label("Can't be used yet: \(problem.localizedDescription).", systemImage: "exclamationmark.triangle")
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                }
+                ScrollView {
+                    VStack(spacing: AOMSpace.x1) {
+                        ForEach(Array(recipe.wrappedValue.steps.enumerated()), id: \.element.id) { index, step in
+                            stepCard(recipe, index: index, step: step, locked: builtIn)
+                        }
+                    }
+                }
+                .scrollIndicators(.aomQuiet)
+            }
+            .frame(maxWidth: .infinity)
+            if !builtIn { stepLibrary(recipe).frame(width: 230) }
+        }
+    }
+
+    private func status(for step: PasteRecipeStep) -> PasteRecipeTrace.Status? {
+        preview.trace.first { $0.stepID == step.id }?.status
+    }
+
+    private func stepCard(_ recipe: Binding<PasteRecipe>, index: Int, step: PasteRecipeStep, locked: Bool) -> some View {
+        let count = recipe.wrappedValue.steps.count
+        let stepBinding = Binding(get: { recipe.wrappedValue.steps.indices.contains(index) ? recipe.wrappedValue.steps[index] : step },
+                                  set: { if recipe.wrappedValue.steps.indices.contains(index) { recipe.wrappedValue.steps[index] = $0 } })
+        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            HStack(spacing: AOMSpace.x2) {
+                Text("\(index + 1)").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
+                Toggle(step.title, isOn: stepBinding.isEnabled).toggleStyle(.checkbox).disabled(locked)
+                    .accessibilityLabel("Step \(index + 1), \(step.title)")
+                Spacer()
+                if let status = status(for: step) { statusLabel(status) }
+                if !locked {
+                    AOMIconButton("chevron.up", label: "Move Up") { recipe.wrappedValue.steps.swapAt(index, index - 1) }
+                        .disabled(index == 0)
+                    AOMIconButton("chevron.down", label: "Move Down") { recipe.wrappedValue.steps.swapAt(index, index + 1) }
+                        .disabled(index == count - 1)
+                    AOMIconButton("trash", label: "Remove Step") { recipe.wrappedValue.steps.remove(at: index) }
+                }
+            }
+            if step.operation == .findReplace {
+                HStack {
+                    TextField("Find", text: Binding(get: { stepBinding.wrappedValue.find ?? "" }, set: { stepBinding.wrappedValue.find = $0 }))
+                    TextField("Replace with", text: Binding(get: { stepBinding.wrappedValue.replace ?? "" }, set: { stepBinding.wrappedValue.replace = $0 }))
+                    Toggle("Pattern", isOn: Binding(get: { stepBinding.wrappedValue.usesPattern == true },
+                                                    set: { stepBinding.wrappedValue.usesPattern = $0 }))
+                        .toggleStyle(.checkbox)
+                        .help("Treat Find as a regular expression; $1 in Replace inserts a group")
+                }
+                .textFieldStyle(.roundedBorder)
+                .disabled(locked)
+            }
+            if case .failed(let reason)? = status(for: step) {
+                Label("This step stopped the recipe: \(reason).", systemImage: "exclamationmark.triangle")
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+            }
+        }
+        .padding(AOMSpace.x2)
+        .aomCard(padding: 0)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func statusLabel(_ status: PasteRecipeTrace.Status) -> some View {
+        switch status {
+        case .changed: Label("Changed", systemImage: "pencil").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+        case .unchanged: Text("No change").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+        case .off: Text("Off").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+        case .failed: Label("Stopped", systemImage: "exclamationmark.triangle").font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
+        }
+    }
+
+    private func stepLibrary(_ recipe: Binding<PasteRecipe>) -> some View {
+        let term = librarySearch.trimmingCharacters(in: .whitespaces).lowercased()
+        let steps = PasteRecipeOperation.library.filter {
+            term.isEmpty || $0.title.lowercased().contains(term) || $0.help.lowercased().contains(term)
+        }
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            Text("Add a Step").font(AOMFont.headline)
+            TextField("Search steps", text: $librarySearch).textFieldStyle(.roundedBorder)
+            List {
+                ForEach(steps) { operation in
+                    Button {
+                        guard recipe.wrappedValue.steps.count < PasteRecipeEngine.maxSteps else { return }
+                        recipe.wrappedValue.steps.append(PasteRecipeStep(operation, usesPattern: operation == .findReplace ? false : nil))
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(operation.title, systemImage: operation.symbol)
+                            Text(operation.help).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help("Add “\(operation.title)” at the end")
+                }
+                if steps.isEmpty { ContentUnavailableView.search(text: librarySearch) }
+            }
+            .aomListWell()
+            if recipe.wrappedValue.steps.count >= PasteRecipeEngine.maxSteps {
+                Text("A recipe has \(PasteRecipeEngine.maxSteps) steps at most.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            }
+        }
+    }
+
+    private var samplePane: some View {
+        let output = preview.output
+        let changed = Set(changedLines(original: sample, result: output ?? ""))
+        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            Text("Try with Sample").font(AOMFont.headline)
+            HStack(alignment: .top, spacing: AOMSpace.x2) {
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text("Original").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    TextEditor(text: $sample).font(AOMFont.callout.monospaced()).frame(height: 120).aomListWell()
+                        .accessibilityLabel("Sample text")
+                }
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text("Result").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    ScrollView {
+                        if let output {
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(output.components(separatedBy: "\n").enumerated()), id: \.offset) { index, line in
+                                    Text(line.isEmpty ? " " : line)
+                                        .font(AOMFont.callout.monospaced())
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(changed.contains(index) ? AOMColor.accent.opacity(0.14) : .clear)
+                                        .accessibilityLabel(changed.contains(index) ? "Changed: \(line)" : line)
+                                }
+                            }
+                            .textSelection(.enabled)
+                        } else {
+                            Text("No result: a step stopped the recipe, or no step is on.")
+                                .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                        }
+                    }
+                    .frame(height: 120).aomListWell()
+                }
+            }
+            Text("Changed lines are shaded and read as “Changed” by VoiceOver.")
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+        }
+    }
+
+    /// Result lines that differ from the original line at the same place.
+    private func changedLines(original: String, result: String) -> [Int] {
+        let before = original.components(separatedBy: "\n")
+        return result.components(separatedBy: "\n").enumerated().compactMap { index, line in
+            before.indices.contains(index) && before[index] == line ? nil : index
+        }
+    }
+
+    // MARK: Actions
+
+    private func select(_ id: UUID?) {
+        selectedID = id
+        draft = id.flatMap { id in store.all.first { $0.id == id } }
+    }
+
+    private func newRecipe() {
+        let names = store.all.map(\.name)
+        var name = "New Recipe"
+        var number = 2
+        while names.contains(name) { name = "New Recipe \(number)"; number += 1 }
+        let recipe = PasteRecipe(name: name, steps: [PasteRecipeStep(.trimWhitespace)])
+        store.upsert(recipe)
+        select(recipe.id)
+    }
+
+    private func duplicate() {
+        guard let source = draft ?? selected else { return }
+        let copy = source.duplicate(existingNames: store.all.map(\.name))
+        store.upsert(copy)
+        select(copy.id)
+    }
+
+    private func deleteSelected() {
+        guard let recipe = selected, !recipe.isBuiltIn else { return }
+        let alert = NSAlert()
+        alert.messageText = "Delete “\(recipe.name)”?"
+        alert.informativeText = "Apps that use it go back to pasting as they did before."
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        store.delete(recipe.id)
+        select(store.all.first?.id)
+    }
+
+    private func save() {
+        guard var recipe = draft, !recipe.isBuiltIn else { return }
+        recipe.name = recipe.name.trimmingCharacters(in: .whitespaces)
+        store.upsert(recipe)
+        select(recipe.id)
+    }
+
+    /// The preview runs off the main thread; a newer edit cancels an older one.
+    private func recompute() {
+        previewTask?.cancel()
+        guard let recipe = draft else { preview = (nil, []); return }
+        let input = sample
+        previewTask = Task {
+            let result = await Task.detached(priority: .userInitiated) { PasteRecipeEngine.preview(recipe, input: input) }.value
+            guard !Task.isCancelled else { return }
+            preview = result
+        }
+    }
+}
+
+/// "When pasting into Terminal, apply Clean Code." One recipe per app.
+struct PasteRecipeAppRules: View {
+    @ObservedObject private var store = PasteRecipeStore.shared
+    @ObservedObject private var clipboard = ClipboardStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            Text("Apply by Itself").font(AOMFont.headline)
+            Text("Pasting from the clipboard panel into one of these apps runs its recipe first. Secrets and Paste Once items always paste as they are, and Paste As › Original skips the recipe once.")
+                .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
+            if store.library.appRules.isEmpty {
+                AOMEmptyState("No Apps Yet", systemImage: "app.badge",
+                              message: "Add an app to give it a recipe of its own.") { Button("Add App…") { addApp() } }
+            } else {
+                List {
+                    ForEach(store.library.appRules) { rule in
+                        HStack {
+                            Text(rule.appName)
+                            Spacer()
+                            Picker("Recipe for \(rule.appName)", selection: Binding(
+                                get: { rule.recipeID },
+                                set: { store.setRule(bundleID: rule.bundleID, appName: rule.appName, recipeID: $0) })) {
+                                ForEach(store.all) { recipe in
+                                    Text(recipe.name).tag(recipe.id)
+                                }
+                            }
+                            .labelsHidden().frame(width: 240)
+                            if store.library.autoRecipe(for: rule.bundleID) == nil {
+                                Label("Not applied: the recipe is off or can't be used", systemImage: "exclamationmark.triangle")
+                                    .labelStyle(.iconOnly).foregroundStyle(AOMColor.warningText)
+                                    .help("Not applied: the recipe is off or can't be used")
+                            }
+                            if clipboard.settings.plainTextAppList.contains(where: { $0.lowercased() == rule.bundleID.lowercased() }) {
+                                Text("Also plain text").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                                    .help("This app is also on the plain-text list: the recipe runs first, and its result is plain text")
+                            }
+                            AOMIconButton("minus.circle", label: "Remove \(rule.appName)") {
+                                store.setRule(bundleID: rule.bundleID, appName: rule.appName, recipeID: nil)
+                            }
+                        }
+                    }
+                }
+                .aomListWell()
+                Button("Add App…") { addApp() }
+            }
+        }
+    }
+
+    private func addApp() {
+        let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"),
+                                       message: "Choose the app that should get a recipe when you paste into it.",
+                                       prompt: "Choose")
+        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return }
+        let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        guard let first = store.all.first else { return }
+        store.setRule(bundleID: id, appName: name, recipeID: first.id)
+    }
+}

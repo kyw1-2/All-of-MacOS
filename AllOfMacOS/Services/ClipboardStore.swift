@@ -890,6 +890,102 @@ final class ClipboardStore: ObservableObject {
         return removed.contains { $0.id == entryID }
     }
 
+    // MARK: 8.17 (U02) notes and tags
+
+    /// Sets or clears an item's note (2,000 characters at most).
+    func setNote(entryID: UUID, note: String?) {
+        guard let index = entries.firstIndex(where: { $0.id == entryID }) else { return }
+        let trimmed = note.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(ClipboardTags.noteLimit)) }
+        entries[index].note = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        scheduleSave()
+    }
+
+    /// Replaces an item's tags with `tags`, normalized and without repeats.
+    func setTags(entryID: UUID, tags: [String]) {
+        guard let index = entries.firstIndex(where: { $0.id == entryID }) else { return }
+        let clean = ClipboardTags.merge([], adding: tags)
+        entries[index].tags = clean.isEmpty ? nil : clean
+        scheduleSave()
+    }
+
+    /// Adds tags to every listed item; returns the items' tags before, for Undo.
+    @discardableResult
+    func addTags(_ tags: [String], to ids: [UUID]) -> [UUID: [String]?] {
+        var before: [UUID: [String]?] = [:]
+        for id in ids {
+            guard let index = entries.firstIndex(where: { $0.id == id }) else { continue }
+            before[id] = entries[index].tags
+            let merged = ClipboardTags.merge(entries[index].tagList, adding: tags)
+            entries[index].tags = merged.isEmpty ? nil : merged
+        }
+        if !before.isEmpty { scheduleSave() }
+        return before
+    }
+
+    /// Removes one tag from the listed items (or from every item when `ids` is nil).
+    @discardableResult
+    func removeTag(_ tag: String, from ids: [UUID]? = nil) -> [UUID: [String]?] {
+        var before: [UUID: [String]?] = [:]
+        let wanted = ids.map(Set.init)
+        for index in entries.indices where wanted?.contains(entries[index].id) ?? true {
+            let current = entries[index].tagList
+            let kept = current.filter { !ClipboardTags.same($0, tag) }
+            guard kept.count != current.count else { continue }
+            before[entries[index].id] = entries[index].tags
+            entries[index].tags = kept.isEmpty ? nil : kept
+        }
+        if !before.isEmpty { scheduleSave() }
+        return before
+    }
+
+    /// Renames a tag on every item; a rename onto an existing tag merges them.
+    @discardableResult
+    func renameTag(_ old: String, to new: String) -> [UUID: [String]?] {
+        let name = ClipboardTags.normalize(new)
+        guard !name.isEmpty else { return [:] }
+        var before: [UUID: [String]?] = [:]
+        for index in entries.indices where entries[index].tagList.contains(where: { ClipboardTags.same($0, old) }) {
+            before[entries[index].id] = entries[index].tags
+            let rest = entries[index].tagList.filter { !ClipboardTags.same($0, old) }
+            entries[index].tags = ClipboardTags.merge(rest, adding: [name])
+        }
+        if !before.isEmpty { scheduleSave() }
+        return before
+    }
+
+    /// Clears notes; returns them for Undo.
+    @discardableResult
+    func clearNotes(_ ids: [UUID]) -> [UUID: String] {
+        var before: [UUID: String] = [:]
+        for id in ids {
+            guard let index = entries.firstIndex(where: { $0.id == id }), let note = entries[index].note else { continue }
+            before[id] = note
+            entries[index].note = nil
+        }
+        if !before.isEmpty { scheduleSave() }
+        return before
+    }
+
+    /// Puts tags back as they were (Undo of the calls above).
+    func restoreTags(_ snapshot: [UUID: [String]?]) {
+        for (id, tags) in snapshot {
+            guard let index = entries.firstIndex(where: { $0.id == id }) else { continue }
+            entries[index].tags = tags
+        }
+        if !snapshot.isEmpty { scheduleSave() }
+    }
+
+    func restoreNotes(_ snapshot: [UUID: String]) {
+        for (id, note) in snapshot {
+            guard let index = entries.firstIndex(where: { $0.id == id }) else { continue }
+            entries[index].note = note
+        }
+        if !snapshot.isEmpty { scheduleSave() }
+    }
+
+    /// Every tag in history with how many items carry it, most used first.
+    var tagCounts: [(tag: String, count: Int)] { ClipboardTags.counts(entries.map(\.tagList)) }
+
     func rename(entryID: UUID, title: String) {
         let title = String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
         guard !title.isEmpty, let index = entries.firstIndex(where: { $0.id == entryID }) else { return }
@@ -943,6 +1039,9 @@ final class ClipboardStore: ObservableObject {
         edited.pinboardIDs = old.pinboardIDs
         edited.expiresAt = old.expiresAt
         edited.burnAfterPaste = old.burnAfterPaste
+        // 8.17 (U02): the note and tags belong to the item, not to its text.
+        edited.note = old.note
+        edited.tags = old.tags
         edited.duplicatedFrom = old.duplicatedFrom
         entries[index] = edited
         digests[edited.id] = nil
@@ -1321,7 +1420,7 @@ final class ClipboardStore: ObservableObject {
     var prepareWriteOverride: (@Sendable ([ClipboardEntry], Bool, String) throws -> [[String: Data]])?
     /// Selection and focus stay responsive while a large rich payload is built.
     /// A newer copy/cancel invalidates this request before replacing the board.
-    func writeAsync(entryIDs: [UUID], plainText: Bool = false, recipe: ClipboardRecipe? = nil,
+    func writeAsync(entryIDs: [UUID], plainText: Bool = false, recipe: ClipboardRewrite? = nil,
                     separator: String = "\n", playSound: Bool = true,
                     shouldCommit: @MainActor () -> Bool = { true }) async throws -> Int {
         let selected = try selectedEntries(entryIDs)

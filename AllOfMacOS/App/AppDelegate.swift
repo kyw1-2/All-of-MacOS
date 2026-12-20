@@ -173,6 +173,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 MicrophonePin.shared.refresh()
                 ConnectionMap.shared.refreshWatching()
                 MenuBarScripts.shared.refresh()
+                // 8.17 (U06): the Trash watcher, only when turned on.
+                UninstallSentinelWatcher.shared.refresh()
                 // 7.2: every launcher row's own hotkey (⌘K › Set Hotkey…).
                 PaletteHotkeyStore.shared.start { AOMLauncherController.shared.run($0) }
             }

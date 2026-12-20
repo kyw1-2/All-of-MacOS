@@ -1,0 +1,199 @@
+import AOMCore
+import AppKit
+import SwiftUI
+
+/// 8.17 (utility spec v2, U02): an item's own note and tags, under its
+/// preview on the Clipboard page. The item's content never changes. A
+/// hidden secret keeps its note hidden until it is shown.
+struct ClipNotesTagsEditor: View {
+    @ObservedObject var store: ClipboardStore
+    let entry: ClipboardEntry
+    let hidden: Bool
+
+    @State private var noteDraft = ""
+    @State private var editingNote = false
+    @State private var tagInput = ""
+    @FocusState private var noteFocused: Bool
+    @FocusState private var tagFocused: Bool
+
+    private var suggestions: [String] {
+        guard tagFocused else { return [] }
+        let have = Set(entry.tagList.map(ClipboardTags.key))
+        return ClipboardTags.suggestions(for: tagInput, from: store.tagCounts).filter { !have.contains(ClipboardTags.key($0)) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            if hidden {
+                Label("Show the secret to see or change its note and tags.", systemImage: "lock")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+            } else {
+                tagsRow
+                noteArea
+            }
+        }
+        .onChange(of: entry.id) { _, _ in editingNote = false; tagInput = "" }
+    }
+
+    private var tagsRow: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            HStack(spacing: AOMSpace.x1) {
+                Image(systemName: "tag").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
+                ScrollView(.horizontal) {
+                    HStack(spacing: AOMSpace.x1) {
+                        ForEach(entry.tagList, id: \.self) { tag in
+                            HStack(spacing: 2) {
+                                Text(tag).font(AOMFont.callout)
+                                Button { remove(tag) } label: { Image(systemName: "xmark").font(AOMFont.caption) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Remove tag \(tag)")
+                            }
+                            .padding(.horizontal, AOMSpace.x2).padding(.vertical, 2)
+                            .background(AOMColor.group, in: Capsule())
+                        }
+                    }
+                }
+                .scrollIndicators(.never)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(ClipboardTags.accessibilityLabel(entry.tagList))
+                TextField("Add tag", text: $tagInput)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 140)
+                    .focused($tagFocused)
+                    .onSubmit { addTyped() }
+                    .help("Type a tag and press Return. Commas add several; # is optional.")
+            }
+            if !suggestions.isEmpty {
+                HStack(spacing: AOMSpace.x1) {
+                    Text("Used before:").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    ForEach(suggestions.prefix(6), id: \.self) { tag in
+                        Button(tag) { add([tag]) }.controlSize(.small)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var noteArea: some View {
+        if editingNote {
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                TextEditor(text: $noteDraft)
+                    .font(AOMFont.body)
+                    .frame(minHeight: 60, maxHeight: 140)
+                    .focused($noteFocused)
+                    .aomListWell()
+                    .accessibilityLabel("Note")
+                HStack {
+                    Text("\(noteDraft.count) of \(ClipboardTags.noteLimit) characters")
+                        .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
+                    Spacer()
+                    Button("Cancel") { editingNote = false }
+                    Button("Save Note") {
+                        store.setNote(entryID: entry.id, note: noteDraft)
+                        editingNote = false
+                    }
+                    .aomPrimaryButton()
+                }
+                .controlSize(.small)
+            }
+        } else if let note = entry.note, entry.hasNote {
+            HStack(alignment: .top, spacing: AOMSpace.x2) {
+                Image(systemName: "note.text").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
+                Text(note).font(AOMFont.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Note: \(note)")
+                Spacer(minLength: AOMSpace.x2)
+                Button("Edit") { beginNote(note) }.controlSize(.small)
+            }
+        } else {
+            Button("Add Note", systemImage: "note.text.badge.plus") { beginNote("") }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help("Why you kept it: a note you can search with note:")
+        }
+    }
+
+    private func beginNote(_ text: String) {
+        noteDraft = text
+        editingNote = true
+        noteFocused = true
+    }
+
+    private func addTyped() {
+        add(ClipboardTags.parse(tagInput))
+        tagInput = ""
+    }
+
+    private func add(_ tags: [String]) {
+        guard !tags.isEmpty else { return }
+        store.setTags(entryID: entry.id, tags: ClipboardTags.merge(entry.tagList, adding: tags))
+    }
+
+    private func remove(_ tag: String) {
+        store.setTags(entryID: entry.id, tags: entry.tagList.filter { !ClipboardTags.same($0, tag) })
+    }
+}
+
+/// The Clipboard page's Tags menu: every tag with its count; choosing one
+/// searches for it. Rename and Delete change every item and can be undone.
+struct ClipTagsToolbarMenu: View {
+    @ObservedObject var store: ClipboardStore
+    let search: (String) -> Void
+    let toast: AOMToastModel
+
+    var body: some View {
+        let counts = store.tagCounts
+        Menu {
+            if counts.isEmpty {
+                Text("No tags yet. Add one under an item's preview.")
+            } else {
+                Section("Show Items Tagged") {
+                    ForEach(counts.prefix(30), id: \.tag) { entry in
+                        Button("\(entry.tag) (\(entry.count))") { search(ClipTagsToolbarMenu.query(for: entry.tag)) }
+                    }
+                }
+                Divider()
+                Menu("Rename Tag") {
+                    ForEach(counts.prefix(30), id: \.tag) { entry in Button(entry.tag) { rename(entry.tag) } }
+                }
+                Menu("Delete Tag") {
+                    ForEach(counts.prefix(30), id: \.tag) { entry in
+                        Button(entry.tag, role: .destructive) { delete(entry.tag, count: entry.count) }
+                    }
+                }
+            }
+            Divider()
+            Button("Items with a Note") { search("has:note") }
+        } label: {
+            Label("Tags", systemImage: "tag")
+        }
+        .help("Your tags and notes: search by tag, rename or delete a tag everywhere")
+    }
+
+    static func query(for tag: String) -> String {
+        tag.contains(" ") ? "tag:\"\(tag)\" " : "tag:\(tag) "
+    }
+
+    private func rename(_ tag: String) {
+        let alert = NSAlert()
+        alert.messageText = "Rename “\(tag)”"
+        alert.informativeText = "Every item with this tag gets the new name. A name that already exists merges the two."
+        let field = NSTextField(string: tag)
+        field.frame = NSRect(x: 0, y: 0, width: 240, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let snapshot = store.renameTag(tag, to: field.stringValue)
+        guard !snapshot.isEmpty else { return }
+        toast.show("Renamed “\(tag)” on \(snapshot.count) \(snapshot.count == 1 ? "item" : "items")", actionTitle: "Undo") {
+            store.restoreTags(snapshot)
+        }
+    }
+
+    private func delete(_ tag: String, count: Int) {
+        let snapshot = store.removeTag(tag)
+        guard !snapshot.isEmpty else { return }
+        toast.show("Removed “\(tag)” from \(snapshot.count) \(snapshot.count == 1 ? "item" : "items"). The items stay.",
+                   actionTitle: "Undo") { store.restoreTags(snapshot) }
+    }
+}

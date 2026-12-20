@@ -475,7 +475,7 @@ final class SystemToolsModel: ObservableObject {
         case .activity: showActivity()
         case .killApps: AOMLauncherController.shared.show(route: .killApps)
         case .relaunchApp: relaunchAppMenu()
-        case .uninstall: reviewUninstall(nil)
+        case .uninstall: uninstallMenu()
         case .loginItems: showLoginItems()
         case .awakeReasons: showAwakeReasons()
         case .resetSavedState: resetSavedState()
@@ -1230,6 +1230,10 @@ final class SystemToolsModel: ObservableObject {
         cleanupReview = nil
         guard !chosen.isEmpty else { return }
         let id: SystemToolID = review.uninstallTarget == nil ? cleanupTool : .uninstall
+        // 8.17 (U06): an app AOM itself removes is never offered again by the Trash watcher.
+        if let target = review.uninstallTarget, chosen.contains(where: { $0.url.standardizedFileURL == target.url.standardizedFileURL }) {
+            UninstallSentinelWatcher.shared.noteUninstalledByAOM(target.bundleID)
+        }
         if let sets = review.duplicateSets {
             // 7.6 (Codex DT01/DT02): set by set, checked right before each move;
             // done only when nothing failed or was held back.

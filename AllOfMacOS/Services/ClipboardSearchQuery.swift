@@ -22,7 +22,8 @@ struct ClipboardSearchQuery {
     private var terms: [Term] = []
 
     private static let tokenExpression = try? NSRegularExpression(pattern: #"(?:[^\s"]|"[^"]*(?:"|$))+"#)
-    static let fields: Set<String> = ["type", "from", "app", "board", "pinboard", "before", "after", "on", "is"]
+    static let fields: Set<String> = ["type", "from", "app", "board", "pinboard", "before", "after", "on", "is",
+                                       "tag", "note", "has"]
 
     init(_ query: String, boards: [ClipboardPinboard]? = nil, now: Date = Date(), calendar: Calendar = .current) {
         guard !query.isEmpty else { return }
@@ -107,6 +108,9 @@ struct ClipboardSearchQuery {
         if let text = entry.text, text.localizedStandardContains(value) { return true }
         if let text = entry.recognizedText, text.localizedStandardContains(value) { return true }
         if entry.kind == .file, entry.fileURLs.contains(where: { $0.path.localizedStandardContains(value) }) { return true }
+        // 8.17 (U02): the person's own words come last — a note or a tag.
+        if let note = entry.note, note.localizedStandardContains(value) { return true }
+        if entry.tagList.contains(where: { $0.localizedStandardContains(ClipboardTags.normalize(value)) }) { return true }
         return false
     }
 
@@ -143,6 +147,19 @@ struct ClipboardSearchQuery {
                 case "pinned": matched = !entry.pinboardIDs.isEmpty
                 case "unpinned": matched = entry.pinboardIDs.isEmpty
                 case "secret", "secrets", "hidden": matched = ClipboardItemClassifier.classify(entry) == .secret
+                default: matched = false
+                }
+            // 8.17 (U02): tag:receipt (same tag, any case; "#" optional), note:refund, has:note, has:tag.
+            case "tag":
+                matched = entry.tagList.contains { ClipboardTags.same($0, term.value) }
+            case "note":
+                // A hidden secret's note is hidden with it.
+                if isHidden() { return term.excluded ? true : false }
+                matched = entry.note?.localizedStandardContains(term.value) ?? false
+            case "has":
+                switch term.value.lowercased() {
+                case "note", "notes": matched = entry.hasNote
+                case "tag", "tags": matched = !entry.tagList.isEmpty
                 default: matched = false
                 }
             case "before", "after", "on":
@@ -187,7 +204,8 @@ extension ClipboardSearchQuery {
             case "before", "after", "on": complete = date(from: value) != nil
             // 7.27: the secret filter the matcher knows is a chip too.
             case "is": complete = ["pinned", "unpinned", "secret", "secrets", "hidden"].contains(value.lowercased())
-            case "from", "app", "board", "pinboard": complete = pieces[1].contains("\"") ? (pieces[1].filter { $0 == "\"" }.count >= 2 && pieces[1].hasSuffix("\"")) : (query.last?.isWhitespace == true || index < parsed.count - 1)
+            case "has": complete = ["note", "notes", "tag", "tags"].contains(value.lowercased())
+            case "from", "app", "board", "pinboard", "tag", "note": complete = pieces[1].contains("\"") ? (pieces[1].filter { $0 == "\"" }.count >= 2 && pieces[1].hasSuffix("\"")) : (query.last?.isWhitespace == true || index < parsed.count - 1)
             default: complete = false
             }
             return complete && seen.insert(token).inserted

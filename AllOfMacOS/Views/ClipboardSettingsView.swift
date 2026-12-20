@@ -291,7 +291,7 @@ struct ClipboardSettingsView: View {
 
     private var privacySection: some View {
         AOMSection("Privacy & Storage",
-                   help: "History is encrypted on this Mac with a key stored in your login Keychain. AOM does not upload clipboard contents or sync them to an account.") {
+                   help: "History is encrypted on this Mac with a key kept in AOM's own folder, readable only by your account. AOM does not upload clipboard contents or sync them to an account.") {
             AOMToggleRow("Hide items that look like passwords or keys",
                          help: "Cards, the stack, the launcher and the Clipboard page show a lock instead of the text of an item that looks like an API key, token, private key or password. Show (or ⌥-click) reveals it until the panel closes. Pasting still uses the full item. This guards the screen, not the stored data.",
                          isOn: $preferences.concealSecrets)

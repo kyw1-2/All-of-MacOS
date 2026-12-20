@@ -117,7 +117,7 @@ struct ClipboardLibraryIntent: Equatable {
     }
 
     @MainActor
-    func write(to store: ClipboardStore, plainText: Bool = false, recipe: ClipboardRecipe? = nil, playSound: Bool = true,
+    func write(to store: ClipboardStore, plainText: Bool = false, recipe: ClipboardRewrite? = nil, playSound: Bool = true,
                current: @MainActor () -> ClipboardEntry?) async throws -> String {
         var title = ""
         _ = try await commit(to: store, plainText: plainText, recipe: recipe, playSound: playSound, current: current) { live in
@@ -139,7 +139,7 @@ struct ClipboardLibraryIntent: Equatable {
     /// A successful write can then reorder the list; the store's subsequent
     /// Paste Once hook belongs to that write, not to a new selection.
     @MainActor
-    private func commit(to store: ClipboardStore, plainText: Bool, recipe: ClipboardRecipe?, playSound: Bool,
+    private func commit(to store: ClipboardStore, plainText: Bool, recipe: ClipboardRewrite?, playSound: Bool,
                         current: @MainActor () -> ClipboardEntry?,
                         onAdmission: @MainActor (ClipboardEntry) -> Void) async throws -> Int {
         try Task.checkCancellation()
@@ -511,6 +511,8 @@ struct ClipboardStudioView: View {
         }
         // 8.16 (N06): Save as Runbook… from the Paste Stack, and the runbook list.
         .modifier(PasteRunbookPageSheets())
+        // 8.17 (U01): the Recipes sheet.
+        .modifier(PasteRecipePageSheet())
         .alert("Rename Pinboard", isPresented: Binding(get: { boardBeingRenamed != nil },
                                                        set: { if !$0 { boardBeingRenamed = nil } })) {
             TextField("Name", text: $boardNameDraft)
@@ -1176,6 +1178,26 @@ struct ClipboardStudioView: View {
         if entry.text != nil, !entry.hasImageRepresentation, entry.fileURLs.isEmpty, !ClipboardSecretDisplay.conceals(entry) {
             Button("Pin as Card") { if let now = resolve() { ReferenceCardController.shared.pin(entry: now) } }
         }
+        // 8.17 (U02): tags and the note, never on a hidden secret.
+        if !ClipboardSecretDisplay.conceals(entry) {
+            Menu("Tags") {
+                ForEach(store.tagCounts.prefix(12), id: \.tag) { known in
+                    Toggle(known.tag, isOn: Binding(
+                        get: { entry.tagList.contains { ClipboardTags.same($0, known.tag) } },
+                        set: { on in
+                            if on { store.addTags([known.tag], to: [entry.id]) } else { store.removeTag(known.tag, from: [entry.id]) }
+                        }))
+                }
+                if !store.tagCounts.isEmpty { Divider() }
+                Button("Add Tags…") { promptForTags(entry.id) }
+            }
+            if entry.hasNote {
+                Button("Clear Note") {
+                    let snapshot = store.clearNotes([entry.id])
+                    toast.show("Note cleared", actionTitle: "Undo") { store.restoreNotes(snapshot) }
+                }
+            }
+        }
         if entry.kind == .text || entry.kind == .link {
             Button("Copy as Plain Text") {
                 copy(item, fromRow: fromRow, plainText: true)
@@ -1184,9 +1206,11 @@ struct ClipboardStudioView: View {
             if !ClipboardSecretDisplay.conceals(entry) {
                 Menu("Copy As") {
                     ForEach(ClipboardRecipe.allCases) { recipe in
-                        Button(recipe.title) { copy(item, fromRow: fromRow, recipe: recipe) }
+                        Button(recipe.title) { copy(item, fromRow: fromRow, recipe: .builtIn(recipe)) }
                             .help(recipe.help)
                     }
+                    // 8.17 (U01): the person's own recipes.
+                    PasteRecipeMenuSection { copy(item, fromRow: fromRow, recipe: .recipe($0)) }
                 }
             }
         }
@@ -1252,6 +1276,8 @@ struct ClipboardStudioView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.x4) {
                     readingSurface(entry, hidden: hidden)
+                    // 8.17 (U02): the item's own note and tags.
+                    ClipNotesTagsEditor(store: store, entry: entry, hidden: hidden)
                     if !hidden, !entry.fileURLs.isEmpty {
                         Button("Show in Finder", systemImage: "folder") {
                             revealFiles(liveEntry(addressedTo: entry.id), version: entry.contentVersion)
@@ -1656,6 +1682,10 @@ struct ClipboardStudioView: View {
             .help("Clipboard inspector and history options")
         }
         ToolbarItem(placement: .automatic) { PasteRunbooksToolbarMenu() }
+        ToolbarItem(placement: .automatic) { PasteRecipesToolbarButton() }
+        ToolbarItem(placement: .automatic) {
+            ClipTagsToolbarMenu(store: store, search: { search.query = $0 }, toast: toast)
+        }
         ToolbarItem(placement: .primaryAction) {
             Menu {
                 Button("New Text Item…") { newText = ""; showingNewTextSheet = true }
@@ -1815,8 +1845,27 @@ struct ClipboardStudioView: View {
         controller.showStack(startCollecting: false)
     }
 
+    /// 8.17 (U02): "receipt, refund" adds two tags.
+    private func promptForTags(_ id: UUID) {
+        let alert = NSAlert()
+        alert.messageText = "Add Tags"
+        alert.informativeText = "Separate tags with commas. # is optional."
+        let field = NSTextField(string: "")
+        field.placeholderString = "receipt, refund"
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Add")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let tags = ClipboardTags.parse(field.stringValue)
+        guard !tags.isEmpty else { return }
+        let snapshot = store.addTags(tags, to: [id])
+        toast.show("Tagged \(tags.joined(separator: ", "))", actionTitle: "Undo") { store.restoreTags(snapshot) }
+    }
+
     private func copy(_ item: ClipboardLibraryIntent, fromRow: Bool = false, plainText: Bool = false,
-                      recipe: ClipboardRecipe? = nil) {
+                      recipe: ClipboardRewrite? = nil) {
         let id = fromRow ? nil : item.id
         let row = fromRow ? item.id : nil
         guard !PresetManager.isUIPreview, item.resolve(liveEntry(expecting: id, addressedTo: row)) != nil else { return }
@@ -2054,6 +2103,11 @@ private struct ClipboardStudioCard: View, Equatable {
     @ViewBuilder private var metadata: some View {
         if concealed {
             Text("Hidden")
+        } else if let note = entry.note, entry.hasNote {
+            // 8.17 (U02): a note's first line, 60 characters at most; the whole note in help and VoiceOver.
+            Label(String((note.split(separator: "\n").first.map(String.init) ?? note).prefix(60)), systemImage: "note.text")
+                .help(note)
+                .accessibilityLabel("Note: \(note)")
         } else if entry.kind == .text {
             let cached = characters?.version == entry.contentVersion ? characters?.count : nil
             if let count = cached ?? ClipboardCardSnippet.immediateCount(entry.text) {

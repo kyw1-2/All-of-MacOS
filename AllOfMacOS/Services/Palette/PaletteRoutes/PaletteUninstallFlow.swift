@@ -200,6 +200,8 @@ final class PaletteUninstallFlow: ObservableObject {
         phase = .moving
         let ticket = generation
         let app = self.app, name = self.name
+        // 8.17 (U06): an app AOM itself removes is never offered again by the Trash watcher.
+        if includesApp { UninstallSentinelWatcher.shared.noteUninstalledByAOM(review.bundleID) }
         Task.detached(priority: .userInitiated) {
             let result = Result { () throws -> CleanupTools.TrashOutcome in
                 let isRunning: (String) -> Bool = {

@@ -1,0 +1,89 @@
+import AOMCore
+import AppKit
+import Combine
+
+/// 8.17 (U01): the person's own paste recipes and the apps that get one by
+/// themselves. Recipes hold steps and patterns, never clip content, so the
+/// file is plain JSON beside the clipboard history. A file from before 8.17
+/// does not exist: the six built-ins are always there.
+@MainActor
+final class PasteRecipeStore: ObservableObject {
+    static let shared = PasteRecipeStore()
+
+    @Published private(set) var library = PasteRecipeLibrary()
+    @Published private(set) var lastError: String?
+    /// The Recipes sheet on the Clipboard page.
+    @Published var showsStudio = false
+
+    private let fileURL: URL?
+
+    convenience init() { self.init(fileURL: Self.defaultURL) }
+
+    init(fileURL: URL?) {
+        self.fileURL = fileURL
+        load()
+    }
+
+    static var defaultURL: URL? {
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return nil }
+        return AOMSupportDirectory.folder("Clipboard").appendingPathComponent("paste-recipes-v1.json")
+    }
+
+    var recipes: [PasteRecipe] { library.recipes }
+    var all: [PasteRecipe] { library.all }
+
+    func load() {
+        guard let fileURL, FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        do {
+            library = try JSONDecoder().decode(PasteRecipeLibrary.self, from: Data(contentsOf: fileURL))
+        } catch {
+            // A damaged file is kept for the person to look at, never overwritten silently.
+            lastError = "Paste recipes couldn't be read, so they weren't loaded. The file was left as it is."
+        }
+    }
+
+    private func save() {
+        guard let fileURL, lastError == nil else { return }
+        do {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(library).write(to: fileURL, options: .atomic)
+        } catch {
+            lastError = "Paste recipes couldn't be saved: \(error.localizedDescription)"
+        }
+    }
+
+    /// Saves a new or edited recipe (built-ins can't be changed; they are duplicated first).
+    func upsert(_ recipe: PasteRecipe) {
+        guard !recipe.isBuiltIn else { return }
+        if let index = library.recipes.firstIndex(where: { $0.id == recipe.id }) { library.recipes[index] = recipe }
+        else { library.recipes.append(recipe) }
+        save()
+    }
+
+    func delete(_ id: UUID) {
+        library.deleteRecipe(id)
+        save()
+    }
+
+    func setRule(bundleID: String, appName: String, recipeID: UUID?) {
+        library.setRule(bundleID: bundleID, appName: appName, recipeID: recipeID)
+        save()
+    }
+
+    /// For tests and previews.
+    func replaceLibrary(_ library: PasteRecipeLibrary) {
+        self.library = library
+        save()
+    }
+
+    /// The recipe the panel applies by itself when pasting into `bundleID`.
+    /// Never for an image, a file or a secret: those paste as they are.
+    func autoRewrite(for bundleID: String?, entries: [ClipboardEntry], isSecret: (ClipboardEntry) -> Bool) -> ClipboardRewrite? {
+        guard let recipe = library.autoRecipe(for: bundleID), !entries.isEmpty,
+              entries.allSatisfy({ ($0.kind == .text || $0.kind == .link) && $0.text != nil && $0.fileURLs.isEmpty && !isSecret($0) })
+        else { return nil }
+        return .recipe(recipe)
+    }
+}

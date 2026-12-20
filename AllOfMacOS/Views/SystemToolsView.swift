@@ -192,6 +192,10 @@ struct SystemToolsView: View {
         .onReceive(SystemToolsRequests.shared.$pendingFreeUpSpace.filter { $0 }.receive(on: DispatchQueue.main)) { _ in
             if SystemToolsRequests.shared.takeFreeUpSpace() { model.selectCleanup(.folderSizes); model.showFreeUpSpace = true }
         }
+        // 8.17 (U06): the Trash watcher's Review… opens the leftovers review here.
+        .onReceive(SystemToolsRequests.shared.$pendingTrashedApp.compactMap { $0 }.receive(on: DispatchQueue.main)) { _ in
+            if let offer = SystemToolsRequests.shared.takeTrashedApp() { model.reviewTrashedApp(offer) }
+        }
         .onAppear {
             if PresetManager.isUIPreview {
                 if ProcessInfo.processInfo.arguments.contains("--aom-preview-displays") {

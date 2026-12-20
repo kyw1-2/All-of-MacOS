@@ -52,6 +52,14 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
     /// later if it still holds that copy.
     public var burnAfterPaste: Bool? = nil
     public var pastesOnce: Bool { burnAfterPaste ?? false }
+    /// 8.17 (utility spec v2, U02, after Pastebot's notes and CopyQ's notes
+    /// and tags): why the item was kept, and the person's own tags. Separate
+    /// from the content, so editing the text keeps them. Optional so older
+    /// archives read as "no note, no tags"; stored inside the encrypted archive.
+    public var note: String? = nil
+    public var tags: [String]? = nil
+    public var tagList: [String] { tags ?? [] }
+    public var hasNote: Bool { !(note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// True once `expiresAt` has passed.
     public func hasExpired(at now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }

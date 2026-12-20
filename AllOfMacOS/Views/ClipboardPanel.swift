@@ -521,7 +521,8 @@ final class ClipboardPanelController {
         state.status = "\(state.stack.count) items queued. Choose Paste Next or enable ⌘V in Paste Stack."
     }
 
-    func paste(ids: [UUID], plainText: Bool = false, recipe: ClipboardRecipe? = nil, dismissAfterCopy: Bool = false,
+    func paste(ids: [UUID], plainText: Bool = false, recipe: ClipboardRewrite? = nil, dismissAfterCopy: Bool = false,
+               autoRecipe: Bool = true,
                stackRequest: (order: ClipboardStackOrder, entry: ClipboardEntry)? = nil) {
         guard !ids.isEmpty, !slidingOut, !state.isSearchPending else { return }
         pasteTask?.cancel()
@@ -529,6 +530,18 @@ final class ClipboardPanelController {
         let target = destination
         let canPaste = store.settings.pasteDirectly && target.map { !$0.isTerminated } == true && AXIsProcessTrusted()
         let versionAtRequest = dismissalGeneration
+        // 8.17 (U01): an app with a recipe of its own gets it, unless a recipe,
+        // plain text or Original was asked for. Never a secret or Paste Once item.
+        var recipe = recipe
+        var autoApplied: String?
+        if recipe == nil, !plainText, autoRecipe, stackRequest == nil {
+            let entries = ids.compactMap { id in store.entries.first { $0.id == id } }
+            if let auto = PasteRecipeStore.shared.autoRewrite(for: target?.bundleIdentifier, entries: entries,
+                                                              isSecret: { ClipboardIntelligence.shared.itemClass($0) == .secret || $0.pastesOnce }) {
+                recipe = auto
+                autoApplied = auto.title
+            }
+        }
         self.pasteTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let stillCurrent = { [self] in
@@ -551,6 +564,10 @@ final class ClipboardPanelController {
                     shouldCommit: { [self] in self.dismissalGeneration == versionAtRequest && stillCurrent() })
             } catch is CancellationError { return }
             catch let error as ClipboardRecipeError { report("Not pasted because \(error.localizedDescription)."); return }
+            catch let error as PasteRecipeError {
+                report("Not pasted because \(error.localizedDescription)" + (autoApplied.map { " (recipe “\($0)”). Paste As › Original skips it." } ?? "."))
+                return
+            }
             catch { report(error.localizedDescription); return }
             guard !Task.isCancelled, dismissalGeneration == versionAtRequest, stillCurrent() else { return }
             guard canPaste, let target, !target.isTerminated else {
@@ -574,6 +591,7 @@ final class ClipboardPanelController {
                 ClipboardIntelligence.shared.recordPaste(entryIDs: ids, destination: target, store: store)
                 ClipboardAudioFeedback.paste()
                 complete()
+                if let autoApplied { report("Pasted with recipe “\(autoApplied)”. Paste As › Original skips it.") }
             case .clipboardChanged: report("Clipboard changed before pasting. Choose the item again.")
             case .permissionDenied: report("Item copied. Enable Accessibility access to paste directly.")
             case .unavailable, .activationTimedOut: report("Destination unavailable. Item copied without pasting.")
