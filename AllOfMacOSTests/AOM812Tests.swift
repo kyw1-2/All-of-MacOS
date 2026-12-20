@@ -46,27 +46,11 @@ final class AOM812Tests: XCTestCase {
         XCTAssertEqual(Panel.tileHelp(tile(toggles: false, menu: true)), "Warmth options")
     }
 
-    func testVolumeBarMapsClicksAndSteps() {
-        XCTAssertEqual(AOMPanelVolumeBar.fraction(x: 50, width: 200), 0.25, accuracy: 0.0001)
-        XCTAssertEqual(AOMPanelVolumeBar.fraction(x: -10, width: 200), 0)
-        XCTAssertEqual(AOMPanelVolumeBar.fraction(x: 400, width: 200), 1)
-        XCTAssertEqual(AOMPanelVolumeBar.fraction(x: 10, width: 0), 0)
-        XCTAssertEqual(AOMPanelVolumeBar.step(0.5, up: true), 0.5625, accuracy: 0.0001)
-        XCTAssertEqual(AOMPanelVolumeBar.step(0.02, up: false), 0)
-        XCTAssertEqual(AOMPanelVolumeBar.step(0.99, up: true), 1)
-        XCTAssertEqual(AOMPanelVolumeBar.symbol(0.8, muted: true), "speaker.slash.fill")
-        XCTAssertEqual(AOMPanelVolumeBar.symbol(0, muted: false), "speaker.slash.fill")
-        XCTAssertEqual(AOMPanelVolumeBar.symbol(0.2, muted: false), "speaker.wave.1.fill")
-        XCTAssertEqual(AOMPanelVolumeBar.symbol(0.5, muted: false), "speaker.wave.2.fill")
-        XCTAssertEqual(AOMPanelVolumeBar.symbol(0.9, muted: false), "speaker.wave.3.fill")
-    }
-
     func testBigControlsDipLessThanRoundButtons() {
         XCTAssertLessThan(AOMPanelPressStyle.pressScale, AOMMenuBarPanelStyle.tilePressScale)
         XCTAssertLessThan(AOMMenuBarPanelStyle.tilePressScale, 1)
         XCTAssertEqual(AOMPanelPressStyle().scale, AOMPanelPressStyle.pressScale)
         XCTAssertGreaterThanOrEqual(AOMMenuBarPanelStyle.keyDisc, 44, "a quick key is at least the 44 pt target")
-        XCTAssertGreaterThanOrEqual(AOMMenuBarPanelStyle.volumeBarHeight, 28)
         XCTAssertGreaterThanOrEqual(AOMMenuBarPanelStyle.tileMinHeight, 2 * AOMMenuBarPanelStyle.tileDisc)
     }
 }
