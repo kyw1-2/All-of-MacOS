@@ -226,6 +226,8 @@ struct ClipboardPinboardTabs: View {
     let onRecolor: (ClipboardPinboard, String) -> Void
     let onDelete: (ClipboardPinboard) -> Void
     let onPin: (UUID, ClipboardPinboard) -> Void
+    /// 8.15 (C02): the board's Smart Rules sheet.
+    var onSmartRules: ((ClipboardPinboard) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: AOMSpace.x1) {
@@ -274,6 +276,9 @@ struct ClipboardPinboardTabs: View {
                                     }
                                 }
                             }
+                        }
+                        if let onSmartRules {
+                            Button("Smart Rules…") { onSmartRules(board) }
                         }
                         Divider()
                         Button("Delete Pinboard…", role: .destructive) { onDelete(board) }

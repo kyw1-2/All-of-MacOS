@@ -222,6 +222,8 @@ struct ClipboardStudioView: View {
     @State private var previewID: UUID?
     /// 7.48: a pinboard being renamed from its tab's menu, and the new name.
     @State private var boardBeingRenamed: ClipboardPinboard?
+    /// 8.15 (C02): the pinboard whose Smart Rules are open.
+    @State private var smartRulesBoard: ClipboardPinboard?
     @State private var boardNameDraft = ""
 
     private let boardColors = ["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray"]
@@ -499,6 +501,9 @@ struct ClipboardStudioView: View {
         .onChange(of: preferences.concealSecrets) { _, _ in
             previewID = nil
             cancelRename()
+        }
+        .sheet(item: $smartRulesBoard) { board in
+            SmartPinboardRulesSheet(board: board, store: store)
         }
         .alert("Rename Pinboard", isPresented: Binding(get: { boardBeingRenamed != nil },
                                                        set: { if !$0 { boardBeingRenamed = nil } })) {
@@ -1679,7 +1684,8 @@ struct ClipboardStudioView: View {
                                   guard let entry = liveEntry(addressedTo: id),
                                         ClipboardStudioDrag.canPin(entry, to: board.id) else { return }
                                   togglePin(entry, boardID: board.id)
-                              })
+                              },
+                              onSmartRules: { smartRulesBoard = $0 })
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 

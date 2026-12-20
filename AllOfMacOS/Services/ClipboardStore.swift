@@ -560,6 +560,8 @@ final class ClipboardStore: ObservableObject {
                 digests[entry.id] = digest
             }
             trim()
+            // 8.15 (C02): Smart Rules pin a new copy before anyone hears of it.
+            fileBySmartRules(capturedID)
             scheduleSave()
             if entries.contains(where: { $0.id == capturedID }) { onCapture?(capturedID) }
             scheduleImageIndexing()
