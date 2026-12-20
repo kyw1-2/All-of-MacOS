@@ -61,7 +61,9 @@ final class ClipboardPanelController {
         let rows = CGFloat(state.stack.count) * (AOMSize.rowDouble + 1)
         let content: CGFloat = state.stack.isEmpty ? 190 : rows
         let notice: CGFloat = state.stackNotice.isEmpty && state.stackRouting != .unavailable ? 0 : AOMSize.rowDouble
-        let height = min(content + 106 + AOMSize.rowSingle + notice, min(600, limit - 40))
+        // 8.16 (N06): a runbook's next step, its label and hint, under the bar.
+        let step: CGFloat = state.stackRunbook != nil && !state.stack.isEmpty ? AOMSize.rowDouble * 2 : 0
+        let height = min(content + 106 + AOMSize.rowSingle + notice + step, min(600, limit - 40))
         var frame = window.frame; frame.origin.y += frame.height - height; frame.size.height = height
         window.setFrame(frame, display: true)
     }

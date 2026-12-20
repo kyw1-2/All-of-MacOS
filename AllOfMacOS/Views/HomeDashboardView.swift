@@ -339,6 +339,7 @@ struct AOMHomeView: View {
                 .fixedSize()
                 .help("Open Setup Guide, Menu Bar or another utility")
                 .accessibilityLabel("More links and utilities")
+                .aomCoachAnchor("home.quickLinks")
             }
             AOMDivider()
             WorkspaceDestinationKey(title: "Displays", symbol: "display") { DisplayMenu.present() }
@@ -574,6 +575,7 @@ struct AOMHomeView: View {
             .fixedSize()
             .help(showsOverview ? "Pause AOM, or open All Tools or Activity" : "Pause AOM, or open Now or Activity")
             .accessibilityLabel("Status menu")
+            .aomCoachAnchor("home.pause")
         case .paused:
             Button {
                 if !appState.globalEnabled { appState.toggleGlobalEnabled() }
@@ -1072,6 +1074,7 @@ struct AOMHomeView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Quick Actions")
+        .aomCoachAnchor("home.quickActions")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("workspace.actions", ["total": plan.total, "expanded": showAllCommands])
 #endif

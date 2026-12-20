@@ -269,6 +269,7 @@ struct AudioWorkspaceView: View {
             .toggleStyle(.switch)
             .help(service.soundEnabled ? "Turn off app audio processing" : "Apply saved app levels, outputs and effects")
             .accessibilityLabel("App mixing")
+            .aomCoachAnchor("audio.mixing")
     }
 
     private var mixerStatus: AOMStatus {

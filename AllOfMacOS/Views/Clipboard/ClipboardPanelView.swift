@@ -603,6 +603,19 @@ struct ClipboardPanelView: View {
         .contentShape(Rectangle())
     }
 
+    /// 8.16 (N08): hold a card over a closed, unlocked pinboard and it opens;
+    /// drop on one of its cards to place it there. Letting go anywhere else
+    /// returns to the board you were on.
+    private func springTab(_ id: UUID?, key: String, name: String, targeted: Bool) {
+        guard let id, store.isBoardOpen(id), !targeted || state.board != id else {
+            state.spring.exit(key)
+            return
+        }
+        let previous = state.board
+        state.spring.targeted(key, targeted, sentence: AOMSpringLoading.sentence("pin to", name),
+                              open: { state.selectBoard(id) }, revert: { state.selectBoard(previous) })
+    }
+
     private func boardButton(_ name: String, color: Color, icon: String?, id: UUID?) -> some View {
         Button {
             // 8.9 (R-242): a locked pinboard opens after Touch ID.
@@ -619,6 +632,9 @@ struct ClipboardPanelView: View {
         // The name stays readable to VoiceOver while search hides it.
         .accessibilityLabel(name)
         .aomDropTarget(dropTargetTab == (id?.uuidString ?? "history"), radius: (AOMIcon.hitArea + AOMSpace.x0_5) / 2)
+        .modifier(ClipboardSpringTabFeedback(spring: state.spring, key: id?.uuidString ?? "history",
+                                             sentence: AOMSpringLoading.sentence("pin to", name),
+                                             radius: (AOMIcon.hitArea + AOMSpace.x0_5) / 2))
         .accessibilityIdentifier("PasteStylePinboard_\(id?.uuidString ?? "clipboard-history")")
         .accessibilityAddTraits(.aomSelected(state.board == id))
         .onDrag {
@@ -632,6 +648,7 @@ struct ClipboardPanelView: View {
             set: { targeted in
                 let key = id?.uuidString ?? "history"
                 if targeted, id != nil { dropTargetTab = key } else if dropTargetTab == key { dropTargetTab = nil }
+                springTab(id, key: key, name: name, targeted: targeted)
             })) { providers in
             if let id, let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(PasteClipboardDrag.boardType) }) {
                 provider.loadDataRepresentation(forTypeIdentifier: PasteClipboardDrag.boardType) { data, _ in
@@ -643,6 +660,7 @@ struct ClipboardPanelView: View {
             guard let id, let provider = providers.first(where: {
                 $0.hasItemConformingToTypeIdentifier(PasteClipboardDrag.entryType)
             }) else { return false }
+            state.spring.drop()
             // Paste: dragging a card from one pinboard onto another moves it;
             // holding ⌥ copies (a separate copy while each item stays on one
             // pinboard). Dragging out of History always adds.
@@ -933,4 +951,19 @@ struct ClipboardPanelView: View {
         switch kind { case .text: return "text.alignleft"; case .link: return "link"; case .image: return "photo"; case .file: return "doc"; case .color: return "paintpalette" }
     }
 
+}
+
+
+/// 8.16 (N08): the hold's outline and, once open, what a drop does.
+struct ClipboardSpringTabFeedback: ViewModifier {
+    @ObservedObject var spring: AOMSpringLoader
+    let key: String
+    let sentence: String
+    var radius: CGFloat = AOMRadius.control
+
+    func body(content: Content) -> some View {
+        content.aomSpringFeedback(dwelling: spring.state.dwellingKey == key,
+                                  open: spring.state.openKey == key && !spring.state.dropped,
+                                  sentence: sentence, radius: radius)
+    }
 }

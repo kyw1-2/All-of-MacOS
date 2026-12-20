@@ -628,6 +628,7 @@ struct StatisticsView: View {
                     AOMToolbarSearchField(text: $query, prompt: "Filter events", focusRequest: $requestFind)
                         .frame(width: narrow ? 160 : 194)
                         .accessibilityLabel("Filter events by input or automation name")
+                        .aomCoachAnchor("activity.filter")
                         .help("Find an input or automation in this period (⌘F)")
                     Picker("Event type", selection: $runsOnly) {
                         Text("Runs").tag(true)

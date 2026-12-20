@@ -532,6 +532,8 @@ struct FilesPaneColumn: View {
     let send: ([URL], URL, Bool) -> Bool
     @State private var targeted = false
     @Namespace private var dragScope
+    /// 8.16 (N08): holding dragged files over a folder row opens it.
+    @StateObject private var spring = AOMSpringLoader()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -564,6 +566,7 @@ struct FilesPaneColumn: View {
                 }
                 Button("Choose Folder…") { model.choose() }.controlSize(.small)
                     .help("Choose another folder for this pane")
+                    .aomCoachAnchor("files.chooseFolder")
                     .accessibilityLabel("Choose folder for \(model.side) pane")
             }
             .padding(.horizontal, AOMSpace.x3)
@@ -586,7 +589,23 @@ struct FilesPaneColumn: View {
             }
         }
         .aomDropTarget(targeted, radius: AOMRadius.dropZone)
-        .dropDestination(for: URL.self) { urls, _ in drop(urls) } isTargeted: { targeted = $0 }
+        .overlay(alignment: .top) {
+            if spring.state.openKey != nil, !spring.state.dropped {
+                Label(AOMSpringLoading.sentence("copy into", model.folder.lastPathComponent) + " · ⌘ moves",
+                      systemImage: "arrow.down.circle.fill")
+                    .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
+                    .padding(.horizontal, AOMSpace.x3).padding(.vertical, AOMSpace.x1)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(AOMColor.accent, lineWidth: 1))
+                    .padding(.top, AOMSize.rowSingle + AOMSpace.x4)
+                    .allowsHitTesting(false)
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            spring.drop()
+            return drop(urls)
+        } isTargeted: { targeted = $0 }
+        .aomCoachAnchor(model.side == "left" ? "files.leftPane" : "files.rightPane")
     }
 
     @ViewBuilder private var fileList: some View {
@@ -620,6 +639,7 @@ struct FilesPaneColumn: View {
             .onTapGesture(count: 2) { open(item) }
             .accessibilityAction(named: "Open") { open(item) }
             .modifier(FilesPaneRowDrag(model: model, item: item, scope: dragScope))
+            .modifier(FilesSpringFolderRow(item: item, model: model, spring: spring, send: send))
             .contextMenu {
                 let urls = model.urls(for: item)
                 let issue = FilesDualPanePlan.firstObstacle(urls, into: destination)
@@ -675,6 +695,67 @@ private struct FilesPaneRowDrag: ViewModifier {
                 }
                 return NSItemProvider(object: url as NSURL)
             }
+        }
+    }
+}
+
+
+/// 8.16 (N08): a folder row is a drop target of its own. Dropped files go
+/// into that folder; held there for a moment, the pane opens it so the drop
+/// can land further in. Letting go anywhere else returns the pane to where
+/// it was.
+private struct FilesSpringFolderRow: ViewModifier {
+    let item: FilesPaneModel.Item
+    let model: FilesPaneModel
+    @ObservedObject var spring: AOMSpringLoader
+    let send: ([URL], URL, Bool) -> Bool
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        if item.isFolder, !FilesPageSamples.enabled {
+            content
+                .aomSpringFeedback(dwelling: spring.state.dwellingKey == item.id, open: false, sentence: "")
+                .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+                    spring.drop()
+                    let destination = item.url
+                    let move = NSEvent.modifierFlags.contains(.command)
+                    FilesDroppedURLs.load(providers) { urls in _ = send(urls, destination, move) }
+                    return true
+                }
+                .onChange(of: targeted) { _, inside in
+                    let back = model.folder
+                    let folder = item.url
+                    spring.targeted(item.id, inside, sentence: AOMSpringLoading.sentence("copy into", folder.lastPathComponent),
+                                    open: { model.open(folder, remember: false) },
+                                    revert: { model.open(back, remember: false) })
+                }
+        } else {
+            content
+        }
+    }
+}
+
+/// File URLs from a drop's providers, delivered once on the main queue.
+enum FilesDroppedURLs {
+    private final class Box: @unchecked Sendable {
+        let lock = NSLock()
+        var urls: [URL] = []
+        func add(_ url: URL) { lock.lock(); urls.append(url); lock.unlock() }
+    }
+
+    static func load(_ providers: [NSItemProvider], then deliver: @escaping @MainActor ([URL]) -> Void) {
+        let box = Box()
+        let group = DispatchGroup()
+        for provider in providers where provider.canLoadObject(ofClass: URL.self) {
+            group.enter()
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                if let url, url.isFileURL { box.add(url) }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            let urls = box.urls
+            MainActor.assumeIsolated { if !urls.isEmpty { deliver(urls) } }
         }
     }
 }

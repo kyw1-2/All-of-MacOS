@@ -1099,6 +1099,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     /// panels and modules (8.14: ten places set the tab and showed the
     /// window in two lines each).
     @MainActor
+    /// 8.16 (N02): the window the coach draws over when its control is not on screen.
+    var mainWindowForCoach: NSWindow? { mainWindow }
+
     func showMainWindow(on tab: AOMMainTab) {
         appState?.selectedMainTab = tab
         showMainWindow()

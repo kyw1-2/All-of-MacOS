@@ -239,6 +239,7 @@ struct FolderRulesHeader: View {
                 .toggleStyle(.switch)
                 .help(moduleOn ? (on ? "Turns Folder Rules off" : "Turns Folder Rules on") : runHelp)
                 .accessibilityLabel("Folder Rules")
+                .aomCoachAnchor("folderRules.toggle")
                 .disabled(!moduleOn)
         }
         AOMModuleOffNotice(.folderRules)

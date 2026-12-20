@@ -208,6 +208,7 @@ struct TextActionsPage: View {
             // section chrome and the list's insets also need room.
             .frame(height: 3 * (AOMSize.rowDetail + 2 * AOMSpace.rowPadding) + AOMSpace.x12)
             .accessibilityLabel("Bar and Apps")
+            .aomCoachAnchor("textActions.bar")
         }
     }
 

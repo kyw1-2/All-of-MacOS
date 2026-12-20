@@ -244,6 +244,7 @@ struct ClipboardStudioView: View {
         }
         .help(on ? "Searching by meaning; click to match words" : "Search by meaning")
         .accessibilityLabel("Search by meaning")
+        .aomCoachAnchor("clipboard.meaning")
         .accessibilityValue(on ? "On" : "Off")
         .accessibilityAddTraits(.aomIf(on, .isSelected))
     }
@@ -325,6 +326,7 @@ struct ClipboardStudioView: View {
                 .disabled(!state.canPause && !state.canResume)
                 .help(state.canResume ? "Resume clipboard history" : "Pause history until you resume")
                 .accessibilityLabel("Save clipboard history")
+                .aomCoachAnchor("clipboard.saveHistory")
             if case .paused(let resumes) = state.status {
                 AOMStatusPill(resumes ? "Timed pause" : "Paused", tone: .neutral, symbol: "pause.fill")
             }
@@ -374,6 +376,7 @@ struct ClipboardStudioView: View {
                 .labelsHidden()
                 .fixedSize()
                 .accessibilityLabel("Search scope")
+                .aomCoachAnchor("clipboard.searchScope")
                 .help("Search all lists or just this pinboard. Keep the same words and filters.")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 .aomPreviewSection("clipboard.pinboard.scope", [
@@ -404,6 +407,7 @@ struct ClipboardStudioView: View {
             }
             .buttonStyle(AOMSoftButtonStyle())
             .accessibilityLabel("Open Shelf")
+            .aomCoachAnchor("clipboard.openShelf")
             .help("Browse and paste recent copies without leaving your app")
         }
         .padding(.horizontal, AOMSpace.pageMargin)
@@ -505,6 +509,8 @@ struct ClipboardStudioView: View {
         .sheet(item: $smartRulesBoard) { board in
             SmartPinboardRulesSheet(board: board, store: store)
         }
+        // 8.16 (N06): Save as Runbook… from the Paste Stack, and the runbook list.
+        .modifier(PasteRunbookPageSheets())
         .alert("Rename Pinboard", isPresented: Binding(get: { boardBeingRenamed != nil },
                                                        set: { if !$0 { boardBeingRenamed = nil } })) {
             TextField("Name", text: $boardNameDraft)
@@ -1645,6 +1651,7 @@ struct ClipboardStudioView: View {
             }
             .help("Clipboard inspector and history options")
         }
+        ToolbarItem(placement: .automatic) { PasteRunbooksToolbarMenu() }
         ToolbarItem(placement: .primaryAction) {
             Menu {
                 Button("New Text Item…") { newText = ""; showingNewTextSheet = true }
@@ -1685,7 +1692,9 @@ struct ClipboardStudioView: View {
                                         ClipboardStudioDrag.canPin(entry, to: board.id) else { return }
                                   togglePin(entry, boardID: board.id)
                               },
-                              onSmartRules: { smartRulesBoard = $0 })
+                              onSmartRules: { smartRulesBoard = $0 },
+                              spring: search.spring,
+                              isOpen: { store.isBoardOpen($0) })
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 

@@ -302,6 +302,7 @@ struct ModernWindowSnappingView: View {
                 Button(profile.hasSavedProfile ? "Manage Profiles…" : "Save Profile…") { showingProfiles = true }
                     .help("Save or manage layouts for these displays")
                     .accessibilityLabel("Save or manage display profiles")
+                    .aomCoachAnchor("tiling.profiles")
             }
             .padding(AOMSpace.x3)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -402,6 +403,7 @@ struct ModernWindowSnappingView: View {
                 Button("Window Switcher") { WindowSwitcherController.shared.show() }
             }
             .accessibilityLabel("Saved Windows, Scenes and Window Switcher")
+            .aomCoachAnchor("tiling.saved")
         }
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         .onAppear {

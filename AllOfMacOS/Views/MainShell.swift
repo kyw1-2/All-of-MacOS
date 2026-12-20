@@ -386,6 +386,7 @@ struct AOMSidebar: View, Equatable {
             }
             .buttonStyle(.borderless)
             .help("Settings (⌘,)")
+            .aomCoachAnchor("shell.settings")
             favoritesEditor(pinned)
             Button { AOMGuideRequest.shared.show() } label: {
                 Label("Setup Guide", systemImage: "questionmark.circle").labelStyle(.iconOnly)
@@ -394,6 +395,7 @@ struct AOMSidebar: View, Equatable {
             }
             .buttonStyle(.borderless)
             .help("Setup Guide")
+            .aomCoachAnchor("home.setupGuide")
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.bottom, AOMSpace.x2)
@@ -963,6 +965,7 @@ private struct AOMSidebarLauncher: View {
         .buttonStyle(.borderless)
         .help("Search apps, commands and settings (\(keys))")
         .accessibilityLabel("Open the launcher")
+        .aomCoachAnchor("shell.launcher")
         .accessibilityHint("Shortcut \(keys)")
     }
 }

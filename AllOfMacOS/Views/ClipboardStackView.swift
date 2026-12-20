@@ -72,6 +72,7 @@ struct ClipboardStackView: View {
         .onChange(of: store.revision) { _, _ in state.pruneStack(in: store.entries) }
         .onChange(of: state.stack.count) { _, _ in controller.fitStackPanel() }
         .onChange(of: notice.isEmpty) { _, _ in controller.fitStackPanel() }
+        .onChange(of: state.stackRunbook) { _, _ in controller.fitStackPanel() }
         .frame(width: AOMFeatureSize.stackPanelWidth)
         .aomFloatingSurface(.panel, radius: AOMRadius.panel)
     }
@@ -85,17 +86,23 @@ struct ClipboardStackView: View {
                         .frame(width: AOMIcon.row, height: AOMIcon.row)
                 }
                 .help("Close Paste Stack").accessibilityLabel("Close Paste Stack")
-                Text("Paste Stack").font(AOMFont.headline).foregroundStyle(AOMColor.text)
+                Text(state.stackRunbook?.title(completed: state.stackCompleted, total: total) ?? "Paste Stack")
+                    .font(AOMFont.headline).foregroundStyle(AOMColor.text).lineLimit(1)
+                    .help(state.stackRunbook == nil ? "Paste Stack" : "A copy of this runbook. Editing the runbook does not change it.")
                 Spacer(minLength: 0)
-                if total > 0 {
+                if total > 0, state.stackRunbook == nil {
                     Text("\(state.stackCompleted) / \(total)").monospacedDigit()
                         .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                         .accessibilityLabel("\(state.stackCompleted) of \(total) completed")
                 }
+                runbookMenu(rows: rows)
             }.frame(height: AOMSize.rowStandard)
             if total > 0 {
                 ProgressView(value: Double(state.stackCompleted), total: Double(total))
                     .progressViewStyle(.linear).controlSize(.small).accessibilityHidden(true)
+            }
+            if let run = state.stackRunbook, let next = rows.first {
+                runbookStep(run, next: next.entry)
             }
             HStack(spacing: AOMSpace.x2) {
                 Button { state.stackReversed.toggle() } label: {
@@ -118,6 +125,50 @@ struct ClipboardStackView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, AOMSpace.x3)
+    }
+
+    /// 8.16 (N06): the step that is next, large, with its hint under it.
+    private func runbookStep(_ run: PasteRunbookRun, next entry: ClipboardEntry) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            Text("Next step").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            Text(run.label(for: entry.id) ?? ClipboardSecretDisplay.title(entry))
+                .font(AOMFont.title).foregroundStyle(AOMColor.text).lineLimit(2)
+            if let hint = run.hint(for: entry.id) {
+                Text(hint).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, AOMSpace.x1)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Next step, \(run.label(for: entry.id) ?? ClipboardSecretDisplay.title(entry))")
+    }
+
+    /// Save the queue as a runbook, or load one.
+    private func runbookMenu(rows: [ClipboardStackOrder.Row]) -> some View {
+        Menu {
+            Button("Save as Runbook…") { controller.saveStackAsRunbook() }
+                .disabled(rows.isEmpty)
+            let runbooks = PasteRunbookStore.shared.runbooks
+            if !runbooks.isEmpty {
+                Divider()
+                Section("Run a Runbook") {
+                    ForEach(runbooks) { runbook in
+                        Button(runbook.summary) { controller.run(runbook) }
+                    }
+                }
+            }
+            Divider()
+            Button("Manage Runbooks…") {
+                PasteRunbookStore.shared.showsManager = true
+                AppDelegate.current?.showMainWindow(on: .clipboard)
+            }
+        } label: {
+            Image(systemName: "list.number").font(AOMFont.body)
+                .frame(width: AOMIcon.row, height: AOMIcon.row)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Runbooks: save this queue with step names, or load a saved one")
+        .accessibilityLabel("Runbooks")
     }
 
     private var emptyState: some View {
@@ -158,7 +209,7 @@ struct ClipboardStackView: View {
                 HStack(spacing: AOMSpace.x1) {
                     Text(ordinal == 0 ? "Next" : "\(ordinal + 1).").monospacedDigit()
                         .fontWeight(ordinal == 0 ? .semibold : .regular).fixedSize()
-                    Text(entry.sourceName ?? entry.kind.displayName).lineLimit(1)
+                    Text(state.stackRunbook?.label(for: entry.id) ?? entry.sourceName ?? entry.kind.displayName).lineLimit(1)
                 }.font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

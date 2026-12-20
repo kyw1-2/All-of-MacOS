@@ -179,7 +179,7 @@ extension QuickCommandPalette {
         case .commands:
             let related = isSearching ? menuItems() + scriptRootItems() : []
             let commands = keepAwakeDurationItems() + focusDurationItems() + commandItems()
-            return (commands + navigationItems() + related).map(withHotkey)
+            return (commands + navigationItems() + coachItems() + related).map(withHotkey)
         case .automations:
             return automationItems().map(withHotkey)
         case .files:
@@ -204,6 +204,7 @@ extension QuickCommandPalette {
         items += captureItems()
         items += recentFileItems()
         items += navigationItems()
+        items += coachItems()
         if isSearching {
             items += applicationItems()
             items += snippetRootItems()

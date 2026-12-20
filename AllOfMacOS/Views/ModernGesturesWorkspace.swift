@@ -219,6 +219,7 @@ struct ModernGesturesWorkspace: View {
             Text(selectedDeviceCategory == .all ? "All inputs" : "Input")
         }
         .accessibilityLabel("Filter by input")
+        .aomCoachAnchor("automation.inputs")
         .accessibilityValue(selectedDeviceCategory == .all ? "All inputs" : Self.shortTitle(selectedDeviceCategory))
         .help("Filter the list by input. The automation itself won't change.")
     }

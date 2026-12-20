@@ -228,6 +228,9 @@ struct ClipboardPinboardTabs: View {
     let onPin: (UUID, ClipboardPinboard) -> Void
     /// 8.15 (C02): the board's Smart Rules sheet.
     var onSmartRules: ((ClipboardPinboard) -> Void)? = nil
+    /// 8.16 (N08): holding a dragged item over a tab opens that pinboard.
+    var spring: AOMSpringLoader? = nil
+    var isOpen: (UUID) -> Bool = { _ in true }
 
     var body: some View {
         HStack(spacing: AOMSpace.x1) {
@@ -262,7 +265,10 @@ struct ClipboardPinboardTabs: View {
                 ClipboardDroppableBoardTab(board: board, count: counts[board.id] ?? 0,
                                            selected: selection == board.id,
                                            onSelect: { onSelect(board.id) },
-                                           onPin: { id in onPin(id, board) })
+                                           onPin: { id in onPin(id, board) },
+                                           spring: isOpen(board.id) ? spring : nil,
+                                           previous: selection,
+                                           onRevert: { onSelect($0) })
                     .id(board.id.uuidString)
                     .contextMenu {
                         Button("Rename…") { onRename(board) }
@@ -410,15 +416,27 @@ private struct ClipboardDroppableBoardTab: View {
     let selected: Bool
     let onSelect: () -> Void
     let onPin: (UUID) -> Void
+    var spring: AOMSpringLoader?
+    var previous: UUID?
+    var onRevert: (UUID?) -> Void = { _ in }
     @State private var targeted = false
 
     var body: some View {
         ClipboardBoardTab(title: board.name, count: count, dot: clipboardBoardColor(board.color),
                           selected: selected, dropTarget: targeted, action: onSelect)
+            .modifier(ClipboardOptionalSpringFeedback(spring: spring, key: board.id.uuidString,
+                                                      sentence: AOMSpringLoading.sentence("pin to", board.name)))
+            .onChange(of: targeted) { _, inside in
+                guard let spring, !inside || !selected else { spring?.exit(board.id.uuidString); return }
+                let back = previous
+                spring.targeted(board.id.uuidString, inside, sentence: AOMSpringLoading.sentence("pin to", board.name),
+                                open: onSelect, revert: { onRevert(back) })
+            }
             .onDrop(of: [PasteClipboardDrag.entryType], isTargeted: $targeted) { providers in
                 guard let provider = providers.first(where: {
                     $0.hasItemConformingToTypeIdentifier(PasteClipboardDrag.entryType)
                 }) else { return false }
+                spring?.drop()
                 provider.loadDataRepresentation(forTypeIdentifier: PasteClipboardDrag.entryType) { data, _ in
                     guard let data, data.count == 36, let raw = String(data: data, encoding: .utf8),
                           let id = UUID(uuidString: raw) else { return }
@@ -426,6 +444,21 @@ private struct ClipboardDroppableBoardTab: View {
                 }
                 return true
             }
+    }
+}
+
+/// The tab's spring-loading feedback, when the tab can spring open.
+private struct ClipboardOptionalSpringFeedback: ViewModifier {
+    let spring: AOMSpringLoader?
+    let key: String
+    let sentence: String
+
+    func body(content: Content) -> some View {
+        if let spring {
+            content.modifier(ClipboardSpringTabFeedback(spring: spring, key: key, sentence: sentence, radius: ClipboardBoardTab.height / 2))
+        } else {
+            content
+        }
     }
 }
 

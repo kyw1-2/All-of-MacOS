@@ -106,6 +106,10 @@ final class ClipboardPanelState: ObservableObject {
             if oldValue.isEmpty && !stack.isEmpty { resetStackProgress() }
         }
     }
+    /// 8.16 (N08): holding a dragged card over a pinboard opens it.
+    let spring = AOMSpringLoader()
+    /// 8.16 (N06): the runbook this stack is a copy of, for its step labels.
+    @Published var stackRunbook: PasteRunbookRun?
     @Published private(set) var stackCompleted = 0
     @Published private(set) var stackReceipt: ClipboardStackReceipt?
     @Published var stackNotice = ""
@@ -151,6 +155,7 @@ final class ClipboardPanelState: ObservableObject {
 
     func resetStackProgress() {
         stackGeneration &+= 1
+        stackRunbook = nil
         stackCompleted = 0
         stackReceipt = nil
         stackNotice = ""

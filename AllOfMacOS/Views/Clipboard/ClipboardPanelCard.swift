@@ -270,6 +270,7 @@ struct ClipboardCardView: View, Equatable {
         .modifier(ClipboardCardDrag(entry: entry, concealed: concealed, provider: { dragProvider(entry) }))
         .onDrop(of: [PasteClipboardDrag.entryType], isTargeted: nil) { providers in
             guard let board = state.board, let provider = providers.first else { return false }
+            state.spring.drop()
             provider.loadDataRepresentation(forTypeIdentifier: PasteClipboardDrag.entryType) { data, _ in
                 guard let data, let raw = String(data: data, encoding: .utf8), let moved = UUID(uuidString: raw) else { return }
                 Task { @MainActor in store.moveItem(moved, before: entry.id, in: board) }
