@@ -29,6 +29,18 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.17.0
+        Item(version: "8.17.0", symbol: "key", title: "No More Password Prompt for Paste History",
+             detail: "The key that locks clipboard history now lives in AOM's own folder, readable only by your account. Updates stop asking for your login password; the first launch of 8.17 asks one last time.",
+             note: "Fixed"),
+        Item(version: "8.17.0", symbol: "trash", title: "Uninstall Sentinel",
+             detail: "Turn on Offer Cleanup in System Tools › Uninstall: when an app goes to the Trash, AOM lists what it left behind. Nothing is checked or moved until you choose.",
+             note: "New"),
+        Item(version: "8.17.0", symbol: "wand.and.rays", title: "Paste Recipes, Notes and Tags",
+             detail: "Chain cleanup steps into a recipe, try it on a sample, and have it run for chosen apps. Give clips a note and tags, then search with tag:, note: or has:.",
+             note: "New"),
+        Item(version: "8.17.0", symbol: "tag", title: "Finder Tags and Workspaces in Files",
+             detail: "Add, remove and filter Finder tags in Files, with Undo. Save both panes' folders as a workspace. Storage Map gains a Collector and explains hidden space."),
         // 8.16.0
         Item(version: "8.16.0", symbol: "scope", title: "Show Me Where",
              detail: "Type a command in the Launcher and choose Show Me Where: AOM opens its page and rings the control, without pressing it. Walk Me Through tours a few in order.",

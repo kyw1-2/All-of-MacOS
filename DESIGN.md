@@ -276,6 +276,13 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   within 40 pt of an edge, dim after 2 s still, full for keyboard and VoiceOver focus, none on a locked pin); the
   content and its source line never fade. Guides while moving annotations show only during the drag and say
   distances in pixels.
+- since 8.17: a watcher that notices something (Uninstall Sentinel) only offers: one floating card at a time,
+  Review / Not Now / Ignore, and the review it opens starts with nothing checked; it is off until turned on and
+  says in words when it cannot watch. A paste that a saved rule rewrote says so in the status line and names the
+  way back (Paste As › Original). Tags are chips with a remove button and a typed field with suggestions; a tag
+  that only some of the selected items carry is drawn dashed, one all of them carry is solid; every tag change
+  has Undo. Read-only estimates (hidden space, purgeable) say they are estimates; a Collector totals what it
+  holds as "up to", and nothing leaves it without a confirming alert that moves items to the Trash.
 
 ## Retired rules (and why)
 
