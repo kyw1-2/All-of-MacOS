@@ -195,6 +195,8 @@ struct QuickCommandPalette: View {
         var checked: Bool?
         /// 7.2: an emoji drawn as the row's badge.
         var glyph: String?
+        /// 8.15 (E17): the file Quick Look shows for this row (⌘Y, Space).
+        var previewURL: URL?
         /// Text for non-library rows only. A clip hands off its identity
         /// instead of putting the payload in the cached action or route.
         var sendText: String?

@@ -731,8 +731,17 @@ extension QuickCommandPalette {
                     }]
                     : [])
             item.sourceIntent = .clipboard(intent, shareable: clipText(entry)?.isEmpty == false)
+            item.previewURL = Self.previewFile(entry)
             return item
         }
+    }
+
+    /// 8.15 (E17): a file clip previews the copied file while it still
+    /// exists; other clips have nothing on disk to preview.
+    static func previewFile(_ entry: ClipboardEntry) -> URL? {
+        guard entry.kind == .file, !ClipboardSecretDisplay.conceals(entry),
+              let url = entry.fileURLs.first, FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
     }
 
     /// A queued action can outlive its row (notably while the panel fades).
@@ -853,6 +862,8 @@ extension QuickCommandPalette {
                            accessory: AOMRelativeTime.string(file.date), image: session.icon(forPath: file.url.path))
         item.sourceIntent = file.latest.map(SourceIntent.latest)
         item.sendText = file.url.path
+        // A recent file that may have been replaced is only shown in Finder.
+        if !reviewOnly { item.previewURL = file.url }
         return item
     }
 

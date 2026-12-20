@@ -317,6 +317,7 @@ extension QuickCommandPalette {
                             section: .files, primary: primary, secondaries: secondaries,
                             accessory: hit.date.map { AOMRelativeTime.string($0) }, image: session.icon(forPath: hit.url.path))
         row.sendText = hit.url.path
+        row.previewURL = hit.url
         return row
     }
 

@@ -444,6 +444,7 @@ extension QuickCommandPalette {
                 secondaries.append(PaletteAction(title: "Compare With…", symbol: "arrow.left.arrow.right.square",
                                                  effect: .push(.clipboardCompare(entry.id))) {})
             }
+            let previewFile = Self.previewFile(entry)
             var item = screenRow("cliphistory.\(entry.id.uuidString)", ClipboardSecretDisplay.title(entry),
                            [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine(),
                            icon: entry.kind.symbol, group: nil, section: .clipboard,
@@ -463,6 +464,7 @@ extension QuickCommandPalette {
                            secondaries: secondaries)
             item.sourceIntent = .clipboard(intent, shareable: clipText(entry)?.isEmpty == false)
             item.keywords = entry.sourceName ?? ""
+            item.previewURL = previewFile
             return item
         }
     }

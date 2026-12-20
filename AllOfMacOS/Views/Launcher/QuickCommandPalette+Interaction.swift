@@ -56,6 +56,17 @@ extension QuickCommandPalette {
             if event.keyCode == 53, mods.isEmpty, !event.isARepeat { finishInlineActionEditor(); return true }
             return false
         }
+        // 8.15 (E17): ⌘Y, or Space from the list, opens Quick Look on the
+        // row's file; Space or Escape closes it before anything else.
+        if let look = LauncherQuickLook.key(code: event.keyCode, command: mods == .command,
+                                            otherModifiers: !mods.subtracting(.command).isEmpty,
+                                            fieldFocused: isFieldFocused, showing: LauncherQuickLook.shared.isShowing,
+                                            hasPreview: selected?.previewURL != nil), !showsActions {
+            if !event.isARepeat {
+                if look == .close { LauncherQuickLook.shared.close() } else { LauncherQuickLook.shared.toggle(selected?.previewURL) }
+            }
+            return true
+        }
         if navigation.current == .tool(.pasteStack) {
             let editor = event.window?.firstResponder as? NSTextView
             let editingText = editor.map { !isFieldFocused || !$0.string.isEmpty } ?? false
@@ -207,6 +218,11 @@ extension QuickCommandPalette {
     /// The Actions panel (⌘K): the row's own actions, then Send To… and the hotkey.
     func panelActions(_ item: PaletteItem) -> [PaletteAction] {
         var actions = item.actions
+        if let url = item.previewURL {
+            actions.append(PaletteAction(title: "Quick Look", symbol: "eye", effect: .stay) {
+                LauncherQuickLook.shared.show(url)
+            })
+        }
         let inSendTo: Bool = { if case .sendTo? = navigation.current { return true }; return false }()
         if !inSendTo, let payload = sendPayload(for: item) {
             actions.append(PaletteAction(title: "Send To…", symbol: "paperplane", effect: .push(.sendTo(payload)),

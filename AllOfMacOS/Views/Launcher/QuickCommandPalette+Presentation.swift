@@ -83,6 +83,8 @@ extension QuickCommandPalette {
         .onChange(of: showsActions && actions.isEmpty) { _, invalid in
             if invalid { actionTarget = nil }
         }
+        .onChange(of: selected?.previewURL) { _, url in LauncherQuickLook.shared.follow(url) }
+        .onDisappear { LauncherQuickLook.shared.close() }
         .onChange(of: shownHeight, initial: true) { _, height in
             if host == .launcher { AOMLauncherController.shared.fitContent(height) }
         }

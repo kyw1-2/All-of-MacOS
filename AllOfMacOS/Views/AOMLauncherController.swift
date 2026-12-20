@@ -379,6 +379,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         // A second activation while fading must not bypass the pending
         // dismissal and run against the launcher or run the command twice.
         guard !hiding else { return }
+        LauncherQuickLook.shared.close()
         guard let panel, panel.isVisible else {
             overlay.release()
             then?(); return
