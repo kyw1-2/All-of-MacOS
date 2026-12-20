@@ -52,6 +52,8 @@ enum AudioSignalStrip {
         let value: String
         let state: State
         var id: Kind { kind }
+        /// The app and the output are the strip's ends: they carry no state word.
+        var showsState: Bool { kind != .source && kind != .output }
     }
 
     struct Input: Equatable {
@@ -93,7 +95,7 @@ enum AudioSignalStrip {
                   state: path == .bypassed ? .bypassed : path),
             Block(kind: .boost, value: boost, state: setting(input.magicBoost || input.overdrivePercent != 100)),
             Block(kind: .balance, value: input.balanceLabel, state: setting(!input.balanceCentered)),
-            Block(kind: .equalizer, value: input.equalizer ?? "Off", state: setting(input.equalizer != nil)),
+            Block(kind: .equalizer, value: input.equalizer ?? "", state: setting(input.equalizer != nil)),
             Block(kind: .outputEffect, value: input.outputEffect ?? "None", state: setting(input.outputEffect != nil)),
             Block(kind: .output, value: input.outputName, state: .applied),
         ]
@@ -105,7 +107,10 @@ enum AudioSignalStrip {
         return input.mode == .applied ? nil : "Direct · effects not in path"
     }
 
-    static func spoken(_ block: Block) -> String { "\(block.kind.title), \(block.value), \(block.state.rawValue)" }
+    static func spoken(_ block: Block) -> String {
+        ([block.kind.title, block.value] + (block.showsState ? [block.state.rawValue] : []))
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+    }
 }
 
 struct AudioSignalStripView: View {
@@ -153,12 +158,14 @@ struct AudioSignalStripView: View {
     private func blockLabel(_ block: AudioSignalStrip.Block) -> some View {
         HStack(spacing: AOMSpace.x2) {
             Text(block.kind.title).aomText(AOMFont.callout.weight(.medium), AOMColor.text).lineLimit(1)
-            Text(block.value).aomText(AOMFont.callout, AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
+            if !block.value.isEmpty {
+                Text(block.value).aomText(AOMFont.callout, AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
+            }
             Spacer(minLength: AOMSpace.x1)
             if block.kind == .source, let level, block.state == .applied {
                 AudioSignalLevel(level: level).frame(width: AOMSpace.x8, height: AOMSpace.x1)
             }
-            AudioSignalStateTag(state: block.state)
+            if block.showsState || block.state == .unavailable { AudioSignalStateTag(state: block.state) }
         }
         .padding(.horizontal, AOMSpace.x2)
         .frame(minHeight: AOMSize.rowSingle)

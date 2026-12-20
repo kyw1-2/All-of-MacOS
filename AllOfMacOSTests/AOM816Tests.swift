@@ -228,6 +228,9 @@ final class AOM816Tests: XCTestCase {
         let locked = AudioSignalStrip.blocks(signal(.saved, inspect: false))
         XCTAssertEqual(locked.first { $0.kind == .equalizer }?.state, .unavailable)
         XCTAssertEqual(AudioSignalStrip.spoken(applied[1]), "Volume, 80%, Applied")
+        XCTAssertEqual(AudioSignalStrip.spoken(applied[0]), "App, Music", "the strip's ends carry no state")
+        let noEqualizer = AudioSignalStrip.blocks(signal(.applied, eq: nil)).first { $0.kind == .equalizer }
+        XCTAssertEqual(noEqualizer.map(AudioSignalStrip.spoken), "Equalizer, Off", "no second Off")
     }
 
     // MARK: Smart guides (N11)

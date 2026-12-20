@@ -264,7 +264,8 @@ struct AudioWorkspaceView: View {
             appName: app.name, mode: mix.effectMode, canInspect: mix.canInspect,
             volumePercent: Int((min(max(app.gain, 0), 1) * 100).rounded()), muted: app.muted,
             overdrivePercent: Int((app.overdrive * 100).rounded()), magicBoost: app.magicBoost,
-            balanceLabel: AudioBalance.shortLabel(app.balance), balanceCentered: AudioBalance.percent(app.balance) == 0,
+            balanceLabel: AudioBalance.percent(app.balance) == 0 ? "Center" : AudioBalance.shortLabel(app.balance),
+            balanceCentered: AudioBalance.percent(app.balance) == 0,
             equalizer: service.appEQEnabled(app.bundleID) ? service.appEQPreset(app.bundleID) : nil,
             outputEffect: SharedOutputRenderer.shared.masterEffect.map { $0.name.isEmpty ? "Audio Unit" : $0.name },
             outputName: outputs.route(for: app).label)
