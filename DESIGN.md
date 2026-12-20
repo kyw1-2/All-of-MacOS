@@ -266,6 +266,16 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   stay small, the dense exception Apple keeps. Icon buttons are 28×28 (`AOMIcon.hitArea`). An action or value
   appears without hover: a page's shortcut is always shown, and a selected card keeps its actions; only buttons
   over a thumbnail wait for the pointer, as in other capture and clipboard apps.
+- since 8.16: a coach ring (`AOMCoachController`) points at a real control and never presses it: 3 pt, 6 pt
+  outside the control, a note beside it that cannot take the keyboard; a disabled control gets a faded, dashed
+  ring, one not on screen is said so in words. A drag held 0.25 s over a closed pinboard or folder opens it
+  (`AOMSpringLoader`; Reduce Motion keeps the hold and drops only the animation, so a passing drag never opens
+  anything) and a sentence says what the drop will do; letting go elsewhere puts the view back. A state in a chain
+  (the Audio signal path) is a word plus a border: solid Applied, dashed Saved, hatched Off or Bypassed, a lock for
+  Unavailable. Controls over a floating pin or card follow the pointer's distance (`AOMApproachChrome`: full
+  within 40 pt of an edge, dim after 2 s still, full for keyboard and VoiceOver focus, none on a locked pin); the
+  content and its source line never fade. Guides while moving annotations show only during the drag and say
+  distances in pixels.
 
 ## Retired rules (and why)
 
@@ -339,7 +349,7 @@ the detail moves under the title and wraps (`AOMSectionTitleText.detailLines`).
 ## How a change is checked
 
 A UI or UX change is backed by at least 100 outside references found with a search tool (Exa) and listed in
-`docs/AOM-<version>-UI-References.md` with what each change takes from them (8.15: 207 sources).
+`docs/AOM-<version>-UI-References.md` with what each change takes from them (8.15: 207 sources; 8.16: 152).
 
 Check a design pass against the agent design skills as well as this file: Anthropic's frontend-design (structure is
 information, empty states invite, the generated-design tells), Vercel's Web Interface Guidelines (content handling,

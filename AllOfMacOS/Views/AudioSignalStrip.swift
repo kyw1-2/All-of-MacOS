@@ -134,30 +134,36 @@ struct AudioSignalStripView: View {
         .accessibilityLabel("Signal path")
     }
 
-    private func blockView(_ block: AudioSignalStrip.Block) -> some View {
-        let target = block.kind.controlID
-        return Button {
-            if let target { reveal(target) }
-        } label: {
-            HStack(spacing: AOMSpace.x2) {
-                Text(block.kind.title).aomText(AOMFont.callout.weight(.medium), AOMColor.text).lineLimit(1)
-                Text(block.value).aomText(AOMFont.callout, AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: AOMSpace.x1)
-                if block.kind == .source, let level, block.state == .applied {
-                    AudioSignalLevel(level: level).frame(width: 36, height: AOMSpace.x1)
-                }
-                AudioSignalStateTag(state: block.state)
-            }
-            .padding(.horizontal, AOMSpace.x2)
-            .frame(minHeight: AOMSize.rowSingle)
-            .background(AudioSignalBlockShape(state: block.state))
-            .contentShape(Rectangle())
+    /// A block with a control is a button that goes to it; the rest are
+    /// plain labels (a disabled button would dim them like Off).
+    @ViewBuilder private func blockView(_ block: AudioSignalStrip.Block) -> some View {
+        if let target = block.kind.controlID {
+            Button { reveal(target) } label: { blockLabel(block) }
+                .buttonStyle(.plain)
+                .help("Go to \(block.kind.title)")
+                .accessibilityLabel(AudioSignalStrip.spoken(block))
+                .accessibilityHint("Shows its control")
+        } else {
+            blockLabel(block)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(AudioSignalStrip.spoken(block))
         }
-        .buttonStyle(.plain)
-        .disabled(target == nil)
-        .help(target == nil ? AudioSignalStrip.spoken(block) : "Go to \(block.kind.title)")
-        .accessibilityLabel(AudioSignalStrip.spoken(block))
-        .accessibilityHint(target == nil ? "" : "Shows its control")
+    }
+
+    private func blockLabel(_ block: AudioSignalStrip.Block) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            Text(block.kind.title).aomText(AOMFont.callout.weight(.medium), AOMColor.text).lineLimit(1)
+            Text(block.value).aomText(AOMFont.callout, AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: AOMSpace.x1)
+            if block.kind == .source, let level, block.state == .applied {
+                AudioSignalLevel(level: level).frame(width: AOMSpace.x8, height: AOMSpace.x1)
+            }
+            AudioSignalStateTag(state: block.state)
+        }
+        .padding(.horizontal, AOMSpace.x2)
+        .frame(minHeight: AOMSize.rowSingle)
+        .background(AudioSignalBlockShape(state: block.state))
+        .contentShape(Rectangle())
     }
 }
 

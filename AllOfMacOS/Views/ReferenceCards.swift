@@ -100,9 +100,10 @@ struct PinnedColor: Equatable {
         }
         let hasHash = value.hasPrefix("#")
         var digits = hasHash ? String(value.dropFirst()) : value
-        // Without "#", only six hex digits count: "abc" or "123" are words.
+        // Without "#", only six hex digits mixing letters and numbers count:
+        // "abc", "123456" and words such as "facade" are not colours.
         guard digits.allSatisfy(\.isHexDigit), hasHash ? [3, 6].contains(digits.count) : digits.count == 6,
-              hasHash || digits.contains(where: \.isLetter) else { return nil }
+              hasHash || (digits.contains(where: \.isLetter) && digits.contains(where: \.isNumber)) else { return nil }
         if digits.count == 3 { digits = digits.map { "\($0)\($0)" }.joined() }
         guard let number = Int(digits, radix: 16) else { return nil }
         return PinnedColor(red: Double((number >> 16) & 0xFF) / 255,

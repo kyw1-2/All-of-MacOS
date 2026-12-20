@@ -266,7 +266,7 @@ struct AudioWorkspaceView: View {
             overdrivePercent: Int((app.overdrive * 100).rounded()), magicBoost: app.magicBoost,
             balanceLabel: AudioBalance.shortLabel(app.balance), balanceCentered: AudioBalance.percent(app.balance) == 0,
             equalizer: service.appEQEnabled(app.bundleID) ? service.appEQPreset(app.bundleID) : nil,
-            outputEffect: SharedOutputRenderer.shared.masterEffect?.name,
+            outputEffect: SharedOutputRenderer.shared.masterEffect.map { $0.name.isEmpty ? "Audio Unit" : $0.name },
             outputName: outputs.route(for: app).label)
     }
 

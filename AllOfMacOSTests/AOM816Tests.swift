@@ -168,6 +168,7 @@ final class AOM816Tests: XCTestCase {
         XCTAssertEqual(PinnedColor.parse("a1b2c3")?.hex, "#A1B2C3")
         XCTAssertNil(PinnedColor.parse("abc"), "three letters without # are a word")
         XCTAssertNil(PinnedColor.parse("123456"), "six digits without # are a number")
+        XCTAssertNil(PinnedColor.parse("facade"), "a word made of hex letters is a word")
         XCTAssertNil(PinnedColor.parse("rgb(300, 0, 0)"))
     }
 

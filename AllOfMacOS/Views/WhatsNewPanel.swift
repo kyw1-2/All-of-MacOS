@@ -29,6 +29,18 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.16.0
+        Item(version: "8.16.0", symbol: "scope", title: "Show Me Where",
+             detail: "Type a command in the Launcher and choose Show Me Where: AOM opens its page and rings the control, without pressing it. Walk Me Through tours a few in order.",
+             note: "New"),
+        Item(version: "8.16.0", symbol: "list.number", title: "Paste Runbooks",
+             detail: "Save a Paste Stack with a name for each step, then run it again: the stack says “2 of 5” and shows which field comes next. Secrets are left out.",
+             note: "New"),
+        Item(version: "8.16.0", symbol: "note.text", title: "Reference Cards and Spring-Loaded Drops",
+             detail: "Pin text, code, links or colours as cards over other apps. Hold a dragged item over a pinboard or a folder and it opens for the drop.",
+             note: "New"),
+        Item(version: "8.16.0", symbol: "waveform.path", title: "Signal Path and Smart Guides",
+             detail: "Audio shows what an app's sound passes through, block by block. The capture editor snaps moved objects to edges, centres, spacing and text."),
         // 8.15.0
         Item(version: "8.15.0", symbol: "wand.and.stars", title: "Smart Rules for Pinboards",
              detail: "Right-click a pinboard and choose Smart Rules… to pin new copies there by kind, app, text, pattern, site or length. Secrets are never filed.",
