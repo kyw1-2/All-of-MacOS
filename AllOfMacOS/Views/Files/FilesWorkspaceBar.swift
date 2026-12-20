@@ -1,0 +1,133 @@
+import AOMCore
+import AppKit
+import SwiftUI
+
+/// 8.17 (U07): the Workspace menu over the two panes. Opening a workspace
+/// only navigates; a saved folder that is gone is named, not swapped for
+/// another, and the pane stays where it was.
+struct FilesWorkspaceBar: View {
+    @ObservedObject var left: FilesPaneModel
+    @ObservedObject var right: FilesPaneModel
+    let toast: AOMToastModel
+    @State private var workspaces = FilesWorkspaces.load()
+    @AppStorage("AOMFilesCurrentWorkspace") private var currentID = ""
+
+    private var current: FilesWorkspace? { workspaces.first { $0.id.uuidString == currentID } }
+
+    /// The panes differ from the open workspace as it was saved.
+    private var changed: Bool {
+        guard let current else { return false }
+        return current.left != pane(left) || current.right != pane(right)
+    }
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Menu {
+                if !workspaces.isEmpty {
+                    Section("Open") {
+                        ForEach(workspaces) { workspace in
+                            Toggle(isOn: Binding(get: { workspace.id.uuidString == currentID }, set: { _ in open(workspace) })) {
+                                Text(workspace.name)
+                            }
+                        }
+                    }
+                }
+                Button("Save Current Workspace…") { saveNew() }
+                if let current {
+                    Button("Update “\(current.name)”") { update(current) }.disabled(!changed)
+                    Button("Rename “\(current.name)”…") { rename(current) }
+                    Button("Duplicate “\(current.name)”") { duplicate(current) }
+                    Button("Delete “\(current.name)”", role: .destructive) { delete(current) }
+                }
+            } label: {
+                Label(current.map { $0.name + (changed ? " ·" : "") } ?? "Workspace", systemImage: "rectangle.split.2x1")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(changed ? "The panes changed since this workspace was saved; Update keeps the change"
+                  : "Save the two panes' folders under a name, and open them again in one step")
+            .accessibilityLabel(current.map { "Workspace \($0.name)" + (changed ? ", changed" : "") } ?? "Workspace")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, AOMSpace.x3)
+        .frame(minHeight: AOMSize.rowSingle)
+    }
+
+    private func pane(_ model: FilesPaneModel) -> FilesWorkspace.Pane {
+        FilesWorkspace.Pane(path: model.folder.standardizedFileURL.path, tagFilter: model.tagFilter)
+    }
+
+    private func store(_ list: [FilesWorkspace]) {
+        workspaces = list
+        FilesWorkspaces.save(list)
+    }
+
+    private func ask(_ title: String, _ value: String, button: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = title
+        let field = NSTextField(string: value)
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
+    }
+
+    private func saveNew() {
+        guard let typed = ask("Save Workspace", "\(left.folder.lastPathComponent) and \(right.folder.lastPathComponent)", button: "Save")
+        else { return }
+        let workspace = FilesWorkspace(name: FilesWorkspaces.freshName(typed, existing: workspaces.map(\.name)),
+                                       left: pane(left), right: pane(right))
+        store([workspace] + workspaces)
+        currentID = workspace.id.uuidString
+        toast.show("Saved “\(workspace.name)”")
+    }
+
+    private func open(_ workspace: FilesWorkspace) {
+        var missing: [String] = []
+        for (model, saved) in [(left, workspace.left), (right, workspace.right)] {
+            if let reason = FilesWorkspaces.offline(saved) {
+                missing.append("\(model.side == "left" ? "Left" : "Right"): \(reason) (\(FolderRulesSafety.display(URL(fileURLWithPath: saved.path))))")
+                continue
+            }
+            model.open(URL(fileURLWithPath: saved.path, isDirectory: true))
+            model.tagFilter = saved.tagFilter
+        }
+        currentID = workspace.id.uuidString
+        if missing.isEmpty { toast.show("Opened “\(workspace.name)”") }
+        else { toast.show(missing.joined(separator: ". "), tone: .warning, seconds: 10) }
+    }
+
+    private func update(_ workspace: FilesWorkspace) {
+        var copy = workspace
+        copy.left = pane(left)
+        copy.right = pane(right)
+        copy.saved = Date()
+        store(workspaces.map { $0.id == copy.id ? copy : $0 })
+        toast.show("Updated “\(copy.name)”")
+    }
+
+    private func rename(_ workspace: FilesWorkspace) {
+        guard let typed = ask("Rename Workspace", workspace.name, button: "Rename") else { return }
+        var copy = workspace
+        copy.name = FilesWorkspaces.freshName(typed, existing: workspaces.filter { $0.id != workspace.id }.map(\.name))
+        store(workspaces.map { $0.id == copy.id ? copy : $0 })
+    }
+
+    private func duplicate(_ workspace: FilesWorkspace) {
+        let copy = FilesWorkspace(name: FilesWorkspaces.freshName(workspace.name, existing: workspaces.map(\.name)),
+                                  left: workspace.left, right: workspace.right)
+        store(workspaces + [copy])
+    }
+
+    private func delete(_ workspace: FilesWorkspace) {
+        let before = workspaces
+        store(workspaces.filter { $0.id != workspace.id })
+        if currentID == workspace.id.uuidString { currentID = "" }
+        toast.show("Deleted “\(workspace.name)”. The folders stay.", actionTitle: "Undo") {
+            store(before)
+            currentID = workspace.id.uuidString
+        }
+    }
+}

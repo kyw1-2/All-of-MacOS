@@ -166,6 +166,7 @@ struct ClipTagsToolbarMenu: View {
             Label("Tags", systemImage: "tag")
         }
         .help("Your tags and notes: search by tag, rename or delete a tag everywhere")
+        .aomCoachAnchor("clipboard.tags")
     }
 
     static func query(for tag: String) -> String {

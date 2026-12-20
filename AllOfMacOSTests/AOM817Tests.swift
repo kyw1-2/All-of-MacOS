@@ -330,3 +330,131 @@ final class AOM817Tests: XCTestCase {
         XCTAssertEqual(back?.tags, ["One", "two"])
     }
 }
+
+/// 8.17 (U08): Finder tags in Files.
+@MainActor
+final class AOM817FinderTagsTests: XCTestCase {
+    func testEditsMergeAndRemoveOnlyTheNamedTag() {
+        XCTAssertEqual(FinderTags.applying(.init(add: ["Contract", "red"]), to: ["Red", "Work"]), ["Red", "Work", "Contract"])
+        XCTAssertEqual(FinderTags.applying(.init(remove: ["work"]), to: ["Red", "Work"]), ["Red"])
+        XCTAssertEqual(FinderTags.split([["A", "B"], ["a", "C"]]).common, ["A"])
+        XCTAssertEqual(FinderTags.split([["A", "B"], ["a", "C"]]).some, ["B", "C"])
+        XCTAssertEqual(FinderTags.counts([["A"], ["a", "B"], []]).first?.count, 2)
+        XCTAssertEqual(FinderTags.suggestions(for: "co", known: ["Red", "Contract", "Notes", "Contract"], excluding: []), ["Contract"])
+    }
+
+    func testRealTagsRoundTripAndUndoRestoresEachFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM817Tags-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let a = folder.appendingPathComponent("a.txt"), b = folder.appendingPathComponent("b.txt")
+        try Data("a".utf8).write(to: a)
+        try Data("b".utf8).write(to: b)
+        try (a as NSURL).setResourceValue(["Work"], forKey: .tagNamesKey)
+        guard FinderTags.read(a) == ["Work"] else { throw XCTSkip("this volume keeps no Finder tags") }
+        let outcome = FinderTags.apply(.init(add: ["Contract"]), to: [a, b])
+        XCTAssertEqual(outcome.before.count, 2)
+        XCTAssertEqual(FinderTags.read(a), ["Work", "Contract"], "existing tags are kept")
+        XCTAssertEqual(FinderTags.read(b), ["Contract"])
+        XCTAssertEqual(FinderTags.apply(.init(add: ["contract"]), to: [a]).unchanged, 1)
+        XCTAssertEqual(FinderTags.restore(outcome.before), 2)
+        XCTAssertEqual(FinderTags.read(a), ["Work"])
+        XCTAssertEqual(FinderTags.read(b), [])
+    }
+
+    func testLinksAndUnkeptTagsAreReportedNotPassedAsDone() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM817Link-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("f.txt"), link = folder.appendingPathComponent("l.txt")
+        try Data("f".utf8).write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        let linked = FinderTags.apply(.init(add: ["X"]), to: [link])
+        XCTAssertEqual(linked.failures.count, 1)
+        XCTAssertTrue(FinderTags.read(file).isEmpty, "the link's original is not changed through it")
+        let lost = FinderTags.apply(.init(add: ["X"]), to: [file], write: { _, _ in }, read: { _ in [] })
+        XCTAssertEqual(lost.failures.first?.reason, "this location doesn't keep Finder tags")
+        XCTAssertTrue(lost.summary(verb: "Tagged").contains("1 couldn't be changed"))
+    }
+
+    func testPaneFilterShowsItemsWithAnyChosenTag() async throws {
+        let model = FilesPaneModel(side: UUID().uuidString) { folder in
+            .success([FilesPaneModel.Item(url: folder.appendingPathComponent("a"), isFolder: false, size: 0, modified: nil, tags: ["Red"]),
+                      FilesPaneModel.Item(url: folder.appendingPathComponent("b"), isFolder: false, size: 0, modified: nil, tags: ["Work"]),
+                      FilesPaneModel.Item(url: folder.appendingPathComponent("c"), isFolder: false, size: 0, modified: nil)])
+        }
+        let deadline = Date().addingTimeInterval(5)
+        while model.loading && Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(model.tagCounts.count, 2)
+        model.toggleTagFilter("red")
+        XCTAssertEqual(model.visibleItems.map(\.url.lastPathComponent), ["a"])
+        model.toggleTagFilter("WORK")
+        XCTAssertEqual(model.visibleItems.count, 2)
+        model.toggleTagFilter("Red")
+        model.toggleTagFilter("work")
+        XCTAssertEqual(model.visibleItems.count, 3)
+    }
+}
+
+/// 8.17 (U07): Files workspaces.
+final class AOM817WorkspaceTests: XCTestCase {
+    func testNamesNeverCollideAndRoundTrip() throws {
+        XCTAssertEqual(FilesWorkspaces.freshName("Work", existing: ["Work"]), "Work (2)")
+        XCTAssertEqual(FilesWorkspaces.freshName("Work", existing: ["Work", "Work (2)"]), "Work (3)")
+        XCTAssertEqual(FilesWorkspaces.freshName("  ", existing: []), "Workspace")
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM817WS-\(UUID().uuidString)"))
+        let workspace = FilesWorkspace(name: "Blog", left: .init(path: "/tmp", tagFilter: ["Draft"]), right: .init(path: "/Volumes/NAS/img"))
+        FilesWorkspaces.save([workspace], defaults)
+        XCTAssertEqual(FilesWorkspaces.load(defaults), [workspace])
+    }
+
+    func testAGoneFolderIsNamedNotReplaced() {
+        XCTAssertNil(FilesWorkspaces.offline(.init(path: NSTemporaryDirectory())))
+        XCTAssertEqual(FilesWorkspaces.offline(.init(path: "/Volumes/NAS/img"), exists: { _ in false }), "Offline: NAS isn't connected")
+        XCTAssertEqual(FilesWorkspaces.offline(.init(path: "/Users/x/gone"), exists: { _ in false }), "Missing: the folder was moved or deleted")
+    }
+}
+
+/// 8.17 (U11): hidden space and the Collector.
+final class AOM817StorageTests: XCTestCase {
+    func testSnapshotsParseAndEstimatesSaySo() {
+        let output = "Snapshots for disk /:\ncom.apple.TimeMachine.2026-12-20-101010.local\ncom.apple.os.update-ABC\n"
+        XCTAssertEqual(StorageHiddenSpace.parseSnapshots(output).count, 2)
+        let report = StorageHiddenSpace.Report(total: 500, free: 100, freeForImportant: 160, snapshots: ["a"], snapshotsRead: true)
+        XCTAssertEqual(report.purgeable, 60)
+        XCTAssertTrue(report.lines[0].contains("estimate"))
+        XCTAssertTrue(report.lines.last!.contains("less than its size"), "unattributed space is said, never hidden as zero")
+        XCTAssertEqual(StorageHiddenSpace.Report(total: 1, free: 1, freeForImportant: 1, snapshots: [], snapshotsRead: false).lines[1],
+                       "Local snapshots: couldn't be listed.")
+    }
+
+    func testCollectorRefusesSystemAndHomeRootsAndNests() {
+        let home = URL(fileURLWithPath: "/Users/x")
+        XCTAssertNotNil(StorageCollector.refusal(URL(fileURLWithPath: "/"), home: home))
+        XCTAssertNotNil(StorageCollector.refusal(home, home: home))
+        XCTAssertNotNil(StorageCollector.refusal(URL(fileURLWithPath: "/System/Library"), home: home))
+        XCTAssertNotNil(StorageCollector.refusal(URL(fileURLWithPath: "/Users/x/Documents"), home: home))
+        XCTAssertNotNil(StorageCollector.refusal(URL(fileURLWithPath: "/Volumes/NAS"), home: home))
+        XCTAssertNil(StorageCollector.refusal(URL(fileURLWithPath: "/Users/x/Documents/old.mov"), home: home))
+        var basket = StorageCollector.adding(URL(fileURLWithPath: "/Users/x/a/b.mov"), to: [])
+        basket = StorageCollector.adding(URL(fileURLWithPath: "/Users/x/a"), to: basket)
+        XCTAssertEqual(basket.map(\.path), ["/Users/x/a"], "a folder replaces what was collected inside it")
+        XCTAssertEqual(StorageCollector.adding(URL(fileURLWithPath: "/Users/x/a/c"), to: basket).count, 1)
+    }
+
+    @MainActor
+    func testCollectingChangesNothingOnDisk() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM817Collect-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("big.bin")
+        try Data(count: 1024).write(to: file)
+        let model = StorageMapModel(root: folder)
+        model.collect(StorageNode(name: "big.bin", url: file, kind: .file, size: 1024))
+        XCTAssertEqual(model.collected.count, 1)
+        model.uncollect(file)
+        model.collect(StorageNode(name: "big.bin", url: file, kind: .file, size: 1024))
+        model.clearCollector()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    }
+}

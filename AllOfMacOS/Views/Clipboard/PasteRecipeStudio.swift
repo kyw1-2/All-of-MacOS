@@ -35,6 +35,7 @@ struct PasteRecipesToolbarButton: View {
     var body: some View {
         Button { store.showsStudio = true } label: { Label("Recipes", systemImage: "wand.and.stars") }
             .help("Paste recipes: stack rewrite steps, try them on sample text, apply one by itself in chosen apps")
+            .aomCoachAnchor("clipboard.recipes")
     }
 }
 

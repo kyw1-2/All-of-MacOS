@@ -24,8 +24,48 @@ final class StorageMapModel: ObservableObject, Identifiable {
         didSet { UserDefaults.standard.set(coloring.rawValue, forKey: "AOMStorageMapColoring") }
     }
     private var stop: AOMCancelFlag?
+    /// 8.17 (U11): the Collector — gathered for one review, nothing moves until Move to Trash.
+    @Published private(set) var collected: [CleanupCandidate] = []
+    @Published var collectorNote: String?
+    @Published private(set) var hidden: StorageHiddenSpace.Report?
+    @Published private(set) var hiddenRead = false
 
     init(root: URL) { self.root = root }
+
+    func collect(_ node: StorageNode) {
+        if let refusal = StorageCollector.refusal(node.url) { collectorNote = "Not collected: \(refusal)."; return }
+        let urls = StorageCollector.adding(node.url, to: collected.map(\.url))
+        let sizes = Dictionary(collected.map { ($0.url, $0.size) }, uniquingKeysWith: { first, _ in first })
+        collected = urls.map { CleanupCandidate(url: $0, size: $0 == node.url ? node.size : (sizes[$0] ?? 0), note: "Collector") }
+        collectorNote = nil
+    }
+
+    func uncollect(_ url: URL) { collected.removeAll { $0.url == url } }
+    func clearCollector() { collected = []; collectorNote = nil }
+
+    /// Moves the collected items to the Trash after the caller confirmed.
+    func trashCollected() {
+        let chosen = collected
+        guard !chosen.isEmpty else { return }
+        Task.detached(priority: .userInitiated) {
+            let outcome = CleanupTools.moveToTrash(chosen)
+            await MainActor.run {
+                self.collected.removeAll { item in outcome.moved.contains { $0 == item.url } }
+                self.collectorNote = outcome.summary + ". The space comes back once the Trash is emptied."
+                if !outcome.moved.isEmpty { self.start() }
+            }
+        }
+    }
+
+    func readHiddenSpace() {
+        guard !hiddenRead else { return }
+        hiddenRead = true
+        let volume = (try? root.resourceValues(forKeys: [.volumeURLKey]))?.volume ?? URL(fileURLWithPath: "/")
+        Task.detached(priority: .utility) {
+            let report = StorageHiddenSpace.read(volume: volume)
+            await MainActor.run { self.hidden = report }
+        }
+    }
 
     func start() {
         guard !scanning else { return }
@@ -111,6 +151,8 @@ struct StorageMapView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 footer(current, scan)
+                StorageCollectorBar(model: model)
+                StorageHiddenSpaceView(model: model)
             } else {
                 VStack(spacing: AOMSpace.x3) {
                     Text(model.stopped ? "Stopped before the end" : "Nothing measured").foregroundStyle(AOMColor.textSecondary)
@@ -173,6 +215,11 @@ struct StorageMapView: View {
                 Button("Copy Path") {
                     AOMPlainText.write(node.url.path)
                 }
+                // 8.17 (U11): gathered for one review; nothing moves yet.
+                Divider()
+                let refusal = StorageCollector.refusal(node.url)
+                Button(refusal == nil ? "Add to Collector" : "Can't Collect: \(refusal!)") { model.collect(node) }
+                    .disabled(refusal != nil)
             }
         } primaryAction: { ids in
             if let node = current.children.first(where: { ids.contains($0.id) }) { model.open(node) }
@@ -564,5 +611,81 @@ struct StorageColoringLegend: View {
             Circle().fill(color).frame(width: 8, height: 8)
             Text(title).font(AOMFont.caption)
         }
+    }
+}
+
+
+/// 8.17 (U11): the Collector's bar. A total is an upper bound: hard links,
+/// clones and files still open can return less.
+private struct StorageCollectorBar: View {
+    @ObservedObject var model: StorageMapModel
+
+    var body: some View {
+        if !model.collected.isEmpty || model.collectorNote != nil {
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                if !model.collected.isEmpty {
+                    HStack(spacing: AOMSpace.x2) {
+                        Image(systemName: "tray.full").accessibilityHidden(true)
+                        let total = model.collected.reduce(Int64(0)) { $0 + $1.size }
+                        Text("Collector: \(model.collected.count) \(model.collected.count == 1 ? "item" : "items"), up to \(SystemStatus.size(total))")
+                            .font(AOMFont.callout).monospacedDigit()
+                        Menu("Items") {
+                            ForEach(model.collected) { item in
+                                Button("Remove \(item.url.lastPathComponent)") { model.uncollect(item.url) }
+                            }
+                        }
+                        .fixedSize()
+                        Spacer()
+                        Button("Clear") { model.clearCollector() }
+                        Button("Move to Trash…") { confirm() }
+                    }
+                }
+                if let note = model.collectorNote {
+                    Text(note).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(AOMSpace.x2)
+            .aomCard(padding: 0)
+        }
+    }
+
+    private func confirm() {
+        let alert = NSAlert()
+        alert.messageText = "Move \(model.collected.count) \(model.collected.count == 1 ? "Item" : "Items") to the Trash?"
+        alert.informativeText = model.collected.prefix(8).map { FolderRulesSafety.display($0.url) }.joined(separator: "\n")
+            + (model.collected.count > 8 ? "\nand \(model.collected.count - 8) more" : "")
+            + "\n\nFinder's Put Back works for each one."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Move to Trash")
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        model.trashCollected()
+    }
+}
+
+/// 8.17 (U11): space the map can't put in a folder, in words.
+private struct StorageHiddenSpaceView: View {
+    @ObservedObject var model: StorageMapModel
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            if let report = model.hidden {
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    ForEach(report.lines, id: \.self) { line in
+                        Text(line).font(AOMFont.callout).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !report.snapshots.isEmpty {
+                        Text(report.snapshots.prefix(6).joined(separator: "\n"))
+                            .font(AOMFont.caption.monospaced()).foregroundStyle(AOMColor.textGuide)
+                            .textSelection(.enabled)
+                    }
+                }
+            } else if model.hiddenRead {
+                ProgressView().controlSize(.small)
+            }
+        } label: {
+            Text("Hidden Space").font(AOMFont.callout)
+        }
+        .onChange(of: expanded) { _, open in if open { model.readHiddenSpace() } }
     }
 }

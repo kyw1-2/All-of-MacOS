@@ -27,6 +27,9 @@ struct FilesDualPaneView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // 8.17 (U07): the two folders saved under a name.
+            FilesWorkspaceBar(left: left, right: right, toast: toast)
+            Divider()
             HSplitView {
                 FilesPaneColumn(model: left, destination: right.folder, opposite: right,
                                 drop: { drop($0, into: left.folder) }, send: send)
@@ -291,6 +294,8 @@ final class FilesPaneModel: ObservableObject {
         let isFolder: Bool
         let size: Int64
         let modified: Date?
+        /// 8.17 (U08): the item's Finder tags, read with the listing.
+        var tags: [String] = []
         var id: String { url.path }
     }
 
@@ -298,6 +303,8 @@ final class FilesPaneModel: ObservableObject {
     @Published private(set) var folder: URL
     @Published private(set) var items: [Item] = []
     @Published var selection: Set<String> = []
+    /// 8.17 (U08): tag chips over the list; items with any chosen tag show.
+    @Published var tagFilter: [String] = []
     @Published private(set) var problem: String?
     /// 7.37 (F2): the folder is read off the main thread; true meanwhile.
     @Published private(set) var loading = false
@@ -331,6 +338,7 @@ final class FilesPaneModel: ObservableObject {
 
     func open(_ url: URL, remember: Bool = true) {
         folder = url.standardizedFileURL
+        tagFilter = []
         if remember { FilesDualPaneStore.save(folder, side: side) }
         // The old folder's items go at once: no copy or move can pick from
         // them while the new folder is read.
@@ -401,13 +409,14 @@ final class FilesPaneModel: ObservableObject {
 
     /// The folder's items, folders first, as Finder sorts names (off the main thread).
     nonisolated static func list(_ folder: URL) -> Result<[Item], Error> {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .fileSizeKey, .contentModificationDateKey]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .fileSizeKey, .contentModificationDateKey, .tagNamesKey]
         return Result {
             let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
             return sorted(urls.map { url in
                 let values = try? url.resourceValues(forKeys: Set(keys))
                 return Item(url: url, isFolder: values?.isDirectory == true && values?.isPackage != true,
-                            size: Int64(values?.fileSize ?? 0), modified: values?.contentModificationDate)
+                            size: Int64(values?.fileSize ?? 0), modified: values?.contentModificationDate,
+                            tags: values?.tagNames ?? [])
             })
         }
     }
@@ -420,13 +429,27 @@ final class FilesPaneModel: ObservableObject {
         }
     }
 
+    /// 8.17 (U08): the rows the list shows — every item, or those with a chosen tag.
+    var visibleItems: [Item] {
+        guard !tagFilter.isEmpty else { return items }
+        return items.filter { item in item.tags.contains { tag in tagFilter.contains { FinderTags.same($0, tag) } } }
+    }
+
+    var tagCounts: [(tag: String, count: Int)] { FinderTags.counts(items.map(\.tags)) }
+
+    func toggleTagFilter(_ tag: String) {
+        if let index = tagFilter.firstIndex(where: { FinderTags.same($0, tag) }) { tagFilter.remove(at: index) }
+        else { tagFilter.append(tag) }
+        selection.formIntersection(Set(visibleItems.map(\.id)))
+    }
+
     var content: FilesPaneContent {
         FilesPaneContent(loading: loading, hasItems: !items.isEmpty, problem: problem)
     }
 
     var selectedURLs: [URL] {
         guard listedFolder == folder, !selection.isEmpty else { return [] }
-        return items.filter { selection.contains($0.id) }.map(\.url)
+        return visibleItems.filter { selection.contains($0.id) }.map(\.url)
     }
 
     var singleSelection: Item? {
@@ -496,6 +519,8 @@ extension FilesPaneColumn {
                     if let item = model.singleSelection, item.isFolder {
                         inspectButton(item)
                     }
+                    // 8.17 (U08): Finder tags for every selected item at once.
+                    FilesTagsButton(urls: chosen) { model.reload() }
                 }
                 if let issue {
                     Text(issue.message).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
@@ -584,6 +609,7 @@ struct FilesPaneColumn: View {
                 AOMEmptyState("No visible items", systemImage: "folder",
                               message: "Drop files here to copy, or choose another folder.")
             case .list:
+                FilesTagFilterBar(model: model)
                 fileList
                 selectionBar
             }
@@ -621,7 +647,7 @@ struct FilesPaneColumn: View {
     }
 
     private var rows: some View {
-        List(model.items, selection: $model.selection) { item in
+        List(model.visibleItems, selection: $model.selection) { item in
             HStack(spacing: AOMSpace.x2) {
                 // 7.37 (F2): the shared icon cache, not a lookup per redraw.
                 Image(nsImage: AOMIconCache.file(item.url.path))

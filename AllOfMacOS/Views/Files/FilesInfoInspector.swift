@@ -127,6 +127,10 @@ struct FilesInfoInspector: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Path")
             }
+            // 8.17 (U08): Finder's own tags, edited where the file is shown.
+            if canOpen {
+                AOMInspectorSection("Tags") { FilesTagsEditor(urls: [url]) }
+            }
             AOMInspectorSection("Actions") {
                 AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }

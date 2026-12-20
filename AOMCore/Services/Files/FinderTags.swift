@@ -1,0 +1,147 @@
+import AppKit
+import Foundation
+
+/// 8.17 (utility spec v2, U08, after ForkLift's tag picker in its preview
+/// panel — `TagPickerView`, `TagAutoCompleteWindow`, `SetTagsActivity`, Ghidra
+/// id 33 — and R19): Finder tags in the Files page. The tags are the
+/// system's own (`URLResourceKey.tagNamesKey`), so Finder, Spotlight and
+/// Folder Rules see a change at once. Edits merge: adding keeps every tag a
+/// file had, removing takes only the named one. Links are not followed.
+public enum FinderTags {
+    public struct Edit: Equatable, Sendable {
+        public var add: [String]
+        public var remove: [String]
+        public init(add: [String] = [], remove: [String] = []) { self.add = add; self.remove = remove }
+    }
+
+    public struct Outcome: Equatable, Sendable {
+        /// Every changed file with the tags it had before, for one Undo.
+        public var before: [URL: [String]] = [:]
+        public var unchanged = 0
+        public var failures: [(url: URL, reason: String)] = []
+
+        public init() {}
+
+        public static func == (lhs: Outcome, rhs: Outcome) -> Bool {
+            lhs.before == rhs.before && lhs.unchanged == rhs.unchanged
+                && lhs.failures.map(\.url) == rhs.failures.map(\.url) && lhs.failures.map(\.reason) == rhs.failures.map(\.reason)
+        }
+
+        /// "Tagged 3 files; 1 couldn't be: …".
+        public func summary(verb: String) -> String {
+            let changed = before.count
+            var text = changed == 0 ? "No file changed" : "\(verb) \(changed) \(changed == 1 ? "file" : "files")"
+            if unchanged > 0 { text += ", \(unchanged) already as asked" }
+            if !failures.isEmpty {
+                text += "; \(failures.count) couldn't be changed"
+                if let first = failures.first { text += " (\(first.url.lastPathComponent): \(first.reason))" }
+            }
+            return text
+        }
+    }
+
+    /// Tags typed or shown compare without case, as Finder does.
+    public static func same(_ lhs: String, _ rhs: String) -> Bool {
+        lhs.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(rhs.trimmingCharacters(in: .whitespaces)) == .orderedSame
+    }
+
+    public static func applying(_ edit: Edit, to tags: [String]) -> [String] {
+        var result = tags.filter { tag in !edit.remove.contains { same($0, tag) } }
+        for raw in edit.add {
+            let tag = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !tag.isEmpty, !result.contains(where: { same($0, tag) }) else { continue }
+            result.append(tag)
+        }
+        return result
+    }
+
+    /// Why this item can't carry tags, or nil.
+    public static func refusal(_ url: URL) -> String? {
+        let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .volumeIsReadOnlyKey])
+        if values?.isSymbolicLink == true { return "a link isn't tagged; tag its original" }
+        if values?.volumeIsReadOnly == true { return "the disk is read-only" }
+        return nil
+    }
+
+    public static func read(_ url: URL) -> [String] {
+        (try? url.resourceValues(forKeys: [.tagNamesKey]))?.tagNames ?? []
+    }
+
+    /// Writes merged tags to each file and reads them back; a location that
+    /// keeps no Finder tags (some network and virtual volumes) is reported,
+    /// never passed as done.
+    public static func apply(_ edit: Edit, to urls: [URL],
+                             write: (URL, [String]) throws -> Void = { try ($0 as NSURL).setResourceValue($1, forKey: .tagNamesKey) },
+                             read: (URL) -> [String] = FinderTags.read) -> Outcome {
+        var outcome = Outcome()
+        for url in urls {
+            if let refusal = refusal(url) { outcome.failures.append((url, refusal)); continue }
+            let current = read(url)
+            let wanted = applying(edit, to: current)
+            guard wanted != current else { outcome.unchanged += 1; continue }
+            do {
+                try write(url, wanted)
+                let after = read(url)
+                guard Set(after.map { $0.lowercased() }) == Set(wanted.map { $0.lowercased() }) else {
+                    outcome.failures.append((url, "this location doesn't keep Finder tags"))
+                    continue
+                }
+                outcome.before[url] = current
+            } catch {
+                outcome.failures.append((url, error.localizedDescription))
+            }
+        }
+        return outcome
+    }
+
+    /// Undo: each file gets back exactly the tags it had.
+    public static func restore(_ before: [URL: [String]],
+                               write: (URL, [String]) throws -> Void = { try ($0 as NSURL).setResourceValue($1, forKey: .tagNamesKey) })
+        -> Int {
+        var restored = 0
+        for (url, tags) in before where (try? write(url, tags)) != nil { restored += 1 }
+        return restored
+    }
+
+    /// For several files: tags every file has, and tags only some have.
+    public static func split(_ lists: [[String]]) -> (common: [String], some: [String]) {
+        guard !lists.isEmpty else { return ([], []) }
+        var all: [String] = []
+        for list in lists { for tag in list where !all.contains(where: { same($0, tag) }) { all.append(tag) } }
+        let common = all.filter { tag in lists.allSatisfy { $0.contains { same($0, tag) } } }
+        return (common, all.filter { tag in !common.contains { same($0, tag) } })
+    }
+
+    /// Tags in a folder's listing with how many items carry each, most first.
+    public static func counts(_ lists: [[String]]) -> [(tag: String, count: Int)] {
+        var counts: [(tag: String, count: Int)] = []
+        for list in lists {
+            for tag in list {
+                if let index = counts.firstIndex(where: { same($0.tag, tag) }) { counts[index].count += 1 }
+                else { counts.append((tag, 1)) }
+            }
+        }
+        return counts.sorted { $0.count != $1.count ? $0.count > $1.count : $0.tag.localizedStandardCompare($1.tag) == .orderedAscending }
+    }
+
+    /// The colour Finder gives a tag of that name (its seven standard tags),
+    /// or nil for a tag with no colour.
+    public static func color(for tag: String, labels: [String] = NSWorkspace.shared.fileLabels,
+                             colors: [NSColor] = NSWorkspace.shared.fileLabelColors) -> NSColor? {
+        // fileLabels[0] is "None"; the rest are the coloured standard tags.
+        guard let index = labels.firstIndex(where: { same($0, tag) }), index > 0, index < colors.count else { return nil }
+        return colors[index]
+    }
+
+    /// Suggestions for a half-typed tag: Finder's standard tags, then tags
+    /// seen nearby, without ones the files already have all of.
+    public static func suggestions(for typed: String, known: [String], excluding: [String], limit: Int = 8) -> [String] {
+        let term = typed.trimmingCharacters(in: .whitespaces).lowercased()
+        var seen: [String] = []
+        for tag in known where !seen.contains(where: { same($0, tag) }) && !excluding.contains(where: { same($0, tag) }) {
+            if term.isEmpty || tag.lowercased().contains(term) { seen.append(tag) }
+        }
+        let starts = seen.filter { $0.lowercased().hasPrefix(term) }
+        return Array((starts + seen.filter { !$0.lowercased().hasPrefix(term) }).prefix(limit))
+    }
+}
