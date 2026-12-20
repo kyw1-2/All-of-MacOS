@@ -309,6 +309,9 @@ final class QuickAccessOverlayController {
         onDismiss?(wasDeleted)
         onDismiss = nil
         guard let closing else { return }
+        // 8.15: give the keys back before the card leaves, or AppKit hands
+        // them to the main window and raises it over the app at work.
+        AOMOverlayActivation.handKeyboardBack(closing: closing)
 
         let currentFrame = closing.frame
         let direction: CGFloat = Self.reduceMotion ? 0

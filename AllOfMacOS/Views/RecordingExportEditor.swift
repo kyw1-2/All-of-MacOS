@@ -1091,6 +1091,7 @@ final class RecordingExportEditorController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow,
               let source = windows.first(where: { $0.value === window })?.key else { return }
+        AOMOverlayActivation.handKeyboardBack(closing: window)
         windows.removeValue(forKey: source)
     }
 }

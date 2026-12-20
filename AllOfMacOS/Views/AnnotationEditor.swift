@@ -230,6 +230,7 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
     }
 
     func windowWillClose(_ notification: Notification) {
+        AOMOverlayActivation.handKeyboardBack(closing: notification.object as? NSWindow)
         historyEdit?.cancel()
         onClose?()
     }

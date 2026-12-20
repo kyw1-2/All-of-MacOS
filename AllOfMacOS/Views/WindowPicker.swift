@@ -66,6 +66,8 @@ final class WindowPickerPanel: NSWindowController {
     private func finish(_ window: SCWindow?) {
         guard !didFinish else { return }
         didFinish = true
+        // 8.15: the card that follows the capture never needs AOM in front.
+        AOMOverlayActivation.handKeyboardBack(closing: self.window)
         self.window?.orderOut(nil)
         // Destroy the hosting tree so thumbnail tasks stop even if AppKit keeps
         // the closed NSWindow alive briefly.

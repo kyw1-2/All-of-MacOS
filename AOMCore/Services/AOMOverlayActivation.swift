@@ -125,6 +125,8 @@ public enum AOMOverlayActivation {
     @MainActor
     public static func noteExplicitMainWindowOpen() {
         explicitMainWindowRequest &+= 1
+        handBackTarget = nil
+        guardedMain = nil
         launcherGate.cancel()
         launcherProtectedMain = nil
     }
@@ -168,6 +170,10 @@ public enum AOMOverlayActivation {
             let coveredBy = (wasVisible && !wasActive) ? window.flatMap(windowDirectlyAbove) : nil
             let request = explicitMainWindowRequest
             if holdsReopen { suppressReopenUntil = Date().addingTimeInterval(3) }
+            if !wasActive {
+                rememberHandBack()
+                guardedMain = GuardedMain(wasVisible: wasVisible, coveredBy: coveredBy, request: request)
+            }
             NSApp.activate(ignoringOtherApps: true)
             guard let window, !wasActive else { return }
             let settle = {
@@ -231,6 +237,109 @@ public enum AOMOverlayActivation {
             keyWindowIsMain: key != nil && key === mainWindow,
             hasKeyWindow: key != nil,
             keyWindowIsPanel: key is NSPanel)
+    }
+
+    // MARK: Handing the keyboard back (8.15)
+
+    /// 8.15 ("when I capture, the main window keeps popping up over my
+    /// work"): after a capture AOM stays the active app while its Quick Access
+    /// card (or the window picker, or the editor) has the keys. When that
+    /// window closes, AppKit gives the keys to AOM's next window — the main
+    /// window — and brings it up over the app the person was using. So the
+    /// app an overlay took the keys from gets them back just before AOM's
+    /// last overlay window closes. Forgotten as soon as AOM stops being
+    /// active or the main window is opened on purpose.
+    private static var handBackTarget: (pid: pid_t, bundleID: String?)?
+    private static var resignObserver: NSObjectProtocol?
+    private static var keyObserver: NSObjectProtocol?
+
+    /// How the main window stood before an overlay activated AOM, kept until
+    /// AOM stops being active: AppKit may make it key (and raise it) any time
+    /// an overlay window closes, not only while the activation lands.
+    private struct GuardedMain {
+        let wasVisible: Bool
+        let coveredBy: CGWindowID?
+        let request: UInt64
+    }
+    private static var guardedMain: GuardedMain?
+
+    /// Pure: the main window became key. Put it back unless the person chose
+    /// it — a click in it, or an explicit open since the overlay started.
+    public static func putsBackMainWindowOnKey(guarded: Bool, clickedInIt: Bool, explicitOpenSince: Bool) -> Bool {
+        guarded && !clickedInIt && !explicitOpenSince
+    }
+
+    /// What has the keys at the moment an overlay window closes.
+    public enum KeyHolder: Equatable { case none, closingWindow, mainWindow, otherWindow }
+
+    /// Pure: hand the keys back only while AOM is active, an app was
+    /// remembered, and nothing of AOM's other than the closing window has them.
+    public static func handsKeyboardBack(hasTarget: Bool, appIsActive: Bool, key: KeyHolder) -> Bool {
+        hasTarget && appIsActive && (key == .none || key == .closingWindow)
+    }
+
+    @MainActor
+    private static func rememberHandBack() {
+        guard let front = NSWorkspace.shared.frontmostApplication,
+              front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        handBackTarget = (front.processIdentifier, front.bundleIdentifier)
+        if resignObserver == nil {
+            resignObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didResignActiveNotification, object: NSApp, queue: .main) { _ in
+                MainActor.assumeIsolated { handBackTarget = nil; guardedMain = nil }
+            }
+        }
+        if keyObserver == nil {
+            keyObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
+                MainActor.assumeIsolated { mainWindowBecameKey(note.object as? NSWindow) }
+            }
+        }
+    }
+
+    /// AppKit chose the main window after an overlay window closed: it goes
+    /// back where it was and the keys return to the app the overlay took them from.
+    @MainActor
+    private static func mainWindowBecameKey(_ window: NSWindow?) {
+        guard let window, window === mainWindow, let state = guardedMain else { return }
+        let event = NSApp.currentEvent
+        let clicked = event.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) && $0.window === window } ?? false
+        guard putsBackMainWindowOnKey(guarded: true, clickedInIt: clicked,
+                                      explicitOpenSince: state.request != explicitMainWindowRequest) else {
+            guardedMain = nil
+            handBackTarget = nil
+            return
+        }
+        // Not the person's choice, so the window goes back even though it is key.
+        if !state.wasVisible {
+            if window.isVisible { window.orderOut(nil) }
+        } else if let coveredBy = state.coveredBy, window.isVisible {
+            window.order(.below, relativeTo: Int(coveredBy))
+        }
+        // An overlay still up gets the keys again; with none, they go back
+        // to the app the overlay took them from.
+        let overlay = NSApp.windows.first {
+            $0 is NSPanel && $0.isVisible && $0.canBecomeKey && $0.level.rawValue >= NSWindow.Level.floating.rawValue
+        }
+        if let overlay { overlay.makeKey() } else { handKeyboardBack(closing: window) }
+    }
+
+    /// Call just before an overlay window (the Quick Access card, the window
+    /// picker, the capture editor) closes or orders out.
+    @MainActor
+    public static func handKeyboardBack(closing window: NSWindow?) {
+        let key = NSApp.keyWindow
+        let holder: KeyHolder = key == nil ? .none
+            : key === window ? .closingWindow
+            : key === mainWindow ? .mainWindow : .otherWindow
+        guard handsKeyboardBack(hasTarget: handBackTarget != nil, appIsActive: NSApp.isActive, key: holder),
+              let target = handBackTarget else { return }
+        handBackTarget = nil
+        let app = NSRunningApplication(processIdentifier: target.pid)
+            ?? target.bundleID.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first }
+        guard let app, !app.isTerminated else { return }
+        NSApp.yieldActivation(to: app)
+        _ = app.activate(options: [])
     }
 
     /// 7.43.1: when the main window is put back after an overlay's activation.

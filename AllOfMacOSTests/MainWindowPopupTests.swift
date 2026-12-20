@@ -30,4 +30,28 @@ final class MainWindowPopupTests: XCTestCase {
     func testALateActivationIsStillPutRight() {
         XCTAssertGreaterThan(AOMOverlayActivation.lateActivationLimit, AOMOverlayActivation.settleDelays.last ?? 0)
     }
+
+    // 8.15: the keys go back to the captured app as the card or editor closes.
+
+    func testTheKeysGoBackWhenTheClosingOverlayOrNothingHasThem() {
+        typealias A = AOMOverlayActivation
+        XCTAssertTrue(A.handsKeyboardBack(hasTarget: true, appIsActive: true, key: .closingWindow))
+        XCTAssertTrue(A.handsKeyboardBack(hasTarget: true, appIsActive: true, key: .none))
+    }
+
+    func testTheKeysStayWhileAnotherAOMWindowOrTheMainWindowIsInUse() {
+        typealias A = AOMOverlayActivation
+        XCTAssertFalse(A.handsKeyboardBack(hasTarget: true, appIsActive: true, key: .otherWindow), "the editor opened from the card")
+        XCTAssertFalse(A.handsKeyboardBack(hasTarget: true, appIsActive: true, key: .mainWindow))
+        XCTAssertFalse(A.handsKeyboardBack(hasTarget: true, appIsActive: false, key: .closingWindow), "already back")
+        XCTAssertFalse(A.handsKeyboardBack(hasTarget: false, appIsActive: true, key: .closingWindow), "AOM was in front first")
+    }
+
+    func testTheMainWindowGoesBackUnlessThePersonChoseIt() {
+        typealias A = AOMOverlayActivation
+        XCTAssertTrue(A.putsBackMainWindowOnKey(guarded: true, clickedInIt: false, explicitOpenSince: false))
+        XCTAssertFalse(A.putsBackMainWindowOnKey(guarded: true, clickedInIt: true, explicitOpenSince: false))
+        XCTAssertFalse(A.putsBackMainWindowOnKey(guarded: true, clickedInIt: false, explicitOpenSince: true))
+        XCTAssertFalse(A.putsBackMainWindowOnKey(guarded: false, clickedInIt: false, explicitOpenSince: false))
+    }
 }

@@ -373,6 +373,7 @@ final class TextCaptureEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        AOMOverlayActivation.handKeyboardBack(closing: notification.object as? NSWindow)
         TextCaptureSpeech.shared.stop()
     }
 }
