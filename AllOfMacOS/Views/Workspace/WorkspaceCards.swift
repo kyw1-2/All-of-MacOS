@@ -585,6 +585,14 @@ struct WorkspaceDay: Identifiable, Equatable {
             case .copies: return "Copies"
             }
         }
+
+        var singular: String {
+            switch self {
+            case .actions: return "action"
+            case .captures: return "capture"
+            case .copies: return "copy"
+            }
+        }
     }
 
     let date: Date
@@ -606,6 +614,9 @@ struct WorkspaceDay: Identifiable, Equatable {
 struct WorkspaceFigure: View {
     let value: Int
     let kind: WorkspaceDay.Kind
+    /// 8.15: the last seven days, oldest first, today last (Stats' and
+    /// Screen Time's small bars: the figure says today, the bars the week).
+    var week: [Int] = []
     let action: () -> Void
 
     var body: some View {
@@ -625,6 +636,7 @@ struct WorkspaceFigure: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                if week.count > 1 { WorkspaceWeekBars(values: week) }
                 Image(systemName: "chevron.right")
                     .aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
                     .accessibilityHidden(true)
@@ -637,7 +649,72 @@ struct WorkspaceFigure: View {
         .buttonStyle(AOMRowButtonStyle())
         .help("Open \(kind.destination.title)")
         .accessibilityLabel("\(kind.title) today: \(value)")
+        .accessibilityValue(week.count > 1 ? "\(week.reduce(0, +)) in the last \(week.count) days" : "")
         .accessibilityHint("Open \(kind.destination.title)")
+    }
+}
+
+/// 8.15: seven thin bars, one a day. Today is drawn in the label colour,
+/// the earlier days in the guide ink; the tallest day fills the height.
+/// A data series, not decoration (DESIGN, Palette: meaningful data only).
+struct WorkspaceWeekBars: View {
+    let values: [Int]
+    static let barWidth: CGFloat = 4
+    static let height: CGFloat = 22
+
+    var body: some View {
+        let peak = max(values.max() ?? 0, 1)
+        HStack(alignment: .bottom, spacing: AOMSpace.x0_5) {
+            ForEach(Array(values.enumerated()), id: \.offset) { index, value in
+                Capsule(style: .continuous)
+                    .fill(index == values.count - 1 ? AOMColor.text : AOMColor.textGuide.opacity(0.45))
+                    .frame(width: Self.barWidth,
+                           height: max(Self.barWidth, Self.height * CGFloat(value) / CGFloat(peak)))
+            }
+        }
+        .frame(height: Self.height, alignment: .bottom)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 8.15 (the owner: Workspace "too plain"): the page leads with the moment —
+/// a greeting, the date and one line on today — as the Today screens of
+/// Things, Cadence and OneMacTools do. Context, not a second window title.
+struct WorkspaceGreeting: View {
+    let today: WorkspaceDay?
+    var now = Date()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            Text(Self.greeting(at: now))
+                .aomText(AOMFont.hero, AOMColor.text)
+            Text(Self.summary(today, now: now))
+                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textSecondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    static func greeting(at date: Date, calendar: Calendar = .current) -> String {
+        switch calendar.component(.hour, from: date) {
+        case 5..<12: return "Good morning"
+        case 12..<18: return "Good afternoon"
+        default: return "Good evening"
+        }
+    }
+
+    /// "Sunday, December 20 · 26 actions, 2 captures and 5 copies so far".
+    static func summary(_ day: WorkspaceDay?, now: Date) -> String {
+        let date = now.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        guard let day, day.actions + day.captures + day.copies > 0 else { return "\(date) · Nothing yet today" }
+        let parts = WorkspaceDay.Kind.allCases.compactMap { kind -> String? in
+            let n = day.count(kind)
+            return n == 0 ? nil : "\(n.formatted()) \(n == 1 ? kind.singular : kind.title.lowercased())"
+        }
+        let list = parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + parts.last! : parts[0]
+        return "\(date) · \(list) so far"
     }
 }
 

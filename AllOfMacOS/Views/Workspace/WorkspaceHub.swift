@@ -18,12 +18,9 @@ struct WorkspaceStatusLine<Action: View>: View {
             let detail = state.detail(now: context.date)
             if case let .running(on, total, automations, _) = state {
                 HStack(spacing: AOMSpace.x3) {
-                    // Readiness is a count, not a progress indicator. A static
-                    // symbol also works when color and motion are unavailable.
-                    let ready = WorkspaceHubLayout.activeFraction(on: on, total: total) > 0
-                    Image(systemName: ready ? "checkmark.circle" : "minus.circle")
-                        .aomText(AOMFont.section, AOMColor.textGuide)
-                        .accessibilityHidden(true)
+                    // 8.15 (Things' progress pie): the share of modules ready
+                    // as a ring beside the count, which stays in words.
+                    WorkspaceReadinessRing(fraction: WorkspaceHubLayout.activeFraction(on: on, total: total))
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                         Text("\(on) of \(total) modules ready")
                             .aomText(AOMFont.headline.monospacedDigit(), AOMColor.text)
@@ -67,6 +64,26 @@ struct WorkspaceStatusLine<Action: View>: View {
 
     private func description(_ text: String) -> some View {
         Text(text).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+    }
+}
+
+/// The share of modules ready: a thin ring in the label's secondary ink on a
+/// hairline track. The count beside it carries the meaning.
+struct WorkspaceReadinessRing: View {
+    let fraction: CGFloat
+    static let lineWidth: CGFloat = 3
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(AOMColor.hairline, lineWidth: Self.lineWidth)
+            Circle()
+                .trim(from: 0, to: max(0, min(1, fraction)))
+                .stroke(AOMColor.textSecondary, style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: AOMIcon.identityRow, height: AOMIcon.identityRow)
+        .padding(Self.lineWidth / 2)
+        .accessibilityHidden(true)
     }
 }
 

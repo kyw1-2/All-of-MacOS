@@ -106,6 +106,7 @@ struct AOMHomeView: View {
         let snapshot = WorkspaceSnapshot(home: self)
         ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                if showsOverview { WorkspaceGreeting(today: week(snapshot.runs).last) }
                 workspaceStart(snapshot.hero)
                 if storeStatus.value.recording { recordingStrip }
                 if showsOverview {
@@ -474,6 +475,42 @@ struct AOMHomeView: View {
     /// a hidden This Mac must not start a two-second sensor monitor.
     private func overview(_ runs: WorkspaceRunIndex) -> some View {
         let parts = [AOMWorkspaceLayout.Part.today, .thisMac].filter(layout.shows)
+        return Group {
+            // 8.15: a wide window shows Today and This Mac together instead of
+            // hiding one behind a switch (the page's empty lower half).
+            if parts.count > 1 && contentWidth >= Self.bothSummariesWidth {
+                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    summary(.today, runs: runs)
+                    summary(.thisMac, runs: runs)
+                }
+            } else {
+                switchedOverview(runs, parts: parts)
+            }
+        }
+    }
+
+    /// Content width from which Today and This Mac both show.
+    static let bothSummariesWidth: CGFloat = 900
+
+    private func summary(_ part: AOMWorkspaceLayout.Part, runs: WorkspaceRunIndex) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+            HStack(spacing: AOMSpace.x2) {
+                Text(part.title).font(AOMFont.section).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if part == .thisMac {
+                    AOMCardLink("System Tools") { appState.selectedMainTab = .tools }
+                } else if !showsRecent {
+                    AOMCardLink("Activity") { appState.selectedMainTab = .insights }
+                }
+            }
+            .padding(.horizontal, AOMSpace.rowInset)
+            if part == .thisMac { WorkspaceSystemCard().aomCard(padding: 0) }
+            else { todayCard(runs) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func switchedOverview(_ runs: WorkspaceRunIndex, parts: [AOMWorkspaceLayout.Part]) -> some View {
         let shown = WorkspaceRailChoice.resolve(railPart, available: parts)
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             if let shown {
@@ -1223,10 +1260,13 @@ struct AOMHomeView: View {
     }
 
     private func todayCard(_ runs: WorkspaceRunIndex) -> some View {
-        let today = week(runs).last ?? WorkspaceDay(date: Date(), actions: 0, captures: 0, copies: 0)
+        let days = week(runs)
+        let today = days.last ?? WorkspaceDay(date: Date(), actions: 0, captures: 0, copies: 0)
         return HStack(spacing: 0) {
             ForEach(WorkspaceDay.Kind.allCases) { kind in
-                WorkspaceFigure(value: today.count(kind), kind: kind) {
+                // The bars need the wide layout's room; a narrow strip keeps the figures.
+                WorkspaceFigure(value: today.count(kind), kind: kind,
+                                week: contentWidth >= Self.bothSummariesWidth ? days.map { $0.count(kind) } : []) {
                     appState.selectedMainTab = kind.destination
                 }
                 .overlay(alignment: .leading) {
