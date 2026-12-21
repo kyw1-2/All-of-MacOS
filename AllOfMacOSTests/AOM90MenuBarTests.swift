@@ -198,10 +198,8 @@ final class AOM90MenuBarTests: XCTestCase {
     /// The dot is the context's colour at full strength, and off with
     /// Increase Contrast.
     func testContextDotFollowsContrast() {
-        for kind in AOMContextKind.allCases {
-            XCTAssertEqual(kind.alpha(.menuDot, increaseContrast: false), 1)
-            XCTAssertEqual(kind.alpha(.menuDot, increaseContrast: true), 0)
-        }
+        XCTAssertEqual(AOMContextKind.alpha(.menuDot, increaseContrast: false), 1)
+        XCTAssertEqual(AOMContextKind.alpha(.menuDot, increaseContrast: true), 0)
         XCTAssertEqual(AOMSize.menuContextDot, 4)
     }
 }

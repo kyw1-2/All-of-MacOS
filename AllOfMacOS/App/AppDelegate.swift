@@ -914,7 +914,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         let id = NSUserInterfaceItemIdentifier("aom.context.dot")
         let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         let kind = AOMContextStore.shared.state.current
-        let alpha = kind.alpha(.menuDot, increaseContrast: contrast)
+        let alpha = AOMContextKind.alpha(.menuDot, increaseContrast: contrast)
         let dot = button.subviews.first { $0.identifier == id } ?? {
             let view = NSView(frame: .zero)
             view.identifier = id
