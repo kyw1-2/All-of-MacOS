@@ -29,6 +29,19 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 8.18.0
+        Item(version: "8.18.0", symbol: "capsule.portrait", title: "The Live Strip",
+             detail: "What's running hangs from the notch: a Focus round, a recording, a class about to start, a coding agent waiting. Hover to see four, click to go there.",
+             note: "New"),
+        Item(version: "8.18.0", symbol: "terminal", title: "Coding Agent Alerts",
+             detail: "Copy the hook from Menu Bar › Live Strip into Claude Code or Codex. When an agent waits for approval, the strip says which tab, and a click brings it forward.",
+             note: "New"),
+        Item(version: "8.18.0", symbol: "timer", title: "Focus Plans, Tokens and D-Days",
+             detail: "Focus runs a plan of rounds and breaks with a ring and a note after each round. Beside AOM's icon: Focus time, the next event and a D-day you pin from the Launcher.",
+             module: .focus, note: "New"),
+        Item(version: "8.18.0", symbol: "key.viewfinder", title: "Type Text from the Keychain",
+             detail: "A Type Text step can type a login Keychain item instead of saved text. Move Text to Keychain clears the preset and its backups. Activity adds a week recap and Ready to Turn On.",
+             note: "New"),
         // 8.17.0
         Item(version: "8.17.0", symbol: "key", title: "No More Password Prompt for Paste History",
              detail: "The key that locks clipboard history now lives in AOM's own folder, readable only by your account. Updates stop asking for your login password; the first launch of 8.17 asks one last time.",

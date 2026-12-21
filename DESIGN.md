@@ -283,6 +283,15 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   that only some of the selected items carry is drawn dashed, one all of them carry is solid; every tag change
   has Undo. Read-only estimates (hidden space, purgeable) say they are estimates; a Collector totals what it
   holds as "up to", and nothing leaves it without a confirming alert that moves items to the Trash.
+- since 8.18: one live surface. What is running (an agent waiting, a recording, a class within ten minutes, a
+  Focus round, a Paste Runbook) shows in the Live Strip, most urgent first; it hangs from the notch with its top
+  exactly the notch's width, so the menu bar beside it stays clickable, opens on hover below the notch only, is
+  never in screenshots, and is gone when nothing runs. Values beside AOM's icon are tokens separated by " | "
+  that fold lowest priority first, and the tooltip names what was folded. A Focus session states its protection
+  in words ("Can pause" or "Until it ends"); a reflection after a round is one optional line with Skip, kept on
+  this Mac. A secret that an automation types is shown by its Keychain item's name only, never its value, and
+  moving it to the Keychain also removes it from preset backups. A feature that is off is offered with one button
+  and a line saying what it does; nothing turns on without a click.
 
 ## Retired rules (and why)
 
