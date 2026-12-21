@@ -487,7 +487,7 @@ struct AOMCoachNote: View {
                 if let shortcut = step.spot.shortcut {
                     Text(shortcut).aomText(AOMFont.mono, AOMColor.text)
                         .padding(.horizontal, AOMSpace.x2).padding(.vertical, AOMSpace.x0_5)
-                        .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.keycap))
+                        .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous))
                         .accessibilityLabel("Shortcut \(shortcut)")
                 }
                 if step.ring == nil {

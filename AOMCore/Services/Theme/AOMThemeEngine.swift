@@ -87,20 +87,21 @@ public enum AOMColorMath {
 
 /// The three numbers a person sets in Settings › Appearance.
 public struct AOMTheme: Equatable, Codable, Sendable {
-    /// The hue the light surfaces lean toward (85 = warm paper). Dark
-    /// surfaces take the hue opposite (+190), so a warm light theme has a
-    /// slightly cool dark one, as the spec's values do.
+    /// The hue the greys lean toward, in both appearances. 286 is the faint
+    /// blue in macOS's own greys (#F4F4F7 / #1C1C1E); 85 is warm paper.
     public var baseHue: Double
-    /// 0…100. 30 is the spec's default; 100 is what Increase Contrast uses.
+    /// 0…100. 30 is the default; 100 is what Increase Contrast uses.
     public var contrast: Double
 
     /// The accent is the third number: the app's accent choice
     /// (`AccentColorChoice`, Settings › Appearance), applied as the tint.
-    public init(baseHue: Double = 85, contrast: Double = 30) {
+    public init(baseHue: Double = AOMTheme.neutralHue, contrast: Double = AOMTheme.defaultContrast) {
         self.baseHue = baseHue
         self.contrast = contrast
     }
 
+    /// The hue of the system's neutral greys.
+    public static let neutralHue: Double = 286
     public static let standard = AOMTheme()
     public static let defaultsKey = "AOMTheme9"
     public static let contrastRange: ClosedRange<Double> = 0...100
@@ -129,43 +130,42 @@ public struct AOMTheme: Equatable, Codable, Sendable {
         return h < 0 ? h + 360 : h
     }
 
-    var lightHue: Double { Self.wrap(baseHue) }
-    var darkHue: Double { Self.wrap(baseHue + 190) }
-
-    /// The role's OKLCH. At contrast 30 and hue 85 these are the spec's
-    /// values exactly (canvas #FBFAF7 / #16171A, text #1A1A1D / #F3F2EF …).
+    /// The role's OKLCH. 9.0 (second pass): the grouped look of System
+    /// Settings, Health and Wallet — white cards on a neutral grey canvas in
+    /// Light, lighter cards on a near-black one in Dark — so a group stands
+    /// *above* the page. The first pass drew groups darker than the page, and
+    /// every page read as a wireframe. At the default theme: canvas #F4F4F7 /
+    /// #1C1C1E, group #FFFFFF / #29292C, text #1D1D1F / #F5F5F6.
     public func oklch(_ role: Role, dark: Bool) -> AOMOKLCH {
         let (up, down) = steps
+        let hue = Self.wrap(baseHue)
         if dark {
-            let canvas = 0.205 - 0.04 * up
+            let canvas = 0.228 - 0.04 * up
             let spread = 1 + 0.1 * up - 0.3 * down
             let surface = { (offset: Double, chroma: Double) in
-                AOMOKLCH(min(1, max(0, canvas + offset * spread)), chroma, darkHue)
+                AOMOKLCH(min(1, max(0, canvas + offset * spread)), chroma, hue)
             }
             switch role {
-            case .canvas: return AOMOKLCH(canvas, 0.006, darkHue)
-            case .sidebarWash: return surface(-0.02, 0.006)
-            case .group: return surface(0.04, 0.006)
-            case .object: return surface(0.075, 0.007)
-            case .overlay: return surface(0.115, 0.008)
-            case .text: return AOMOKLCH(min(1, 0.96 + 0.04 * up - 0.03 * down), 0.003, lightHue)
-            case .textGuide: return AOMOKLCH(0.72 + 0.16 * up - 0.03 * down, 0.005, lightHue)
+            case .canvas: return AOMOKLCH(canvas, 0.004, hue)
+            case .sidebarWash: return surface(-0.02, 0.004)
+            case .group: return surface(0.055, 0.006)
+            case .object: return surface(0.072, 0.006)
+            case .overlay: return surface(0.117, 0.007)
+            case .text: return AOMOKLCH(min(1, 0.97 + 0.03 * up - 0.03 * down), 0.002, hue)
+            case .textGuide: return AOMOKLCH(0.715 + 0.17 * up, 0.008, hue)
             }
         }
-        let canvas = 0.985
+        // More contrast darkens the page behind the white cards; less lets
+        // the two run together.
+        let canvas = 0.967 - 0.017 * up + 0.010 * down
         let spread = 1 + 0.6 * up - 0.3 * down
-        let surface = { (offset: Double, chroma: Double) -> AOMOKLCH in
-            let l = min(1, max(0, canvas + offset * spread))
-            // A surface at full lightness is plain white, never tinted.
-            return AOMOKLCH(l, l >= 0.999 ? 0 : chroma, lightHue)
-        }
         switch role {
-        case .canvas: return AOMOKLCH(canvas, 0.004, lightHue)
-        case .sidebarWash: return surface(-0.03, 0.006)
-        case .group: return surface(-0.02, 0.005)
-        case .object, .overlay: return surface(0.015, 0)
-        case .text: return AOMOKLCH(0.22 - 0.12 * up + 0.04 * down, 0.005, darkHue)
-        case .textGuide: return AOMOKLCH(0.48 - 0.14 * up + 0.03 * down, 0.006, darkHue)
+        case .canvas: return AOMOKLCH(canvas, 0.004, hue)
+        case .sidebarWash: return AOMOKLCH(canvas - 0.025 * spread, 0.005, hue)
+        // Plain white, never tinted.
+        case .group, .object, .overlay: return AOMOKLCH(1, 0, hue)
+        case .text: return AOMOKLCH(0.232 - 0.13 * up + 0.04 * down, 0.004, hue)
+        case .textGuide: return AOMOKLCH(0.50 - 0.15 * up + 0.015 * down, 0.007, hue)
         }
     }
 
@@ -192,15 +192,15 @@ public struct AOMTheme: Equatable, Codable, Sendable {
     }
 
     public var clamped: AOMTheme {
-        AOMTheme(baseHue: Self.wrap(baseHue.isFinite ? baseHue : 85),
+        AOMTheme(baseHue: Self.wrap(baseHue.isFinite ? baseHue : Self.neutralHue),
                  contrast: min(100, max(0, contrast.isFinite ? contrast : Self.defaultContrast)))
     }
 }
 
-/// 9.0 (spec "맥락 색"): which part of the day AOM is in. Its colour appears
-/// in exactly three places — the sidebar wash at 8 %, the island's 1 pt rim
-/// at 60 % and a 4 pt dot on the Now menu bar icon — never on buttons, text
-/// or cards, and not at all under Increase Contrast.
+/// 9.0 (spec "맥락 색"): which part of the day AOM is in. Its colour marks its
+/// own icon, the island's 1 pt rim at 60 % and a 4 pt dot on AOM's menu bar
+/// icon — never buttons, text or cards, and not the last two under Increase
+/// Contrast. (The first pass washed the sidebar in it, over macOS's glass.)
 public enum AOMContextKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case classwork = "class", build, everyday
 
@@ -229,12 +229,11 @@ public enum AOMContextKind: String, CaseIterable, Codable, Identifiable, Sendabl
     public var shortcutDigit: Int { (Self.allCases.firstIndex(of: self) ?? 0) + 1 }
 
     /// The alpha each place paints the context colour at.
-    public enum Place: Sendable { case sidebar, islandRim, menuDot }
+    public enum Place: Sendable { case islandRim, menuDot }
 
     public static func alpha(_ place: Place, increaseContrast: Bool) -> Double {
         guard !increaseContrast else { return 0 }
         switch place {
-        case .sidebar: return 0.08
         case .islandRim: return 0.6
         case .menuDot: return 1
         }

@@ -6,16 +6,17 @@ import XCTest
 /// 9.0-a: the theme engine and the tokens built on it (redesign spec,
 /// "토큰과 테마" and its acceptance criteria).
 final class AOM90ThemeTests: XCTestCase {
-    func testDefaultThemeIsTheSpecsValues() {
+    /// White cards on macOS's own neutral grey; lighter cards on near-black.
+    func testDefaultThemeIsWhiteCardsOnNeutralGrey() {
         let theme = AOMTheme.standard
         let expected: [(AOMTheme.Role, String, String)] = [
-            (.canvas, "#FBFAF7", "#16171A"),
-            (.sidebarWash, "#F2F0EC", "#121315"),
-            (.group, "#F5F3F0", "#1F2023"),
-            (.object, "#FFFFFF", "#28292C"),
-            (.overlay, "#FFFFFF", "#313337"),
-            (.text, "#1A1A1D", "#F3F2EF"),
-            (.textGuide, "#5C5D61", "#A6A4A1"),
+            (.canvas, "#F4F4F7", "#1C1C1E"),
+            (.sidebarWash, "#EBEBEF", "#18181A"),
+            (.group, "#FFFFFF", "#29292C"),
+            (.object, "#FFFFFF", "#2D2D31"),
+            (.overlay, "#FFFFFF", "#39393D"),
+            (.text, "#1D1D1F", "#F5F5F6"),
+            (.textGuide, "#636367", "#A2A2A8"),
         ]
         for (role, light, dark) in expected {
             XCTAssertEqual(theme.rgb(role, dark: false).hex, light, "\(role) light")
@@ -57,15 +58,15 @@ final class AOM90ThemeTests: XCTestCase {
         }
     }
 
-    /// Surfaces step only in lightness: canvas, wash, group and object keep
-    /// their order in both appearances, and more contrast spreads them.
+    /// Surfaces step only in lightness: a card stands above the page in both
+    /// appearances, the wash below it, and more contrast spreads them.
     func testSurfacesStepOnlyInLightness() {
         for contrast in [0.0, 30, 100] {
             let theme = AOMTheme(contrast: contrast)
             let light = theme.oklch(.canvas, dark: false)
             XCTAssertEqual(theme.oklch(.group, dark: false).h, light.h)
-            XCTAssertLessThan(theme.oklch(.sidebarWash, dark: false).l, theme.oklch(.group, dark: false).l)
-            XCTAssertLessThan(theme.oklch(.group, dark: false).l, light.l)
+            XCTAssertLessThan(theme.oklch(.sidebarWash, dark: false).l, light.l)
+            XCTAssertLessThan(light.l, theme.oklch(.group, dark: false).l)
             XCTAssertLessThan(theme.oklch(.sidebarWash, dark: true).l, theme.oklch(.canvas, dark: true).l)
             XCTAssertLessThan(theme.oklch(.canvas, dark: true).l, theme.oklch(.group, dark: true).l)
             XCTAssertLessThan(theme.oklch(.group, dark: true).l, theme.oklch(.object, dark: true).l)
@@ -74,6 +75,8 @@ final class AOM90ThemeTests: XCTestCase {
         let soft = AOMTheme(contrast: 0), strong = AOMTheme(contrast: 100)
         let gap = { (t: AOMTheme) in t.oklch(.canvas, dark: true).l - t.oklch(.sidebarWash, dark: true).l }
         XCTAssertGreaterThan(gap(strong), gap(soft))
+        // Light: more contrast darkens the page behind the white cards.
+        XCTAssertLessThan(strong.oklch(.canvas, dark: false).l, soft.oklch(.canvas, dark: false).l)
     }
 
     func testThemeIsStoredClamped() throws {
@@ -87,13 +90,12 @@ final class AOM90ThemeTests: XCTestCase {
         defaults.removePersistentDomain(forName: "AOM90ThemeTests")
     }
 
-    /// The context colour appears in three places and nowhere under
-    /// Increase Contrast.
+    /// The context colour appears on the island's rim and AOM's menu bar
+    /// icon, and nowhere under Increase Contrast.
     func testContextAlphaPerPlace() {
-        XCTAssertEqual(AOMContextKind.alpha(.sidebar, increaseContrast: false), 0.08)
         XCTAssertEqual(AOMContextKind.alpha(.islandRim, increaseContrast: false), 0.6)
         XCTAssertEqual(AOMContextKind.alpha(.menuDot, increaseContrast: false), 1)
-        for place in [AOMContextKind.Place.sidebar, .islandRim, .menuDot] {
+        for place in [AOMContextKind.Place.islandRim, .menuDot] {
             XCTAssertEqual(AOMContextKind.alpha(place, increaseContrast: true), 0)
         }
     }
@@ -114,9 +116,9 @@ final class AOM90ThemeTests: XCTestCase {
     func testPaletteResolvesPerAppearance() {
         AOMThemePalette.use(.standard)
         let canvasLight = AOMThemePalette.resolved(.canvas, dark: false, increased: false)
-        XCTAssertEqual(canvasLight.usingColorSpace(.sRGB).map(Self.hex), "#FBFAF7")
+        XCTAssertEqual(canvasLight.usingColorSpace(.sRGB).map(Self.hex), "#F4F4F7")
         let textDark = AOMThemePalette.resolved(.text, dark: true, increased: false)
-        XCTAssertEqual(textDark.usingColorSpace(.sRGB).map(Self.hex), "#F3F2EF")
+        XCTAssertEqual(textDark.usingColorSpace(.sRGB).map(Self.hex), "#F5F5F6")
         let guideIncreased = AOMThemePalette.resolved(.textGuide, dark: false, increased: true)
         let canvasIncreased = AOMThemePalette.resolved(.canvas, dark: false, increased: true)
         let ratio = AOMColorMath.contrast(Self.rgb(guideIncreased), Self.rgb(canvasIncreased))
@@ -125,17 +127,28 @@ final class AOM90ThemeTests: XCTestCase {
         XCTAssertLessThan(Self.rgb(hover).r, Self.rgb(AOMThemePalette.resolved(.group, dark: false, increased: false)).r)
     }
 
-    /// 9.0 type: the big titles and figures are SF Pro Expanded; page
-    /// margins and section gaps grow; panels round to 22.
+    /// Page margins and section gaps grow; cards round to 16, panels to 22.
     func testNineOhSpacingAndRadii() {
         XCTAssertEqual(AOMSpace.pageMargin, 28)
         XCTAssertEqual(AOMSpace.sectionGap, 32)
         XCTAssertEqual(AOMRadius.panel, 22)
         XCTAssertEqual(AOMRadius.tile, 16)
+        XCTAssertEqual(AOMRadius.card, 16)
+        XCTAssertEqual(AOMRadius.object, 16)
         XCTAssertEqual(AOMRadius.islandExpanded, 28)
-        XCTAssertEqual(AOMSize.launcherRowIcon, 20)
         XCTAssertEqual(AOMSize.windowMinWidth, 980)
         XCTAssertEqual(AOMMotion.islandTransientSeconds, 1.6)
+    }
+
+    /// Every tool has its own tile, and a tile's light comes from above.
+    func testIconTilesAreDistinctAndLitFromAbove() {
+        let tints = AOMMainTab.allCases.compactMap(\.identity.tint)
+        XCTAssertEqual(tints.count, AOMMainTab.allCases.count)
+        XCTAssertEqual(Set(tints).count, tints.count, "two tools share a tile")
+        func luminance(_ value: UInt32) -> Double {
+            AOMColorMath.luminance(AOMRGB(Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255))
+        }
+        for tint in tints { XCTAssertGreaterThan(luminance(tint.top), luminance(tint.bottom)) }
     }
 
     private static func rgb(_ color: NSColor) -> AOMRGB {

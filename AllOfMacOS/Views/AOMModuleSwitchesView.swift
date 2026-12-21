@@ -11,10 +11,7 @@ struct AOMModuleSwitchesRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "command.square")
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .frame(width: AOMIcon.row)
-                    .accessibilityHidden(true)
+                AOMIconTile("magnifyingglass", tint: .graphite)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Launcher").font(AOMFont.body)
                     AOMFootnote("⌥Space, Ask AI, snippets and Kill Apps", detail: "⌥Space, Ask AI, snippets, Kill Apps — the rest of AOM is reached through it")
@@ -30,7 +27,7 @@ struct AOMModuleSwitchesRows: View {
             .accessibilityElement(children: .combine)
             ForEach(AOMModuleSwitch.allCases) { module in
                 row(module)
-                    .overlay(alignment: .top) { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
+                    .overlay(alignment: .top) { AOMRowDivider(inset: AOMSpace.rowInset + AOMIcon.sidebarTile + AOMSpace.x2) }
             }
             if let refusal {
                 Text(refusal).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
@@ -45,10 +42,7 @@ struct AOMModuleSwitchesRows: View {
 
     private func row(_ module: AOMModuleSwitch) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            Image(systemName: module.symbol)
-                .foregroundStyle(switches.isOn(module) ? AOMColor.text : AOMColor.textTertiary)
-                .frame(width: AOMIcon.row)
-                .accessibilityHidden(true)
+            AOMIconTile(module.symbol, tint: module.tint, active: switches.isOn(module))
             VStack(alignment: .leading, spacing: 2) {
                 Text(module.title).font(AOMFont.body)
                 Text(module.detail + (module.runsInBackground ? "" : " · nothing runs until you use it"))
@@ -68,5 +62,14 @@ struct AOMModuleSwitchesRows: View {
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x2)
+    }
+}
+
+extension AOMModuleSwitch {
+    /// 9.0: each module's icon tile, dealt from the same family as the tools'.
+    var tint: AOMTint {
+        let family: [AOMTint] = [.blue, .orange, .teal, .indigo, .rose, .green, .amber, .sky, .purple, .fuchsia, .steel, .red]
+        let index = Self.allCases.firstIndex(of: self) ?? 0
+        return family[index % family.count]
     }
 }

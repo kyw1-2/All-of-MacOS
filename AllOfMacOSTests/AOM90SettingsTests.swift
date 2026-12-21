@@ -43,6 +43,7 @@ final class AOM90SettingsTests: XCTestCase {
         XCTAssertEqual(AOMTheme.hueRange.lowerBound, 0)
         XCTAssertEqual(AOMThemeSettingsRow.hueWord(85), "Paper")
         XCTAssertEqual(AOMThemeSettingsRow.hueWord(250), "Slate")
+        XCTAssertEqual(AOMThemeSettingsRow.hueWord(AOMTheme.neutralHue), "Neutral")
         XCTAssertEqual(AOMThemeSettingsRow.hueWord(-10), "Rose", "negative hues wrap")
         let defaults = UserDefaults(suiteName: "AOM90SettingsTests.\(UUID().uuidString)")!
         let store = AOMThemeStore(defaults: defaults)

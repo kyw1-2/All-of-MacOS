@@ -18,26 +18,25 @@ struct AOMThemeSettingsRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            AOMSettingRow("Surface hue", detail: Self.hueWord(store.baseHue), symbol: "paintpalette") {
+            AOMSettingRow("Surface hue", detail: Self.hueWord(store.baseHue)) {
                 Slider(value: Binding(get: { store.baseHue }, set: { store.baseHue = $0.rounded() }),
                        in: AOMTheme.hueRange)
                     .frame(width: AOMSize.themeSlider)
                     .accessibilityLabel("Surface hue")
                     .accessibilityValue("\(Int(store.baseHue)) degrees, \(Self.hueWord(store.baseHue))")
             }
-            AOMSettingRow("Contrast", detail: "\(Int(store.contrast)) of 100", symbol: "circle.lefthalf.filled") {
+            AOMSettingRow("Contrast", detail: "\(Int(store.contrast)) of 100") {
                 Slider(value: Binding(get: { store.contrast }, set: { store.contrast = $0.rounded() }),
                        in: AOMTheme.contrastRange)
                     .frame(width: AOMSize.themeSlider)
                     .accessibilityLabel("Contrast")
                     .accessibilityValue("\(Int(store.contrast)) of 100")
             }
-            AOMSettingRow("Preview", detail: "Light and Dark with these numbers", symbol: "macwindow",
-                          showsDivider: false) {
+            AOMSettingRow("Preview", detail: "Light and Dark with these numbers") {
                 Button("Reset") { store.reset() }
                     .buttonStyle(AOMSoftButtonStyle())
                     .disabled(store.theme == .standard)
-                    .help("Back to the standard theme (hue 85, contrast 30)")
+                    .help("Back to macOS's own greys and the standard contrast")
             }
             HStack(spacing: AOMSpace.x4) {
                 AOMThemeThumbnail(theme: store.theme, dark: false, accent: appState.accentColorChoice.color)
@@ -59,7 +58,8 @@ struct AOMThemeSettingsRow: View {
         case ..<100: return "Paper"
         case ..<170: return "Sage"
         case ..<220: return "Mist"
-        case ..<280: return "Slate"
+        case ..<276: return "Slate"
+        case ..<296: return "Neutral"
         default: return "Lilac"
         }
     }
@@ -141,12 +141,11 @@ extension AOMContextKind {
     }
 }
 
-/// Class, Build and Everyday: the colour, the name, what turns each on and
-/// a way to choose one by hand. Increase Contrast drops the colour; the
-/// names and the "Chosen" / "Auto" words stay.
+/// Class, Build and Everyday: an icon in the context's colour, the name, what
+/// turns each on and a way to choose one by hand. The words "On · auto" and
+/// "On · chosen" say the state; the colour never does alone.
 struct AOMContextSettingsRows: View {
     @ObservedObject private var store = AOMContextStore.shared
-    @Environment(\.colorSchemeContrast) private var contrast
 
     static let keywords = ["context", "contexts", "class", "build", "everyday", "auto", "calendar", "front app",
                            "컨텍스트", "수업", "개발", "일상", "맥락", "자동"]
@@ -155,24 +154,27 @@ struct AOMContextSettingsRows: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(AOMContextKind.allCases) { kind in
                 let current = store.current == kind
-                AOMSettingRow(kind.title, detail: kind.trigger, symbol: nil,
-                              showsDivider: kind != AOMContextKind.allCases.last) {
-                    HStack(spacing: AOMSpace.x2) {
-                        if current {
-                            Text(store.state.isAuto ? "On · auto" : "On · chosen")
-                                .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
-                        }
-                        Button(store.state.manual == kind ? "Back to Auto" : "Use") { store.choose(kind) }
-                            .buttonStyle(AOMSoftButtonStyle())
-                            .help("⌃\(kind.shortcutDigit) in the main window")
+                HStack(spacing: AOMSpace.x3) {
+                    AOMIconTile(kind.symbol, tint: kind.tint, size: AOMIcon.launcherTile)
+                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                        Text(kind.title).aomText(AOMFont.body, AOMColor.text)
+                        Text(kind.trigger).aomText(AOMFont.caption, AOMColor.textGuide)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    Spacer(minLength: AOMSpace.x2)
+                    if current {
+                        Text(store.state.isAuto ? "On · auto" : "On · chosen")
+                            .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
+                    }
+                    Button(store.state.manual == kind ? "Back to Auto" : "Use") { store.choose(kind) }
+                        .buttonStyle(AOMSoftButtonStyle())
+                        .help("⌃\(kind.shortcutDigit) in the main window")
                 }
-                .overlay(alignment: .leading) {
-                    if contrast != .increased {
-                        Circle().fill(kind.color)
-                            .frame(width: AOMSize.contextDot, height: AOMSize.contextDot)
-                            .padding(.leading, AOMSpace.rowInset)
-                            .accessibilityHidden(true)
+                .padding(.horizontal, AOMSpace.x3)
+                .frame(minHeight: AOMSize.boardRow)
+                .overlay(alignment: .top) {
+                    if kind != AOMContextKind.allCases.first {
+                        AOMRowDivider(inset: AOMSpace.x3 + AOMIcon.launcherTile + AOMSpace.x3)
                     }
                 }
                 .accessibilityElement(children: .contain)
@@ -181,6 +183,16 @@ struct AOMContextSettingsRows: View {
         }
         .aomPreviewSection("settings.contexts", ["current": store.current.rawValue, "auto": store.state.isAuto,
                                                  "count": AOMContextKind.allCases.count])
+    }
+}
+
+extension AOMContextKind {
+    var tint: AOMTint {
+        switch self {
+        case .classwork: .blue
+        case .build: .green
+        case .everyday: .sunrise
+        }
     }
 }
 
@@ -194,14 +206,31 @@ struct AOMModuleSettingsLinks: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Self.panes) { pane in
-                AOMSettingRow(pane.title, detail: pane.purpose, symbol: pane.identity.outlineSymbol,
-                              showsDivider: pane != Self.panes.last) {
-                    Button("Open") {
-                        NotificationCenter.default.post(name: .aomShowSettingsCategory, object: pane.rawValue)
+                Button {
+                    NotificationCenter.default.post(name: .aomShowSettingsCategory, object: pane.rawValue)
+                } label: {
+                    HStack(spacing: AOMSpace.x3) {
+                        AOMIconTile(identity: pane.identity, size: AOMIcon.launcherTile)
+                        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                            Text(pane.title).aomText(AOMFont.body, AOMColor.text)
+                            Text(pane.purpose).aomText(AOMFont.caption, AOMColor.textGuide)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: AOMSpace.x2)
+                        Image(systemName: "chevron.right").font(AOMFont.callout.weight(.semibold))
+                            .foregroundStyle(.tertiary).accessibilityHidden(true)
                     }
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .accessibilityLabel("Open \(pane.title) settings")
+                    .padding(.horizontal, AOMSpace.x3)
+                    .frame(minHeight: AOMSize.boardRow)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(AOMRowButtonStyle())
+                .overlay(alignment: .top) {
+                    if pane != Self.panes.first {
+                        AOMRowDivider(inset: AOMSpace.x3 + AOMIcon.launcherTile + AOMSpace.x3)
+                    }
+                }
+                .accessibilityLabel("Open \(pane.title) settings")
             }
         }
     }

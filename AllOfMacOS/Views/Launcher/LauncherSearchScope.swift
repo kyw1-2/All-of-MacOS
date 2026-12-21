@@ -109,38 +109,42 @@ extension QuickCommandPalette {
     }
 }
 
-/// One scope chip: its glyph, name and ⌘ digit, dipping when pressed.
+/// One scope chip: its name and ⌘ digit, dipping when pressed. 9.0 (second
+/// pass): words only — seven glyphs beside seven words was a row of noise —
+/// and never a keyboard stop, so the search field keeps the focus and no
+/// ring is cut off by the row's edge.
 struct LauncherScopeChip: View {
     let scope: QuickCommandPalette.SearchScope
     let chosen: Bool
     let showsKey: Bool
     let selection: Color
     let choose: () -> Void
+    @State private var hovering = false
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Button(action: choose) {
             HStack(spacing: AOMSpace.x1) {
-                Image(systemName: scope.symbol)
-                    .aomText(AOMFont.callout, chosen ? AOMColor.accent : AOMCraftColor.inkSecondary)
                 Text(scope.rawValue)
-                    .aomText(AOMFont.callout.weight(chosen ? .semibold : .regular), AOMCraftColor.ink)
+                    .aomText(AOMFont.body.weight(chosen ? .semibold : .medium), chosen ? AOMCraftColor.ink : AOMCraftColor.inkSecondary)
                 if showsKey, let key = scope.keyLabel {
                     Text(key)
                         .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 }
             }
-            .padding(.horizontal, AOMSpace.x2)
+            .padding(.horizontal, AOMSpace.x3)
             .frame(height: AOMSize.launcherChip)
             .background {
                 let shape = Capsule(style: .continuous)
-                if chosen { shape.fill(selection) }
-                if contrast == .increased || chosen { shape.strokeBorder(chosen ? AOMColor.accent : AOMColor.strongLine,
-                                                                          lineWidth: chosen ? 1 : 0.5) }
+                if chosen { shape.fill(selection) } else if hovering { shape.fill(AOMColor.rowHover) }
+                if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: chosen ? 1.5 : 0.5) }
             }
             .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(LauncherChipPressStyle())
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .aomAnimation(.hover, value: hovering)
         .help(scope.keyLabel.map { "\(scope.rawValue) (\($0))" } ?? "\(scope.rawValue) (⌃⇥)")
         .accessibilityLabel(scope.rawValue)
         .accessibilityValue(chosen ? "Chosen" : "")

@@ -133,6 +133,9 @@ struct SystemToolsView: View {
             if let result = model.lastResult {
                 lastResultStrip(result)
             }
+            if showsStrip {
+                SystemHealthCard(monitor: readings.monitor, resolve: resolveHealth)
+            }
             // 7.68 (redesign P2): the categories are a short list beside the
             // tools, and the tools start with the quick toggles; the Mac's
             // figures are one line under them, the chart behind Show Chart.
@@ -222,6 +225,17 @@ struct SystemToolsView: View {
 
     private func refreshIfActive() {
         if pageActivity.isActive { model.refreshStates() }
+    }
+
+    /// Each finding of the health score goes to the tool that settles it.
+    private func resolveHealth(_ area: AOMMacHealth.Area) {
+        switch area {
+        case .storage: model.selectCleanup(.folderSizes); model.showFreeUpSpace = true
+        case .memory: model.showActivity(.memory)
+        case .heat: model.showActivity(.cpu)
+        case .battery: selectedGroup = .power
+        case .uptime: break
+        }
     }
 
     @ViewBuilder private func tools(_ projection: SystemToolsProjection) -> some View {
@@ -315,10 +329,13 @@ struct SystemToolsView: View {
         let selected = !searching && selectedGroup == group
         let active = activeState != .inactive
         return Button { selectedGroup = group; query = "" } label: {
-            Label(title, systemImage: symbol)
-                .font(AOMFont.body.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? AOMColor.selectionInk(active: active) : AOMColor.textGuide)
-                .lineLimit(1)
+            HStack(spacing: AOMSpace.x2) {
+                AOMIconTile(symbol, tint: group?.tint ?? .graphite, size: AOMIcon.identityRow)
+                Text(title)
+                    .font(AOMFont.body.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? AOMColor.selectionInk(active: active) : AOMColor.text)
+                    .lineLimit(1)
+            }
                 .padding(.horizontal, AOMSpace.x2)
                 .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
                 .background(selected ? AOMColor.selectionFill(active: active) : Color.clear,

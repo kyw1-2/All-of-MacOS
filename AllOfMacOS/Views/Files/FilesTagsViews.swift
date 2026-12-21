@@ -47,7 +47,7 @@ struct FinderTagChip: View {
             }
         }
         .padding(.horizontal, AOMSpace.x2).padding(.vertical, 2)
-        .background(selected ? AOMColor.selectionFill(active: true) : AOMColor.group, in: Capsule())
+        .background(selected ? AOMColor.selectionFill(active: true) : AOMColor.sunken, in: Capsule())
         .overlay { if partial { Capsule().strokeBorder(AOMColor.textGuide, style: StrokeStyle(lineWidth: 1, dash: [3])) } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(partial ? "\(tag), on some selected files" : tag)

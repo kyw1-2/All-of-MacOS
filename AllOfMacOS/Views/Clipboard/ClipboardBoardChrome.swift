@@ -386,7 +386,7 @@ struct ClipboardBoardTab: View {
                     .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                     .padding(.horizontal, AOMSpace.x1)
                     .frame(minWidth: AOMIcon.row)
-                    .background(selected ? AOMColor.object : AOMColor.group, in: Capsule())
+                    .background(selected ? AOMColor.object : AOMColor.sunken, in: Capsule())
             }
             .foregroundStyle(selected ? AOMColor.text : AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.x3 - AOMSpace.x0_5)
@@ -580,7 +580,7 @@ struct ClipboardFilterMenus: View {
             }
         }
         .fixedSize()
-        .background(active ? AOMColor.groupHover : AOMColor.group,
+        .background(active ? AOMColor.track : AOMColor.sunken,
                     in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
     }
 }

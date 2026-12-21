@@ -1,19 +1,17 @@
 import AOMCore
 import SwiftUI
 
-/// 9.0-d (redesign spec, "사이드바" › context switcher; Arc's Space dots):
-/// three dots at the bottom of the sidebar — Class, Build, Everyday — and
-/// the current one in words ("Build · auto"). A guessed context draws a
-/// dashed rim; one chosen by hand is filled. Choosing it again goes back to
-/// auto. ⌃1–⌃3 choose them from anywhere in the main window. With Increase
-/// Contrast the dots become the names, since the colours step back there.
+/// 9.0 (second pass): the context in the sidebar's footer — one dot in its
+/// colour that opens a menu with Auto, Class, Build and Everyday by name.
+/// The first pass drew three unlabelled circles nobody could read. ⌃1–⌃3
+/// still choose from anywhere in the main window, and choosing the context
+/// already chosen goes back to auto.
 struct AOMContextSwitcher: View {
-    /// The icon rail: the current dot alone; a click goes to the next one.
+    /// The icon rail: a click goes to the next context.
     var rail = false
     @ObservedObject private var store = AOMContextStore.shared
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var increased: Bool { contrast == .increased }
     private var current: AOMContextKind { store.state.current }
     private var stateWord: String { store.state.isAuto ? "auto" : "chosen" }
 
@@ -21,35 +19,25 @@ struct AOMContextSwitcher: View {
         Group {
             if rail {
                 Button { store.choose(next(after: current)) } label: { dot(current) }
-                    .buttonStyle(AOMContextPressStyle())
+                    .buttonStyle(LauncherChipPressStyle())
                     .help("\(current.title) · \(stateWord). Click for the next context")
-            } else if increased {
-                HStack(spacing: AOMSpace.x1) {
-                    ForEach(AOMContextKind.allCases) { kind in
-                        Button(kind.title) { store.choose(kind) }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .fontWeight(kind == current ? .bold : .regular)
-                            .accessibilityAddTraits(kind == current ? .isSelected : [])
-                    }
-                    Text(store.state.isAuto ? "Auto" : "Chosen").aomText(AOMFont.caption, AOMColor.text)
-                }
             } else {
-                HStack(spacing: AOMSpace.x2) {
-                    HStack(spacing: AOMSpace.x1) {
+                Menu {
+                    Section("Context") {
+                        Toggle("Auto (\(store.state.auto.title))", isOn: Binding(get: { store.state.isAuto }, set: { on in
+                            if on, let manual = store.state.manual { store.choose(manual) }
+                        }))
                         ForEach(AOMContextKind.allCases) { kind in
-                            Button { store.choose(kind) } label: { dot(kind) }
-                                .buttonStyle(AOMContextPressStyle())
-                                .help("\(kind.title) (⌃\(kind.shortcutDigit))")
-                                .accessibilityLabel(kind.title)
-                                .accessibilityAddTraits(kind == current ? .isSelected : [])
+                            Toggle(kind.title, isOn: Binding(get: { store.state.manual == kind }, set: { _ in store.choose(kind) }))
                         }
                     }
-                    Text("\(current.title) · \(stateWord)")
-                        .aomText(AOMFont.caption, AOMColor.textGuide)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
+                } label: {
+                    dot(current)
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("\(current.title) · \(stateWord) (⌃1 to ⌃3)")
             }
         }
         .background { shortcuts }
@@ -61,24 +49,18 @@ struct AOMContextSwitcher: View {
 #endif
     }
 
-    /// The current context is a filled dot (chosen) or a dashed ring around
-    /// a filled one (auto); the others are hollow rings.
+    /// The context's symbol on a disc in its colour; plain ink with Increase
+    /// Contrast, where the symbol and the tooltip carry it.
     private func dot(_ kind: AOMContextKind) -> some View {
-        let colour = AOMDayRibbonView.color(kind == .classwork ? .classwork : kind == .build ? .focus : .event)
-        let selected = kind == current
-        return ZStack {
-            if selected {
-                Circle().fill(colour).padding(store.state.isAuto ? AOMSize.contextRing * 2 : 0)
-                if store.state.isAuto {
-                    Circle().strokeBorder(colour, style: StrokeStyle(lineWidth: AOMSize.contextRing, dash: AOMSize.contextDash))
-                }
-            } else {
-                Circle().strokeBorder(colour, lineWidth: AOMSize.contextRing)
+        Image(systemName: kind.symbol)
+            .font(AOMFont.badge)
+            .foregroundStyle(contrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
+            .frame(width: AOMSize.contextDisc, height: AOMSize.contextDisc)
+            .background {
+                if contrast != .increased { Circle().fill(AOMDayRibbonView.color(kind == .classwork ? .classwork : kind == .build ? .focus : .event)) }
             }
-        }
-        .frame(width: AOMSize.contextDot, height: AOMSize.contextDot)
-        .frame(width: AOMSize.rowSingle, height: AOMSize.rowSingle)
-        .contentShape(Circle())
+            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+            .contentShape(Circle())
     }
 
     private func next(after kind: AOMContextKind) -> AOMContextKind {
@@ -100,12 +82,13 @@ struct AOMContextSwitcher: View {
     }
 }
 
-private struct AOMContextPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? AOMMotion.pressScale : 1)
-            .animation(reduceMotion ? nil : AOMMotion.hoverCurve, value: configuration.isPressed)
+extension AOMContextKind {
+    /// What the context looks like without its colour.
+    var symbol: String {
+        switch self {
+        case .classwork: "graduationcap.fill"
+        case .build: "hammer.fill"
+        case .everyday: "sun.max.fill"
+        }
     }
 }

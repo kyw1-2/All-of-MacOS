@@ -144,6 +144,16 @@ public enum AOMTodayBoard {
         }
     }
 
+    /// "in 2 h 20 min", "in 5 min", "3 min left" for a row with a time today;
+    /// nil for a date-only row, one that has passed or a waiting agent.
+    public static func countdown(to item: AOMBoardItem, now: Date, calendar: Calendar = .current) -> String? {
+        guard let date = item.date, !item.allDay, item.status == .planned, calendar.isDate(date, inSameDayAs: now) else { return nil }
+        let minutes = Int((date.timeIntervalSince(now) / 60).rounded(.up))
+        guard minutes > 0 else { return nil }
+        if minutes < 60 { return "in \(minutes) min" }
+        return minutes % 60 == 0 ? "in \(minutes / 60) h" : "in \(minutes / 60) h \(minutes % 60) min"
+    }
+
     /// The rows a page shows and whether "Show All" has more.
     public static func shown(_ rows: [AOMBoardItem], limit: Int) -> (rows: [AOMBoardItem], more: Int) {
         (Array(rows.prefix(limit)), max(0, rows.count - limit))
@@ -221,9 +231,6 @@ public enum AOMDayRibbon {
     public static func position(_ hour: Double) -> Double {
         (min(hours.upperBound, max(hours.lowerBound, hour)) - hours.lowerBound) / (hours.upperBound - hours.lowerBound)
     }
-
-    /// Below this window width the ribbon hides (the board keeps its room).
-    public static func shows(width: Double) -> Bool { width >= 900 }
 
     /// Blocks for today's events, guessing a class from its calendar or title.
     public static func blocks(events: [AOMDayEvent], focus: [(start: Date, end: Date)] = [],

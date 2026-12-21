@@ -187,12 +187,6 @@ final class AOM90MenuBarTests: XCTestCase {
         XCTAssertEqual(AOMDayRibbon.position(30), 1)
     }
 
-    /// The ribbon hides under 900 pt.
-    func testRibbonHidesWhenNarrow() {
-        XCTAssertFalse(AOMDayRibbon.shows(width: 899))
-        XCTAssertTrue(AOMDayRibbon.shows(width: AOMSize.dayRibbonMinWidth))
-    }
-
     // MARK: Context dot
 
     /// The dot is the context's colour at full strength, and off with

@@ -387,8 +387,9 @@ extension QuickCommandPalette {
 
     @ViewBuilder
     private func badge(_ item: PaletteItem, selected: Bool) -> some View {
-        // Keep genuine app/file artwork. Generic symbols use ink, with one
-        // accent for the active result, not a different hue per feature.
+        // Real app, file and capture artwork as it is; anything else is the
+        // icon tile of the tool it belongs to (9.0, second pass), as Spotlight
+        // and Raycast show a command's app. The first pass drew thin outlines.
         let side = PaletteMetrics.rowBadge
         Group {
             if let glyph = item.glyph {
@@ -396,13 +397,15 @@ extension QuickCommandPalette {
             } else if let image = item.image {
                 Image(nsImage: image).resizable().interpolation(.high)
             } else if let target = Self.rootWindowTarget(item) {
-                LauncherPlacementMark(target: target)
-                    .fill(selected ? AOMColor.accent : AOMCraftColor.inkSecondary, style: FillStyle(eoFill: true))
-                    .frame(width: side - 4, height: (side - 4) / 1.6)
+                RoundedRectangle(cornerRadius: AOMIconTile.radius(side), style: .continuous)
+                    .fill(AOMTint.blue.tile)
+                    .overlay {
+                        LauncherPlacementMark(target: target)
+                            .fill(.white, style: FillStyle(eoFill: true))
+                            .frame(width: side * 0.62, height: side * 0.62 / 1.6)
+                    }
             } else {
-                Image(systemName: item.identity?.outlineSymbol ?? item.icon)
-                    .symbolRenderingMode(.monochrome)
-                    .aomText(AOMFont.title, selected && !item.isDimmed ? AOMColor.accent : AOMCraftColor.inkSecondary)
+                AOMIconTile(identity: item.tile, size: side, active: !item.isDimmed)
             }
         }
         .frame(width: side, height: side)
@@ -873,4 +876,45 @@ enum LauncherClipboardLoading {
     static let title = "Reading clipboard history…"
     static let detail = "Saved clips appear here as soon as they are read."
     static let symbol = "hourglass"
+}
+
+extension QuickCommandPalette.PaletteItem {
+    /// 9.0: the icon tile of a row that has no artwork of its own.
+    var tile: AOMIdentity {
+        if let identity, identity.tint != nil { return identity }
+        return AOMIdentity(symbol: identity?.symbol ?? icon, color: AOMBrand.graphite, tint: tileTint)
+    }
+
+    /// Pure: the tool a command belongs to, from its id and then its section.
+    var tileTint: AOMTint {
+        let kinds: [(prefixes: [String], tint: AOMTint)] = [
+            (["capture", "record", "ocr", "ruler"], .purple),
+            (["clipboard", "clip", "snippet", "emoji", "symbols"], .orange),
+            (["window", "tile", "layout", "scene", "display", "space"], .blue),
+            (["files", "file", "folder", "latest", "archive", "convert"], .sky),
+            (["focus", "timer"], .indigo),
+            (["audio", "sound", "mic", "volume", "dictation"], .fuchsia),
+            (["ai.", "ask"], .fuchsia),
+            (["trigger", "automation", "action", "script"], .amber),
+            (["calendar", "schedule", "event", "dday", "coach"], .rose),
+            (["contacts", "contact", "browser", "bookmark", "quicklink", "link"], .teal),
+            (["calculator"], .green),
+            (["battery", "awake"], .green),
+            (["kill", "confirm", "trash"], .red),
+            (["settings", "go.", "launcher", "menu"], .graphite),
+            (["system", "proc", "brew", "module"], .steel),
+        ]
+        if let kind = kinds.first(where: { $0.prefixes.contains { id.hasPrefix($0) } }) { return kind.tint }
+        switch section {
+        case .events: return .rose
+        case .calculator: return .green
+        case .quicklinks, .bookmarks, .contacts, .fallback: return .teal
+        case .automations, .scripts: return .amber
+        case .clipboard, .snippets, .emoji: return .orange
+        case .captures: return .purple
+        case .recentFiles, .files: return .sky
+        case .commands, .menuItems, .applications: return .steel
+        case .recent, .navigation: return .graphite
+        }
+    }
 }

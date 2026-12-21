@@ -41,17 +41,17 @@ final class AOM90SidebarTests: XCTestCase {
 
     func testRailAndFoldKeys() {
         XCTAssertEqual(AOMSize.sidebarRail, 56)
-        XCTAssertEqual(AOMSize.sidebarRow, 28)
+        XCTAssertEqual(AOMSize.sidebarRow, 32)
+        XCTAssertGreaterThan(AOMSize.sidebarRow, AOMIcon.sidebarTile, "a tile fits its row with air around it")
         XCTAssertNotEqual(AOMSidebarDensity.railKey, AOMSidebarDensity.collapsedKey)
         XCTAssertNotEqual(AOMSidebarDensity.railKey, AOMSidebarDensity.key)
     }
 
-    /// ⌃1–⌃3 in order; the sidebar tint is 8 % and none with Increase Contrast.
-    func testContextSwitcherKeysAndTint() {
+    /// ⌃1–⌃3 in order, each context with a symbol of its own.
+    func testContextSwitcherKeysAndSymbols() {
         XCTAssertEqual(AOMContextKind.allCases.map(\.shortcutDigit), [1, 2, 3])
         XCTAssertEqual(AOMContextKind.allCases.map(\.title), ["Class", "Build", "Everyday"])
-        XCTAssertEqual(AOMContextKind.alpha(.sidebar, increaseContrast: false), 0.08, accuracy: 0.0001)
-        XCTAssertEqual(AOMContextKind.alpha(.sidebar, increaseContrast: true), 0)
+        XCTAssertEqual(Set(AOMContextKind.allCases.map(\.symbol)).count, AOMContextKind.allCases.count)
     }
 
     /// Choosing the context already chosen returns to auto.

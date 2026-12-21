@@ -1,0 +1,143 @@
+import AOMCore
+import SwiftUI
+
+/// 9.0 (second pass): one progress ring for the app — the Focus clock,
+/// Today's readings, Mac Health and the island — as Activity and the
+/// Batteries widget draw theirs: a faint track in the ring's own colour, a
+/// round-capped arc that fills clockwise, two shades along it. The number or
+/// word beside it says the value; the ring only shows how far along it is.
+struct AOMRing: View {
+    let fraction: Double
+    var tint: AOMTint = .blue
+    var lineWidth: CGFloat = 8
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let share = min(1, max(0, fraction.isFinite ? fraction : 0))
+        ZStack {
+            Circle().strokeBorder(tint.bottomColor.opacity(0.18), lineWidth: lineWidth)
+            Circle().inset(by: lineWidth / 2)
+                .trim(from: 0, to: share)
+                .stroke(AngularGradient(colors: [tint.topColor, tint.bottomColor], center: .center,
+                                        // The round cap starts a little before twelve o'clock.
+                                        startAngle: .degrees(-12), endAngle: .degrees(max(12, 360 * share))),
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .animation(reduceMotion ? nil : AOMMotion.standardCurve, value: share)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A focus round's ring: indigo while focusing, green in a break.
+struct FocusRing: View {
+    let progress: Double
+    var lineWidth: CGFloat = 4
+    var isBreak = false
+
+    var body: some View { AOMRing(fraction: progress, tint: isBreak ? .green : .indigo, lineWidth: lineWidth) }
+}
+
+/// A white card with a title and one trailing control: a cell of Today,
+/// Recap and System Tools. The title is the group's heading for VoiceOver.
+struct AOMBentoCard<Trailing: View, Content: View>: View {
+    let title: String
+    var detail: String?
+    /// Takes the height its neighbour in the row has.
+    var fillsHeight = false
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var content: Content
+
+    init(_ title: String, detail: String? = nil, fillsHeight: Bool = false,
+         @ViewBuilder trailing: () -> Trailing = { EmptyView() }, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.detail = detail
+        self.fillsHeight = fillsHeight
+        self.trailing = trailing()
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                Text(title).aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
+                if let detail { Text(detail).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1) }
+                Spacer(minLength: 0)
+                trailing
+            }
+            content
+        }
+        .padding(AOMSpace.x4)
+        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
+        .aomCardBackground()
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// A card that is one button: it lifts a little under the pointer and dips
+/// when pressed.
+struct AOMCardButtonStyle: ButtonStyle {
+    var radius: CGFloat = AOMRadius.card
+    var fill: Color?
+
+    func makeBody(configuration: Configuration) -> some View {
+        AOMCardButtonBody(configuration: configuration, radius: radius, fill: fill)
+    }
+}
+
+private struct AOMCardButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let radius: CGFloat
+    let fill: Color?
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        configuration.label
+            .aomCardBackground(radius: radius, hovering: hovering && isEnabled, fill: fill)
+            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .opacity(isEnabled ? 1 : 0.5)
+            .aomPressDip(configuration.isPressed)
+            .onHover { hovering = $0 }
+            .aomAnimation(.hover, value: hovering)
+    }
+}
+
+/// A few values as large chips side by side, one chosen (Clock's presets): one
+/// click instead of a pop-up's two. The chosen chip is filled and bold.
+struct AOMChoiceChips<Value: Hashable>: View {
+    let title: String
+    let values: [Value]
+    @Binding var selection: Value
+    let label: (Value) -> String
+
+    init(_ title: String, values: [Value], selection: Binding<Value>, label: @escaping (Value) -> String) {
+        self.title = title
+        self.values = values
+        self._selection = selection
+        self.label = label
+    }
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+            ForEach(values, id: \.self) { value in
+                let chosen = value == selection
+                Button { selection = value } label: {
+                    Text(label(value))
+                        .font(AOMFont.metric)
+                        .foregroundStyle(chosen ? AOMColor.onAccent(AOMColor.accent) : AOMColor.text)
+                        .padding(.horizontal, AOMSpace.x3)
+                        .frame(minWidth: AOMSpace.x10, minHeight: AOMSize.rowStandard)
+                        .background(chosen ? AOMColor.accent : AOMColor.sunken,
+                                    in: RoundedRectangle(cornerRadius: AOMRadius.dropZone, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(LauncherChipPressStyle())
+                .accessibilityLabel("\(title) \(label(value))")
+                .accessibilityAddTraits(.aomSelected(chosen, base: .isButton))
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+}

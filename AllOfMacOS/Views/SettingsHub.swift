@@ -224,11 +224,13 @@ struct HubRowShell<Control: View>: View {
         self.control = control()
     }
 
-    /// 7.34 (spec UX-04): Settings rows are `AOMSettingRow`s — one row for
-    /// every page (30 pt, 38 with a description, 20 pt glyph, the same
-    /// indent and control size). This type only keeps Settings' call sites.
+    /// 7.34 (spec UX-04): Settings rows are `AOMSettingRow`s, one row for
+    /// every page. 9.0 (second pass): a control's row is its words and the
+    /// control, as in System Settings; a grey glyph in front of every row
+    /// said nothing and made the pane look like a wireframe. The pane's icon
+    /// is in its header. (`icon` and `tint` stay for the call sites.)
     var body: some View {
-        AOMSettingRow(title, detail: subtitle.isEmpty ? nil : subtitle, symbol: icon, indent: indent,
+        AOMSettingRow(title, detail: subtitle.isEmpty ? nil : subtitle, indent: indent,
                       showsDivider: false, onLabelTap: onLabelTap) {
             control
         }
@@ -1289,7 +1291,7 @@ struct SettingsHubView: View {
                     ForEach(group.categories) { cat in
                         HStack(spacing: AOMSpace.x1) {
                             Label { Text(cat.sidebarTitle).lineLimit(1) } icon: {
-                                AOMToolGlyph(cat.identity)
+                                AOMIconTile(identity: cat.identity, size: AOMIcon.identityRow)
                             }
                             .help("\(cat.title)\n\(cat.purpose)")
                             .accessibilityLabel(cat.title)
@@ -1330,8 +1332,6 @@ struct SettingsHubView: View {
                     searchSelection = nil
                     searchScope = scope
                 }
-            } else {
-                paneControls(results.sections)
             }
             content(results, from: displayed)
         }
@@ -1343,6 +1343,11 @@ struct SettingsHubView: View {
             .background(AOMColor.canvas)
             .navigationTitle(isSearching ? "Search Results" : category.title)
             .toolbar {
+                // 9.0 (second pass): Back and Forward sit beside the title and
+                // the jump list at the end, as in System Settings; the pane
+                // itself starts with its icon, name and purpose.
+                ToolbarItemGroup(placement: .navigation) { paneNavigation }
+                ToolbarItem(placement: .automatic) { jumpMenu(results.sections) }
                 ToolbarItem(placement: .automatic) {
                     if savedFlash {
                         Label("Saved", systemImage: "checkmark.circle.fill")
@@ -1355,70 +1360,66 @@ struct SettingsHubView: View {
             }
     }
 
-    /// Pane history, jump points and the purpose share a single fixed row,
-    /// so a long page can be navigated without first scrolling to the top.
-    private func paneControls(_ sections: [SettingsSectionGroup]) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            if let returnQuery {
-                Button { backToResults() } label: {
-                    Label("Back to Results", systemImage: "chevron.backward")
-                        .lineLimit(1)
-                }
-                .help("Back to the results for “\(returnQuery)”")
-                .accessibilityLabel("Back to the results for \(returnQuery)")
+    @ViewBuilder private var paneNavigation: some View {
+        if let returnQuery, !isSearching {
+            Button { backToResults() } label: {
+                Label("Back to Results", systemImage: "chevron.backward").labelStyle(.titleAndIcon)
+            }
+            .help("Back to the results for “\(returnQuery)”")
+            .accessibilityLabel("Back to the results for \(returnQuery)")
+            .keyboardShortcut("[", modifiers: .command)
+        } else {
+            Button { category = history.back() } label: { Label("Back", systemImage: "chevron.backward") }
+                .disabled(history.previous.isEmpty)
                 .keyboardShortcut("[", modifiers: .command)
-                .fixedSize()
-            } else {
-                HStack(spacing: AOMSpace.x1) {
-                    Button { category = history.back() } label: {
-                        Image(systemName: "chevron.backward")
-                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).contentShape(Rectangle())
-                    }
-                    .disabled(history.previous.isEmpty)
-                    .keyboardShortcut("[", modifiers: .command)
-                    .help(history.previous.last.map { "Back to \($0.title) (⌘[)" } ?? "Back")
-                    .accessibilityLabel("Previous settings pane")
-                    Button { category = history.forward() } label: {
-                        Image(systemName: "chevron.forward")
-                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).contentShape(Rectangle())
-                    }
-                    .disabled(history.next.isEmpty)
-                    .keyboardShortcut("]", modifiers: .command)
-                    .help(history.next.last.map { "Forward to \($0.title) (⌘])" } ?? "Forward")
-                    .accessibilityLabel("Next settings pane")
-                }
-                .buttonStyle(.borderless)
-            }
-            Text(category.purpose)
-                .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: AOMSpace.x2)
-            if !category.isDashboard {
-                let destinations = groups(sections.flatMap(\.items))
-                if destinations.count > 1 {
-                    Menu {
-                        ForEach(Array(destinations.enumerated()), id: \.offset) { _, group in
-                            if let row = group.rows.first {
-                                Button(group.title ?? row.title) {
-                                    guard row.category == category, !isSearching else { return }
-                                    groupJump = GroupJump(category: category, row: row.id)
-                                }
-                            }
-                        }
-                    } label: {
-                        Label("Jump To", systemImage: "list.bullet")
-                    }
-                    .fixedSize()
-                    .help("Go to a section in \(category.title)")
-                }
-            }
+                .help(history.previous.last.map { "Back to \($0.title) (⌘[)" } ?? "Back")
+                .accessibilityLabel("Previous settings pane")
+            Button { category = history.forward() } label: { Label("Forward", systemImage: "chevron.forward") }
+                .disabled(history.next.isEmpty)
+                .keyboardShortcut("]", modifiers: .command)
+                .help(history.next.last.map { "Forward to \($0.title) (⌘])" } ?? "Forward")
+                .accessibilityLabel("Next settings pane")
         }
-        .controlSize(.small)
-        .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
-        .padding(.horizontal, AOMSpace.pageMargin)
-        .padding(.top, AOMSpace.x2)
+    }
+
+    /// The pane's groups by name, when it has more than one screen of them.
+    @ViewBuilder private func jumpMenu(_ sections: [SettingsSectionGroup]) -> some View {
+        let destinations = isSearching || category.isDashboard ? [] : groups(sections.flatMap(\.items))
+        if destinations.count > 2 {
+            Menu {
+                ForEach(Array(destinations.enumerated()), id: \.offset) { _, group in
+                    if let row = group.rows.first {
+                        Button(group.title ?? row.title) {
+                            guard row.category == category, !isSearching else { return }
+                            groupJump = GroupJump(category: category, row: row.id)
+                        }
+                    }
+                }
+            } label: {
+                Label("Jump To", systemImage: "list.bullet").labelStyle(.iconOnly)
+            }
+            .help("Go to a section in \(category.title)")
+            .accessibilityLabel("Jump to a section")
+        }
+    }
+
+    /// The pane's own header (System Settings' General and Privacy open with
+    /// theirs): a large icon tile, the name and what the pane is for.
+    private var paneHero: some View {
+        HStack(spacing: AOMSpace.x4) {
+            AOMIconTile(identity: category.identity, size: AOMIcon.paneTile)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(category.title).aomText(AOMFont.focus, AOMColor.text)
+                    .accessibilityAddTraits(.isHeader)
+                Text(category.purpose).aomText(AOMFont.body, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(AOMSpace.x4)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .aomCardBackground()
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -1426,7 +1427,12 @@ struct SettingsHubView: View {
         let sections = results.sections
         if !isSearching && category.isDashboard {
             // The panes bring their own 16 pt margins and column, like the rest.
-            Group {
+            VStack(spacing: 0) {
+                paneHero
+                    .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
+                    .padding(.horizontal, AOMSpace.pageMargin)
+                    .padding(.top, AOMSpace.x4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 switch category {
                 case .shortcuts:
                     ShortcutsSettingsView(showsBanner: false,
@@ -1468,7 +1474,8 @@ struct SettingsHubView: View {
             let selected = SettingsSearchNavigation.row(in: hits, selected: searchSelectionID)
             ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                LazyVStack(alignment: .leading, spacing: AOMSpace.x6) {
+                    if !isSearching { paneHero }
                     ForEach(sections) { section in
                         if isSearching {
                             // 7.36 (§14): each result group names its way there.
@@ -1813,19 +1820,19 @@ extension SettingsCategory {
     var identity: AOMIdentity {
         switch self {
         case .general: return .neutral("gearshape.fill")
-        case .appearance: return AOMIdentity(symbol: "paintpalette.fill", color: AOMColor.accent)
-        case .contexts: return .neutral("circle.hexagongrid.fill")
-        case .modules: return .neutral("square.grid.3x3.fill")
+        case .appearance: return AOMIdentity(symbol: "circle.lefthalf.filled", color: AOMBrand.graphite, tint: .ink)
+        case .contexts: return AOMIdentity(symbol: "circle.hexagongrid.fill", color: AOMBrand.graphite, tint: .sunrise)
+        case .modules: return AOMIdentity(symbol: "square.grid.2x2.fill", color: AOMBrand.graphite, tint: .indigo)
         case .menuBar: return AOMMainTab.menuBar.identity
-        case .windows: return AOMIdentity(symbol: "rectangle.split.2x2.fill", color: AOMModule.tiling.hue)
-        case .input: return .neutral("keyboard.fill")
-        case .capture: return AOMIdentity(symbol: "camera.viewfinder", color: AOMModule.capture.hue)
-        case .clipboard: return AOMIdentity(symbol: "doc.on.clipboard.fill", color: AOMModule.clipboard.hue)
-        case .automation: return AOMIdentity(symbol: "hand.draw.fill", color: AOMModule.automation.hue)
-        case .ai: return AOMIdentity(symbol: "sparkles", color: AOMColor.accent)
-        case .shortcuts: return AOMIdentity(symbol: "command", color: AOMModule.audio.hue)
-        case .permissions: return AOMIdentity(symbol: "hand.raised.fill", color: AOMModule.files.hue)
-        case .data: return AOMIdentity(symbol: "externaldrive.fill", color: AOMModule.folderRules.hue)
+        case .windows: return AOMMainTab.snapping.identity
+        case .input: return AOMIdentity(symbol: "keyboard.fill", color: AOMBrand.graphite, tint: .steel)
+        case .capture: return AOMMainTab.capture.identity
+        case .clipboard: return AOMMainTab.clipboard.identity
+        case .automation: return AOMIdentity(symbol: "hand.draw.fill", color: AOMModule.automation.hue, tint: .amber)
+        case .ai: return AOMIdentity(symbol: "sparkles", color: AOMModule.capture.hue, tint: .fuchsia)
+        case .shortcuts: return AOMIdentity(symbol: "command", color: AOMBrand.graphite, tint: .teal)
+        case .permissions: return AOMIdentity(symbol: "hand.raised.fill", color: AOMModule.tiling.hue, tint: .blue)
+        case .data: return AOMIdentity(symbol: "externaldrive.fill", color: AOMModule.folderRules.hue, tint: .green)
         case .about: return .neutral("info")
         }
     }

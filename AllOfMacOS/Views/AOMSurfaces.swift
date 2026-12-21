@@ -74,15 +74,16 @@ struct AOMCardSurface: ViewModifier {
             // spacing without a second fill, rim, clip or shadow.
             content.padding(padding ?? 0)
         } else {
-            // 7.46 (DESIGN.md "Calm canvas, real objects"): a group is a soft
-            // fill with no edge; glass is chrome only, so cards are opaque.
-            // A hairline appears only with Increase Contrast or Show Borders.
+            // 9.0: a group is a white card on the grey page (a lighter one in
+            // Dark), with a soft shadow and no outline; glass is chrome only,
+            // so cards are opaque. A line appears only with Increase Contrast
+            // or Show Borders.
             content
                 .environment(\.aomInSectionCard, true)
                 .coordinateSpace(name: AOMSectionCardSpace.space)
                 .padding(padding ?? 0)
                 .aomClipped(to: shape, Self.clipsContent(padding: padding, radius: radius))
-                .background { shape.fill(hovering ? AOMColor.groupHover : AOMColor.group) }
+                .background { AOMCardFill(shape: shape, hovering: hovering) }
                 .overlay {
                     if contrast == .increased || showBorders {
                         shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: 1)
@@ -94,7 +95,40 @@ struct AOMCardSurface: ViewModifier {
     }
 }
 
+/// 9.0: the fill every card shares. Light: white over a contact shadow and a
+/// wide soft one, both faint enough to be felt and not seen. Dark: a lighter
+/// fill with a light top edge and no shadow, since black on black says nothing.
+struct AOMCardFill<S: InsettableShape>: View {
+    let shape: S
+    var hovering = false
+    var fill: Color?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.aomContrast) private var contrast
+
+    var body: some View {
+        let color = fill ?? (hovering ? AOMColor.groupHover : AOMColor.group)
+        if contrast == .increased {
+            shape.fill(color)
+        } else if scheme == .dark {
+            shape.fill(color)
+                .overlay {
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0.03)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
+                }
+        } else {
+            shape.fill(color)
+                .shadow(color: AOMColor.cardShadow.opacity(0.05), radius: 1, y: 0.5)
+                .shadow(color: AOMColor.cardShadow.opacity(hovering ? 0.09 : 0.045), radius: hovering ? 12 : 8, y: hovering ? 5 : 3)
+        }
+    }
+}
+
 extension View {
+    /// 9.0: the shared card fill behind content that sets its own padding.
+    func aomCardBackground(radius: CGFloat = AOMRadius.card, hovering: Bool = false, fill: Color? = nil) -> some View {
+        background { AOMCardFill(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), hovering: hovering, fill: fill) }
+    }
+
     /// Clips to a shape only when asked (a card's rows), so free content
     /// keeps whatever it draws past the card's padding.
     @ViewBuilder

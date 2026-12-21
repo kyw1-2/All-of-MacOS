@@ -37,11 +37,12 @@ public enum AOMLauncherDensity: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The icon tile or app icon that leads a row (9.0: 28 and 32, were 26 and 30).
     public var badge: CGFloat {
         switch self {
         case .compact: return 22
-        case .regular: return 26
-        case .spacious: return 30
+        case .regular: return 28
+        case .spacious: return 32
         }
     }
 

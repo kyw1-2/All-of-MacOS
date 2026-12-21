@@ -49,7 +49,7 @@ struct ClipNotesTagsEditor: View {
                                     .accessibilityLabel("Remove tag \(tag)")
                             }
                             .padding(.horizontal, AOMSpace.x2).padding(.vertical, 2)
-                            .background(AOMColor.group, in: Capsule())
+                            .background(AOMColor.sunken, in: Capsule())
                         }
                     }
                 }

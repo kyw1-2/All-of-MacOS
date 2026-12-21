@@ -69,8 +69,26 @@ final class AOM90RecapTests: XCTestCase {
         XCTAssertTrue(AOMRecapHeatmap.cellLabel(start: today, count: 0).hasSuffix(": no runs"))
     }
 
-    func testRecapSizes() {
-        XCTAssertEqual(AOMSize.recapPoster, 280)
+    /// The punch card's dots grow by area with the count, inside their cell.
+    func testPunchCardDotsGrowWithTheCount() {
+        XCTAssertEqual(AOMRecapHeatmap.dot(count: 0, busiest: 9), 4)
+        XCTAssertEqual(AOMRecapHeatmap.dot(count: 9, busiest: 9), AOMSize.recapHeatCell)
+        XCTAssertGreaterThan(AOMRecapHeatmap.dot(count: 4, busiest: 9), AOMRecapHeatmap.dot(count: 1, busiest: 9))
+        XCTAssertGreaterThan(AOMRecapHeatmap.dot(count: 1, busiest: 9), AOMRecapHeatmap.dot(count: 0, busiest: 9))
+        XCTAssertLessThanOrEqual(AOMRecapHeatmap.dot(count: 50, busiest: 9), AOMSize.recapHeatCell)
+    }
+
+    /// White type reads on both ends of a hero's gradient.
+    func testHeroGradientsCarryWhiteType() {
+        for tint in [AOMTint.roseHero, .indigoHero] {
+            for value in [tint.top, tint.bottom] {
+                let rgb = AOMRGB(Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
+                XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(AOMRGB(1, 1, 1), rgb), 4.5)
+            }
+        }
+    }
+
+    func testRecapPageName() {
         XCTAssertEqual(AOMMainTab.insights.title, "Recap")
     }
 

@@ -19,6 +19,14 @@ import SwiftUI
 struct AOMIdentity: Equatable {
     let symbol: String
     let color: Color
+    /// 9.0: the icon tile's gradient; nil takes `color`'s own.
+    var tint: AOMTint?
+
+    init(symbol: String, color: Color, tint: AOMTint? = nil) {
+        self.symbol = symbol
+        self.color = color
+        self.tint = tint
+    }
 
     /// The outline form of `symbol`, for the sidebar and the launcher's rows.
     var outlineSymbol: String { Self.outline(symbol) }
@@ -35,11 +43,11 @@ struct AOMIdentity: Equatable {
 
     /// The fill of the squircle. (7.30: the two-hue brand gradient Workspace
     /// wore is the app icon's alone; every mark is one hue.)
-    var fill: AnyShapeStyle { AnyShapeStyle(color.gradient) }
+    var fill: AnyShapeStyle { tint.map { AnyShapeStyle($0.tile) } ?? AnyShapeStyle(color.gradient) }
 
     /// Neutral identity for Settings categories and anything without a tool.
     static func neutral(_ symbol: String) -> AOMIdentity {
-        AOMIdentity(symbol: symbol, color: AOMBrand.graphite)
+        AOMIdentity(symbol: symbol, color: AOMBrand.graphite, tint: .graphite)
     }
 }
 
@@ -48,8 +56,8 @@ struct AOMIdentity: Equatable {
 enum AOMBrand {
     /// System Settings' "General" grey: Workspace, Settings, neutral rows (7.57: lighter in Dark, 5:1 on the sidebar).
     static let graphite = Color.aomInk(0x7E828C, 0xA6A9B1, 0x646870, 0xC1C4CA)
-    /// Insights: a slate blue, quieter than Files' blue.
-    static let slate = Color.aomInk(0x6983B2, 0x94AAD2, 0x516891, 0xB4C5E3)
+    /// Recap: rose, clear of the danger red (9.0; Focus wore it before).
+    static let rose = Color.aomInk(0xE04C78, 0xFD83A1, 0xB9355F, 0xFEAEBE)
     /// Menu Bar: a muted lavender, system chrome rather than a tool's colour.
     static let lavender = Color.aomInk(0x8E79AF, 0xB3A2CF, 0x725F8F, 0xCBBEE1)
 }
@@ -58,22 +66,20 @@ extension AOMMainTab {
     /// The destination's fixed identity (symbol + hue).
     var identity: AOMIdentity {
         switch self {
-        // 7.30 (design spec v2, colour): the brand gradient stays on the app
-        // icon; Workspace is the neutral home of the other tools.
-        // 9.0: Today, the day ahead.
-        case .home: return AOMIdentity(symbol: "sun.horizon.fill", color: AOMBrand.graphite)
-        case .gestures: return AOMIdentity(symbol: "bolt.fill", color: AOMModule.automation.hue)
-        case .snapping: return AOMIdentity(symbol: "rectangle.split.2x2.fill", color: AOMModule.tiling.hue)
-        case .capture: return AOMIdentity(symbol: "camera.viewfinder", color: AOMModule.capture.hue)
-        case .clipboard: return AOMIdentity(symbol: "doc.on.clipboard.fill", color: AOMModule.clipboard.hue)
-        case .audio: return AOMIdentity(symbol: "waveform", color: AOMModule.audio.hue)
-        case .tools: return AOMIdentity(symbol: "wrench.and.screwdriver.fill", color: AOMModule.systemTools.hue)
-        case .insights: return AOMIdentity(symbol: "chart.bar.fill", color: AOMBrand.slate)
-        case .folderRules: return AOMIdentity(symbol: "folder.fill.badge.gearshape", color: AOMModule.folderRules.hue)
-        case .textActions: return AOMIdentity(symbol: "character.cursor.ibeam", color: AOMModule.textActions.hue)
-        case .files: return AOMIdentity(symbol: "doc.on.doc.fill", color: AOMModule.files.hue)
-        case .focus: return AOMIdentity(symbol: "timer", color: AOMModule.focus.hue)
-        case .menuBar: return AOMIdentity(symbol: "menubar.rectangle", color: AOMBrand.lavender)
+        // 9.0: Today is the day ahead (a sunrise), Recap the week behind.
+        case .home: return AOMIdentity(symbol: "sun.horizon.fill", color: AOMBrand.graphite, tint: .sunrise)
+        case .gestures: return AOMIdentity(symbol: "bolt.fill", color: AOMModule.automation.hue, tint: AOMModule.automation.tint)
+        case .snapping: return AOMIdentity(symbol: "rectangle.split.2x2.fill", color: AOMModule.tiling.hue, tint: AOMModule.tiling.tint)
+        case .capture: return AOMIdentity(symbol: "camera.viewfinder", color: AOMModule.capture.hue, tint: AOMModule.capture.tint)
+        case .clipboard: return AOMIdentity(symbol: "doc.on.clipboard.fill", color: AOMModule.clipboard.hue, tint: AOMModule.clipboard.tint)
+        case .audio: return AOMIdentity(symbol: "waveform", color: AOMModule.audio.hue, tint: AOMModule.audio.tint)
+        case .tools: return AOMIdentity(symbol: "wrench.and.screwdriver.fill", color: AOMModule.systemTools.hue, tint: AOMModule.systemTools.tint)
+        case .insights: return AOMIdentity(symbol: "chart.bar.fill", color: AOMBrand.rose, tint: .rose)
+        case .folderRules: return AOMIdentity(symbol: "folder.fill.badge.gearshape", color: AOMModule.folderRules.hue, tint: AOMModule.folderRules.tint)
+        case .textActions: return AOMIdentity(symbol: "character.cursor.ibeam", color: AOMModule.textActions.hue, tint: AOMModule.textActions.tint)
+        case .files: return AOMIdentity(symbol: "doc.on.doc.fill", color: AOMModule.files.hue, tint: AOMModule.files.tint)
+        case .focus: return AOMIdentity(symbol: "timer", color: AOMModule.focus.hue, tint: AOMModule.focus.tint)
+        case .menuBar: return AOMIdentity(symbol: "menubar.rectangle", color: AOMBrand.lavender, tint: .graphite)
         }
     }
 }
@@ -169,17 +175,56 @@ struct AOMAppIcon: View {
                 }
                 .accessibilityHidden(true)
         case .solid:
-            Image(systemName: identity.symbol)
-                .font(.system(size: (size * 0.5).rounded(), weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(.white)
-                .frame(width: size, height: size)
-                .background(active ? identity.fill : AnyShapeStyle(AOMColor.paused.opacity(0.55)), in: shape)
-                .overlay {
-                    if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
-                }
-                .accessibilityHidden(true)
+            AOMIconTile(identity: identity, size: size, active: active)
         }
+    }
+}
+
+/// 9.0 (second pass): a tool's icon as macOS draws an app's or a System
+/// Settings pane's — a white symbol on a rounded square in the tool's two
+/// colours, a light top edge and a soft contact shadow. Grey when the tool
+/// is off. Decorative: the row beside it says the name.
+struct AOMIconTile: View {
+    let identity: AOMIdentity
+    var size: CGFloat = AOMIcon.sidebarTile
+    var active = true
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    init(identity: AOMIdentity, size: CGFloat = AOMIcon.sidebarTile, active: Bool = true) {
+        self.identity = identity
+        self.size = size
+        self.active = active
+    }
+
+    init(_ symbol: String, tint: AOMTint, size: CGFloat = AOMIcon.sidebarTile, active: Bool = true) {
+        self.init(identity: AOMIdentity(symbol: symbol, color: tint.bottomColor, tint: tint), size: size, active: active)
+    }
+
+    /// The corner macOS gives a rounded-square icon of `size`.
+    static func radius(_ size: CGFloat) -> CGFloat { size * 0.24 }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Self.radius(size), style: .continuous)
+        Image(systemName: identity.symbol)
+            .font(.system(size: (size * 0.5).rounded(), weight: .semibold))
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.16), radius: 0.5, y: 0.5)
+            .frame(width: size, height: size)
+            .background {
+                shape.fill(active ? identity.fill : AnyShapeStyle(AOMTint.graphite.tile.opacity(0.7)))
+                    .shadow(color: .black.opacity(0.18), radius: max(0.5, size * 0.035), y: max(0.5, size * 0.03))
+            }
+            .overlay {
+                if contrast == .increased {
+                    shape.strokeBorder(AOMColor.strongLine, lineWidth: 1)
+                } else {
+                    // The light from above, as on every macOS icon.
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.04)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 

@@ -87,13 +87,11 @@ struct AOMObjectCard: ViewModifier {
         content
             .clipShape(shape)
             .background {
-                shape.fill(AOMColor.object)
-                    .shadow(color: .black.opacity(dark ? (hovering ? 0.42 : 0.28) : (hovering ? 0.11 : 0.05)),
-                            radius: hovering ? 10 : 3, y: hovering ? 4 : 1)
+                AOMCardFill(shape: shape, hovering: hovering, fill: AOMColor.object)
+                    .shadow(color: .black.opacity(dark ? (hovering ? 0.36 : 0.20) : 0), radius: hovering ? 10 : 4, y: hovering ? 4 : 1)
             }
             .overlay {
-                shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline,
-                                   lineWidth: contrast == .increased ? 1 : 0.5)
+                if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
             }
             .overlay {
                 // 7.66 (redesign): 2 pt, 1 pt off the edge (3 pt, 4 pt off

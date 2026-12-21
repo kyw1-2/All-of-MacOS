@@ -117,6 +117,33 @@ enum AOMPanelStatus {
          battery.map(Self.battery) ?? Self.network(network, address: address)]
     }
 
+    /// The meters of a running monitor: the panel's System page and Today's
+    /// This Mac card read the same four.
+    @MainActor static func meters(_ monitor: SystemStatusMonitor, _ care: HardwareCareModel) -> [Meter] {
+        if PresetManager.isUIPreview { return sample }
+        let battery: Battery? = if let percent = care.power?.percent {
+            .init(percent: percent, charging: care.power?.isCharging == true, limit: care.nativeLimit)
+        } else {
+            monitor.battery.map { .init(percent: $0.percent, charging: $0.isCharging, limit: care.nativeLimit) }
+        }
+        let network = monitor.address.map {
+            SystemStatus.networkLabel(ssid: monitor.wifiSSID, kind: monitor.networkKind, interface: $0.interface)
+        } ?? "Offline"
+        return meters(cpu: monitor.cpuPercent, memory: monitor.memory, disk: monitor.disk, battery: battery,
+                      network: network, address: monitor.address?.address)
+    }
+
+    /// The Mac Health score of the same monitor's last reading.
+    @MainActor static func health(_ monitor: SystemStatusMonitor) -> AOMMacHealth {
+        if PresetManager.isUIPreview {
+            return AOMMacHealth.assess(.init(diskFree: 0.43, memoryPressure: 1, batteryHealth: 91, uptime: 16 * 86_400))
+        }
+        let disk = monitor.disk.flatMap { $0.total > 0 ? Double($0.available) / Double($0.total) : nil }
+        return AOMMacHealth.assess(.init(diskFree: disk, memoryPressure: monitor.memory?.pressureLevel,
+                                         thermal: monitor.snapshot.thermal.rawValue,
+                                         batteryHealth: monitor.battery?.healthPercent, uptime: monitor.uptime))
+    }
+
     /// Fixed readings for UI snapshots, so a picture never depends on the
     /// runner's load, disk or (absent) battery.
     static let sample: [Meter] = meters(
@@ -150,25 +177,8 @@ struct AOMPanelStatusCard: View {
     @ObservedObject private var battery = HardwareCareModel.shared
     let onOpenSystemTools: () -> Void
 
-    private var networkName: String {
-        guard let address = monitor.address else { return "Offline" }
-        return SystemStatus.networkLabel(ssid: monitor.wifiSSID, kind: monitor.networkKind, interface: address.interface)
-    }
-
-    private var batteryReading: AOMPanelStatus.Battery? {
-        if let percent = battery.power?.percent {
-            return .init(percent: percent, charging: battery.power?.isCharging == true, limit: battery.nativeLimit)
-        }
-        return monitor.battery.map { .init(percent: $0.percent, charging: $0.isCharging, limit: battery.nativeLimit) }
-    }
-
-    private var meters: [AOMPanelStatus.Meter] {
-        if PresetManager.isUIPreview { return AOMPanelStatus.sample }
-        return AOMPanelStatus.meters(cpu: monitor.cpuPercent, memory: monitor.memory, disk: monitor.disk,
-                                     battery: batteryReading, network: networkName, address: monitor.address?.address)
-    }
-
     var body: some View {
+        let meters = AOMPanelStatus.meters(monitor, battery)
         VStack(alignment: .leading, spacing: AOMMenuBarPanelStyle.tileGap) {
             ForEach(Array(AOMPanelStatus.rows(meters).enumerated()), id: \.offset) { _, row in
                 HStack(spacing: AOMMenuBarPanelStyle.tileGap) {

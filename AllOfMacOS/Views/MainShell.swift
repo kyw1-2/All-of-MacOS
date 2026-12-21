@@ -331,10 +331,10 @@ struct AOMSidebar: View, Equatable {
     @AppStorage(AOMSidebarDensity.railKey) private var rail = false
     @ObservedObject private var context = AOMContextStore.shared
 
+    /// The system's own sidebar header: a quiet semibold word, no capitals.
     private func sectionHeader(_ title: String) -> some View {
         Text(title).font(AOMFont.caption.weight(.semibold))
-            .textCase(.uppercase)
-            .foregroundStyle(sidebarContrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(AOMColor.textGuide))
+            .foregroundStyle(sidebarContrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
     }
 
     private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
@@ -360,21 +360,11 @@ struct AOMSidebar: View, Equatable {
         }
     }
 
-    /// 9.0-d (spec: sidebarWash, one step darker than the canvas, with the
-    /// context's colour at 8 %; none with Increase Contrast).
-    private var sidebarBackground: some View {
-        ZStack {
-            AOMColor.sidebarWash
-            AOMColor.context(context.state.current, .sidebar, increaseContrast: sidebarContrast == .increased)
-        }
-        .ignoresSafeArea()
-    }
-
     private var railToggle: some View {
         Button { withAnimation(AOMMotion.panelCurve) { rail.toggle() } } label: {
             Label(rail ? "Show Sidebar Names" : "Icon Sidebar", systemImage: rail ? "sidebar.left" : "sidebar.squares.left")
                 .labelStyle(.iconOnly)
-                .frame(width: AOMSpace.x8, height: AOMSpace.x8)
+                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
@@ -406,11 +396,11 @@ struct AOMSidebar: View, Equatable {
             }
             ForEach(routes.sections.filter { $0.id != .now }) { section in groupSection(section, pinned: pinned) }
         }
+        // 9.0 (second pass; HIG Sidebars, WWDC25 310 "remove these visual
+        // effect views"): no background of AOM's own. The flat wash of the
+        // first pass hid the glass macOS draws here.
         .listStyle(.sidebar)
         .modifier(AOMSidebarRailLabels(rail: rail))
-        .scrollContentBackground(.hidden)
-        .background { sidebarBackground }
-        // 9.0-d: 28 pt rows (spec), the system sidebar's medium height.
         .environment(\.defaultMinListRowHeight, AOMSize.sidebarRow)
         .aomSidebarBar(edge: .top) {
             Group {
@@ -420,36 +410,23 @@ struct AOMSidebar: View, Equatable {
                         AOMSidebarLauncher(keys: paletteKeys, iconOnly: true)
                     }
                 } else {
-                    HStack(spacing: AOMSpace.x2) {
-                        AOMSidebarLauncher(keys: paletteKeys)
-                        engineSwitch
-                        railToggle
-                    }
+                    AOMSidebarLauncher(keys: paletteKeys)
                 }
             }
             .padding(.horizontal, rail ? 0 : AOMSpace.rowInset)
-            .padding(.vertical, AOMSpace.x1)
+            .padding(.bottom, AOMSpace.x2)
         }
         .contentMargins(.bottom, AOMSpace.x2, for: .scrollContent)
         .aomSidebarBar(edge: .bottom, spacing: AOMSpace.x2) {
-            VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                // A short window keeps the dots in the footer's own row.
-                if rail || !short {
-                    AOMContextSwitcher(rail: rail)
-                        .padding(.horizontal, rail ? 0 : AOMSpace.rowInset)
-                        .frame(maxWidth: rail ? .infinity : nil)
+            if rail {
+                VStack(spacing: AOMSpace.x1) {
+                    AOMContextSwitcher(rail: true)
+                    settingsButton
                 }
-                if rail {
-                    Button { openSettings() } label: {
-                        Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
-                            .frame(width: AOMSpace.x8, height: AOMSpace.x8).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless).help("Settings (⌘,)")
-                    .frame(maxWidth: .infinity)
-                    .padding(.bottom, AOMSpace.x2)
-                } else {
-                    sidebarFooter(pinned: pinned, short: short)
-                }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, AOMSpace.x2)
+            } else {
+                sidebarFooter(pinned: pinned, short: short)
             }
         }
         .accessibilityElement(children: .contain)
@@ -459,79 +436,84 @@ struct AOMSidebar: View, Equatable {
 #endif
     }
 
+    private var settingsButton: some View {
+        Button { openSettings() } label: {
+            Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
+                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help("Settings (⌘,)")
+        .aomCoachAnchor("shell.settings")
+    }
+
+    /// One row: whether AOM is on, then the context, More and Settings. The
+    /// first pass had two rows, three unlabelled circles and a cut-off name.
     private func sidebarFooter(pinned: [AOMMainTab], short: Bool) -> some View {
-        HStack(spacing: AOMSpace.x1) {
-            if short { AOMContextSwitcher() }
-            Button { openSettings() } label: {
-                Label("Settings", systemImage: "gearshape")
-                    .labelStyle(AOMSidebarFooterLabelStyle(iconOnly: short))
-                    .frame(maxWidth: short ? nil : .infinity, alignment: .leading)
-                    .frame(minWidth: AOMSpace.x8, minHeight: AOMSpace.x8)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .help("Settings (⌘,)")
-            .aomCoachAnchor("shell.settings")
-            favoritesEditor(pinned)
-            Button { AOMGuideRequest.shared.show() } label: {
-                Label("Setup Guide", systemImage: "questionmark.circle").labelStyle(.iconOnly)
-                    .frame(width: AOMSpace.x8, height: AOMSpace.x8)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .help("Setup Guide")
-            .aomCoachAnchor("home.setupGuide")
+        HStack(spacing: AOMSpace.x0_5) {
+            engineSwitch
+            Spacer(minLength: AOMSpace.x1)
+            AOMContextSwitcher()
+            moreMenu(pinned)
+            settingsButton
         }
         .padding(.horizontal, AOMSpace.rowInset)
-        .padding(.bottom, AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x2)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("sidebar.footer", ["compact": short])
 #endif
+    }
+
+    /// Favorites, the icon rail and the setup guide: rarely used, so behind
+    /// one button instead of three.
+    private func moreMenu(_ pinned: [AOMMainTab]) -> some View {
+        Menu {
+            Menu("Favorites (\(pinned.count) of \(AOMSidebarFavorites.limit))") { favoriteChoices(pinned) }
+            Button("Icon Sidebar") { withAnimation(AOMMotion.panelCurve) { rail.toggle() } }
+            Divider()
+            Button("Setup Guide") { AOMGuideRequest.shared.show() }
+        } label: {
+            Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Favorites, icon sidebar and the setup guide")
+        .aomCoachAnchor("home.setupGuide")
+        // ⌘S works with the menu closed.
+        .background { railToggle.opacity(0).frame(width: 0, height: 0).accessibilityHidden(true) }
     }
 
     private var engineSwitch: some View {
         Toggle(isOn: Binding(get: { engineOn }, set: { on in
             if on != appState.globalEnabled { appState.toggleGlobalEnabled() }
         })) {
-            Text("AOM").font(AOMFont.callout)
+            Text(engineOn ? "AOM is on" : "Paused").font(AOMFont.callout.weight(.medium))
         }
-        .toggleStyle(.switch).controlSize(.small).fixedSize()
+        .toggleStyle(.switch).controlSize(.mini).fixedSize()
         .accessibilityLabel("AOM automation engine")
         .help(engineOn ? "Pause gestures, shortcuts and automations" : "Resume AOM")
     }
 
     /// Every page has the same way into Favorites. It used to require
     /// discovering a secondary click on the right page first.
-    private func favoritesEditor(_ favorites: [AOMMainTab]) -> some View {
-        Menu {
-            Text("Favorites · \(favorites.count) of \(AOMSidebarFavorites.limit)")
-            if favorites.count >= AOMSidebarFavorites.limit {
-                Text("Uncheck a favorite to add another.")
-            }
-            ForEach(AOMFeatureGroup.allCases) { group in
-                Section {
-                    ForEach(group.tabs.filter { $0 != .home }, id: \.self) { tab in
-                        Toggle(isOn: Binding(get: { favorites.contains(tab) }, set: { pinned in
-                            favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: pinned)
-                        })) {
-                            Label(tab.title, systemImage: AOMSidebarRoutes.symbol(for: tab))
-                        }
-                        .disabled(!favorites.contains(tab) && favorites.count >= AOMSidebarFavorites.limit)
-                    }
-                } header: { sectionHeader(group.title) }
-            }
-        } label: {
-            Label("Choose favorite pages", systemImage: favorites.isEmpty ? "star" : "star.fill")
-                .labelStyle(.iconOnly)
-                .frame(width: AOMSpace.x8, height: AOMSpace.x8)
-                .contentShape(Rectangle())
+    @ViewBuilder
+    private func favoriteChoices(_ favorites: [AOMMainTab]) -> some View {
+        if favorites.count >= AOMSidebarFavorites.limit {
+            Text("Uncheck a favorite to add another.")
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Choose favorite pages")
-        .accessibilityLabel("Choose favorite pages")
-        .accessibilityValue("\(favorites.count) of \(AOMSidebarFavorites.limit)")
+        ForEach(AOMFeatureGroup.allCases) { group in
+            Section(group.title) {
+                ForEach(group.tabs.filter { $0 != .home }, id: \.self) { tab in
+                    Toggle(tab.title, isOn: Binding(get: { favorites.contains(tab) }, set: { pinned in
+                        favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: pinned)
+                    }))
+                    .disabled(!favorites.contains(tab) && favorites.count >= AOMSidebarFavorites.limit)
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -640,21 +622,9 @@ struct AOMSidebar: View, Equatable {
                 statusBadge(for: tab)
             }
         } icon: {
-            // A bare monochrome Label icon can resolve to black even in a
-            // dark sidebar. Bind only idle icons to the adaptive system ink;
-            // the native list still owns active and inactive selection.
-            let glyph = Image(systemName: AOMSidebarRoutes.symbol(for: tab))
-                .symbolRenderingMode(.monochrome)
-                // Sidebar Label's default symbol size can overhang its
-                // measured width (notably Folder Rules with its gear badge).
-                .font(AOMFont.body)
-                .imageScale(.medium)
-                .frame(width: AOMIcon.sidebarGlyph, height: AOMIcon.sidebarGlyph)
-                .accessibilityHidden(true)
-            // 8.8 (R-01): macOS 27 colours sidebar icons with the accent
-            // colour, as Finder and Mail do, so AOM leaves them to the system
-            // there; the adaptive ink is only for macOS 26 and earlier.
-            if selected == tab || AOMSidebarRoutes.systemTintsIcons { glyph } else { glyph.foregroundStyle(AOMColor.text) }
+            // 9.0 (second pass): the tool's icon tile, as System Settings lists
+            // its panes; macOS 27 brought colour back to sidebar icons.
+            AOMIconTile(identity: tab.identity, size: AOMIcon.sidebarTile)
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .background {
@@ -669,15 +639,6 @@ struct AOMSidebar: View, Equatable {
         .help("\(tab.title) · \(hint)")
         .accessibilityHint(Text(hint))
         .contextMenu { rowMenu(tab, pinned: pinned) }
-    }
-}
-
-/// Settings in the footer: its name, or the gear alone on a short window.
-private struct AOMSidebarFooterLabelStyle: LabelStyle {
-    let iconOnly: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        if iconOnly { configuration.icon } else { Label(configuration) }
     }
 }
 
@@ -712,12 +673,6 @@ struct AOMSidebarRoutes {
     }
 
     static let launcherSymbol = "command.square"
-
-    /// 8.8 (R-01, WWDC26): from macOS 27 the system draws sidebar icons in
-    /// the accent colour (List and Label do it, per item if tinted). AOM
-    /// paints idle icons with its adaptive ink only before that.
-    static func tintsIcons(onMajorVersion major: Int) -> Bool { major >= 27 }
-    static let systemTintsIcons: Bool = Self.tintsIcons(onMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
 
     /// Outline resolution consults AppKit for symbol availability. System
     /// symbols don't change with the selected page, appearance or shortcuts.
@@ -1050,11 +1005,12 @@ private struct AOMSidebarLauncher: View {
     let keys: String
     /// 9.0-d: the icon rail shows the launcher's glyph alone.
     var iconOnly = false
+    @State private var hovering = false
 
     var body: some View {
         if iconOnly {
             Button { AOMLauncherController.shared.show() } label: {
-                Label("Launcher", systemImage: "command").labelStyle(.iconOnly)
+                Label("Launcher", systemImage: "magnifyingglass").labelStyle(.iconOnly)
                     .frame(width: AOMSpace.x8, height: AOMSpace.x8).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
@@ -1065,24 +1021,24 @@ private struct AOMSidebarLauncher: View {
         }
     }
 
+    /// A search field's look (System Settings keeps its own here): the whole
+    /// width, the magnifying glass, the word and the keys that open it.
     private var full: some View {
         Button { AOMLauncherController.shared.show() } label: {
-            HStack(spacing: AOMSpace.x2) {
-                Label("Launcher", systemImage: "command")
-                    .font(AOMFont.headline).lineLimit(1)
+            HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                Text("Search").foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
-                ViewThatFits(in: .horizontal) {
-                    AOMKeycap(text: keys).fixedSize()
-                    Color.clear.frame(width: 0, height: 0)
-                }
-                .layoutPriority(-1)
-                .accessibilityHidden(true)
+                Text(keys).font(AOMFont.callout).foregroundStyle(.tertiary).lineLimit(1).accessibilityHidden(true)
             }
             .padding(.horizontal, AOMSpace.x2)
-            .frame(minHeight: AOMSize.rowStandard)
+            .frame(height: AOMSize.rowSingle)
+            .background(Color.primary.opacity(hovering ? 0.10 : 0.06), in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(LauncherChipPressStyle())
+        .onHover { hovering = $0 }
+        .aomAnimation(.hover, value: hovering)
         .help("Search apps, commands and settings (\(keys))")
         .accessibilityLabel("Open the launcher")
         .aomCoachAnchor("shell.launcher")

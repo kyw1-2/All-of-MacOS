@@ -89,7 +89,7 @@ final class AOM90LauncherTests: XCTestCase {
         XCTAssertEqual(PaletteMetrics.launcherSearchHeight, 56)
         XCTAssertEqual(PaletteMetrics.actionBarHeight, 34)
         XCTAssertEqual(AOMLauncherDensity.regular.rowHeight, 44)
-        XCTAssertGreaterThanOrEqual(AOMLauncherDensity.regular.badge, AOMSize.launcherRowIcon)
+        XCTAssertGreaterThanOrEqual(AOMLauncherDensity.regular.badge, AOMIcon.launcherTile)
         XCTAssertGreaterThanOrEqual(AOMSize.launcherChip, 28, "chips are a comfortable target")
     }
 

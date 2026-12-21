@@ -1341,7 +1341,7 @@ struct ClipboardStudioView: View {
         .frame(maxWidth: .infinity, minHeight: media ? AOMSize.tileMin : AOMSize.textPreviewMinHeight,
                alignment: well ? .center : .topLeading)
         .padding(hidden ? AOMSpace.x4 : 0)
-        .background(well ? AOMColor.group : Color.clear, in: shape)
+        .background(well ? AOMColor.sunken : Color.clear, in: shape)
         .clipShape(shape)
         .onDrag { liveEntry(expecting: entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
     }
@@ -2260,7 +2260,7 @@ private struct ClipboardStudioCard: View, Equatable {
         .padding(.horizontal, AOMSpace.x3)
         .frame(height: compact ? AOMSize.rowStandard : Self.footerHeight)
         .frame(maxWidth: .infinity)
-        .background(AOMColor.group)
+        .background(AOMColor.sunken)
     }
 
     fileprivate static func isLikelyCode(_ text: String) -> Bool {

@@ -2,46 +2,25 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-/// 8.18 (spec UI 3; Session, Focused Work): how much of the phase has gone,
-/// as a ring that fills clockwise. The words beside it carry the state; the
-/// ring only adds how far along it is.
-struct FocusRing: View {
-    let progress: Double
-    var lineWidth: CGFloat = 4
-    var isBreak = false
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(AOMColor.textGuide.opacity(0.25), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: max(0.001, min(1, progress)))
-                .stroke(isBreak ? AOMColor.success : AOMModule.focus.hue,
-                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// The Focus page's session: the ring and the time left while one runs, the
-/// plan and its Start button while none does, then this week's rounds and
-/// their notes.
+/// The Focus page's session. 9.0 (second pass): one card with the clock as a
+/// large ring — the plan at rest, the time left while a round runs — and the
+/// few choices beside it as chips, as Clock's timer and Session put theirs.
+/// It was a form with three pop-ups and a small button at its foot.
 struct FocusSessionSection: View {
     @State private var plan = FocusSession.plan
     @State private var tick = 0
+    @State private var isVisible = false
     @ObservedObject private var notes = FocusNotes.shared
 
     var body: some View {
         let session = FocusSession.shared
-        AOMSection("Focus Session", detail: session.run == nil ? plan.summary : nil,
-                   help: "Messaging, social and video apps stay hidden during a focus round and come back for breaks. Nothing is quit, and nothing leaves this Mac.") {
-            if let run = session.run {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    running(run, now: context.date, awaits: session.awaitsNextRound)
-                }
-                .aomRowInset()
+        Group {
+            if let run = session.run, isVisible {
+                TimelineView(.periodic(from: .now, by: 1)) { running(run, now: $0.date, awaits: session.awaitsNextRound) }
+            } else if let run = session.run {
+                running(run, now: Date(), awaits: session.awaitsNextRound)
             } else {
-                planRows
+                idle
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: FocusSession.didChange)) { _ in
@@ -49,12 +28,20 @@ struct FocusSessionSection: View {
             tick += 1
         }
         .onAppear { notes.load() }
+        .aomOnPageVisibilityChange { isVisible = $0 }
+        AOMSection("Session", help: "Messaging, social and video apps stay hidden during a focus round and come back for breaks. Nothing is quit, and nothing leaves this Mac.") {
+            AOMSettingRow("Protection", detail: plan.protection.detail) {
+                AOMPicker("Protection", selection: binding(\.protection), FocusSessionPlan.Protection.allCases) { Text($0.title).tag($0) }
+                    .labelsHidden().fixedSize()
+            }
+            AOMToggleRow("Note after each round", detail: "One line, skippable, kept on this Mac", isOn: binding(\.asksForNote))
+            AOMToggleRow("Start the next round by itself", isOn: binding(\.autoStartsNext))
+        }
         let week = FocusWeek.summary(notes.rounds, now: Date())
         if week.sessions > 0 {
             AOMSection("This Week", detail: "\(week.sessions) round\(week.sessions == 1 ? "" : "s") · \(FocusDurationFormat.short(TimeInterval(week.minutes * 60)))") {
                 ForEach(week.notes.prefix(5)) { note in
-                    AOMSettingRow(note.text, detail: "\(note.ended.formatted(date: .abbreviated, time: .shortened)) · \(note.minutes) min",
-                                  symbol: "text.bubble") { EmptyView() }
+                    AOMSettingRow(note.text, detail: "\(note.ended.formatted(date: .abbreviated, time: .shortened)) · \(note.minutes) min") { EmptyView() }
                 }
                 if week.notes.isEmpty {
                     Text("No notes this week. A note can be written as each round ends.")
@@ -65,74 +52,102 @@ struct FocusSessionSection: View {
         }
     }
 
-    @ViewBuilder private func running(_ run: FocusRun, now: Date, awaits: Bool) -> some View {
-        let session = FocusSession.shared
-        HStack(alignment: .center, spacing: AOMSpace.x4) {
-            ZStack {
-                FocusRing(progress: awaits ? 1 : run.progress(at: now), lineWidth: 6, isBreak: run.phase.isBreak)
-                Image(systemName: run.phase.isBreak ? "cup.and.saucer.fill" : "moon.fill")
-                    .font(AOMFont.title)
-                    .foregroundStyle(AOMColor.textSecondary)
-            }
-            .frame(width: AOMSpace.x12 + AOMSpace.x4, height: AOMSpace.x12 + AOMSpace.x4)
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(awaits ? "Break over" : run.phase.title)
-                    .aomText(AOMFont.headline, AOMColor.text)
-                Text([run.roundText.map { "Round \($0)" }, run.isPaused(at: now) ? "Paused, apps open" : nil,
-                      run.plan.protection == .untilEnd ? "Until it ends" : nil].compactMap { $0 }.joined(separator: " · "))
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
-            }
-            Spacer(minLength: AOMSpace.x3)
-            if !awaits {
-                Text(AOMIslandModel.clock(Int(run.remaining(at: now).rounded(.up))))
-                    .font(AOMFont.focusNumber)
-                    .accessibilityLabel("\(FocusDurationFormat.spoken(run.remaining(at: now))) left")
-            }
-        }
-        .accessibilityElement(children: .combine)
-        HStack(spacing: AOMSpace.x2) {
-            if awaits {
-                Button("Start Round \(run.round)") { session.startNextRound() }
-                    .aomPrimaryButton()
-            }
-            if session.canInterrupt {
-                if run.phase == .focus, !awaits, !run.isPaused(at: now) {
-                    Button("Pause \(FocusSession.pauseMinutes) Minutes") { session.pause() }
-                }
-                Button("End Session") { session.stop(announce: true) }
-            }
-        }
-        .padding(.top, AOMSpace.x2)
+    /// Pure: when a plan started now would end, breaks between rounds included.
+    static func finish(_ plan: FocusSessionPlan, from now: Date) -> Date {
+        now.addingTimeInterval(Double(plan.focusMinutes * plan.rounds + plan.breakMinutes * max(0, plan.rounds - 1)) * 60)
     }
 
-    @ViewBuilder private var planRows: some View {
-        AOMSettingRow("Focus", symbol: "moon") {
-            AOMPicker("Focus", selection: binding(\.focusMinutes), [25, 45, 50, 60, 90, 120], id: \.self) { Text("\($0) min").tag($0) }
-                .labelsHidden().fixedSize()
-        }
-        AOMSettingRow("Break", symbol: "cup.and.saucer") {
-            AOMPicker("Break", selection: binding(\.breakMinutes), [5, 10, 15, 20], id: \.self) { Text("\($0) min").tag($0) }
-                .labelsHidden().fixedSize()
-        }
-        AOMSettingRow("Rounds", detail: plan.longBreaksEnabled && plan.rounds > 1 ? "A \(plan.longBreakMinutes)-minute break after the last" : nil,
-                      symbol: "repeat") {
-            AOMPicker("Rounds", selection: binding(\.rounds), Array(FocusSessionPlan.roundsRange), id: \.self) { Text("\($0)").tag($0) }
-                .labelsHidden().fixedSize()
-        }
-        AOMSettingRow("Protection", detail: plan.protection.detail, symbol: "lock") {
-            AOMPicker("Protection", selection: binding(\.protection), FocusSessionPlan.Protection.allCases) { Text($0.title).tag($0) }
-                .labelsHidden().fixedSize()
-        }
-        AOMToggleRow("Note after each round", detail: "One line, skippable, kept on this Mac", symbol: "text.bubble",
-                     isOn: binding(\.asksForNote))
-        AOMToggleRow("Start the next round by itself", symbol: "forward.end", isOn: binding(\.autoStartsNext))
-        HStack {
-            Spacer()
-            Button("Start Focus Plan") { FocusSession.shared.startPlan() }
+    private var idle: some View {
+        card(progress: 0, isBreak: false, clock: AOMIslandModel.clock(plan.focusMinutes * 60),
+             under: "Done at " + Self.finish(plan, from: Date()).formatted(date: .omitted, time: .shortened)) {
+            VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                choice("Focus", [25, 45, 50, 60, 90, 120], unit: "min", binding(\.focusMinutes))
+                choice("Break", [5, 10, 15, 20], unit: "min", binding(\.breakMinutes))
+                choice("Rounds", Array(1...6), unit: nil, binding(\.rounds))
+                Button { FocusSession.shared.startPlan() } label: {
+                    Label("Start Focus", systemImage: "play.fill")
+                }
                 .aomPrimaryButton()
+                .controlSize(.extraLarge)
                 .keyboardShortcut(.return, modifiers: [.command])
+            }
         }
-        .aomRowInset()
+    }
+
+    private func running(_ run: FocusRun, now: Date, awaits: Bool) -> some View {
+        let session = FocusSession.shared
+        let paused = run.isPaused(at: now)
+        return card(progress: awaits ? 1 : run.progress(at: now), isBreak: run.phase.isBreak,
+                    clock: awaits ? "0:00" : AOMIslandModel.clock(Int(run.remaining(at: now).rounded(.up))),
+                    under: paused ? "Paused, apps open" : "Until " + run.phaseEnd.formatted(date: .omitted, time: .shortened)) {
+            VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    Text(awaits ? "Break over" : run.phase.title).aomText(AOMFont.focus, AOMColor.text)
+                    if run.plan.rounds > 1 {
+                        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                            ForEach(1...run.plan.rounds, id: \.self) { round in
+                                Capsule().fill(round < run.round ? AnyShapeStyle(AOMTint.indigo.tile)
+                                               : round == run.round ? AnyShapeStyle(AOMTint.indigo.bottomColor.opacity(0.5))
+                                               : AnyShapeStyle(AOMColor.sunken))
+                                    .frame(width: AOMSpace.x6, height: AOMSpace.x2)
+                            }
+                            Text("Round \(run.round) of \(run.plan.rounds)").aomText(AOMFont.callout, AOMColor.textGuide)
+                                .padding(.leading, AOMSpace.x1)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    if run.plan.protection == .untilEnd {
+                        Text("Runs until it ends").aomText(AOMFont.callout, AOMColor.textGuide)
+                    }
+                }
+                HStack(spacing: AOMSpace.x2) {
+                    if awaits {
+                        Button("Start Round \(run.round)") { session.startNextRound() }.aomPrimaryButton()
+                    }
+                    if session.canInterrupt {
+                        if run.phase == .focus, !awaits, !paused {
+                            Button("Pause \(FocusSession.pauseMinutes) Minutes") { session.pause() }
+                        }
+                        Button("End Session") { session.stop(announce: true) }
+                    }
+                }
+                .controlSize(.large)
+            }
+        }
+    }
+
+    private func card<Side: View>(progress: Double, isBreak: Bool, clock: String, under: String,
+                                  @ViewBuilder side: () -> Side) -> some View {
+        HStack(alignment: .center, spacing: AOMSpace.x8) {
+            ZStack {
+                FocusRing(progress: progress, lineWidth: 16, isBreak: isBreak)
+                VStack(spacing: AOMSpace.x0_5) {
+                    Text(clock).aomText(AOMFont.ringClock, AOMColor.text).lineLimit(1).minimumScaleFactor(0.6)
+                        .contentTransition(.numericText(countsDown: true))
+                    Text(under).aomText(AOMFont.body, AOMColor.textGuide)
+                }
+                .padding(.horizontal, AOMSpace.x6)
+            }
+            .frame(width: AOMSize.focusRing, height: AOMSize.focusRing)
+            .accessibilityElement(children: .combine)
+            side()
+            Spacer(minLength: 0)
+        }
+        .padding(AOMSpace.x6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .aomCardBackground(radius: AOMRadius.hero)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("focus.session", ["running": FocusSession.shared.run != nil, "minutes": plan.focusMinutes, "rounds": plan.rounds])
+#endif
+    }
+
+    private func choice(_ title: String, _ values: [Int], unit: String?, _ selection: Binding<Int>) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+            Text(unit.map { "\(title), \($0)" } ?? title).aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
+            // A length set elsewhere (45, 75) joins the list so it is never hidden.
+            AOMChoiceChips(title, values: (values + [selection.wrappedValue]).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }.sorted(),
+                           selection: selection) { "\($0)" }
+        }
     }
 
     private func binding<Value>(_ path: WritableKeyPath<FocusSessionPlan, Value>) -> Binding<Value> {

@@ -107,12 +107,13 @@ struct AOMHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                 if showsOverview {
-                    // 9.0-e: Today — the header, the day's ribbon, the board
-                    // of what comes next, Ready to turn on and six tools.
-                    AOMTodaySection(width: contentWidth + AOMSpace.pageMargin * 2,
+                    // 9.0: Today — the sky, what comes next, Focus, the Mac,
+                    // quick actions and what was captured and copied last.
+                    AOMTodaySection(width: contentWidth,
                                     status: Self.todayStatus(snapshot.hero),
                                     statusPreview: todayPreviewName(snapshot.hero),
                                     modulesOn: Self.modulesOn(snapshot.hero),
+                                    recent: recentCard,
                                     openPage: { appState.selectedMainTab = $0 })
                     if storeStatus.value.recording { recordingStrip }
                     if !snapshot.attention.isEmpty { notices(snapshot.attention, suggestions: false) }
@@ -308,6 +309,17 @@ struct AOMHomeView: View {
                 .aomPreviewSection("workspace.status", ["state": state.previewName, "overview": showsOverview])
 #endif
         }
+    }
+
+    /// 9.0: the last captures and copies, for Today's Recent card. Hidden
+    /// with Recent Work in Customize.
+    private var recentCard: AOMTodayRecentCard {
+        AOMTodayRecentCard(captures: showsRecent ? captureSummary.value.head : [],
+                           clips: showsRecent ? clipboardSummary.value.head : [],
+                           picture: { $0.resolve(in: history.entries, limit: Self.recentLimit)?.thumbnail },
+                           openCapture: { openCapture($0, copy: false) },
+                           copyClip: { copy($0) },
+                           openPage: { appState.selectedMainTab = $0 })
     }
 
     /// 9.0-e: the engine in a word for Today's pill.

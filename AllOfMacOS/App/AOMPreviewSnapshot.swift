@@ -157,12 +157,23 @@ enum AOMPreviewSnapshot {
     /// asked for (the contract: the window's frame, title bar and toolbar
     /// included) or was held at its minimum. For every window the layout the
     /// pages chose and noted, and where its lists are scrolled.
+    /// Where the window is, from the top left of the main display, with room
+    /// for its shadow: what `screencapture -R` takes (scripts/ui-snapshot-matrix.sh).
+    private static func screenRect(_ window: NSWindow) -> [Double] {
+        guard let primary = NSScreen.screens.first?.frame else { return [] }
+        let margin: CGFloat = 24
+        let around = window.frame.insetBy(dx: -margin, dy: -margin).intersection(primary)
+        guard !around.isNull else { return [] }
+        return [around.minX - primary.minX, primary.maxY - around.maxY, around.width, around.height].map(Double.init)
+    }
+
     private static func report(_ window: NSWindow, _ rep: NSBitmapImageRep, _ view: NSView) -> [String: Any] {
         var info: [String: Any] = [
             "title": window.title,
             "frame": [Double(window.frame.width), Double(window.frame.height)],
             "contentLayoutRect": [Double(window.contentLayoutRect.width), Double(window.contentLayoutRect.height)],
             "backingScaleFactor": Double(window.backingScaleFactor),
+            "screenRect": screenRect(window),
             "png": [rep.pixelsWide, rep.pixelsHigh],
             "contract": "frame",
             "accessibility": AOMPreviewAccessibility.report,

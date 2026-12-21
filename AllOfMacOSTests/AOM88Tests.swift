@@ -8,17 +8,6 @@ import XCTest
 /// R-192 menu bar map note without Screen Recording.
 @MainActor
 final class AOM88Tests: XCTestCase {
-    // MARK: R-01
-
-    func testSidebarIconsAreLeftToTheSystemFromMacOS27() {
-        XCTAssertFalse(AOMSidebarRoutes.tintsIcons(onMajorVersion: 15))
-        XCTAssertFalse(AOMSidebarRoutes.tintsIcons(onMajorVersion: 26))
-        XCTAssertTrue(AOMSidebarRoutes.tintsIcons(onMajorVersion: 27))
-        XCTAssertTrue(AOMSidebarRoutes.tintsIcons(onMajorVersion: 28))
-        let running = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
-        XCTAssertEqual(AOMSidebarRoutes.systemTintsIcons, running >= 27)
-    }
-
     // MARK: R-110
 
     private func candidate(_ path: String) -> CleanupCandidate {

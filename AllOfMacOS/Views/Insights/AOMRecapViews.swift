@@ -3,9 +3,10 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 9.0-h (spec §7): Recap's poster, 280 pt high and the page's full width —
-/// one sentence in pageDisplay, three big numbers each against your own last
-/// week, the seven days as bars, and "Save as Image" at the top right.
+/// 9.0: Recap's poster — the page's one hero. One sentence, three big numbers
+/// each against your own last week, and the seven days as columns, in white on
+/// Recap's rose (Fitness and Apple Music's Replay tell a week this way).
+/// Second pass: the first was a grey box, half of it empty.
 struct AOMRecapPoster: View {
     let recap: AOMRecap
     /// Drawn for a saved image: no button, nothing from other apps.
@@ -14,47 +15,38 @@ struct AOMRecapPoster: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x4) {
-            HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
-                Text(recap.sentence)
-                    .font(AOMFont.pageDisplay)
-                    .foregroundStyle(AOMColor.text)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.75)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: AOMSpace.x3)
-                if let save, !exporting {
-                    Button("Save as Image", systemImage: "square.and.arrow.down", action: save)
-                        .buttonStyle(AOMSoftButtonStyle())
-                        .controlSize(.large)
-                        .fixedSize()
-                        .help("Save this week's poster as a PNG; it has no app names or window titles")
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: AOMSpace.x8) {
+                words
+                Spacer(minLength: 0)
+                bars.frame(width: AOMSize.recapBars.width)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .bottom, spacing: AOMSpace.x6) {
-                    figures
-                    Spacer(minLength: AOMSpace.x4)
-                    bars
-                }
-                VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                    figures
-                    bars
-                }
-            }
-            Spacer(minLength: 0)
-            if recap.isFirstWeek {
-                Text("First week: comparisons start after seven days")
-                    .aomText(AOMFont.caption, AOMColor.textGuide)
+            VStack(alignment: .leading, spacing: AOMSpace.x5) {
+                words
+                bars
             }
         }
+        .foregroundStyle(.white)
         .padding(AOMSpace.x6)
-        .frame(maxWidth: .infinity, minHeight: AOMSize.recapPoster, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(AOMColor.group))
-        .overlay {
-            if contrast == .increased {
-                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-                    .strokeBorder(AOMColor.text.opacity(0.5), lineWidth: 1)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background {
+            RoundedRectangle(cornerRadius: AOMRadius.hero, style: .continuous)
+                .fill(contrast == .increased ? AnyShapeStyle(AOMTint.roseHero.bottomColor) : AnyShapeStyle(AOMTint.roseHero.hero))
+                .shadow(color: AOMColor.cardShadow.opacity(exporting ? 0 : 0.16), radius: 14, y: 6)
+        }
+        .overlay(alignment: .topTrailing) {
+            if let save, !exporting {
+                Button(action: save) {
+                    Label("Save as Image", systemImage: "square.and.arrow.down").labelStyle(.iconOnly)
+                        .font(AOMFont.section)
+                        .foregroundStyle(.white)
+                        .frame(width: AOMSpace.x8, height: AOMSpace.x8)
+                        .background(.black.opacity(0.22), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(LauncherChipPressStyle())
+                .help("Save this week's poster as a PNG; it has no app names or window titles")
+                .padding(AOMSpace.x4)
             }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -65,46 +57,50 @@ struct AOMRecapPoster: View {
 #endif
     }
 
-    private var figures: some View {
-        HStack(alignment: .top, spacing: AOMSpace.x6) {
-            ForEach(recap.figures) { figure in
-                VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                    Text(figure.title)
-                        .aomText(AOMFont.callout, AOMColor.textGuide)
-                    Text(figure.value.formatted())
-                        .font(AOMFont.recapNumber)
-                        .foregroundStyle(AOMColor.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    if let change = figure.change {
-                        Text(change)
-                            .aomText(AOMFont.caption, AOMColor.textGuide)
+    private var words: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x6) {
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                Text(recap.sentence)
+                    .font(AOMFont.greeting)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if recap.isFirstWeek { Text("Comparisons start after seven days").font(AOMFont.body) }
+            }
+            .padding(.trailing, AOMSpace.x10)
+            HStack(alignment: .top, spacing: AOMSpace.x7) {
+                ForEach(recap.figures) { figure in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(figure.value.formatted()).font(AOMFont.recapNumber).contentTransition(.numericText())
+                        Text(figure.title).font(AOMFont.body.weight(.medium))
+                        if let change = figure.change { Text(change).font(AOMFont.callout) }
                     }
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityElement(children: .combine)
                 }
-                .fixedSize()
-                .accessibilityElement(children: .combine)
             }
         }
     }
 
     private var bars: some View {
         let busiest = max(recap.days.map(\.count).max() ?? 0, 1)
-        return HStack(alignment: .bottom, spacing: AOMSpace.x1) {
+        return HStack(alignment: .bottom, spacing: AOMSpace.x2) {
             ForEach(Array(recap.days.enumerated()), id: \.element.id) { index, day in
                 let isToday = index == recap.days.count - 1
                 VStack(spacing: AOMSpace.x1) {
-                    Capsule()
-                        .fill(isToday ? AOMColor.accent : AOMColor.textGuide.opacity(contrast == .increased ? 0.7 : 0.35))
-                        .frame(width: AOMSize.recapBarWidth,
-                               height: max(AOMSpace.x0_5, AOMSize.recapBars * CGFloat(day.count) / CGFloat(busiest)))
-                        .frame(height: AOMSize.recapBars, alignment: .bottom)
+                    Text(day.count > 0 ? day.count.formatted() : " ").font(AOMFont.callout.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+                    RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+                        .fill(.white.opacity(isToday ? 1 : day.count > 0 ? 0.62 : 0.22))
+                        .frame(height: max(AOMSpace.x1, AOMSize.recapBars.height * CGFloat(day.count) / CGFloat(busiest)))
                     Text(isToday ? "Today" : day.start.formatted(.dateTime.weekday(.abbreviated)))
-                        .aomText(AOMFont.caption, isToday ? AOMColor.text : AOMColor.textGuide)
+                        .font(AOMFont.callout.weight(isToday ? .bold : .regular))
                         .fixedSize()
                 }
-                .frame(minWidth: AOMSize.recapBarWidth * 2)
+                .frame(maxWidth: .infinity)
             }
         }
+        .frame(height: AOMSize.recapBars.height + AOMSpace.x12, alignment: .bottom)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("The last seven days")
         .accessibilityValue(recap.days.map { "\($0.start.formatted(.dateTime.weekday(.wide))) \($0.count)" }
@@ -135,8 +131,9 @@ struct AOMRecapPoster: View {
     }
 }
 
-/// 9.0-h (spec §7; Timing's time axis): hour × day for the last seven days.
-/// Each square is one real hour; choosing it narrows the log below to it.
+/// 9.0: hour × day for the last seven days as a punch card — a dot that grows
+/// with the count, so the busy hours stand out by size and not only by shade.
+/// Choosing one narrows the log below to that hour.
 struct AOMRecapHeatmap: View {
     let heat: AOMRecap.Heat
     let now: Date
@@ -144,7 +141,16 @@ struct AOMRecapHeatmap: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            ForEach(heat.days.indices, id: \.self) { day in
+                let isToday = day == heat.days.count - 1
+                HStack(spacing: 0) {
+                    Text(isToday ? "Today" : heat.days[day].formatted(.dateTime.weekday(.abbreviated).day()))
+                        .aomText(AOMFont.callout.weight(isToday ? .semibold : .regular), isToday ? AOMColor.text : AOMColor.textGuide)
+                        .frame(width: AOMSize.recapHeatLabel, alignment: .leading)
+                    ForEach(0..<24, id: \.self) { hour in cell(day: day, hour: hour) }
+                }
+            }
             HStack(spacing: 0) {
                 Color.clear.frame(width: AOMSize.recapHeatLabel, height: 0)
                 ForEach([0, 6, 12, 18], id: \.self) { hour in
@@ -154,28 +160,6 @@ struct AOMRecapHeatmap: View {
                 }
             }
             .accessibilityHidden(true)
-            ForEach(heat.days.indices, id: \.self) { day in
-                HStack(spacing: AOMSpace.x0_5) {
-                    Text(day == heat.days.count - 1 ? "Today" : heat.days[day].formatted(.dateTime.weekday(.abbreviated).day()))
-                        .aomText(AOMFont.callout, day == heat.days.count - 1 ? AOMColor.text : AOMColor.textGuide)
-                        .frame(width: AOMSize.recapHeatLabel, alignment: .leading)
-                    ForEach(0..<24, id: \.self) { hour in cell(day: day, hour: hour) }
-                }
-            }
-            HStack(spacing: AOMSpace.x2) {
-                Text("Each square is one hour; choose one to see what ran")
-                    .aomText(AOMFont.caption, AOMColor.textGuide)
-                Spacer(minLength: AOMSpace.x2)
-                Text("Fewer").aomText(AOMFont.caption, AOMColor.textGuide)
-                ForEach([0.0, 0.34, 0.67, 1.0], id: \.self) { share in
-                    RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
-                        .fill(fill(share: share, any: share > 0))
-                        .frame(width: AOMSize.recapHeatCell * 0.6, height: AOMSize.recapHeatCell * 0.6)
-                }
-                .accessibilityHidden(true)
-                Text("More").aomText(AOMFont.caption, AOMColor.textGuide)
-            }
-            .padding(.top, AOMSpace.x2)
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("recap.heat", [
@@ -191,23 +175,27 @@ struct AOMRecapHeatmap: View {
         let selected = start != nil && start == chosen
         let future = start.map { $0 > now } ?? true
         let label = Self.cellLabel(start: start, count: count)
+        let side = Self.dot(count: count, busiest: heat.busiest)
         return Button {
             chosen = selected ? nil : start
         } label: {
-            RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
-                .fill(future ? Color.clear : fill(share: Double(count) / Double(max(heat.busiest, 1)), any: count > 0))
-                .overlay {
-                    if selected {
-                        RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
-                            .strokeBorder(AOMColor.text, lineWidth: AOMSize.boardRule)
-                    } else if contrast == .increased || future {
-                        RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
-                            .strokeBorder(AOMColor.textGuide.opacity(0.4), lineWidth: 1)
-                    }
+            ZStack {
+                if count > 0 {
+                    Circle().fill(AOMTint.rose.tile)
+                } else {
+                    Circle().fill(AOMColor.textGuide.opacity(future ? 0.10 : contrast == .increased ? 0.6 : 0.28))
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: AOMSize.recapHeatCell)
-                .contentShape(Rectangle())
+            }
+            .frame(width: side, height: side)
+            .overlay {
+                if selected {
+                    Circle().strokeBorder(AOMColor.text, lineWidth: AOMSize.boardRule)
+                        .frame(width: AOMSize.recapHeatCell, height: AOMSize.recapHeatCell)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: AOMSize.recapHeatCell + AOMSpace.x0_5)
+            .contentShape(Rectangle())
         }
         .buttonStyle(LauncherChipPressStyle())
         .disabled(future)
@@ -216,10 +204,12 @@ struct AOMRecapHeatmap: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func fill(share: Double, any: Bool) -> Color {
-        guard any else { return AOMColor.groupHover }
-        let floor = contrast == .increased ? 0.45 : 0.22
-        return AOMColor.accent.opacity(floor + (1 - floor) * min(max(share, 0), 1))
+    /// Pure: a dot's side. Its area grows with the count, from 8 pt for one
+    /// run to the whole cell for the busiest hour; an empty hour is 4 pt.
+    static func dot(count: Int, busiest: Int) -> CGFloat {
+        guard count > 0 else { return AOMSpace.x1 }
+        let share = min(1, Double(count) / Double(max(busiest, 1)))
+        return AOMSpace.x2 + (AOMSize.recapHeatCell - AOMSpace.x2) * CGFloat(share.squareRoot())
     }
 
     static func hourLabel(_ hour: Int) -> String {

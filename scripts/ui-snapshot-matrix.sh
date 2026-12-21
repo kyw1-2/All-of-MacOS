@@ -31,7 +31,27 @@ if [ "$LIST_ONLY" != 1 ]; then
   printf 'scope=%s\nmodes=%s\nsizes=%s\ntabs=%s\nextras=%s\n' \
     "${SNAPSHOT_SCOPE:-full}" "${SNAPSHOT_MODES:-light dark}" "$SIZES" "$TABS" "$EXTRAS" > "$OUT/plan.txt"
   defaults write "$DOMAIN" AOMHasSeenTutorial -bool true
+  # 9.0: room for a 1320 pt window, for the window server's own pictures.
+  [ "${GITHUB_ACTIONS:-}" = true ] && python3 -I "$(dirname "$0")/ci-largest-display.py"
 fi
+
+# 9.0: beside the picture AOM draws of itself (`cacheDisplay`, which leaves out
+# glass, vibrancy, blur and shadows), the window as macOS shows it, in real/.
+# The shell on a GitHub-hosted runner may capture the screen; where it may not,
+# there is simply no second picture and nothing fails.
+real_pictures() { # snapshot folder, name
+  [ "${GITHUB_ACTIONS:-}" = true ] || return 0
+  mkdir -p "$OUT/real"
+  local n=0 f where
+  for f in "$1"/window-*.json; do
+    [ -f "$f" ] || continue
+    where="$(python3 -I -c 'import json, sys
+r = json.load(open(sys.argv[1])).get("screenRect") or []
+print(",".join(str(int(v)) for v in r) if len(r) == 4 and min(r[2:]) > 0 else "")' "$f")"
+    [ -n "$where" ] && /usr/sbin/screencapture -x -R"$where" "$OUT/real/$2-w$n.png" 2>/dev/null
+    n=$((n+1))
+  done
+}
 
 if [ "$LIST_ONLY" != 1 ] && { wants tool-archives || wants tool-convert || wants tool-compare; }; then
 SAMPLES="$(mktemp -d "${TMPDIR:-/tmp}/AOMSamples-XXXX")" || exit 1
@@ -75,6 +95,7 @@ shot() { # name, extra args...
     fi
     ls "$sdir"/window-*.png >/dev/null 2>&1 && { sleep 1; break; }
   done
+  real_pictures "$sdir" "$name"
   kill "$pid" 2>/dev/null; sleep 0.5; kill -9 "$pid" 2>/dev/null
   local n=0
   for f in "$sdir"/window-*.png; do

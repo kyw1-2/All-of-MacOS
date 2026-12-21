@@ -141,7 +141,7 @@ struct AOMNowPage: View {
             }
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Text("Today").aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
-                AOMDayRibbonView(blocks: source.ribbon(now: now), nowHour: source.nowHour(now), mini: true)
+                AOMDayRibbonView(blocks: source.ribbon(now: now), nowHour: source.nowHour(now))
             }
             HStack(spacing: AOMSpace.x2) {
                 Button {

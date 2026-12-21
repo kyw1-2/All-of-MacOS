@@ -172,39 +172,40 @@ enum AOMSize {
 
     // 9.0 (redesign spec): the new surfaces' sizes, named once.
     /// The sidebar's rows and the ⌘S icon rail.
-    static let sidebarRow: CGFloat = 28
+    static let sidebarRow: CGFloat = 32
     static let sidebarRail: CGFloat = 56
-    /// Launcher result rows, their icons and the preview pane beside them.
-    static let launcherRow: CGFloat = 44
-    static let launcherRowIcon: CGFloat = 20
-    static let launcherPreview: CGFloat = 280
     /// Menu bar panel: 360 wide, tiles 76 (1×1) and 160 (2×1, 2×2).
     static let menuPanelWidth: CGFloat = 360
     static let tileUnit: CGFloat = 76
     static let tileWide: CGFloat = 160
-    /// Today: the 96 pt header, the 64 pt day ribbon (hidden below 900 pt)
-    /// and the board, six rows before "Show All".
-    static let todayHeader: CGFloat = 96
-    static let dayRibbon: CGFloat = 64
-    static let dayRibbonMinWidth: CGFloat = 900
+    /// Today: the sky card's next thing and its sun, the side column beside
+    /// the board, its readings' rings, and the recent captures' pictures.
+    static let skyNext: CGFloat = 264
+    static let skyLight: CGFloat = 34
+    static let todaySide: CGFloat = 320
+    static let todayTwoColumns: CGFloat = 820
+    static let ringSmall: CGFloat = 48
+    static let ringCard: CGFloat = 92
+    static let ringHealth: CGFloat = 124
+    static let focusRing: CGFloat = 232
+    static let recentThumb = CGSize(width: 148, height: 92)
+    /// The board: a row, its time column (the panel's is narrower) and the
+    /// coloured rule that names a row's kind.
     static let boardRow: CGFloat = 52
-    /// The board's time column (Expanded figures), and the Now page's.
-    static let boardTime: CGFloat = 92
+    static let boardTime: CGFloat = 66
     static let boardTimeCompact: CGFloat = 52
-    /// The in-progress row's accent rule.
     static let boardRule: CGFloat = 2
+    static let boardKindRule = CGSize(width: 4, height: 30)
     /// The ribbon's blocks: one lane, and the panel's mini ribbon.
-    static let ribbonLane: CGFloat = 22
+    static let ribbonLane: CGFloat = 24
     static let ribbonMini: CGFloat = 28
     /// The context dot on AOM's menu bar mark (4 pt) and its inset.
     static let menuContextDot: CGFloat = 4
     static let menuContextDotInset: CGFloat = 3
-    /// The sidebar's context dots: their size, ring and the auto rim's dash.
-    static let contextDot: CGFloat = 12
-    static let contextRing: CGFloat = 1.5
-    static let contextDash: [CGFloat] = [2, 2]
-    /// Today's tool chips: the least width of one.
-    static let todayChip: CGFloat = 180
+    /// The context's disc in the sidebar's footer.
+    static let contextDisc: CGFloat = 20
+    /// Today's quick actions: the least width of one.
+    static let todayChip: CGFloat = 146
     /// 9.0-g: the theme sliders and the two window thumbnails on the
     /// Appearance page (the window and sidebar sizes are below).
     static let themeSlider: CGFloat = 180
@@ -213,14 +214,10 @@ enum AOMSize {
     /// 9.0-f: the launcher's scope chips and the row they sit in.
     static let launcherChip: CGFloat = 28
     static let launcherChipRow: CGFloat = 40
-    static let boardRowLimit = 6
-    /// Recap's poster.
-    static let recapPoster: CGFloat = 280
     /// 9.0-h: the poster's seven day bars, the heatmap's hour cell and row
     /// label, and the width a saved poster image is drawn at.
-    static let recapBars: CGFloat = 56
-    static let recapBarWidth: CGFloat = 14
-    static let recapHeatCell: CGFloat = 20
+    static let recapBars = CGSize(width: 380, height: 116)
+    static let recapHeatCell: CGFloat = 22
     static let recapHeatLabel: CGFloat = 76
     static let recapExportWidth: CGFloat = 760
     /// Capture cards (bottom-left stack of three) and clipboard strip cards.
@@ -251,16 +248,23 @@ enum AOMSize {
 /// sentences stay regular, medium or semibold. Nothing in a sentence is below
 /// 12 pt and nothing at all below 11 pt (DESIGN.md, Design rules; 8.4).
 enum AOMFont {
-    /// Large Title (26) bold, SF Pro Expanded (9.0): Today's greeting and
-    /// Recap's sentence — the two pages that speak in a headline.
-    static let pageDisplay = Font.largeTitle.weight(.bold).width(.expanded)
-    /// 9.0: the time on a Today board row, in Expanded with steady digits,
-    /// as a departure board sets its times.
-    static let boardValue = Font.title2.weight(.semibold).width(.expanded).monospacedDigit()
-    /// 9.0: the island's compact figures (42:10, 37).
-    static let islandCompact = Font.callout.weight(.semibold).width(.expanded).monospacedDigit()
-    /// 9.0: Recap's three big numbers.
-    static let recapNumber = Font.largeTitle.weight(.semibold).width(.expanded).monospacedDigit()
+    /// Large Title (26) bold: a page that opens with a sentence of its own.
+    /// 9.0, second pass: SF Pro at its own width. Expanded (the first pass)
+    /// read as heavy and strange next to macOS's type.
+    static let pageDisplay = Font.largeTitle.weight(.bold)
+    /// The greeting on Today and the title on a hero card: the one line per
+    /// page above Large Title (`AOMDisplaySize.greeting`).
+    static let greeting = Font.system(size: AOMDisplaySize.greeting, weight: .bold)
+    /// Every figure is SF Rounded with steady digits (HIG Typography: rounded
+    /// "echoes soft UI"; Fitness, Batteries, Things and Fantastical set
+    /// theirs so). A board row's time.
+    static let boardValue = Font.system(.title2, design: .rounded).weight(.semibold).monospacedDigit()
+    /// The island's compact figures (42:10, 37).
+    static let islandCompact = Font.system(.body, design: .rounded).weight(.semibold).monospacedDigit()
+    /// Recap's big numbers and a ring's value.
+    static let recapNumber = Font.system(size: AOMDisplaySize.number, weight: .bold, design: .rounded).monospacedDigit()
+    /// The Focus ring's clock.
+    static let ringClock = Font.system(size: AOMDisplaySize.clock, weight: .semibold, design: .rounded).monospacedDigit()
     /// Title (22) semibold: large glyphs only (empty-state and thumbnail placeholders).
     static let hero = Font.title.weight(.semibold)
     /// Title 3 (15) medium: onboarding steps, editor and sheet titles.
@@ -290,16 +294,14 @@ enum AOMFont {
     static let mono = Font.callout.monospaced()
     /// Body (13) medium: live values in rows; any changing number also gets
     /// `.monospacedDigit()`.
-    // 9.0 (redesign spec): figures are set in SF Pro Expanded, not Rounded
-    // (7.32), so a number reads like a board's figure; the body stays SF Pro.
-    // Weight, not bold, carries the hierarchy.
-    static let metric = Font.body.weight(.medium).width(.expanded).monospacedDigit()
-    /// Title 2 (17) medium: tile counts and summary figures (Today, Recap).
-    static let metricLarge = Font.title2.weight(.medium).width(.expanded).monospacedDigit()
+    // SF Rounded again (7.32), semibold so it holds beside bold titles.
+    static let metric = Font.system(.body, design: .rounded).weight(.semibold).monospacedDigit()
+    /// Title 2 (17) semibold: tile counts and summary figures (Today, Recap).
+    static let metricLarge = Font.system(.title2, design: .rounded).weight(.semibold).monospacedDigit()
 
-    /// Title (22) medium, monospaced digits: the one live figure of a page
+    /// Title (22) semibold, monospaced digits: the one live figure of a page
     /// (files tidied today). Never a sentence.
-    static let display = Font.title.weight(.medium).width(.expanded).monospacedDigit()
+    static let display = Font.system(.title, design: .rounded).weight(.semibold).monospacedDigit()
     /// Time stamps in live logs and history rows.
     static let timestamp = Font.subheadline.monospacedDigit()
     /// 7.23: Quick Entry's one field (Title 3, 15).
@@ -308,9 +310,9 @@ enum AOMFont {
     static let monoNumber = Font.system(.title3, design: .monospaced).weight(.medium)
     /// 7.30 (design spec v2, hierarchy): the one large element of a page or
     /// tool window — its object, number or state — at Title (22 pt).
-    static let focus = Font.title.weight(.semibold).width(.expanded)
+    static let focus = Font.title.weight(.bold)
     /// The focal number in digits that must not jump (a count, a size).
-    static let focusNumber = Font.title.weight(.semibold).width(.expanded).monospacedDigit()
+    static let focusNumber = Font.system(.title, design: .rounded).weight(.bold).monospacedDigit()
     /// A one-time code, read aloud digit by digit: Large Title, monospaced.
     static let focusCode = Font.system(.largeTitle, design: .monospaced).weight(.semibold)
 }
@@ -343,6 +345,10 @@ enum AOMDisplaySize {
     static let glyph: CGFloat = 34
     /// The weather card's temperature.
     static let number: CGFloat = 42
+    /// 9.0: Today's greeting and a hero card's title.
+    static let greeting: CGFloat = 30
+    /// 9.0: the time left inside the Focus ring.
+    static let clock: CGFloat = 52
     /// A meeting alert over the whole screen.
     static let alertGlyph: CGFloat = 44
     static let alertTitle: CGFloat = 34
@@ -354,21 +360,24 @@ enum AOMRadius {
     /// Thumbnails and wells inside cards; minimum concentric radius.
     static let control: CGFloat = 5
     /// Layout diagrams and previews inside panes, row hover and selection fills.
-    static let well: CGFloat = 6
-    /// Panes (groups of rows), section groups: the macOS 26 card corner.
-    static let card: CGFloat = 12
+    static let well: CGFloat = 8
+    /// Panes (groups of rows), section groups. 9.0: 16 (was 12), the corner
+    /// System Settings and Health give a white card on grey.
+    static let card: CGFloat = 16
     /// 9.0: the menu bar panel, large HUDs, floating panels (was 14).
     static let panel: CGFloat = 22
-    /// 9.0: a menu bar panel tile.
+    /// 9.0: a menu bar panel tile, a bento cell's inner tile.
     static let tile: CGFloat = 16
+    /// 9.0: a hero card, one per page.
+    static let hero: CGFloat = 22
     /// 9.0: the island opened to its rows.
     static let islandExpanded: CGFloat = 28
     static let floatingPanel: CGFloat = 18
     static let launcherFrame: CGFloat = 26
-    /// 7.23: dashed drop zones, a little inside a card's 12.
-    static let dropZone: CGFloat = 10
+    /// 7.23: dashed drop zones, a little inside a card's corner.
+    static let dropZone: CGFloat = 12
     /// 7.46: object cards (a clip, a capture, a tile) — Paste's card corner.
-    static let object: CGFloat = 14
+    static let object: CGFloat = 16
 
     /// HUDs, toasts and the recording bar.
     static let hud = panel
@@ -398,7 +407,7 @@ enum AOMColor {
     static let accent = Color.accentColor
 
     // Text
-    /// 9.0: the theme's ink (#1A1A1D / #F3F2EF at the default theme).
+    /// 9.0: the theme's ink (#1D1D1F / #F5F5F6 at the default theme).
     static let text = AOMThemePalette.color(.text)
     static let textSecondary = Color(nsColor: .secondaryLabelColor)
     static let textTertiary = Color(nsColor: .tertiaryLabelColor)
@@ -406,40 +415,32 @@ enum AOMColor {
     /// condition ("Drag icons here", "Always in the menu bar") — 4.5:1 on a
     /// well or a card in both appearances. `textTertiary` is about 2:1 there
     /// and, in light mode, `textSecondary` 3.9:1.
-    /// 9.0: from the theme (#5C5D61 / #A6A4A1), at least 4.5:1 on every ground.
+    /// 9.0: from the theme (#636367 / #A2A2A8), at least 4.5:1 on every ground.
     static let textGuide = AOMThemePalette.color(.textGuide)
 
     // Surfaces (opaque; glass is reserved for chrome)
-    /// 9.0: warm paper #FBFAF7 in Light, #16171A in Dark, from the theme.
+    /// 9.0: the grouped page, #F4F4F7 in Light, #1C1C1E in Dark, from the theme.
     static let canvas = AOMThemePalette.color(.canvas)
-    /// 9.0: the sidebar, one step darker than the canvas (Linear 2026: "a
-    /// few notches dimmer"), under the context colour at 8 %.
+    /// 9.0: what the sidebar is where the system draws no glass (Reduce
+    /// Transparency before macOS 26): one step darker than the canvas.
     static let sidebarWash = AOMThemePalette.color(.sidebarWash)
     /// 9.0: the island is black in every appearance, as the notch is.
     static let island = Color.black
     /// 9.0: what sits on the island: white, and its quiet second line.
     static let islandInk = Color.white
     static let islandInkSecondary = Color.white.opacity(0.62)
-    /// 9.0: a context's colour at the alpha its place paints it (none
-    /// under Increase Contrast). Never on buttons, text or cards.
-    static func context(_ kind: AOMContextKind, _ place: AOMContextKind.Place, increaseContrast: Bool) -> Color {
-        let rgb = kind.rgb
-        return Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b,
-                     opacity: AOMContextKind.alpha(place, increaseContrast: increaseContrast))
-    }
     static let chromeWell = Color(nsColor: .quaternarySystemFill)
     static let chromeHover = Color.primary.opacity(0.06)
     static let chromeSelection = Color.primary.opacity(0.10)
     static let chromeRim = Color(nsColor: .separatorColor)
     static let lighterEdge = Color(nsColor: .controlHighlightColor)
-    /// Groups of rows and content blocks: opaque white (#FFFFFF) in light
-    /// mode, #2A2A2A in dark — one clear step above the canvas, never tinted.
-    /// 9.0: the theme's object step (white / #28292C).
+    /// Groups of rows and content blocks: opaque white in light mode, one
+    /// clear step above the canvas, never tinted (9.0: white / #2D2D31).
     static let surface = AOMThemePalette.color(.object)
     /// Opaque: labels and small panels that sit over other drawn content
     /// (a chart's grid lines, a layout diagram). The frosted `surface` lets
     /// those lines run through the text, nearly unchanged in dark mode.
-    /// 9.0: the theme's overlay step (white / #313337).
+    /// 9.0: the theme's overlay step (white / #39393D).
     static let overlaySurface = AOMThemePalette.color(.overlay)
     /// A pane under the pointer: the fill shifts one small step.
     static let surfaceHover = Color.aomDynamic(light: NSColor(srgbRed: 0.980, green: 0.980, blue: 0.984, alpha: 1),
@@ -451,10 +452,9 @@ enum AOMColor {
     static let sunken = Color(nsColor: .tertiarySystemFill)
     /// Hover cards, dragged tiles, the chrome fallback under Reduce Transparency.
     static let raised = Color(nsColor: .controlBackgroundColor)
-    /// 7.46 (DESIGN.md "Calm canvas, real objects"): a group of rows sits on a
-    /// soft fill with no edge — about black 3.5 % over the canvas in Light,
-    /// white 5.5 % in Dark — drawn opaque so text on it measures the same.
-    /// 9.0: the theme's group step (#F5F3F0 / #1F2023).
+    /// A group of rows: a white card on the grey page in Light, a lighter one
+    /// on the dark page in Dark (9.0: #FFFFFF / #29292C), drawn opaque so text
+    /// on it measures the same. Wells and chips inside one use `sunken`.
     static let group = AOMThemePalette.color(.group)
     /// 7.46: a group under the pointer or pressed (a row of a group that
     /// is a button): one step darker in Light, lighter in Dark (9.0: in
@@ -469,6 +469,9 @@ enum AOMColor {
     /// 7.46: an object card — a clip, a capture, a tile, a device — one step
     /// above the canvas, with a hairline and a soft shadow (`aomObjectCard`).
     static let object = AOMThemePalette.color(.object)
+    /// The page's shadow under a white card: a contact line and a soft one
+    /// below it. None in Dark, where a card is lighter than the page instead.
+    static let cardShadow = Color.black
     /// Segmented tracks and pressed wells.
     static let track = Color(nsColor: .quaternarySystemFill)
     /// 0.5 pt edges; 1 pt with Increase Contrast or Show Borders.
@@ -569,9 +572,54 @@ enum AOMTone: Equatable {
 
 // MARK: - Modules (identity hues and symbols)
 
+/// 9.0 (second pass): the two colours of an icon tile, lighter above. A tile
+/// says *which tool* where a person looks for one — the sidebar, Settings,
+/// the launcher, the menu bar panel — as System Settings and the coloured
+/// sidebar of macOS 27 do. Buttons, switches and selection keep the accent.
+struct AOMTint: Equatable, Hashable {
+    let top: UInt32
+    let bottom: UInt32
+
+    init(_ top: UInt32, _ bottom: UInt32) {
+        self.top = top
+        self.bottom = bottom
+    }
+
+    static func color(_ value: UInt32) -> Color {
+        Color(.sRGB, red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255,
+              blue: Double(value & 0xFF) / 255)
+    }
+
+    var topColor: Color { Self.color(top) }
+    var bottomColor: Color { Self.color(bottom) }
+    /// The tile's fill.
+    var tile: LinearGradient { LinearGradient(colors: [topColor, bottomColor], startPoint: .top, endPoint: .bottom) }
+    /// A page's hero: the same two colours corner to corner.
+    var hero: LinearGradient { LinearGradient(colors: [topColor, bottomColor], startPoint: .topLeading, endPoint: .bottomTrailing) }
+
+    // Behind white type: 4.5:1 on both ends.
+    static let roseHero = AOMTint(0xD13A6E, 0x7E2A66)
+    static let indigoHero = AOMTint(0x5B54D6, 0x352F8F)
+
+    static let sunrise = AOMTint(0xFFB54D, 0xFF6B52)
+    static let rose = AOMTint(0xFF7E9F, 0xEA3A6E)
+    static let purple = AOMTint(0xC583FF, 0x8E47E6)
+    static let orange = AOMTint(0xFF9F63, 0xEE612C)
+    static let teal = AOMTint(0x46D6C7, 0x0F9F92)
+    static let blue = AOMTint(0x62AEFF, 0x1D70F0)
+    static let graphite = AOMTint(0xA8ABB4, 0x6F737D)
+    static let sky = AOMTint(0x57CDF2, 0x1596CC)
+    static let amber = AOMTint(0xFFC552, 0xF0930F)
+    static let green = AOMTint(0x55D893, 0x18A263)
+    static let indigo = AOMTint(0x9490FF, 0x5C55E6)
+    static let fuchsia = AOMTint(0xFF8BD0, 0xE0469F)
+    static let steel = AOMTint(0x93AACA, 0x5A7398)
+    static let ink = AOMTint(0x5A5D66, 0x24262C)
+    static let red = AOMTint(0xFF8278, 0xE5382F)
+}
+
 /// The tools and productivity modules. Their hues key charts and progress
-/// rings (Today, Insights, Focus) and nothing else: never icons, the sidebar,
-/// buttons or status.
+/// rings (Today, Recap, Focus); their tints fill icon tiles.
 enum AOMModule: String, CaseIterable, Identifiable {
     case automation, tiling, capture, clipboard, audio, systemTools
     // 3.4 productivity modules
@@ -602,16 +650,35 @@ enum AOMModule: String, CaseIterable, Identifiable {
     /// the warning orange, Folder Rules the success green, Audio next to the danger red (docs/design-7.57.md).
     var hue: Color {
         switch self {
-        case .automation: return .aomInk(0x7D71F0, 0xA29FFF, 0x6457C9, 0xBEBEFE)    // periwinkle
-        case .tiling: return .aomInk(0x038EAA, 0x02B9DC, 0x067288, 0x62D2F0)        // cyan
+        // 9.0 (second pass): the same twelve tuned inks, dealt out again so
+        // each matches its tool's icon tile (`AOMTint`) and what people know:
+        // Focus is indigo and Files blue-cyan as in macOS.
+        case .automation: return .aomInk(0xA68703, 0xCCA504, 0x7D6505, 0xDDC26C)    // gold
+        case .tiling: return .aomInk(0x0484EA, 0x63ADFE, 0x0269BD, 0x98C8FE)        // blue
         case .capture: return .aomInk(0xB85CCD, 0xD88EE9, 0x9745AA, 0xE8B1F5)       // orchid
         case .clipboard: return .aomInk(0xD85D12, 0xDE8D75, 0xAF4804, 0xF3B6A4)     // coral (quieter in Dark, clear of the warning orange)
         case .audio: return .aomInk(0xD052A8, 0xEF87CA, 0xAC3B89, 0xFAACDC)         // fuchsia
-        case .systemTools: return .aomInk(0x02928A, 0x0CBDB3, 0x09746E, 0x5CD6CD)   // teal
+        case .systemTools: return .aomInk(0x6983B2, 0x94AAD2, 0x516891, 0xB4C5E3)   // slate
         case .folderRules: return .aomInk(0x06955D, 0x36BF7F, 0x05774A, 0x7FD5A5)   // emerald
-        case .textActions: return .aomInk(0xA68703, 0xCCA504, 0x7D6505, 0xDDC26C)   // gold
-        case .files: return .aomInk(0x0484EA, 0x63ADFE, 0x0269BD, 0x98C8FE)         // blue
-        case .focus: return .aomInk(0xE04C78, 0xFD83A1, 0xB9355F, 0xFEAEBE)         // rose
+        case .textActions: return .aomInk(0x02928A, 0x0CBDB3, 0x09746E, 0x5CD6CD)   // teal
+        case .files: return .aomInk(0x038EAA, 0x02B9DC, 0x067288, 0x62D2F0)         // cyan
+        case .focus: return .aomInk(0x7D71F0, 0xA29FFF, 0x6457C9, 0xBEBEFE)         // periwinkle
+        }
+    }
+
+    /// 9.0: the icon tile's two colours.
+    var tint: AOMTint {
+        switch self {
+        case .automation: .amber
+        case .tiling: .blue
+        case .capture: .purple
+        case .clipboard: .orange
+        case .audio: .fuchsia
+        case .systemTools: .steel
+        case .folderRules: .green
+        case .textActions: .teal
+        case .files: .sky
+        case .focus: .indigo
         }
     }
 
@@ -786,6 +853,12 @@ enum AOMIcon {
     // 5.0 identity marks (AOMAppIcon): a filled glyph on the tool's hue.
     /// Setting rows, sidebar rows and palette rows (System Settings row icon).
     static let identityRow: CGFloat = 20
+    /// 9.0: icon tiles — a sidebar or settings row's, a launcher row's, a
+    /// quick action's, and a hero's.
+    static let sidebarTile: CGFloat = 22
+    static let launcherTile: CGFloat = 28
+    static let actionTile: CGFloat = 34
+    static let paneTile: CGFloat = 56
     /// Sidebar rows: the glyph alone in the tool's hue (Things).
     static let sidebarGlyph: CGFloat = 18
     /// Explore cards and Workspace module tiles.
