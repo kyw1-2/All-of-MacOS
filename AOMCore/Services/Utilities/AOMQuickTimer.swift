@@ -151,7 +151,3 @@ public enum AOMTimerQuery {
         return parts.isEmpty ? "0 s" : parts.joined(separator: " ")
     }
 }
-
-extension Character {
-    var isASCIIDigit: Bool { ("0"..."9").contains(self) }
-}

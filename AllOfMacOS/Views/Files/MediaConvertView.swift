@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import QuickLookThumbnailing
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,7 +11,11 @@ final class MediaConvertModel: ObservableObject {
     struct Job: Identifiable, Equatable {
         let id = UUID()
         let source: URL
+        /// The original's bytes, read once when it was added.
+        var size: Int64 = 0
         var progress: Double = 0
+        /// The copy's bytes, once there is one.
+        var converted: Int64 = 0
         var result: String?
         var output: URL?
         var failed = false
@@ -38,7 +43,8 @@ final class MediaConvertModel: ObservableObject {
     func add(_ urls: [URL]) {
         var seen = Set(jobs.map(\.source))
         for url in urls where MediaConverter.kind(of: url) != nil && seen.insert(url).inserted {
-            jobs.append(Job(source: url))
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+            jobs.append(Job(source: url, size: size))
         }
         if !presets.contains(where: { $0.id == presetID }) { presetID = presets.first?.id ?? "" }
     }
@@ -50,6 +56,23 @@ final class MediaConvertModel: ObservableObject {
     }
 
     var failedCount: Int { jobs.filter(\.failed).count }
+
+    /// 9.0: takes one file off the list; never one a run is reading.
+    func remove(_ id: UUID) {
+        guard !running else { return }
+        jobs.removeAll { $0.id == id }
+        if !presets.contains(where: { $0.id == presetID }) { presetID = presets.first?.id ?? "" }
+    }
+
+    /// Pure: "4.2 MB to 1.1 MB, 74 % smaller"; just the new size when it grew
+    /// or nothing is known of the original.
+    nonisolated static func change(from old: Int64, to new: Int64) -> String {
+        let after = ByteCountFormatter.string(fromByteCount: new, countStyle: .file)
+        guard old > 0, new > 0, new < old else { return after }
+        let saved = Int(((1 - Double(new) / Double(old)) * 100).rounded())
+        let before = ByteCountFormatter.string(fromByteCount: old, countStyle: .file)
+        return saved > 0 ? "\(before) to \(after), \(saved) % smaller" : after
+    }
 
     /// 7.53.7 (A37): the list can't be cleared under a running conversion.
     func clear() {
@@ -87,7 +110,8 @@ final class MediaConvertModel: ObservableObject {
                         $0.failed = false
                         $0.output = output
                         $0.progress = 1
-                        $0.result = "\(output.lastPathComponent) · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"
+                        $0.converted = size
+                        $0.result = "\(output.lastPathComponent) · \(MediaConvertModel.change(from: $0.size, to: size))"
                     }
                 } catch {
                     self.update(id, in: run) {
@@ -112,27 +136,107 @@ final class MediaConvertModel: ObservableObject {
     func stop() { task?.cancel(); task = nil; runID = UUID(); running = false }
 }
 
+/// 9.0: files as rows with their picture, their size and what the copy saved;
+/// the format as chips; the whole window takes a drop. It was a bare list of
+/// names under a pop-up.
 struct MediaConvertView: View {
     @ObservedObject var model: MediaConvertModel
+    @State private var targeted = false
+
+    private var done: Int { model.jobs.filter { $0.output != nil }.count }
+    private var pending: Int { model.jobs.filter { $0.output == nil && !$0.failed }.count }
+    private var saved: Int64 { model.jobs.filter { $0.converted > 0 }.reduce(0) { $0 + max(0, $1.size - $1.converted) } }
 
     var body: some View {
-        AOMToolScaffold(focus: focus, detail: focusDetail,
-                        help: "Copies go next to the originals, which stay as they are. GIFs are made from clips of up to \(MediaConverter.gifMaxSeconds) seconds; macOS has no MP3 encoder, so sound converts to M4A, WAV or AIFF.",
-                        helpTopic: "Convert Media", showsStatus: !model.jobs.isEmpty) {
+        VStack(spacing: 0) {
+            if model.jobs.isEmpty {
+                empty
+            } else {
+                formats
+                ScrollView {
+                    LazyVStack(spacing: AOMSpace.x2) { ForEach(model.jobs) { MediaConvertRow(job: $0, running: model.running) { model.remove($0) } } }
+                        .padding(AOMSpace.x4)
+                }
+                .scrollIndicators(.aomQuiet)
+                bar
+            }
+        }
+        .frame(minWidth: 560, minHeight: 440)
+        .background(AOMColor.canvas)
+        .aomButtonDefaults()
+        .overlay {
+            if targeted {
+                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
+                    .strokeBorder(AOMColor.accent, lineWidth: 3).background(AOMColor.dropWash).padding(AOMSpace.x2).allowsHitTesting(false)
+            }
+        }
+        .onDrop(of: [UTType.fileURL], isTargeted: $targeted) { providers in
+            for provider in providers {
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    if let url { DispatchQueue.main.async { model.add([url]) } }
+                }
+            }
+            return true
+        }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("convert.media", ["files": model.jobs.count, "presets": model.presets.count])
+#endif
+    }
+
+    private var empty: some View {
+        VStack(spacing: AOMSpace.x4) {
+            HStack(spacing: AOMSpace.x3) {
+                AOMIconTile("film.fill", tint: .purple, size: AOMIcon.paneTile)
+                AOMIconTile("photo.fill", tint: .sky, size: AOMIcon.paneTile)
+                AOMIconTile("waveform", tint: .fuchsia, size: AOMIcon.paneTile)
+            }
+            VStack(spacing: AOMSpace.x1) {
+                Text("Drop videos, images or sounds").aomText(AOMFont.focus, AOMColor.text)
+                Text("Copies go next to the originals, which stay as they are").aomText(AOMFont.body, AOMColor.textGuide)
+            }
+            Button("Add Files…") { addFiles() }.aomPrimaryButton().controlSize(.large)
+        }
+        .padding(AOMSpace.x6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private var formats: some View {
+        Group {
+            if model.kind == nil {
+                AOMNotice(.warning, "One kind at a time", detail: "Videos, sounds and images have different formats.") {
+                    Button("Clear") { model.clear() }.disabled(model.running)
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
+                    Text("Convert to").aomText(AOMFont.section, AOMColor.text)
+                    ScrollView(.horizontal) {
+                        AOMChoiceChips("Convert to", values: model.presets.map(\.id), selection: $model.presetID) { id in
+                            model.presets.first { $0.id == id }?.title ?? id
+                        }
+                    }
+                    .scrollIndicators(.never)
+                    .disabled(model.running)
+                    AOMInfoButton("GIFs are made from clips of up to \(MediaConverter.gifMaxSeconds) seconds; macOS has no MP3 encoder, so sound converts to M4A, WAV or AIFF.", topic: "Convert Media")
+                }
+            }
+        }
+        .padding(.horizontal, AOMSpace.x4)
+        .padding(.top, AOMSpace.x4)
+    }
+
+    private var bar: some View {
+        HStack(spacing: AOMSpace.x2) {
             Button("Add…") { addFiles() }
-            Button("Clear") { model.clear() }.disabled(model.jobs.isEmpty || model.running)
+            Button("Clear") { model.clear() }.disabled(model.running)
             Spacer(minLength: AOMSpace.x2)
-            AOMPicker("Convert to", selection: $model.presetID, model.presets) { Text($0.title).tag($0.id) }
-            .labelsHidden()
-            .fixedSize()
-            .disabled(model.presets.isEmpty || model.running)
+            Text(statusText).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
             if model.running {
                 Button("Stop") { model.stop() }
             } else {
                 // 7.53.7 (A38): failures are tried again on purpose, not
                 // left behind a Convert button that can't be pressed.
-                if failed > 0 {
-                    Button("Retry \(failed) Failed") { model.start(retryFailed: true) }
+                if model.failedCount > 0 {
+                    Button("Retry \(model.failedCount) Failed") { model.start(retryFailed: true) }
                         .disabled(model.presets.isEmpty)
                         .help("Converts the files that failed again")
                 }
@@ -141,90 +245,17 @@ struct MediaConvertView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.presets.isEmpty || pending == 0)
             }
-        } content: {
-            VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                if model.kind == nil, !model.jobs.isEmpty {
-                    AOMNotice(.warning, "One kind at a time", detail: "Videos, sounds and images have different formats.") {
-                        Button("Clear") { model.clear() }.disabled(model.running)
-                    }
-                }
-                AOMToolListCard("Files", detail: model.jobs.isEmpty ? nil : "\(model.jobs.count)", isEmpty: model.jobs.isEmpty) {
-                    List(model.jobs) { job in row(job) }
-                        .listStyle(.plain)
-                        .scrollContentBackground(.hidden)
-                } empty: {
-                    AOMEmptyState("No files yet", systemImage: "arrow.triangle.2.circlepath",
-                                  message: "Drop videos, sounds or images here.") {
-                        Button("Add Files…") { addFiles() }
-                    }
-                }
-                .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
-                    for provider in providers {
-                        _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                            if let url { DispatchQueue.main.async { model.add([url]) } }
-                        }
-                    }
-                    return true
-                }
-            }
-        } status: {
-            if model.running { ProgressView().controlSize(.small) }
-            Text(statusText)
-            Spacer(minLength: 0)
         }
-        .frame(minWidth: 560, minHeight: 440)
-    }
-
-    private var done: Int { model.jobs.filter { $0.output != nil }.count }
-    private var failed: Int { model.jobs.filter(\.failed).count }
-    private var pending: Int { model.jobs.filter { $0.output == nil && !$0.failed }.count }
-
-    private var focus: String? {
-        guard !model.jobs.isEmpty else { return nil }
-        let noun: String
-        switch model.kind {
-        case .video: noun = "video"
-        case .audio: noun = "sound"
-        case .image: noun = "image"
-        case .none: noun = "file"
-        }
-        return "\(model.jobs.count) \(noun)\(model.jobs.count == 1 ? "" : "s")"
-    }
-
-    private var focusDetail: String? {
-        model.presets.first(where: { $0.id == model.presetID }).map { "to \($0.title)" }
+        .controlSize(.large)
+        .padding(AOMSpace.x4)
+        .background(AOMColor.surface)
+        .overlay(alignment: .top) { AOMDivider() }
     }
 
     private var statusText: String {
-        if model.jobs.isEmpty { return "" }
         var parts = ["\(done) of \(model.jobs.count) converted"]
-        if failed > 0 { parts.append("\(failed) failed") }
+        if saved > 0 { parts.append("\(ByteCountFormatter.string(fromByteCount: saved, countStyle: .file)) saved") }
         return parts.aomMetaLine()
-    }
-
-    private func row(_ job: MediaConvertModel.Job) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: job.failed ? "exclamationmark.triangle.fill" : (job.output != nil ? "checkmark.circle.fill" : "doc"))
-                    .foregroundStyle(job.failed ? AOMColor.warning : (job.output != nil ? AOMColor.success : AOMColor.textSecondary))
-                    .frame(width: AOMIcon.row)
-                Text(job.source.lastPathComponent).font(AOMFont.body).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: AOMSpace.x2)
-                if let output = job.output {
-                    Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([output]) }.controlSize(.small)
-                }
-            }
-            if model.running, job.output == nil, !job.failed {
-                ProgressView(value: job.progress).controlSize(.small).padding(.leading, AOMIcon.row + AOMSpace.x2)
-            }
-            if let result = job.result {
-                Text(result).font(AOMFont.callout)
-                    .foregroundStyle(job.failed ? AOMColor.warningText : AOMColor.textGuide)
-                    .lineLimit(1).truncationMode(.middle).help(result)
-                    .padding(.leading, AOMIcon.row + AOMSpace.x2)
-            }
-        }
-        .padding(.vertical, AOMSpace.x1)
     }
 
     private func addFiles() {
@@ -233,14 +264,46 @@ struct MediaConvertView: View {
     }
 }
 
-extension AOMFileToolsLauncher {
-    /// 7.29: the Convert Media window, optionally with files in it.
-    static func convertMedia(_ urls: [URL] = []) {
-        let model = MediaConvertModel()
-        model.add(urls)
-        AOMToolWindows.shared.show("convert:" + UUID().uuidString, title: "Convert Media", size: NSSize(width: 680, height: 560),
-                                   minSize: NSSize(width: 560, height: 440), autosave: "AOMConvertWindow") {
-            MediaConvertView(model: model)
+private struct MediaConvertRow: View {
+    let job: MediaConvertModel.Job
+    let running: Bool
+    let remove: (UUID) -> Void
+    @State private var picture: NSImage?
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x3) {
+            Group {
+                if let picture { Image(nsImage: picture).resizable().scaledToFill() } else { Image(nsImage: AOMIconCache.file(job.source.path)).resizable().scaledToFit() }
+            }
+            .frame(width: AOMSpace.x12, height: AOMSpace.x10)
+            .clipShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(job.source.lastPathComponent).aomText(AOMFont.headline, AOMColor.text).lineLimit(1).truncationMode(.middle)
+                if running, job.output == nil, !job.failed, job.progress > 0 {
+                    ProgressView(value: job.progress).controlSize(.small)
+                } else {
+                    Text(job.result ?? (job.size > 0 ? ByteCountFormatter.string(fromByteCount: job.size, countStyle: .file) : "Waiting"))
+                        .aomText(AOMFont.callout, job.failed ? AOMColor.warningText : AOMColor.textGuide)
+                        .lineLimit(1).truncationMode(.middle).help(job.result ?? "")
+                }
+            }
+            Spacer(minLength: AOMSpace.x2)
+            if let output = job.output {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(AOMColor.success).accessibilityLabel("Converted")
+                Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([output]) }
+            } else if job.failed {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(AOMColor.warning).accessibilityLabel("Failed")
+            } else if !running {
+                AOMIconButton("xmark", label: "Remove \(job.source.lastPathComponent)") { remove(job.id) }
+            }
+        }
+        .padding(AOMSpace.x3)
+        .aomCardBackground()
+        .task(id: job.source) {
+            let request = QLThumbnailGenerator.Request(fileAt: job.source, size: CGSize(width: AOMSpace.x12, height: AOMSpace.x10),
+                                                       scale: 2, representationTypes: .thumbnail)
+            picture = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage
         }
     }
 }

@@ -130,24 +130,27 @@ struct AOMIslandBody: View {
     private func wings(left: AnyView, right: AnyView) -> some View {
         let wing = geometry.notched ? max(0, (rect.width - geometry.notch.width) / 2) : rect.width / 2
         return HStack(spacing: 0) {
-            left.frame(width: wing, alignment: .leading).padding(.leading, AOMSpace.x3)
+            // The inset is part of the wing. Added outside it, both wings ran
+            // 12 pt over and the glyph and the clock touched the edges.
+            left.padding(.leading, AOMSpace.x3).frame(width: wing, alignment: .leading)
             if geometry.notched { Color.clear.frame(width: geometry.notch.width) }
-            right.frame(width: wing, alignment: .trailing).padding(.trailing, AOMSpace.x3)
+            right.padding(.trailing, AOMSpace.x3).frame(width: wing, alignment: .trailing)
         }
         .frame(width: rect.width, height: rect.height)
     }
 
     private func leadingWing(symbol: String, text: String, tone: AOMLiveActivity.Tone) -> some View {
-        HStack(spacing: AOMSpace.x1) {
+        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             Image(systemName: symbol).font(AOMFont.callout.weight(.semibold)).foregroundStyle(Self.color(tone))
             Text(text).font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMColor.islandInk).lineLimit(1)
         }
-        .padding(.trailing, AOMSpace.x3)
+        .padding(.trailing, AOMSpace.x1)
     }
 
     private func trailingText(_ text: String, tone: AOMLiveActivity.Tone) -> some View {
         Text(text).font(AOMFont.islandCompact).foregroundStyle(Self.color(tone)).lineLimit(1)
-            .padding(.leading, AOMSpace.x3)
+            .contentTransition(.numericText())
+            .padding(.leading, AOMSpace.x1)
     }
 
     private func minimal(_ first: AOMLiveActivity) -> some View {
@@ -180,6 +183,7 @@ struct AOMIslandBody: View {
                       Capsule().fill(Color.white.opacity(0.22)).frame(width: AOMSize.islandBar.width, height: AOMSize.islandBar.height)
                           .overlay(alignment: .leading) {
                               Capsule().fill(AOMColor.islandInk).frame(width: AOMSize.islandBar.width * value, height: AOMSize.islandBar.height)
+                                  .animation(reduceMotion ? nil : AOMMotion.quickCurve, value: value)
                           }
                   }
                   Text(change.trailing).font(AOMFont.islandCompact)

@@ -44,6 +44,15 @@ public struct PaletteMenuItem: Identifiable, Equatable {
     public let isEnabled: Bool
     public let isChecked: Bool
 
+    public init(id: String, title: String, path: [String], shortcut: String?, isEnabled: Bool, isChecked: Bool) {
+        self.id = id
+        self.title = title
+        self.path = path
+        self.shortcut = shortcut
+        self.isEnabled = isEnabled
+        self.isChecked = isChecked
+    }
+
     /// "File › Export › PDF".
     public var fullPath: String { (path + [title]).joined(separator: " › ") }
     /// The top-level menu ("File").

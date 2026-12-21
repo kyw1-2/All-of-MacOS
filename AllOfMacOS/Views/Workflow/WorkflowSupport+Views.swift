@@ -92,126 +92,185 @@ struct HUDFeedbackView: View {
     }
 }
 
+/// 9.0 (KeyCue, KeyClu): every shortcut that works here, in one searchable
+/// sheet — AOM's own gestures and keys first, then the app's menu shortcuts,
+/// grouped by menu. A click on one runs it. Until 8.18 the sheet listed AOM's
+/// triggers only, and in most apps it was an empty window.
 struct CheatSheetView: View {
     let triggers: [Trigger]
     let app: String
     let bundleID: String?
     let close: () -> Void
+    @State private var groups: [(menu: String, items: [PaletteMenuItem])] = []
+    @State private var snapshot: PaletteMenuSnapshot?
+    @State private var note: String?
+    @State private var query = ""
+    @FocusState private var searching: Bool
+
+    private var running: NSRunningApplication? {
+        bundleID.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header bar
-            HStack {
-                HStack(spacing: 10) {
-                    Image(systemName: "command.square.fill")
-                        .aomText(AOMFont.pageTitle.weight(.regular), AOMColor.accent)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("AOM Cheat Sheet")
-                            .font(AOMFont.section)
-                        Text("Scope: \(app)")
-                            .help(bundleID ?? app)
-                            .aomText(AOMFont.caption, AOMColor.textGuide)
+            header
+            ScrollView {
+                let shownTriggers = Self.filter(triggers, query: query)
+                let shownGroups = Self.filter(groups, query: query)
+                VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                    if !shownTriggers.isEmpty { card("All of MacOS") { ForEach(shownTriggers) { row($0) } } }
+                    if let note, groups.isEmpty { Text(note).aomText(AOMFont.body, AOMColor.textGuide).padding(.horizontal, AOMSpace.x1) }
+                    if shownTriggers.isEmpty, shownGroups.isEmpty, note == nil, !query.isEmpty {
+                        Text("Nothing matches “\(query)”").aomText(AOMFont.body, AOMColor.textGuide).padding(.horizontal, AOMSpace.x1)
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.captureCard + AOMSpace.x12), spacing: AOMSpace.x4, alignment: .top)],
+                              alignment: .leading, spacing: AOMSpace.x4) {
+                        ForEach(shownGroups, id: \.menu) { group in
+                            card(group.menu) { ForEach(group.items) { row($0) } }
+                        }
                     }
                 }
-                Spacer()
-                Button(action: close) {
-                    Image(systemName: "xmark.circle.fill")
-                        .aomText(AOMFont.title.weight(.regular), AOMColor.textSecondary)
-                }
+                .padding(AOMSpace.x4)
+            }
+            .scrollIndicators(.aomQuiet)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AOMColor.canvas)
+        .task { await load() }
+        .onAppear { DispatchQueue.main.async { searching = true } }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("cheat.sheet", ["triggers": triggers.count, "menus": groups.count])
+#endif
+    }
+
+    private var header: some View {
+        HStack(spacing: AOMSpace.x3) {
+            if let icon = running?.icon {
+                Image(nsImage: icon).resizable().frame(width: AOMIcon.actionTile, height: AOMIcon.actionTile).accessibilityHidden(true)
+            } else {
+                AOMIconTile("command", tint: .teal, size: AOMIcon.actionTile)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Shortcuts").aomText(AOMFont.pageTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
+                Text("Scope: \(app)").help(bundleID ?? app).aomText(AOMFont.callout, AOMColor.textGuide)
+            }
+            Spacer(minLength: AOMSpace.x3)
+            TextField("Search", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.large)
+                .frame(width: AOMSize.themeSlider)
+                .focused($searching)
+            Button(action: close) { Image(systemName: "xmark").font(AOMFont.callout.weight(.bold)).foregroundStyle(AOMColor.textGuide)
+                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).background(AOMColor.sunken, in: Circle()) }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
                 .help("Close (Esc)")
                 .accessibilityLabel("Close")
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-            .background(.ultraThinMaterial)
-
-            Divider()
-
-            // Triggers list
-            if triggers.isEmpty {
-                // 7.40: the shared empty state instead of a faded glyph and line.
-                AOMEmptyState("No triggers for \(app)", systemImage: "hand.tap",
-                              message: "Gestures and keys you set for this app show here.") {
-                    Button("Open Automation") {
-                        close()
-                        AppDelegate.current?.showMainWindow(on: .gestures)
-                    }
-                }
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(triggers) { trigger in
-                            HStack(spacing: 12) {
-                                // Trigger icon & name
-                                HStack(spacing: 8) {
-                                    Image(systemName: triggerIcon(for: trigger))
-                                        .aomText(AOMFont.title.weight(.regular), AOMColor.accent)
-                                        .frame(width: 20)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(trigger.input.displayName)
-                                            .font(AOMFont.section)
-                                        if trigger.input.category == .keyboard {
-                                            Text(trigger.keyboardPhase.rawValue)
-                                                .aomText(AOMFont.caption, AOMColor.textGuide)
-                                        } else if !trigger.modifierLabel.isEmpty {
-                                            Text(trigger.modifierLabel)
-                                                .aomText(AOMFont.caption, AOMColor.textGuide)
-                                        }
-                                    }
-                                }
-                                .frame(width: 200, alignment: .leading)
-
-                                Image(systemName: "arrow.right")
-                                    .aomText(AOMFont.badge, AOMColor.textTertiary)
-                                    .accessibilityHidden(true)
-
-                                // Actions
-                                HStack(spacing: 6) {
-                                    ForEach(Array(trigger.actions.filter(\.isEnabled).enumerated()), id: \.offset) { idx, action in
-                                        if idx > 0 {
-                                            Image(systemName: "chevron.right")
-                                                .aomText(AOMFont.badge, AOMColor.textSecondary)
-                                        }
-                                        Text(action.displayName)
-                                            .font(AOMFont.caption.weight(.medium))
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
-                                                    .fill(AOMColor.track)
-                                            )
-                                    }
-                                }
-
-                                Spacer()
-
-                                // App badge
-                                Text(trigger.appBundleID.map(AOMAppDisplayName.name) ?? "All Apps")
-                                    .help(trigger.appBundleID ?? "All Apps")
-                                    .aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Capsule().fill(AOMColor.track))
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color.primary.opacity(0.04))
-                            )
-                        }
-                    }
-                    .padding(16)
-                }.scrollIndicators(.aomQuiet)
-            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.regularMaterial)
+        .padding(AOMSpace.x4)
     }
 
-    private func triggerIcon(for trigger: Trigger) -> String {
-        trigger.input.category.iconName
+    private func card<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            Text(title).aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide).padding(.horizontal, AOMSpace.x2)
+            rows()
+        }
+        .padding(AOMSpace.x3)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .aomCardBackground()
     }
+
+    private func row(_ trigger: Trigger) -> some View {
+        HStack(spacing: AOMSpace.x3) {
+            AOMIconTile(trigger.input.category.iconName, tint: .amber)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(trigger.actions.filter(\.isEnabled).map(\.displayName).joined(separator: ", "))
+                    .aomText(AOMFont.body, AOMColor.text).lineLimit(2)
+                if let scope = trigger.appBundleID { Text(AOMAppDisplayName.name(scope)).aomText(AOMFont.callout, AOMColor.textGuide) }
+            }
+            Spacer(minLength: AOMSpace.x2)
+            AOMKeycap(text: trigger.input.displayName)
+        }
+        .padding(.horizontal, AOMSpace.x2)
+        .frame(minHeight: AOMSize.rowStandard)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ item: PaletteMenuItem) -> some View {
+        Button { run(item) } label: {
+            HStack(spacing: AOMSpace.x2) {
+                Text(item.title).aomText(AOMFont.body, item.isEnabled ? AOMColor.text : AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: AOMSpace.x2)
+                AOMKeycap(text: item.shortcut ?? "")
+            }
+            .padding(.horizontal, AOMSpace.x2)
+            .frame(minHeight: AOMIcon.hitArea)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AOMRowButtonStyle())
+        .disabled(!item.isEnabled || snapshot == nil)
+        .help(item.fullPath)
+        .accessibilityLabel("\(item.title), \(item.shortcut ?? "")")
+    }
+
+    private func load() async {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if PresetManager.isUIPreview { groups = Self.sample; return }
+#endif
+        guard let target = running else { note = bundleID == nil ? nil : "\(app) isn't running"; return }
+        let pid = target.processIdentifier, name = app, bundle = bundleID
+        let version = target.bundleURL.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
+        let result = await Task.detached(priority: .userInitiated) {
+            PaletteMenuIndex.shared.snapshot(pid: pid, appName: name, bundleID: bundle, version: version, maxAge: PaletteMenuIndex.sheetLifetime)
+        }.value
+        switch result {
+        case .success(let read):
+            snapshot = read
+            groups = PaletteMenuSearch.shortcutGroups(read.items)
+            if groups.isEmpty { note = "\(app) has no menu shortcuts" }
+        case .failure(.notTrusted): note = "Allow Accessibility to list \(app)'s menu shortcuts"
+        case .failure(.unreadable): note = "\(app) didn't answer"
+        }
+    }
+
+    private func run(_ item: PaletteMenuItem) {
+        guard let snapshot else { return }
+        close()
+        running?.activate(options: [])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            let error = PaletteMenuIndex.shared.press(item, in: snapshot)
+            if error != .success { GestureHUD.shared.show(title: "Menu Item Not Run", detail: PaletteMenuIndex.failureReason(error)) }
+        }
+    }
+
+    /// Pure: what the search keeps — a title, a menu's name or the keys.
+    static func filter(_ groups: [(menu: String, items: [PaletteMenuItem])], query: String) -> [(menu: String, items: [PaletteMenuItem])] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return groups }
+        return groups.compactMap { group in
+            if group.menu.localizedCaseInsensitiveContains(text) { return group }
+            let items = group.items.filter { $0.title.localizedCaseInsensitiveContains(text) || ($0.shortcut ?? "").localizedCaseInsensitiveContains(text) }
+            return items.isEmpty ? nil : (group.menu, items)
+        }
+    }
+
+    static func filter(_ triggers: [Trigger], query: String) -> [Trigger] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return triggers }
+        return triggers.filter { trigger in
+            trigger.input.displayName.localizedCaseInsensitiveContains(text)
+                || trigger.actions.contains { $0.displayName.localizedCaseInsensitiveContains(text) }
+        }
+    }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    private static let sample: [(menu: String, items: [PaletteMenuItem])] = [
+        ("File", [("New Window", "⌘N"), ("New Private Window", "⇧⌘N"), ("New Tab", "⌘T"), ("Close Tab", "⌘W"), ("Save As…", "⌘S"), ("Print…", "⌘P")]),
+        ("Edit", [("Undo", "⌘Z"), ("Redo", "⇧⌘Z"), ("Find…", "⌘F"), ("Find Next", "⌘G")]),
+        ("View", [("Show Reader", "⇧⌘R"), ("Reload Page", "⌘R"), ("Actual Size", "⌘0"), ("Zoom In", "⌘+"), ("Zoom Out", "⌘−")]),
+        ("History", [("Back", "⌘["), ("Forward", "⌘]"), ("Reopen Last Closed Tab", "⇧⌘T")]),
+    ].map { menu, rows in
+        (menu, rows.map { PaletteMenuItem(id: menu + $0.0, title: $0.0, path: [menu], shortcut: $0.1, isEnabled: true, isChecked: false) })
+    }
+#endif
 }

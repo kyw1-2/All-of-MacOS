@@ -81,7 +81,7 @@ final class GestureHUD {
 
     @discardableResult
     func showCheatSheet(triggers: [Trigger], bundleID: String?) -> NSPanel {
-        let size = NSSize(width: 680, height: 520)
+        let size = NSSize(width: 760, height: 580)
         let panel = sheet ?? FilesFloatingPanel(size: size, label: "AOM Cheat Sheet")
         sheet = panel
         panel.allowsKey = true

@@ -12,6 +12,8 @@ struct TwoFactorView: View {
     @State private var scanning = false
     @State private var filter = ""
     @State private var confirmRemoval: TwoFactorVault.Account?
+    @State private var adding = false
+    @State private var copied: TwoFactorVault.Account.ID?
 
     var body: some View {
         Group {
@@ -33,16 +35,13 @@ struct TwoFactorView: View {
     private var locked: some View {
         VStack(spacing: AOMSpace.x3) {
             Spacer(minLength: 0)
-            Image(systemName: "lock.shield")
-                .font(.system(size: AOMIcon.hudGlyph, weight: .regular))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(AOMColor.textSecondary)
-                .accessibilityHidden(true)
+            AOMIconTile("lock.shield.fill", tint: .graphite, size: AOMIcon.paneTile)
             Text("Locked").font(AOMFont.focus).foregroundStyle(AOMColor.text).accessibilityAddTraits(.isHeader)
             Text("\(vault.accounts.count) account\(vault.accounts.count == 1 ? "" : "s") · secrets stay in your keychain")
                 .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
             Button("Unlock") { Task { _ = await vault.unlock() } }
                 .aomPrimaryButton()
+                .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
                 .help("Touch ID, an Apple Watch or your login password")
             if let message = vault.message {
@@ -60,95 +59,115 @@ struct TwoFactorView: View {
         TOTP.matches(vault.accounts, query: filter) { "\($0.issuer) \($0.name)" }
     }
 
+    /// 9.0: one list of accounts, each a whole row to click — the issuer's
+    /// initial on its own colour, the code large, a ring that empties. The
+    /// top code used to be repeated at 26 pt over the same list.
     private var unlocked: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let top = shown.first
-            AOMToolScaffold(focus: top.flatMap { vault.code(for: $0, at: context.date) }.map(TOTP.grouped),
-                            detail: top.map { account in
-                                let remaining = TOTP.remaining(at: context.date, period: account.period)
-                                return "\(account.title) · \(remaining) s"
-                            },
-                            focusFont: AOMFont.focusCode,
-                            help: "Return copies the top code; any code copies with a click. Copied codes leave the clipboard after 30 seconds.",
-                            helpTopic: "2FA Codes", showsStatus: (status ?? vault.message) != nil) {
+        VStack(spacing: 0) {
+            HStack(spacing: AOMSpace.x2) {
                 TextField("Find an account", text: $filter)
                     .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 240)
-                    .onSubmit { if let top { vault.copy(top) } }
-                Spacer(minLength: AOMSpace.x2)
-                Button(scanning ? "Scanning…" : "Scan QR Code") { scan() }
-                    .disabled(scanning)
-                    .help("Reads the QR codes on the screen under the pointer")
-                Button("Lock") { vault.lock() }
-                if let top {
-                    Button("Copy") { vault.copy(top) }
-                        .aomPrimaryButton()
-                        .keyboardShortcut(.defaultAction)
-                }
-            } content: {
-                VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                    AOMToolListCard("Accounts", detail: vault.accounts.isEmpty ? nil : "\(vault.accounts.count)", isEmpty: shown.isEmpty) {
-                        List(shown) { account in row(account, now: context.date) }
-                            .listStyle(.plain)
-                            .scrollContentBackground(.hidden)
-                    } empty: {
-                        AOMEmptyState(vault.accounts.isEmpty ? "No accounts yet" : "No match",
-                                      systemImage: vault.accounts.isEmpty ? "qrcode.viewfinder" : "magnifyingglass",
-                                      message: vault.accounts.isEmpty ? "Scan a QR code or paste a link below." : "No account matches “\(filter)”.") {
-                            if vault.accounts.isEmpty {
-                                Button("Scan QR Code") { scan() }.disabled(scanning)
-                            } else {
-                                Button("Clear Search") { filter = "" }
-                            }
-                        }
-                    }
-                    AOMSection("Add an Account", padding: AOMSpace.cardPadding) {
-                        HStack(spacing: AOMSpace.x2) {
-                            TextField("otpauth:// link or secret", text: $link).textFieldStyle(.roundedBorder)
-                            TextField("Name", text: $name).textFieldStyle(.roundedBorder).frame(width: 110)
-                            Button("Add") { add() }.disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
-                        }
+                    .onSubmit { if let top = shown.first { copy(top) } }
+                Button { adding = true } label: { Label("Add", systemImage: "plus") }
+                    .popover(isPresented: $adding, arrowEdge: .bottom) { addForm }
+                Button { vault.lock() } label: { Label("Lock", systemImage: "lock.fill") }
+            }
+            .controlSize(.large)
+            .padding(AOMSpace.x4)
+            if shown.isEmpty {
+                AOMEmptyState(vault.accounts.isEmpty ? "No accounts yet" : "No match",
+                              systemImage: vault.accounts.isEmpty ? "qrcode.viewfinder" : "magnifyingglass",
+                              message: vault.accounts.isEmpty ? "Show a site's QR code on the screen and scan it." : "No account matches “\(filter)”.") {
+                    if vault.accounts.isEmpty {
+                        Button(scanning ? "Scanning…" : "Scan QR Code") { scan() }.disabled(scanning).aomPrimaryButton()
+                    } else {
+                        Button("Clear Search") { filter = "" }
                     }
                 }
-            } status: {
-                if let status = status ?? vault.message { Text(status).truncationMode(.tail).help(status) }
-                Spacer(minLength: 0)
+                .frame(maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        LazyVStack(spacing: AOMSpace.x2) { ForEach(shown) { row($0, now: context.date) } }
+                            .padding(.horizontal, AOMSpace.x4)
+                            .padding(.bottom, AOMSpace.x4)
+                    }
+                }
+                .scrollIndicators(.aomQuiet)
+            }
+            if let line = status ?? vault.message {
+                Text(line).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).help(line)
+                    .padding(.horizontal, AOMSpace.x4)
+                    .frame(maxWidth: .infinity, minHeight: AOMSize.actionBarHeight, alignment: .leading)
             }
         }
+        .aomButtonDefaults()
+    }
+
+    private var addForm: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            Text("Add an Account").aomText(AOMFont.section, AOMColor.text)
+            Button { scan() } label: { Label(scanning ? "Scanning…" : "Scan QR Code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity) }
+                .aomPrimaryButton().controlSize(.large).disabled(scanning)
+                .help("Reads the QR codes on the screen under the pointer")
+            Text("Or paste a link").aomText(AOMFont.callout, AOMColor.textGuide)
+            TextField("otpauth:// link or secret", text: $link).textFieldStyle(.roundedBorder)
+            TextField("Name", text: $name).textFieldStyle(.roundedBorder)
+            Button("Add") { add() }.disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .padding(AOMSpace.x4)
+        .frame(width: AOMSize.helpPopoverWidth)
+    }
+
+    /// Pure: the same colour for an issuer every time.
+    static func tint(_ name: String) -> AOMTint {
+        let family: [AOMTint] = [.blue, .orange, .teal, .indigo, .rose, .green, .amber, .sky, .purple, .fuchsia]
+        let sum = name.lowercased().unicodeScalars.reduce(5_381) { ($0 &* 33) ^ Int($1.value) }
+        return family[(sum & Int.max) % family.count]
     }
 
     private func row(_ account: TwoFactorVault.Account, now: Date) -> some View {
         let code = vault.code(for: account, at: now)
         let remaining = TOTP.remaining(at: now, period: account.period)
         let ending = remaining <= 5
-        return HStack(spacing: AOMSpace.x3) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(account.title).font(AOMFont.headline).foregroundStyle(AOMColor.text).lineLimit(1)
-                if !account.subtitle.isEmpty {
-                    Text(account.subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+        return Button { copy(account) } label: {
+            HStack(spacing: AOMSpace.x3) {
+                Text(String(account.title.prefix(1)).uppercased())
+                    .font(AOMFont.section)
+                    .foregroundStyle(.white)
+                    .frame(width: AOMIcon.actionTile, height: AOMIcon.actionTile)
+                    .background(Self.tint(account.title).tile, in: RoundedRectangle(cornerRadius: AOMIconTile.radius(AOMIcon.actionTile), style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(account.title).aomText(AOMFont.headline, AOMColor.text).lineLimit(1)
+                    Text(copied == account.id ? "Copied, clears in 30 s" : account.subtitle)
+                        .aomText(AOMFont.callout, copied == account.id ? AOMColor.successText : AOMColor.textGuide).lineLimit(1)
                 }
-            }
-            Spacer(minLength: AOMSpace.x2)
-            Button { vault.copy(account) } label: {
+                Spacer(minLength: AOMSpace.x2)
                 Text(code.map(TOTP.grouped) ?? "missing")
-                    .aomText(AOMFont.monoNumber, ending ? AOMColor.warningText : AOMColor.text)
+                    .aomText(AOMFont.focusCode, ending ? AOMColor.warningText : AOMColor.text)
+                    .contentTransition(.numericText())
+                AOMRing(fraction: Double(remaining) / Double(max(1, account.period)), tint: ending ? .amber : .blue, lineWidth: 3.5)
+                    .frame(width: AOMSpace.x6, height: AOMSpace.x6)
             }
-            .buttonStyle(.plain)
-            .help("Copy; cleared from the clipboard after 30 seconds")
-            .accessibilityLabel("Copy code for \(account.title)")
-            ZStack {
-                Circle().stroke(AOMColor.track, lineWidth: 2.5)
-                Circle().trim(from: 0, to: CGFloat(remaining) / CGFloat(max(1, account.period)))
-                    .stroke(ending ? AOMColor.warning : AOMColor.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-            }
-            .frame(width: AOMIcon.row, height: AOMIcon.row)
-            .accessibilityLabel("\(remaining) seconds left")
+            .padding(.horizontal, AOMSpace.x3)
+            .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
         }
-        .frame(minHeight: AOMSize.listRowDouble)
+        .buttonStyle(AOMCardButtonStyle())
+        .help("Copy; cleared from the clipboard after 30 seconds")
+        .accessibilityLabel("Copy code for \(account.title), \(remaining) seconds left")
         .contextMenu {
-            Button("Copy Code") { vault.copy(account) }
+            Button("Copy Code") { copy(account) }
             Button("Remove…", role: .destructive) { confirmRemoval = account }
+        }
+    }
+
+    private func copy(_ account: TwoFactorVault.Account) {
+        vault.copy(account)
+        copied = account.id
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if copied == account.id { copied = nil }
         }
     }
 
@@ -157,6 +176,7 @@ struct TwoFactorView: View {
         Task {
             status = await vault.scanScreen()
             scanning = false
+            adding = false
         }
     }
 
@@ -166,6 +186,7 @@ struct TwoFactorView: View {
             status = "Added \(account.title)."
             link = ""
             name = ""
+            adding = false
         } catch {
             status = error.localizedDescription
         }
