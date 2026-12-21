@@ -109,7 +109,7 @@ struct DormantFeature: Identifiable {
             place: "Launcher › Dim Behind Front Window", isOn: dim, kind: .turnOn) { WindowDimmer.shared.setEnabled(true) })
 
         // R04
-        let rules = defaults.decoded([AppInputSourcesRule].self, forKey: AppInputSourcesModule.rulesKey)?.count ?? 0
+        let rules = AppInputSourcesSettings(defaults: defaults).rules.count
         list.append(DormantFeature(
             id: "R04", title: "Input source per app", symbol: "keyboard.badge.ellipsis",
             state: "\(rules) app rule\(rules == 1 ? "" : "s")", why: "English in Codex, Claude and editors; Korean in documents",
