@@ -146,6 +146,8 @@ final class AOMMenuBarPanelModel: ObservableObject {
 struct AOMMenuBarPanel: View {
     @ObservedObject var model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
+    /// 9.0-c: the page the clicked icon opens (Now for AOM's own icon).
+    var startPage: AOMPanelPage = .now
     /// 6.10: the battery line (AlDente's menu bar controls).
     @ObservedObject private var battery = HardwareCareModel.shared
 
@@ -160,54 +162,17 @@ struct AOMMenuBarPanel: View {
     /// The same actions power the live panel, the editor and the read-only
     /// layout preview. No status is inferred from a pinned command's title.
     var body: some View {
-        AOMMenuBarCraftPanel(
-            isEngineRunning: model.engineOn,
-            triggersPaused: model.triggersPaused,
-            liveSessions: liveSessions,
-            toggles: tiles,
+        // 9.0-c: the paged panel (Now, System, Tools). The 8.18 craft panel
+        // stays for the Menu Bar editor's preview of the person's commands.
+        AOMPanelPagesView(
+            model: model, actions: actions, page: startPage,
             quickActions: menuStore.panelCommands(panel: model).map { command in
                 AOMMenuBarCraftPanel.QuickAction(id: command.id, title: Self.shortTitle(command), symbol: command.symbol,
                                                   fullTitle: Self.actionDescription(command), isEnabled: command.isEnabled) {
                     closeThen(after: AOMMenuBarPanelStyle.captureDelay) { command.run() }
                 }
             },
-            // 7.24: four across by default (the spec's cross-tool four).
-            quickPerRow: menuStore.layout.effectivePanelColumns,
-            launcherShortcutText: hotKeys.registeredLauncher?.displayString,
-            // 8.13: the shelf is a tile only while it holds something; an
-            // "Empty" tile took a row to say nothing (Quick Actions has Shelf).
-            shelf: model.shelfCount > 0 ? .init(count: model.shelfCount) {
-                closeThen(after: AOMMenuBarPanelStyle.panelDelay) { FilesShelfPanelController.shared.show() }
-            } : nil,
-            recentClips: recentClips,
-            idleChips: [
-                .init(id: "awake", title: "Awake 1 h", symbol: "cup.and.saucer", run: model.keepAwakeHour),
-            ],
-            search: { AOMMenuBarPanelSearch.results(for: $0, close: actions.close) },
-            onToggleMaster: model.toggleEngine,
-            onOpenLauncher: { query in
-                closeThen(after: AOMMenuBarPanelStyle.panelDelay) { actions.openLauncher(query) }
-            },
-            onOpenMainWindow: { actions.close(); actions.openWindow() },
-            onOpenSettings: { actions.close(); actions.openSettings() },
-            onShowClassicMenu: actions.showAllCommands,
-            onEditMenu: { closeThen { AOMMenuEditorNavigation.open(target: .panel) } },
-            onArrangeIcons: { closeThen { MenuBarNavigation.open(tab: .layout) } },
-            onSetupStats: { closeThen { AOMSetupRoute.stats.open() } },
-            status: AnyView(AOMPanelStatusCard(onOpenSystemTools: {
-                closeThen { AppDelegate.current?.showMainWindow(on: .tools) }
-            })),
-            accessory: panelAccessory,
-            onCommand: { command in
-                // A capture or a window starts after the panel is gone.
-                if command.closesPanel {
-                    closeThen(after: AOMMenuBarPanelStyle.captureDelay) { command.run() }
-                } else {
-                    command.run()
-                    model.refresh()
-                }
-            },
-            onResize: actions.resized)
+            liveSessions: liveSessions)
         .aomButtonDefaults()
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         .allowsHitTesting(!AOMMenuBarPanelModel.livePreview)
@@ -234,16 +199,6 @@ struct AOMMenuBarPanel: View {
         // to wake every 5 s with the panel open, and was rebuilt per redraw).
         // 7.42.2: each second while recording, so the clock under Stop and Save reads true.
         .aomEvery(model.recording ? 1 : 5, while: model.hasActiveSessions) { model.refresh() }
-    }
-
-    /// The calendar card, when the person turned it on. 8.13: the battery row
-    /// and the pinned stats readout became the status card on top (the
-    /// battery meter opens the same charging choices).
-    private var panelAccessory: AnyView? {
-        guard PanelCalendar.isEnabled else { return nil }
-        return AnyView(PanelCalendarCard(onOpenSchedule: {
-            closeThen(after: AOMMenuBarPanelStyle.panelDelay) { AOMLauncherController.shared.show(route: .schedule) }
-        }))
     }
 
     /// The panel goes first, then `work`: on the next turn of the run loop for
@@ -283,24 +238,6 @@ struct AOMMenuBarPanel: View {
             return "Show All, including Always Hidden icons"
         }
         return command.title
-    }
-
-    /// 7.24 (Paste): the last three copies; a click pastes into the app in
-    /// front, ⌥-click only copies. Secrets show as a lock.
-    private var recentClips: [AOMMenuBarCraftPanel.ClipSlot] {
-        guard !clipboard.paused, clipboard.settings.enabled else { return [] }
-        let rows = AOMMenuBarPanelClips.rows(clipboard.visibleEntries(), in: .recent) { ClipboardSecretDisplay.conceals($0) }
-        return rows.map { entry, clip in
-            let concealed = clip.concealed
-            let ago = Self.ago(entry.lastCopiedAt)
-            return .init(id: entry.id, title: concealed ? ClipboardSecretDisplay.rowLabel : entry.title.replacingOccurrences(of: "\n", with: " "),
-                         detail: ago, symbol: Self.symbol(entry.kind), concealed: concealed,
-                         onPaste: {
-                             let copyOnly = NSEvent.modifierFlags.contains(.option)
-                             AOMMenuBarPanelClips.paste(clip, copyOnly: copyOnly, closingPanel: true)
-                         },
-                         onCopy: { AOMMenuBarPanelClips.paste(clip, copyOnly: true) })
-        }
     }
 
     static func symbol(_ kind: ClipboardEntry.Kind) -> String {
@@ -343,39 +280,6 @@ struct AOMMenuBarPanel: View {
         return sessions
     }
 
-    /// 8.13 (the owner: "still scattered, not features it needs"): the two
-    /// switches people use every day. Warmth lives in Displays (All Commands)
-    /// and the panel's search, On-Screen Feedback in All Commands and
-    /// Settings; Capture's modes are quick actions; App Audio and the volume are on
-    /// the Audio page and the menu bar's own Sound control (8.15); Keep Awake and a muted mic show as live sessions.
-    private var tiles: [AOMMenuBarCraftPanel.ToggleTile] {
-        [clipboardTile, snapTile]
-    }
-
-    private var snapTile: AOMMenuBarCraftPanel.ToggleTile {
-        let available = model.engineOn && model.accessibilityTrusted
-        let settings: AOMFeatureCommand?
-        if model.accessibilityTrusted {
-            settings = nil
-        } else {
-            settings = AOMFeatureCommand(id: "snap.permission", title: "Settings…", symbol: "gearshape", closesPanel: true) {
-                _ = AOMPermission.accessibility.openSettings()
-            }
-        }
-        let toggle: (() -> Void)?
-        if available {
-            toggle = { model.toggleSnapping() }
-        } else {
-            toggle = nil
-        }
-        let detail = AOMPanelTileState.snap(engineOn: model.engineOn, trusted: model.accessibilityTrusted, on: model.snapping,
-                                            areas: model.snapAreas, listening: model.snapListening)
-        return AOMMenuBarCraftPanel.ToggleTile(
-            id: "snap", title: "Drag to Snap", subtitle: detail,
-            symbol: "rectangle.split.2x2", tint: AOMModule.tiling.hue,
-            isOn: available && model.snapping, onToggle: toggle, primary: settings)
-    }
-
     private var clipboardState: AOMPanelClipboardState {
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         if AOMMenuBarPanelModel.livePreview {
@@ -387,37 +291,6 @@ struct AOMMenuBarPanel: View {
             resumesSoon: clipboard.pauseRemainingSeconds > 0, loading: clipboard.isLoading, storage: clipboard.storageStatus)
         return .init(status: status, enabled: clipboard.settings.enabled,
                      loading: clipboard.isLoading, expiring: model.clipboardExpiring, saved: clipboard.entries.count)
-    }
-
-    private var clipboardTile: AOMMenuBarCraftPanel.ToggleTile {
-        let state = clipboardState
-        let primary: AOMFeatureCommand?
-        switch state.control {
-        case .retry:
-            primary = .init(id: "clip.retry", title: "Retry", symbol: "arrow.clockwise") {
-                Task { await ClipboardStore.shared.retrySavingNow() }
-            }
-        case .settings:
-            primary = .init(id: "clip.settings", title: "Settings…", symbol: "gearshape", closesPanel: true) {
-                AOMModuleSwitches.openSettings(.clipboard)
-            }
-        case .waiting, .pausedWithAOM, .toggle:
-            primary = nil
-        }
-        // An unavailable archive can still be collecting in memory. Keep
-        // Pause available there without presenting a misleading saving switch.
-        let commands = AOMFeatureMenus.clipboard()
-        let toggle: (() -> Void)?
-        if state.control == .toggle {
-            toggle = { model.setClipboardSaving(!state.isSaving) }
-        } else {
-            toggle = nil
-        }
-        return AOMMenuBarCraftPanel.ToggleTile(
-            id: "clip", title: "Save Copies", subtitle: state.detail,
-            symbol: "doc.on.clipboard", tint: AOMModule.clipboard.hue,
-            isOn: state.isSaving, onToggle: toggle, menu: commands,
-            primary: primary, pending: state.control == .waiting)
     }
 
 }

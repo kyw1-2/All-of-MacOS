@@ -104,6 +104,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     /// microphone page links, the clipboard stack's library button).
     @MainActor static weak var current: AppDelegate?
     var statusItem: NSStatusItem?
+    /// 9.0-c: the System and Tools pages' own icons, and the page the panel shows.
+    private var pageItems: [AOMPanelPage: NSStatusItem] = [:]
+    private var shownPanelPage: AOMPanelPage?
+    private var contextObserver: NSObjectProtocol?
     @MainActor private weak var trackingStatusMenu: NSMenu?
     /// Keeps the UI-preview menu bar window alive; written only, on purpose.
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -414,8 +418,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                     let model = AOMMenuBarPanelModel(appState: self.appState)
                     let actions = AOMMenuBarPanelActions(openWindow: {}, openSettings: {}, showAllCommands: {},
                                                          quit: {}, close: {})
-                    let host = NSHostingController(rootView: AOMMenuBarPanel(model: model, actions: actions)
-                        .background(.regularMaterial))
+                    // 9.0-c: the three pages side by side, then Tools in Edit Controls.
+                    let host = NSHostingController(rootView: HStack(alignment: .top, spacing: AOMSpace.x4) {
+                        ForEach(AOMPanelPage.allCases) { page in
+                            AOMMenuBarPanel(model: model, actions: actions, startPage: page)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
+                        }
+                        AOMMenuBarPanel(model: model, actions: actions, startPage: .tools)
+                            .environment(\.aomTilesEditing, true)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
+                    }
+                    .padding(AOMSpace.x4))
                     let window = NSWindow(contentViewController: host)
                     window.title = "AOM Menu Bar Panel"
                     window.styleMask = [.titled]
@@ -719,9 +732,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         combinedObserver = NotificationCenter.default.addObserver(forName: AOMCombinedStatus.didChange, object: nil, queue: .main) { [weak self] _ in
             self?.updateStatusIcon()
         }
+        // 9.0-c: the context dot follows the context.
+        if let contextObserver { NotificationCenter.default.removeObserver(contextObserver) }
+        contextObserver = NotificationCenter.default.addObserver(forName: AOMContextStore.didChange, object: nil, queue: .main) { [weak self] _ in
+            self?.updateStatusIcon()
+        }
         // Optional Ice-style notch reveal installs a mouse-move listener
         // only when enabled; normal startup keeps its old event budget.
         MainActor.assumeIsolated { AOMMenuShelfController.shared.installHoverIfEnabled() }
+        MainActor.assumeIsolated { syncPageIcons() }
     }
 
     private func removeMenuBarIcon() {
@@ -735,10 +754,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
         }
+        MainActor.assumeIsolated { syncPageIcons() }
         // 7.27: the icon's status observer goes with it; showing the icon
         // again added another one each time.
         if let combinedObserver { NotificationCenter.default.removeObserver(combinedObserver) }
         combinedObserver = nil
+        if let contextObserver { NotificationCenter.default.removeObserver(contextObserver) }
+        contextObserver = nil
     }
 
     private func observeMenuBarSetting() {
@@ -819,17 +841,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
 
     /// 6.8: a non-activating panel (`AOMStatusPanelController`): a click on
     /// the icon no longer activates AOM, so its main window stays where it was.
-    @MainActor private func toggleStatusPanel() {
+    @MainActor private func toggleStatusPanel(page: AOMPanelPage = .now, from source: NSStatusBarButton? = nil) {
         let controller = AOMStatusPanelController.shared
+        let sameIcon = shownPanelPage == page
         if controller.isShown {
             controller.close()
             // Closed by this click itself: the next click may open it at once.
             _ = controller.consumeIconPressClose()
+            // 9.0-c: another page's icon opens its page at once.
+            if sameIcon { return }
+        } else if controller.consumeIconPressClose(), sameIcon {
+            // 7.11 (spec §4): this click's own press already closed it.
             return
         }
-        // 7.11 (spec §4): this click's own press already closed it.
-        if controller.consumeIconPressClose() { return }
-        guard let button = statusItem?.button else { return }
+        guard let button = source ?? statusItem?.button else { return }
+        shownPanelPage = page
         let model = AOMMenuBarPanelModel(appState: appState)
         let actions = AOMMenuBarPanelActions(
             openWindow: { [weak self] in self?.showMainWindow() },
@@ -842,9 +868,68 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             close: { controller.close() },
             resized: { controller.fitToContent() })
         GestureHUD.shared.dismiss()
-        controller.show(AOMMenuBarPanel(model: model, actions: actions)
+        controller.show(AOMMenuBarPanel(model: model, actions: actions, startPage: page)
                             .tint(appState?.accentColorChoice.color ?? .accentColor),
                         under: button)
+    }
+
+    // MARK: - 9.0-c: the System and Tools pages' own icons
+
+    /// Adds or removes the System and Tools icons to match Settings. Each
+    /// keeps its place in the menu bar by name; a click opens its page.
+    @MainActor func syncPageIcons() {
+        let icons = AOMPanelIcons.load()
+        for page in [AOMPanelPage.system, .tools] {
+            let wanted = icons.has(page) && statusItem != nil
+            if wanted, pageItems[page] == nil {
+                let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+                item.autosaveName = page == .system ? AOMStatusItemName.system : AOMStatusItemName.tools
+                if let button = item.button {
+                    button.image = NSImage(systemSymbolName: page.symbol, accessibilityDescription: page.title)
+                    button.image?.isTemplate = true
+                    button.target = self
+                    button.action = #selector(pageItemClicked(_:))
+                    button.identifier = NSUserInterfaceItemIdentifier(page.rawValue)
+                    button.setAccessibilityLabel("AOM \(page.title)")
+                    button.toolTip = "AOM \(page.title)"
+                }
+                pageItems[page] = item
+            } else if !wanted, let item = pageItems[page] {
+                NSStatusBar.system.removeStatusItem(item)
+                pageItems[page] = nil
+            }
+        }
+    }
+
+    @objc private func pageItemClicked(_ sender: NSStatusBarButton) {
+        guard let page = sender.identifier.flatMap({ AOMPanelPage(rawValue: $0.rawValue) }) else { return }
+        MainActor.assumeIsolated { toggleStatusPanel(page: page, from: sender) }
+    }
+
+    /// 9.0-c (spec: Now icon = mark + tokens + context dot): a 4 pt dot in
+    /// the context's colour at the mark's lower right. Off with Increase
+    /// Contrast, where the context is said in words in Settings and the
+    /// panel; VoiceOver hears the context's name on the icon either way.
+    @MainActor private func updateContextDot(on button: NSStatusBarButton) {
+        let id = NSUserInterfaceItemIdentifier("aom.context.dot")
+        let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        let kind = AOMContextStore.shared.state.current
+        let alpha = kind.alpha(.menuDot, increaseContrast: contrast)
+        let dot = button.subviews.first { $0.identifier == id } ?? {
+            let view = NSView(frame: .zero)
+            view.identifier = id
+            view.wantsLayer = true
+            view.layer?.cornerRadius = AOMSize.menuContextDot / 2
+            button.addSubview(view)
+            return view
+        }()
+        let rgb = kind.rgb
+        dot.layer?.backgroundColor = NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: alpha).cgColor
+        dot.isHidden = alpha == 0 || button.image == nil
+        let mark = button.image?.size ?? .zero
+        let left: CGFloat = button.imagePosition == .imageOnly ? (button.bounds.width - mark.width) / 2 : AOMSize.menuContextDotInset
+        dot.frame = CGRect(x: left + mark.width - AOMSize.menuContextDot, y: AOMSize.menuContextDotInset,
+                           width: AOMSize.menuContextDot, height: AOMSize.menuContextDot)
     }
 
     /// Builds the status menu fresh for each click (state, frontmost app).
@@ -1282,7 +1367,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         // the temperature out.
         button.appearsDisabled = false
         statusExpiryTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
-        MainActor.assumeIsolated { updateStatusTitle() }
+        MainActor.assumeIsolated {
+            updateStatusTitle()
+            updateContextDot(on: button)
+        }
     }
 
     /// Stats ticks only change text. The clipboard observer and expiry clock
@@ -1331,7 +1419,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         let tips = [live?.spoken] + shownTokens.map { Optional($0) } + [spokenReading, statusExpiryTip]
         let tip = tips.compactMap { $0 }
         button.toolTip = tip.isEmpty ? nil : tip.joined(separator: " · ")
-        let spoken = ["All of MacOS", live?.spoken] + shownTokens.map { Optional($0) } + [spokenReading]
+        let context = "\(AOMContextStore.shared.state.current.title) context"
+        let spoken = ["All of MacOS", context, live?.spoken] + shownTokens.map { Optional($0) } + [spokenReading]
         button.setAccessibilityLabel(spoken.compactMap { $0 }.joined(separator: ", "))
     }
 

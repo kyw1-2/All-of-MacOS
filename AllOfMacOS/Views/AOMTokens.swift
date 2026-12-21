@@ -188,6 +188,17 @@ enum AOMSize {
     static let dayRibbon: CGFloat = 64
     static let dayRibbonMinWidth: CGFloat = 900
     static let boardRow: CGFloat = 52
+    /// The board's time column (Expanded figures), and the Now page's.
+    static let boardTime: CGFloat = 92
+    static let boardTimeCompact: CGFloat = 52
+    /// The in-progress row's accent rule.
+    static let boardRule: CGFloat = 2
+    /// The ribbon's blocks: one lane, and the panel's mini ribbon.
+    static let ribbonLane: CGFloat = 22
+    static let ribbonMini: CGFloat = 28
+    /// The context dot on AOM's menu bar mark (4 pt) and its inset.
+    static let menuContextDot: CGFloat = 4
+    static let menuContextDotInset: CGFloat = 3
     static let boardRowLimit = 6
     /// Recap's poster.
     static let recapPoster: CGFloat = 280

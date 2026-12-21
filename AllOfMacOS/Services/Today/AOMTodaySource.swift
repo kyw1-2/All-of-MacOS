@@ -1,0 +1,99 @@
+import AOMCore
+import AppKit
+import Combine
+import Foundation
+
+/// 9.0: what the Today home and the menu bar's Now page read — today's
+/// calendar (only with the access Meeting Alerts or the launcher's schedule
+/// already has; it never asks on its own), pinned D-days, the Focus round,
+/// coding agents waiting and today's automation runs for the ribbon.
+@MainActor
+final class AOMTodaySource: ObservableObject {
+    static let shared = AOMTodaySource()
+
+    @Published private(set) var events: [AOMDayEvent] = []
+    @Published private(set) var loadedAt: Date?
+    private var loading = false
+    private var observers: [NSObjectProtocol] = []
+
+    init() {
+        let center = NotificationCenter.default
+        for name in [MeetingAlerts.didUpdate, FocusSession.didChange, AgentAlerts.didChange, AOMCombinedStatus.didChange] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { AOMTodaySource.shared.objectWillChange.send() }
+            })
+        }
+    }
+
+    /// Reads today's events when access is already granted, at most every five minutes.
+    func refresh(now: Date = Date(), force: Bool = false) {
+        if PresetManager.isUIPreview {
+            events = Self.sampleEvents(now: now)
+            loadedAt = now
+            return
+        }
+        guard !loading, PaletteSchedule.shared.access == .granted else { return }
+        if !force, let loadedAt, now.timeIntervalSince(loadedAt) < 300 { return }
+        loading = true
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: now)
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? now
+        Task { [weak self] in
+            let read = await PaletteSchedule.shared.events(from: start, to: end) ?? []
+            guard let self else { return }
+            self.loading = false
+            self.loadedAt = Date()
+            self.events = read.filter { !$0.isFree }.map {
+                AOMDayEvent(id: $0.id, title: $0.title, start: $0.start, end: $0.end,
+                            place: $0.location ?? ($0.meetingLink == nil ? $0.calendar : "Online"), allDay: $0.isAllDay)
+            }
+        }
+    }
+
+    func board(now: Date = Date()) -> [AOMBoardItem] {
+        let focus = FocusSession.shared
+        var focusRow: (start: Date, title: String, detail: String, running: Bool)?
+        if let run = focus.run {
+            focusRow = (run.phaseStart, run.phase.isBreak ? run.phase.title : "Focus round \(run.round) of \(run.plan.rounds)",
+                        "\(run.plan.focusMinutes) min · \(run.isPaused(at: now) ? "paused" : "can pause")", !focus.awaitsNextRound)
+        }
+        let agents = AgentAlerts.shared.board.lines.filter { $0.signal.state == .waiting }
+            .map { (id: $0.id, name: $0.signal.agentName, detail: [$0.signal.state.words, $0.place].filter { !$0.isEmpty }
+                .joined(separator: AOMMeta.separator)) }
+        let pins = PresetManager.isUIPreview ? Self.samplePins(now: now) : MenuBarDDays.pins
+        return AOMTodayBoard.rows(events: events, deadlines: pins.map { (id: $0.id.uuidString, title: $0.name, day: $0.day) },
+                                  focus: focusRow, agents: agents, now: now)
+    }
+
+    func ribbon(now: Date = Date()) -> [AOMRibbonBlock] {
+        var focusBlocks: [(start: Date, end: Date)] = []
+        if let run = FocusSession.shared.run { focusBlocks.append((run.phaseStart, run.phaseEnd)) }
+        if PresetManager.isUIPreview {
+            let day = Calendar.current.startOfDay(for: now)
+            focusBlocks = [(day.addingTimeInterval(13 * 3600), day.addingTimeInterval(14.5 * 3600)),
+                           (day.addingTimeInterval(14 * 3600), day.addingTimeInterval(15.5 * 3600))]
+        }
+        return AOMDayRibbon.blocks(events: events, focus: focusBlocks, day: now)
+    }
+
+    /// Where "now" sits on the ribbon, 09–24.
+    func nowHour(_ now: Date = Date()) -> Double { AOMDayRibbon.hour(now, day: now) }
+
+    // MARK: Preview samples (UI previews only; never the person's data)
+
+    static func sampleEvents(now: Date) -> [AOMDayEvent] {
+        let day = Calendar.current.startOfDay(for: now)
+        func at(_ hour: Double) -> Date { day.addingTimeInterval(hour * 3600) }
+        return [
+            AOMDayEvent(id: "s1", title: "English class", start: at(10), end: at(11.5), place: "Room 204"),
+            AOMDayEvent(id: "s2", title: "Dinner", start: at(18.5), end: at(19.5), place: "Home"),
+            AOMDayEvent(id: "s3", title: "English homework", start: at(22.5), end: at(23), place: "Upload to the class page"),
+            AOMDayEvent(id: "s4", title: "Codex task review", start: at(23.6), end: at(23.9), place: "Terminal 2"),
+        ]
+    }
+
+    static func samplePins(now: Date) -> [DDayPin] {
+        let day = Calendar.current.startOfDay(for: now)
+        return [DDayPin(name: "Final video", day: Calendar.current.date(byAdding: .day, value: 19, to: day) ?? day)]
+    }
+}

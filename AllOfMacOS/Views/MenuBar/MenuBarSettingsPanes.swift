@@ -601,6 +601,7 @@ struct MenuBarAOMMenuPane: View {
             }
         }
         .onReceive(defaultsChanged) { _ in liveStatus.sync(); pinned.sync() }
+        PanelIconsSection()
         MenuBarTokensSection()
         IslandSettingsSection()
     }
@@ -787,6 +788,28 @@ struct MenuBarTokensSection: View {
     private func reload() {
         tokens = MenuBarTokens.enabled
         pins = MenuBarDDays.pins
+    }
+}
+
+/// 9.0-c (redesign spec, "메뉴 바"): the panel's three pages and which of
+/// them have their own icon. Now is AOM's icon; System and Tools are off
+/// until turned on here, and stay a tap away at the top of the panel.
+struct PanelIconsSection: View {
+    @State private var icons = AOMPanelIcons.load()
+
+    var body: some View {
+        AOMSection("Menu Bar Icons", detail: "\(icons.icons.count) of 3",
+                   help: "AOM's icon opens the Now page: a quick entry field, the next three things and today's ribbon. System and Tools can have their own icons; without them, the buttons at the top of the panel open those pages.") {
+            ForEach([AOMPanelPage.system, .tools]) { page in
+                AOMToggleRow("\(page.title) icon", detail: page == .system ? "CPU, memory, disk, battery and network"
+                                : "Tiles you resize and reorder", symbol: page.symbol,
+                             isOn: Binding(get: { icons.has(page) }, set: { on in
+                                 if on { icons.separate.insert(page) } else { icons.separate.remove(page) }
+                                 icons.save()
+                                 AppDelegate.current?.syncPageIcons()
+                             }))
+            }
+        }
     }
 }
 

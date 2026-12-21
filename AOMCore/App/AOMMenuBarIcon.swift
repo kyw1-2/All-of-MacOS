@@ -116,5 +116,8 @@ public enum AOMMenuBarIcon {
 public enum AOMStatusItemName {
     public static let main = "com.kyw.allofmacos.status.main"
     public static let microphone = "com.kyw.allofmacos.status.microphone"
-    public static let all = [main, microphone]
+    /// 9.0-c: the System and Tools pages' own icons (off by default).
+    public static let system = "com.kyw.allofmacos.status.system"
+    public static let tools = "com.kyw.allofmacos.status.tools"
+    public static let all = [main, microphone, system, tools]
 }
