@@ -864,7 +864,8 @@ enum SettingsCatalog {
     private static func permissionItems(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         [
             destination("permissions", .permissions, "Permission dashboard", "Accessibility, Screen Recording and Input Monitoring",
-                        ["권한", "개인정보", "접근성", "손쉬운 사용", "입력 모니터링", "화면 기록"], "checkmark.shield"),
+                        // 9.0-g: the page is Privacy now; "permissions" still finds it.
+                        ["permissions", "privacy", "권한", "개인정보", "접근성", "손쉬운 사용", "입력 모니터링", "화면 기록"], "checkmark.shield"),
             item("privacySettings", .permissions, "Open System Settings", "Open macOS privacy settings", ["시스템 설정", "개인정보"], AnyView(HubActionRow(icon: "gearshape.2", tint: .gray, title: "Open System Settings", subtitle: "Privacy & Security") {
                 Button("Open…") {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy") {
