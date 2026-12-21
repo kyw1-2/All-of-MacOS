@@ -199,6 +199,10 @@ enum AOMSize {
     /// The context dot on AOM's menu bar mark (4 pt) and its inset.
     static let menuContextDot: CGFloat = 4
     static let menuContextDotInset: CGFloat = 3
+    /// The sidebar's context dots: their size, ring and the auto rim's dash.
+    static let contextDot: CGFloat = 12
+    static let contextRing: CGFloat = 1.5
+    static let contextDash: [CGFloat] = [2, 2]
     static let boardRowLimit = 6
     /// Recap's poster.
     static let recapPoster: CGFloat = 280

@@ -47,7 +47,7 @@ struct AOMPreviewSection: NSViewRepresentable {
                 }
                 if marker.name == "sidebar.footer" {
                     state["top"] = Double(marker.convert(marker.bounds, to: nil).maxY)
-                } else if marker.name == "sidebar.activity" {
+                } else if marker.name == "sidebar.last" {
                     observeSidebarRow(marker, in: root, state: &state)
                 }
                 sections[marker.name] = state
@@ -58,7 +58,7 @@ struct AOMPreviewSection: NSViewRepresentable {
         return sections
     }
 
-    // “Visible rows 0...16” included Activity even with the bottom of its
+    // “Visible rows 0...16” included the last row even with the bottom of its
     // selection cut off. Measure the complete native row, not just its label.
     @MainActor private static func observeSidebarRow(_ marker: Marker, in root: NSView,
                                                       state: inout [String: Any]) {

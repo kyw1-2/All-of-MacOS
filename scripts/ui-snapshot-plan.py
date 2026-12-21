@@ -189,11 +189,11 @@ FIXTURES = {
         "--aom-preview-settings-pane", "permissions", "--aom-preview-access-partial"),
     "settings-access-ready": settings(1100, "access", access(True, True),
         "--aom-preview-settings-pane", "permissions", "--aom-preview-access-ready", "--aom-preview-access-expanded"),
-    "welcome-access": page(1, "Workspace", SIZES[0], "welcome", dict(page=1, **access(False, True)),
+    "welcome-access": page(1, "Today", SIZES[0], "welcome", dict(page=1, **access(False, True)),
         "--aom-preview-welcome-access", "--aom-preview-access-partial", "--aom-preview-access-expanded"),
-    "welcome-ready": page(1, "Workspace", SIZES[0], "welcome", dict(page=2, **access(False)),
+    "welcome-ready": page(1, "Today", SIZES[0], "welcome", dict(page=2, **access(False)),
         "--aom-preview-welcome-ready", "--aom-preview-access-partial"),
-    "welcome-complete": page(1, "Workspace", SIZES[0], "welcome", dict(page=2, **access(True)),
+    "welcome-complete": page(1, "Today", SIZES[0], "welcome", dict(page=2, **access(True)),
         "--aom-preview-welcome-ready", "--aom-preview-access-ready"),
     "clipboard-plain-apps": Fixture(("--aom-preview-settings", "--aom-preview-settings-pane", "clipboard",
                                      "--aom-preview-settings-sheet", "clipboardDetail", "--aom-preview-clipboard-plain-apps"),
@@ -216,7 +216,7 @@ FIXTURES = {
                                           "--aom-preview-launcher-favorites", "--aom-preview-palette-query", "window"),
         "All of MacOS Launcher", (760,), "launcher.favorites.row",
         dict(id="window.screen.layouts", favorited=False, searching=True)),
-    "launcher-toggle-hidden": page(1, "Workspace", SIZES[0], "Launcher Toggle",
+    "launcher-toggle-hidden": page(1, "Today", SIZES[0], "Launcher Toggle",
         dict(initiallyHidden=True, coldKeptMainHidden=True, rapidReopenKeptMainHidden=True, closedWithMainHidden=True,
              transientReopenBlocked=True, warmReopenKeptMainHidden=True, settledWithMainHidden=True,
              deliberateReopenOpenedMain=True, explicitOpenOutlastedTransition=True),
@@ -237,7 +237,7 @@ FIXTURES = {
     "folderrules-mixed": page(9, "Folder Rules", SIZES[0], "folderRules.scope",
         dict(scope="All", total=11, ready=8, other=3, picked=0, pageSize=8),
         "--aom-preview-rules-mixed"),
-    "activity-peak": page(8, "Activity", SIZES[0], "activity.scope",
+    "activity-peak": page(8, "Recap", SIZES[0], "activity.scope",
         dict(focused=True, runsOnly=False, hasDetections=True, hasRuns=True, events=50),
         "--aom-preview-insights-sample", "--aom-preview-activity-peak"),
     "audio-channels": page(6, "Audio", SIZES[0], "Audio Mixing",
@@ -258,9 +258,9 @@ FIXTURES = {
     "text-sample-read-only": page(10, "Text Actions", SIZES[0], "textActions.sample",
         dict(state="off", item="formatJSON", enabled=False, localOnly=True, sample="json", readOnly=True),
         "--aom-preview-text-actions-item", "formatJSON", "--aom-preview-text-read-only"),
-    "workspace-tools": page(1, "Workspace", SIZES[0], "workspace.status",
+    "workspace-tools": page(1, "Today", SIZES[0], "workspace.status",
         dict(state="running", overview=False), "--aom-preview-workspace-tools", "--aom-preview-sidebar-shown"),
-    "workspace-paused": page(1, "Workspace", SIZES[0], "workspace.status",
+    "workspace-paused": page(1, "Today", SIZES[0], "workspace.status",
         dict(state="paused", overview=True), "--aom-preview-workspace-paused"),
     # The receipt belongs to the sheet. Its parent, not the sheet, was asked for 1320×860.
     "workspace-customize": Fixture(("--aom-preview-tab", "1", "--aom-preview-size", SIZES[1],
@@ -275,9 +275,10 @@ FIXTURES = {
              draftOrder=["aom.launcher", "clip.stack", "focus.awake"])),
     # Normal tab previews collapse the sidebar at minimum size. Keep an
     # explicit opt-in pair for checking selected and idle symbols in contrast.
-    **{f"sidebar-{title.lower()}{suffix}": page(tab, title, SIZES[0], "sidebar.layout",
+    # 9.0-d: the check measures the sidebar's last row, System Tools.
+    **{f"sidebar-{name}{suffix}": page(tab, title, SIZES[0], "sidebar.layout",
         dict(narrow=True, shown=True), "--aom-preview-sidebar-shown", *flags)
-       for tab, title in ((1, "Workspace"), (8, "Activity"))
+       for name, tab, title in (("workspace", 1, "Today"), ("last", 7, "System Tools"))
        for suffix, flags in (("", ()), ("-contrast", ("--aom-preview-accessibility", "increase-contrast")))},
     "clipboard-pinboard-search": page(5, "Clipboard", SIZES[0], "clipboard.pinboard.scope",
         dict(narrowed=True, matches=1), "--aom-preview-sidebar-shown", "--aom-preview-clipboard-pinboard-search"),
@@ -316,7 +317,7 @@ FIXTURES = {
         "--aom-preview-tiling-profile", layout=True),
 }
 NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + LAUNCHER_PROBES + SETUP_STATES + MENU_STATES + tuple(FIXTURES) + DESIGN_LAUNCHER_STATES + HUD_PROBE
-DESIGN_EXTRAS = ("sidebar-workspace", "sidebar-activity", "clipboard-ages", "audio-effects-saved",
+DESIGN_EXTRAS = ("sidebar-workspace", "sidebar-last", "clipboard-ages", "audio-effects-saved",
                  "audio-effects-applied", "launcher-actions", "menu-editor-draft") + DESIGN_LAUNCHER_STATES
 
 
@@ -395,10 +396,10 @@ def check_fixture(folder, key, mode):
                 or not full_marker(strip)):
             raise ValueError(f"{prefix}: final channel is missing, clipped or in the wrong state")
     if key == "workspace-customize":
-        if info.get("sheetParent") != {"title": "Workspace", "frame": [1320, 860]}:
-            raise ValueError(f"{prefix}: expected the actual Workspace customization sheet at wide size")
+        if info.get("sheetParent") != {"title": "Today", "frame": [1320, 860]}:
+            raise ValueError(f"{prefix}: expected the actual Today customization sheet at wide size")
     if item.section == "sidebar.layout":
-        check_sidebar(info, selected=item.title == "Activity", mode=mode, shown=True)
+        check_sidebar(info, selected=item.title == "System Tools", mode=mode, shown=True)
         if key.endswith("-contrast"):
             check_accessibility(info, "increase-contrast", mode)
     if key in ("menu-editor-draft", "menu-context-draft") and info.get("contentLayoutRect") != [960, 600]:
@@ -449,7 +450,7 @@ def check_sidebar(info, selected, mode, shown):
     exact_minimum(info)
     sections = info.get("sections", {})
     layout = sections.get("sidebar.layout", {})
-    row, footer = sections.get("sidebar.activity", {}), sections.get("sidebar.footer", {})
+    row, footer = sections.get("sidebar.last", {}), sections.get("sidebar.footer", {})
     if layout.get("appearance") != mode or layout.get("narrow") is not True or layout.get("shown") is not shown:
         raise ValueError(f"expected the minimum-size sidebar {'open' if shown else 'collapsed'}: {layout}")
     if not shown:
@@ -462,7 +463,7 @@ def check_sidebar(info, selected, mode, shown):
             or row.get("rowHeight", 0) <= 0 or row.get("visibleHeight", 0) + 0.5 < row["rowHeight"]
             or row.get("bottom", 0) - footer.get("top", MIN_FRAME[1]) < 8):
         raise ValueError(f"last sidebar row clipped, blocked or not selected as expected: {row}, {footer}")
-    print(f"{mode}: Activity {row['rowHeight']} pt hittable, selected={selected}, "
+    print(f"{mode}: last row {row['rowHeight']} pt hittable, selected={selected}, "
           f"clearance {row['bottom'] - footer['top']} pt")
 
 

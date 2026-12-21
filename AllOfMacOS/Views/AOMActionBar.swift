@@ -161,10 +161,9 @@ enum AOMActionBarModel {
 
     /// Tools in the same task family, in sidebar order.
     static func related(to tab: AOMMainTab) -> [AOMMainTab] {
-        guard let group = AOMFeatureGroup.allCases.first(where: { $0.tabs.contains(tab) }) else {
-            // Workspace: the first tool of every family.
-            return AOMFeatureGroup.allCases.compactMap(\.tabs.first)
-        }
+        // Today: the first tool of every other family (9.0: Today sits in Now).
+        if tab == .home { return AOMFeatureGroup.allCases.filter { $0 != .now }.compactMap(\.tabs.first) }
+        guard let group = AOMFeatureGroup.allCases.first(where: { $0.tabs.contains(tab) }) else { return [] }
         return group.tabs.filter { $0 != tab }
     }
 

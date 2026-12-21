@@ -148,7 +148,7 @@ struct TutorialOverlayView: View {
         }
     }
 
-    /// 7.65: the catalog's four groups, each with its pages' squircles (the
+    /// 7.65: the catalog's groups, each with its pages' squircles (the
     /// sidebar's groups, so Welcome never lists a page the app doesn't have).
     private var welcomePage: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
@@ -156,7 +156,7 @@ struct TutorialOverlayView: View {
             pageTitle("Welcome to All of MacOS", "Tools that work together, one shortcut away.")
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 ForEach(AOMFeatureGroup.allCases) { group in
-                    AOMCatalogRow(group.rawValue, detail: group.summary) { groupBadge(group) }
+                    AOMCatalogRow(group.title, detail: group.summary) { groupBadge(group) }
                 }
             }
         }

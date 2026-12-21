@@ -5,7 +5,8 @@ import XCTest
 final class FeatureDiscoveryTests: XCTestCase {
     func testEveryDestinationIsDiscoverableExactlyOnce() {
         let tabs = AOMFeatureGroup.allCases.flatMap(\.tabs)
-        XCTAssertEqual(Set(tabs), Set(AOMMainTab.allCases.filter { $0 != .home }))
+        // 9.0-d: Today sits in Now, so every page is in exactly one group.
+        XCTAssertEqual(Set(tabs), Set(AOMMainTab.allCases))
         XCTAssertEqual(tabs.count, Set(tabs).count)
     }
 

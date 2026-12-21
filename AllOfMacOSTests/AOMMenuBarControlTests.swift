@@ -7,7 +7,7 @@ final class AOMMenuBarControlTests: XCTestCase {
     func testMenuBarPageIsDiscoverableWithoutChangingLegacyShortcuts() {
         XCTAssertEqual(AOMMainTab.menuBar.title, "Menu Bar")
         XCTAssertEqual(AOMMainTab.menuBar.sidebarSymbol, "menubar.rectangle")
-        XCTAssertTrue(AOMFeatureGroup.system.tabs.contains(.menuBar))
+        XCTAssertTrue(AOMFeatureGroup.arrange.tabs.contains(.menuBar))
         XCTAssertTrue(AOMFeatureSearch.matches(.menuBar, query: "weather"))
         XCTAssertTrue(AOMFeatureSearch.matches(.menuBar, query: "메뉴바"))
         // 7.42 (U-01): every page has a shortcut, in sidebar order.

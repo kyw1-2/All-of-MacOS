@@ -21,7 +21,8 @@ public enum AOMMainTab: String, CaseIterable, Identifiable {
 
     public var title: String {
         switch self {
-        case .home: return "Workspace"
+        // 9.0 (redesign spec): the home is Today, a board of what comes next.
+        case .home: return "Today"
         case .gestures: return "Automation"
         case .snapping: return "Window Tiling"
         case .capture: return "Capture"
@@ -29,7 +30,8 @@ public enum AOMMainTab: String, CaseIterable, Identifiable {
         case .audio: return "Audio"
         case .tools: return "System Tools"
         // 6.11: what it shows — the activity log and its statistics.
-        case .insights: return "Activity"
+        // 9.0: a weekly poster first, so it is the week's Recap.
+        case .insights: return "Recap"
         case .folderRules: return "Folder Rules"
         case .textActions: return "Text Actions"
         case .files: return "Files"
@@ -42,14 +44,14 @@ public enum AOMMainTab: String, CaseIterable, Identifiable {
 
     private var aomSubtitleMetadata: (subtitle: String, sidebarSymbol: String) {
         switch self {
-        case .home: return ("Everything at a glance", "house")
+        case .home: return ("What comes next today", "sun.horizon")
         case .gestures: return ("Trackpad, keyboard, mouse and workflow automation", "bolt")
         case .snapping: return ("Tiling, trackpad snap, zones and display layouts", "rectangle.split.2x2")
         case .capture: return ("Screenshots, recording, annotation and OCR", "camera.viewfinder")
         case .clipboard: return ("Encrypted clipboard history, pinboards and search", "doc.on.clipboard")
         case .audio: return ("Per-app volume, the equalizer and output devices", "waveform")
         case .tools: return ("Finder, network, PDF, media and cleanup utilities", "wrench.and.screwdriver")
-        case .insights: return ("Which gestures and shortcuts you used, and what they ran", "chart.bar.xaxis")
+        case .insights: return ("This week's poster, the heatmap and what ran", "chart.bar.xaxis")
         case .folderRules: return ("Rules that tidy Downloads, Desktop and other folders", "folder.badge.gearshape")
         case .textActions: return ("A bar of actions over the text you select", "character.cursor.ibeam")
         case .files: return ("Open and Save dialog shortcuts, a drop shelf and recent files", "folder")

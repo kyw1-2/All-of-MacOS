@@ -60,7 +60,8 @@ extension AOMMainTab {
         switch self {
         // 7.30 (design spec v2, colour): the brand gradient stays on the app
         // icon; Workspace is the neutral home of the other tools.
-        case .home: return AOMIdentity(symbol: "square.grid.2x2.fill", color: AOMBrand.graphite)
+        // 9.0: Today, the day ahead.
+        case .home: return AOMIdentity(symbol: "sun.horizon.fill", color: AOMBrand.graphite)
         case .gestures: return AOMIdentity(symbol: "bolt.fill", color: AOMModule.automation.hue)
         case .snapping: return AOMIdentity(symbol: "rectangle.split.2x2.fill", color: AOMModule.tiling.hue)
         case .capture: return AOMIdentity(symbol: "camera.viewfinder", color: AOMModule.capture.hue)

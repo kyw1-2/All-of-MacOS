@@ -21,6 +21,7 @@ struct AOMMainShell<Content: View>: View {
     @State private var roomForInspector = false
     /// D08: View › Compact Sidebar.
     @AppStorage(AOMSidebarDensity.key) private var compactSidebar = false
+    @AppStorage(AOMSidebarDensity.railKey) private var railSidebar = false
 
     init(showingCommandPalette: Binding<Bool>,
          showLog: Binding<Bool>,
@@ -58,9 +59,9 @@ struct AOMMainShell<Content: View>: View {
                            engineOn: appState.globalEnabled,
                            snappingOn: appState.currentPreset.snappingEnabled,
                            paletteKeys: launcherKeys)
-                .navigationSplitViewColumnWidth(min: AOMSidebarDensity.minimum(compact: compactSidebar),
-                                                ideal: AOMSidebarDensity.ideal(compact: compactSidebar),
-                                                max: AOMSize.sidebarMax)
+                .navigationSplitViewColumnWidth(min: railSidebar ? AOMSize.sidebarRail : AOMSidebarDensity.minimum(compact: compactSidebar),
+                                                ideal: railSidebar ? AOMSize.sidebarRail : AOMSidebarDensity.ideal(compact: compactSidebar),
+                                                max: railSidebar ? AOMSize.sidebarRail : AOMSize.sidebarMax)
         } detail: {
             detail(launcherKeys: launcherKeys)
         }
@@ -325,10 +326,60 @@ struct AOMSidebar: View, Equatable {
     @Environment(\.openSettings) private var openSettings
 
     @Environment(\.aomContrast) private var sidebarContrast
+    /// 9.0-d: groups folded by the person, and the 56 pt icon rail (⌘S).
+    @AppStorage(AOMSidebarDensity.collapsedKey) private var collapsedRaw = ""
+    @AppStorage(AOMSidebarDensity.railKey) private var rail = false
+    @ObservedObject private var context = AOMContextStore.shared
 
     private func sectionHeader(_ title: String) -> some View {
-        Text(title).font(AOMFont.callout.weight(.semibold))
+        Text(title).font(AOMFont.caption.weight(.semibold))
+            .textCase(.uppercase)
             .foregroundStyle(sidebarContrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(AOMColor.textGuide))
+    }
+
+    private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
+
+    /// A folded group opens again while one of its pages is selected.
+    private func expanded(_ section: AOMSidebarRoutes.Group) -> Binding<Bool> {
+        Binding(get: { !collapsed.contains(section.id.rawValue) || section.tabs.contains(selected) },
+                set: { open in
+                    var next = collapsed
+                    if open { next.remove(section.id.rawValue) } else { next.insert(section.id.rawValue) }
+                    collapsedRaw = AOMFeatureGroup.allCases.map(\.rawValue).filter(next.contains).joined(separator: ",")
+                })
+    }
+
+    @ViewBuilder
+    private func groupSection(_ section: AOMSidebarRoutes.Group, pinned: [AOMMainTab]) -> some View {
+        if rail {
+            Section { ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned) } }
+        } else {
+            Section(isExpanded: expanded(section)) {
+                ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned) }
+            } header: { sectionHeader(section.id.title) }
+        }
+    }
+
+    /// 9.0-d (spec: sidebarWash, one step darker than the canvas, with the
+    /// context's colour at 8 %; none with Increase Contrast).
+    private var sidebarBackground: some View {
+        ZStack {
+            AOMColor.sidebarWash
+            AOMColor.context(context.state.current, .sidebar, increaseContrast: sidebarContrast == .increased)
+        }
+        .ignoresSafeArea()
+    }
+
+    private var railToggle: some View {
+        Button { withAnimation(AOMMotion.panelCurve) { rail.toggle() } } label: {
+            Label(rail ? "Show Sidebar Names" : "Icon Sidebar", systemImage: rail ? "sidebar.left" : "sidebar.squares.left")
+                .labelStyle(.iconOnly)
+                .frame(width: AOMSpace.x8, height: AOMSpace.x8)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .keyboardShortcut("s", modifiers: .command)
+        .help(rail ? "Show page names (⌘S)" : "Icons only (⌘S)")
     }
 
     var body: some View {
@@ -340,8 +391,10 @@ struct AOMSidebar: View, Equatable {
     private func sidebar(short: Bool) -> some View {
         let routes = AOMSidebarRoutes(raw: favoritesRaw, showsActivity: showsActivity, selected: selected)
         let pinned = routes.favorites
+        // 9.0-d: Now (Today, Recap) first, then Favorites, then Make,
+        // Arrange, Run and Machine, each foldable.
         return List(selection: selection) {
-            navigationItem(.home, pinned: pinned)
+            ForEach(routes.sections.filter { $0.id == .now }) { section in groupSection(section, pinned: pinned) }
             if !pinned.isEmpty {
                 Section {
                     ForEach(pinned) { tab in navigationItem(tab, pinned: pinned) }
@@ -349,39 +402,71 @@ struct AOMSidebar: View, Equatable {
                             favoritesRaw = AOMSidebarFavorites.moving(favoritesRaw, expected: pinned,
                                                                      from: source, to: destination)
                         }
-                } header: { sectionHeader("Favorites") }
+                } header: { if !rail { sectionHeader("Favorites") } }
             }
-            ForEach(routes.sections) { section in
-                Section {
-                    ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned) }
-                } header: { sectionHeader(section.id.rawValue) }
-            }
+            ForEach(routes.sections.filter { $0.id != .now }) { section in groupSection(section, pinned: pinned) }
         }
         .listStyle(.sidebar)
-        // Keep the system row height on small windows. A tall window has
-        // room for a larger pointer target without hiding the last tool.
-        .environment(\.defaultMinListRowHeight, short ? AOMSize.rowSingle : AOMSpace.x8)
+        .modifier(AOMSidebarRailLabels(rail: rail))
+        .scrollContentBackground(.hidden)
+        .background { sidebarBackground }
+        // 9.0-d: 28 pt rows (spec), the system sidebar's medium height.
+        .environment(\.defaultMinListRowHeight, AOMSize.sidebarRow)
         .aomSidebarBar(edge: .top) {
-            HStack(spacing: AOMSpace.x2) {
-                AOMSidebarLauncher(keys: paletteKeys)
-                engineSwitch
+            Group {
+                if rail {
+                    VStack(spacing: AOMSpace.x1) {
+                        railToggle
+                        AOMSidebarLauncher(keys: paletteKeys, iconOnly: true)
+                    }
+                } else {
+                    HStack(spacing: AOMSpace.x2) {
+                        AOMSidebarLauncher(keys: paletteKeys)
+                        engineSwitch
+                        railToggle
+                    }
+                }
             }
-            .padding(.horizontal, AOMSpace.rowInset)
+            .padding(.horizontal, rail ? 0 : AOMSpace.rowInset)
             .padding(.vertical, AOMSpace.x1)
         }
         .contentMargins(.bottom, AOMSpace.x2, for: .scrollContent)
         .aomSidebarBar(edge: .bottom, spacing: AOMSpace.x2) {
-            sidebarFooter(pinned: pinned, short: short)
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                // A short window keeps the dots in the footer's own row.
+                if rail || !short {
+                    AOMContextSwitcher(rail: rail)
+                        .padding(.horizontal, rail ? 0 : AOMSpace.rowInset)
+                        .frame(maxWidth: rail ? .infinity : nil)
+                }
+                if rail {
+                    Button { openSettings() } label: {
+                        Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
+                            .frame(width: AOMSpace.x8, height: AOMSpace.x8).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless).help("Settings (⌘,)")
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, AOMSpace.x2)
+                } else {
+                    sidebarFooter(pinned: pinned, short: short)
+                }
+            }
         }
         .accessibilityElement(children: .contain)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("sidebar.groups", ["groups": routes.sections.map(\.id.rawValue), "rail": rail,
+                                              "collapsed": collapsedRaw])
+#endif
     }
 
     private func sidebarFooter(pinned: [AOMMainTab], short: Bool) -> some View {
         HStack(spacing: AOMSpace.x1) {
+            if short { AOMContextSwitcher() }
             Button { openSettings() } label: {
                 Label("Settings", systemImage: "gearshape")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(minHeight: AOMSpace.x8)
+                    .labelStyle(AOMSidebarFooterLabelStyle(iconOnly: short))
+                    .frame(maxWidth: short ? nil : .infinity, alignment: .leading)
+                    .frame(minWidth: AOMSpace.x8, minHeight: AOMSpace.x8)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
@@ -425,7 +510,7 @@ struct AOMSidebar: View, Equatable {
             }
             ForEach(AOMFeatureGroup.allCases) { group in
                 Section {
-                    ForEach(group.tabs, id: \.self) { tab in
+                    ForEach(group.tabs.filter { $0 != .home }, id: \.self) { tab in
                         Toggle(isOn: Binding(get: { favorites.contains(tab) }, set: { pinned in
                             favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: pinned)
                         })) {
@@ -433,7 +518,7 @@ struct AOMSidebar: View, Equatable {
                         }
                         .disabled(!favorites.contains(tab) && favorites.count >= AOMSidebarFavorites.limit)
                     }
-                } header: { sectionHeader(group.rawValue) }
+                } header: { sectionHeader(group.title) }
             }
         } label: {
             Label("Choose favorite pages", systemImage: favorites.isEmpty ? "star" : "star.fill")
@@ -573,8 +658,9 @@ struct AOMSidebar: View, Equatable {
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .background {
-            if tab == .insights, AOMPreviewSection.enabled {
-                AOMPreviewSection(name: "sidebar.activity", facts: ["selected": selected == tab])
+            // The minimum-size check measures the sidebar's last row (9.0: System Tools).
+            if tab == AOMMainTab.displayOrder.last, AOMPreviewSection.enabled {
+                AOMPreviewSection(name: "sidebar.last", facts: ["selected": selected == tab])
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
@@ -583,6 +669,24 @@ struct AOMSidebar: View, Equatable {
         .help("\(tab.title) · \(hint)")
         .accessibilityHint(Text(hint))
         .contextMenu { rowMenu(tab, pinned: pinned) }
+    }
+}
+
+/// Settings in the footer: its name, or the gear alone on a short window.
+private struct AOMSidebarFooterLabelStyle: LabelStyle {
+    let iconOnly: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        if iconOnly { configuration.icon } else { Label(configuration) }
+    }
+}
+
+/// 9.0-d: the icon rail draws each row's glyph alone, centred.
+private struct AOMSidebarRailLabels: ViewModifier {
+    let rail: Bool
+
+    func body(content: Content) -> some View {
+        if rail { content.labelStyle(.iconOnly) } else { content }
     }
 }
 
@@ -944,8 +1048,24 @@ struct AOMHistoryMenuItems: View {
 /// shortcut is shown whenever it fits; help includes it at every width.
 private struct AOMSidebarLauncher: View {
     let keys: String
+    /// 9.0-d: the icon rail shows the launcher's glyph alone.
+    var iconOnly = false
 
     var body: some View {
+        if iconOnly {
+            Button { AOMLauncherController.shared.show() } label: {
+                Label("Launcher", systemImage: "command").labelStyle(.iconOnly)
+                    .frame(width: AOMSpace.x8, height: AOMSpace.x8).contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Search apps, commands and settings (\(keys))")
+            .accessibilityLabel("Open the launcher")
+        } else {
+            full
+        }
+    }
+
+    private var full: some View {
         Button { AOMLauncherController.shared.show() } label: {
             HStack(spacing: AOMSpace.x2) {
                 Label("Launcher", systemImage: "command")
@@ -1042,10 +1162,14 @@ extension FocusedValues {
 struct AOMShellCommandMenus: Commands {
     @FocusedValue(\.aomShellCommands) private var shell
     @AppStorage(AOMSidebarDensity.key) private var compactSidebar = false
+    @AppStorage(AOMSidebarDensity.railKey) private var railSidebar = false
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
             Toggle("Compact Sidebar", isOn: $compactSidebar)
+            // 9.0-d: ⌘S in the main window (a menu key would take ⌘S from
+            // the capture and clipboard editors' Save).
+            Toggle("Icon Sidebar (⌘S)", isOn: $railSidebar)
         }
         CommandMenu("Controls") {
             Button(shell?.engineOn == false ? "Resume AOM" : "Pause AOM") { shell?.toggleEngine() }
@@ -1066,6 +1190,9 @@ struct AOMShellCommandMenus: Commands {
 /// Workbench 2 (D08): the sidebar's two widths.
 enum AOMSidebarDensity {
     static let key = "AOMSidebarCompact"
+    /// 9.0-d: the icon rail (⌘S) and the folded groups.
+    static let railKey = "AOMSidebarRail"
+    static let collapsedKey = "AOMSidebarCollapsed"
     static func minimum(compact: Bool) -> CGFloat { compact ? AOMSize.sidebarCompactMin : AOMSize.sidebarMin }
     static func ideal(compact: Bool) -> CGFloat { compact ? AOMSize.sidebarCompactIdeal : AOMSize.sidebarIdeal }
 }

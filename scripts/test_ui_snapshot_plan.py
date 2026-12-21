@@ -187,7 +187,7 @@ class SnapshotPlanTests(unittest.TestCase):
             for width in (800, 920, 1100):
                 self.assertTrue(any(row.startswith(f"settings-shortcuts-{width}-{mode} 2 "
                                f"--aom-preview-settings --aom-preview-settings-width {width} ") for row in rows))
-            for page in ("workspace", "activity"):
+            for page in ("workspace", "last"):
                 self.assertTrue(any(row.startswith(f"sidebar-{page}-contrast-{mode} 1 ")
                                     and "--aom-preview-sidebar-shown --aom-preview-accessibility increase-contrast" in row
                                     for row in rows))
@@ -265,7 +265,7 @@ class SnapshotPlanTests(unittest.TestCase):
             def tools(height=302, filtered=False, overview=False):
                 head = dict(state="running", overview=overview, appearance="light", size=[700, 38], visible=[700, 38])
                 grid = dict(count=12, filtered=filtered, appearance="light", size=[700, 302], visible=[700, height])
-                sample(key, "Workspace", [980, 652], sections={"workspace.status": head, "workspace.tools": grid})
+                sample(key, "Today", [980, 652], sections={"workspace.status": head, "workspace.tools": grid})
             tools()
             PLAN.check_fixture(out, key, "light")
             for changed in (dict(height=230), dict(filtered=True), dict(overview=True)):
@@ -284,7 +284,7 @@ class SnapshotPlanTests(unittest.TestCase):
                     PLAN.check_fixture(out, key, "light")
 
             key = "workspace-customize"
-            def sheet(title="Workspace", height=22, recent=True):
+            def sheet(title="Today", height=22, recent=True):
                 marker = dict(size=[180, 22], visible=[180, height], appearance="light", toolGroups=False, recent=recent)
                 sample(key, "", [480, 420], sections={"workspace.customize": marker},
                        sheetParent={"title": title, "frame": [1320, 860]})
@@ -476,7 +476,7 @@ class SnapshotPlanTests(unittest.TestCase):
         standard = dict(review, count=2 * (13 + len(PLAN.DESIGN_EXTRAS)))
         rows = self.enumerate(standard)
         for mode in ("light", "dark"):
-            self.assertTrue(any(row.startswith(f"sidebar-activity-{mode} 1 --aom-preview-tab 8")
+            self.assertTrue(any(row.startswith(f"sidebar-last-{mode} 1 --aom-preview-tab 7")
                                 and "--aom-preview-sidebar-shown" in row for row in rows))
             self.assertTrue(any(row.startswith(f"clipboard-ages-{mode} ") for row in rows))
             self.assertTrue(any(row.startswith(f"audio-effects-applied-{mode} ")
@@ -577,17 +577,17 @@ class SnapshotPlanTests(unittest.TestCase):
         info = dict(frame=[980, 652], requested=[980, 652], contentLayoutRect=[980, 600],
                     png=[1960, 1304], backingScaleFactor=2, reached=True,
                     sections={"sidebar.layout": dict(narrow=True, shown=True, appearance="light"),
-                              "sidebar.activity": dict(row),
+                              "sidebar.last": dict(row),
                               "sidebar.footer": dict(appearance="light", top=45)})
         PLAN.check_sidebar(info, selected=True, mode="light", shown=True)
         for change in (dict(bottom=50), dict(visibleHeight=22), dict(hittable=False), dict(nativeSelected=False)):
-            info["sections"]["sidebar.activity"] = dict(row, **change)
+            info["sections"]["sidebar.last"] = dict(row, **change)
             with self.assertRaises(ValueError):
                 PLAN.check_sidebar(info, selected=True, mode="light", shown=True)
         info["sections"]["sidebar.layout"]["shown"] = False
         with self.assertRaises(ValueError):
             PLAN.check_sidebar(info, selected=True, mode="light", shown=False)
-        del info["sections"]["sidebar.activity"], info["sections"]["sidebar.footer"]
+        del info["sections"]["sidebar.last"], info["sections"]["sidebar.footer"]
         PLAN.check_sidebar(info, selected=True, mode="light", shown=False)
         info["contentLayoutRect"][1] = 652
         with self.assertRaises(ValueError):

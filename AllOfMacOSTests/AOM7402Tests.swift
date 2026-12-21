@@ -111,7 +111,9 @@ final class AOM7402Tests: XCTestCase {
         XCTAssertEqual(Set(order), Set(AOMMainTab.allCases))
         XCTAssertEqual(order.first, .home)
         XCTAssertEqual(AOMMainTab.home.pageShortcutLabel, "⌘1")
-        XCTAssertEqual(AOMMainTab.capture.pageShortcutLabel, "⌘2", "the first page of the first group")
+        // 9.0-d: Now holds Today and Recap; Make starts at ⌘3.
+        XCTAssertEqual(AOMMainTab.insights.pageShortcutLabel, "⌘2", "Recap, beside Today in Now")
+        XCTAssertEqual(AOMMainTab.capture.pageShortcutLabel, "⌘3", "the first page of Make")
         XCTAssertTrue(AOMMainTab.allCases.allSatisfy { $0.pageShortcut != nil }, "every page has a shortcut")
         XCTAssertEqual(Set(AOMMainTab.allCases.compactMap(\.pageShortcutLabel)).count, AOMMainTab.allCases.count, "no two alike")
         XCTAssertEqual(AOMMainTab.displayOrder[9].pageShortcutLabel, "⌥⌘1")

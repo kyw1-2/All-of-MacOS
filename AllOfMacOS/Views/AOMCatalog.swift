@@ -12,10 +12,11 @@ extension AOMFeatureGroup {
     /// The group in one line, as Welcome introduces it.
     var summary: String {
         switch self {
-        case .create: "Screenshots, recordings and text from the screen; everything you copy; actions for selected text."
-        case .organize: "A file shelf, rules that tidy folders, and idle apps and breaks handled for you."
-        case .automate: "Gestures, keys and mouse buttons that run actions; windows that snap into place."
-        case .system: "Every app's sound, the menu bar's icons, utilities and how you use your Mac."
+        case .now: "What comes next today, and a weekly look back at what AOM did."
+        case .make: "Screenshots, recordings and text from the screen; everything you copy; actions for selected text."
+        case .arrange: "Windows that snap into place, the menu bar's icons, and a shelf and shortcuts for files."
+        case .run: "Gestures, keys and mouse buttons that run actions; rules that tidy folders; Focus rounds and breaks."
+        case .machine: "Every app's sound and the equalizer; network, battery, storage and cleanup utilities."
         }
     }
 }

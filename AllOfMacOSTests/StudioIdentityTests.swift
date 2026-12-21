@@ -42,14 +42,15 @@ final class StudioIdentityTests: XCTestCase {
 
     func testActionBarRelatedToolsStayInTheTaskFamily() {
         for group in AOMFeatureGroup.allCases {
-            for tab in group.tabs {
+            for tab in group.tabs where tab != .home {
                 let related = AOMActionBarModel.related(to: tab)
                 XCTAssertFalse(related.contains(tab))
                 XCTAssertEqual(Set(related), Set(group.tabs).subtracting([tab]))
             }
         }
-        // Workspace points at the first tool of every family.
-        XCTAssertEqual(AOMActionBarModel.related(to: .home), AOMFeatureGroup.allCases.compactMap(\.tabs.first))
+        // Today points at the first tool of every other family.
+        XCTAssertEqual(AOMActionBarModel.related(to: .home),
+                       AOMFeatureGroup.allCases.filter { $0 != .now }.compactMap(\.tabs.first))
     }
 
     func testEveryQuickActionBelongsToExactlyOnePage() {

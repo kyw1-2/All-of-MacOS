@@ -2,15 +2,31 @@ import AOMCore
 import SwiftUI
 
 /// Shared by the sidebar, feature directory and command search. Persisted tab IDs stay stable.
+/// 9.0-d (redesign spec, "사이드바"; Linear's and Arc's grouped sidebars):
+/// five groups by what a person is doing — Now (Today, Recap), Make,
+/// Arrange, Run and Machine — in place of 8.18's four.
 enum AOMFeatureGroup: String, CaseIterable, Identifiable {
-    case create = "Capture & Collect", organize = "Organize & Focus"
-    case automate = "Automate & Control", system = "Mac & Activity"
+    case now, make, arrange, run, machine
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .now: "Now"
+        case .make: "Make"
+        case .arrange: "Arrange"
+        case .run: "Run"
+        case .machine: "Machine"
+        }
+    }
+
     var tabs: [AOMMainTab] {
         switch self {
-        case .create: [.capture, .clipboard, .textActions]
-        case .organize: [.files, .folderRules, .focus]
-        case .automate: [.gestures, .snapping]
-        case .system: [.audio, .menuBar, .tools, .insights]
+        case .now: [.home, .insights]
+        case .make: [.capture, .clipboard, .textActions]
+        case .arrange: [.snapping, .menuBar, .files]
+        case .run: [.gestures, .folderRules, .focus]
+        case .machine: [.audio, .tools]
         }
     }
 }
