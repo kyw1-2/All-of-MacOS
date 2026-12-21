@@ -83,7 +83,9 @@ final class WorkspaceInteractionTests: XCTestCase {
             let routes = AOMSidebarRoutes(raw: raw, showsActivity: false, selected: selected)
             XCTAssertEqual(routes.favorites, pins)
             XCTAssertFalse(routes.sections.contains { $0.tabs.isEmpty })
-            let tabs = [AOMMainTab.home] + routes.favorites + routes.sections.flatMap(\.tabs)
+            // 9.0-d: Today leads the Now group instead of sitting above the list.
+            let tabs = routes.favorites + routes.sections.flatMap(\.tabs)
+            XCTAssertEqual(routes.sections.first?.tabs.first, .home)
             XCTAssertEqual(Set(tabs).count, tabs.count)
             XCTAssertTrue(tabs.contains(selected))
             XCTAssertEqual(tabs.contains(.insights), selected == .insights)
