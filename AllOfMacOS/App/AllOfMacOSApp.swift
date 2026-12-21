@@ -160,7 +160,7 @@ struct AllOfMacOSApp: App {
                 Divider()
                 AOMSearchMenuItem(showLauncher: { AOMLauncherController.shared.show() },
                                   showPreview: { appState.showingCommandPalette = true })
-                Button("Customize Workspace…") {
+                Button("Customize All Tools…") {
                     appDelegate.showMainWindow()
                     appState.selectedMainTab = .home
                     AOMWorkspaceLayout.shared.customizeRequested = true

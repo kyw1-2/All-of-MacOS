@@ -106,16 +106,22 @@ struct AOMHomeView: View {
         let snapshot = WorkspaceSnapshot(home: self)
         ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                if showsOverview { WorkspaceGreeting(today: week(snapshot.runs).last) }
-                workspaceStart(snapshot.hero)
-                if storeStatus.value.recording { recordingStrip }
                 if showsOverview {
+                    // 9.0-e: Today — the header, the day's ribbon, the board
+                    // of what comes next, Ready to turn on and six tools.
+                    AOMTodaySection(width: contentWidth + AOMSpace.pageMargin * 2,
+                                    status: Self.todayStatus(snapshot.hero),
+                                    statusPreview: todayPreviewName(snapshot.hero),
+                                    modulesOn: Self.modulesOn(snapshot.hero),
+                                    openPage: { appState.selectedMainTab = $0 })
+                    if storeStatus.value.recording { recordingStrip }
                     if !snapshot.attention.isEmpty { notices(snapshot.attention, suggestions: false) }
                     runningNow
                     if snapshot.showsSetup { setupCard(snapshot) }
-                    workbench(snapshot)
                     if !snapshot.suggestions.isEmpty { notices(snapshot.suggestions, suggestions: true) }
                 } else {
+                    workspaceStart(snapshot.hero)
+                    if storeStatus.value.recording { recordingStrip }
                     AOMFeatureDirectory(query: $directoryQuery, scope: $directoryScope, focusSearch: $focusDirectorySearch)
                         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { focusDirectorySearch = true })
                     if layout.shows(.quickActions) { quickActions(snapshot.runs) }
@@ -151,19 +157,19 @@ struct AOMHomeView: View {
             // views in a toolbar", not in the main window area): Now / All
             // Tools is the page's view switch, where Finder keeps its own.
             ToolbarItem(placement: .primaryAction) {
-                Picker("Workspace view", selection: Binding(get: { showsOverview }, set: { showsOverview = $0 })) {
-                    Text("Now").tag(true)
+                Picker("Today view", selection: Binding(get: { showsOverview }, set: { showsOverview = $0 })) {
+                    Text("Today").tag(true)
                     Text("All Tools").tag(false)
                 }
                 .aomSegmented().labelsHidden().frame(width: AOMSize.workspaceModeWidth)
-                .help("Now: start a task or continue recent work. All Tools: every module.")
+                .help("Today: what comes next. All Tools: every module.")
             }
             // View options, then the page's one primary action (b.3).
             ToolbarItem(placement: .primaryAction) {
                 Button { showsCustomize = true } label: {
-                    Label("Customize Workspace", systemImage: "slider.horizontal.3")
+                    Label("Customize All Tools", systemImage: "slider.horizontal.3")
                 }
-                .help("Choose and order what Workspace shows")
+                .help("Choose and order what All Tools shows")
             }
             ToolbarItem(placement: .primaryAction) {
                 Button(action: newAutomation) {
@@ -304,6 +310,29 @@ struct AOMHomeView: View {
         }
     }
 
+    /// 9.0-e: the engine in a word for Today's pill.
+    static func todayStatus(_ state: WorkspaceHeroState) -> String {
+        switch state {
+        case .running: return "Running"
+        case .paused: return "Paused"
+        case .automationsPaused: return "Automations paused"
+        case .blocked: return "Needs access"
+        }
+    }
+
+    static func modulesOn(_ state: WorkspaceHeroState) -> Int {
+        if case let .running(on, _, _, _) = state { return on }
+        return 0
+    }
+
+    private func todayPreviewName(_ state: WorkspaceHeroState) -> String {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        return state.previewName
+#else
+        return ""
+#endif
+    }
+
     /// 7.65: the Setup Guide is All Tools' last scope, its search focused.
     private func showGuide() {
         showsOverview = false
@@ -389,7 +418,7 @@ struct AOMHomeView: View {
             guard let layout else { return }
             let shown = layout.show(receipt, undoManager: undoManager)
             if !shown, layout.hidden.contains(id) {
-                toast?.show("Workspace changed. Choose what to show in Customize Workspace.", tone: .neutral)
+                toast?.show("All Tools changed. Choose what to show in Customize All Tools.", tone: .neutral)
             }
         }
     }
@@ -417,7 +446,7 @@ struct AOMHomeView: View {
         Button("Hide from Workspace") {
             hide(AOMWorkspaceLayout.tileID(module), name: "Tile", title: module.title)
         }
-        Button("Customize Workspace…") { showsCustomize = true }
+        Button("Customize All Tools…") { showsCustomize = true }
     }
 
     private func newAutomation() {
@@ -1165,7 +1194,7 @@ struct AOMHomeView: View {
             if layout.canMove(kind, by: -1) { Button("Move Earlier") { move(kind, by: -1) } }
             if layout.canMove(kind, by: 1) { Button("Move Later") { move(kind, by: 1) } }
             Button("Remove from Quick Actions", role: .destructive) { hide(kind.layoutID, name: "Quick Action", title: kind.title) }
-            Button("Customize Workspace…") { showsCustomize = true }
+            Button("Customize All Tools…") { showsCustomize = true }
         }
     }
 
@@ -1560,7 +1589,7 @@ private struct WorkspaceAttentionRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Hide this suggestion. Restore it in Customize Workspace.")
+                .help("Hide this suggestion. Restore it in Customize All Tools.")
                 .accessibilityLabel("Hide suggestion: \(item.text)")
             }
         }

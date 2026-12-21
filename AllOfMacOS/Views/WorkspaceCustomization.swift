@@ -300,7 +300,7 @@ struct WorkspaceCustomizeSheet: View {
             HStack(spacing: AOMSpace.x3) {
                 AOMModuleBadge(symbol: "slider.horizontal.3", size: AOMIcon.tileBadge)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text("Customize Workspace")
+                    Text("Customize All Tools")
                         .aomText(AOMFont.title, AOMColor.text)
                     Text("Choose what appears on Now. Status and important alerts stay visible.")
                         .aomText(AOMFont.callout, AOMColor.textSecondary)

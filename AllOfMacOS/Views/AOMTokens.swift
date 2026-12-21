@@ -203,6 +203,8 @@ enum AOMSize {
     static let contextDot: CGFloat = 12
     static let contextRing: CGFloat = 1.5
     static let contextDash: [CGFloat] = [2, 2]
+    /// Today's tool chips: the least width of one.
+    static let todayChip: CGFloat = 180
     static let boardRowLimit = 6
     /// Recap's poster.
     static let recapPoster: CGFloat = 280
