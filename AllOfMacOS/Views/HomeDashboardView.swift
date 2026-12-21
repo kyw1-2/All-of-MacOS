@@ -484,8 +484,8 @@ struct AOMHomeView: View {
         let pins = triggers.filter(\.isFavorite)
         let kinds = layout.visibleQuickActions
         let total = pins.count + kinds.count
-        let columns = AOMTodayActions.columns(width: contentWidth)
-        let folded = AOMTodayActions.foldedCount(columns: columns)
+        let columns = AOMTodayActionGrid.columns(width: contentWidth)
+        let folded = AOMTodayActionGrid.foldedCount(columns: columns)
         let shown = showsAllActions ? total : min(total, folded)
         return AOMTodayActions(total: total, columns: columns, expanded: total > folded ? $showsAllActions : nil) {
             ForEach(pins.prefix(shown)) { pinTile($0) }

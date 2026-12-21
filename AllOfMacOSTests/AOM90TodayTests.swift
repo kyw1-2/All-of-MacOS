@@ -95,11 +95,11 @@ final class AOM90TodayTests: XCTestCase {
     /// One row, or two where a row holds few; Show All appears only when
     /// something is folded away.
     func testQuickActionsFillWholeRows() {
-        XCTAssertEqual(AOMTodayActions<EmptyView>.columns(width: 1_040), 6)
-        XCTAssertEqual(AOMTodayActions<EmptyView>.columns(width: 700), 4)
-        XCTAssertEqual(AOMTodayActions<EmptyView>.columns(width: 200), 2)
-        XCTAssertEqual(AOMTodayActions<EmptyView>.foldedCount(columns: 6), 6)
-        XCTAssertEqual(AOMTodayActions<EmptyView>.foldedCount(columns: 4), 8)
+        XCTAssertEqual(AOMTodayActionGrid.columns(width: 1_040), 6)
+        XCTAssertEqual(AOMTodayActionGrid.columns(width: 700), 4)
+        XCTAssertEqual(AOMTodayActionGrid.columns(width: 200), 2)
+        XCTAssertEqual(AOMTodayActionGrid.foldedCount(columns: 6), 6)
+        XCTAssertEqual(AOMTodayActionGrid.foldedCount(columns: 4), 8)
         XCTAssertEqual(Array(WorkspaceQuickActionKind.allCases.prefix(6)),
                        [.captureArea, .recordScreen, .copyText, .clipboardHistory, .windowSwitcher, .dropShelf])
     }

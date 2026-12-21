@@ -1,17 +1,49 @@
-## [9.0.0] - 2026-12-22 — One island, menu bar pages, Today, a new sidebar, launcher, Settings and Recap
+## [9.0.0] - 2026-12-22 — A new look, Today, Recap, one island, a panel like Control Center, and six small utilities
 
-- A new look throughout, from the redesign spec and its seven mockups. Surfaces come from three numbers — a base hue, your highlight colour and contrast — set in Settings › Appearance with Light and Dark previews side by side. Today's greeting, Recap's sentence and the figures on boards, meters and the island use SF Pro Expanded; everything else keeps the system's default width.
-- One island: the Live Strip and the volume, brightness, snap and capture HUDs are now one black island growing from the notch (a capsule on a display without one). It shows the most urgent thing (an agent waiting, a recording, a class within ten minutes, a Focus round, a Paste Runbook), a second one as a small circle beside it, a value you just changed for 1.6 s, and opens on hover. It stays out of screenshots and is gone when nothing runs. Settings › Menu Bar has Separate HUD windows if you prefer the old ones.
-- Contexts: Class, Build and Everyday. AOM guesses one from your calendar, the front app and the active scene, or you choose (⌃1 to ⌃3 in the sidebar; choosing it again goes back to Auto). Its colour shows in only three places — the sidebar, the island's rim and a dot on AOM's icon — and Increase Contrast turns the colour off and shows its name instead.
-- Menu bar in pages: Now (a quick-entry field, the next three things, a small day ribbon, Start Focus, Capture and Clipboard), System (the meters) and Tools (tiles at 1×1, 2×1 or 2×2 that you resize, reorder, remove and add with Edit Controls). System and Tools can have their own menu bar icons, off by default.
-- Sidebar: five groups — Now, Make, Arrange, Run, Machine — that fold, a step darker than the page. ⌘S folds it to an icon rail. Workspace is now Today and Activity is Recap; ⌘1 to ⌘9 and the View menu follow the new order.
-- Today: the greeting and date, the day as a ribbon of classes, events and Focus rounds, and a departure board of what comes next — the time large and its state in a word — then Ready to Turn On and six tools. All Tools keeps the directory.
-- Launcher: a larger search line with scope chips All ⌘0, Tools ⌘1, Clips ⌘2, Captures ⌘3, Files ⌘4 and Actions ⌘5 (Apps stays on ⌃⇥). Running a row by number moves from ⌘1–⌘9 to ⌃1–⌃9; if you turned on macOS's "Switch to Desktop" shortcuts on ⌃1–⌃9, those win. Quick Keys: give a command, scene, script or snippet a short key (⌘K › Set Quick Key…) and typing it puts that row first. The launcher now opens compact — only the search line — until you type or press ↓; turn that off in Settings › Shortcuts › Open compact.
-- Settings in System Settings' layout: a 780 × 560 window (down to 680 × 480) with a sidebar — General, Appearance, Shortcuts, Contexts; Modules with each tool's settings under it; Privacy (was Permissions), AI, Advanced (was Data) and About. Search results are grouped by path, such as "Appearance › Theme".
-- Recap replaces Activity: a poster of this week — one sentence, automation runs, Focus minutes, and captures and copies, each against your own last week ("+12 % vs last week"), with seven day bars and Save as Image (a PNG with no app names or window titles). In your first week it says so and compares nothing. Below it, an hour-by-day heatmap of the last seven days: choose a square and the log shows that hour. The log's days fold; the period chart, totals and most-used inputs fold under it; Ready to Turn On stays at the end.
-- Capture cards are 220 wide by default, three to a stack at the bottom left, and the island says Captured as one arrives. The clipboard strip's square cards are 180 by default and drag between 140 and 240.
-- Tool pages keep their content; the header is one line with the title, a status pill and at most three actions, and an empty page is a sentence and one large button instead of a big symbol.
-- The design rules in DESIGN.md changed only where the spec retires them, each listed with its reason. Every UI change follows the spec's sources, listed with how each was checked in docs/AOM-9.0-UI-References.md together with the 403 references 8.18 collected. No code was copied from any reference, and no decompiled code was used.
+**The look**
+
+- AOM now looks like one of the Mac's own apps: a light grey page with white cards, the system's glass sidebar, and every tool with its own coloured icon, the same one in the sidebar, the launcher, the panel, Settings and on its page. Figures are SF Rounded and roll when they change; amounts are rings. The page is neutral by default; Settings › Appearance sets the base hue, the highlight colour and the contrast, with Light and Dark previews side by side.
+- Sidebar: five groups (Now, Make, Arrange, Run, Machine) that fold, a Search field across the top, and one row at the bottom with the AOM is on switch, the context, More and Settings. ⌘S folds it to icons. ⌘1 to ⌘9 and the View menu follow the new order.
+- Settings has System Settings' layout: a sidebar with each tool under Modules, a page per tool that opens on its icon, name and switch, and search results grouped by path. Permissions is now Privacy and Data is Advanced.
+
+**Pages**
+
+- Today replaces Workspace. It opens on a sky that follows the clock, with your greeting, what comes next and the day from 09 to 24; then what needs you, Up Next beside a Focus clock and This Mac, your pinned automations and quick actions as tiles, and the last captures and copies. Customize Today hides cards and orders the actions. All Tools lists every page and fourteen utilities.
+- Recap replaces Activity: a poster of your week (one sentence, automation runs, Focus minutes, captures and copies, each against your own last week in words) with Save as Image, which leaves out app names and window titles; then the week hour by hour as dots, where choosing one narrows the log to that hour. In your first week it says so and compares nothing.
+- Focus is one large ring, lengths to pick with one click, and Start Focus. System Tools opens on Mac Health: a score, a word for it, and only the things that cost points, each with the button that settles it.
+- Window Tiling's map shows a desktop with the zones as windows. The Audio page's signal path is a line of icons that light up while a stage is applied. An automation's steps take the colour of what they touch, as in Shortcuts.
+
+**Launcher, panel and island**
+
+- Launcher: a larger search line with scopes (All ⌘0, Tools ⌘1, Clips ⌘2, Captures ⌘3, Files ⌘4, Actions ⌘5, and Apps), Quick Keys (⌘K › Set Quick Key… puts a command first when you type its key), and a compact form that is only the search line until you type or press ↓. Running a row by number moves from ⌘1–⌘9 to ⌃1–⌃9; if macOS's "Switch to Desktop" shortcuts use those, they win.
+- Menu bar panel, rebuilt like Control Center: Now (a quick-entry field, the next three things, the day, four ways to start), System (Mac Health and four rings) and Tools (tiles in three sizes that you resize, reorder, remove and add). System and Tools can have menu bar icons of their own.
+- One island: the Live Strip and the volume, brightness, snap and capture HUDs are one black island growing from the notch, or a capsule on a display without one. It shows the most urgent thing, a second one beside it, a value you just changed for 1.6 s, and opens on hover. It stays out of screenshots. Settings › Menu Bar › Separate HUD windows brings the old ones back.
+- Contexts: Class, Build and Everyday, guessed from your calendar, the front app and the active scene, or chosen by you.
+
+**New**
+
+- Timers: type "timer 10", "timer 25m tea" or "타이머 10분" in the launcher or the panel. They show on the island and the Focus page, can be paused or given a minute more, and survive quitting AOM.
+- Mirror: your camera and a microphone level in a small window before a meeting. The microphone is used only when you ask, and nothing is recorded.
+- Cleaning Mode: blacks out the screens and locks the keys for a minute so you can wipe them; hold Esc for two seconds to end it early.
+- Color Studio: pick a colour from the screen, copy it as HEX, RGB, HSL, OKLCH, SwiftUI or NSColor, and check its contrast against black and white.
+- QR codes and passwords: type "qr" and some text, or "password 20". A password goes to the clipboard marked as concealed, so it is not kept in clipboard history.
+- Show Cheat Sheet now lists the front app's own menu shortcuts beside AOM's, searchable; a click runs one.
+
+**Better**
+
+- 2FA Codes: click anywhere on an account to copy its code; each has its own colour and a ring for the time left. Convert Media: files as rows with a picture and their size, formats to pick with one click, what each copy saved, and a drop anywhere in the window.
+- Capture cards are 220 wide, three to a stack at the bottom left. The clipboard strip's cards are square, 180 by default, and drag between 140 and 240.
+- The compact launcher no longer runs a row you can't see when you press Return.
+
+**Lighter**
+
+- About 5,300 lines are gone: the old Workspace hub and its caches, the panel's previous layout, the Live Strip's drawing, three older icon styles and code nothing reached. A new automation run or copy no longer makes the home page read the gesture log or count your week again.
+- Mission Control is looked for twice a second only while someone is using the Mac, and less often once its openings are known to be announced. Lists ask for an app's icon once instead of on every redraw. The launcher listens to its 25 sources through one subscription.
+
+**Notes**
+
+- Not tried on a real Mac before this release: choosing Class from the calendar, Mirror, Cleaning Mode, picking a colour, and a timer's sound. Everything else was checked with the test suite and pictures of every page.
+- The design follows 174 outside sources gathered for it and the 113 of the redesign spec, listed in docs/AOM-9.0-UI-References.md with how each was checked. No code was copied from any of them. Other apps' decompiled binaries on the Oracle server were used only to count which public macOS APIs they call; no decompiled code was used.
 
 ## [8.18.0] - 2026-12-21 — The Live Strip, coding agent alerts, menu bar tokens and D-days, Focus plans, Type Text from the Keychain
 

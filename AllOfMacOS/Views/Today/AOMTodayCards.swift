@@ -259,22 +259,24 @@ struct AOMTodayNoteRow: View {
 
 // MARK: - Quick actions
 
-/// Ways to start something, as Shortcuts draws its tiles. One row, or two
-/// where a row holds few, until Show All.
+/// How many quick actions sit side by side, and how many before Show All.
+enum AOMTodayActionGrid {
+    /// Pure: as many tiles as fit side by side, two to six.
+    static func columns(width: CGFloat) -> Int {
+        min(6, max(2, Int((width + AOMSpace.x3) / (AOMSize.todayChip + AOMSpace.x3))))
+    }
+
+    /// Pure: one row, or two where a row holds few.
+    static func foldedCount(columns: Int) -> Int { columns >= 5 ? columns : columns * 2 }
+}
+
+/// Ways to start something, as Shortcuts draws its tiles.
 struct AOMTodayActions<Tiles: View>: View {
     let total: Int
     let columns: Int
     /// Nil when everything already fits.
     var expanded: Binding<Bool>?
     @ViewBuilder let tiles: Tiles
-
-    /// Pure: as many tiles as fit side by side, two to six.
-    static func columns(width: CGFloat) -> Int {
-        min(6, max(2, Int((width + AOMSpace.x3) / (AOMSize.todayChip + AOMSpace.x3))))
-    }
-
-    /// Pure: how many show before Show All.
-    static func foldedCount(columns: Int) -> Int { columns >= 5 ? columns : columns * 2 }
 
     var body: some View {
         if total > 0 {

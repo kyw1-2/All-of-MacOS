@@ -21,7 +21,7 @@ enum PinnedContent: Equatable {
         case .text: return "Text"
         case .code: return "Code"
         case .link: return "Link"
-        case .color: return "Colour"
+        case .color: return "Color"
         case .ocrExcerpt: return "Text from Capture"
         }
     }
@@ -191,7 +191,7 @@ final class ReferenceCardController {
         }
         let code = ClipboardIntelligence.shared.itemClass(entry) == .code
         guard let text = entry.text, let content = PinnedContent.classify(text, looksLikeCode: code) else {
-            GestureHUD.shared.show(title: "Nothing to Pin", detail: "Only text, links, code and colours become cards")
+            GestureHUD.shared.show(title: "Nothing to Pin", detail: "Only text, links, code and colors become cards")
             return
         }
         pin(content, source: entry.sourceName)
