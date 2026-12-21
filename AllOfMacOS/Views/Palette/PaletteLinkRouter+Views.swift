@@ -188,7 +188,7 @@ struct PaletteLinkRouterSettingsView: View {
                 Label {
                     Text(browser.name)
                 } icon: {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: browser.url.path))
+                    Image(nsImage: AOMIconCache.file(browser.url.path))
                 }
                 .tag(browser.bundleID)
             }

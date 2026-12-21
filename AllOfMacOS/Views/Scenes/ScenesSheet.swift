@@ -236,7 +236,7 @@ struct SceneEditor: View {
             ForEach(apps.wrappedValue) { app in
                 HStack {
                     if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 18, height: 18)
+                        Image(nsImage: AOMIconCache.file(url.path)).resizable().frame(width: 18, height: 18)
                     }
                     Text(app.name)
                     Spacer()

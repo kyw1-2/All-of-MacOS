@@ -1,29 +1,28 @@
 import SwiftUI
 
-/// 7.67 (redesign P1): the file tools people reach for, one quiet line each —
-/// the glyph, the name and a chevron; what a tool does is its tooltip. They
-/// sat as loud as the files, each with its own Open button. The complete
-/// menu stays in the header.
+/// The file tools people reach for, one line each. 9.0: every one has its own
+/// icon tile and says what it does under its name, which used to be a tooltip
+/// only. The complete menu stays in the header.
 struct FilesToolDirectory: View {
     @ObservedObject var model: FileToolsModel
 
-    private static let rows: [(tool: FileToolsModel.Tool, symbol: String, title: String, summary: String)] = [
-        (.fileCompare, "rectangle.split.2x1", "Compare", "Two files, folders or PDFs side by side"),
-        (.archives, "archivebox", "Archives", "Open and extract 7z, RAR, tar and protected ZIP"),
-        (.convertMedia, "photo.on.rectangle", "Convert Media", "Change image and video formats with presets"),
-        (.remoteFiles, "network", "Remote and Sync", "Reach files on other machines and keep them in step")
+    private static let rows: [(tool: FileToolsModel.Tool, symbol: String, tint: AOMTint, title: String, summary: String)] = [
+        (.fileCompare, "rectangle.split.2x1.fill", .indigo, "Compare", "Two files, folders or PDFs side by side"),
+        (.archives, "archivebox.fill", .amber, "Archives", "7z, RAR, tar and protected ZIP"),
+        (.convertMedia, "photo.fill.on.rectangle.fill", .purple, "Convert Media", "Videos, sounds and images to other formats"),
+        (.remoteFiles, "network", .teal, "Remote and Sync", "Files on other machines, kept in step")
     ]
 
     var body: some View {
         AOMSection("Tools", help: "Every file tool is also in the Tools menu in the page header.") {
             ForEach(Self.rows, id: \.tool) { row in
                 Button { model.run(row.tool) } label: {
-                    HStack(spacing: AOMSpace.x2) {
-                        Image(systemName: row.symbol)
-                            .foregroundStyle(AOMColor.textSecondary)
-                            .frame(width: AOMIcon.row)
-                            .accessibilityHidden(true)
-                        Text(row.title).font(AOMFont.body)
+                    HStack(spacing: AOMSpace.x3) {
+                        AOMIconTile(row.symbol, tint: row.tint, size: AOMIcon.launcherTile)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(row.title).aomText(AOMFont.body.weight(.medium), AOMColor.text)
+                            Text(row.summary).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
+                        }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
                             .font(AOMFont.caption.weight(.semibold))
@@ -31,7 +30,7 @@ struct FilesToolDirectory: View {
                             .accessibilityHidden(true)
                     }
                     .padding(.horizontal, AOMSpace.rowInset)
-                    .frame(minHeight: AOMSize.rowStandard)
+                    .padding(.vertical, AOMSpace.x2)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -40,7 +39,9 @@ struct FilesToolDirectory: View {
                 .accessibilityLabel("Open \(row.title)")
                 .accessibilityHint(row.summary)
                 .overlay(alignment: .top) {
-                    if row.tool != Self.rows.first?.tool { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
+                    if row.tool != Self.rows.first?.tool {
+                        AOMRowDivider(inset: AOMSpace.rowInset + AOMIcon.launcherTile + AOMSpace.x3)
+                    }
                 }
             }
         }

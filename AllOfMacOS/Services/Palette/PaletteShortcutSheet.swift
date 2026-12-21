@@ -302,7 +302,7 @@ final class PaletteShortcutSheet {
         ]
         let items = PaletteMenuFlattener.flatten(nodes).map(\.item)
         let icon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari")
-            .map { NSWorkspace.shared.icon(forFile: $0.path) }
+            .map { AOMIconCache.file($0.path) }
         showPanel(PaletteShortcutSheetContent(appName: "Safari", icon: icon,
                                               groups: PaletteMenuSearch.shortcutGroups(items), sticky: true), sticky: true)
     }

@@ -22,6 +22,7 @@ struct AOMTodaySection: View {
     @State private var showsAll = false
     @State private var readyCount = 0
     @State private var clock = Date()
+    @State private var isVisible = false
 
     var body: some View {
         let rows = source.board(now: clock)
@@ -51,7 +52,13 @@ struct AOMTodaySection: View {
             source.refresh(now: clock, force: true)
             readyCount = DormantFeature.all().count
         }
-        .aomEvery(30, while: true) {
+        // Pages stay alive behind the selected one: the clock, the sky and
+        // the calendar are read only while Today is on screen.
+        .aomOnPageVisibilityChange { visible in
+            isVisible = visible
+            if visible { clock = Date(); source.refresh(now: clock) }
+        }
+        .aomEvery(30, while: isVisible) {
             clock = Date()
             source.refresh(now: clock)
         }

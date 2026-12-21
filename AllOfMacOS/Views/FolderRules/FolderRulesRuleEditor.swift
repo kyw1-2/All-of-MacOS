@@ -790,7 +790,7 @@ struct FolderRulesChooseButton: View {
             Button(action: openPanel) {
                 HStack(spacing: AOMSpace.x1) {
                     if !path.isEmpty {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+                        Image(nsImage: AOMIconCache.file(path))
                             .resizable()
                             .frame(width: AOMIcon.tileGlyph, height: AOMIcon.tileGlyph)
                             .accessibilityHidden(true)

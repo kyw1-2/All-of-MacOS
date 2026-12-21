@@ -192,7 +192,7 @@ struct ClipboardStackView: View {
                     // Metadata only here; the row never reads full image data.
                     ClipboardStackThumbnail(entry: entry)
                 } else if let url = entry.fileURLs.first {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit()
+                    Image(nsImage: AOMIconCache.file(url.path)).resizable().scaledToFit()
                 } else if let icon = AppMetadataCache.shared.icon(for: entry.sourceBundleID) {
                     Image(nsImage: icon).resizable().scaledToFit()
                 } else {

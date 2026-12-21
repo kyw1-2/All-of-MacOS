@@ -102,6 +102,21 @@ final class MissionControlOverlayService: ObservableObject {
     private var spaceObserver: NSObjectProtocol?
     /// Monotonic (`systemUptime`): a wall-clock jump must not stretch or skip a burst.
     private var fastUntil: TimeInterval = 0
+    /// 9.0: every opening so far came with the Dock's notification, so idle
+    /// checks are only a backstop. One that didn't puts the pace back.
+    private var announcesOpenings = false
+    private var lastProbe: TimeInterval = 0
+
+    /// Pure: whether an idle tick reads the Dock's accessibility tree (2–12 ms
+    /// each, twice a second all day until 8.18). Mission Control opens only
+    /// when someone does something, so a Mac nobody touches is asked every
+    /// three seconds, and one whose openings are announced every two.
+    nonisolated static func shouldProbe(showing: Bool, bursting: Bool, announced: Bool,
+                                        sinceInput: TimeInterval, sinceProbe: TimeInterval) -> Bool {
+        if showing || bursting { return true }
+        if announced { return sinceProbe >= 2 }
+        return sinceInput < 1.5 || sinceProbe >= 3
+    }
 
     private var currentInterval: TimeInterval {
         ProcessInfo.processInfo.systemUptime < fastUntil ? Self.burstInterval : Self.idleInterval
@@ -221,6 +236,12 @@ final class MissionControlOverlayService: ObservableObject {
             return
         }
         guard !probeInFlight else { return }
+        let uptime = ProcessInfo.processInfo.systemUptime
+        let bursting = uptime < fastUntil
+        let anyInput = CGEventType(rawValue: ~0).map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) } ?? 0
+        guard Self.shouldProbe(showing: isMissionControlActive || !tiles.isEmpty, bursting: bursting, announced: announcesOpenings,
+                               sinceInput: anyInput, sinceProbe: uptime - lastProbe) else { return }
+        lastProbe = uptime
         probeInFlight = true
         let requestGeneration = generation
         probeQueue.async { [weak self] in
@@ -234,7 +255,10 @@ final class MissionControlOverlayService: ObservableObject {
                 guard self.pollTimer != nil, self.generation == requestGeneration,
                       self.mayProbe(checkLock: snapshot.thumbnails != nil) else { return }
                 if let thumbnails = snapshot.thumbnails {
-                    if !self.isMissionControlActive { self.isMissionControlActive = true }
+                    if !self.isMissionControlActive {
+                        self.isMissionControlActive = true
+                        self.announcesOpenings = bursting
+                    }
                     // The keys alone need to know Mission Control shows; the
                     // ✕ buttons only appear with their own switch on.
                     if self.isEnabled { self.rebuildTiles(thumbnails) } else { self.removeTiles() }

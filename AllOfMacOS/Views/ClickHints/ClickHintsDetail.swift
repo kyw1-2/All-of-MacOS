@@ -300,7 +300,7 @@ enum ClickHintsAppInfo {
     }
 
     static func icon(_ bundleID: String) -> NSImage {
-        if let url = url(bundleID) { return NSWorkspace.shared.icon(forFile: url.path) }
+        if let url = url(bundleID) { return AOMIconCache.file(url.path) }
         return NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSWorkspace.shared.icon(for: .applicationBundle)
     }
 

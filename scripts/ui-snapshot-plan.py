@@ -186,7 +186,7 @@ FIXTURES = {
         dict(scope="general", hasAlternatives=True, narrowed=True, inPane=True),
         "--aom-preview-settings-query", "런처", "--aom-preview-settings-scope", "general"),
     # 9.0-g: the Appearance page at the new default width, Contexts at the minimum.
-    "settings-appearance": settings(780, "theme", dict(hue=85, contrast=30, thumbnails=2),
+    "settings-appearance": settings(780, "theme", dict(hue=286, contrast=30, thumbnails=2),
         "--aom-preview-settings-pane", "appearance"),
     "settings-contexts": settings(680, "contexts", dict(count=3), "--aom-preview-settings-pane", "contexts"),
     "settings-access-partial": settings(800, "access", access(False),

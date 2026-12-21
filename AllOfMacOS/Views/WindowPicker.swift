@@ -156,7 +156,7 @@ private struct WindowCell: View {
     private var appIcon: NSImage? {
         guard let bundleID = window.owningApplication?.bundleIdentifier,
               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
-        return NSWorkspace.shared.icon(forFile: url.path)
+        return AOMIconCache.file(url.path)
     }
 
     var body: some View {

@@ -152,7 +152,7 @@ struct TimeReportView: View {
     private func appRow(_ row: TimeReport.Row, total: TimeInterval) -> some View {
         HStack(spacing: AOMSpace.x2) {
             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: row.id) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 18, height: 18)
+                Image(nsImage: AOMIconCache.file(url.path)).resizable().frame(width: 18, height: 18)
                     .accessibilityHidden(true)
             }
             Text(row.name).lineLimit(1)

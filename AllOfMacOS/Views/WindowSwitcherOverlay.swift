@@ -457,7 +457,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     func showPreviewSample() {
         guard PresetManager.isUIPreview, panel == nil else { return }
         func icon(_ bundleID: String) -> NSImage? {
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { AOMIconCache.file($0.path) }
         }
         let samples: [(String, String, String, SwitcherWindowState, NSColor)] = [
             ("Lecture notes — Week 9", "Notes", "com.apple.Notes", .normal, .systemYellow),

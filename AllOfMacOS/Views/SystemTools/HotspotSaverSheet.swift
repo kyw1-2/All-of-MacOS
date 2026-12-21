@@ -28,7 +28,7 @@ struct HotspotSaverSheet: View {
                     ForEach(model.apps, id: \.self) { bundleID in
                         HStack {
                             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-                                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 16, height: 16)
+                                Image(nsImage: AOMIconCache.file(url.path)).resizable().frame(width: 16, height: 16)
                                     .accessibilityHidden(true)
                             }
                             Text(HotspotSaver.name(bundleID) ?? bundleID)

@@ -433,7 +433,7 @@ struct CleanupReviewContent: View {
                     .labelsHidden()
                     .accessibilityHint(Self.position(of: item.id, in: review.candidates.map(\.id)))
             }
-            Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
+            Image(nsImage: AOMIconCache.file(item.url.path))
                 .resizable().frame(width: AOMIcon.row - 4, height: AOMIcon.row - 4)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {

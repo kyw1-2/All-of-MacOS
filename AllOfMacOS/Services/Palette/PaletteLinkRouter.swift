@@ -310,7 +310,7 @@ final class PaletteLinkRouter {
         menu.addItem(withTitle: url.host ?? url.absoluteString, action: nil, keyEquivalent: "").isEnabled = false
         for browser in PaletteLinkRouting.installedBrowsers() {
             let item = PaletteLinkPickerItem(title: browser.name, url: url, appURL: browser.url)
-            item.image = NSWorkspace.shared.icon(forFile: browser.url.path)
+            item.image = AOMIconCache.file(browser.url.path)
             item.image?.size = NSSize(width: 16, height: 16)
             menu.addItem(item)
         }

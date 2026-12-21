@@ -136,6 +136,8 @@ struct CheatSheetView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AOMColor.canvas)
+        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.hero, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: AOMRadius.hero, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
         .task { await load() }
         .onAppear { DispatchQueue.main.async { searching = true } }
 #if DEBUG || AOM_INTERNAL_PREVIEWS

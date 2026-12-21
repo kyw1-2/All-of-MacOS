@@ -307,3 +307,15 @@ private struct MediaConvertRow: View {
         }
     }
 }
+
+extension AOMFileToolsLauncher {
+    /// 7.29: the Convert Media window, optionally with files in it.
+    static func convertMedia(_ urls: [URL] = []) {
+        let model = MediaConvertModel()
+        model.add(urls)
+        AOMToolWindows.shared.show("convert:" + UUID().uuidString, title: "Convert Media", size: NSSize(width: 680, height: 560),
+                                   minSize: NSSize(width: 560, height: 440), autosave: "AOMConvertWindow") {
+            MediaConvertView(model: model)
+        }
+    }
+}

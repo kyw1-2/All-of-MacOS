@@ -160,6 +160,43 @@ final class AOM90UtilitiesTests: XCTestCase {
         XCTAssertEqual(AOMColorShelf(defaults: defaults).colors.map(\.hex), shelf.colors.map(\.hex))
     }
 
+    // MARK: Idle work
+
+    /// Mission Control is looked for often only when it can have opened.
+    func testMissionControlProbesSlowDownWhenNothingHappens() {
+        func probe(showing: Bool = false, bursting: Bool = false, announced: Bool = false, input: Double, last: Double) -> Bool {
+            MissionControlOverlayService.shouldProbe(showing: showing, bursting: bursting, announced: announced, sinceInput: input, sinceProbe: last)
+        }
+        XCTAssertTrue(probe(input: 0.2, last: 0.5), "someone is at the Mac")
+        XCTAssertFalse(probe(input: 60, last: 0.5), "nobody is")
+        XCTAssertTrue(probe(input: 60, last: 3), "a backstop all the same")
+        XCTAssertFalse(probe(announced: true, input: 0.2, last: 0.5))
+        XCTAssertTrue(probe(announced: true, input: 0.2, last: 2))
+        XCTAssertTrue(probe(showing: true, announced: true, input: 60, last: 0.1))
+        XCTAssertTrue(probe(bursting: true, announced: true, input: 60, last: 0.1))
+    }
+
+    // MARK: Shortcut sheet, converter
+
+    func testShortcutSheetSearchesTitlesMenusAndKeys() {
+        func item(_ title: String, _ keys: String) -> PaletteMenuItem {
+            PaletteMenuItem(id: title, title: title, path: ["File"], shortcut: keys, isEnabled: true, isChecked: false)
+        }
+        let groups = [(menu: "File", items: [item("New Tab", "⌘T"), item("Print…", "⌘P")]), (menu: "Edit", items: [item("Undo", "⌘Z")])]
+        XCTAssertEqual(CheatSheetView.filter(groups, query: " ").count, 2)
+        XCTAssertEqual(CheatSheetView.filter(groups, query: "tab").first?.items.map(\.title), ["New Tab"])
+        XCTAssertEqual(CheatSheetView.filter(groups, query: "file").first?.items.count, 2, "a menu's name keeps all of it")
+        XCTAssertEqual(CheatSheetView.filter(groups, query: "⌘Z").map(\.menu), ["Edit"])
+        XCTAssertTrue(CheatSheetView.filter(groups, query: "nothing").isEmpty)
+    }
+
+    func testConverterSaysWhatACopySaved() {
+        XCTAssertTrue(MediaConvertModel.change(from: 4_000_000, to: 1_000_000).hasSuffix("75 % smaller"))
+        XCTAssertFalse(MediaConvertModel.change(from: 1_000_000, to: 4_000_000).contains("smaller"))
+        XCTAssertFalse(MediaConvertModel.change(from: 0, to: 4_000_000).contains("smaller"))
+        XCTAssertEqual(TwoFactorView.tint("GitHub"), TwoFactorView.tint("github"), "one colour per issuer")
+    }
+
     // MARK: Mirror, Cleaning Mode
 
     func testMicrophoneBarAndEscHold() {

@@ -154,7 +154,7 @@ struct InputSourcesRulesRows: View {
 
     private static func icon(for bundleID: String) -> NSImage {
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return NSWorkspace.shared.icon(forFile: url.path)
+            return AOMIconCache.file(url.path)
         }
         return NSWorkspace.shared.icon(for: .applicationBundle)
     }

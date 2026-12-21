@@ -102,7 +102,7 @@ struct MicMuteSection: View {
         AOMSettingRow(app.name, detail: app.bundleID, indent: true) {
             HStack(spacing: AOMSpace.x2) {
                 if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                    Image(nsImage: AOMIconCache.file(url.path))
                         .resizable()
                         .frame(width: AOMIcon.row, height: AOMIcon.row)
                         .accessibilityHidden(true)
