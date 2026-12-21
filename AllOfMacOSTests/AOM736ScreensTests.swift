@@ -11,12 +11,14 @@ import XCTest
 final class AOM736ScreensTests: XCTestCase {
     // MARK: §14 Settings
 
-    func testGeneralOpensOnTheAppearanceSamples() {
-        let general = SettingsCatalog.items(sheet: .constant(nil)).filter { $0.category == .general }
-        // 7.37 (D3): one appearance item.
-        XCTAssertEqual(general.first?.id, "appearance")
-        XCTAssertEqual(general.prefix(4).map(\.id), ["appearance", "translucentWindow", "translucentLevel", "accentColor"])
-        XCTAssertTrue(general.prefix(4).allSatisfy { $0.group == "Appearance" })
+    func testAppearanceOpensOnTheSamplesThenTheTheme() {
+        // 9.0-g: Appearance is its own page; General keeps startup and feedback.
+        let items = SettingsCatalog.items(sheet: .constant(nil))
+        let appearance = items.filter { $0.category == .appearance }
+        XCTAssertEqual(appearance.map(\.id), ["appearance", "theme", "translucentWindow", "translucentLevel", "accentColor"])
+        XCTAssertEqual(Set(appearance.compactMap(\.group)), ["Theme", "Glass"])
+        XCTAssertFalse(items.contains { $0.category == .general && $0.id == "appearance" })
+        XCTAssertEqual(SettingsSearchPath.title(.appearance, group: "Theme"), "Appearance › Theme")
     }
 
     func testAGlassSettingSaysWhatIsSavedAndWhatShows() {

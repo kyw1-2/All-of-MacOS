@@ -4,7 +4,10 @@ import SwiftUI
 extension SettingsCategory {
     var purpose: String {
         switch self {
-        case .general: "Choose how AOM looks and starts"
+        case .general: "Choose how AOM starts and gives feedback"
+        case .appearance: "Set the theme, glass and highlight color"
+        case .contexts: "See what turns Class, Build and Everyday on"
+        case .modules: "Turn tools on or off and open their settings"
         case .menuBar: "Arrange icons, quick actions and readings"
         case .windows: "Snap windows and set trackpad gestures"
         case .input: "Switch languages and dictate text"
@@ -14,7 +17,7 @@ extension SettingsCategory {
         case .ai: "Choose a provider and model"
         case .shortcuts: "Record keyboard shortcuts"
         case .permissions: "Check which features need access"
-        case .data: "Manage backups or revisit setup"
+        case .data: "Backups, setup and resetting AOM"
         case .about: "Check the version and release notes"
         }
     }

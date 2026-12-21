@@ -157,12 +157,12 @@ final class AOMModuleSwitches: ObservableObject {
     /// way back, and the caller does nothing.
     func allows(_ module: AOMModuleSwitch) -> Bool {
         guard !isOn(module) else { return true }
-        GestureHUD.shared.show(title: "\(module.title) Is Off", detail: "Turn it on in Settings › General › Modules.")
+        GestureHUD.shared.show(title: "\(module.title) Is Off", detail: "Turn it on in Settings › Modules.")
         return false
     }
 
     /// Opens Settings at the modules list.
-    static func openSettings(_ category: SettingsCategory = .general) {
+    static func openSettings(_ category: SettingsCategory = .modules) {
         let show = {
             AppDelegate.current?.openSettingsWindow()
             for delay in [0.05, 0.45] {

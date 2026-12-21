@@ -12,13 +12,18 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     // 7.42 (U-06): General held 48 of 103 rows. Window tiling and the
     // trackpad's window gestures, and typing (input sources, dictation),
     // have panes of their own; the raw values of the rest stay.
-    case general, menuBar, windows, input, capture, clipboard, automation, ai, shortcuts, permissions, data, about
+    // 9.0-g: Appearance, Contexts and Modules join (System Settings' layout).
+    case general, appearance, menuBar, windows, input, capture, clipboard, automation, ai, shortcuts, contexts, modules
+    case permissions, data, about
 
     var title: String { aomTitleMetadata.title }
 
     private var aomTitleMetadata: (title: String, symbol: String) {
         switch self {
         case .general: return ("General", "slider.horizontal.3")
+        case .appearance: return ("Appearance", "paintpalette")
+        case .contexts: return ("Contexts", "circle.hexagongrid")
+        case .modules: return ("Modules", "square.grid.3x3")
         case .menuBar: return ("Menu Bar", "menubar.rectangle")
         case .windows: return ("Windows & Gestures", "rectangle.split.2x2")
         case .input: return ("Typing & Input", "keyboard")
@@ -27,8 +32,8 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .automation: return ("Automation", "hand.draw")
         case .ai: return ("AI", "sparkles")
         case .shortcuts: return ("Shortcuts", "command")
-        case .permissions: return ("Permissions", "checkmark.shield")
-        case .data: return ("Data", "externaldrive")
+        case .permissions: return ("Privacy", "checkmark.shield")
+        case .data: return ("Advanced", "externaldrive")
         case .about: return ("About", "info.circle")
         }
     }
@@ -614,8 +619,9 @@ enum SettingsCatalog {
     /// Titles are sentence case like every section title (c.2).
     private static let groups: [String: String] = [
         "launchAtLogin": "Startup",
-        "appearance": "Appearance", "accentColor": "Appearance", "translucentWindow": "Appearance",
-        "translucentLevel": "Appearance",
+        "appearance": "Theme", "theme": "Theme", "accentColor": "Theme",
+        "translucentWindow": "Glass", "translucentLevel": "Glass",
+        "contexts": "Contexts", "modules": "On and off", "moduleSettings": "Settings for each tool",
         "launcherTheme": "Launcher", "launcherOpacity": "Launcher", "launcherMaterial": "Launcher",
         "launcherFavorites": "Launcher",
         "hud": "Feedback", "hudPosition": "Feedback", "hudSize": "Feedback", "hudScreen": "Feedback",
@@ -704,12 +710,14 @@ enum SettingsCatalog {
         [
             // 7.36 (§14): the window in each appearance, chosen by looking.
             // 7.68 (redesign P2): one row; the samples open on request.
-            item("appearance", .general, "Appearance", "Match the system or choose a theme", AppearanceSampleRow.keywords, AnyView(AppearanceSampleRow())),
+            // 9.0-g: these open the Appearance page, with the theme's numbers.
+            item("appearance", .appearance, "Appearance", "Match the system or choose a theme", AppearanceSampleRow.keywords, AnyView(AppearanceSampleRow())),
+            item("theme", .appearance, "Theme", "Surface hue and contrast, previewed in Light and Dark", AOMThemeSettingsRow.keywords, AnyView(AOMThemeSettingsRow())),
             // 6.5: the main window as one glass sheet over the desktop (Raycast).
-            item("translucentWindow", .general, "Translucent window", "Let the desktop show through the main window", ["투명", "반투명", "유리", "glass", "vibrancy", "translucent", "raycast"], AnyView(VStack(spacing: 0) { HubToggleRow(icon: "square.on.square.dashed", tint: .indigo, title: "Translucent window", subtitle: "The desktop's color shows through the main window", key: AOMTranslucency.defaultsKey, fallback: AOMTranslucency.defaultOn); GlassSolidNote(setting: .window) })),
+            item("translucentWindow", .appearance, "Translucent window", "Let the desktop show through the main window", ["투명", "반투명", "유리", "glass", "vibrancy", "translucent", "raycast"], AnyView(VStack(spacing: 0) { HubToggleRow(icon: "square.on.square.dashed", tint: .indigo, title: "Translucent window", subtitle: "The desktop's color shows through the main window", key: AOMTranslucency.defaultsKey, fallback: AOMTranslucency.defaultOn); GlassSolidNote(setting: .window) })),
             // 7.8 (Codex WIN-01): how much of the desktop comes through.
-            item("translucentLevel", .general, "Window glass", "How much of the desktop shows through the main window", ["투명도", "유리", "glass", "opacity", "투명", "clear", "subtle"], AnyView(VStack(spacing: 0) { HubChoiceRow(icon: "circle.lefthalf.striped.horizontal", tint: .indigo, title: "Window glass", subtitle: "Subtle shows a little of the desktop; Clear shows the most", key: AOMTranslucency.levelKey, fallback: AOMTranslucency.Level.balanced.rawValue, options: AOMTranslucency.Level.allCases.map { ($0.title, $0.rawValue) }); GlassSolidNote(setting: .level) })),
-            item("accentColor", .general, "Highlight color", "Accent for buttons and selections", ["색", "컬러", "accent"], AnyView(AccentColorRow())),
+            item("translucentLevel", .appearance, "Window glass", "How much of the desktop shows through the main window", ["투명도", "유리", "glass", "opacity", "투명", "clear", "subtle"], AnyView(VStack(spacing: 0) { HubChoiceRow(icon: "circle.lefthalf.striped.horizontal", tint: .indigo, title: "Window glass", subtitle: "Subtle shows a little of the desktop; Clear shows the most", key: AOMTranslucency.levelKey, fallback: AOMTranslucency.Level.balanced.rawValue, options: AOMTranslucency.Level.allCases.map { ($0.title, $0.rawValue) }); GlassSolidNote(setting: .level) })),
+            item("accentColor", .appearance, "Highlight color", "Accent for buttons and selections", ["색", "컬러", "accent"], AnyView(AccentColorRow())),
             item("launchAtLogin", .general, "Launch at login", "Start automatically at login", ["Start", "로그인", "부팅", "startup"], AnyView(LaunchAtLoginRow())),
             // 7.8: the launcher's theme (Raycast), opacity and material.
             item("launcherFavorites", .general, "Launcher favorites", "Reorder or remove saved apps and commands",
@@ -720,7 +728,9 @@ enum SettingsCatalog {
             item("launcherMaterial", .general, "Launcher material", "Frosted blur or Liquid Glass", ["glass", "liquid glass", "frosted", "blur", "유리", "블러", "런처", "launcher"], AnyView(HubChoiceRow(icon: "drop.halffull", tint: .indigo, title: "Launcher material", subtitle: Self.launcherMaterialNote, key: AOMLauncherAppearance.materialKey, fallback: AOMLauncherMaterial.frosted.rawValue, options: AOMLauncherMaterial.allCases.map { ($0.title, $0.rawValue) }))),
         ] + feedbackItems() + [
             // 7.3: module switches.
-            item("modules", .general, "Modules", "Turn off the parts of AOM you don't use", ["module", "모듈", "끄기", "켜기", "off", "on", "files", "folder rules", "text actions", "focus", "mic", "input source", "ruler", "click hints", "성능", "performance"], AnyView(AOMModuleSwitchesRows())),
+            item("modules", .modules, "Modules", "Turn off the parts of AOM you don't use", ["module", "모듈", "끄기", "켜기", "off", "on", "files", "folder rules", "text actions", "focus", "mic", "input source", "ruler", "click hints", "성능", "performance"], AnyView(AOMModuleSwitchesRows())),
+            item("moduleSettings", .modules, "Tool settings", "Open the settings of each tool", AOMModuleSettingsLinks.keywords, AnyView(AOMModuleSettingsLinks())),
+            item("contexts", .contexts, "Contexts", "Class, Build and Everyday, and what turns each on", AOMContextSettingsRows.keywords, AnyView(AOMContextSettingsRows())),
             // Per-app input sources (Input Source Pro parity).
             item("dictation", .input, "Dictation", "Speak into the focused field using on-device recognition", ["voice", "microphone", "받아쓰기"], AnyView(DictationSettingsView())),
             // 7.28 (DeepSeek roadmap-16): dimming, presenting, the scratchpad, connections.
@@ -984,18 +994,25 @@ struct SettingsPaneHistory {
     }
 }
 
+/// 9.0-g (System Settings, Raycast 2.0's own window): General, Appearance,
+/// Shortcuts, Contexts; Modules with each tool's pane under it; then
+/// Privacy, AI, Advanced and About.
 enum SettingsPaneGroup: String, CaseIterable {
     case essentials = "Essentials"
-    case tools = "Tools"
+    case modules = "Modules"
     case system = "System"
 
     var categories: [SettingsCategory] {
         switch self {
-        case .essentials: [.general, .shortcuts, .menuBar]
-        case .tools: [.windows, .input, .capture, .clipboard, .automation, .ai]
-        case .system: [.permissions, .data, .about]
+        case .essentials: [.general, .appearance, .shortcuts, .contexts]
+        case .modules: [.modules, .menuBar, .windows, .input, .capture, .clipboard, .automation]
+        case .system: [.permissions, .ai, .data, .about]
         }
     }
+
+    /// Only the tools' group is titled; the other two read as System
+    /// Settings' untitled runs.
+    var header: String? { self == .modules ? rawValue : nil }
 }
 
 /// This strip shares the pane controls' fixed position. The actual query
@@ -1284,14 +1301,17 @@ struct SettingsHubView: View {
                         .tag(cat)
                     }
                 } header: {
-                    Text(group.rawValue).font(AOMFont.caption.weight(.semibold))
-                        .foregroundStyle(AOMColor.textGuide)
+                    if let header = group.header {
+                        Text(header).font(AOMFont.caption.weight(.semibold))
+                            .foregroundStyle(AOMColor.textGuide)
+                    }
                 }
             }
         }
         .listStyle(.sidebar)
         // Row size and text follow the system sidebar size (design-336 b.10).
-        .navigationSplitViewColumnWidth(min: AOMSize.sidebarMin, ideal: AOMSize.sidebarIdeal, max: AOMSize.sidebarMax)
+        // 9.0-g: a fixed 200 pt sidebar, as in System Settings.
+        .navigationSplitViewColumnWidth(AOMSize.settingsSidebar)
         .toolbar(removing: .sidebarToggle)
     }
 
@@ -1703,7 +1723,7 @@ struct SettingsHubView: View {
         }
     }
 
-    /// Settings › Data › Reset Preferences (3.3.3, N333-07): every preference
+    /// Settings › Advanced › Reset Preferences (3.3.3, N333-07): every preference
     /// `PreferenceResetRegistry` names, not nine fixed keys; the alert says
     /// what is kept before anything changes. The title-bar snap and the Dock
     /// and menu-bar gestures read their settings when they act, and the
@@ -1738,11 +1758,12 @@ struct SettingsSectionGroup: Identifiable {
 }
 
 /// Settings window sizes the shared scale does not name.
-private enum SettingsHubMetrics {
-    static let windowMinWidth: CGFloat = 800
-    static let windowIdealWidth: CGFloat = 920
-    static let windowMinHeight: CGFloat = 580
-    static let windowIdealHeight: CGFloat = 700
+enum SettingsHubMetrics {
+    // 9.0-g: 780 × 560, down to 680 × 480 (System Settings' proportions).
+    static let windowMinWidth: CGFloat = AOMSize.settingsWindowMin.width
+    static let windowIdealWidth: CGFloat = AOMSize.settingsWindow.width
+    static let windowMinHeight: CGFloat = AOMSize.settingsWindowMin.height
+    static let windowIdealHeight: CGFloat = AOMSize.settingsWindow.height
     static let sheetMinHeight: CGFloat = 560
     static let sheetIdealHeight: CGFloat = 620
 }
@@ -1791,6 +1812,9 @@ extension SettingsCategory {
     var identity: AOMIdentity {
         switch self {
         case .general: return .neutral("gearshape.fill")
+        case .appearance: return AOMIdentity(symbol: "paintpalette.fill", color: AOMColor.accent)
+        case .contexts: return .neutral("circle.hexagongrid.fill")
+        case .modules: return .neutral("square.grid.3x3.fill")
         case .menuBar: return AOMMainTab.menuBar.identity
         case .windows: return AOMIdentity(symbol: "rectangle.split.2x2.fill", color: AOMModule.tiling.hue)
         case .input: return .neutral("keyboard.fill")

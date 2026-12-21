@@ -155,7 +155,7 @@ def settings(width, section, expected, *args):
 
 def scroll_setting(section, expected):
     # Search owns its native 900 pt Settings frame. The settings resize
-    # seam accepts only 800, 920 or 1100 pt; do not pass it an unused width.
+    # seam accepts only 680, 780, 800, 920 or 1100 pt; do not pass it an unused width.
     return Fixture(("--aom-preview-settings", "--aom-preview-settings-query", "wheel controls",
                     "--aom-preview-scroll-controls"), "Search Results", (900,), "settings.scroll." + section, expected)
 
@@ -185,6 +185,10 @@ FIXTURES = {
     "settings-search-scope-800": settings(800, "scope",
         dict(scope="general", hasAlternatives=True, narrowed=True, inPane=True),
         "--aom-preview-settings-query", "런처", "--aom-preview-settings-scope", "general"),
+    # 9.0-g: the Appearance page at the new default width, Contexts at the minimum.
+    "settings-appearance": settings(780, "theme", dict(hue=85, contrast=30, thumbnails=2),
+        "--aom-preview-settings-pane", "appearance"),
+    "settings-contexts": settings(680, "contexts", dict(count=3), "--aom-preview-settings-pane", "contexts"),
     "settings-access-partial": settings(800, "access", access(False),
         "--aom-preview-settings-pane", "permissions", "--aom-preview-access-partial"),
     "settings-access-ready": settings(1100, "access", access(True, True),

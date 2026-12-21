@@ -177,6 +177,9 @@ private extension SettingsCategory {
     var searchAliases: String {
         switch self {
         case .general: "일반"
+        case .appearance: "모양 테마"
+        case .contexts: "컨텍스트 맥락"
+        case .modules: "모듈 도구"
         case .menuBar: "메뉴 막대 메뉴바"
         case .windows: "윈도우 제스처"
         case .input: "타이핑 입력"
@@ -185,8 +188,8 @@ private extension SettingsCategory {
         case .automation: "자동화"
         case .ai: "인공지능"
         case .shortcuts: "단축키"
-        case .permissions: "권한"
-        case .data: "데이터"
+        case .permissions: "권한 개인정보"
+        case .data: "데이터 고급"
         case .about: "앱 정보"
         }
     }

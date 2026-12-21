@@ -1,7 +1,7 @@
 import AOMCore
 import Foundation
 
-/// What Settings › Data › Reset Preferences clears and what it keeps (3.3.3
+/// What Settings › Advanced › Reset Preferences clears and what it keeps (3.3.3
 /// re-audit N333-07, B05). Until 3.3.3 the reset removed nine fixed keys, so
 /// the title-bar snap, the Dock and menu-bar gestures and most capture,
 /// recording, clipboard and audio choices survived it.
@@ -81,7 +81,7 @@ enum PreferenceResetRegistry {
             ("AOMCaptureLastArea", "\(runtime) (the last capture area)"),
             ("AOMCaptureLastAreaDisplayID", "\(runtime) (the last capture area)"),
             ("AOMLastSeenVersion", once), ("AOMSpaceShortcutHintShown", once),
-            ("AOMHasSeenTutorial", "\(once) (Settings › Data › Onboarding Tour shows it again)"),
+            ("AOMHasSeenTutorial", "\(once) (Settings › Advanced › Onboarding Tour shows it again)"),
             ("AOMBackupPath", backupStore), ("AOMBackupsEnabled", backupStore), ("AOMMaxBackups", backupStore),
             (PresetManager.backupFormatKey, "backup metadata"), (PresetManager.backupAppVersionKey, "backup metadata"),
             (PresetManager.backupCreatedKey, "backup metadata"), (PresetManager.backupUnsetKeysKey, "backup metadata"),

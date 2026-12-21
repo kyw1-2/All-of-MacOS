@@ -205,6 +205,11 @@ enum AOMSize {
     static let contextDash: [CGFloat] = [2, 2]
     /// Today's tool chips: the least width of one.
     static let todayChip: CGFloat = 180
+    /// 9.0-g: the theme sliders and the two window thumbnails on the
+    /// Appearance page (the window and sidebar sizes are below).
+    static let themeSlider: CGFloat = 180
+    static let themeThumbnail: CGFloat = 96
+    static let themeThumbnailSidebar: CGFloat = 56
     /// 9.0-f: the launcher's scope chips and the row they sit in.
     static let launcherChip: CGFloat = 28
     static let launcherChipRow: CGFloat = 40

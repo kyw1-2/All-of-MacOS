@@ -216,7 +216,7 @@ struct TypeTextKeychainEditor: View {
                 words += " No preset backup held it."
             }
             if outcome.backupsFailed > 0 {
-                words += " \(outcome.backupsFailed) backup\(outcome.backupsFailed == 1 ? "" : "s") couldn't be rewritten; delete them in Settings › Data."
+                words += " \(outcome.backupsFailed) backup\(outcome.backupsFailed == 1 ? "" : "s") couldn't be rewritten; delete them in Settings › Advanced."
             }
             status = words
         }

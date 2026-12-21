@@ -38,7 +38,7 @@ enum AOMPreviewWindowFrame {
         let args = ProcessInfo.processInfo.arguments
         guard AOMPreviewSection.enabled, args.contains("--aom-preview-settings"),
               let i = args.firstIndex(of: "--aom-preview-settings-width"), args.indices.contains(i + 1),
-              let width = Int(args[i + 1]), [800, 920, 1100].contains(width) else { return }
+              let width = Int(args[i + 1]), [680, 780, 800, 920, 1100].contains(width) else { return }
         for candidate in NSApp.windows where candidate.isVisible && candidate !== window {
             guard let root = candidate.contentView,
                   AOMPreviewSection.read(in: root).keys.contains(where: { $0.hasPrefix("settings.") }) else { continue }

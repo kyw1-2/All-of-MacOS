@@ -55,7 +55,7 @@ final class FocusEnvironment {
         idleApps.refresh()
         reminders.refresh()
         FocusModule.publishStatus()
-        // Settings › Data › Reset Preferences removes the settings key and
+        // Settings › Advanced › Reset Preferences removes the settings key and
         // posts this; Focus then runs with the defaults.
         resetObserver = NotificationCenter.default.addObserver(forName: .aomSettingChanged, object: nil,
                                                                queue: .main) { [weak self] _ in

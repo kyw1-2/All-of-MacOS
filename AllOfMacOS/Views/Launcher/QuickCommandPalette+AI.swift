@@ -104,12 +104,12 @@ extension QuickCommandPalette {
     /// 7.3: searching for a module that is off finds a row that turns it on.
     func moduleTurnOnRow(_ module: AOMModuleSwitch) -> PaletteItem {
         var row = PaletteItem(id: "module.on.\(module.rawValue)", title: "Turn On \(module.title)",
-                              subtitle: "Off in Settings › General › Modules · \(module.detail)", icon: module.symbol, section: .commands,
+                              subtitle: "Off in Settings › Modules · \(module.detail)", icon: module.symbol, section: .commands,
                               primary: PaletteAction(title: "Turn On", symbol: "power", effect: .stay) {
                                   if let refusal = AOMModuleSwitches.shared.set(module, on: true) { screens.show(refusal) }
                                   else { screens.show("\(module.title) is on"); sourcesChanged() }
                               },
-                              secondaries: [PaletteAction(title: "Open Modules Settings", symbol: "gearshape") { AOMModuleSwitches.openSettings() }])
+                              secondaries: [PaletteAction(title: "Open Modules Settings", symbol: "gearshape") { AOMModuleSwitches.openSettings(.modules) }])
         row.keywords = "\(module.title) \(module.detail) module 모듈 켜기 turn on"
         row.aliases = [module.title.lowercased()]
         return row

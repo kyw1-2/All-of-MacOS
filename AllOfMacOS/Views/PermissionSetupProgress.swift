@@ -28,7 +28,7 @@ struct PermissionSetupProgress {
         if isChecking { return "Some features need access in System Settings." }
         if complete { return "All required permissions are allowed." }
         let names = unresolved.map(\.title).joined(separator: ", ")
-        return "Review later in Settings › Permissions: \(names)."
+        return "Review later in Settings › Privacy: \(names)."
     }
 
     /// Opening the welcome screen must not trigger file probes for Full

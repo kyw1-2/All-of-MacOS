@@ -29,7 +29,7 @@ struct TutorialOverlayView: View {
     }
     @State private var statuses: [AOMPermission: AOMPermissionStatus] = [:]
     /// 7.35 (P2-06): a permission whose System Settings pane didn't open,
-    /// with the way there by hand (as Settings › Permissions shows it).
+    /// with the way there by hand (as Settings › Privacy shows it).
     @State private var couldNotOpen: AOMPermission?
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
     /// 7.42 (U-10): a shortcut that isn't set is recorded here, not only

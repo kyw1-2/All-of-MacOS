@@ -1,0 +1,208 @@
+import AOMCore
+import SwiftUI
+
+// 9.0-g: the three settings pages 9.0 adds — Appearance's theme, Contexts and
+// Modules — each a set of grouped rows like the rest of Settings.
+
+// MARK: - Appearance › Theme
+
+/// The theme engine's numbers (Linear's three-variable generator): the
+/// surfaces' hue and the contrast, with the accent as the swatch row beside
+/// them, and two live window thumbnails, Light and Dark.
+struct AOMThemeSettingsRow: View {
+    @ObservedObject private var store = AOMThemeStore.shared
+    @EnvironmentObject private var appState: AppState
+
+    static let keywords = ["theme", "hue", "contrast", "color", "colour", "palette", "테마", "색상", "바탕", "대비",
+                           "light", "dark", "라이트", "다크", "preview", "미리보기"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            AOMSettingRow("Surface hue", detail: Self.hueWord(store.baseHue), symbol: "paintpalette") {
+                Slider(value: Binding(get: { store.baseHue }, set: { store.baseHue = $0.rounded() }),
+                       in: AOMTheme.hueRange)
+                    .frame(width: AOMSize.themeSlider)
+                    .accessibilityLabel("Surface hue")
+                    .accessibilityValue("\(Int(store.baseHue)) degrees, \(Self.hueWord(store.baseHue))")
+            }
+            AOMSettingRow("Contrast", detail: "\(Int(store.contrast)) of 100", symbol: "circle.lefthalf.filled") {
+                Slider(value: Binding(get: { store.contrast }, set: { store.contrast = $0.rounded() }),
+                       in: AOMTheme.contrastRange)
+                    .frame(width: AOMSize.themeSlider)
+                    .accessibilityLabel("Contrast")
+                    .accessibilityValue("\(Int(store.contrast)) of 100")
+            }
+            AOMSettingRow("Preview", detail: "Light and Dark with these numbers", symbol: "macwindow",
+                          showsDivider: false) {
+                Button("Reset") { store.reset() }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .disabled(store.theme == .standard)
+                    .help("Back to the standard theme (hue 85, contrast 30)")
+            }
+            HStack(spacing: AOMSpace.x4) {
+                AOMThemeThumbnail(theme: store.theme, dark: false, accent: appState.accentColorChoice.color)
+                AOMThemeThumbnail(theme: store.theme, dark: true, accent: appState.accentColorChoice.color)
+            }
+            .padding(.horizontal, AOMSpace.rowInset)
+            .padding(.bottom, AOMSpace.x3)
+            .aomPreviewSection("settings.theme", ["hue": Int(store.baseHue), "contrast": Int(store.contrast),
+                                                  "thumbnails": 2])
+        }
+    }
+
+    /// Pure: a word for the hue, so the value is not only a colour.
+    static func hueWord(_ hue: Double) -> String {
+        let h = (hue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        switch h {
+        case ..<20, 340...: return "Rose"
+        case ..<55: return "Sand"
+        case ..<100: return "Paper"
+        case ..<170: return "Sage"
+        case ..<220: return "Mist"
+        case ..<280: return "Slate"
+        default: return "Lilac"
+        }
+    }
+}
+
+/// A small window drawn from the theme's own numbers: the sidebar wash, a
+/// selected row in the accent, a group box and a card on the canvas.
+struct AOMThemeThumbnail: View {
+    let theme: AOMTheme
+    let dark: Bool
+    let accent: Color
+
+    private func fill(_ role: AOMTheme.Role) -> Color {
+        let rgb = theme.rgb(role, dark: dark)
+        return Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    ForEach(0..<4, id: \.self) { index in
+                        Capsule().fill(index == 1 ? accent.opacity(0.85) : fill(.textGuide).opacity(0.5))
+                            .frame(height: AOMSpace.x1)
+                    }
+                }
+                .padding(AOMSpace.x2)
+                .frame(width: AOMSize.themeThumbnailSidebar)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .background(fill(.sidebarWash))
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    Capsule().fill(fill(.text)).frame(width: AOMSize.themeThumbnailSidebar, height: AOMSpace.x2)
+                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                        .fill(fill(.group))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(fill(.textGuide)).frame(width: AOMSize.themeThumbnailSidebar / 2, height: AOMSpace.x1)
+                                .padding(.leading, AOMSpace.x2)
+                        }
+                        .frame(height: AOMSpace.x5)
+                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                        .fill(fill(.object))
+                        .frame(height: AOMSpace.x5)
+                }
+                .padding(AOMSpace.x2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(fill(.canvas))
+            }
+            .frame(height: AOMSize.themeThumbnail)
+            .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                    .strokeBorder(AOMColor.hairline, lineWidth: 1)
+            }
+            .accessibilityHidden(true)
+            Text(dark ? "Dark" : "Light")
+                .aomText(AOMFont.callout, AOMColor.textGuide)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(dark ? "Dark" : "Light") preview")
+    }
+}
+
+// MARK: - Contexts
+
+extension AOMContextKind {
+    var color: Color {
+        let rgb = self.rgb
+        return Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b)
+    }
+
+    /// What turns this context on by itself (the auto guess).
+    var trigger: String {
+        switch self {
+        case .classwork: "A calendar event starts within 10 minutes"
+        case .build: "Xcode, a terminal or a code editor is in front"
+        case .everyday: "Any other time"
+        }
+    }
+}
+
+/// Class, Build and Everyday: the colour, the name, what turns each on and
+/// a way to choose one by hand. Increase Contrast drops the colour; the
+/// names and the "Chosen" / "Auto" words stay.
+struct AOMContextSettingsRows: View {
+    @ObservedObject private var store = AOMContextStore.shared
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    static let keywords = ["context", "contexts", "class", "build", "everyday", "auto", "calendar", "front app",
+                           "컨텍스트", "수업", "개발", "일상", "맥락", "자동"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(AOMContextKind.allCases) { kind in
+                let current = store.current == kind
+                AOMSettingRow(kind.title, detail: kind.trigger, symbol: nil,
+                              showsDivider: kind != AOMContextKind.allCases.last) {
+                    HStack(spacing: AOMSpace.x2) {
+                        if current {
+                            Text(store.state.isAuto ? "On · auto" : "On · chosen")
+                                .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
+                        }
+                        Button(store.state.manual == kind ? "Back to Auto" : "Use") { store.choose(kind) }
+                            .buttonStyle(AOMSoftButtonStyle())
+                            .help("⌃\(kind.shortcutDigit) in the main window")
+                    }
+                }
+                .overlay(alignment: .leading) {
+                    if contrast != .increased {
+                        Circle().fill(kind.color)
+                            .frame(width: AOMSize.contextDot, height: AOMSize.contextDot)
+                            .padding(.leading, AOMSpace.rowInset)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("\(kind.title) context, \(current ? "on" : "off")")
+            }
+        }
+        .aomPreviewSection("settings.contexts", ["current": store.current.rawValue, "auto": store.state.isAuto,
+                                                 "count": AOMContextKind.allCases.count])
+    }
+}
+
+// MARK: - Modules
+
+/// Each tool's own settings pane, one row each, after the on/off switches.
+struct AOMModuleSettingsLinks: View {
+    static let panes: [SettingsCategory] = [.menuBar, .windows, .input, .capture, .clipboard, .automation]
+    static let keywords = ["module settings", "tool settings", "모듈 설정", "도구 설정"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Self.panes) { pane in
+                AOMSettingRow(pane.title, detail: pane.purpose, symbol: pane.identity.outlineSymbol,
+                              showsDivider: pane != Self.panes.last) {
+                    Button("Open") {
+                        NotificationCenter.default.post(name: .aomShowSettingsCategory, object: pane.rawValue)
+                    }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .accessibilityLabel("Open \(pane.title) settings")
+                }
+            }
+        }
+    }
+}

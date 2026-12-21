@@ -104,6 +104,8 @@ public struct AOMTheme: Equatable, Codable, Sendable {
     public static let standard = AOMTheme()
     public static let defaultsKey = "AOMTheme9"
     public static let contrastRange: ClosedRange<Double> = 0...100
+    /// The hue slider's range in degrees (360 wraps to 0).
+    public static let hueRange: ClosedRange<Double> = 0...359
     public static let defaultContrast: Double = 30
 
     /// The same hue and accent at full contrast, for Increase Contrast.

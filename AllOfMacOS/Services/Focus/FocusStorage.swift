@@ -12,7 +12,7 @@ private let focusLog = AOMApp.log("focus")
 ///   that need a clean folder pass their own).
 ///
 /// Lists people make (idle-app rules, input-source rules)
-/// and the logs live here, not in UserDefaults, so Settings › Data › Reset
+/// and the logs live here, not in UserDefaults, so Settings › Advanced › Reset
 /// Preferences never deletes them; it only resets `FocusSettings`.
 enum FocusStorage {
     static let folderName = "Focus"

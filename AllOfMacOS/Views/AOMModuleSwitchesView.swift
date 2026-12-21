@@ -1,7 +1,7 @@
 import AOMCore
 import SwiftUI
 
-/// 7.3: Settings › General › Modules — each module's switch, what it does,
+/// 7.3: Settings › Modules — each module's switch, what it does,
 /// and the launcher shown as always on (DeepSeek v2 §5.2: no switch to
 /// turn off the launcher, Ask AI, snippets and Kill Apps by mistake).
 struct AOMModuleSwitchesRows: View {

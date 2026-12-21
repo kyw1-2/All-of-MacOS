@@ -67,7 +67,10 @@ extension SettingsCategory {
         case .menuBar:
             "icons layout weather panel hotkeys system stats cpu memory network 메뉴 막대 아이콘 배치 날씨 패널 단축키 "
                 + AOMSetupRoute.stats.keywords
-        case .general: "appearance theme launcher hud modules browser links router 모양 테마 런처 모듈 브라우저 링크"
+        case .general: "launcher hud browser links router startup 런처 브라우저 링크 시작"
+        case .appearance: "appearance theme dark light hue contrast accent glass 모양 테마 다크 라이트 색상 대비 유리"
+        case .contexts: "context class build everyday auto calendar 컨텍스트 수업 개발 일상 자동 캘린더"
+        case .modules: "modules tools on off turn 모듈 도구 켜기 끄기"
         case .windows: "window tiling snap swipe dock mission control gestures trackpad 창 타일링 스냅 독 미션 컨트롤 제스처 트랙패드"
         case .input: "input sources language korean english dictation typing 입력 소스 언어 한영 한글 받아쓰기 타자"
         case .capture: "screenshot recording OCR export 스크린샷 녹화 캡처 저장"
@@ -75,8 +78,8 @@ extension SettingsCategory {
         case .automation: "hyper key remap caps lock keyboard mouse trackpad 하이퍼 키 리매핑 키보드 마우스 트랙패드"
         case .ai: "ai llm claude anthropic openai deepseek ollama apple intelligence api key model 인공지능 모델 키"
         case .shortcuts: "hotkey shortcut keyboard 단축키 키보드"
-        case .permissions: "accessibility screen recording input monitoring 권한 접근성 화면 기록 입력 모니터링"
-        case .data: "backup restore import export profile 백업 복원 가져오기 내보내기 프로필"
+        case .permissions: "privacy permissions accessibility screen recording input monitoring 개인정보 권한 접근성 화면 기록 입력 모니터링"
+        case .data: "advanced data backup restore import export profile reset 고급 데이터 백업 복원 가져오기 내보내기 프로필 초기화"
         case .about: "version update release 버전 업데이트"
         }
     }

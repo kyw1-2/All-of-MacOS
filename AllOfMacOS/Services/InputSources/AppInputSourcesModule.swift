@@ -9,7 +9,7 @@ import OSLog
 /// that app used last. It reacts only to app activation (no polling, no
 /// event tap) and never reads what is typed.
 ///
-/// Preferences (all reset by Settings › Data › Reset Preferences):
+/// Preferences (all reset by Settings › Advanced › Reset Preferences):
 /// `AOMInputSourcesEnabled`, `AOMInputSourcesRules`, `AOMInputSourcesRemember`,
 /// `AOMInputSourcesFallback`, `AOMInputSourcesMemory`.
 struct AppInputSourcesRule: Codable, Equatable, Identifiable, Hashable {
