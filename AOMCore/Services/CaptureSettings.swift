@@ -118,7 +118,8 @@ public enum OverlaySize: String, CaseIterable, Identifiable, Codable {
     public var panelWidth: CGFloat {
         switch self {
         case .extraSmall: return 180
-        case .small: return 230
+        // 9.0-h (spec §8): the default card is 220 wide, three to a stack.
+        case .small: return 220
         case .medium: return 270
         case .large: return 330
         case .extraLarge: return 400

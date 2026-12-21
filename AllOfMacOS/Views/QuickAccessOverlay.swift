@@ -170,6 +170,10 @@ final class QuickAccessOverlayController {
         self.panel = panel
 
         position(panel)
+        // 9.0-h (spec §8): the island says "Captured" for its 1.6 s while
+        // the card slides in (unless it is off or HUDs are separate).
+        AOMIslandController.shared.show(AOMIslandTransient(key: "capture", symbol: "camera.viewfinder",
+                                                           title: "Captured", duration: AOMMotion.islandTransientSeconds))
 
         // Slide in from the configured side of the active display.
         let finalFrame = panel.frame

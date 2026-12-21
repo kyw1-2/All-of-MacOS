@@ -586,25 +586,33 @@ struct AOMEmptyState<Actions: View>: View {
     }
 
     var body: some View {
-        ContentUnavailableView {
-            Label(title, systemImage: systemImage)
-                .font(AOMFont.headline)
-                .symbolRenderingMode(.hierarchical)
-        } description: {
+        // 9.0-h (spec §9; Things 3's "a clean sheet of paper"): no big glyph —
+        // the sentence, what it means, and the page's one large button.
+        // `systemImage` stays for the callers; it is no longer drawn.
+        VStack(spacing: AOMSpace.x3) {
+            Text(title)
+                .font(AOMFont.section)
+                .foregroundStyle(AOMColor.text)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
             Text(message)
                 .font(AOMFont.callout)
+                .foregroundStyle(AOMColor.textGuide)
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: AOMSize.readableText)
-        } actions: {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AOMSpace.x2) { actions }
-                VStack(alignment: .leading, spacing: AOMSpace.x2) { actions }
+                VStack(alignment: .center, spacing: AOMSpace.x2) { actions }
             }
             // 8.4 (design-8.4 R1): the action that starts an empty page
             // is the page's one big button.
             .controlSize(.large)
+            .padding(.top, AOMSpace.x1)
         }
+        .padding(AOMSpace.x6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
     }
 }
 

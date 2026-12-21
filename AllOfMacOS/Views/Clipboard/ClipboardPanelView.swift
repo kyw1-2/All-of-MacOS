@@ -820,8 +820,8 @@ struct ClipboardPanelView: View {
 
     private func carouselContent(_ entries: [ClipboardEntry]) -> some View {
         GeometryReader { geometry in
-            let compact = geometry.size.height < 205
-            let cardSide = min(240, max(100, geometry.size.height - (compact ? AOMSpace.x6 : AOMSpace.x10 + AOMSpace.x1)))
+            let compact = geometry.size.height < AOMSize.clipCardRange.lowerBound + ClipboardPanelController.cardChrome
+            let cardSide = ClipboardPanelController.cardSide(height: geometry.size.height, compact: compact)
             Group {
                 if state.isSearchPending {
                     AOMDelayedProgress { ProgressView().controlSize(.small) }

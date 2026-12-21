@@ -216,6 +216,13 @@ enum AOMSize {
     static let boardRowLimit = 6
     /// Recap's poster.
     static let recapPoster: CGFloat = 280
+    /// 9.0-h: the poster's seven day bars, the heatmap's hour cell and row
+    /// label, and the width a saved poster image is drawn at.
+    static let recapBars: CGFloat = 56
+    static let recapBarWidth: CGFloat = 14
+    static let recapHeatCell: CGFloat = 20
+    static let recapHeatLabel: CGFloat = 76
+    static let recapExportWidth: CGFloat = 760
     /// Capture cards (bottom-left stack of three) and clipboard strip cards.
     static let captureCard: CGFloat = 220
     static let captureCardLimit = 3

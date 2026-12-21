@@ -248,6 +248,11 @@ FIXTURES = {
     "folderrules-mixed": page(9, "Folder Rules", SIZES[0], "folderRules.scope",
         dict(scope="All", total=11, ready=8, other=3, picked=0, pageSize=8),
         "--aom-preview-rules-mixed"),
+    # 9.0-h (spec §7): this week's poster and the hour-by-day heatmap.
+    "recap-poster": page(8, "Recap", SIZES[0], "recap.poster", dict(figures=3, days=7),
+        "--aom-preview-insights-sample"),
+    "recap-heat": page(8, "Recap", SIZES[0], "recap.heat", dict(rows=7, columns=24, chosen=False),
+        "--aom-preview-insights-sample"),
     "activity-peak": page(8, "Recap", SIZES[0], "activity.scope",
         dict(focused=True, runsOnly=False, hasDetections=True, hasRuns=True, events=50),
         "--aom-preview-insights-sample", "--aom-preview-activity-peak"),
@@ -376,7 +381,7 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: clipped favorite or not attached to the compact Settings window")
     if key in ("workspace-customize", "workspace-paused", "workspace-tools", "settings-search-scope-800",
                "clipboard-facets", "launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed",
-               "activity-peak", "menu-context-draft", "focus-low-memory",
+               "activity-peak", "recap-poster", "menu-context-draft", "focus-low-memory",
                "capture-list", "selection-actions", "files-recent", "automation-filtered",
                "tiling-draft", "text-sample-json", "text-sample-korean") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")

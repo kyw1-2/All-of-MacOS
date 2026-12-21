@@ -400,10 +400,22 @@ final class ClipboardPanelController {
         installMonitors()
     }
 
-    static let defaultHeight: CGFloat = 280
-    static let minimumHeight: CGFloat = 175
+    // 9.0-h (spec §8; Paste's strip): square cards 180 by default, dragged
+    // from 140 to 240. The strip is its grip and header, then the card and
+    // the space around it.
+    static let cardChrome: CGFloat = AOMSpace.x10 + AOMSpace.x1
+    static let stripChrome: CGFloat = AOMSpace.x1 + AOMSize.rowDetail
+    static let defaultHeight: CGFloat = stripChrome + AOMSize.clipCard + cardChrome
+    static let minimumHeight: CGFloat = stripChrome + AOMSize.clipCardRange.lowerBound + cardChrome
+    static let maximumHeight: CGFloat = stripChrome + AOMSize.clipCardRange.upperBound + cardChrome
     static func clampedHeight(_ height: CGFloat, visibleHeight: CGFloat) -> CGFloat {
-        min(max(height, minimumHeight), max(120, (visibleHeight - 36) / 2))
+        min(max(height, minimumHeight), min(maximumHeight, max(120, (visibleHeight - 36) / 2)))
+    }
+
+    /// The square card's side for a strip of `height`.
+    static func cardSide(height: CGFloat, compact: Bool) -> CGFloat {
+        let side = height - (compact ? AOMSpace.x6 : cardChrome)
+        return min(AOMSize.clipCardRange.upperBound, max(AOMSize.clipCardRange.lowerBound - AOMSpace.x6, side))
     }
     private static var animatesPanel: Bool {
         !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !PresetManager.isRunningTests

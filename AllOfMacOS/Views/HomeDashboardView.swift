@@ -530,7 +530,7 @@ struct AOMHomeView: View {
                 if part == .thisMac {
                     AOMCardLink("System Tools") { appState.selectedMainTab = .tools }
                 } else if !showsRecent {
-                    AOMCardLink("Activity") { appState.selectedMainTab = .insights }
+                    AOMCardLink("Recap") { appState.selectedMainTab = .insights }
                 }
             }
             .padding(.horizontal, AOMSpace.rowInset)
@@ -560,7 +560,7 @@ struct AOMHomeView: View {
                     if shown == .thisMac {
                         AOMCardLink("System Tools") { appState.selectedMainTab = .tools }
                     } else if !showsRecent {
-                        AOMCardLink("Activity") { appState.selectedMainTab = .insights }
+                        AOMCardLink("Recap") { appState.selectedMainTab = .insights }
                     }
                 }
                 .padding(.horizontal, AOMSpace.rowInset)
@@ -592,7 +592,7 @@ struct AOMHomeView: View {
                 } else {
                     Button("Now", systemImage: "clock") { showsOverview = true }
                 }
-                Button("Activity", systemImage: "chart.bar") { appState.selectedMainTab = .insights }
+                Button("Recap", systemImage: "chart.bar") { appState.selectedMainTab = .insights }
             } label: {
                 Label("Status", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
             }
@@ -1254,7 +1254,7 @@ struct AOMHomeView: View {
 
     private func recentActivity(_ events: [WorkspaceActivity]) -> some View {
         AOMSection("Recent Work", accessory: {
-            AOMCardLink("Activity") { appState.selectedMainTab = .insights }
+            AOMCardLink("Recap") { appState.selectedMainTab = .insights }
                 .help("Open automation activity")
         }) {
             if events.isEmpty {

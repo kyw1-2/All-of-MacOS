@@ -17,6 +17,9 @@ struct StatisticsView: View {
     /// The bar under the pointer (or clicked): its exact value is shown on
     /// the chart (design-3.4.0 #169).
     @State private var selectedBucket: Date?
+    /// 9.0-h: the heatmap's chosen hour; the log narrows to it.
+    @State private var heatHour: Date?
+    @Environment(\.colorScheme) private var colorScheme
     @State private var requestEventFind = false
     @State private var eventQuery = ""
     private enum Anchor: Hashable { case log }
@@ -183,9 +186,11 @@ struct StatisticsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .aomPage("Activity")
+        .aomPage("Recap")
         .aomObserving(observation)
         .onChange(of: period) { _, _ in selectedBucket = nil }
+        .onChange(of: heatHour) { _, hour in if hour != nil { selectedBucket = nil } }
+        .onChange(of: selectedBucket) { _, bucket in if bucket != nil { heatHour = nil } }
         .aomPageToolbar {
             ToolbarItemGroup(placement: .automatic) {
                 AOMPicker("Show", selection: $mode, Mode.allCases) { Text($0.rawValue).tag($0) }
@@ -223,7 +228,7 @@ struct StatisticsView: View {
             let hasInputs = period == .all && series.buckets.isEmpty
                 ? stats.events.contains(where: { !$0.fired && $0.timestamp <= now })
                 : figures.detected > 0
-            let hasLog = !series.buckets.isEmpty || (hasInputs && !logRunsOnly)
+            let hasLog = !series.buckets.isEmpty || (hasInputs && !logRunsOnly) || heatHour != nil
             ScrollViewReader { reader in
                 gesturesContent(snapshot, layout: layout, now: now, width: geometry.size.width,
                                 hasInputs: hasInputs, hasLog: hasLog)
@@ -249,15 +254,20 @@ struct StatisticsView: View {
                                  width: CGFloat, hasInputs: Bool, hasLog: Bool) -> some View {
         let figures = snapshot.figures
         let series = snapshot.series
+        let runs = stats.events.filter(\.fired).map(\.timestamp)
+        let recap = AOMRecapSource.recap(runs: runs, now: now)
         return AOMPage {
-            // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §08, UX-06): the time
-            // axis across the full width first, the events of the chosen
-            // span right under it (Timing); the totals and the most-used
-            // inputs fold below, as the record's captions.
-            if series.buckets.isEmpty {
+            // 9.0-h (spec §7): this week's poster, then what ran hour by
+            // hour, then the log of the chosen hour or period. The period
+            // chart, totals and most-used inputs fold below.
+            AOMRecapPoster(recap: recap) {
+                AOMRecapPoster.saveImage(recap, scheme: colorScheme) { saved in
+                    toast.show(saved ? "Saved the poster" : "Couldn't save the poster")
+                }
+            }
+            whatRanSection(AOMRecap.heat(runs: runs, now: now), now: now)
+            if series.buckets.isEmpty, heatHour == nil {
                 if logRunsOnly || !hasInputs { noRuns(figures, hasInputs: hasInputs) }
-            } else {
-                activitySection(snapshot, now: now, wide: width >= AOMSize.readableText + AOMSpace.pageMargin * 2)
             }
             if hasLog {
                 eventLogSection(snapshot, now: now, narrow: width < 620)
@@ -266,6 +276,9 @@ struct StatisticsView: View {
             DisclosureGroup(isExpanded: $showsTotals) {
                 if showsTotals {
                     VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                        if !series.buckets.isEmpty {
+                            activitySection(snapshot, now: now, wide: width >= AOMSize.readableText + AOMSpace.pageMargin * 2)
+                        }
                         AOMSection("Overview", detail: snapshot.partial ? "Partial history" : nil, padding: AOMSpace.x1) {
                             if snapshot.partial {
                                 AOMInfoButton("The log kept only the latest \(GestureStatistics.recentEventLimit.formatted()) events. All Time uses the full totals.", topic: "Partial history")
@@ -297,12 +310,11 @@ struct StatisticsView: View {
                     .padding(.top, AOMSpace.x2)
                 }
             } label: {
-                Text("Totals and Most-Used Inputs")
+                Text("Run Chart, Totals and Most-Used Inputs")
                     .aomText(AOMFont.section, AOMColor.text)
             }
-            // 8.18 (spec UI 8 and §5): the week on one card, then what AOM
-            // has that is still off.
-            WeeklyRecapCard()
+            // 8.18 (§5): what AOM has that is still off. The 8.18 week card
+            // is the poster now.
             ReadyToTurnOnSection()
                 .id("insights.ready")
         }
@@ -591,14 +603,34 @@ struct StatisticsView: View {
     }
 #endif
 
+    /// 9.0-h: the heatmap, and the way back to every hour once one is chosen.
+    private func whatRanSection(_ heat: AOMRecap.Heat, now: Date) -> some View {
+        let detail = heatHour.map { "Log shows \($0.formatted(.dateTime.weekday(.wide).hour()))" } ?? "Last 7 days, by hour"
+        return AOMSection("What Ran", detail: detail, padding: AOMSpace.x4) {
+            if heatHour != nil {
+                Button("Show All Hours") { heatHour = nil }
+                    .controlSize(.small)
+                    .help("Show the whole log again")
+            }
+        } content: {
+            AOMRecapHeatmap(heat: heat, now: now, chosen: $heatHour)
+        }
+    }
+
     private func eventLogSection(_ snapshot: ActivityProjection.Snapshot, now: Date, narrow: Bool) -> some View {
         let series = snapshot.series
         let bucketStart = bucket(at: selectedBucket, in: series)?.start
-        let scope = bucketStart.map(series.detailLabel(for:)) ?? (period == .all ? "Recent log" : period.rawValue)
+        let scope = heatHour.map { $0.formatted(.dateTime.weekday(.wide).hour()) }
+            ?? bucketStart.map(series.detailLabel(for:)) ?? (period == .all ? "Recent log" : period.rawValue)
+        let hour = heatHour
         return EventLog(query: $eventQuery, requestFind: $requestEventFind, runsOnly: eventFilter,
-                        scope: scope, now: now, narrow: narrow, focused: bucketStart != nil) { runs, query in
-            projection.log(stats, snapshot: snapshot, period: period, now: now,
-                           bucketStart: bucketStart, runsOnly: runs, query: query)
+                        scope: scope, now: now, narrow: narrow, focused: bucketStart != nil || hour != nil) { runs, query in
+            if let hour {
+                return AOMActivityLog.events(stats.events, now: now, within: nil, bucketStart: hour, hourly: true,
+                                             runsOnly: runs, query: query)
+            }
+            return projection.log(stats, snapshot: snapshot, period: period, now: now,
+                                  bucketStart: bucketStart, runsOnly: runs, query: query)
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .onAppear {
@@ -618,6 +650,8 @@ struct StatisticsView: View {
         let narrow: Bool
         let focused: Bool
         let events: (Bool, String) -> [GestureEvent]
+        /// 9.0-h: days folded shut in the log.
+        @State private var folded: Set<Date> = []
 
         var body: some View {
             let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -664,19 +698,47 @@ struct StatisticsView: View {
                         // Imported events can return to a previous day. These rows
                         // hold no state; use the section position, not a repeated date.
                         ForEach(Array(days.enumerated()), id: \.offset) { dayIndex, day in
-                            Text(AOMActivityLog.dayTitle(day.start, now: now))
-                                .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
-                                .padding(.horizontal, AOMSpace.rowInset)
-                                .padding(.top, dayIndex == 0 ? AOMSpace.x2 : AOMSpace.x3)
-                                .padding(.bottom, AOMSpace.x1)
-                                .accessibilityAddTraits(.isHeader)
-                            ForEach(Array(day.lines.enumerated()), id: \.offset) { index, line in
-                                eventLine(line, showsDivider: index > 0)
+                            dayHeader(day, now: now)
+                                .padding(.top, dayIndex == 0 ? AOMSpace.x1 : AOMSpace.x2)
+                            if !folded.contains(day.start) {
+                                ForEach(Array(day.lines.enumerated()), id: \.offset) { index, line in
+                                    eventLine(line, showsDivider: index > 0)
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+
+        /// 9.0-h (spec §7): a day's title folds its lines away and back.
+        private func dayHeader(_ day: AOMActivityLog.Day, now: Date) -> some View {
+            let shut = folded.contains(day.start)
+            let count = day.lines.reduce(0) { $0 + $1.count }
+            return Button {
+                withAnimation(AOMMotion.hoverCurve) {
+                    if shut { folded.remove(day.start) } else { folded.insert(day.start) }
+                }
+            } label: {
+                HStack(spacing: AOMSpace.x2) {
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(shut ? 0 : 90))
+                        .foregroundStyle(AOMColor.textGuide)
+                        .accessibilityHidden(true)
+                    Text(AOMActivityLog.dayTitle(day.start, now: now))
+                        .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
+                    Text("\(count.formatted()) \(count == 1 ? "event" : "events")")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, AOMSpace.rowInset)
+                .padding(.vertical, AOMSpace.x1)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(AOMRowButtonStyle())
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(shut ? "Folded" : "Open")
+            .help(shut ? "Show this day's events" : "Fold this day's events")
         }
 
         /// One line of the log: the time (or the span of a run), the input, how
