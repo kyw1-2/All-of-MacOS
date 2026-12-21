@@ -135,6 +135,6 @@ public enum SensitiveTextScanner {
     }
 }
 
-private extension Character {
+extension Character {
     var isASCIIDigit: Bool { isASCII && isNumber }
 }
