@@ -136,7 +136,7 @@ struct AOMFeatureDirectory: View {
             ScrollView(.horizontal) {
                 HStack(spacing: AOMSpace.x2) {
                     scopeButton("All Tools", value: .all)
-                    ForEach(AOMFeatureGroup.allCases) { item in scopeButton(item.rawValue, value: .group(item)) }
+                    ForEach(AOMFeatureGroup.allCases) { item in scopeButton(item.title, value: .group(item)) }
                     scopeButton("Setup Guide", value: .setup)
                 }
             }.scrollIndicators(.never)
