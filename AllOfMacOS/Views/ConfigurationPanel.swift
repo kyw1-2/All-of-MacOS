@@ -695,11 +695,15 @@ struct ActionConfigView: View {
         AOMEditorGroup("Text to type",
                        help: "Types one character at a time without changing your clipboard. Tabs and line breaks press Tab and Return. Works in password fields, including macOS authorization dialogs. {{var:name}} inserts a workflow variable.",
                        rows: true) {
-            TextEditor(text: $text)
-                .font(AOMFont.mono)
-                .aomTextWell()
-                .onChange(of: text) { _, newValue in saveAction { $0.parameters.text = newValue } }
-                .aomRowInset()
+            // 8.18 (spec U05): a Keychain item instead of text kept in the preset.
+            if (action.parameters.keychainItem ?? "").isEmpty {
+                TextEditor(text: $text)
+                    .font(AOMFont.mono)
+                    .aomTextWell()
+                    .onChange(of: text) { _, newValue in saveAction { $0.parameters.text = newValue } }
+                    .aomRowInset()
+            }
+            TypeTextKeychainEditor(trigger: trigger, action: action, typedText: $text) { modify in saveAction(modify) }
             AOMSettingRow("Delay between characters") {
                 AOMRowStepper("Delay between characters", value: Binding(get: { action.parameters.typingIntervalMs ?? 20 },
                     set: { value in saveAction { $0.parameters.typingIntervalMs = value } }), in: 0...500, step: 5,

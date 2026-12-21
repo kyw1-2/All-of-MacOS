@@ -4,12 +4,22 @@ import AppKit
 /// 8.7 (from 8.5, Raycast Focus): a timed session that keeps distracting apps away.
 /// While it runs, a messaging, social or video app that comes to the front
 /// is hidden at once, with a HUD saying how long is left; those already
-/// open are hidden when it starts. Nothing is quit and nothing is stored:
-/// the session ends at its time, from the launcher, or when AOM quits.
-/// It belongs to the Focus module (its launcher rows leave when Focus is off).
+/// open are hidden when it starts. Nothing is quit.
+///
+/// 8.18 (spec UI 3, R02; Session, Focused Work, Opal): a session follows a
+/// plan — focus, a break, again, a long break after the last round — with a
+/// ring and "2 of 4" in the HUD, the band under the notch and the Focus page.
+/// Breaks let every app come forward. Its protection is chosen when it
+/// starts: "Can pause" keeps Pause 5 Minutes and End in the launcher and the
+/// band; "Until it ends" offers neither, but quitting AOM or turning Focus off
+/// still ends it. After each focus round a one-line note can be written
+/// (skippable, kept on this Mac only). It belongs to the Focus module.
 @MainActor
 final class FocusSession {
     static let shared = FocusSession()
+
+    /// Posted on start, every phase change, a pause and the end.
+    static let didChange = Notification.Name("AOMFocusSessionDidChange")
 
     /// Bundle IDs kept away during a session.
     static let blockedApps: Set<String> = [
@@ -23,56 +33,250 @@ final class FocusSession {
         "com.valvesoftware.steam", "com.apple.Arcade",
     ]
 
-    private(set) var endsAt: Date?
+    static let pauseMinutes = 5
+
+    private(set) var run: FocusRun?
+    /// A break ended and the plan waits for the next round to be started.
+    private(set) var awaitsNextRound = false
     private var observer: NSObjectProtocol?
     private var timer: Timer?
 
-    func start(minutes: Int) {
-        stop(announce: false)
-        let seconds = TimeInterval(minutes * 60)
-        let end = Date().addingTimeInterval(seconds)
-        endsAt = end
-        let system = FocusEnvironment.shared.system
-        for app in system.runningApps() where Self.blockedApps.contains(app.bundleID) && !app.isHidden {
-            _ = system.hide(pid: app.pid)
+    /// The end of the running phase (nil while none runs or a round waits).
+    var endsAt: Date? { awaitsNextRound ? nil : run?.phaseEnd }
+
+    /// The saved plan (the 90/15 plan saved before 7.58 is its first value).
+    static var plan: FocusSessionPlan {
+        get {
+            let defaults = UserDefaults.standard
+            if let stored = defaults.decoded(FocusSessionPlan.self, forKey: FocusSessionPlan.storageKey) { return stored }
+            if let old = defaults.data(forKey: FocusSettingsStore.defaultsKey), let legacy = FocusSessionPlan.legacy(fromFocusSettings: old) {
+                return legacy
+            }
+            return FocusSessionPlan()
         }
+        set {
+            UserDefaults.standard.setEncoded(newValue, forKey: FocusSessionPlan.storageKey)
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
+    }
+
+    /// Starts the saved plan.
+    func startPlan() { begin(FocusRun(plan: Self.plan, start: Date())) }
+
+    /// One session of `minutes` (the launcher's "focus 50m"), with the saved protection.
+    func start(minutes: Int) {
+        var plan = Self.plan
+        plan.focusMinutes = FocusSettings.clamp(minutes, FocusSessionPlan.focusRange)
+        plan.rounds = 1
+        begin(FocusRun(plan: plan, start: Date(), minutes: minutes))
+    }
+
+    private func begin(_ newRun: FocusRun) {
+        stop(announce: false, force: true)
+        run = newRun
+        awaitsNextRound = false
+        hideBlockedApps()
         observer = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated { FocusSession.shared.activated(app) }
         }
-        timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { _ in
-            MainActor.assumeIsolated { FocusSession.shared.stop(announce: true) }
-        }
-        system.showHUD(symbol: "moon.fill", title: "Focus for \(KeepAwakeDurationQuery.title(minutes: minutes))",
-                       detail: "Until \(end.formatted(date: .omitted, time: .shortened)) · messaging, social and video apps stay hidden",
-                       seconds: 2)
+        schedule()
+        let minutes = newRun.plan.focusMinutes
+        FocusEnvironment.shared.system.showHUD(
+            symbol: "moon.fill", title: "Focus for \(KeepAwakeDurationQuery.title(minutes: minutes))",
+            detail: ["Until \(newRun.phaseEnd.formatted(date: .omitted, time: .shortened))", newRun.roundText.map { "round \($0)" },
+                     newRun.plan.protection == .untilEnd ? "until it ends" : nil].compactMap { $0 }.joined(separator: " · "),
+            seconds: 2)
+        changed()
     }
 
-    /// Minutes left, rounded up; nil when no session runs.
+    /// Minutes left in the running phase, rounded up; nil when no session runs.
     var minutesLeft: Int? {
         endsAt.map { max(1, Int(($0.timeIntervalSinceNow / 60).rounded(.up))) }
     }
 
-    func stop(announce: Bool) {
-        let wasRunning = endsAt != nil
+    /// Whether Pause and End are offered (a running "Can pause" session).
+    var canInterrupt: Bool { run.map { $0.plan.protection == .snoozable } ?? false }
+
+    /// Blocked apps may come forward for five minutes; the timer keeps running.
+    func pause() {
+        guard var current = run, canInterrupt, !current.phase.isBreak else { return }
+        current.pausedUntil = Date().addingTimeInterval(TimeInterval(Self.pauseMinutes * 60))
+        run = current
+        FocusEnvironment.shared.system.showHUD(symbol: "pause.circle", title: "Focus Paused for \(Self.pauseMinutes) Minutes",
+                                               detail: "Every app opens; the round keeps counting", seconds: 1.6)
+        changed()
+    }
+
+    /// Ends the session. `force` (quitting AOM, Focus turned off, a new
+    /// session) also ends one started "Until it ends".
+    func stop(announce: Bool, force: Bool = false) {
+        guard force || run == nil || canInterrupt else {
+            FocusEnvironment.shared.system.showHUD(symbol: "lock.fill", title: "Focus Runs Until It Ends",
+                                                   detail: "Quit AOM or turn Focus off to end it now", seconds: 1.8)
+            return
+        }
+        let wasRunning = run != nil
         if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         observer = nil
         timer?.invalidate()
         timer = nil
-        endsAt = nil
+        run = nil
+        awaitsNextRound = false
         if announce, wasRunning {
             FocusEnvironment.shared.system.showHUD(symbol: "moon.zzz", title: "Focus Session Ended",
                                                    detail: "Every app opens as usual", seconds: 1.6)
         }
+        if wasRunning { changed() }
+    }
+
+    /// Starts the round a finished break left waiting.
+    func startNextRound() {
+        guard awaitsNextRound, var current = run else { return }
+        let now = Date()
+        current.phaseStart = now
+        current.phaseEnd = now.addingTimeInterval(TimeInterval(current.plan.focusMinutes * 60))
+        run = current
+        awaitsNextRound = false
+        hideBlockedApps()
+        schedule()
+        FocusEnvironment.shared.system.showHUD(symbol: "moon.fill", title: "Round \(current.round) of \(current.plan.rounds)",
+                                               detail: "Until \(current.phaseEnd.formatted(date: .omitted, time: .shortened))", seconds: 1.6)
+        changed()
+    }
+
+    // MARK: Phases
+
+    private func schedule() {
+        timer?.invalidate()
+        guard let current = run, !awaitsNextRound else { timer = nil; return }
+        let timer = Timer(fire: current.phaseEnd, interval: 0, repeats: false) { _ in
+            MainActor.assumeIsolated { FocusSession.shared.phaseEnded() }
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func phaseEnded() {
+        guard let current = run else { return }
+        let now = Date()
+        if current.phase == .focus {
+            let minutes = max(1, Int((now.timeIntervalSince(current.phaseStart) / 60).rounded()))
+            FocusNotes.shared.recordRound(ended: now, minutes: minutes)
+            if current.plan.asksForNote, !FocusEnvironment.shared.isolated {
+                FocusNotePrompt.shared.ask(minutes: minutes)
+            }
+        }
+        guard let next = current.next(at: now) else {
+            stop(announce: false, force: true)
+            FocusEnvironment.shared.system.showHUD(symbol: "checkmark.circle", title: "Focus Plan Done",
+                                                   detail: current.plan.rounds > 1 ? "\(current.plan.rounds) rounds" : "Every app opens as usual",
+                                                   seconds: 2)
+            return
+        }
+        if current.phase.isBreak, next.phase == .focus, !next.plan.autoStartsNext {
+            run = next
+            awaitsNextRound = true
+            timer?.invalidate()
+            timer = nil
+            FocusEnvironment.shared.system.showHUD(symbol: "cup.and.saucer", title: "Break Over",
+                                                   detail: "Start round \(next.round) from the launcher or the band under the notch",
+                                                   seconds: 2.5)
+            changed()
+            return
+        }
+        run = next
+        if next.phase == .focus { hideBlockedApps() }
+        schedule()
+        FocusEnvironment.shared.system.showHUD(
+            symbol: next.phase.isBreak ? "cup.and.saucer" : "moon.fill",
+            title: next.phase.isBreak ? "\(next.phase.title) · \(KeepAwakeDurationQuery.title(minutes: Int(next.remaining(at: now) / 60)))"
+                : "Round \(next.round) of \(next.plan.rounds)",
+            detail: next.phase.isBreak ? "Every app opens until the break ends" : "Until \(next.phaseEnd.formatted(date: .omitted, time: .shortened))",
+            seconds: 2)
+        changed()
+    }
+
+    // MARK: Apps
+
+    /// Apps stay hidden only in a focus phase that isn't paused.
+    private var blocks: Bool {
+        guard let current = run, !awaitsNextRound, current.phase == .focus else { return false }
+        return !current.isPaused(at: Date())
+    }
+
+    private func hideBlockedApps() {
+        guard blocks else { return }
+        let system = FocusEnvironment.shared.system
+        for app in system.runningApps() where Self.blockedApps.contains(app.bundleID) && !app.isHidden {
+            _ = system.hide(pid: app.pid)
+        }
     }
 
     private func activated(_ app: NSRunningApplication?) {
-        guard endsAt != nil, let app, let id = app.bundleIdentifier, Self.blockedApps.contains(id) else { return }
+        guard blocks, let app, let id = app.bundleIdentifier, Self.blockedApps.contains(id) else { return }
         let system = FocusEnvironment.shared.system
         guard system.hide(pid: app.processIdentifier) else { return }
+        let hint = canInterrupt ? "Pause Focus in the launcher" : "Focus runs until it ends"
         system.showHUD(symbol: "moon.fill", title: "\(app.localizedName ?? "This app") waits for Focus",
-                       detail: "\(KeepAwakeDurationQuery.title(minutes: minutesLeft ?? 1)) left · End Focus Session in the launcher",
+                       detail: "\(KeepAwakeDurationQuery.title(minutes: minutesLeft ?? 1)) left · \(hint)",
                        seconds: 1.6)
+    }
+
+    private func changed() {
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
+        AOMMenuBarStatus.changed()
+    }
+}
+
+/// The rounds that ended and their notes (`focus-rounds-v1.json` in the Focus
+/// folder; 90 days kept). Nothing leaves the Mac.
+@MainActor
+final class FocusNotes: ObservableObject {
+    static let shared = FocusNotes()
+    static let fileName = "focus-rounds-v1.json"
+
+    @Published private(set) var rounds: [FocusNote] = []
+    private let directory: URL
+    private var loaded = false
+
+    init(directory: URL = FocusStorage.defaultDirectory) { self.directory = directory }
+
+    func load() {
+        guard !loaded else { return }
+        loaded = true
+        rounds = FocusWeek.pruned(FocusStorage.loadChecked([FocusNote].self, named: Self.fileName, in: directory).value ?? [], now: Date())
+    }
+
+    var week: FocusWeek {
+        load()
+        return FocusWeek.summary(rounds, now: Date())
+    }
+
+    func recordRound(ended: Date, minutes: Int) {
+        load()
+        rounds = FocusWeek.pruned(rounds + [FocusNote(ended: ended, minutes: minutes, text: "")], now: ended)
+        save()
+    }
+
+    /// Writes the note on the newest round (the one that just ended).
+    func note(_ text: String) {
+        load()
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let last = rounds.indices.last else { return }
+        rounds[last] = FocusNote(id: rounds[last].id, ended: rounds[last].ended, minutes: rounds[last].minutes, text: trimmed)
+        save()
+    }
+
+    func clear() {
+        rounds = []
+        save()
+    }
+
+    private func save() {
+        guard !PresetManager.isRunningTests else { return }
+        FocusStorage.save(rounds, named: Self.fileName, in: directory)
     }
 }

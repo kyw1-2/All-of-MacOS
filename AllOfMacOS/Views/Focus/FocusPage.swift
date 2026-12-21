@@ -2,7 +2,8 @@ import AOMCore
 import SwiftUI
 
 /// The Focus page (design-3.4.0 b.2, settings-style): break reminders, idle
-/// apps and memory, and the activity log. 7.58: the session timer is gone.
+/// apps and memory, and the activity log. 7.58: the session timer is gone;
+/// 8.18 brings back a session with a plan, a ring and a note per round.
 /// Removing a list item never asks; the toast and ⌘Z undo it.
 struct FocusPage: View {
     private let settings = FocusModule.environment.settings
@@ -24,6 +25,9 @@ struct FocusPage: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
                 }
             }
+            // 8.18 (spec UI 3): the session and its plan first, as the
+            // page's object; the reminders and idle rules follow.
+            FocusSessionSection()
             FocusNextBreak(settings: settings, reminders: FocusModule.environment.reminders)
             FocusRemindersSection(settings: settings)
             FocusIdleAppsSection(idle: idle, lists: lists, settings: settings, remove: removeIdleRule)

@@ -499,6 +499,11 @@ class ActionExecutor {
             return
         }
         if action.actionType == .typeText {
+            if let item = action.parameters.keychainItem?.trimmingCharacters(in: .whitespacesAndNewlines), !item.isEmpty {
+                typeKeychainItem(item, requiresAuth: action.parameters.keychainRequiresAuth ?? false,
+                                 intervalMs: action.parameters.typingIntervalMs, isCancelled: isCancelled, completion: completion)
+                return
+            }
             typeText(action.parameters.text ?? "", intervalMs: action.parameters.typingIntervalMs, isCancelled: isCancelled, completion: completion)
             return
         }
@@ -1135,6 +1140,35 @@ class ActionExecutor {
         }
     }
 
+    /// 8.18 (spec U05): reads the Keychain item off the main thread (macOS
+    /// may ask for the login password after an update and block meanwhile),
+    /// optionally after Touch ID, then types it like any Type Text. The value
+    /// is never logged; a failure says only why.
+    private static func typeKeychainItem(_ name: String, requiresAuth: Bool, intervalMs: Int?,
+                                         isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
+        let read = {
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = TypeTextSecrets.read(name)
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success(let value):
+                        guard !isCancelled() else { completion(false); return }
+                        typeText(value, intervalMs: intervalMs, isCancelled: isCancelled, completion: completion)
+                    case .failure(let failure):
+                        GestureLog.shared.logFromAnyThread("Type Text skipped: \(failure.localizedDescription)", level: .error)
+                        GestureHUD.shared.show(title: "Nothing Typed", detail: failure.localizedDescription)
+                        completion(false)
+                    }
+                }
+            }
+        }
+        guard requiresAuth else { read(); return }
+        TypeTextAuth.confirm(reason: "type “\(name)”") { allowed in
+            guard allowed else { completion(false); return }
+            read()
+        }
+    }
+
     private static func typeText(_ text: String, intervalMs: Int?, isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
         // Input-source lookups and the session counter belong to the main thread;
         // trackpad and event-tap triggers arrive on their own threads.
@@ -1241,6 +1275,7 @@ class ActionExecutor {
             parts.append(key)
             return " [\(parts.joined())]"
         case .typeText:
+            if let item = p.keychainItem, !item.isEmpty { return " [Keychain item]" }
             if let text = p.text { return " [\(text.count) characters]" }
             return ""
         case .activateApplication, .launchApplication, .quitApplication, .forceQuitApplication, .hideApplication, .toggleApplication:

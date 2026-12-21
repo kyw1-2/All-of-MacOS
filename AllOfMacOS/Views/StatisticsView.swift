@@ -300,6 +300,11 @@ struct StatisticsView: View {
                 Text("Totals and Most-Used Inputs")
                     .aomText(AOMFont.section, AOMColor.text)
             }
+            // 8.18 (spec UI 8 and §5): the week on one card, then what AOM
+            // has that is still off.
+            WeeklyRecapCard()
+            ReadyToTurnOnSection()
+                .id("insights.ready")
         }
     }
 

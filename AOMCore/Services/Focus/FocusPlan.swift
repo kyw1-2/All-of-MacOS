@@ -1,0 +1,199 @@
+import Foundation
+
+/// 8.18 (spec UI 3, R02; Session, Focused Work, Opal): a Focus session runs a
+/// plan — focus, a break, again, a longer break after the last round — and
+/// shows how far along it is as a ring and "2 of 4". The plan is stored on
+/// its own under `AOMFocusSessionPlan.v1`; a plan saved by AOM before 7.58
+/// (inside `AOMFocusSettings.v1`) is read once as the starting value.
+public struct FocusSessionPlan: Codable, Equatable {
+    public enum Protection: String, Codable, CaseIterable, Identifiable {
+        /// Pause for five minutes or end from the launcher or the band.
+        case snoozable
+        /// No pause and no end from the launcher or the band; quitting AOM or
+        /// turning Focus off still ends it.
+        case untilEnd
+
+        public var id: String { rawValue }
+        public var title: String { self == .snoozable ? "Can pause" : "Until it ends" }
+        public var detail: String {
+            self == .snoozable ? "Pause 5 Minutes and End stay in the launcher"
+                : "Ends at its time; quitting AOM or turning Focus off still ends it"
+        }
+    }
+
+    public var focusMinutes = 25
+    public var breakMinutes = 5
+    /// Rounds before the long break (1 runs a single session with no break).
+    public var rounds = 4
+    public var longBreakMinutes = 15
+    public var longBreaksEnabled = true
+    /// The next round starts by itself after a break.
+    public var autoStartsNext = false
+    public var protection: Protection = .snoozable
+    /// A one-line "What did you get done?" when a round ends.
+    public var asksForNote = true
+
+    public static let storageKey = "AOMFocusSessionPlan.v1"
+    public static let focusRange = 5...240
+    public static let breakRange = 1...60
+    public static let roundsRange = 1...8
+
+    public init() {}
+
+    public init(focusMinutes: Int, breakMinutes: Int, rounds: Int) {
+        self.focusMinutes = FocusSettings.clamp(focusMinutes, Self.focusRange)
+        self.breakMinutes = FocusSettings.clamp(breakMinutes, Self.breakRange)
+        self.rounds = FocusSettings.clamp(rounds, Self.roundsRange)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case focusMinutes, breakMinutes, rounds, longBreakMinutes, longBreaksEnabled, autoStartsNext, protection, asksForNote
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = FocusSessionPlan()
+        focusMinutes = FocusSettings.clamp((try? c.decodeIfPresent(Int.self, forKey: .focusMinutes)) ?? d.focusMinutes, Self.focusRange)
+        breakMinutes = FocusSettings.clamp((try? c.decodeIfPresent(Int.self, forKey: .breakMinutes)) ?? d.breakMinutes, Self.breakRange)
+        rounds = FocusSettings.clamp((try? c.decodeIfPresent(Int.self, forKey: .rounds)) ?? d.rounds, Self.roundsRange)
+        longBreakMinutes = FocusSettings.clamp((try? c.decodeIfPresent(Int.self, forKey: .longBreakMinutes)) ?? d.longBreakMinutes, Self.breakRange)
+        longBreaksEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .longBreaksEnabled)) ?? d.longBreaksEnabled
+        autoStartsNext = (try? c.decodeIfPresent(Bool.self, forKey: .autoStartsNext)) ?? d.autoStartsNext
+        protection = (try? c.decodeIfPresent(Protection.self, forKey: .protection)) ?? d.protection
+        asksForNote = (try? c.decodeIfPresent(Bool.self, forKey: .asksForNote)) ?? d.asksForNote
+    }
+
+    /// The plan kept inside the old Focus settings (before 7.58 removed the
+    /// session timer): `{"plan": {"focusMinutes": 90, "breakMinutes": 15,
+    /// "sessionsBeforeLongBreak": 4, ...}}`. nil when there is none.
+    public static func legacy(fromFocusSettings data: Data) -> FocusSessionPlan? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let plan = object["plan"] as? [String: Any],
+              let focus = plan["focusMinutes"] as? Int else { return nil }
+        var result = FocusSessionPlan(focusMinutes: focus, breakMinutes: plan["breakMinutes"] as? Int ?? 5,
+                                      rounds: plan["sessionsBeforeLongBreak"] as? Int ?? 4)
+        if let long = plan["longBreakMinutes"] as? Int { result.longBreakMinutes = FocusSettings.clamp(long, Self.breakRange) }
+        if let on = plan["longBreaksEnabled"] as? Bool { result.longBreaksEnabled = on }
+        if let auto = plan["autoStartsNextSession"] as? Bool { result.autoStartsNext = auto }
+        if plan["breaksEnabled"] as? Bool == false { result.rounds = 1 }
+        return result
+    }
+
+    /// "90 / 15 × 4".
+    public var summary: String {
+        rounds <= 1 ? "\(focusMinutes) min" : "\(focusMinutes) / \(breakMinutes) × \(rounds)"
+    }
+}
+
+/// Where a running session is. Pure: the clock is passed in.
+public struct FocusRun: Equatable {
+    public enum Phase: String, Equatable {
+        case focus, shortBreak, longBreak
+
+        public var title: String {
+            switch self {
+            case .focus: "Focus"
+            case .shortBreak: "Break"
+            case .longBreak: "Long break"
+            }
+        }
+        public var isBreak: Bool { self != .focus }
+    }
+
+    public var plan: FocusSessionPlan
+    public var phase: Phase
+    /// 1-based round.
+    public var round: Int
+    public var phaseStart: Date
+    public var phaseEnd: Date
+    /// A five-minute pause: blocked apps may come forward until then.
+    public var pausedUntil: Date?
+
+    public init(plan: FocusSessionPlan, start: Date, minutes: Int? = nil) {
+        self.plan = plan
+        phase = .focus
+        round = 1
+        phaseStart = start
+        phaseEnd = start.addingTimeInterval(TimeInterval((minutes ?? plan.focusMinutes) * 60))
+    }
+
+    public func remaining(at now: Date) -> TimeInterval { max(0, phaseEnd.timeIntervalSince(now)) }
+
+    /// Share of the phase already gone, 0...1 (the ring fills as time passes).
+    public func progress(at now: Date) -> Double {
+        let total = phaseEnd.timeIntervalSince(phaseStart)
+        guard total > 0 else { return 1 }
+        return min(1, max(0, now.timeIntervalSince(phaseStart) / total))
+    }
+
+    /// "2 of 4"; nil for a single session.
+    public var roundText: String? { plan.rounds > 1 ? "\(round) of \(plan.rounds)" : nil }
+
+    public func isPaused(at now: Date) -> Bool { pausedUntil.map { $0 > now } ?? false }
+
+    /// What follows this phase; nil when the plan is done.
+    public func next(at now: Date) -> FocusRun? {
+        var run = self
+        run.pausedUntil = nil
+        switch phase {
+        case .focus:
+            guard round < plan.rounds else {
+                guard plan.longBreaksEnabled, plan.rounds > 1 else { return nil }
+                run.phase = .longBreak
+                run.phaseStart = now
+                run.phaseEnd = now.addingTimeInterval(TimeInterval(plan.longBreakMinutes * 60))
+                return run
+            }
+            run.phase = .shortBreak
+            run.phaseStart = now
+            run.phaseEnd = now.addingTimeInterval(TimeInterval(plan.breakMinutes * 60))
+            return run
+        case .shortBreak:
+            run.phase = .focus
+            run.round += 1
+            run.phaseStart = now
+            run.phaseEnd = now.addingTimeInterval(TimeInterval(plan.focusMinutes * 60))
+            return run
+        case .longBreak:
+            return nil
+        }
+    }
+}
+
+/// One line written after a round ("Drafted the essay intro"), kept on this
+/// Mac only, in the Focus folder.
+public struct FocusNote: Codable, Equatable, Identifiable {
+    public var id: UUID
+    public var ended: Date
+    public var minutes: Int
+    public var text: String
+
+    public init(id: UUID = UUID(), ended: Date, minutes: Int, text: String) {
+        self.id = id
+        self.ended = ended
+        self.minutes = max(0, minutes)
+        self.text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+    }
+}
+
+/// A week of focus for the Focus page and the weekly recap.
+public struct FocusWeek: Equatable {
+    public var sessions: Int
+    public var minutes: Int
+    public var notes: [FocusNote]
+
+    public static let keepDays = 90
+
+    /// The rounds that ended in the seven days up to `now`, newest note first.
+    public static func summary(_ rounds: [FocusNote], now: Date) -> FocusWeek {
+        let start = now.addingTimeInterval(-7 * 86_400)
+        let week = rounds.filter { $0.ended > start && $0.ended <= now }
+        return FocusWeek(sessions: week.count, minutes: week.reduce(0) { $0 + $1.minutes },
+                         notes: week.filter { !$0.text.isEmpty }.sorted { $0.ended > $1.ended })
+    }
+
+    /// Drops rounds older than `keepDays`.
+    public static func pruned(_ rounds: [FocusNote], now: Date) -> [FocusNote] {
+        rounds.filter { now.timeIntervalSince($0.ended) < TimeInterval(keepDays) * 86_400 }
+    }
+}

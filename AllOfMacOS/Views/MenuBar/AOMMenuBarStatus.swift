@@ -179,3 +179,86 @@ enum AOMMenuBarStatus {
         }
     }
 }
+
+/// 8.18 (spec UI 2; Dot, Dato): the tokens beside AOM's icon, between the
+/// live state and the pinned value. Stored as their raw names in order.
+enum MenuBarTokens {
+    static let key = "AOMMenuBarTokens.v1"
+
+    static var enabled: [MenuBarToken] {
+        get {
+            guard let raw = UserDefaults.standard.stringArray(forKey: key) else { return MenuBarToken.defaults }
+            return raw.compactMap(MenuBarToken.init(rawValue:))
+        }
+        set {
+            UserDefaults.standard.set(newValue.map(\.rawValue), forKey: key)
+            AOMMenuBarStatus.changed()
+        }
+    }
+
+    static func isOn(_ token: MenuBarToken) -> Bool { enabled.contains(token) }
+
+    static func set(_ token: MenuBarToken, on: Bool) {
+        var list = enabled.filter { $0 != token }
+        if on { list.append(token) }
+        enabled = MenuBarToken.allCases.filter { list.contains($0) }
+    }
+
+    /// The tokens that have something to say now, in priority order.
+    @MainActor static func texts(now: Date = Date(), inputs: AOMMenuBarStatus.Inputs? = nil) -> [(MenuBarToken, String)] {
+        enabled.compactMap { token -> (MenuBarToken, String)? in
+            switch token {
+            case .focus:
+                let session = FocusSession.shared
+                guard let run = session.run else { return nil }
+                if session.awaitsNextRound { return (token, "Focus ready") }
+                let minutes = max(1, Int((run.remaining(at: now) / 60).rounded(.up)))
+                return (token, run.phase.isBreak ? "Break \(minutes)m" : "Focus \(minutes)m")
+            case .nextEvent:
+                // The live meeting countdown already says it inside 30 minutes.
+                if let minutes = inputs?.meetingMinutes, minutes <= MeetingAlerts.countdownMinutes, !(inputs?.meetingShownElsewhere ?? false) {
+                    return nil
+                }
+                guard let event = MeetingAlerts.shared.upcoming else { return nil }
+                return MenuBarTokenLine.nextEvent(title: event.title, start: event.start, now: now).map { (token, $0) }
+            case .dday:
+                return DDayPin.token(MenuBarDDays.pins, now: now).map { (token, $0) }
+            }
+        }
+    }
+
+    /// Whether a token's figure moves with the clock (minutes left, minutes to go).
+    @MainActor static var needsMinuteTimer: Bool {
+        (isOn(.focus) && FocusSession.shared.run != nil) || (isOn(.nextEvent) && MeetingAlerts.shared.upcoming != nil)
+    }
+}
+
+/// 8.18 (spec U04): dates pinned from the launcher ("크리스마스까지" › Pin to
+/// Menu Bar). At most five; each leaves the day after its date.
+enum MenuBarDDays {
+    static var pins: [DDayPin] {
+        get { UserDefaults.standard.decoded([DDayPin].self, forKey: DDayPin.storageKey) ?? [] }
+        set {
+            UserDefaults.standard.setEncoded(Array(newValue.suffix(DDayPin.limit)), forKey: DDayPin.storageKey)
+            AOMMenuBarStatus.changed()
+        }
+    }
+
+    @MainActor static func pin(name: String, day: Date) {
+        let start = Calendar.current.startOfDay(for: day)
+        var list = DDayPin.active(pins, now: Date()).filter { $0.day != start }
+        list.append(DDayPin(name: name, day: start))
+        pins = list
+        if !MenuBarTokens.isOn(.dday) { MenuBarTokens.set(.dday, on: true) }
+        let pinned = DDayPin(name: name, day: start)
+        GestureHUD.shared.show(title: "Pinned to the Menu Bar", detail: "\(pinned.text(now: Date())) · leaves the day after")
+    }
+
+    static func remove(_ id: UUID) { pins = pins.filter { $0.id != id } }
+
+    /// Drops the pins whose day has passed (called when the day changes).
+    static func prune() {
+        let active = DDayPin.active(pins, now: Date())
+        if active.count != pins.count { pins = active }
+    }
+}

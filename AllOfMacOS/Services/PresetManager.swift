@@ -172,6 +172,10 @@ class PresetManager {
             "launchAtLogin",
             "showMenuBarIcon",
             AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.showsLiveKey, AOMMenuBarStatus.previousKey,
+            // 8.18: menu bar tokens and pinned D-days, the Live Strip, agent
+            // alerts and the Focus plan.
+            "AOMMenuBarTokens.v1", DDayPin.storageKey, "AOMLiveStrip.enabled", "AOMAgentAlerts.enabled",
+            FocusSessionPlan.storageKey,
             "AOMWeatherInAOMIcon",
             AOMDefaultsKey.audioEQEnabled, "AOMAudioEQPreset", "AOMAudioEQGains", "AOMAudioUserApps",
             AOMDefaultsKey.audioMasterBoost, "AOMAudioMasterBoostLevel",

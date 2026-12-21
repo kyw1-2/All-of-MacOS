@@ -502,6 +502,11 @@ struct ActionParameters: Codable, Hashable {
     var text: String?
     /// Delay between individual keystrokes. Missing values use 20 ms.
     var typingIntervalMs: Int?
+    /// 8.18 (spec U05): Type Text types this login Keychain item's value
+    /// instead of `text`; the preset keeps only the name.
+    var keychainItem: String?
+    /// 8.18: Touch ID (or the login password) before a Keychain item is typed.
+    var keychainRequiresAuth: Bool?
     /// Keep Awake: minutes before the assertion auto-releases. nil = until turned off.
     var keepAwakeMinutes: Double?
     /// Keep Awake: also keep the display from idling to sleep.

@@ -249,14 +249,22 @@ extension QuickCommandPalette {
             }
         }
         guard let answer else { return [] }
+        var secondaries = [PaletteAction(title: "Copy Full Answer", symbol: "text.quote", quickRole: .copy) {
+            close(); copyToClipboard("\(answer.title) (\(answer.subtitle))", announce: answer.title)
+        }]
+        // 8.18 (spec U04; Dot, One Thing): a day to count to can stay beside
+        // AOM's icon ("Christmas D-4") until the day after it.
+        if let pin = AOMDateMath.pinnableDay(trimmed) {
+            secondaries.append(PaletteAction(title: "Pin to Menu Bar", symbol: "pin") {
+                close(); MenuBarDDays.pin(name: pin.name, day: pin.day)
+            })
+        }
         var row = PaletteItem(
             id: "calculator.world", title: answer.title, subtitle: answer.subtitle, icon: "equal.square", section: .calculator,
             primary: PaletteAction(title: "Copy Answer", symbol: "doc.on.doc") {
                 close(); copyToClipboard(answer.copy, announce: answer.title)
             },
-            secondaries: [PaletteAction(title: "Copy Full Answer", symbol: "text.quote", quickRole: .copy) {
-                close(); copyToClipboard("\(answer.title) (\(answer.subtitle))", announce: answer.title)
-            }],
+            secondaries: secondaries,
             placement: .pinned, accessory: answer.kind.rawValue)
         row.sendText = answer.copy
         return [row]
@@ -321,13 +329,15 @@ extension QuickCommandPalette {
     /// pinned above the results like a Keep Awake length; Return starts it.
     private func focusDurationItems() -> [PaletteItem] {
         guard isSearching, let minutes = KeepAwakeDurationQuery.focusMinutes(trimmed) else { return [] }
+        // 8.18: a session started "Until it ends" isn't replaced from here.
+        guard FocusSession.shared.run == nil || FocusSession.shared.canInterrupt else { return [] }
         let ends = Date().addingTimeInterval(TimeInterval(minutes * 60)).formatted(date: .omitted, time: .shortened)
         var row = PaletteItem(
             id: "focus.custom", title: "Focus for \(KeepAwakeDurationQuery.title(minutes: minutes))",
             subtitle: "Until \(ends) · messaging, social and video apps stay hidden · 집중 모드", icon: "moon.fill",
             section: .commands,
             primary: PaletteAction(title: "Start") { close(); FocusSession.shared.start(minutes: minutes) },
-            placement: .pinned, accessory: FocusSession.shared.endsAt != nil ? "Replaces session" : nil)
+            placement: .pinned, accessory: FocusSession.shared.run != nil ? "Replaces session" : nil)
         row.usesCatalogCaption = true
         return [row]
     }
@@ -462,13 +472,31 @@ extension QuickCommandPalette {
                 keywords: "presentify magnifier magnify zoom lens loupe pointer present 돋보기 확대 렌즈 발표") { PresenterOverlay.shared.togglePointer(.magnifier) }
         command("scratchpad", "Scratchpad", "Notes at the screen edge; a line ending in = adds up · 스크래치패드", "note.text",
                 keywords: "sidenotes scratch scratchpad notes jot sticky memo calculator 메모 스크래치 노트 계산") { ScratchpadController.shared.toggle() }
-        if let left = FocusSession.shared.minutesLeft {
-            command("focus.end", "End Focus Session", "\(KeepAwakeDurationQuery.title(minutes: left)) left · 집중 끝내기", "moon.zzz",
-                    keywords: "focus end stop session pomodoro 집중 종료 끝내기 포커스") { FocusSession.shared.stop(announce: true) }
+        // 8.18 (spec UI 3, R02): the saved plan, a pause and the next round.
+        let focus = FocusSession.shared
+        if let run = focus.run {
+            if focus.awaitsNextRound {
+                command("focus.next", "Start Round \(run.round) of \(run.plan.rounds)", "The break is over · 다음 집중 라운드", "moon.fill",
+                        keywords: "focus next round start continue pomodoro 집중 다음 라운드 시작") { focus.startNextRound() }
+            }
+            if focus.canInterrupt {
+                if run.phase == .focus, !focus.awaitsNextRound, !run.isPaused(at: Date()) {
+                    command("focus.pause", "Pause Focus \(FocusSession.pauseMinutes) Minutes", "Every app opens; the round keeps counting · 집중 잠시 멈춤", "pause.circle",
+                            keywords: "focus pause snooze break allow apps 집중 멈춤 잠깐 미루기") { focus.pause() }
+                }
+                let left = focus.minutesLeft.map { "\(KeepAwakeDurationQuery.title(minutes: $0)) left" } ?? "Waiting for the next round"
+                command("focus.end", "End Focus Session", "\(left) · 집중 끝내기", "moon.zzz",
+                        keywords: "focus end stop session pomodoro 집중 종료 끝내기 포커스") { focus.stop(announce: true) }
+            }
         } else {
+            let plan = FocusSession.plan
+            command("focus.plan", "Start Focus Plan", "\(plan.summary) · \(plan.protection.title.lowercased()) · 집중 계획 시작", "moon.fill",
+                    keywords: "focus plan session pomodoro rounds 90 block distraction apps 집중 계획 세션 라운드 90분 뽀모도로 포커스") {
+                focus.startPlan()
+            }
             command("focus.start", "Start Focus Session", "25 minutes; type “focus 50m” for another length · 집중 모드", "moon.fill",
                     keywords: "focus session pomodoro block distraction apps 집중 모드 방해 차단 뽀모도로 포커스") {
-                FocusSession.shared.start(minutes: 25)
+                focus.start(minutes: 25)
             }
         }
         command("vault.2fa", "2FA Codes", "Two-factor codes after Touch ID · 2단계 인증 코드", "lock.shield",

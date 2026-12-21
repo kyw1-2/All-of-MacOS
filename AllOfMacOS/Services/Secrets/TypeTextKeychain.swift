@@ -1,0 +1,225 @@
+import AOMCore
+import AppKit
+import LocalAuthentication
+import SwiftUI
+
+/// 8.18 (spec U05): Touch ID, or the login password, before a Keychain item
+/// is typed.
+enum TypeTextAuth {
+    static func confirm(reason: String, completion: @escaping (Bool) -> Void) {
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            DispatchQueue.main.async { completion(false) }
+            return
+        }
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
+            DispatchQueue.main.async { completion(ok) }
+        }
+    }
+}
+
+/// 8.18 (spec U05, "옮기는 순서"): moves a Type Text step's typed value into
+/// the login Keychain. In order: store the Keychain item, point the step at
+/// it, clear the old text (the preset saves without it), then remove the
+/// copies left in preset backups. Nothing is logged with the value.
+@MainActor
+enum TypeTextKeychainMigration {
+    struct Outcome: Equatable {
+        var backupsCleaned: Int
+        var backupsFailed: Int
+    }
+
+    /// A free name like "Password", "Password 2".
+    static func suggestedName(for trigger: Trigger) -> String {
+        let base = trigger.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Type Text" : trigger.name
+        let taken = Set(TypeTextSecrets.names())
+        var name = String(base.prefix(50))
+        var counter = 2
+        while taken.contains(name) { name = "\(base.prefix(46)) \(counter)"; counter += 1 }
+        return name
+    }
+
+    /// Stores `value` under `name`; the caller then saves the step with
+    /// `keychainItem = name` and `text = nil`.
+    static func store(_ value: String, name: String) -> String? {
+        switch TypeTextSecrets.store(value, name: name) {
+        case .success: return nil
+        case .failure(let failure): return failure.localizedDescription
+        }
+    }
+
+    /// Removes the value from every preset backup that still holds it.
+    /// Runs off the main thread; files are rewritten atomically.
+    static func scrubBackups(secret: String, in directory: URL = PresetManager.configuredBackupDirectory,
+                             completion: @escaping @MainActor (Outcome) -> Void) {
+        guard secret.count >= PresetSecretScrubber.minimumLength else { completion(Outcome(backupsCleaned: 0, backupsFailed: 0)); return }
+        DispatchQueue.global(qos: .utility).async {
+            var cleaned = 0, failed = 0
+            let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+            for file in files where file.pathExtension.lowercased() == "json" {
+                guard let data = try? Data(contentsOf: file), let result = PresetSecretScrubber.scrub(data, secret: secret) else { continue }
+                do {
+                    try result.data.write(to: file, options: .atomic)
+                    cleaned += 1
+                } catch {
+                    failed += 1
+                }
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { completion(Outcome(backupsCleaned: cleaned, backupsFailed: failed)) }
+            }
+        }
+    }
+}
+
+/// The step editor's Keychain part: the item's name, whether it exists,
+/// Store Value… and Move Typed Text to the Keychain.
+struct TypeTextKeychainEditor: View {
+    let trigger: Trigger
+    let action: TriggerAction
+    /// The step's typed text now (empty once moved).
+    @Binding var typedText: String
+    let save: ((inout TriggerAction) -> Void) -> Void
+
+    @State private var name: String
+    @State private var storing = false
+    @State private var value = ""
+    @State private var status: String?
+    @State private var refresh = 0
+
+    init(trigger: Trigger, action: TriggerAction, typedText: Binding<String>, save: @escaping ((inout TriggerAction) -> Void) -> Void) {
+        self.trigger = trigger
+        self.action = action
+        _typedText = typedText
+        self.save = save
+        _name = State(initialValue: action.parameters.keychainItem ?? "")
+    }
+
+    private var usesKeychain: Bool { !(action.parameters.keychainItem ?? "").isEmpty }
+
+    var body: some View {
+        Group { rows }
+            .sheet(isPresented: $storing) { storeSheet }
+    }
+
+    @ViewBuilder private var rows: some View {
+        let exists = usesKeychain && TypeTextSecrets.exists(action.parameters.keychainItem ?? "")
+        if usesKeychain {
+            AOMSettingRow("Keychain item", detail: exists ? "Stored in the login Keychain" : "Not in the Keychain yet: Store Value…",
+                          symbol: exists ? "key.fill" : "key") {
+                TextField("Name", text: $name)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: AOMRowControlMetrics.fieldWidth)
+                    .onSubmit(rename)
+            }
+            .id(refresh)
+            AOMToggleRow("Ask for Touch ID first", detail: "Or the login password, each time it types",
+                         symbol: "touchid",
+                         isOn: Binding(get: { action.parameters.keychainRequiresAuth ?? false },
+                                       set: { on in save { $0.parameters.keychainRequiresAuth = on } }))
+            HStack(spacing: AOMSpace.x2) {
+                Button(exists ? "Replace Value…" : "Store Value…") { value = ""; storing = true }
+                Button("Type Plain Text Instead") {
+                    save { $0.parameters.keychainItem = nil; $0.parameters.keychainRequiresAuth = nil }
+                }
+                Spacer(minLength: 0)
+            }
+            .aomRowInset()
+            AOMEditorNote("After an AOM update, macOS asks once for your login password before AOM can read the item.")
+        } else if typedText.count >= PresetSecretScrubber.minimumLength {
+            HStack(spacing: AOMSpace.x2) {
+                Button("Move Text to Keychain") { moveToKeychain() }
+                    .help("Keeps the value in the login Keychain and only its name in the preset, then removes it from preset backups")
+                Spacer(minLength: 0)
+            }
+            .aomRowInset()
+        } else {
+            HStack(spacing: AOMSpace.x2) {
+                Button("Type a Keychain Item…") {
+                    name = TypeTextKeychainMigration.suggestedName(for: trigger)
+                    value = ""
+                    storing = true
+                }
+                Spacer(minLength: 0)
+            }
+            .aomRowInset()
+        }
+        if let status {
+            Text(status)
+                .aomText(AOMFont.caption, AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
+                .aomRowInset()
+        }
+    }
+
+    private var storeSheet: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            Text("Store in the Keychain").font(AOMFont.section)
+            TextField("Name", text: $name)
+                .textFieldStyle(.roundedBorder)
+            SecureField("Value", text: $value)
+                .textFieldStyle(.roundedBorder)
+            Text("Only the name is saved in the preset.")
+                .aomText(AOMFont.caption, AOMColor.textGuide)
+            HStack {
+                Spacer()
+                Button("Cancel") { storing = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Store") { storeTyped() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(value.isEmpty || !TypeTextSecrets.isValidName(name))
+            }
+        }
+        .padding(AOMSpace.x5)
+        .frame(width: 380)
+    }
+
+    private func storeTyped() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let failure = TypeTextKeychainMigration.store(value, name: trimmed) {
+            status = failure
+        } else {
+            save { $0.parameters.keychainItem = trimmed; $0.parameters.text = nil }
+            typedText = ""
+            status = "Stored “\(trimmed)” in the login Keychain."
+        }
+        value = ""
+        storing = false
+        refresh += 1
+    }
+
+    private func rename() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard TypeTextSecrets.isValidName(trimmed), trimmed != action.parameters.keychainItem else { return }
+        save { $0.parameters.keychainItem = trimmed }
+        refresh += 1
+    }
+
+    /// Store, point the step at the item, clear the text, then clean backups.
+    private func moveToKeychain() {
+        let secret = typedText
+        let itemName = TypeTextKeychainMigration.suggestedName(for: trigger)
+        if let failure = TypeTextKeychainMigration.store(secret, name: itemName) {
+            status = failure
+            return
+        }
+        save { $0.parameters.keychainItem = itemName; $0.parameters.text = nil }
+        typedText = ""
+        name = itemName
+        status = "Moved to the Keychain as “\(itemName)”. Cleaning preset backups…"
+        TypeTextKeychainMigration.scrubBackups(secret: secret) { outcome in
+            var words = "Moved to the Keychain as “\(itemName)”."
+            if outcome.backupsCleaned > 0 {
+                words += " Removed it from \(outcome.backupsCleaned) preset backup\(outcome.backupsCleaned == 1 ? "" : "s")."
+            } else {
+                words += " No preset backup held it."
+            }
+            if outcome.backupsFailed > 0 {
+                words += " \(outcome.backupsFailed) backup\(outcome.backupsFailed == 1 ? "" : "s") couldn't be rewritten; delete them in Settings › Data."
+            }
+            status = words
+        }
+        refresh += 1
+    }
+}

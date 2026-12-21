@@ -1,0 +1,218 @@
+import AOMCore
+import AppKit
+import SwiftUI
+
+/// 8.18 (spec §5, R01–R17): features AOM already has that are off or never
+/// set up, each with its state in words and one button — Turn On where one
+/// switch does it, otherwise the place to set it up. Nothing turns on by
+/// itself; an item that is on moves to the folded "On" list.
+struct ReadyToTurnOnSection: View {
+    @State private var items: [DormantFeature] = []
+    @State private var showsOn = false
+
+    var body: some View {
+        let off = items.filter { !$0.isOn }
+        let on = items.filter(\.isOn)
+        AOMSection("Ready to Turn On", detail: off.isEmpty ? "All on" : "\(off.count) of \(items.count) waiting",
+                   help: "Features already in AOM that are off or not set up yet. Turn On flips one switch; Open goes to the place to set it up. Nothing changes until you click.") {
+            ForEach(off) { item in row(item) }
+            if !on.isEmpty {
+                DisclosureGroup(isExpanded: $showsOn) {
+                    ForEach(on) { item in row(item) }
+                } label: {
+                    Text("On (\(on.count))").aomText(AOMFont.callout, AOMColor.textGuide)
+                }
+                .aomRowInset()
+            }
+        }
+        .onAppear(perform: reload)
+        .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in reload() }
+        .onReceive(NotificationCenter.default.publisher(for: FocusSession.didChange)) { _ in reload() }
+    }
+
+    private func row(_ item: DormantFeature) -> some View {
+        AOMSettingRow(item.title, detail: "\(item.state) · \(item.why)", symbol: item.symbol, help: item.place) {
+            if !item.isOn || item.kind == .open {
+                Button(item.buttonTitle) {
+                    item.run()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { reload() }
+                }
+                .controlSize(.small)
+            } else {
+                AOMStatusPill("On", tone: .success, symbol: "checkmark.circle.fill")
+            }
+        }
+    }
+
+    private func reload() { items = DormantFeature.all() }
+}
+
+/// One of the spec's seventeen, read from the app now.
+struct DormantFeature: Identifiable {
+    enum Kind { case turnOn, start, open }
+
+    let id: String
+    let title: String
+    let symbol: String
+    let state: String
+    let why: String
+    let place: String
+    let isOn: Bool
+    let kind: Kind
+    let run: @MainActor () -> Void
+
+    var buttonTitle: String {
+        switch kind {
+        case .turnOn: "Turn On"
+        case .start: "Start"
+        case .open: "Open"
+        }
+    }
+
+    @MainActor static func all() -> [DormantFeature] {
+        var list: [DormantFeature] = []
+        let defaults = UserDefaults.standard
+
+        // R01
+        let router = PaletteLinkRouter.shared
+        let routerSettings = router.settings
+        let routerOn = routerSettings.isEnabled && router.isDefaultBrowser
+        list.append(DormantFeature(
+            id: "R01", title: "Link router", symbol: "arrow.triangle.branch",
+            state: routerOn ? "On" : "\(routerSettings.rules.count) rule\(routerSettings.rules.count == 1 ? "" : "s") saved, \(routerSettings.isEnabled ? "AOM isn't the default browser" : "router off")",
+            why: "School portal, GitHub and localhost links to the right browser", place: "Settings › General › Links",
+            isOn: routerOn, kind: .turnOn) {
+                var settings = PaletteLinkRouter.shared.settings
+                settings.isEnabled = true
+                settings.save()
+                if !PaletteLinkRouter.shared.isDefaultBrowser {
+                    // macOS asks first, in its own dialog.
+                    PaletteLinkRouter.shared.makeDefaultBrowser { _ in NotificationCenter.default.post(name: .aomSettingChanged, object: nil) }
+                }
+                NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+            })
+
+        // R02
+        let plan = FocusSession.plan
+        let week = FocusNotes.shared.week
+        list.append(DormantFeature(
+            id: "R02", title: "Focus plan", symbol: "moon",
+            state: FocusSession.shared.run != nil ? "Running" : week.sessions > 0 ? "\(week.sessions) round\(week.sessions == 1 ? "" : "s") this week" : "\(plan.summary) saved, never run",
+            why: "Class work and exam practice in rounds", place: "Focus page, or “focus plan” in the launcher",
+            isOn: FocusSession.shared.run != nil || week.sessions > 0, kind: .start) { FocusSession.shared.startPlan() })
+
+        // R03
+        let dim = WindowDimmer.shared.isEnabled
+        list.append(DormantFeature(
+            id: "R03", title: "Dim behind the front window", symbol: "circle.lefthalf.filled",
+            state: dim ? "On" : "Off", why: "The window you work in stands out among terminals and browsers",
+            place: "Launcher › Dim Behind Front Window", isOn: dim, kind: .turnOn) { WindowDimmer.shared.setEnabled(true) })
+
+        // R04
+        let rules = defaults.decoded([AppInputSourcesRule].self, forKey: AppInputSourcesModule.rulesKey)?.count ?? 0
+        list.append(DormantFeature(
+            id: "R04", title: "Input source per app", symbol: "keyboard.badge.ellipsis",
+            state: "\(rules) app rule\(rules == 1 ? "" : "s")", why: "English in Codex, Claude and editors; Korean in documents",
+            place: "Settings › Typing & Input", isOn: rules >= 4, kind: .open) { AOMModuleSwitches.openSettings(.input) })
+
+        // R05, R07, R08, R16: triggers
+        let triggers = AppState.current?.currentPreset.triggers ?? []
+        let cheatSheet = triggers.contains { $0.isEnabled && Self.contains($0.actions) { $0.actionType == .showCheatSheet } }
+        list.append(DormantFeature(
+            id: "R05", title: "Unused deck keys and corners", symbol: "square.grid.3x3",
+            state: "\(triggers.count) triggers", why: "Put Start Focus, a scene or the cheat sheet on keys and corners not used yet",
+            place: "Automation", isOn: false, kind: .open) { AppDelegate.current?.showMainWindow(on: .gestures) })
+        list.append(DormantFeature(
+            id: "R16", title: "Cheat sheet on a key", symbol: "list.bullet.rectangle",
+            state: cheatSheet ? "On a trigger" : "No trigger shows it", why: "See every trigger on one screen",
+            place: "Automation › a trigger › Show Cheat Sheet", isOn: cheatSheet, kind: .open) { AppDelegate.current?.showMainWindow(on: .gestures) })
+
+        // R11
+        let text = TextActionsPreferences.shared.settings
+        let devActions: [TextActionID] = [.formatJSON, .base64, .urlCoding, .changeCase]
+        let devOn = devActions.allSatisfy { text.isOn($0) }
+        list.append(DormantFeature(
+            id: "R11", title: "Developer text actions", symbol: "curlybraces",
+            state: devOn ? "On" : "\(devActions.filter { text.isOn($0) }.count) of 4 on", why: "Format JSON, Base64, URL coding and case for logs and configs",
+            place: "Text Actions", isOn: devOn, kind: .turnOn) {
+                var settings = TextActionsPreferences.shared.settings
+                for id in devActions { settings.setAction(id, isOn: true) }
+                TextActionsPreferences.shared.settings = settings
+            })
+
+        // R12
+        let scripts = MenuBarScripts.shared.scripts.count
+        list.append(DormantFeature(
+            id: "R12", title: "Menu bar scripts", symbol: "terminal",
+            state: scripts == 0 ? "None yet" : "\(scripts) script\(scripts == 1 ? "" : "s")", why: "Proxy and server status in words in the menu bar",
+            place: "Menu Bar › Scripts", isOn: scripts > 0, kind: .open) { AppDelegate.current?.showMainWindow(on: .menuBar) })
+
+        // R13
+        let dialogs = FilesSettings.shared.dialogHelper
+        list.append(DormantFeature(
+            id: "R13", title: "Open and Save dialog helper", symbol: "folder.badge.gearshape",
+            state: dialogs ? "On" : "Off", why: "Recent and favourite folders in every upload and save dialog",
+            place: "Files › Dialogs", isOn: dialogs, kind: .turnOn) { FilesSettings.shared.dialogHelper = true })
+
+        // R14
+        let warmth = DisplayWarmthController.shared.schedule
+        list.append(DormantFeature(
+            id: "R14", title: "Warm screen at night", symbol: "sun.haze",
+            state: warmth.enabled ? "On" : "\(warmth.nightKelvin) K from \(Self.clock(warmth.nightStartMinute)) to \(Self.clock(warmth.nightEndMinute)) saved, off",
+            why: "Easier on the eyes for late work", place: "Menu bar panel › search “warm”",
+            isOn: warmth.enabled, kind: .turnOn) { DisplayWarmthController.shared.setScheduleEnabled(true) })
+
+        // R15
+        let sentinel = UninstallSentinelWatcher.shared.isEnabled
+        list.append(DormantFeature(
+            id: "R15", title: "Uninstall Sentinel", symbol: "trash",
+            state: sentinel ? "On" : "Off", why: "Offers a review of what an app left behind; deletes nothing by itself",
+            place: "System Tools › Uninstall", isOn: sentinel, kind: .turnOn) { UninstallSentinelWatcher.shared.setEnabled(true) })
+
+        // R17
+        let meetings = AOMModuleSwitches.shared.isOn(.meetingAlerts)
+        list.append(DormantFeature(
+            id: "R17", title: "Meeting and class countdown", symbol: "calendar.badge.clock",
+            state: meetings ? "On" : "Off", why: "Minutes to the next class in the menu bar and the Live Strip, Join from there",
+            place: "Settings › General › Modules", isOn: meetings, kind: .turnOn) {
+                _ = AOMModuleSwitches.shared.set(.meetingAlerts, on: true)
+                NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+            })
+
+        // R06, R09, R10: set up where they live.
+        list.append(DormantFeature(
+            id: "R06", title: "Scenes for class and coding", symbol: "square.stack.3d.up",
+            state: "Set up in Automation", why: "Apps, window places, sound output and Keep Awake in one step",
+            place: "Automation › Scenes", isOn: false, kind: .open) { AppDelegate.current?.showMainWindow(on: .gestures) })
+        list.append(DormantFeature(
+            id: "R09", title: "Pinboards that sort themselves", symbol: "pin.square",
+            state: "Set up in Clipboard", why: "School links, GitHub links and terminal copies into their own pinboards",
+            place: "Clipboard › a pinboard › Smart Rules", isOn: false, kind: .open) { AppDelegate.current?.showMainWindow(on: .clipboard) })
+        list.append(DormantFeature(
+            id: "R10", title: "A locked pinboard for keys", symbol: "lock.square",
+            state: "Set up in Clipboard", why: "Tokens kept out of history, search, the launcher and the MCP server",
+            place: "Clipboard › a pinboard › Lock with Touch ID", isOn: false, kind: .open) { AppDelegate.current?.showMainWindow(on: .clipboard) })
+
+        // U05: typed values still in the preset.
+        let plain = triggers.reduce(0) { $0 + Self.count($1.actions) { $0.actionType == .typeText && ($0.parameters.keychainItem ?? "").isEmpty && ($0.parameters.text ?? "").count >= 8 } }
+        list.append(DormantFeature(
+            id: "U05", title: "Typed values in the Keychain", symbol: "key",
+            state: plain == 0 ? "None in the preset" : "\(plain) Type Text step\(plain == 1 ? "" : "s") keep text in the preset",
+            why: "A typed password belongs in the Keychain, not in preset backups", place: "Automation › the step › Move Text to Keychain",
+            isOn: plain == 0, kind: .open) { AppDelegate.current?.showMainWindow(on: .gestures) })
+        return list
+    }
+
+    static func clock(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
+
+    static func contains(_ actions: [TriggerAction], where match: (TriggerAction) -> Bool) -> Bool {
+        count(actions, where: match) > 0
+    }
+
+    static func count(_ actions: [TriggerAction], where match: (TriggerAction) -> Bool) -> Int {
+        actions.reduce(0) { total, action in
+            total + (match(action) ? 1 : 0) + count(action.parameters.children ?? [], where: match)
+                + count(action.parameters.elseChildren ?? [], where: match)
+        }
+    }
+}

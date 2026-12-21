@@ -601,6 +601,8 @@ struct MenuBarAOMMenuPane: View {
             }
         }
         .onReceive(defaultsChanged) { _ in liveStatus.sync(); pinned.sync() }
+        MenuBarTokensSection()
+        LiveStripSettingsSection()
     }
 
     /// Same ordered command IDs and one-row rule as the live popover.
@@ -746,6 +748,81 @@ struct MenuBarScriptsPane: View {
         case .shown: return "In the menu bar · \(cadence)"
         case .finished: return "Finished · Refresh to run again"
         case .failed(let reason): return "Failed: \(reason)"
+        }
+    }
+}
+
+/// 8.18 (spec UI 2 and U04; Dot's token editor): which tokens join the
+/// line beside AOM's icon, and the D-days pinned from the launcher.
+struct MenuBarTokensSection: View {
+    @State private var tokens = MenuBarTokens.enabled
+    @State private var pins = MenuBarDDays.pins
+
+    var body: some View {
+        AOMSection("Tokens", detail: tokens.isEmpty ? "Off" : nil,
+                   help: "Each token shows only while it has something to say. When the line is too long, the next event folds first, then a D-day; the live state and the pinned value stay.") {
+            ForEach(MenuBarToken.allCases) { token in
+                AOMToggleRow(token.title, detail: detail(token), symbol: token.symbol,
+                             isOn: Binding(get: { tokens.contains(token) }, set: { MenuBarTokens.set(token, on: $0); reload() }))
+            }
+            ForEach(DDayPin.active(pins, now: Date())) { pin in
+                AOMSettingRow(pin.text(now: Date()), detail: pin.day.formatted(date: .complete, time: .omitted),
+                              symbol: "flag.checkered", indent: true) {
+                    Button("Remove") { MenuBarDDays.remove(pin.id); reload() }
+                        .controlSize(.small)
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AOMCombinedStatus.didChange)) { _ in reload() }
+    }
+
+    private func detail(_ token: MenuBarToken) -> String {
+        switch token {
+        case .nextEvent: AOMModuleSwitches.shared.isOn(.meetingAlerts) ? token.detail : "\(token.detail); needs Meeting Alerts on"
+        case .dday: pins.isEmpty ? "Pin one from the launcher: type “d-day 2027-01-01”, then ⌘K" : token.detail
+        case .focus: token.detail
+        }
+    }
+
+    private func reload() {
+        tokens = MenuBarTokens.enabled
+        pins = MenuBarDDays.pins
+    }
+}
+
+/// 8.18 (spec UI 1 and U01): the band under the notch and the coding
+/// agents' hooks that feed it.
+struct LiveStripSettingsSection: View {
+    @State private var stripOn = LiveStripController.isEnabled
+    @State private var agentsOn = AgentAlerts.isEnabled
+    @State private var copied: String?
+
+    var body: some View {
+        AOMSection("Live Strip", detail: stripOn ? nil : "Off",
+                   help: "A black band under the notch (a pill under the menu bar on a display without one) for what runs now: a Focus round, a screen recording, a Paste Runbook, a class or meeting within ten minutes and coding agents. Point at it to see up to four lines; click a line to go there. Screenshots and recordings never show it.") {
+            AOMToggleRow("Show the Live Strip", detail: "Hidden while nothing runs", symbol: "rectangle.topthird.inset.filled",
+                         isOn: Binding(get: { stripOn }, set: { LiveStripController.isEnabled = $0; stripOn = $0 }))
+            AOMToggleRow("Coding agent alerts", detail: "Claude Code and Codex say when they wait or finish",
+                         symbol: "hand.raised", indent: true,
+                         isOn: Binding(get: { agentsOn }, set: { AgentAlerts.isEnabled = $0; agentsOn = $0 }))
+                .disabled(!stripOn)
+            if stripOn, agentsOn {
+                snippet("Claude Code", where: "Add to ~/.claude/settings.json", text: AgentAlerts.claudeHooks())
+                snippet("Codex", where: "Add to ~/.codex/config.toml", text: AgentAlerts.codexNotify())
+            }
+        }
+    }
+
+    private func snippet(_ name: String, where place: String, text: String) -> some View {
+        AOMSettingRow(name, detail: place, symbol: "terminal", indent: true,
+                      help: "The hook passes only the agent's state and its process number; AOM reads the terminal tab and folder from the process. Clicking the line brings that tab forward.") {
+            Button(copied == name ? "Copied" : "Copy Hook") {
+                let board = NSPasteboard.general
+                board.clearContents()
+                board.setString(text, forType: .string)
+                copied = name
+            }
+            .controlSize(.small)
         }
     }
 }

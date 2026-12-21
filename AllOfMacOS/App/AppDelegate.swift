@@ -175,6 +175,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 MenuBarScripts.shared.refresh()
                 // 8.17 (U06): the Trash watcher, only when turned on.
                 UninstallSentinelWatcher.shared.refresh()
+                // 8.18 (UI 1): the band under the notch; it shows only while something runs.
+                LiveStripController.shared.start()
+                MenuBarDDays.prune()
                 // 7.2: every launcher row's own hotkey (⌘K › Set Hotkey…).
                 PaletteHotkeyStore.shared.start { AOMLauncherController.shared.run($0) }
             }
@@ -460,6 +463,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 } else {
                     Task { @MainActor in self.openLocalDocument(link) }
                 }
+                continue
+            }
+            // 8.18 (U01): a coding agent's hook. It opens no window, so it
+            // isn't limited like the links that do.
+            if let signal = AgentSignal.parse(link) {
+                Task { @MainActor in AgentAlerts.shared.receive(signal) }
                 continue
             }
             if let command = AOMAutomationLink.parse(link) {
@@ -1275,27 +1284,35 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             return
         }
 #endif
-        let live = AOMMenuBarStatus.showsLive ? AOMMenuBarStatus.live(AOMMenuBarStatus.currentInputs()) : nil
+        let inputs = AOMMenuBarStatus.currentInputs()
+        let live = AOMMenuBarStatus.showsLive ? AOMMenuBarStatus.live(inputs) : nil
         let pinned = AOMMenuBarStatus.pinned
         let changed = StatsReadout.shared.configure(pinned)
         let pinnedText = AOMMenuBarStatus.pinnedText(pinned)
+        // 8.18 (spec UI 2): the chosen tokens sit between the two.
+        let tokens = MenuBarTokens.texts(inputs: inputs)
         if changed { scheduleLiveStatusRefresh(false) }
-        scheduleLiveStatusRefresh(AOMMenuBarStatus.needsTimer(live: live, pinned: pinned), stats: pinned.isStat)
-        applyStatusTitle(to: button, live: live, pinned: pinnedText, spokenReading: StatsReadout.shared.value?.spoken)
+        scheduleLiveStatusRefresh(AOMMenuBarStatus.needsTimer(live: live, pinned: pinned) || MenuBarTokens.needsMinuteTimer,
+                                  stats: pinned.isStat)
+        applyStatusTitle(to: button, live: live, tokens: tokens, pinned: pinnedText, spokenReading: StatsReadout.shared.value?.spoken)
     }
 
     @MainActor private func applyStatusTitle(to button: NSStatusBarButton, live: AOMMenuBarStatus.Live?,
-                                            pinned: String?, spokenReading: String?) {
-        let title = AOMMenuBarStatus.title(live: live, pinned: pinned)
+                                            tokens: [(MenuBarToken, String)] = [], pinned: String?, spokenReading: String?) {
+        let composed = MenuBarTokenLine.compose(live: live?.text, tokens: tokens, pinned: pinned)
+        let shownTokens = tokens.filter { !composed.folded.contains($0.0) }.map(\.1)
+        let title = composed.text
         if title.isEmpty {
             if button.imagePosition != .imageOnly { button.imagePosition = .imageOnly }
         } else if button.imagePosition != .imageLeading {
             button.imagePosition = .imageLeading
         }
         if button.title != title { button.title = title }
-        let tips = [live?.spoken, spokenReading, statusExpiryTip].compactMap { $0 }
-        button.toolTip = tips.isEmpty ? nil : tips.joined(separator: " · ")
-        button.setAccessibilityLabel(["All of MacOS", live?.spoken, spokenReading].compactMap { $0 }.joined(separator: ", "))
+        let tips = [live?.spoken] + shownTokens.map { Optional($0) } + [spokenReading, statusExpiryTip]
+        let tip = tips.compactMap { $0 }
+        button.toolTip = tip.isEmpty ? nil : tip.joined(separator: " · ")
+        let spoken = ["All of MacOS", live?.spoken] + shownTokens.map { Optional($0) } + [spokenReading]
+        button.setAccessibilityLabel(spoken.compactMap { $0 }.joined(separator: ", "))
     }
 
     /// 7.42.2: the recording's minutes, a mic muted or unmuted and the
@@ -1325,6 +1342,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             .receive(on: DispatchQueue.main).sink { _ in redraw() })
         liveStatusObservers.append(FilesShelfStore.shared.$items.map(\.count).removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main).sink { _ in redraw() })
+        // 8.18: the next-event token follows the meeting reads; a D-day moves at midnight.
+        liveStatusObservers.append(NotificationCenter.default.publisher(for: MeetingAlerts.didUpdate)
+            .receive(on: DispatchQueue.main).sink { _ in
+                MainActor.assumeIsolated { if MenuBarTokens.isOn(.nextEvent) { redraw() } }
+            })
+        liveStatusObservers.append(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .receive(on: DispatchQueue.main).sink { _ in
+                MainActor.assumeIsolated { MenuBarDDays.prune() }
+                redraw()
+            })
     }
 
     /// Minute counts and values that change without

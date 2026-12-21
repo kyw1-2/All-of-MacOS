@@ -108,7 +108,7 @@ enum FocusModule {
     static func stop() {
         environment.moduleOn = false
         // 8.7: a running Focus session ends with its module.
-        FocusSession.shared.stop(announce: false)
+        FocusSession.shared.stop(announce: false, force: true)
     }
 
     /// The status menu's Productivity item: "Quit Idle Apps Now" while there

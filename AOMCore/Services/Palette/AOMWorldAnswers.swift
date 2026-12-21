@@ -170,6 +170,29 @@ public enum AOMDateMath {
         return AOMWorldAnswer(title: title, subtitle: "\(date.formatted(style)) · \(dday)", copy: String(abs(days)), kind: .date)
     }
 
+    /// 8.18 (spec U04): the day a "d-day 2027-01-01" or "크리스마스까지"
+    /// question counts to, and the words that named it, so the launcher can
+    /// pin it beside AOM's icon. nil for offsets ("100일 후") and past days.
+    public static func pinnableDay(_ text: String, now: Date = Date(),
+                                   calendar: Calendar = .current) -> (name: String, day: Date)? {
+        let query = text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        guard query.count <= 48, offset(query) == nil else { return nil }
+        let today = calendar.startOfDay(for: now)
+        var target: String?
+        for prefix in ["days until ", "days till ", "until ", "d-day ", "디데이 "] where query.hasPrefix(prefix) {
+            target = String(query.dropFirst(prefix.count))
+        }
+        for suffix in ["까지 며칠", "까지 몇일", "까지"] where target == nil && query.hasSuffix(suffix) {
+            target = String(query.dropLast(suffix.count))
+        }
+        guard let target, let date = day(target, today: today, calendar: calendar) else { return nil }
+        let day = calendar.startOfDay(for: date)
+        guard day >= today else { return nil }
+        // A date typed as digits names nothing; a word ("christmas") is its own name.
+        let name = target.contains(where: \.isLetter) ? target.prefix(1).uppercased() + target.dropFirst() : ""
+        return (name, day)
+    }
+
     static func isoDay(_ date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
