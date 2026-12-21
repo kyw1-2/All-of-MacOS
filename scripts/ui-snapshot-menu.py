@@ -56,7 +56,10 @@ def check(folder, prefix):
     require(reports, f"no {expected} screenshot: {prefix}")
     for info in reports:
         if panel:
-            require(info["frame"][0] == 360, "popover width changed")
+            # The preview window lays the three pages side by side; each
+            # page itself is what has to stay the panel's 360 pt.
+            page = info.get("sections", {}).get("menu.page", {})
+            require(page.get("size", [0])[0] == 360, f"panel page width changed: {page.get('size')}")
             if prefix.startswith("menu-live-"):
                 live = info["layout"]["Menu Bar Live"]
                 require(live["sessions"] == ["rec", "mic"] and live["shelfCount"] == 8

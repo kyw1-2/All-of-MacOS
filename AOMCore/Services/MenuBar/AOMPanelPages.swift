@@ -93,7 +93,8 @@ public struct AOMTileLayout: Equatable, Sendable {
 
     /// Tiles the gallery offers, in its order.
     public static let available = ["memory", "snap", "saveCopies", "captureArea", "clipboard", "warmth",
-                                   "shelf", "keepAwake", "appAudio", "micMute", "recording"]
+                                   "shelf", "keepAwake", "appAudio", "micMute", "recording",
+                                   "mirror", "color", "cleaning"]
 
     /// The spec's default: Memory 2×2, Drag to Snap and Save Copies 2×1,
     /// then Area, Clips, Warm and Shelf as round keys.

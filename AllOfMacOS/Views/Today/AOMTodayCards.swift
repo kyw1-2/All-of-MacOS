@@ -87,8 +87,6 @@ struct AOMTodayMacCard: View {
     @StateObject private var monitor = SystemStatusMonitor()
     @ObservedObject private var battery = HardwareCareModel.shared
 
-    private static let tints: [String: AOMTint] = ["cpu": .blue, "memory": .purple, "disk": .orange, "battery": .green, "network": .teal]
-
     var body: some View {
         let health = AOMPanelStatus.health(monitor)
         AOMBentoCard("This Mac", detail: "\(health.word), \(health.score) of 100", trailing: {
@@ -100,7 +98,7 @@ struct AOMTodayMacCard: View {
                 ForEach(AOMPanelStatus.meters(monitor, battery)) { meter in
                     VStack(spacing: AOMSpace.x1) {
                         ZStack {
-                            AOMRing(fraction: meter.fraction ?? 0, tint: tint(meter), lineWidth: 6)
+                            AOMRing(fraction: meter.fraction ?? 0, tint: AOMPanelMeterCell.tint(meter), lineWidth: 6)
                             Image(systemName: meter.level == .normal ? meter.symbol : "exclamationmark.triangle.fill")
                                 .foregroundStyle(meter.level == .normal ? AOMColor.textGuide : AOMColor.warningText)
                                 .imageScale(.medium)
@@ -123,14 +121,6 @@ struct AOMTodayMacCard: View {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.mac", ["score": health.score, "word": health.word])
 #endif
-    }
-
-    private func tint(_ meter: AOMPanelStatus.Meter) -> AOMTint {
-        switch meter.level {
-        case .normal: Self.tints[meter.id] ?? .blue
-        case .high: .amber
-        case .critical: .red
-        }
     }
 }
 

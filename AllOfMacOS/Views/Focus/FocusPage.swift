@@ -28,6 +28,7 @@ struct FocusPage: View {
             // 8.18 (spec UI 3): the session and its plan first, as the
             // page's object; the reminders and idle rules follow.
             FocusSessionSection()
+            AOMTimersSection()
             FocusNextBreak(settings: settings, reminders: FocusModule.environment.reminders)
             FocusRemindersSection(settings: settings)
             FocusIdleAppsSection(idle: idle, lists: lists, settings: settings, remove: removeIdleRule)

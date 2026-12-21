@@ -525,7 +525,7 @@ struct AOMMenuEditorView: View {
             }))
             HStack {
                 Text("Actions per row").aomText(AOMFont.callout, AOMColor.textGuide)
-                Picker("Actions per row", selection: Binding(get: { AOMMenuBarCraftPanel.quickColumns(draft.effectivePanelColumns) },
+                Picker("Actions per row", selection: Binding(get: { AOMPanelCommands.columns(draft.effectivePanelColumns) },
                                                       set: { draft.panelPerRow = $0 })) {
                     ForEach(3...4, id: \.self) { Text("\($0)").tag($0) }
                 }
@@ -940,14 +940,14 @@ struct AOMPanelPreviewPlan {
 
     init(ids: [String], columns: Int, running: Bool) {
         self.running = running
-        self.columns = AOMMenuBarCraftPanel.quickColumns(columns)
+        self.columns = AOMPanelCommands.columns(columns)
         let sessions: Set<String> = running ? ["awake"] : []
         let pinned = ids.filter {
-            !AOMMenuBarCraftPanel.hasDedicatedRow($0, sessionIDs: sessions, hasShelfRow: true)
+            !AOMPanelCommands.hasDedicatedRow($0, sessionIDs: sessions, hasShelfRow: true)
         }
         // The person's own order first; the idle start only fills a spare slot.
         self.ids = pinned + (running ? [] : [Self.awake])
-        visibleCount = AOMMenuBarCraftPanel.quickVisible(count: self.ids.count, columns: self.columns)
+        visibleCount = AOMPanelCommands.visible(count: self.ids.count, columns: self.columns)
         searchOnlyCount = max(0, pinned.count - visibleCount)
         positions = Dictionary(self.ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
     }

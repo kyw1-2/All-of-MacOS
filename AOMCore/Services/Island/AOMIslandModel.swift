@@ -12,12 +12,15 @@ import Foundation
 public struct AOMLiveActivity: Identifiable, Equatable {
     /// In priority order: lower wins the compact island and the top row.
     public enum Kind: String, CaseIterable {
+        /// 9.0: a timer rang and waits for OK.
+        case timerDone
         /// A coding agent waits for an approval.
         case agentWaiting
         case recording
         /// A class or meeting within ten minutes, or now.
         case classSoon
         case focus
+        case timer
         case runbook
         /// A file copy, an upload, a download.
         case transfer

@@ -678,7 +678,7 @@ struct MenuBarAOMMenuPane: View {
     }
 
     private var panelSummary: String {
-        let columns = AOMMenuBarCraftPanel.quickColumns(menuStore.layout.effectivePanelColumns)
+        let columns = AOMPanelCommands.columns(menuStore.layout.effectivePanelColumns)
         let source = menuStore.layout.panel == nil ? "Defaults + Workspace" : "Custom quick actions"
         return "\(source), \(columns) per row"
     }

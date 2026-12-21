@@ -2,27 +2,28 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-/// 9.0-c (redesign spec, "메뉴 바"; Tahoe's Control Center pages and its
-/// Edit Controls gallery): one panel, three pages. Now — a quick-entry
-/// field that has focus when the panel opens, the next three things, a mini
-/// day ribbon, and Start Focus, Capture and Clipboard. System — the status
-/// meters, read every 2 s only while the page shows. Tools — a grid of tiles
-/// a person resizes (1×1 round key, 2×1, 2×2) and reorders. Each page can
-/// have its own menu bar icon; with only Now on, the page buttons at the top
-/// reach the other two, so one icon still does all that 8.18's panel did.
+/// 9.0: one panel, three pages. Now — a quick-entry field that has focus when
+/// the panel opens, the next three things over the day, four ways to start
+/// something, and the month if you turned it on. System — how the Mac is
+/// doing, read every 2 s only while the page shows. Tools — a grid of tiles a
+/// person resizes and reorders. Each page can have its own menu bar icon.
+/// Second pass: the pages have names instead of three glyphs, nothing is cut
+/// off, and the tiles are Control Center's.
 struct AOMPanelPagesView: View {
     @ObservedObject var model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
     @State var page: AOMPanelPage
-    /// The person's own quick commands (8.18's panel), shown on Tools.
-    let quickActions: [AOMMenuBarCraftPanel.QuickAction]
+    /// The person's own quick commands, shown on Tools.
+    let quickActions: [AOMPanelQuickAction]
     /// Live sessions (recording, Keep Awake, muted mic) with their Stop.
-    let liveSessions: [AOMMenuBarCraftPanel.LiveSession]
+    let sessions: [AOMPanelSession]
+    @Namespace private var thumb
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            header
-            ForEach(liveSessions) { session in AOMPanelSessionRow(session: session) }
+            pages
+            ForEach(sessions) { session in AOMPanelSessionRow(session: session) }
             switch page {
             case .now: AOMNowPage(actions: actions)
             case .system: AOMSystemPage(actions: actions)
@@ -38,68 +39,86 @@ struct AOMPanelPagesView: View {
 #endif
     }
 
-    private var header: some View {
+    private var pages: some View {
+        HStack(spacing: 0) {
+            ForEach(AOMPanelPage.allCases) { item in
+                let chosen = page == item
+                Button { withAnimation(reduceMotion ? nil : AOMMotion.quickCurve) { page = item } } label: {
+                    Text(item.title)
+                        .aomText(AOMFont.body.weight(chosen ? .semibold : .medium), chosen ? AOMColor.text : AOMColor.textGuide)
+                        .frame(maxWidth: .infinity, minHeight: AOMSize.rowSingle)
+                        .background {
+                            if chosen {
+                                Capsule().fill(AOMColor.overlaySurface)
+                                    .shadow(color: AOMColor.cardShadow.opacity(0.14), radius: 2, y: 1)
+                                    .matchedGeometryEffect(id: "page", in: thumb)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.aomSelected(chosen, base: .isButton))
+            }
+        }
+        .padding(AOMSpace.x0_5)
+        .background(AOMMenuBarPanelStyle.controlFill, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Panel page")
+    }
+
+    private var footer: some View {
         HStack(spacing: AOMSpace.x2) {
             Toggle(isOn: Binding(get: { model.engineOn }, set: { _ in model.toggleEngine() })) {
-                Text("AOM").font(AOMFont.headline)
+                Text(model.engineOn ? "AOM is on" : "Paused").font(AOMFont.body.weight(.medium))
             }
             .toggleStyle(.switch).controlSize(.small).fixedSize()
             .accessibilityLabel("AOM automation engine")
             .help(model.engineOn ? "Pause gestures, shortcuts and automations" : "Resume AOM")
             Spacer(minLength: 0)
-            HStack(spacing: AOMSpace.x1) {
-                ForEach(AOMPanelPage.allCases) { item in
-                    Button { page = item } label: {
-                        Image(systemName: item.symbol)
-                            .font(AOMFont.body)
-                            .foregroundStyle(page == item ? Color.white : AOMColor.text)
-                            .frame(width: AOMSize.rowSingle, height: AOMSize.rowSingle)
-                            .background(Circle().fill(page == item ? AOMColor.accent : AOMMenuBarPanelStyle.controlFill))
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(AOMPanelPressStyle())
-                    .help(item.title)
-                    .accessibilityLabel(item.title)
-                    .accessibilityAddTraits(page == item ? .isSelected : [])
-                }
-            }
+            button("macwindow", "Open All of MacOS") { actions.close(); actions.openWindow() }
+            button("gearshape", "Settings") { actions.close(); actions.openSettings() }
+            button("ellipsis", "All Commands", actions.showAllCommands)
         }
     }
 
-    private var footer: some View {
-        HStack(spacing: AOMSpace.x2) {
-            Button("Open All of MacOS") { actions.close(); actions.openWindow() }
-                .buttonStyle(.borderless)
-            Spacer(minLength: 0)
-            Button { actions.close(); actions.openSettings() } label: {
-                Image(systemName: "gearshape").frame(width: AOMSize.rowSingle, height: AOMSize.rowSingle)
-            }
-            .buttonStyle(.borderless).help("Settings").accessibilityLabel("Settings")
-            Button(action: actions.showAllCommands) {
-                Image(systemName: "ellipsis.circle").frame(width: AOMSize.rowSingle, height: AOMSize.rowSingle)
-            }
-            .buttonStyle(.borderless).help("All Commands").accessibilityLabel("All Commands")
+    private func button(_ symbol: String, _ title: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Image(systemName: symbol)
+                .aomText(AOMFont.body.weight(.medium), AOMColor.text)
+                .frame(width: AOMSize.rowSingle, height: AOMSize.rowSingle)
+                .background(AOMMenuBarPanelStyle.controlFill, in: Circle())
+                .contentShape(Circle())
         }
-        .font(AOMFont.body)
+        .buttonStyle(AOMPanelPressStyle())
+        .help(title)
+        .accessibilityLabel(title)
     }
 }
 
 /// A session that runs now, with its Stop: the panel's top rows.
 private struct AOMPanelSessionRow: View {
-    let session: AOMMenuBarCraftPanel.LiveSession
+    let session: AOMPanelSession
 
     var body: some View {
-        HStack(spacing: AOMSpace.x2) {
-            Image(systemName: session.symbol).foregroundStyle(session.tint)
+        HStack(spacing: AOMSpace.x3) {
+            AOMIconTile(session.symbol, tint: session.tint, size: AOMIcon.launcherTile)
             VStack(alignment: .leading, spacing: 0) {
                 Text(session.title).font(AOMFont.headline)
-                Text(session.detail).aomText(AOMFont.caption, AOMColor.textGuide).lineLimit(1)
+                if let live = session.live {
+                    TimelineView(.periodic(from: .now, by: 1)) { detail(live($0.date)) }
+                } else {
+                    detail(session.detail)
+                }
             }
             Spacer(minLength: 0)
-            Button(session.stopLabel, action: session.onStop).controlSize(.small)
+            Button(session.stopLabel, action: session.onStop)
         }
-        .padding(AOMSpace.x2)
-        .background(RoundedRectangle(cornerRadius: AOMRadius.tile, style: .continuous).fill(AOMMenuBarPanelStyle.groupFill))
+        .padding(AOMSpace.x2 + AOMSpace.x0_5)
+        .aomPanelTile()
+    }
+
+    private func detail(_ text: String) -> some View {
+        Text(text).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide).lineLimit(1)
     }
 }
 
@@ -110,59 +129,49 @@ struct AOMNowPage: View {
     @ObservedObject private var source = AOMTodaySource.shared
     @State private var entry = ""
     @FocusState private var entryFocused: Bool
+    @AppStorage(PanelCalendar.enabledKey) private var showsMonth = false
 
     var body: some View {
         let now = Date()
         let board = AOMTodayBoard.shown(source.board(now: now).filter { $0.status != .past }, limit: AOMTodayBoard.panelLimit)
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            TextField("Type: focus 90, d-day 1/9 final, capture", text: $entry)
-                .textFieldStyle(.plain)
-                .font(AOMFont.entry)
-                .focused($entryFocused)
-                .padding(.horizontal, AOMSpace.x3)
-                .frame(height: AOMMenuBarPanelStyle.fieldHeight)
-                .background(RoundedRectangle(cornerRadius: AOMRadius.tile, style: .continuous).fill(AOMMenuBarPanelStyle.controlFill))
-                .onSubmit {
-                    let text = entry.trimmingCharacters(in: .whitespacesAndNewlines)
-                    entry = ""
-                    actions.openLauncher(text)
-                }
-                .accessibilityLabel("Quick entry")
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
+                TextField("Type: timer 10, focus 90, capture", text: $entry)
+                    .textFieldStyle(.plain)
+                    .font(AOMFont.entry)
+                    .focused($entryFocused)
+                    .onSubmit {
+                        let text = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+                        entry = ""
+                        actions.openLauncher(text)
+                    }
+                    .accessibilityLabel("Quick entry")
+            }
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(height: AOMMenuBarPanelStyle.fieldHeight)
+            .aomPanelTile()
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                Text("Next").aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                 if board.rows.isEmpty {
                     Text("Nothing planned today").aomText(AOMFont.body, AOMColor.textGuide)
-                        .frame(minHeight: AOMSize.rowDetail)
+                        .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
                 } else {
-                    ForEach(board.rows) { item in
-                        AOMBoardRow(item: item, now: now, compact: true) { open(item) }
-                    }
+                    ForEach(board.rows) { item in AOMBoardRow(item: item, now: now, compact: true) { open(item) } }
                 }
-            }
-            VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                Text("Today").aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                 AOMDayRibbonView(blocks: source.ribbon(now: now), nowHour: source.nowHour(now))
+                    .padding(.horizontal, AOMSpace.x1)
             }
+            .padding(AOMSpace.x2)
+            .aomPanelTile()
             HStack(spacing: AOMSpace.x2) {
-                Button {
-                    actions.close()
-                    FocusSession.shared.startPlan()
-                } label: { Label("Start Focus", systemImage: "moon.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
-                Button {
-                    actions.close()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + AOMMenuBarPanelStyle.captureDelay) {
-                        CaptureCoordinator.shared.captureArea()
-                    }
-                } label: { Label("Capture", systemImage: "viewfinder").frame(maxWidth: .infinity) }
-                Button {
-                    actions.close()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + AOMMenuBarPanelStyle.panelDelay) {
-                        ClipboardPanelController.shared.toggle()
-                    }
-                } label: { Label("Clipboard", systemImage: "doc.on.clipboard").frame(maxWidth: .infinity) }
+                start("moon.fill", "Focus", .indigo) { FocusSession.shared.startPlan() }
+                start("viewfinder", "Capture", .purple, after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureArea() }
+                start("doc.on.clipboard.fill", "Clipboard", .orange, after: AOMMenuBarPanelStyle.panelDelay) { ClipboardPanelController.shared.toggle() }
+                start("timer", "Timer", .amber, after: AOMMenuBarPanelStyle.panelDelay) { actions.openLauncher("timer ") }
             }
-            .controlSize(.large)
+            if showsMonth {
+                PanelCalendarCard { open(.home) }
+            }
         }
         .onAppear {
             source.refresh()
@@ -170,12 +179,36 @@ struct AOMNowPage: View {
         }
     }
 
-    private func open(_ item: AOMBoardItem) {
+    /// A way to start something: the tool's icon over its whole name.
+    private func start(_ symbol: String, _ title: String, _ tint: AOMTint, after delay: TimeInterval = 0,
+                       _ run: @escaping () -> Void) -> some View {
+        Button {
+            actions.close()
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: run)
+        } label: {
+            VStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                AOMIconTile(symbol, tint: tint, size: AOMIcon.actionTile)
+                Text(title).aomText(AOMFont.callout.weight(.medium), AOMColor.text).lineLimit(1).minimumScaleFactor(0.85)
+            }
+            .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
+            .frame(maxWidth: .infinity)
+            .aomPanelTile()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
+        .accessibilityLabel(title)
+    }
+
+    private func open(_ page: AOMMainTab) {
         actions.close()
+        DispatchQueue.main.async { AppDelegate.current?.showMainWindow(on: page) }
+    }
+
+    private func open(_ item: AOMBoardItem) {
         switch item.kind {
-        case .agent: AgentAlerts.shared.open(String(item.id.dropFirst("agent.".count)))
-        case .focus: AppDelegate.current?.showMainWindow(on: .focus)
-        case .event, .dday, .automation: AppDelegate.current?.showMainWindow(on: .home)
+        case .agent: actions.close(); AgentAlerts.shared.open(String(item.id.dropFirst("agent.".count)))
+        case .focus: open(.focus)
+        case .event, .dday, .automation: open(.home)
         }
     }
 }
@@ -186,14 +219,11 @@ struct AOMSystemPage: View {
     let actions: AOMMenuBarPanelActions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            Text("System").aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
-            // Meters every 2 s, only while this page is on screen.
-            AOMPanelStatusCard(onOpenSystemTools: {
-                actions.close()
-                DispatchQueue.main.async { AppDelegate.current?.showMainWindow(on: .tools) }
-            })
-        }
+        // Read every 2 s, only while this page is on screen.
+        AOMPanelStatusCard(onOpenSystemTools: {
+            actions.close()
+            DispatchQueue.main.async { AppDelegate.current?.showMainWindow(on: .tools) }
+        })
     }
 }
 
@@ -216,6 +246,11 @@ struct AOMTileState {
     var symbol: String
     /// nil for an action tile (no on/off).
     var isOn: Bool?
+    /// The tool's colours: a lit tile's fill and a round key's glyph.
+    var tint: AOMTint = .blue
+    /// A reading's share, drawn as a ring on the large tile.
+    var fraction: Double?
+    var value: String?
     /// A permission or setting is missing: an orange corner and the step in words.
     var needsStep = false
     var run: () -> Void
@@ -224,7 +259,7 @@ struct AOMTileState {
 struct AOMToolsPage: View {
     @ObservedObject var model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
-    let quickActions: [AOMMenuBarCraftPanel.QuickAction]
+    let quickActions: [AOMPanelQuickAction]
     @State private var layout = AOMTileLayout.load()
     @State private var editing = false
     @Environment(\.aomTilesEditing) private var startsEditing
@@ -233,34 +268,22 @@ struct AOMToolsPage: View {
     @ObservedObject private var warmth = DisplayWarmthController.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack {
-                Text("Tools").aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
-                Spacer(minLength: 0)
-                Button(editing ? "Done" : "Edit Controls…") { withAnimation(AOMMotion.quickCurve) { editing.toggle() } }
-                    .buttonStyle(.borderless).font(AOMFont.callout)
-            }
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
             grid
             if editing { gallery }
             if !quickActions.isEmpty, !editing {
-                Text("Your Commands").aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: 4), spacing: AOMSpace.x2) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2, alignment: .top), count: 4),
+                          spacing: AOMSpace.x2) {
                     ForEach(quickActions) { action in
-                        Button(action: action.onRun) {
-                            VStack(spacing: AOMSpace.x1) {
-                                Image(systemName: action.symbol).font(AOMFont.title)
-                                Text(action.title).font(AOMFont.caption).lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: AOMSize.tileUnit - AOMSpace.x3)
-                            .background(RoundedRectangle(cornerRadius: AOMRadius.tile, style: .continuous)
-                                .fill(AOMMenuBarPanelStyle.groupFill))
-                        }
-                        .buttonStyle(AOMPanelPressStyle(scale: 0.96))
-                        .disabled(!action.isEnabled)
-                        .help(action.fullTitle ?? action.title)
+                        Button(action: action.onRun) { AOMPanelCommandKey(title: action.title, symbol: action.symbol) }
+                            .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
+                            .disabled(!action.isEnabled)
+                            .help(action.fullTitle ?? action.title)
                     }
                 }
             }
+            Button(editing ? "Done" : "Edit Controls") { withAnimation(AOMMotion.quickCurve) { editing.toggle() } }
+                .frame(maxWidth: .infinity)
         }
         .onAppear {
             monitor.start()
@@ -298,23 +321,27 @@ struct AOMToolsPage: View {
         let missing = AOMTileLayout.available.filter { !layout.contains($0) }
         return VStack(alignment: .leading, spacing: AOMSpace.x1) {
             Text(missing.isEmpty ? "Every control is on the page" : "Add a control")
-                .aomText(AOMFont.caption, AOMColor.textGuide)
+                .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
+                .padding(.horizontal, AOMSpace.x2)
             ForEach(missing, id: \.self) { id in
                 let tile = state(id)
                 Button { layout.add(id) } label: {
                     HStack(spacing: AOMSpace.x2) {
-                        Image(systemName: "plus.circle.fill").foregroundStyle(AOMColor.success)
-                        Image(systemName: tile.symbol).frame(width: AOMIcon.sidebarGlyph)
+                        AOMIconTile(tile.symbol, tint: tile.tint)
                         Text(tile.title).font(AOMFont.body)
                         Spacer(minLength: 0)
+                        Image(systemName: "plus.circle.fill").foregroundStyle(AOMColor.success)
                     }
+                    .padding(.horizontal, AOMSpace.x2)
                     .frame(minHeight: AOMSize.rowSingle)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(AOMRowButtonStyle())
                 .accessibilityLabel("Add \(tile.title)")
             }
         }
+        .padding(AOMSpace.x2)
+        .aomPanelTile()
     }
 
     // MARK: Tile states
@@ -325,57 +352,68 @@ struct AOMToolsPage: View {
             let memory = monitor.memory
             let percent = memory.map { $0.total > 0 ? Int(Double($0.used) / Double($0.total) * 100) : 0 }
             return AOMTileState(title: "Memory", subtitle: memory.map { "Pressure \($0.pressure.lowercased())" } ?? "Reading",
-                                symbol: "memorychip", isOn: nil,
+                                symbol: "memorychip", isOn: nil, tint: .purple,
+                                fraction: percent.map { Double($0) / 100 }, value: percent.map { "\($0)%" },
                                 run: { close { AppDelegate.current?.showMainWindow(on: .tools) } })
-                .with(value: percent.map { "\($0)%" })
         case "snap":
             let trusted = model.accessibilityTrusted
             return AOMTileState(title: "Drag to Snap",
                                 subtitle: AOMPanelTileState.snap(engineOn: model.engineOn, trusted: trusted, on: model.snapping,
                                                                  areas: model.snapAreas, listening: model.snapListening),
-                                symbol: "rectangle.split.2x2", isOn: model.engineOn && trusted && model.snapping,
+                                symbol: "rectangle.split.2x2.fill", isOn: model.engineOn && trusted && model.snapping, tint: .blue,
                                 needsStep: !trusted,
                                 run: { trusted ? model.toggleSnapping() : { _ = AOMPermission.accessibility.openSettings() }() })
         case "saveCopies":
-            let saving = clipboard.settings.enabled && !clipboard.paused && model.engineOn
-            return AOMTileState(title: "Save Copies", subtitle: saving ? "On" : "Off", symbol: "doc.on.clipboard",
-                                isOn: saving, needsStep: !clipboard.settings.enabled,
-                                run: { clipboard.settings.enabled ? model.setClipboardSaving(!saving)
+            // 9.0: the store's own state. "On" or "Off" hid a locked or
+            // unreadable history.
+            let now = AOMPanelClipboardState.current(model, clipboard)
+            return AOMTileState(title: "Save Copies", subtitle: now.detail, symbol: "doc.on.clipboard.fill",
+                                isOn: now.isSaving, tint: .orange, needsStep: now.control == .settings || now.control == .retry,
+                                run: { now.control == .toggle ? model.setClipboardSaving(!now.isSaving)
                                     : AOMModuleSwitches.openSettings(.clipboard) })
         case "captureArea":
-            return AOMTileState(title: "Area", subtitle: "Capture", symbol: "viewfinder", isOn: nil,
+            return AOMTileState(title: "Area", subtitle: "Capture", symbol: "viewfinder", isOn: nil, tint: .purple,
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureArea() } })
         case "clipboard":
-            return AOMTileState(title: "Clips", subtitle: "\(clipboard.entries.count) saved", symbol: "list.clipboard", isOn: nil,
+            return AOMTileState(title: "Clips", subtitle: "\(clipboard.entries.count) saved", symbol: "list.clipboard.fill", isOn: nil, tint: .orange,
                                 run: { close(after: AOMMenuBarPanelStyle.panelDelay) { ClipboardPanelController.shared.toggle() } })
         case "warmth":
             return AOMTileState(title: "Warm", subtitle: warmth.isActive ? "On" : "Off",
-                                symbol: warmth.isActive ? "sun.horizon.fill" : "sun.horizon", isOn: warmth.isActive,
+                                symbol: "sun.horizon.fill", isOn: warmth.isActive, tint: .amber,
                                 run: { warmth.choose(warmth.isActive ? DisplayWarmth.neutralKelvin : DisplayWarmth.warmKelvin) })
         case "shelf":
-            return AOMTileState(title: "Shelf", subtitle: "\(model.shelfCount) items", symbol: "tray", isOn: nil,
+            return AOMTileState(title: "Shelf", subtitle: "\(model.shelfCount) items", symbol: "tray.fill", isOn: nil, tint: .sky,
                                 run: { close(after: AOMMenuBarPanelStyle.panelDelay) { FilesShelfPanelController.shared.show() } })
         case "keepAwake":
-            return AOMTileState(title: "Awake", subtitle: model.keepAwakeRemaining ?? "Off", symbol: "cup.and.saucer",
-                                isOn: model.keepAwake, run: { model.keepAwake ? model.stopAwake() : model.keepAwakeHour() })
+            return AOMTileState(title: "Awake", subtitle: model.keepAwakeRemaining ?? "Off", symbol: "cup.and.saucer.fill",
+                                isOn: model.keepAwake, tint: .green, run: { model.keepAwake ? model.stopAwake() : model.keepAwakeHour() })
         case "appAudio":
             let supported: Bool
             if #available(macOS 14.2, *) { supported = true } else { supported = false }
             return AOMTileState(title: "App Audio", subtitle: supported ? (model.appAudio ? "On" : "Off") : "Needs macOS 14.2",
-                                symbol: "waveform", isOn: model.appAudio, needsStep: !supported,
+                                symbol: "waveform", isOn: model.appAudio, tint: .fuchsia, needsStep: !supported,
                                 run: {
                                     if #available(macOS 14.2, *) { AppAudioEngine.shared.isEnabled.toggle() }
                                     model.refresh()
                                 })
         case "micMute":
             return AOMTileState(title: "Mic", subtitle: model.micMuted ? "Muted" : "On",
-                                symbol: model.micMuted ? "mic.slash.fill" : "mic", isOn: model.micMuted,
+                                symbol: model.micMuted ? "mic.slash.fill" : "mic.fill", isOn: model.micMuted, tint: .red,
                                 run: { MicMuteModule.toggleMute(); model.refresh() })
         case "recording":
             return AOMTileState(title: "Record", subtitle: model.recording ? AOMIslandModel.clock(model.recordingElapsed) : "Screen",
-                                symbol: model.recording ? "stop.circle.fill" : "record.circle", isOn: model.recording,
+                                symbol: model.recording ? "stop.circle.fill" : "record.circle", isOn: model.recording, tint: .red,
                                 run: { model.recording ? model.stopRecording()
                                     : close(after: AOMMenuBarPanelStyle.captureDelay) { ScreenRecordingService.shared.toggleRecording() } })
+        case "mirror":
+            return AOMTileState(title: "Mirror", subtitle: "Camera and mic", symbol: "video.fill", isOn: nil, tint: .green,
+                                run: { close(after: AOMMenuBarPanelStyle.panelDelay) { AOMMirror.shared.toggle() } })
+        case "color":
+            return AOMTileState(title: "Color", subtitle: "Pick one", symbol: "eyedropper", isOn: nil, tint: .fuchsia,
+                                run: { close(after: AOMMenuBarPanelStyle.captureDelay) { AOMColorShelf.shared.pick() } })
+        case "cleaning":
+            return AOMTileState(title: "Clean", subtitle: "Lock the keys", symbol: "sparkles", isOn: nil, tint: .sky,
+                                run: { close(after: AOMMenuBarPanelStyle.captureDelay) { AOMCleaningMode.shared.start() } })
         default:
             return AOMTileState(title: id, subtitle: "", symbol: "questionmark", isOn: nil, run: {})
         }
@@ -387,19 +425,12 @@ struct AOMToolsPage: View {
     }
 }
 
-private extension AOMTileState {
-    /// The large tile's figure, when there is one.
-    func with(value: String?) -> AOMTileState {
-        var copy = self
-        if let value { copy.title = "\(title) \(value)" }
-        return copy
-    }
-}
-
 /// One tile. 1×1 is a round key with its name under it; 2×1 a rounded
-/// tile with its glyph, name and state; 2×2 puts the name and figure
-/// large. On is the accent fill, off a grey one; a needed step adds an
-/// orange corner. Pressed dips to 96 %; editing shows resize and remove.
+/// tile with its glyph, name and state; 2×2 draws a reading as a ring, or its
+/// glyph large. On is the tool's own colour, off the panel's light fill; a
+/// needed step adds an orange dot. Pressed dips to 96 %; editing shows remove
+/// at the top left (as iOS does) and resize at the bottom right, so the
+/// badges of neighbouring tiles never meet.
 struct AOMTileView: View {
     let spec: AOMTileSpec
     let state: AOMTileState
@@ -420,8 +451,8 @@ struct AOMTileView: View {
                         .accessibilityHidden(true)
                 }
             }
-            .overlay(alignment: .topLeading) { if editing { badge("arrow.up.left.and.arrow.down.right", "Resize \(state.title)", resize) } }
-            .overlay(alignment: .topTrailing) { if editing { badge("minus.circle.fill", "Remove \(state.title)", remove) } }
+            .overlay(alignment: .topLeading) { if editing { badge("minus", "Remove \(state.title)", remove) } }
+            .overlay(alignment: .bottomTrailing) { if editing { badge("arrow.up.left.and.arrow.down.right", "Resize \(state.title)", resize) } }
             .contextMenu {
                 if editing {
                     Button("Move Earlier") { move(-1) }
@@ -435,63 +466,78 @@ struct AOMTileView: View {
             .accessibilityAction(named: "Resize") { resize() }
     }
 
+    /// The disc a glyph sits on: the tool's colours at rest, white when lit.
+    private func disc(_ side: CGFloat, font: Font) -> some View {
+        Image(systemName: state.symbol)
+            .font(font)
+            .foregroundStyle(on ? AnyShapeStyle(state.tint.bottomColor) : AnyShapeStyle(.white))
+            .frame(width: side, height: side)
+            .background(Circle().fill(on ? AnyShapeStyle(.white) : AnyShapeStyle(state.isOn == nil ? state.tint.tile : AOMTint.graphite.tile)))
+    }
+
+    private var fill: AnyShapeStyle { on ? AnyShapeStyle(state.tint.tile) : AnyShapeStyle(AOMMenuBarPanelStyle.groupFill) }
+
     @ViewBuilder private var face: some View {
         switch spec.size {
         case .unit:
             VStack(spacing: AOMSpace.x1) {
                 Image(systemName: state.symbol)
-                    .font(AOMFont.title)
-                    .foregroundStyle(on ? Color.white : AOMColor.text)
-                    .frame(width: AOMSize.tileUnit - AOMSpace.x6, height: AOMSize.tileUnit - AOMSpace.x6)
-                    .background(Circle().fill(on ? AOMColor.accent : AOMMenuBarPanelStyle.controlFill))
-                Text(state.title).font(AOMFont.caption).foregroundStyle(AOMColor.text).lineLimit(1)
+                    .font(AOMFont.section)
+                    .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(AOMColor.text))
+                    .frame(width: AOMMenuBarPanelStyle.keyDisc, height: AOMMenuBarPanelStyle.keyDisc)
+                    .background(Circle().fill(fill))
+                Text(state.title).aomText(AOMFont.caption.weight(.medium), AOMColor.text).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .wide:
             HStack(spacing: AOMSpace.x2) {
-                Image(systemName: state.symbol)
-                    .font(AOMFont.body.weight(.semibold))
-                    .foregroundStyle(on ? AOMColor.accent : AOMColor.text)
-                    .frame(width: AOMSize.rowSingle, height: AOMSize.rowSingle)
-                    .background(Circle().fill(on ? Color.white : AOMMenuBarPanelStyle.controlFill))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(state.title).font(AOMFont.headline).lineLimit(1)
-                    Text(state.subtitle).font(AOMFont.caption).lineLimit(1)
-                        .foregroundStyle(on ? Color.white.opacity(0.85) : AOMColor.textGuide)
-                }
-                .foregroundStyle(on ? Color.white : AOMColor.text)
+                disc(AOMIcon.actionTile, font: AOMFont.headline)
+                names
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, AOMSpace.x3)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: AOMRadius.tile, style: .continuous)
-                .fill(on ? AOMColor.accent : AOMMenuBarPanelStyle.groupFill))
+            .aomPanelTile(fill)
         case .large:
-            VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                Image(systemName: state.symbol).font(AOMFont.title).foregroundStyle(on ? Color.white : AOMColor.text)
-                Spacer(minLength: 0)
-                Text(state.title).font(AOMFont.metricLarge).lineLimit(2).minimumScaleFactor(0.8)
-                Text(state.subtitle).font(AOMFont.caption).lineLimit(1)
-                    .foregroundStyle(on ? Color.white.opacity(0.85) : AOMColor.textGuide)
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                if let fraction = state.fraction {
+                    ZStack {
+                        AOMRing(fraction: fraction, tint: state.tint, lineWidth: 9)
+                        Text(state.value ?? "").aomText(AOMFont.metricLarge, AOMColor.text)
+                    }
+                    .frame(width: AOMSize.ringCard, height: AOMSize.ringCard)
+                    .frame(maxWidth: .infinity)
+                } else {
+                    disc(AOMSpace.x12, font: AOMFont.pageTitle)
+                    Spacer(minLength: 0)
+                }
+                names
             }
-            .foregroundStyle(on ? Color.white : AOMColor.text)
             .padding(AOMSpace.x3)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: AOMRadius.tile, style: .continuous)
-                .fill(on ? AOMColor.accent : AOMMenuBarPanelStyle.groupFill))
+            .aomPanelTile(fill)
         }
+    }
+
+    private var names: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(state.title).font(AOMFont.headline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+            Text(state.subtitle).font(AOMFont.caption).lineLimit(1).minimumScaleFactor(0.85)
+                .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(AOMColor.textGuide))
+        }
+        .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(AOMColor.text))
     }
 
     private func badge(_ symbol: String, _ label: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Image(systemName: symbol)
-                .font(AOMFont.body.weight(.semibold))
-                .foregroundStyle(Color.white, AOMColor.textSecondary)
+                .font(AOMFont.badge.weight(.bold))
+                .foregroundStyle(.white)
                 .frame(width: AOMSize.tokenHeight, height: AOMSize.tokenHeight)
-                .background(Circle().fill(Color.black.opacity(0.55)))
+                .background(AOMTint.ink.tile, in: Circle())
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .offset(x: symbol.hasPrefix("minus") ? AOMSpace.x1 : -AOMSpace.x1, y: -AOMSpace.x1)
         .help(label)
         .accessibilityLabel(label)
     }

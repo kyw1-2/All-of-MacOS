@@ -1,0 +1,176 @@
+import AOMCore
+@testable import AllOfMacOS
+import AppKit
+import XCTest
+
+/// 9.0: timers, makers, colours, Mirror and Cleaning Mode — their pure parts.
+final class AOM90UtilitiesTests: XCTestCase {
+    // MARK: Timers
+
+    func testTimerLinesInBothLanguages() {
+        func check(_ text: String, _ seconds: Int, _ label: String = "", line: UInt = #line) {
+            XCTAssertEqual(AOMTimerQuery.parse(text), .init(seconds: seconds, label: label), text, line: line)
+        }
+        check("timer 10", 600)
+        check("timer 10 tea", 600, "tea")
+        check("Timer 10 min Tea", 600, "Tea")
+        check("timer for 1h30m", 5_400)
+        check("timer 1h30", 5_400)
+        check("timer 1 h 30 min laundry", 5_400, "laundry")
+        check("timer 1:30", 90)
+        check("timer 1:00:00", 3_600)
+        check("timer 90s eggs", 90, "eggs")
+        check("10 min timer pasta", 600, "pasta")
+        check("타이머 3분 라면", 180, "라면")
+        check("타이머 1시간반", 5_400)
+        check("타이머 1시간 30분 빨래", 5_400, "빨래")
+        check("10분뒤 타이머", 600)
+        check("timer 10 room 204", 600, "room 204")
+    }
+
+    func testOtherLinesStaySearches() {
+        for text in ["timer", "tea 10", "timer tea", "timer 0", "timer 25h", "timers settings", "", "menubar timer app"] {
+            XCTAssertNil(AOMTimerQuery.parse(text), text)
+        }
+        XCTAssertTrue(AOMTimerQuery.isBare(" Timer "))
+        XCTAssertTrue(AOMTimerQuery.isBare("타이머"))
+        XCTAssertFalse(AOMTimerQuery.isBare("timer 3"))
+        XCTAssertEqual(AOMTimerQuery.words(5_430), "1 h 30 min 30 s")
+        XCTAssertEqual(AOMTimerQuery.words(600), "10 min")
+    }
+
+    func testTimerKeepsItsTimeThroughAPause() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        var timer = AOMQuickTimer(label: "Tea", length: 300, now: now)
+        XCTAssertEqual(timer.remaining(at: now.addingTimeInterval(100)), 200)
+        timer.pause(at: now.addingTimeInterval(100))
+        XCTAssertTrue(timer.isPaused)
+        XCTAssertEqual(timer.remaining(at: now.addingTimeInterval(9_999)), 200)
+        XCTAssertFalse(timer.isDone(at: now.addingTimeInterval(9_999)))
+        timer.resume(at: now.addingTimeInterval(1_000))
+        XCTAssertEqual(timer.remaining(at: now.addingTimeInterval(1_100)), 100)
+        timer.add(60, at: now.addingTimeInterval(1_100))
+        XCTAssertEqual(timer.remaining(at: now.addingTimeInterval(1_100)), 160)
+        XCTAssertTrue(timer.isDone(at: now.addingTimeInterval(1_260)))
+        XCTAssertEqual(timer.progress(at: now.addingTimeInterval(5_000)), 1)
+    }
+
+    @MainActor
+    func testTimersAreSavedAndRingOnce() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM90UtilitiesTests"))
+        defaults.removePersistentDomain(forName: "AOM90UtilitiesTests")
+        defer { defaults.removePersistentDomain(forName: "AOM90UtilitiesTests") }
+        let now = Date()
+        let center = AOMTimers(defaults: defaults)
+        let long = try XCTUnwrap(center.start(seconds: 600, label: "Long", now: now))
+        let short = try XCTUnwrap(center.start(seconds: 60, label: "Short", now: now))
+        XCTAssertEqual(center.timers.map(\.id), [short.id, long.id], "the soonest first")
+        XCTAssertEqual(AOMTimers(defaults: defaults).timers.count, 2, "saved")
+        center.ring(now: now.addingTimeInterval(61))
+        XCTAssertEqual(center.done.map(\.id), [short.id])
+        XCTAssertEqual(center.timers.map(\.id), [long.id])
+        center.ring(now: now.addingTimeInterval(62))
+        XCTAssertEqual(center.done.count, 1, "rings once")
+        center.repeat(short.id, now: now)
+        XCTAssertTrue(center.done.isEmpty)
+        XCTAssertEqual(center.timers.count, 2)
+        for _ in 0..<20 { center.start(seconds: 60, now: now) }
+        XCTAssertEqual(center.timers.count, AOMTimers.limit)
+    }
+
+    /// A timer that rang comes before everything on the island.
+    func testARungTimerLeadsTheIsland() {
+        let done = AOMLiveActivity(id: "a", kind: .timerDone, symbol: "bell.fill", leading: "Tea", trailing: "Time's up")
+        let recording = AOMLiveActivity(id: "b", kind: .recording, symbol: "record.circle", leading: "Recording", trailing: "00:10")
+        let running = AOMLiveActivity(id: "c", kind: .timer, symbol: "timer", leading: "Tea", trailing: "02:00")
+        XCTAssertEqual(AOMIslandModel.ordered([running, recording, done]).map(\.id), ["a", "b", "c"])
+    }
+
+    // MARK: Makers
+
+    func testMakerLines() {
+        XCTAssertEqual(AOMMakerQuery.parse("qr https://example.com/a b"), .qr("https://example.com/a b"))
+        XCTAssertEqual(AOMMakerQuery.parse("QR code Hello"), .qr("Hello"))
+        XCTAssertEqual(AOMMakerQuery.parse("password"), .password(length: 20, symbols: true))
+        XCTAssertEqual(AOMMakerQuery.parse("password 32 plain"), .password(length: 32, symbols: false))
+        XCTAssertEqual(AOMMakerQuery.parse("비밀번호 16자리"), .password(length: 16, symbols: true))
+        for text in ["qr", "qr ", "password 4", "password manager", "passwords", "qrt x"] { XCTAssertNil(AOMMakerQuery.parse(text), text) }
+        XCTAssertNil(AOMMakerQuery.parse("qr " + String(repeating: "a", count: 2_001)))
+    }
+
+    func testPasswordsHoldEveryKindAndNoLookalikes() {
+        var seen = Set<String>()
+        for _ in 0..<200 {
+            let password = AOMPasswordMaker.make(length: 12, symbols: true)
+            XCTAssertEqual(password.count, 12)
+            XCTAssertTrue(password.contains(where: \.isLowercase) && password.contains(where: \.isUppercase) && password.contains(where: \.isNumber))
+            XCTAssertTrue(password.contains { "!@#$%&*-_=+?".contains($0) })
+            XCTAssertFalse(password.contains { "0O1lI".contains($0) })
+            seen.insert(password)
+        }
+        XCTAssertEqual(seen.count, 200)
+        XCTAssertTrue(AOMPasswordMaker.make(length: 20, symbols: false).allSatisfy { $0.isLetter || $0.isNumber })
+        XCTAssertEqual(AOMPasswordMaker.make(length: 2, symbols: true).count, 8, "never shorter than eight")
+        XCTAssertGreaterThan(AOMPasswordMaker.bits(length: 20, symbols: true), 100)
+    }
+
+    @MainActor
+    func testQRCodeIsAPictureThatReadsBack() throws {
+        let image = try XCTUnwrap(AOMMakers.qr("https://example.com", side: 480))
+        XCTAssertGreaterThanOrEqual(image.size.width, 480)
+        var rect = CGRect(origin: .zero, size: image.size)
+        let picture = try XCTUnwrap(image.cgImage(forProposedRect: &rect, context: nil, hints: nil))
+        let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: nil)
+        let found = detector?.features(in: CIImage(cgImage: picture)).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+        XCTAssertEqual(found, ["https://example.com"])
+    }
+
+    // MARK: Colours
+
+    func testColorFormats() throws {
+        let blue = try XCTUnwrap(AOMColorFormat.parse("#1D70F0"))
+        XCTAssertEqual(AOMColorFormat.hex.text(blue), "#1D70F0")
+        XCTAssertEqual(AOMColorFormat.rgb.text(blue), "rgb(29, 112, 240)")
+        XCTAssertEqual(AOMColorFormat.hsl.text(blue), "hsl(216, 88%, 53%)")
+        XCTAssertTrue(AOMColorFormat.swiftUI.text(blue).hasPrefix("Color(red: 0.114, green: 0.439"))
+        XCTAssertEqual(AOMColorFormat.parse("fff")?.hex, "#FFFFFF")
+        for text in ["", "#12", "blue", "#12345G"] { XCTAssertNil(AOMColorFormat.parse(text), text) }
+        // OKLCH there and back is the same colour.
+        for hex in ["#1D70F0", "#EE612C", "#000000", "#FFFFFF", "#808080", "#8E47E6"] {
+            let color = try XCTUnwrap(AOMColorFormat.parse(hex))
+            XCTAssertEqual(AOMColorMath.srgb(AOMColorFormat.oklch(color)).hex, hex)
+        }
+        XCTAssertEqual([21.0, 5, 3.2, 1.1].map(AOMColorFormat.grade), ["AAA", "AA", "Large text only", "Too low"])
+    }
+
+    @MainActor
+    func testShelfKeepsTheNewestFirstWithoutRepeats() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM90ColorShelf"))
+        defaults.removePersistentDomain(forName: "AOM90ColorShelf")
+        defer { defaults.removePersistentDomain(forName: "AOM90ColorShelf") }
+        let shelf = AOMColorShelf(defaults: defaults)
+        let colors = (0..<40).map { AOMRGB(Double($0) / 40, 0.5, 0.5) }
+        colors.forEach(shelf.add)
+        shelf.add(colors[39 - 2])
+        XCTAssertEqual(shelf.colors.count, AOMColorShelf.limit)
+        XCTAssertEqual(shelf.colors.first?.hex, colors[37].hex)
+        XCTAssertEqual(Set(shelf.colors.map(\.hex)).count, shelf.colors.count)
+        shelf.format = .oklch
+        XCTAssertEqual(AOMColorShelf(defaults: defaults).format, .oklch)
+        XCTAssertEqual(AOMColorShelf(defaults: defaults).colors.map(\.hex), shelf.colors.map(\.hex))
+    }
+
+    // MARK: Mirror, Cleaning Mode
+
+    func testMicrophoneBarAndEscHold() {
+        XCTAssertEqual(AOMMirror.bar(-80), 0)
+        XCTAssertEqual(AOMMirror.bar(-25), 0.5, accuracy: 0.001)
+        XCTAssertEqual(AOMMirror.bar(3), 1)
+        let now = Date()
+        XCTAssertFalse(AOMCleaningMode.holdEnds(since: nil, now: now))
+        XCTAssertFalse(AOMCleaningMode.holdEnds(since: now.addingTimeInterval(-1), now: now))
+        XCTAssertTrue(AOMCleaningMode.holdEnds(since: now.addingTimeInterval(-2), now: now))
+        XCTAssertTrue(AOMCleaningMode.lengths.contains(AOMCleaningMode.standardLength))
+        XCTAssertLessThanOrEqual(AOMCleaningMode.lengths.max() ?? 0, 120, "never locked for long")
+    }
+}

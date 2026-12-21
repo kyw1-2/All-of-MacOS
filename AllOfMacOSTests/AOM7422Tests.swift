@@ -43,12 +43,6 @@ final class AOM7422Tests: XCTestCase {
 
     // MARK: Decision 1 — the panel's order
 
-    func testTheHeaderSaysWhenGesturesArePaused() {
-        XCTAssertEqual(AOMMenuBarCraftPanel.stateText(engineOn: true, triggersPaused: false), "Running")
-        XCTAssertEqual(AOMMenuBarCraftPanel.stateText(engineOn: true, triggersPaused: true), "Running · gestures paused")
-        XCTAssertEqual(AOMMenuBarCraftPanel.stateText(engineOn: false, triggersPaused: true), "Paused")
-    }
-
     // MARK: Welcome shortcuts
 
     func testAKeyAnotherShortcutHoldsMovesWithoutTwoOwners() {

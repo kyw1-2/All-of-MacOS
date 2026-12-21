@@ -225,6 +225,11 @@ enum AOMSize {
     static let captureCardLimit = 3
     static let clipCard: CGFloat = 180
     static let clipCardRange: ClosedRange<CGFloat> = 140...240
+    /// 9.0: the Mirror's picture, the Color Studio and a QR code.
+    static let mirror = CGSize(width: 400, height: 300)
+    static let colorWell: CGFloat = 132
+    static let colorSwatch: CGFloat = 32
+    static let qrCode: CGFloat = 240
     /// Settings: System Settings' proportions.
     static let settingsWindow = CGSize(width: 780, height: 560)
     static let settingsWindowMin = CGSize(width: 680, height: 480)

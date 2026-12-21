@@ -94,8 +94,8 @@ struct PanelCalendarCard: View {
             }
             clocks
         }
-        .padding(10)
-        .background(AOMCraftColor.inkSecondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(AOMSpace.x3)
+        .aomPanelTile()
         .onAppear(perform: load)
     }
 
@@ -106,16 +106,16 @@ struct PanelCalendarCard: View {
             Button(action: onOpenSchedule) {
                 VStack(spacing: 1) {
                     Text("\(calendar.component(.day, from: day))")
-                        .aomText(AOMFont.badge.monospacedDigit().weight(isToday ? .bold : .regular), isToday ? Color.white : Color.primary)
-                        .frame(width: 22, height: 20)
-                        .background(isToday ? Color.accentColor : Color.clear, in: Circle())
+                        .aomText(AOMFont.callout.monospacedDigit().weight(isToday ? .bold : .regular), isToday ? Color.white : AOMColor.text)
+                        .frame(width: AOMSpace.x6, height: AOMSpace.x6)
+                        .background(isToday ? AnyShapeStyle(AOMTint.red.tile) : AnyShapeStyle(.clear), in: Circle())
                     Circle().fill(hasEvents ? Color.accentColor : Color.clear).frame(width: 4, height: 4)
                 }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(day, format: .dateTime.month(.wide).day()) + Text(hasEvents ? ", has events" : ""))
         } else {
-            Color.clear.frame(height: 25)
+            Color.clear.frame(height: AOMSpace.x6 + AOMSpace.x1)
         }
     }
 

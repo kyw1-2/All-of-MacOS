@@ -178,7 +178,7 @@ extension QuickCommandPalette {
             return applicationItems().map(withHotkey)
         case .tools:
             let related = isSearching ? menuItems() : []
-            let commands = keepAwakeDurationItems() + focusDurationItems() + commandItems()
+            let commands = timerItems() + makerItems() + keepAwakeDurationItems() + focusDurationItems() + commandItems()
             return (commands + navigationItems() + coachItems() + related).map(withHotkey)
         // 9.0-f: Clips and Captures list deeper than the All scope does.
         case .clips:
@@ -199,7 +199,7 @@ extension QuickCommandPalette {
         items += calculatorItems()
         let world = worldItems()
         items += world
-        let duration = keepAwakeDurationItems() + focusDurationItems()
+        let duration = timerItems() + makerItems() + keepAwakeDurationItems() + focusDurationItems()
         items += duration.isEmpty && world.isEmpty ? sentenceItems() : duration
         items += quicklinkItems()
         items += scriptInlineArgumentItems()
@@ -345,6 +345,52 @@ extension QuickCommandPalette {
             placement: .pinned, accessory: FocusSession.shared.run != nil ? "Replaces session" : nil)
         row.usesCatalogCaption = true
         return [row]
+    }
+
+    /// 9.0 (Horo, Raycast Timer): "timer 10 tea" or "타이머 3분 라면" is that
+    /// timer; the word alone offers eight lengths.
+    private func timerItems() -> [PaletteItem] {
+        guard isSearching else { return [] }
+        func row(_ seconds: Int, label: String, id: String) -> PaletteItem {
+            let ends = Date().addingTimeInterval(TimeInterval(seconds)).formatted(date: .omitted, time: .shortened)
+            var row = PaletteItem(
+                id: id, title: "Timer for \(AOMTimerQuery.words(seconds))" + (label.isEmpty ? "" : ": \(label)"),
+                subtitle: "Rings at \(ends) · 타이머", icon: "timer", section: .commands,
+                primary: PaletteAction(title: "Start") {
+                    close()
+                    if AOMTimers.shared.start(seconds: seconds, label: label) == nil {
+                        GestureHUD.shared.show(title: "Timer", detail: "\(AOMTimers.limit) timers are running already", icon: "timer")
+                    }
+                },
+                placement: .pinned)
+            row.usesCatalogCaption = true
+            return row
+        }
+        if AOMTimerQuery.isBare(trimmed) {
+            return AOMTimerQuery.presets.map { row($0 * 60, label: "", id: "timer.\($0)") }
+        }
+        return AOMTimerQuery.parse(trimmed).map { [row($0.seconds, label: $0.label, id: "timer.custom")] } ?? []
+    }
+
+    /// 9.0 (DevUtils): "qr https://…" is that code, "password 20" a new
+    /// password that no clipboard history keeps.
+    private func makerItems() -> [PaletteItem] {
+        guard isSearching, let request = AOMMakerQuery.parse(trimmed) else { return [] }
+        switch request {
+        case .qr(let text):
+            return [PaletteItem(id: "make.qr", title: "QR Code", subtitle: text, icon: "qrcode", section: .commands,
+                                primary: PaletteAction(title: "Show") { close(); AOMMakers.openQR(text) },
+                                secondaries: [PaletteAction(title: "Copy Image", symbol: "doc.on.doc", quickRole: .copy) { close(); AOMMakers.copyQR(text) }],
+                                placement: .pinned)]
+        case .password(let length, let symbols):
+            var row = PaletteItem(id: "make.password", title: "Password, \(length) Characters",
+                                  subtitle: "\(AOMPasswordMaker.bits(length: length, symbols: symbols)) bits, not kept in clipboard history · 비밀번호 만들기",
+                                  icon: "key.fill", section: .commands,
+                                  primary: PaletteAction(title: "Copy") { close(); AOMMakers.copyPassword(length: length, symbols: symbols) },
+                                  placement: .pinned)
+            row.usesCatalogCaption = true
+            return [row]
+        }
     }
 
     /// 7.23 (DeepSeek design reference §2.2, Fantastical): a sentence with a
@@ -504,6 +550,19 @@ extension QuickCommandPalette {
                 focus.start(minutes: 25)
             }
         }
+        // 9.0: the small utilities.
+        for timer in AOMTimers.shared.timers {
+            command("timer.cancel." + timer.id.uuidString, "Cancel \(timer.title)", "\(AOMIslandModel.clock(Int(timer.remaining(at: Date())))) left · 타이머 취소", "timer",
+                    keywords: "timer cancel stop \(timer.label) 타이머 취소 끄기") { AOMTimers.shared.cancel(timer.id) }
+        }
+        command("tool.mirror", "Mirror", "Check the camera and microphone before a meeting · 거울 카메라 확인", "video.fill",
+                keywords: "mirror camera webcam selfie microphone mic check preview meeting zoom 거울 카메라 웹캠 마이크 확인") { AOMMirror.shared.toggle() }
+        command("tool.cleaning", "Cleaning Mode", "Locks the keys and blacks out the screen for a minute · 청소 모드", "sparkles",
+                keywords: "clean cleaning keyboard lock wipe screen trackpad 청소 키보드 잠금 닦기 모드") { AOMCleaningMode.shared.start() }
+        command("color.pick", "Pick Color", "A color on the screen, copied as \(AOMColorShelf.shared.format.title) · 색 추출", "eyedropper",
+                keywords: "color colour picker eyedropper hex rgb 색 색상 추출 스포이드 컬러") { AOMColorShelf.shared.pick() }
+        command("color.studio", "Color Studio", "Picked colors, formats and contrast · 컬러 스튜디오", "paintpalette.fill",
+                keywords: "color colour palette contrast wcag formats oklch swiftui 색상 팔레트 대비") { AOMColorShelf.open() }
         command("vault.2fa", "2FA Codes", "Two-factor codes after Touch ID · 2단계 인증 코드", "lock.shield",
                 keywords: "2fa totp otp authenticator step two two-factor verification code 인증 코드 2단계 otp") { AOMFileToolsLauncher.twoFactorCodes() }
         for account in TwoFactorVault.shared.accounts {

@@ -15,11 +15,12 @@ final class WorkspaceHubUXTests: XCTestCase {
         XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: 1180, count: 4, singleColumn: false), 2)
     }
 
-    func testSettingsSidebarHasAnOutlineSymbolForEveryDestination() {
+    /// 9.0: every settings pane has a tile of its own colours and a symbol
+    /// that exists.
+    func testSettingsSidebarHasATileForEveryDestination() {
         for category in SettingsCategory.allCases {
-            let symbol = category.identity.outlineSymbol
-            XCTAssertFalse(symbol.contains(".fill"))
-            XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), category.title)
+            XCTAssertNotNil(category.identity.tint, "\(category.title) has no tile")
+            XCTAssertNotNil(NSImage(systemSymbolName: category.identity.symbol, accessibilityDescription: nil), category.title)
         }
     }
 

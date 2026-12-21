@@ -6,7 +6,6 @@ import XCTest
 /// write to the pasteboard. The snapshot workflow measures the views.
 @MainActor
 final class MenuBarWorkbenchTests: XCTestCase {
-    private typealias Panel = AOMMenuBarCraftPanel
     private typealias State = AOMPanelClipboardState
 
     private func entry(_ key: String = "mail", section: MenuBarSection = .shown,
@@ -36,27 +35,6 @@ final class MenuBarWorkbenchTests: XCTestCase {
         XCTAssertEqual(ready.control, .toggle)
         XCTAssertNotEqual(State(status: .locked, enabled: true, loading: false, expiring: 0).detail,
                           State(status: .unreadable, enabled: true, loading: false, expiring: 0).detail)
-    }
-
-    func testSearchKeepsTheSameIntentOrDeclinesToRunInsteadOfFollowingTheIndex() {
-        let a = Panel.SearchResult(id: "p.1", title: "Private text", subtitle: "", symbol: "doc") {}
-        let b = Panel.SearchResult(id: "p.2", title: "Different copy", subtitle: "", symbol: "doc") {}
-        let pause = Panel.SearchResult(id: "c.aom.engine", title: "Pause", subtitle: "", symbol: "pause") {}
-        let resume = Panel.SearchResult(id: "c.aom.engine", title: "Resume", subtitle: "", symbol: "play") {}
-        XCTAssertEqual(a.intent, "p.1", "never retain a clipboard payload in selection")
-        XCTAssertEqual(Panel.selection(a.intent, in: [b, a]), 1)
-        XCTAssertNil(Panel.selection(a.intent, in: [b]))
-        XCTAssertNil(Panel.selection(a.intent, in: [a, a]))
-        XCTAssertNil(Panel.selection(pause.intent, in: [resume]))
-        XCTAssertNil(Panel.selection(nil, in: [a]))
-    }
-
-    func testModuleKeyboardTargetSurvivesReorderAndExpiresOnRemovalOrAmbiguity() {
-        XCTAssertEqual(Panel.moduleIndex("clip", in: ["snap", "clip"]), 1)
-        XCTAssertEqual(Panel.moduleIndex("clip", in: ["clip", "snap"]), 0)
-        XCTAssertNil(Panel.moduleIndex("clip", in: ["snap", "other"]))
-        XCTAssertNil(Panel.moduleIndex("clip", in: ["clip", "clip"]))
-        XCTAssertNil(Panel.moduleIndex(nil, in: ["snap"]))
     }
 
     func testMenuActionRequiresTheSameLiveUnambiguousMenu() {

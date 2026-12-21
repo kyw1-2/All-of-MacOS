@@ -1,0 +1,244 @@
+import AOMCore
+import AVFoundation
+import AppKit
+import SwiftUI
+
+/// 9.0: how you look and whether you're heard, before a meeting (Hand Mirror).
+/// A small floating picture of the camera, mirrored as a mirror is, with the
+/// microphone's level on request. Nothing is recorded or kept, and the camera
+/// is off the moment the window closes.
+@MainActor
+final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
+    static let shared = AOMMirror()
+
+    enum Phase: Equatable { case asking, running, denied, noCamera }
+
+    @Published private(set) var phase: Phase = .asking
+    @Published private(set) var cameras: [AVCaptureDevice] = []
+    @Published private(set) var cameraID: String?
+    /// 0…1; nil while the microphone isn't being checked.
+    @Published private(set) var level: Double?
+    let session = AVCaptureSession()
+    private let queue = DispatchQueue(label: "aom.mirror")
+    private var audioOutput: AVCaptureAudioDataOutput?
+    private var meter: Timer?
+    private var panel: NSPanel?
+
+    /// Pure: a decibel reading as a bar, −50 dB empty and 0 dB full.
+    nonisolated static func bar(_ decibels: Float) -> Double { min(1, max(0, (Double(decibels) + 50) / 50)) }
+
+    func toggle() { panel?.isVisible == true ? close() : show() }
+
+    func show() {
+        let window = panel ?? makePanel()
+        panel = window
+        if let screen = NSScreen.underPointer?.visibleFrame {
+            window.setFrameOrigin(NSPoint(x: screen.midX - window.frame.width / 2, y: screen.maxY - window.frame.height - AOMSpace.x3))
+        }
+        window.orderFrontRegardless()
+        Task { await begin() }
+    }
+
+    func close() { panel?.close() }
+
+    func windowWillClose(_ notification: Notification) { end() }
+
+    private func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: AOMSize.mirror.width, height: AOMSize.mirror.height),
+                            styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.title = "Mirror"
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isMovableByWindowBackground = true
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.contentAspectRatio = AOMSize.mirror
+        panel.minSize = NSSize(width: AOMSize.mirror.width * 0.7, height: AOMSize.mirror.height * 0.7)
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.delegate = self
+        panel.contentView = NSHostingView(rootView: AOMMirrorView(mirror: self))
+        return panel
+    }
+
+    private func begin() async {
+        cameras = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
+                                                   mediaType: .video, position: .unspecified).devices
+        guard !cameras.isEmpty else { phase = .noCamera; return }
+        phase = .asking
+        guard await AVCaptureDevice.requestAccess(for: .video) else { phase = .denied; return }
+        guard panel?.isVisible == true else { return }
+        choose(cameraID ?? AVCaptureDevice.default(for: .video)?.uniqueID ?? cameras[0].uniqueID)
+        phase = .running
+    }
+
+    func choose(_ id: String) {
+        cameraID = id
+        guard let device = cameras.first(where: { $0.uniqueID == id }) else { return }
+        let session = session
+        queue.async {
+            session.beginConfiguration()
+            for input in session.inputs where (input as? AVCaptureDeviceInput)?.device.hasMediaType(.video) == true { session.removeInput(input) }
+            if let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) { session.addInput(input) }
+            session.commitConfiguration()
+            if !session.isRunning { session.startRunning() }
+        }
+    }
+
+    /// The microphone is asked for only when its button is pressed.
+    func checkMicrophone() {
+        guard level == nil else { stopMicrophone(); return }
+        Task {
+            guard await AVCaptureDevice.requestAccess(for: .audio), let device = AVCaptureDevice.default(for: .audio) else {
+                GestureHUD.shared.show(title: "Mirror", detail: "Allow Microphone in System Settings", icon: "mic.slash.fill")
+                return
+            }
+            let output = AVCaptureAudioDataOutput()
+            audioOutput = output
+            level = 0
+            let session = session
+            queue.async {
+                session.beginConfiguration()
+                if let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) { session.addInput(input) }
+                if session.canAddOutput(output) { session.addOutput(output) }
+                session.commitConfiguration()
+            }
+            let timer = Timer(timeInterval: 0.08, repeats: true) { _ in
+                MainActor.assumeIsolated { AOMMirror.shared.readLevel() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            meter = timer
+        }
+    }
+
+    private func readLevel() {
+        guard level != nil, let channel = audioOutput?.connections.first?.audioChannels.first else { return }
+        let next = Self.bar(channel.averagePowerLevel)
+        // Fast up, slow down, as a meter falls.
+        level = max(next, (level ?? 0) - 0.06)
+    }
+
+    private func stopMicrophone() {
+        meter?.invalidate()
+        meter = nil
+        level = nil
+        let output = audioOutput
+        audioOutput = nil
+        let session = session
+        queue.async {
+            session.beginConfiguration()
+            for input in session.inputs where (input as? AVCaptureDeviceInput)?.device.hasMediaType(.audio) == true { session.removeInput(input) }
+            if let output { session.removeOutput(output) }
+            session.commitConfiguration()
+        }
+    }
+
+    private func end() {
+        stopMicrophone()
+        phase = .asking
+        let session = session
+        queue.async {
+            if session.isRunning { session.stopRunning() }
+            session.beginConfiguration()
+            session.inputs.forEach(session.removeInput)
+            session.commitConfiguration()
+        }
+    }
+}
+
+struct AOMMirrorView: View {
+    @ObservedObject var mirror: AOMMirror
+    @State private var hovering = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black
+            switch mirror.phase {
+            case .running: AOMCameraLayer(session: mirror.session)
+            case .asking: message("video.fill", "Waiting for the camera", nil)
+            case .denied: message("video.slash.fill", "AOM can't use the camera", "Allow it in System Settings, Privacy & Security, Camera")
+            case .noCamera: message("video.slash.fill", "No camera found", "Connect one, or use your iPhone as a camera")
+            }
+            if mirror.phase == .running { controls.opacity(hovering || mirror.level != nil ? 1 : 0) }
+        }
+        .ignoresSafeArea()
+        .onHover { hovering = $0 }
+        .aomAnimation(.hover, value: hovering)
+    }
+
+    private var controls: some View {
+        HStack(spacing: AOMSpace.x3) {
+            if mirror.cameras.count > 1 {
+                Menu {
+                    ForEach(mirror.cameras, id: \.uniqueID) { camera in
+                        Toggle(camera.localizedName, isOn: Binding(get: { mirror.cameraID == camera.uniqueID },
+                                                                   set: { _ in mirror.choose(camera.uniqueID) }))
+                    }
+                } label: { Label("Camera", systemImage: "video.fill") }
+                    .menuStyle(.button).buttonStyle(.plain).fixedSize()
+            }
+            Button { mirror.checkMicrophone() } label: {
+                Label(mirror.level == nil ? "Check Mic" : "Mic On", systemImage: mirror.level == nil ? "mic" : "mic.fill")
+            }
+            .buttonStyle(.plain)
+            if let level = mirror.level {
+                Capsule().fill(.white.opacity(0.25))
+                    .overlay(alignment: .leading) {
+                        GeometryReader { Capsule().fill(level > 0.9 ? AOMTint.red.tile : AOMTint.green.tile).frame(width: $0.size.width * level) }
+                    }
+                    .frame(width: AOMSpace.x12 * 2, height: AOMSpace.x2)
+                    .accessibilityLabel("Microphone level")
+                    .accessibilityValue("\(Int(level * 100)) percent")
+            }
+        }
+        .font(AOMFont.headline)
+        .foregroundStyle(.white)
+        .padding(.horizontal, AOMSpace.x4)
+        .frame(height: AOMSpace.x10)
+        .background(.black.opacity(0.55), in: Capsule())
+        .padding(.bottom, AOMSpace.x3)
+    }
+
+    private func message(_ symbol: String, _ title: String, _ detail: String?) -> some View {
+        VStack(spacing: AOMSpace.x2) {
+            Image(systemName: symbol).font(AOMFont.hero)
+            Text(title).font(AOMFont.section)
+            if let detail { Text(detail).font(AOMFont.callout).foregroundStyle(.white.opacity(0.72)) }
+        }
+        .foregroundStyle(.white)
+        .multilineTextAlignment(.center)
+        .padding(AOMSpace.x5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The camera's picture, flipped left to right as a mirror shows it.
+private struct AOMCameraLayer: NSViewRepresentable {
+    let session: AVCaptureSession
+
+    final class Host: NSView {
+        let preview: AVCaptureVideoPreviewLayer
+
+        init(session: AVCaptureSession) {
+            preview = AVCaptureVideoPreviewLayer(session: session)
+            super.init(frame: .zero)
+            preview.videoGravity = .resizeAspectFill
+            wantsLayer = true
+            layer?.addSublayer(preview)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+        override func layout() {
+            super.layout()
+            preview.frame = bounds
+            if let connection = preview.connection, connection.isVideoMirroringSupported {
+                connection.automaticallyAdjustsVideoMirroring = false
+                connection.isVideoMirrored = true
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Host { Host(session: session) }
+    func updateNSView(_ view: Host, context: Context) { view.needsLayout = true }
+}

@@ -196,9 +196,4 @@ final class AOM813Tests: XCTestCase {
         XCTAssertNotNil(AOMPanelStatus.thermalNote(.serious))
     }
 
-    func testPanelHoldsOnlyTheDailySwitchesAndFindsWarmth() {
-        let titles = AOMMenuBarPanelSearch.warmthCommands().map(\.title)
-        XCTAssertTrue(titles.contains("Night Warmth (2700 K)"))
-        XCTAssertTrue(titles.allSatisfy { !$0.contains("...") })
-    }
 }

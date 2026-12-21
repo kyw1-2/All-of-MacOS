@@ -158,21 +158,20 @@ struct AOMMenuBarPanel: View {
     // Re-evaluate the lock label and search results immediately when privacy changes.
     @ObservedObject private var clipboardPreferences = ClipboardPreferences.shared
     @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
+    @ObservedObject private var timers = AOMTimers.shared
 
     /// The same actions power the live panel, the editor and the read-only
     /// layout preview. No status is inferred from a pinned command's title.
     var body: some View {
-        // 9.0-c: the paged panel (Now, System, Tools). The 8.18 craft panel
-        // stays for the Menu Bar editor's preview of the person's commands.
         AOMPanelPagesView(
             model: model, actions: actions, page: startPage,
             quickActions: menuStore.panelCommands(panel: model).map { command in
-                AOMMenuBarCraftPanel.QuickAction(id: command.id, title: Self.shortTitle(command), symbol: command.symbol,
+                AOMPanelQuickAction(id: command.id, title: Self.shortTitle(command), symbol: command.symbol,
                                                   fullTitle: Self.actionDescription(command), isEnabled: command.isEnabled) {
                     closeThen(after: AOMMenuBarPanelStyle.captureDelay) { command.run() }
                 }
             },
-            liveSessions: liveSessions)
+            sessions: liveSessions)
         .aomButtonDefaults()
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         .allowsHitTesting(!AOMMenuBarPanelModel.livePreview)
@@ -180,7 +179,7 @@ struct AOMMenuBarPanel: View {
             if AOMMenuBarPanelModel.livePreview {
                 AOMPreviewLayoutReport.note("Menu Bar Live", [
                     "sessions": liveSessions.map(\.id), "shelfCount": model.shelfCount,
-                    "clipboard": clipboardState.detail
+                    "clipboard": AOMPanelClipboardState.current(model, clipboard).detail
                 ])
             }
         }
@@ -199,6 +198,7 @@ struct AOMMenuBarPanel: View {
         // to wake every 5 s with the panel open, and was rebuilt per redraw).
         // 7.42.2: each second while recording, so the clock under Stop and Save reads true.
         .aomEvery(model.recording ? 1 : 5, while: model.hasActiveSessions) { model.refresh() }
+        .onChange(of: timers.timers.count) { _, _ in DispatchQueue.main.async { actions.resized() } }
     }
 
     /// The panel goes first, then `work`: on the next turn of the run loop for
@@ -240,59 +240,32 @@ struct AOMMenuBarPanel: View {
         return command.title
     }
 
-    static func symbol(_ kind: ClipboardEntry.Kind) -> String {
-        switch kind {
-        case .text: return "text.alignleft"
-        case .link: return "link"
-        case .image: return "photo"
-        case .file: return "doc"
-        case .color: return "paintpalette"
-        }
-    }
-
-    static func ago(_ date: Date, now: Date = Date()) -> String {
-        let seconds = max(0, now.timeIntervalSince(date))
-        if seconds < 60 { return "now" }
-        if seconds < 3_600 { return "\(Int(seconds / 60)) min" }
-        if seconds < 86_400 { return "\(Int(seconds / 3_600)) h" }
-        return "\(Int(seconds / 86_400)) d"
-    }
-
     /// 7.42.2: in the menu bar's order — recording, a muted mic, Focus —
     /// then Keep Awake. The first one's way out leads (Stop and Save).
-    private var liveSessions: [AOMMenuBarCraftPanel.LiveSession] {
-        var sessions: [AOMMenuBarCraftPanel.LiveSession] = []
+    private var liveSessions: [AOMPanelSession] {
+        var sessions: [AOMPanelSession] = []
         if model.recording {
             let time = String(format: "%02d:%02d", model.recordingElapsed / 60, model.recordingElapsed % 60)
             sessions.append(.init(id: "rec", symbol: model.recordingPaused ? "pause.circle.fill" : "record.circle",
                                   title: model.recordingPaused ? "Recording paused" : "Recording the screen",
-                                  detail: time, tint: AOMColor.recording, stopLabel: "Stop and Save", onStop: model.stopRecording))
+                                  detail: time, tint: .red, stopLabel: "Stop and Save", onStop: model.stopRecording))
         }
         if model.micMuted {
             sessions.append(.init(id: "mic", symbol: "mic.slash.fill", title: "Microphone muted", detail: "Every app hears silence",
-                                  tint: AOMColor.recording, stopLabel: "Unmute", onStop: model.unmuteMic))
+                                  tint: .red, stopLabel: "Unmute", onStop: model.unmuteMic))
+        }
+        for timer in timers.timers.prefix(3) {
+            sessions.append(.init(id: "timer." + timer.id.uuidString, symbol: "timer", title: timer.title, detail: "",
+                                  tint: .amber, stopLabel: "Cancel", onStop: { AOMTimers.shared.cancel(timer.id) },
+                                  live: { AOMIslandModel.clock(Int(timer.remaining(at: $0).rounded(.up))) + (timer.isPaused ? ", paused" : " left") }))
         }
         if model.keepAwake {
             sessions.append(.init(id: "awake", symbol: "cup.and.saucer.fill", title: "Keep Awake",
-                                  detail: model.keepAwakeRemaining ?? "Until turned off", tint: AOMModule.focus.hue,
+                                  detail: model.keepAwakeRemaining ?? "Until turned off", tint: .green,
                                   stopLabel: "Turn Off", onStop: model.stopAwake))
         }
         return sessions
     }
-
-    private var clipboardState: AOMPanelClipboardState {
-        #if DEBUG || AOM_INTERNAL_PREVIEWS
-        if AOMMenuBarPanelModel.livePreview {
-            return .init(status: .unreadable, enabled: true, loading: false, expiring: 0)
-        }
-        #endif
-        let status = ClipboardSavingStatus.resolve(engineOn: model.engineOn, enabled: clipboard.settings.enabled,
-                                                   paused: clipboard.paused,
-            resumesSoon: clipboard.pauseRemainingSeconds > 0, loading: clipboard.isLoading, storage: clipboard.storageStatus)
-        return .init(status: status, enabled: clipboard.settings.enabled,
-                     loading: clipboard.isLoading, expiring: model.clipboardExpiring, saved: clipboard.entries.count)
-    }
-
 }
 
 /// 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §16): a panel tile says which of
@@ -328,6 +301,20 @@ struct AOMPanelClipboardState: Equatable {
     let isSaving: Bool
     let control: Control
     let detail: String
+
+    /// What the tile shows now: saving, paused, locked or unreadable.
+    @MainActor static func current(_ model: AOMMenuBarPanelModel, _ clipboard: ClipboardStore) -> AOMPanelClipboardState {
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        if AOMMenuBarPanelModel.livePreview {
+            return .init(status: .unreadable, enabled: true, loading: false, expiring: 0)
+        }
+        #endif
+        let status = ClipboardSavingStatus.resolve(engineOn: model.engineOn, enabled: clipboard.settings.enabled,
+                                                   paused: clipboard.paused, resumesSoon: clipboard.pauseRemainingSeconds > 0,
+                                                   loading: clipboard.isLoading, storage: clipboard.storageStatus)
+        return .init(status: status, enabled: clipboard.settings.enabled,
+                     loading: clipboard.isLoading, expiring: model.clipboardExpiring, saved: clipboard.entries.count)
+    }
 
     init(status: ClipboardSavingStatus, enabled: Bool, loading: Bool, expiring: Int, saved: Int = 0) {
         isSaving = enabled && status.isSaving && !loading

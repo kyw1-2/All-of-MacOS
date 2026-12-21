@@ -4,45 +4,6 @@ import XCTest
 
 @MainActor
 final class AOMMenuInteractionTests: XCTestCase {
-    func testPanelClipsRemoveExpiredAndConcealedBeforeTakingVisibleSlots() {
-        let now = Date(timeIntervalSinceReferenceDate: 50)
-        var entries = (0..<8).map { ClipboardEntry(title: "Item \($0)", items: []) }
-        entries[0].expiresAt = now
-        entries[2].expiresAt = now.addingTimeInterval(-10)
-        let hides: (ClipboardEntry) -> Bool = { $0.id == entries[1].id }
-        let recent = AOMMenuBarPanelClips.rows(entries, in: .recent, now: now, conceals: hides)
-        XCTAssertEqual(recent.map { $0.0.id }, [1, 3, 4].map { entries[$0].id })
-        XCTAssertEqual(recent.map { $0.1.concealed }, [true, false, false])
-        let search = AOMMenuBarPanelClips.rows(entries, in: .search, now: now, conceals: hides)
-        XCTAssertEqual(search.map { $0.0.id }, [3, 4, 5, 6].map { entries[$0].id })
-    }
-
-    func testReturnAndClickDoNotInheritAChangedClipboardItemWithTheSameID() {
-        typealias Panel = AOMMenuBarCraftPanel
-        let now = Date(timeIntervalSinceReferenceDate: 50)
-        var original = ClipboardEntry(title: "hidden payload", items: [])
-        original.expiresAt = now.addingTimeInterval(10)
-        func target(_ entry: ClipboardEntry) -> AOMPanelClipTarget {
-            AOMPanelClipTarget(intent: ClipboardLibraryIntent(entry), concealed: false)
-        }
-        let selected = target(original)
-        XCTAssertFalse(selected.searchID.contains(original.title))
-        XCTAssertNotNil(selected.resolve(original, now: now) { _ in false })
-        XCTAssertNil(selected.resolve(original, now: now) { _ in true })
-        XCTAssertNil(selected.resolve(nil, now: now) { _ in false })
-        XCTAssertNil(selected.resolve(original, now: now.addingTimeInterval(10)) { _ in false })
-        var edited = original, extended = original, once = original
-        edited.contentRevision = UUID()
-        extended.expiresAt = now.addingTimeInterval(11)
-        once.burnAfterPaste = true
-        for changed in [edited, extended, once] {
-            XCTAssertNil(selected.resolve(changed, now: now) { _ in false })
-            let fresh = Panel.SearchResult(id: target(changed).searchID,
-                                           title: changed.title, subtitle: "", symbol: "doc") {}
-            XCTAssertNil(Panel.selection(selected.searchID, in: [fresh]))
-        }
-    }
-
     func testSavedHistoryActionPreservesIntentOrDisablesWithoutOpeningHistory() {
         var calls: [String] = []
         func feature(_ id: String, _ title: String) -> AOMFeatureCommand {

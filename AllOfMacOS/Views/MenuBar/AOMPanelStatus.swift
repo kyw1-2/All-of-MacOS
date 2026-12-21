@@ -179,7 +179,26 @@ struct AOMPanelStatusCard: View {
 
     var body: some View {
         let meters = AOMPanelStatus.meters(monitor, battery)
+        let health = AOMPanelStatus.health(monitor)
         VStack(alignment: .leading, spacing: AOMMenuBarPanelStyle.tileGap) {
+            Button(action: onOpenSystemTools) {
+                HStack(spacing: AOMSpace.x3) {
+                    AOMIconTile("heart.fill", tint: health.score >= 75 ? .green : health.score >= 55 ? .amber : .red, size: AOMIcon.actionTile)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Mac Health").aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
+                        Text(health.word).aomText(AOMFont.section, AOMColor.text)
+                    }
+                    Spacer(minLength: 0)
+                    Text("\(health.score)").aomText(AOMFont.display, AOMColor.text)
+                }
+                .padding(AOMSpace.x3)
+                .aomPanelTile()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
+            .focusable(false)
+            .help(health.findings.first.map { "\($0.title). \($0.detail)" } ?? "Nothing needs attention")
+            .accessibilityLabel("Mac Health, \(health.score) of 100, \(health.word)")
             ForEach(Array(AOMPanelStatus.rows(meters).enumerated()), id: \.offset) { _, row in
                 HStack(spacing: AOMMenuBarPanelStyle.tileGap) {
                     ForEach(row) { meter in
@@ -250,77 +269,51 @@ struct AOMPanelStatusCard: View {
     }
 }
 
-/// One meter: its name and glyph with the figure large beside them, a thin
-/// bar, and what the figure means. Status colours come with a glyph.
+/// One meter: a ring with the reading's glyph, then its name, the figure
+/// large and what it means. Status colours come with a glyph and words.
 struct AOMPanelMeterCell: View {
     let meter: AOMPanelStatus.Meter
 
-    private var tint: Color {
+    private static let tints: [String: AOMTint] = ["cpu": .blue, "memory": .purple, "disk": .orange, "battery": .green, "network": .teal]
+
+    /// The ring's colours: the reading's own, amber when high, red when critical.
+    static func tint(_ meter: AOMPanelStatus.Meter) -> AOMTint {
         switch meter.level {
-        case .normal: return AOMModule.systemTools.hue
-        case .high: return AOMColor.warning
-        case .critical: return AOMColor.danger
+        case .normal: tints[meter.id] ?? .blue
+        case .high: .amber
+        case .critical: .red
         }
     }
 
     private var ink: Color {
         switch meter.level {
-        case .normal: return AOMCraftColor.ink
+        case .normal: return AOMColor.textGuide
         case .high: return AOMColor.warningText
         case .critical: return AOMColor.dangerText
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
-                Image(systemName: meter.level == .normal ? meter.symbol : "exclamationmark.triangle.fill")
-                    .foregroundStyle(meter.level == .normal ? AOMCraftColor.inkSecondary : ink)
-                    .accessibilityHidden(true)
-                Text(meter.title)
-                    .foregroundStyle(AOMCraftColor.inkSecondary)
-                    .lineLimit(1)
-                Spacer(minLength: AOMSpace.x1)
-                Text(meter.value)
-                    .font(AOMFont.metricLarge.weight(.semibold))
-                    .foregroundStyle(ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .font(AOMFont.caption.weight(.medium))
-            AOMPanelMeterBar(fraction: meter.fraction, tint: tint)
-            Text(meter.note)
-                .aomText(AOMFont.caption, meter.level == .normal ? AOMCraftColor.inkSecondary : ink)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, AOMSpace.x2)
-        .background(AOMMenuBarPanelStyle.groupFill,
-                    in: RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.tileRadius, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.tileRadius, style: .continuous))
-    }
-}
-
-/// A 4 pt capsule; a reading without a share (the network) keeps the space
-/// so the meters in a row stay the same height.
-struct AOMPanelMeterBar: View {
-    let fraction: Double?
-    let tint: Color
-
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Capsule().fill(fraction == nil ? Color.clear : AOMMenuBarPanelStyle.controlFill)
-                if let fraction {
-                    Capsule().fill(tint)
-                        .frame(width: max(4, geometry.size.width * min(1, max(0, fraction))))
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack(spacing: AOMSpace.x2) {
+                ZStack {
+                    AOMRing(fraction: meter.fraction ?? 0, tint: Self.tint(meter), lineWidth: 5)
+                    Image(systemName: meter.level == .normal ? meter.symbol : "exclamationmark.triangle.fill")
+                        .font(AOMFont.callout).foregroundStyle(ink)
+                }
+                .frame(width: AOMSpace.x10, height: AOMSpace.x10)
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(meter.title).aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide).lineLimit(1)
+                    Text(meter.value).aomText(AOMFont.metricLarge, AOMColor.text).lineLimit(1).minimumScaleFactor(0.7)
+                        .contentTransition(.numericText())
                 }
             }
+            Text(meter.note).aomText(AOMFont.caption, ink).lineLimit(1).truncationMode(.middle)
         }
-        .frame(height: 4)
-        .accessibilityHidden(true)
-        .animation(AOMMotion.resolve(.easeOut(duration: 0.25)), value: fraction)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AOMSpace.x3)
+        .aomPanelTile()
+        .contentShape(RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.tileRadius, style: .continuous))
     }
 }

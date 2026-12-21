@@ -80,8 +80,6 @@ final class AOM756Tests: XCTestCase {
                        "still under the icon, never over the menu bar")
         XCTAssertEqual(AOMStatusPanelController.maxHeight(visible: menuBarHidden), 968, "no icon: the visible frame")
         XCTAssertEqual(AOMStatusPanelController.maxHeight(visible: .zero), 560, "no screen: the cap itself")
-        XCTAssertEqual(AOMMenuBarCraftPanel.bodyLimit, AOMStatusPanelController.shared.heightLimit - 140,
-                       "the body scrolls by the height the window is held to")
     }
 
     func testThePanelOpensOnTheIconsDisplay() throws {

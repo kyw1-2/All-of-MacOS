@@ -13,9 +13,4 @@ final class AOM746AudioTests: XCTestCase {
         XCTAssertEqual(AudioOutputSymbol.symbol(for: "Built-in Speakers"), "hifispeaker")
     }
 
-    func testMenuBarRowsNameTheirStateInWords() {
-        XCTAssertEqual(AOMMenuBarCraftPanel.rowDetail("On", hasSwitch: true), "On")
-        XCTAssertEqual(AOMMenuBarCraftPanel.rowDetail("Off", hasSwitch: true), "Off")
-        XCTAssertNil(AOMMenuBarCraftPanel.rowDetail("", hasSwitch: false))
-    }
 }

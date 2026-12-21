@@ -35,7 +35,6 @@ final class AOM7241Tests: XCTestCase {
         XCTAssertEqual(AOMStatusPanelController.maxHeight(visible: CGRect(x: 0, y: 0, width: 1512, height: 944)), 930)
         XCTAssertEqual(AOMStatusPanelController.maxHeight(visible: CGRect(x: 0, y: 0, width: 1280, height: 700)), 686)
         XCTAssertEqual(AOMStatusPanelController.maxHeight(visible: .zero), 560, "no screen: the cap itself")
-        XCTAssertEqual(AOMMenuBarCraftPanel.bodyLimit, AOMStatusPanelController.shared.heightLimit - 140)
     }
 
     func testDoNotDisturbIsNotOfferedWhereItCannotRun() {

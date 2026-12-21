@@ -53,12 +53,6 @@ final class AOMIntegratedReviewTests: XCTestCase {
         XCTAssertNil(store.layout.menu)
     }
 
-    func testManualPasteRequiresTheSameCopy() {
-        XCTAssertFalse(AOMMenuBarPanelClips.mayOfferManualPaste(.clipboardChanged, sameVersion: true))
-        XCTAssertFalse(AOMMenuBarPanelClips.mayOfferManualPaste(.unavailable, sameVersion: false))
-        XCTAssertTrue(AOMMenuBarPanelClips.mayOfferManualPaste(.activationTimedOut, sameVersion: true))
-    }
-
     func testEditedItemsKeepExpiryAndSingleUse() async throws {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

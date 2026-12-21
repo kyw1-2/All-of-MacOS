@@ -59,7 +59,7 @@ final class AOMIslandController: ObservableObject {
         guard !started, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         started = true
         let center = NotificationCenter.default
-        let names: [Notification.Name] = [FocusSession.didChange, AgentAlerts.didChange, MeetingAlerts.didUpdate,
+        let names: [Notification.Name] = [FocusSession.didChange, AOMTimers.didChange, AgentAlerts.didChange, MeetingAlerts.didUpdate,
                                           AOMContextStore.didChange, NSApplication.didChangeScreenParametersNotification]
         for name in names {
             observers.append(center.publisher(for: name).receive(on: DispatchQueue.main)
@@ -181,6 +181,20 @@ final class AOMIslandController: ObservableObject {
                 progress: awaits ? 1 : run.progress(at: now),
                 actions: [.init(id: "open", title: awaits ? "Start" : "Open")]))
         }
+        for timer in AOMTimers.shared.done {
+            list.append(AOMLiveActivity(id: "timer." + timer.id.uuidString, kind: .timerDone, symbol: "bell.fill",
+                                        leading: MenuBarTokenLine.cut(timer.title, to: 22), trailing: "Time's up",
+                                        detail: AOMTimerQuery.words(Int(timer.length)), tone: .attention, progress: 1,
+                                        actions: [.init(id: "open", title: "OK"), .init(id: "repeat", title: "Repeat")]))
+        }
+        for timer in AOMTimers.shared.timers {
+            let clock = AOMIslandModel.clock(Int(timer.remaining(at: now).rounded(.up)))
+            list.append(AOMLiveActivity(id: "timer." + timer.id.uuidString, kind: .timer, symbol: timer.isPaused ? "pause.circle.fill" : "timer",
+                                        leading: MenuBarTokenLine.cut(timer.title, to: 22), trailing: clock,
+                                        detail: timer.isPaused ? "Paused" : AOMTimerQuery.words(Int(timer.length)),
+                                        tone: .attention, progress: timer.progress(at: now),
+                                        actions: [.init(id: "open", title: timer.isPaused ? "Resume" : "Pause"), .init(id: "dismiss", title: "Cancel")]))
+        }
         let clipboard = ClipboardPanelController.shared.state
         if let runbook = clipboard.stackRunbook, !clipboard.stack.isEmpty {
             let total = clipboard.stackCompleted + clipboard.stack.count
@@ -197,7 +211,7 @@ final class AOMIslandController: ObservableObject {
     /// One second while a clock is shown; otherwise the sources' own
     /// notifications are enough.
     private func updateTimer() {
-        let needsSeconds = activities.contains { $0.kind == .focus || $0.kind == .recording }
+        let needsSeconds = activities.contains { $0.kind == .focus || $0.kind == .recording || $0.kind == .timer }
         if needsSeconds, secondTimer == nil {
             let timer = Timer(timeInterval: 1, repeats: true) { _ in
                 MainActor.assumeIsolated { AOMIslandController.shared.refresh() }
@@ -228,6 +242,13 @@ final class AOMIslandController: ObservableObject {
         case .focus:
             if FocusSession.shared.awaitsNextRound { FocusSession.shared.startNextRound() }
             else { AppDelegate.current?.showMainWindow(on: .focus) }
+        case .timer, .timerDone:
+            guard let id = UUID(uuidString: String(activity.id.dropFirst("timer.".count))) else { break }
+            switch (activity.kind, action) {
+            case (.timerDone, "repeat"): AOMTimers.shared.repeat(id)
+            case (.timer, "open"): AOMTimers.shared.toggle(id)
+            default: AOMTimers.shared.cancel(id)
+            }
         case .runbook:
             ClipboardPanelController.shared.showStack(startCollecting: false)
         case .transfer:

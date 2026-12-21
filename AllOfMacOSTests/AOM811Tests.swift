@@ -10,15 +10,6 @@ import XCTest
 final class AOM811Tests: XCTestCase {
     // MARK: Menu bar panel
 
-    func testPanelSwitchIsLitOnlyWhileOn() {
-        XCTAssertEqual(AOMPanelToggleGlyph.fill(.on), AOMColor.accent)
-        XCTAssertEqual(AOMPanelToggleGlyph.fill(.attention), AOMColor.warning)
-        XCTAssertNotEqual(AOMPanelToggleGlyph.fill(.off), AOMColor.accent)
-        XCTAssertEqual(AOMPanelToggleGlyph.ink(.on), AOMMenuBarPanelStyle.onAccent)
-        XCTAssertLessThan(AOMPanelPressStyle.pressScale, 1, "a press dips the round buttons")
-        XCTAssertGreaterThanOrEqual(AOMMenuBarPanelStyle.toggleCircle, 28, "a switch is at least the 28 pt icon hit area")
-    }
-
     // MARK: UX-01 launcher footer result
 
     func testLauncherFeedbackSuccessExpiresAndFailureStays() {

@@ -184,6 +184,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 // "Separate HUD windows" is on, the transient HUD window.
                 AOMContextStore.shared.start()
                 AOMIslandController.shared.start()
+                AOMTimers.shared.restore()
                 HUDPresenter.shared.islandRoute = { content, key, duration in
                     AOMIslandController.shared.show(AOMIslandTransient(
                         key: key ?? content.kind.rawValue, symbol: content.symbol, title: content.title,

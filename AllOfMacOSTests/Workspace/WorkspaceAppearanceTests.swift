@@ -33,15 +33,6 @@ final class AOM724Tests: XCTestCase {
         XCTAssertGreaterThan(MenuBarLaneColor.iconLuminance([white]) ?? 0, 0.8)
     }
 
-    func testPanelSearchScoring() {
-        XCTAssertEqual(AOMMenuBarPanelSearch.score("Capture Area", query: "capt"), 0)
-        XCTAssertEqual(AOMMenuBarPanelSearch.score("Show All Hidden Icons", query: "hidden"), 1)
-        XCTAssertEqual(AOMMenuBarPanelSearch.score("Clipboard History", query: "story"), 2)
-        XCTAssertNil(AOMMenuBarPanelSearch.score("Capture Area", query: "window"))
-        XCTAssertNil(AOMMenuBarPanelSearch.score("Capture Area", query: "  "))
-        XCTAssertEqual(AOMMenuBarPanelSearch.score("Keep Awake", query: "keep awa"), 0)
-    }
-
     func testDefaultQuickActionsComeFromFourTools() {
         let ids = AOMStatusMenuStore.defaultPanelCommandIDs
         XCTAssertEqual(ids.count, 4)
@@ -60,15 +51,6 @@ final class AOM724Tests: XCTestCase {
         XCTAssertEqual(AOMStatusItemWidth.stable("12°", key: "test"), "12°")
         XCTAssertEqual(AOMStatusItemWidth.stable("9°", key: "test"), "\u{2007}9°", "keeps the widest seen")
         AOMStatusItemWidth.reset("test")
-    }
-
-    func testRecentCopyAges() {
-        let now = Date(timeIntervalSince1970: 2_000_000_000)
-        XCTAssertEqual(AOMMenuBarPanel.ago(now.addingTimeInterval(-20), now: now), "now")
-        XCTAssertEqual(AOMMenuBarPanel.ago(now.addingTimeInterval(-300), now: now), "5 min")
-        XCTAssertEqual(AOMMenuBarPanel.ago(now.addingTimeInterval(-7_300), now: now), "2 h")
-        XCTAssertEqual(AOMMenuBarPanel.ago(now.addingTimeInterval(-200_000), now: now), "2 d")
-        XCTAssertEqual(AOMMenuBarPanel.symbol(.link), "link")
     }
 
     func testStarterSnapSetsAreValid() {

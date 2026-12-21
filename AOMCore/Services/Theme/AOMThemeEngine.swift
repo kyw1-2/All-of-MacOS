@@ -69,6 +69,8 @@ public enum AOMColorMath {
         value <= 0.0031308 ? 12.92 * value : 1.055 * pow(value, 1 / 2.4) - 0.055
     }
 
+    static func linear(_ value: Double) -> Double { decode(clip(value)) }
+
     static func decode(_ value: Double) -> Double {
         value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
     }
