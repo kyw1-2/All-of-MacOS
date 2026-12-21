@@ -597,6 +597,7 @@ private struct LauncherDensityChoices: View {
 struct LauncherOptionsSettings: View {
     var visit: ShortcutSettingsDestination.Visit?
     @AppStorage(AOMLauncherDensity.key) private var density = AOMLauncherDensity.regular
+    @AppStorage(AOMLauncherCompact.key) private var compact = true
     @ObservedObject private var hotkeys = PaletteHotkeyStore.shared
 
     var body: some View {
@@ -608,6 +609,8 @@ struct LauncherOptionsSettings: View {
             .help("Preview the selected row size with a search for “window”")
         }) {
             LauncherDensityChoices(density: $density)
+            // 9.0-f (Raycast's compact mode): on by default.
+            AOMToggleRow("Open compact", detail: "Only the search line until you type or press ↓", isOn: $compact)
         }
         .shortcutDestination(.density, visit: visit)
         .onChange(of: density) { _, value in AOMLauncherDensity.current = value }

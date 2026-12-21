@@ -176,12 +176,17 @@ extension QuickCommandPalette {
         switch searchScope {
         case .apps:
             return applicationItems().map(withHotkey)
-        case .commands:
-            let related = isSearching ? menuItems() + scriptRootItems() : []
+        case .tools:
+            let related = isSearching ? menuItems() : []
             let commands = keepAwakeDurationItems() + focusDurationItems() + commandItems()
             return (commands + navigationItems() + coachItems() + related).map(withHotkey)
-        case .automations:
-            return automationItems().map(withHotkey)
+        // 9.0-f: Clips and Captures list deeper than the All scope does.
+        case .clips:
+            return clipboardItems(limit: 60).map(withHotkey)
+        case .captures:
+            return captureItems(limit: 30).map(withHotkey)
+        case .actions:
+            return (automationItems() + sceneRootItems() + scriptRootItems() + snippetRootItems()).map(withHotkey)
         case .files:
             let search = isSearching ? [fileSearchItem()] : []
             return (recentFileItems() + folderFavoriteRows() + search).map(withHotkey)
@@ -744,8 +749,8 @@ extension QuickCommandPalette {
         }
     }
 
-    private func clipboardItems() -> [PaletteItem] {
-        clipboardStore.visibleEntries().prefix(20).map { entry in
+    private func clipboardItems(limit: Int = 20) -> [PaletteItem] {
+        clipboardStore.visibleEntries().prefix(limit).map { entry in
             let intent = ClipboardLibraryIntent(entry)
             var item = PaletteItem(
                 id: "clipboard.\(entry.id.uuidString)", title: ClipboardSecretDisplay.title(entry),
@@ -810,8 +815,8 @@ extension QuickCommandPalette {
         return current
     }
 
-    private func captureItems() -> [PaletteItem] {
-        captureHistory.entries.prefix(6).map { capture in
+    private func captureItems(limit: Int = 6) -> [PaletteItem] {
+        captureHistory.entries.prefix(limit).map { capture in
             let key = CaptureReadingKey(capture)
             let canCopy = capture.kind != .videoRecording || capture.hasExternalCopy
             var item = PaletteItem(
@@ -1198,8 +1203,12 @@ extension QuickCommandPalette {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 if LauncherFavoritesPreview.enabled { knowledge = LauncherFavoritesPreview.knowledge }
 #endif
-                items = LauncherFavorites.shared.results(for: gated, query: query, scope: searchScope,
-                                                         knowledge: knowledge, switches: .shared)
+                let ranked = LauncherFavorites.shared.results(for: gated, query: query, scope: searchScope,
+                                                              knowledge: knowledge, switches: .shared)
+                // 9.0-f: a typed Quick Key puts every row that has it first.
+                let keyed = isSearching ? quickKeys.quickKeys.ids(matching: trimmed) : []
+                items = AOMQuickKeys.lift(ranked, from: gated.filter { !$0.isDimmed }, matching: keyed,
+                                          id: \.id, mark: { $0.quickKey = quickKeys.key(for: $0.id) })
             }
             screens.remember(items.map(\.id))
             return items

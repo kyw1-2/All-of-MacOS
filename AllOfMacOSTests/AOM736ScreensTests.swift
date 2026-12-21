@@ -38,7 +38,8 @@ final class AOM736ScreensTests: XCTestCase {
     // MARK: §15 Launcher
 
     func testTheEmptyLauncherIsSmallAndTypingOpensIt() {
-        XCTAssertEqual(QuickCommandPalette.shownHeight(full: 500, compact: true, rowHeight: 44), 380)
+        // 9.0-f: search 56 + chips 40 + two rules + 6.5 rows of 44 + action bar 34.
+        XCTAssertEqual(QuickCommandPalette.shownHeight(full: 500, compact: true, rowHeight: 44), 418)
         XCTAssertEqual(QuickCommandPalette.shownHeight(full: 500, compact: false, rowHeight: 44), 500)
         XCTAssertEqual(QuickCommandPalette.shownHeight(full: 300, compact: true, rowHeight: 44), 300, "never taller than the panel")
         XCTAssertLessThan(QuickCommandPalette.shownHeight(full: 500, compact: true, rowHeight: 36),

@@ -1,12 +1,33 @@
+import AOMCore
 import SwiftUI
 
 extension QuickCommandPalette {
+    /// 9.0-f (Tahoe Spotlight's filters): six chips under the search line,
+    /// All ⌘0 and the five sources ⌘1–⌘5. Apps keeps its 8.18 scope (the
+    /// running apps) and is reached with ⌃⇥ or its chip, without a digit.
     enum SearchScope: String, CaseIterable, Hashable {
         case all = "All"
-        case apps = "Apps"
-        case commands = "Commands"
+        case tools = "Tools"
+        case clips = "Clips"
+        case captures = "Captures"
         case files = "Files"
-        case automations = "Automations"
+        case actions = "Actions"
+        case apps = "Apps"
+
+        /// ⌘ and this digit pick the chip.
+        var digit: Int? {
+            switch self {
+            case .all: 0
+            case .tools: 1
+            case .clips: 2
+            case .captures: 3
+            case .files: 4
+            case .actions: 5
+            case .apps: nil
+            }
+        }
+
+        static func forDigit(_ digit: Int) -> Self? { allCases.first { $0.digit == digit } }
 
         func next(backward: Bool) -> Self {
             let scopes = Self.allCases
@@ -17,32 +38,41 @@ extension QuickCommandPalette {
         var prompt: String {
             switch self {
             case .all: "Search apps, files and commands"
-            case .apps: "Search installed apps"
-            case .commands: "Find a command or setting"
+            case .tools: "Find a tool, command or setting"
+            case .clips: "Search what you copied"
+            case .captures: "Search your captures"
             case .files: "Search files and folders"
-            case .automations: "Find an automation"
+            case .actions: "Find an automation, scene or script"
+            case .apps: "Search installed apps"
             }
         }
 
         var emptyTitle: String {
             switch self {
             case .all: "Nothing here yet"
-            case .apps: "No running apps to show"
-            case .commands: "No commands to show"
+            case .tools: "No commands to show"
+            case .clips: "Nothing copied yet"
+            case .captures: "No captures yet"
             case .files: "No recent files or favorite folders"
-            case .automations: "No automations in this preset"
+            case .actions: "No automations, scenes or scripts yet"
+            case .apps: "No running apps to show"
             }
         }
 
         var symbol: String {
             switch self {
             case .all: "magnifyingglass"
-            case .apps: "square.grid.2x2"
-            case .commands: "command"
+            case .tools: "wrench.and.screwdriver"
+            case .clips: "doc.on.clipboard"
+            case .captures: "camera.viewfinder"
             case .files: "folder"
-            case .automations: "bolt"
+            case .actions: "bolt"
+            case .apps: "square.grid.2x2"
             }
         }
+
+        /// "⌘3" on the chip, nothing for Apps.
+        var keyLabel: String? { digit.map { "⌘\($0)" } }
     }
 
     func selectScope(_ scope: SearchScope) {
@@ -55,41 +85,75 @@ extension QuickCommandPalette {
         if scope == .all { queryChanged72() }
     }
 
-    /// 7.67 (redesign P1): the scope is a menu at the search line's end, so
-    /// the results start right under the search. The query stays when the
-    /// scope changes; ⌃⇥ and ⌃⇧⇥ still step through the scopes.
-    func scopeMenu(compact: Bool) -> some View {
-        Menu {
-            ForEach(SearchScope.allCases, id: \.self) { scope in
-                Toggle(isOn: Binding(get: { searchScope == scope }, set: { if $0 { selectScope(scope) } })) {
-                    Label(scope.rawValue, systemImage: scope.symbol)
+    /// 9.0-f: the chip row right under the search line. The chosen chip is
+    /// filled and says so to VoiceOver; the digits stay visible so the keys
+    /// are learnt by looking. Narrow panels drop the keycaps, never a chip.
+    func scopeChips(width: CGFloat) -> some View {
+        let showsKeys = width >= 640
+        return ScrollView(.horizontal) {
+            HStack(spacing: AOMSpace.x1) {
+                ForEach(SearchScope.allCases, id: \.self) { scope in
+                    LauncherScopeChip(scope: scope, chosen: scope == searchScope,
+                                      showsKey: showsKeys, selection: launcherSelection) {
+                        selectScope(scope)
+                    }
                 }
             }
-        } label: {
+            .padding(.horizontal, AOMSpace.x4)
+        }
+        .scrollIndicators(.never)
+        .frame(height: AOMSize.launcherChipRow)
+        .aomPreviewSection("launcher.chips", ["scope": searchScope.rawValue, "count": SearchScope.allCases.count])
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Search scope")
+    }
+}
+
+/// One scope chip: its glyph, name and ⌘ digit, dipping when pressed.
+struct LauncherScopeChip: View {
+    let scope: QuickCommandPalette.SearchScope
+    let chosen: Bool
+    let showsKey: Bool
+    let selection: Color
+    let choose: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        Button(action: choose) {
             HStack(spacing: AOMSpace.x1) {
-                if searchScope != .all {
-                    Image(systemName: searchScope.symbol)
-                        .aomText(AOMFont.callout, AOMCraftColor.ink)
+                Image(systemName: scope.symbol)
+                    .aomText(AOMFont.callout, chosen ? AOMColor.accent : AOMCraftColor.inkSecondary)
+                Text(scope.rawValue)
+                    .aomText(AOMFont.callout.weight(chosen ? .semibold : .regular), AOMCraftColor.ink)
+                if showsKey, let key = scope.keyLabel {
+                    Text(key)
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 }
-                if !compact || searchScope == .all {
-                    Text(searchScope.rawValue)
-                        .aomText(AOMFont.callout.weight(.medium), searchScope == .all ? AOMCraftColor.inkSecondary : AOMCraftColor.ink)
-                }
-                Image(systemName: "chevron.down")
-                    .aomText(AOMFont.badge.weight(.semibold), AOMCraftColor.inkSecondary)
             }
             .padding(.horizontal, AOMSpace.x2)
-            .frame(minHeight: AOMSize.tokenHeight)
-            .background(searchScope == .all ? Color.clear : launcherSelection,
-                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .contentShape(Rectangle())
+            .frame(height: AOMSize.launcherChip)
+            .background {
+                let shape = Capsule(style: .continuous)
+                if chosen { shape.fill(selection) }
+                if contrast == .increased || chosen { shape.strokeBorder(chosen ? AOMColor.accent : AOMColor.strongLine,
+                                                                          lineWidth: chosen ? 1 : 0.5) }
+            }
+            .contentShape(Capsule(style: .continuous))
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Search scope: \(searchScope.rawValue) (⌃⇥ or ⌃⇧⇥)")
-        .accessibilityLabel("Search scope")
-        .accessibilityValue(searchScope.rawValue)
+        .buttonStyle(LauncherChipPressStyle())
+        .help(scope.keyLabel.map { "\(scope.rawValue) (\($0))" } ?? "\(scope.rawValue) (⌃⇥)")
+        .accessibilityLabel(scope.rawValue)
+        .accessibilityValue(chosen ? "Chosen" : "")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// The DESIGN.md press dip (0.97 on the hover curve).
+struct LauncherChipPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? AOMMotion.pressScale : 1)
+            .animation(reduceMotion ? nil : AOMMotion.hoverCurve, value: configuration.isPressed)
     }
 }

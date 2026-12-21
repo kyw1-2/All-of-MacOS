@@ -205,6 +205,9 @@ enum AOMSize {
     static let contextDash: [CGFloat] = [2, 2]
     /// Today's tool chips: the least width of one.
     static let todayChip: CGFloat = 180
+    /// 9.0-f: the launcher's scope chips and the row they sit in.
+    static let launcherChip: CGFloat = 28
+    static let launcherChipRow: CGFloat = 40
     static let boardRowLimit = 6
     /// Recap's poster.
     static let recapPoster: CGFloat = 280

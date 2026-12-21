@@ -48,7 +48,8 @@ extension QuickCommandPalette {
             : CGSize(width: AOMSize.paletteWidth, height: AOMFeatureSize.paletteHeight)
         // 7.36 (§15): the empty launcher is a small window of recent rows;
         // typing opens a ranked list. Its summary is opt-in.
-        let shownHeight = Self.shownHeight(full: size.height, compact: isCompact, rowHeight: PaletteMetrics.rowHeight)
+        let shownHeight = Self.shownHeight(full: size.height, compact: isCompact, rowHeight: PaletteMetrics.rowHeight,
+                                           collapsed: isCollapsed)
         let header = routeHeader
         ZStack {
             if host == .window {
@@ -132,6 +133,7 @@ extension QuickCommandPalette {
         .onReceive(vpn.objectWillChange) { _ in if navigation.current == .tool(.vpn) { sourcesChanged() } }
         .onReceive(hotkeys.objectWillChange) { _ in sourcesChanged() }
         .onReceive(aliasStore.objectWillChange) { _ in sourcesChanged() }
+        .onReceive(quickKeys.objectWillChange) { _ in sourcesChanged() }
         .onReceive(GlobalHotKeyManager.shared.objectWillChange) { _ in sourcesChanged() }
         .onReceive(schedule.objectWillChange) { _ in sourcesChanged() }
         .onReceive(contacts.objectWillChange) { _ in sourcesChanged() }
@@ -154,7 +156,7 @@ extension QuickCommandPalette {
         .onChange(of: isFieldFocused) { _, focused in
             guard focused, showsActions else { return }
             isFieldFocused = false
-            if inlineActionEditor?.kind == .alias { isAliasFieldFocused = true }
+            if inlineActionEditor?.kind.isText == true { isAliasFieldFocused = true }
             else if inlineActionEditor == nil { isActionSearchFocused = true }
         }
         .onChange(of: actionQuery) { _, filter in
@@ -218,6 +220,8 @@ extension QuickCommandPalette {
         .onKeyPress(.downArrow) {
             guard inlineActionEditor == nil,
                   (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
+            // 9.0-f: ↓ opens a collapsed launcher onto its recent rows.
+            if isCollapsed { compactOpened = true; return .handled }
             moveSelection(1, in: items, selected: selected)
             return .handled
         }
@@ -304,11 +308,23 @@ extension QuickCommandPalette {
         host == .launcher && navigation.isRoot && !isSearching && searchScope == .all
     }
 
-    /// Pure: the launcher's drawn height — the search field, six and a half
-    /// rows (the half says there is more) and the footer while compact.
-    static func shownHeight(full: CGFloat, compact: Bool, rowHeight: CGFloat) -> CGFloat {
+    /// 9.0-f (Raycast's compact mode): the empty launcher is only the search
+    /// line and the action bar until the first key or ↓.
+    var isCollapsed: Bool {
+        isCompact && compactLauncher && !compactOpened
+    }
+
+    /// Pure: the launcher's drawn height. Collapsed, the search line and the
+    /// action bar; compact, the chips and six and a half rows (the half says
+    /// there is more) between them.
+    static func shownHeight(full: CGFloat, compact: Bool, rowHeight: CGFloat, collapsed: Bool = false) -> CGFloat {
+        let rules: CGFloat = 1
+        if collapsed {
+            return min(full, (PaletteMetrics.launcherSearchHeight + rules + PaletteMetrics.actionBarHeight).rounded())
+        }
         guard compact else { return full }
-        let small = PaletteMetrics.launcherSearchHeight + rowHeight * 6.5 + PaletteMetrics.actionBarHeight
+        let small = PaletteMetrics.launcherSearchHeight + AOMSize.launcherChipRow + rules * 2
+            + rowHeight * 6.5 + PaletteMetrics.actionBarHeight
         return min(full, small.rounded())
     }
 
@@ -334,6 +350,11 @@ extension QuickCommandPalette {
                     }
                 }
             AOMDivider()
+            // 9.0-f: the scope chips sit right under the search line.
+            if host == .launcher, navigation.isRoot, !showsActions, !isCollapsed {
+                scopeChips(width: width)
+                AOMDivider()
+            }
             if navigation.current == .ai {
                 if ai.messages.isEmpty {
                     AOMAIHomeHeader(chat: ai, frontApp: frontAppForAI?.localizedName)
@@ -367,7 +388,9 @@ extension QuickCommandPalette {
                     AOMDivider()
                 }
             }
-            if !items.isEmpty || navigation.current == .ai {
+            if isCollapsed {
+                // Nothing moves until the first key (compact mode).
+            } else if !items.isEmpty || navigation.current == .ai {
                 workbench(items: items, selected: selected, inspector: inspector, width: width, listing: listing)
             } else if header == nil {
                 emptyState
@@ -456,6 +479,7 @@ extension QuickCommandPalette {
             screens.watchProcesses(visible, keepingRows: true)
         }
         guard visible else {
+            compactOpened = false
             finishInlineActionEditor(returnFocus: false)
             isFieldFocused = false
             isActionSearchFocused = false
@@ -534,6 +558,11 @@ extension QuickCommandPalette {
         if arguments.contains("--aom-preview-quick-run-hints") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showsQuickRunHints = true }
         }
+        // 9.0-f: previews of the empty launcher's rows open compact mode.
+        if ["--aom-preview-quick-run-hints", "--aom-preview-launcher-favorites", "--aom-preview-launcher-open"]
+            .contains(where: { arguments.contains($0) }) { compactOpened = true }
+        if let index = arguments.lastIndex(of: "--aom-preview-launcher-scope"), arguments.indices.contains(index + 1),
+           let scope = SearchScope(rawValue: arguments[index + 1]) { searchScope = scope }
         if let index = arguments.lastIndex(of: "--aom-preview-clipboard-filter"), arguments.indices.contains(index + 1) {
             clipboardFilter = ClipboardEntry.Kind(rawValue: arguments[index + 1])
         }

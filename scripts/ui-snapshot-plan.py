@@ -143,7 +143,7 @@ class Fixture(NamedTuple):
     def windows(self):
         if self.section == "launcher.favoriteUnavailable":
             return 3  # Workspace, actual Settings and its sheet.
-        if self.section in ("launcher.quick", "launcher.favorites.row"):
+        if self.section in ("launcher.quick", "launcher.favorites.row", "launcher.chips", "launcher.quickKey"):
             return 2  # Workspace and the focused launcher panel
         return 2 if self.section.startswith(("settings.", "menu.editor.", "workspace.customize", "selection.panel")) else 1
 
@@ -216,6 +216,13 @@ FIXTURES = {
                                           "--aom-preview-launcher-favorites", "--aom-preview-palette-query", "window"),
         "All of MacOS Launcher", (760,), "launcher.favorites.row",
         dict(id="window.screen.layouts", favorited=False, searching=True)),
+    # 9.0-f: the scope chips (Tools chosen by ⌘1) and a Quick Key two rows share.
+    "launcher-chips": Fixture(("--aom-preview-launcher", "--aom-preview-launcher-global",
+                               "--aom-preview-launcher-scope", "Tools", "--aom-preview-palette-query", "window"),
+        "All of MacOS Launcher", (760,), "launcher.chips", dict(scope="Tools", count=7)),
+    "launcher-quick-keys": Fixture(("--aom-preview-launcher", "--aom-preview-launcher-global",
+                                    "--aom-preview-quick-keys", "--aom-preview-palette-query", "cap"),
+        "All of MacOS Launcher", (760,), "launcher.quickKey", dict(key="cap", shared=2)),
     "launcher-toggle-hidden": page(1, "Today", SIZES[0], "Launcher Toggle",
         dict(initiallyHidden=True, coldKeptMainHidden=True, rapidReopenKeptMainHidden=True, closedWithMainHidden=True,
              transientReopenBlocked=True, warmReopenKeptMainHidden=True, settledWithMainHidden=True,
@@ -369,7 +376,8 @@ def check_fixture(folder, key, mode):
                "capture-list", "selection-actions", "files-recent", "automation-filtered",
                "tiling-draft", "text-sample-json", "text-sample-korean") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
-    if key in ("launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed"):
+    if key in ("launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed", "launcher-chips",
+               "launcher-quick-keys"):
         keyboard = info.get("launcherKeyboard", {})
         if not all(keyboard.get(k) is True for k in ("key", "visible", "editor")):
             raise ValueError(f"{prefix}: launcher did not receive query focus")

@@ -33,8 +33,9 @@ extension QuickCommandPalette {
                 .accessibilityLabel(showsActions ? "Close actions" : "Back from \(route.title)")
                 Divider().frame(height: AOMSize.tokenHeight)
             } else {
-                Image(systemName: "magnifyingglass")
-                    .aomText(AOMFont.command.weight(.medium), AOMCraftColor.inkSecondary)
+                // 9.0-f: the glyph of the scope in use leads the line.
+                Image(systemName: searchScope.symbol)
+                    .aomText(AOMFont.command.weight(.medium), searchScope == .all ? AOMCraftColor.inkSecondary : AOMColor.accent)
                     .frame(width: PaletteMetrics.rowBadge)
                     .accessibilityHidden(true)
                 if searchScope == .all, let match = PaletteQuicklinks.match(query, in: quicklinks.links),
@@ -154,8 +155,6 @@ extension QuickCommandPalette {
                        : "Draft a question for \(ai.model.title). Choose model with ⌘P.")
         .accessibilityLabel("Ask AI")
         .accessibilityHint("Opens a draft with \(ai.model.title) without sending")
-        Divider().frame(height: AOMSpace.x4)
-        scopeMenu(compact: compact)
     }
 
     /// 8.8 (R-180): the Clipboard screen while the saved history is still being read.
@@ -490,7 +489,11 @@ extension QuickCommandPalette {
                 .lineLimit(1)
         }
         if let quickRun {
-            AOMCraftKeycap(text: "⌘\(quickRun)")
+            AOMCraftKeycap(text: "⌃\(quickRun)")
+        } else if let key = item.quickKey {
+            AOMCraftKeycap(text: key)
+                .accessibilityLabel("Quick Key \(key)")
+                .aomPreviewSection("launcher.quickKey", ["key": key, "shared": quickKeys.quickKeys.ids(matching: key).count])
         } else if let keys = item.shortcut {
             // Read a chord as one unit. Avoid allocating modifier arrays
             // and drawing a separate plate and border around each key.
@@ -767,11 +770,19 @@ extension QuickCommandPalette {
     }
 
     private func inlineActionForm(_ editor: InlineActionEditor, item: PaletteItem) -> some View {
-        let configured = editor.kind == .hotkey ? hotkeys.binding(for: item.id)?.display : aliasStore.aliases[item.id]
+        let configured: String? = switch editor.kind {
+        case .hotkey: hotkeys.binding(for: item.id)?.display
+        case .alias: aliasStore.aliases[item.id]
+        case .quickKey: quickKeys.key(for: item.id)
+        }
+        let guide: String = switch editor.kind {
+        case .hotkey: "Works in every app. Press the keys, then Save."
+        case .alias: "Type this exact word in a launcher scope that contains this result."
+        case .quickKey: "Type these letters to put this first. Two results may share one."
+        }
         return ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                Text(editor.kind == .hotkey ? "Works in every app. Press the keys, then Save."
-                     : "Type this exact word in a launcher scope that contains this result.")
+                Text(guide)
                     .aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                 if let configured {
@@ -787,13 +798,14 @@ extension QuickCommandPalette {
                         .accessibilityLabel("Proposed shortcut")
                         .accessibilityValue(editor.proposal?.displayString ?? "Not recorded")
                 } else {
-                    TextField("Alias", text: Binding(get: { inlineActionEditor?.alias ?? "" }, set: { value in
+                    TextField(editor.kind == .quickKey ? "Quick Key" : "Alias",
+                              text: Binding(get: { inlineActionEditor?.alias ?? "" }, set: { value in
                         inlineActionEditor?.alias = value
                         inlineActionEditor?.error = nil
                     }))
                     .textFieldStyle(.roundedBorder)
                     .focused($isAliasFieldFocused)
-                    .accessibilityLabel("Search alias")
+                    .accessibilityLabel(editor.kind == .quickKey ? "Quick Key" : "Search alias")
                     .onAppear { isAliasFieldFocused = true }
                 }
                 if let error = editor.error {
@@ -804,13 +816,14 @@ extension QuickCommandPalette {
                 HStack(spacing: AOMSpace.x2) {
                     if configured != nil {
                         Button("Clear") { saveInlineActionEditor(clear: true) }
-                            .help("Remove the current \(editor.kind == .hotkey ? "shortcut" : "alias")")
+                            .help("Remove the current \(editor.kind == .hotkey ? "shortcut" : editor.kind == .alias ? "alias" : "Quick Key")")
                     }
                     Spacer(minLength: 0)
                     Button("Cancel") { finishInlineActionEditor() }
                     Button("Save") { saveInlineActionEditor() }
                         .aomPrimaryButton()
                         .disabled(editor.kind == .hotkey ? editor.proposal == nil || editor.error != nil
+                                  : editor.kind == .quickKey ? !AOMQuickKeys.isValid(AOMQuickKeys.canonical(editor.alias))
                                   : LauncherAliasStore.canonical(editor.alias).isEmpty)
                 }
                 .controlSize(.small)

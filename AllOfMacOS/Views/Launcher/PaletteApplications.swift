@@ -278,7 +278,8 @@ enum PaletteMetrics {
     /// 7.2 (report 05 §4): ⌘- and ⌘= pick 36, 44 or 52 (Settings too).
     static var rowBadge: CGFloat { AOMLauncherDensity.current.badge }
     static var rowHeight: CGFloat { AOMLauncherDensity.current.rowHeight }
-    static let actionBarHeight: CGFloat = 38
+    /// 9.0-f: the action bar is 34 (Raycast's bar under the results).
+    static let actionBarHeight: CGFloat = AOMSize.actionBarHeight
     static let launcherSearchHeight: CGFloat = 56
     static let launcherQueryFont = AOMFont.hero.weight(.regular)
     static let panelRadius = AOMCraftRadius.floatingPanel

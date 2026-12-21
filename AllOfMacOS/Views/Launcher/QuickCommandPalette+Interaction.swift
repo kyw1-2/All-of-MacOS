@@ -52,7 +52,7 @@ extension QuickCommandPalette {
     func handleKey(_ event: NSEvent, items: [PaletteItem], selected: PaletteItem?) -> Bool {
         let mods = event.modifierFlags.intersection([.shift, .command, .control, .option, .function])
         if inlineActionEditor?.kind == .hotkey { return handleInlineHotkey(event) }
-        if inlineActionEditor?.kind == .alias {
+        if inlineActionEditor?.kind.isText == true {
             if event.keyCode == 53, mods.isEmpty, !event.isARepeat { finishInlineActionEditor(); return true }
             return false
         }
@@ -170,8 +170,14 @@ extension QuickCommandPalette {
             }
             return true
         }
-        // ⌘1…⌘9: the row with that number, at once.
-        if mods == .command, let digit = Self.quickRunDigit(event.keyCode), quickRunAllowed, !showsActions {
+        // 9.0-f (Tahoe Spotlight): ⌘0–⌘5 pick a scope chip from the keyboard.
+        if mods == .command, let digit = AOMLauncherScopeKey.digit(keyCode: event.keyCode),
+           navigation.isRoot, !showsActions, let scope = SearchScope.forDigit(digit) {
+            if !event.isARepeat { selectScope(scope) }
+            return true
+        }
+        // ⌃1…⌃9 (⌘ before 9.0): the row with that number, at once.
+        if mods == .control, let digit = Self.quickRunDigit(event.keyCode), quickRunAllowed, !showsActions {
             guard !event.isARepeat, items.indices.contains(digit - 1) else { return true }
             let item = items[digit - 1]
             showsQuickRunHints = false
@@ -199,12 +205,12 @@ extension QuickCommandPalette {
         return navigation.current.map(\.allowsQuickRun) ?? true
     }
 
-    /// ⌘ held for 0.35 s shows the ⌘1…⌘9 hints; any other key or release hides them.
+    /// ⌃ held for 0.35 s shows the ⌃1…⌃9 hints; any other key or release hides them.
     func commandFlagsChanged(_ flags: NSEvent.ModifierFlags) {
         commandDownTicket &+= 1
         let ticket = commandDownTicket
-        let onlyCommand = flags.intersection([.command, .option, .control, .shift]) == .command
-        guard onlyCommand, quickRunAllowed else {
+        let onlyControl = flags.intersection([.command, .option, .control, .shift]) == .control
+        guard onlyControl, quickRunAllowed else {
             if showsQuickRunHints { showsQuickRunHints = false }
             return
         }
@@ -236,6 +242,9 @@ extension QuickCommandPalette {
                 let title = aliasStore.aliases[item.id].map { "Change Alias (\($0))…" } ?? "Set Alias…"
                 actions.append(PaletteAction(title: title, symbol: "textformat", effect: .stay,
                                              panelGroup: .configure, inlineEditor: .alias) {})
+                let quick = quickKeys.key(for: item.id).map { "Change Quick Key (\($0))…" } ?? "Set Quick Key…"
+                actions.append(PaletteAction(title: quick, symbol: "keyboard.badge.ellipsis", effect: .stay,
+                                             panelGroup: .configure, inlineEditor: .quickKey) {})
             }
         }
         actions += favoriteActions(for: item)

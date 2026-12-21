@@ -67,8 +67,8 @@ final class LauncherRoutingTests: XCTestCase {
 
     func testSearchScopesWrapAndReverse() {
         typealias Scope = QuickCommandPalette.SearchScope
-        XCTAssertEqual(Scope.all.next(backward: true), .automations)
-        XCTAssertEqual(Scope.automations.next(backward: false), .all)
+        XCTAssertEqual(Scope.all.next(backward: true), .apps)
+        XCTAssertEqual(Scope.apps.next(backward: false), .all)
         for scope in Scope.allCases {
             XCTAssertEqual(scope.next(backward: false).next(backward: true), scope)
         }

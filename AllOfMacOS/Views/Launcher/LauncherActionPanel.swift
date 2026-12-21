@@ -6,7 +6,11 @@ import SwiftUI
 /// original stamped action list; a filtered row can never acquire a new verb.
 enum LauncherActionPanel {
     enum Group: String, Equatable { case primary = "Primary", related = "Actions", share = "Share", configure = "Configure", manage = "Manage", favorites = "Favorites" }
-    enum Editor: String, Equatable { case hotkey, alias }
+    enum Editor: String, Equatable {
+        case hotkey, alias, quickKey
+        /// Alias and Quick Key are typed in a field; a hotkey is recorded.
+        var isText: Bool { self != .hotkey }
+    }
 
     struct Row: Identifiable, Equatable {
         let index: Int
@@ -73,6 +77,7 @@ enum LauncherActionPanel {
         switch action.inlineEditor {
         case .hotkey: return ["shortcut", "key binding", "단축키", "핫키"].contains(term)
         case .alias: return ["nickname", "별칭", "별명"].contains(term)
+        case .quickKey: return ["quick key", "퀵 키", "단축어"].contains(term)
         case nil: break
         }
         guard case .editFavorite(let edit, _) = action.effect else { return false }
@@ -197,14 +202,14 @@ extension QuickCommandPalette {
 
     func beginInlineActionEditor(_ kind: LauncherActionPanel.Editor, item: PaletteItem) {
         guard navigation.isRoot, item.hotkeyable, !item.isDimmed,
-              kind != .alias || Self.canHaveAlias(item) else { return }
+              !kind.isText || Self.canHaveAlias(item) else { return }
         selectedID = item.id
         let target = ActionTarget(item: item, actions: panelActions(item))
         actionTarget = target
-        inlineActionEditor = InlineActionEditor(kind: kind, target: target, scope: searchScope,
-                                               alias: aliasStore.aliases[item.id] ?? "")
+        let typed = kind == .quickKey ? quickKeys.key(for: item.id) : aliasStore.aliases[item.id]
+        inlineActionEditor = InlineActionEditor(kind: kind, target: target, scope: searchScope, alias: typed ?? "")
         isActionSearchFocused = false
-        isAliasFieldFocused = kind == .alias
+        isAliasFieldFocused = kind.isText
         if kind == .hotkey { startInlineCapture() }
     }
 
@@ -290,6 +295,9 @@ extension QuickCommandPalette {
             case .alias:
                 if clear { aliasStore.remove(item.id) }
                 else { try aliasStore.set(editor.alias, for: item.id, reserved: reservedLauncherAliases) }
+            case .quickKey:
+                if clear { quickKeys.remove(item.id) }
+                else { try quickKeys.set(editor.alias, for: item.id) }
             }
             finishInlineActionEditor()
             actionTarget = ActionTarget(item: item, actions: panelActions(item))

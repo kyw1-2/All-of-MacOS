@@ -52,6 +52,10 @@ struct QuickCommandPalette: View {
     @State var inlineActionEditor: InlineActionEditor?
     @State var holdsInlineCapture = false
     @ObservedObject var aliasStore = LauncherAliasStore.shared
+    @ObservedObject var quickKeys = LauncherQuickKeyStore.shared
+    /// 9.0-f: compact mode (on by default) and whether ↓ opened it early.
+    @AppStorage(AOMLauncherCompact.key) var compactLauncher = true
+    @State var compactOpened = false
     @ObservedObject var launcherFavorites = LauncherFavorites.shared
     @State var editingQuicklinks = false
     @State var editingLinkRouter = false
@@ -82,7 +86,7 @@ struct QuickCommandPalette: View {
     @ObservedObject var availability = PaletteAvailability.shared
     /// 7.2 (report 05 §3-E): Clipboard History's kind filter (⇥ cycles it).
     @State var clipboardFilter: ClipboardEntry.Kind?
-    /// ⌘ held for a moment: the first nine rows show ⌘1…⌘9.
+    /// ⌃ held for a moment: the first nine rows show ⌃1…⌃9 (9.0-f: ⌘0–⌘5 pick a scope).
     @State var showsQuickRunHints = false
     @State var commandDownTicket = 0
     /// 7.0: the conversation is drawn by its own views; the palette redraws
@@ -191,6 +195,8 @@ struct QuickCommandPalette: View {
         /// alias ranks with a title prefix.
         var aliases: [String] = []
         var userAlias: String?
+        /// 9.0-f: the Quick Key that put this row first, shown as a keycap.
+        var quickKey: String?
         /// 6.7: a checklist row (the uninstall review): ticked or not.
         var checked: Bool?
         /// 7.2: an emoji drawn as the row's badge.
