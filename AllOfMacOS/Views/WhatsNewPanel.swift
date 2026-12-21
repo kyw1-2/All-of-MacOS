@@ -29,6 +29,19 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.0.0
+        Item(version: "9.0.0", symbol: "capsule.portrait.fill", title: "One Island",
+             detail: "What's running, and the volume or capture you just changed, now grows from the notch as one black island. Hover to open it; Settings › Menu Bar has separate HUD windows.",
+             note: "New"),
+        Item(version: "9.0.0", symbol: "sun.horizon", title: "Today, Contexts and a New Sidebar",
+             detail: "Today shows the day's ribbon and what comes next. The sidebar has five groups, and Class, Build or Everyday tints it. The menu bar panel has Now, System and Tools pages.",
+             note: "New"),
+        Item(version: "9.0.0", symbol: "magnifyingglass", title: "Launcher Scopes and Quick Keys",
+             detail: "Scopes sit under the search on ⌘0 to ⌘5, so running a numbered row is now ⌃1 to ⌃9. Give a command a Quick Key to put it first. The launcher opens compact until you type.",
+             note: "Changed"),
+        Item(version: "9.0.0", symbol: "chart.bar.xaxis", title: "Recap and a New Settings Window",
+             detail: "Recap is this week on one poster, against your own last week, with an hour-by-day map of what ran. Settings follows System Settings, with Appearance, Contexts and Modules.",
+             note: "New"),
         // 8.18.0
         Item(version: "8.18.0", symbol: "capsule.portrait", title: "The Live Strip",
              detail: "What's running hangs from the notch: a Focus round, a recording, a class about to start, a coding agent waiting. Hover to see four, click to go there.",

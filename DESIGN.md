@@ -1,8 +1,57 @@
-# AOM design — Native Workbench
+# AOM design — Native Workbench, one island (9.0)
 
 The durable visual decisions for All of MacOS. Read this before changing any UI; agents load it through
 `AGENTS.md`. Ledgers with the reasoning behind each pass live in `docs/design-7.*.md`; this file is the
-current rulebook. Where an older ledger disagrees, this file wins.
+current rulebook. Where an older ledger disagrees, this file wins. 9.0 changed only the rules in "Retired rules
+(and why)"; its sources are in `docs/AOM-9.0-UI-References.md`.
+
+## 9.0 — what is happening grows in one place
+
+Four principles. Native Workbench's accessibility and honesty stay; only what was so quiet that "nothing looked
+changed" goes.
+
+1. **What is happening now grows in one place.** Everything in progress — a recording, a Focus round, an agent
+   waiting, the volume you just set, a capture — is one black island that grows from the notch (a floating capsule
+   on a screen without one). Its expanded form keeps the compact form's layout and only grows it (HIG Live
+   Activities). Separate HUD windows are a Settings choice, off by default.
+2. **State first, tools second.** Today and the menu bar panel show what comes next before any list of tools, as a
+   departure board gives one flight a line (Flighty).
+3. **Navigation steps back, the work steps forward.** The sidebar is a step darker than the canvas (`sidebarWash`),
+   in five groups — Now, Make, Arrange, Run, Machine — with fewer icons and edges (Linear 2026).
+4. **A loud voice, little ornament.** Character comes from SF Pro Expanded at display sizes and from the context
+   colour (Things 3's white space and bold type; Arc's coloured spaces). Bands, rails and gradients stay banned.
+
+**Theme.** Three numbers make every surface: the base hue (0–359), the person's accent swatch and contrast
+(0–100), turned into OKLCH roles by `AOMThemeEngine` (canvas, sidebarWash, group, object, overlay, text,
+textGuide) for Light and Dark. Settings › Appearance shows both appearances as live thumbnails.
+
+**Contexts.** Class (#488ACB), Build (#44A781) and Everyday (#DB9152) are chosen automatically (calendar, front app,
+scene) or by hand. A context's colour appears in exactly three places: the sidebar's wash (8 %), the island's rim
+(60 %) and the dot beside Now in the menu bar. Content surfaces stay neutral, and Increase Contrast turns the colour
+off; the context is always named in words as well.
+
+**Surfaces.**
+- *Island* (`AOMIsland`): minimal, compact with a detached circle for a second activity, transient (a value change
+  for 1.6 s, `AOMMotion.islandTransientSeconds`), expanded on hover or click, never in screenshots.
+- *Menu bar*: up to three pages — Now, System, Tools — and panel tiles in three sizes (Control Center, Tahoe).
+- *Today* replaces Workspace's hub: the day's ribbon (a timeline of the day) over a departure board of what comes
+  next — time in `AOMFont.boardValue`, the thing, its status as a word in a pill.
+- *Launcher*: a large search line, scope chips All · Tools · Clips · Captures · Files · Actions on ⌘0–⌘5
+  (Apps on ⌃⇥ or its chip), Quick Keys (a short typed key that puts its item first), ⌃1–⌃9 to run a numbered row,
+  an action bar at the bottom, and a compact launcher that shows only the search line until you type or press ↓.
+- *Settings*: System Settings' layout, 780 × 560 (minimum 680 × 480) with a 200 pt sidebar — General, Appearance,
+  Shortcuts, Contexts; Modules with each tool under it; Privacy, AI, Advanced, About. Grouped rows; search results
+  are grouped by path ("Appearance › Theme"); Esc goes back.
+- *Recap* replaces Activity: a 280 pt poster (one sentence in `pageDisplay`, three big numbers each against your own
+  last week in words, seven day bars, Save as Image with no app names or window titles), an hour × day heatmap whose
+  square narrows the log, the log folded by day, then Ready to Turn On. Under seven days it says "first week" and
+  compares nothing. Never against other people or an average.
+- *Capture cards*: up to three, 220 wide, stacked at the bottom left; the island says "Captured" as one arrives.
+- *Clipboard strip* (⌘⇧V): square cards 180 by default, dragged between 140 and 240, on the pointer's display; a
+  concealed or locked item shows no value.
+- *Tool pages*: the content stays; the shell changes — one header line (the page title, a status pill, at most
+  three actions; `scripts/test_tool_headers.py` holds it in CI), 28 pt margins, no edges, the main region at least
+  60 % of the first screen, and an empty state that is a sentence and one large button, no big glyph.
 
 ## Current rules — Apple system chrome, AOM work surfaces
 
@@ -22,7 +71,8 @@ current rulebook. Where an older ledger disagrees, this file wins.
   shapes where the platform exposes them and named AOM radii otherwise. At narrow widths the sidebar may
   collapse automatically, but the View command and native controls let the user reopen it. Collapse does
   not change their wider-layout preference. Keep sections at two levels and primary controls near the top.
-- **Prefer boring defaults.** System text styles, leading-aligned titles, tabular digits for measurements,
+- **Prefer boring defaults.** System text styles, leading-aligned titles (SF Pro Expanded only for Today's and
+  Recap's display lines and the numbers on boards, meters and the island), tabular digits for measurements,
   one shared keycap, one empty-state pattern with one sentence and one primary next action. Keep secondary
   actions discoverable rather than deleting them. Use motion only for a short state transition; no decorative
   pulse in Reduce Motion. Test Light and Dark at minimum size with Reduce Transparency, Increase Contrast
@@ -36,7 +86,7 @@ Sources: [Materials](https://developer.apple.com/design/human-interface-guidelin
 
 ## Workbench behavior
 
-**Start with a task.** Workspace is an instrument panel for starting or continuing work, not a landing page for the app. The search entry has one purpose. Recent items, pinned tools and exceptions have different roles and appear in that order of intent; don't use cards to make equal things out of unlike things.
+**Start with a task.** Today (Workspace before 9.0) is an instrument panel for starting or continuing work, not a landing page for the app. The search entry has one purpose. Recent items, pinned tools and exceptions have different roles and appear in that order of intent; don't use cards to make equal things out of unlike things.
 
 **One track, three views.** A surface has (1) a short context strip, (2) the instrument or collection and (3) a selected item or advanced inspector when needed. Keep navigation in the system sidebar, scope and search next to the collection, and a selection's real verb near the selected item. The same item and selection semantics survive shrinking a window and opening an inspector. Move secondary controls to overflow or disclosure; never silently remove them.
 
@@ -106,7 +156,9 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
 | Role | Token | Use |
 |---|---|---|
 | Source | Actual app icon or named semantic data series | Never use source colors as navigation decoration |
-| Ground | `AOMColor.canvas` (#FBFBFB light, #1E1E20 dark); groups `AOMColor.group` (black 3.5 % in Light, white 5.5 % in Dark, no edge); objects `AOMColor.object` with a 0.5 pt hairline | pages, grouped content and objects |
+| Ground | 9.0 theme roles at the default theme: `AOMColor.canvas` (#FBFAF7 light, #16171A dark), sidebar `sidebarWash` (#F2F0EC / #121315), groups `AOMColor.group` (#F5F3F0 / #1F2023, no edge), objects `AOMColor.object` (#FFFFFF / #28292C) with a 0.5 pt hairline, overlays #FFFFFF / #313337 | pages, grouped content and objects |
+| Context | Class #488ACB, Build #44A781, Everyday #DB9152 | the sidebar's wash (8 %), the island's rim (60 %) and the Now dot only; off under Increase Contrast |
+| Island | `AOMColor.island` (black in both appearances), `islandInk` white | the island only |
 | Accent | `AOMColor.accent` (the person's) | primary actions, selection, switches |
 | Status | `AOMColor.success/warning/danger`, text in `successText/warningText/dangerText` | state, always with a glyph or words; small text uses the `*Text` variants (4.5:1) |
 
@@ -114,8 +166,10 @@ Controls and page chrome never take an identity colour.
 
 ## Type
 
-- System fonts. SF Pro for text, SF Pro Rounded for figures (`AOMFont.metric`, `metricLarge`, `focusNumber`,
-  `gaugeValue`).
+- System fonts. SF Pro for text. 9.0: SF Pro Expanded (`.width(.expanded)`) for Today's greeting and Recap's
+  sentence (`pageDisplay`), Today's board times (`boardValue`), the island's figures (`islandCompact`), Recap's
+  three numbers (`recapNumber`) and the meters' figures (`metric`, `metricLarge`; Rounded before 9.0). Everything
+  else keeps the default width.
 - One window title, in native toolbar chrome. Workspace can lead with the task and current context without a
   duplicate oversized title. A tool starts with its state or working control and no decorative mark.
 - Rows and sentences: Body 13 regular or medium; section titles semibold; metadata 12 (`AOMFont.caption` is
@@ -142,6 +196,7 @@ Controls and page chrome never take an identity colour.
 - An instrument's master strip (`AOMDisplayPlate`, Audio's output line) is a card like any other, in both
   appearances.
 - No page-wide tints, bands or rails. `AOMPageTint` is a content background, not a sidebar or toolbar backdrop.
+  The one exception (9.0) is the context colour on the sidebar's wash and the island's rim, above.
 - Hover and press are one curve, `AOMMotion.hoverCurve` (0.12 s ease-out): rows 10 % of the label colour on press only (no hover fill),
   buttons a soft fill one step deeper plus the 97 % dip on `pressSpring`. Rows, cards and lists never scale.
 
@@ -158,24 +213,26 @@ Pages share the rules, not a template. `AOMMainTab.archetype` names each page's 
 
 | Archetype | Pages | Structure |
 |---|---|---|
-| Hub | Workspace | on Now a greeting and the date with today's line in words first (8.15: the Today screens of Things, Cadence and OneMacTools), then the launcher field (Raycast, Linear) with the status beside it — its menu holds Pause, All Tools and Insights — then what needs you and what runs, then three quick actions of one width in the user's order (one accent and one keycap style) with the rest as rows, then recent work beside today's counts (repeated runs are one line with a count and their times); from 900 pt Today and This Mac stack instead of sharing a switch, and each figure carries seven thin bars for its week — today in the label colour, earlier days in the guide ink; the full charts are Insights' — and the status shows a thin ring for the share of modules ready beside the count in words; Now lists no tool grids unless View › Show Tool Groups is on — View All Tools opens All Tools |
-| Board | Clipboard, Activity | content first: Clipboard is a list with the item beside it (Notes, Mail; 7.66) — the source app's icon, the title over the kind and the source, the time at the end — and a saved Gallery choice keeps the board of cards, whose header is one neutral line with the app's icon at 16 pt. Activity opens on its chart with the period and its total beside it (the busiest bar a line under the total) and the event log under it, listing the same span; picking an hour (or ←/→ on the chart) narrows both, Esc returns; no failure filter, since a run's failure isn't recorded; totals fold away |
+| Today board | Today | 9.0: the greeting in `pageDisplay`, the day's ribbon, then the departure board of what comes next (six rows before Show All), then the rest of the 8.18 hub below it |
+| Hub (8.18) | Workspace | on Now a greeting and the date with today's line in words first (8.15: the Today screens of Things, Cadence and OneMacTools), then the launcher field (Raycast, Linear) with the status beside it — its menu holds Pause, All Tools and Insights — then what needs you and what runs, then three quick actions of one width in the user's order (one accent and one keycap style) with the rest as rows, then recent work beside today's counts (repeated runs are one line with a count and their times); from 900 pt Today and This Mac stack instead of sharing a switch, and each figure carries seven thin bars for its week — today in the label colour, earlier days in the guide ink; the full charts are Insights' — and the status shows a thin ring for the share of modules ready beside the count in words; Now lists no tool grids unless View › Show Tool Groups is on — View All Tools opens All Tools |
+| Board | Clipboard, Recap | 9.0: Recap is the poster, the heatmap, the folded log and Ready to Turn On (see the 9.0 section); content first: Clipboard is a list with the item beside it (Notes, Mail; 7.66) — the source app's icon, the title over the kind and the source, the time at the end — and a saved Gallery choice keeps the board of cards, whose header is one neutral line with the app's icon at 16 pt. Activity opens on its chart with the period and its total beside it (the busiest bar a line under the total) and the event log under it, listing the same span; picking an hour (or ←/→ on the chart) narrows both, Esc returns; no failure filter, since a run's failure isn't recorded; totals fold away |
 | Studio | Capture, Menu Bar | Capture's bar: Capture Area (the one filled button), Window, Full Screen and More, Record Screen plain at its end until it records (7.66); the gallery's pictures fit on a light well, and a selection pins Copy (filled), Save As… and Annotate at the bottom. The studio: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted, so the page header counts nothing while all is well — over three short lanes (picture and name side by side at every width), the selected icon's moves and settings under them; on the map ⌥← and ⌥→ move the icon into the section beside it; the other panes sit behind a Settings menu (Bartender, Ice) |
 | Instrument | Audio, System Tools | the live state first: Audio's master line on one row (the output as a menu, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over the apps as a table — app, output, volume, options (7.66) — or, chosen, a channel strip per app (SoundSource); System Tools' categories as a short list beside the tools, the quick toggles first and the Mac's figures in one line under them, the live meter (processor, memory, disk) behind Show Chart; a search looks through every category |
 | Flow | Automation, Folder Rules, Text Actions | list + editor; an automation row reads as its flow: the input, an arrow, the action (Shortcuts, BetterTouchTool), and a step moves between Then and Else or out of the If from its menu; the input is a filter menu beside the scope, not a row of buttons; the steps are one list in one group — a nested step sits 20 pt in per level with a hairline guide per level, Then and Else are words, and the step inspector's In row gives the path (If / Else › Else › Repeat › Then); a folder rule reads as two lines (If, Then) with the items it matches right under them; Edit Rule is a button on that title, not a tab, and a run is its own step whose last look gives the counts per change, the names that clash and the re-check (Hazel); Text Actions opens on the preview stage, with only the bar's place, its names and its triggers under it and the rest in More Options |
-| Form | Window Tiling, Files, Focus, Settings | grouped rows, as System Settings, after the page's object: Window Tiling's display map with its zone sets — picked under the map while there are none, the picked set drawn full size on the display and saved only by Use; Focus's next break, large, over its reminders while one is on (with both off, what a reminder does and Turn On Eye Breaks), the Mac's idle apps and memory under them, with what is never touched in the idle rules' footer; the drag options show only while Drag to Snap is on (advanced settings folded); Files' shelf — one 84 pt line while empty, a row of files while dragged over (7.67) — then the newest downloads at the left with the favourites and tools as one quiet line each beside them, the recent screenshots and Two-Pane in Tools (Relink… for a missing favourite); Settings' appearance as one System / Light / Dark row with its window samples behind Preview, the reason the glass is solid (Reduce Transparency, Increase Contrast) right under the glass setting it overrides, saved choice and what shows apart, result groups named by their path ("General › Appearance") and Back to Results (Esc) |
+| Form | Window Tiling, Files, Focus, Settings | grouped rows, as System Settings, after the page's object: Window Tiling's display map with its zone sets — picked under the map while there are none, the picked set drawn full size on the display and saved only by Use; Focus's next break, large, over its reminders while one is on (with both off, what a reminder does and Turn On Eye Breaks), the Mac's idle apps and memory under them, with what is never touched in the idle rules' footer; the drag options show only while Drag to Snap is on (advanced settings folded); Files' shelf — one 84 pt line while empty, a row of files while dragged over (7.67) — then the newest downloads at the left with the favourites and tools as one quiet line each beside them, the recent screenshots and Two-Pane in Tools (Relink… for a missing favourite); Settings' appearance as one System / Light / Dark row with its window samples behind Preview, the reason the glass is solid (Reduce Transparency, Increase Contrast) right under the glass setting it overrides, saved choice and what shows apart, result groups named by their path ("Appearance › Theme") and Back to Results (Esc); 9.0: Settings is its own System Settings layout, above |
 
 Two windows outside the main one follow the same rules. The launcher (⌥Space) opens small on recent rows —
 searches, the event about to start, clips, captures, files — and opens up as you type to the results with the
-selected row's summary beside them; its search scope is a menu at the search line's end (7.67), so the results
-start right under the search; the footer says where the row is from, what Return does and Actions ⌘K, not the
+selected row's summary beside them; 9.0: its scopes are chips under the search line (⌘0–⌘5), and it opens compact
+— only the search line — until you type or press ↓; the footer says where the row is from, what Return does and Actions ⌘K, not the
 row's name again. Return while composing text belongs to the input method.
 Only a plain, nonrepeating Return committing a single final syllable in the
 Apple Korean root search may also open the same visible app or AOM page.
 Require the same live editor, query and result before and after native commit.
 Conversions, actions, drafts and ambiguous cases need a separate Return.
 The menu bar panel reads as Control Center
-(since 7.54; tiles since 8.12; status since 8.13): the app's mark, its state and one lit On/Paused switch on top,
+(since 7.54; tiles since 8.12; status since 8.13; 9.0: up to three pages — Now, System and Tools — with tiles in
+three sizes, the Now page leading with the next thing and the context's dot): the app's mark, its state and one lit On/Paused switch on top,
 with one round button for Arrange Menu Bar Icons…, menu bar stats and Settings…; the running session; then Status —
 CPU, memory, disk and battery (the network on a Mac without one) as four meters two to a row, each a name with its
 glyph, the figure large beside it, a thin bar in the System Tools hue and one line saying what the figure means;
@@ -283,17 +340,49 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   that only some of the selected items carry is drawn dashed, one all of them carry is solid; every tag change
   has Undo. Read-only estimates (hidden space, purgeable) say they are estimates; a Collector totals what it
   holds as "up to", and nothing leaves it without a confirming alert that moves items to the Trash.
-- since 8.18: one live surface. What is running (an agent waiting, a recording, a class within ten minutes, a
-  Focus round, a Paste Runbook) shows in the Live Strip, most urgent first; it hangs from the notch with its top
-  exactly the notch's width, so the menu bar beside it stays clickable, opens on hover below the notch only, is
-  never in screenshots, and is gone when nothing runs. Values beside AOM's icon are tokens separated by " | "
+- since 8.18, as 9.0 has it: one live surface. What is running (an agent waiting, a recording, a class within ten
+  minutes, a Focus round, a Paste Runbook) shows in the island, most urgent first; it hangs from the notch with its
+  top exactly the notch's width, so the menu bar beside it stays clickable, opens on hover below the notch only, is
+  never in screenshots, and is gone when nothing runs; a value change (volume, brightness, a snap, a capture) shows
+  in it for 1.6 s instead of its own HUD window. Values beside AOM's icon are tokens separated by " | "
   that fold lowest priority first, and the tooltip names what was folded. A Focus session states its protection
   in words ("Can pause" or "Until it ends"); a reflection after a round is one optional line with Skip, kept on
   this Mac. A secret that an automation types is shown by its Keychain item's name only, never its value, and
   moving it to the Keychain also removes it from preset backups. A feature that is off is offered with one button
   and a line saying what it does; nothing turns on without a click.
+- since 9.0: a context's colour is never the only sign of it (its name is beside it) and never on a content
+  surface; choosing the chosen context again goes back to Auto. The launcher's ⌘0–⌘5 pick a scope and ⌃1–⌃9 run a
+  numbered row; a Quick Key is 1–12 letters or digits and is shown on its row as a keycap. A Settings page has no
+  big title of its own (the toolbar names it). A Recap figure compares only with your own last week, in words
+  ("+12 % vs last week"); a heatmap square names its hour and count to VoiceOver and in its help. A tool header holds
+  at most three actions (`AOMSize.toolHeaderActions`). Raw sizes for all of this live in `AOMTokens.swift`.
 
 ## Retired rules (and why)
+
+Retired in 9.0 (the redesign spec's table; sources in `docs/AOM-9.0-UI-References.md`):
+
+- **"No page-wide tints, bands or rails", without exception** (7.39–8.18): the context colour may tint the sidebar's
+  wash (8 %) and the island's rim (60 %); content surfaces stay neutral. Arc changes the sidebar's colour per space
+  so you know where you are at a glance (TidBITS).
+- **Titles in the default width only** (7.30–8.18): Today, Recap and the island's numbers use SF Pro Expanded; Apple
+  added the width axis so display titles stand apart from the rest of the UI (WWDC22, SF font widths).
+- **Settings as one long grouped form** (Form archetype, until 8.18): Settings is System Settings' layout with a
+  sidebar, search and a Modules list.
+- **One menu bar panel page** (7.54–8.18): up to three pages and three tile sizes, as Control Center in macOS Tahoe
+  (MacStories).
+- **A window per HUD** (`AOMHUDWindow` for volume, brightness and snaps; until 8.18): short feedback goes into the
+  island. Separate HUD windows remain a choice in Settings.
+- **The Hub archetype** (a greeting, the launcher field, three quick actions; until 8.18): Today's board — the
+  day's ribbon and what comes next (Flighty; Things 3's Today with its calendar timeline).
+- **Thirteen pages in one flat list** (until 8.18): five groups whose titles fold (Reeder's folding sidebar; Bear
+  2's pinned sidebar).
+- **The Live Strip** (8.18): it became the island, which also carries the HUDs.
+- **The launcher's scope menu** (7.67–8.18) and **⌘1–⌘9 to run a row**: scopes are chips on ⌘0–⌘5, so running a
+  numbered row moved to ⌃1–⌃9.
+- **The empty state's big glyph** (`ContentUnavailableView`, until 8.18): one sentence, what it means and one
+  large button (Things 3, "a clean sheet of paper").
+
+Retired before 9.0:
 
 - **"Nothing scales"** (7.30–8.3): a button that only deepened its fill felt dead to the user, and HIG Buttons
   asks every custom button for a visible press state. Since 8.4 buttons and tiles dip; rows and cards still don't.
@@ -365,7 +454,8 @@ the detail moves under the title and wraps (`AOMSectionTitleText.detailLines`).
 ## How a change is checked
 
 A UI or UX change is backed by at least 100 outside references found with a search tool (Exa) and listed in
-`docs/AOM-<version>-UI-References.md` with what each change takes from them (8.15: 207 sources; 8.16: 152).
+`docs/AOM-<version>-UI-References.md` with what each change takes from them (8.15: 207 sources; 8.16: 152; 9.0:
+113, each marked as read in full or known only from Exa's summary).
 
 Check a design pass against the agent design skills as well as this file: Anthropic's frontend-design (structure is
 information, empty states invite, the generated-design tells), Vercel's Web Interface Guidelines (content handling,
