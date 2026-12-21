@@ -193,8 +193,8 @@ struct MenuBarLayoutEditor: View {
         }
         .padding(.horizontal, AOMSpace.x3)
         .frame(minHeight: AOMSize.rowStandard)
-        .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-        .aomFocusRing(findFocused, radius: AOMRadius.control)
+        .aomCardBackground(radius: AOMSize.rowStandard / 2)
+        .aomFocusRing(findFocused, radius: AOMSize.rowStandard / 2)
     }
 
     @ViewBuilder private func searchMatches(_ results: MenuBarIconResults, labels: [String: String]) -> some View {

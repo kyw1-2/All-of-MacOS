@@ -207,7 +207,7 @@ struct MediaConvertView: View {
                     Button("Clear") { model.clear() }.disabled(model.running)
                 }
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
+                HStack(spacing: AOMSpace.x3) {
                     Text("Convert to").aomText(AOMFont.section, AOMColor.text)
                     ScrollView(.horizontal) {
                         AOMChoiceChips("Convert to", values: model.presets.map(\.id), selection: $model.presetID) { id in

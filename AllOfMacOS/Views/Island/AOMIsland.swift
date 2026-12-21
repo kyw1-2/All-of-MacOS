@@ -140,9 +140,14 @@ struct AOMIslandBody: View {
     }
 
     private func leadingWing(symbol: String, text: String, tone: AOMLiveActivity.Tone) -> some View {
-        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-            Image(systemName: symbol).font(AOMFont.callout.weight(.semibold)).foregroundStyle(Self.color(tone))
-            Text(text).font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMColor.islandInk).lineLimit(1)
+        let glyph = Image(systemName: symbol).font(AOMFont.callout.weight(.semibold)).foregroundStyle(Self.color(tone))
+        // A name that doesn't fit gives way to its symbol, never "Record…".
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                glyph
+                Text(text).font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMColor.islandInk).lineLimit(1).fixedSize()
+            }
+            glyph
         }
         .padding(.trailing, AOMSpace.x1)
     }
@@ -220,6 +225,15 @@ struct AOMIslandBody: View {
         .accessibilityLabel(activity.spoken)
     }
 
+    static func tint(_ tone: AOMLiveActivity.Tone) -> AOMTint {
+        switch tone {
+        case .neutral: .blue
+        case .attention: .orange
+        case .live: .red
+        case .done: .green
+        }
+    }
+
     /// Status by word first; the colour only repeats it.
     static func color(_ tone: AOMLiveActivity.Tone) -> Color {
         switch tone {
@@ -245,12 +259,12 @@ struct AOMIslandRow: View {
                     ZStack {
                         if let progress = activity.progress {
                             FocusRing(progress: progress, lineWidth: 2.5, isBreak: activity.tone == .done)
+                            Image(systemName: activity.symbol).font(AOMFont.badge).foregroundStyle(AOMIslandBody.color(activity.tone))
+                        } else {
+                            AOMIconTile(activity.symbol, tint: AOMIslandBody.tint(activity.tone))
                         }
-                        Image(systemName: activity.symbol)
-                            .font(activity.progress == nil ? AOMFont.body : AOMFont.badge)
-                            .foregroundStyle(AOMIslandBody.color(activity.tone))
                     }
-                    .frame(width: AOMSpace.x5, height: AOMSpace.x5)
+                    .frame(width: AOMIcon.sidebarTile, height: AOMIcon.sidebarTile)
                     Text(activity.leading)
                         .font(header ? AOMFont.headline : AOMFont.body)
                         .foregroundStyle(AOMColor.islandInk)
@@ -263,8 +277,9 @@ struct AOMIslandRow: View {
                     }
                     Spacer(minLength: 0)
                     if header, !activity.trailing.isEmpty {
+                        // A figure is large; a word ("Waiting") reads with the row.
                         Text(activity.trailing)
-                            .font(AOMFont.boardValue)
+                            .font(activity.trailing.contains(where: \.isNumber) ? AOMFont.boardValue : AOMFont.islandCompact)
                             .foregroundStyle(AOMIslandBody.color(activity.tone))
                             .lineLimit(1)
                     }

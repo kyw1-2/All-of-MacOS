@@ -188,6 +188,9 @@ final class AOM90UtilitiesTests: XCTestCase {
         XCTAssertEqual(CheatSheetView.filter(groups, query: "file").first?.items.count, 2, "a menu's name keeps all of it")
         XCTAssertEqual(CheatSheetView.filter(groups, query: "⌘Z").map(\.menu), ["Edit"])
         XCTAssertTrue(CheatSheetView.filter(groups, query: "nothing").isEmpty)
+        // Two stacks, each menu under the shorter one.
+        let dealt = CheatSheetView.columns(groups + [(menu: "View", items: [item("Zoom In", "⌘+")])])
+        XCTAssertEqual(dealt.map { $0.map(\.menu) }, [["File"], ["Edit", "View"]])
     }
 
     func testConverterSaysWhatACopySaved() {

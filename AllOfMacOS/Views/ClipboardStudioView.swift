@@ -971,7 +971,7 @@ struct ClipboardStudioView: View {
                                      terms: [String], previewID: UUID?) -> some View {
         Section {
             ForEach(section.rows) { row in
-                presentedRow(entries[row.offset], matching: terms, previewID: previewID)
+                presentedRow(entries[row.offset], matching: terms, previewID: previewID, showsPin: section.id != .pinned)
             }
         } header: {
             HStack(spacing: AOMSpace.x2) {
@@ -1000,8 +1000,9 @@ struct ClipboardStudioView: View {
         return ageCache.sections(snapshot, age: historyGrouping, now: calendarDay)
     }
 
-    private func presentedRow(_ entry: ClipboardEntry, matching terms: [String], previewID: UUID?) -> some View {
-        libraryRow(entry, matching: terms)
+    /// `showsPin`: not in the Pinned section, whose title already says it.
+    private func presentedRow(_ entry: ClipboardEntry, matching terms: [String], previewID: UUID?, showsPin: Bool = true) -> some View {
+        libraryRow(entry, matching: terms, showsPin: showsPin)
             .listRowBackground(target.selected == nil && previewID == entry.id ? AOMColor.track : Color.clear)
     }
 
@@ -1103,7 +1104,7 @@ struct ClipboardStudioView: View {
     /// app's icon (the picture, the colour), the title in Headline over the
     /// kind and the source, the time at the end. Hierarchical styles turn
     /// white on selection.
-    private func libraryRow(_ entry: ClipboardEntry, matching terms: [String]) -> some View {
+    private func libraryRow(_ entry: ClipboardEntry, matching terms: [String], showsPin: Bool) -> some View {
         let detail = [entry.kind.displayName, Self.listSource(entry)].compactMap { $0 }.aomMetaLine()
         return HStack(spacing: AOMSpace.x3) {
             ClipboardRowLead(entry: entry, concealed: ClipboardSecretDisplay.conceals(entry))
@@ -1124,7 +1125,7 @@ struct ClipboardStudioView: View {
                 Text(AOMRelativeTime.string(entry.lastCopiedAt))
                     .aomText(AOMFont.caption.monospacedDigit(), .secondary)
                     .lineLimit(1)
-                if !entry.pinboardIDs.isEmpty {
+                if showsPin, !entry.pinboardIDs.isEmpty {
                     Image(systemName: "pin.fill").font(AOMFont.caption).foregroundStyle(.secondary)
                         .accessibilityLabel("Pinned")
                 }
@@ -1340,9 +1341,12 @@ struct ClipboardStudioView: View {
         }, concealed: hidden)
         .frame(maxWidth: .infinity, minHeight: media ? AOMSize.tileMin : AOMSize.textPreviewMinHeight,
                alignment: well ? .center : .topLeading)
-        .padding(hidden ? AOMSpace.x4 : 0)
-        .background(well ? AOMColor.sunken : Color.clear, in: shape)
+        // Prose is on paper of its own; its first letter ran into the corner
+        // of a clip with no margin.
+        .padding(media ? 0 : AOMSpace.x4)
+        .background { if well { shape.fill(AOMColor.sunken) } }
         .clipShape(shape)
+        .modifier(AOMPaper(shown: !well))
         .onDrag { liveEntry(expecting: entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
     }
 
@@ -2551,5 +2555,13 @@ struct ClipboardLockNotice: View {
                 .controlSize(compact ? .small : .regular)
                 .help("Ask macOS for access to the key that unlocks clipboard history")
         }
+    }
+}
+
+/// A white card behind prose, none behind a picture that has its own well.
+private struct AOMPaper: ViewModifier {
+    let shown: Bool
+    func body(content: Content) -> some View {
+        if shown { content.aomCardBackground() } else { content }
     }
 }

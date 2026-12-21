@@ -536,6 +536,12 @@ extension QuickCommandPalette {
                 onPrimary: { askAI(trimmed) },
                 onActionsPanel: { toggleActions(item) })
         }
+        if isCollapsed {
+            return AOMLauncherFooterBar(
+                breadcrumbSymbol: "arrow.down", breadcrumbPath: "Type to search, or press ↓",
+                primaryTitle: "Show Recent", offersActions: false,
+                onPrimary: { compactOpened = true }, onActionsPanel: {})
+        }
         if inlineActionEditor != nil {
             return AOMLauncherFooterBar(
                 breadcrumbSymbol: "list.bullet", breadcrumbPath: item.map { sectionTitle($0.section) } ?? "Actions",

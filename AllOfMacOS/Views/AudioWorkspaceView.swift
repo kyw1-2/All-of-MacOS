@@ -2007,7 +2007,7 @@ struct ApplicationAudioRow: View {
         let until = display.activeMuteEnd(muted: app.muted, deadline: service.timedMuteEnds[app.bundleID])
         return HStack(spacing: compact ? AOMSpace.x1 : AOMSpace.x3) {
             HStack(spacing: AOMSpace.x2) {
-                AudioIdentityIcon(app: app, size: AOMIcon.row)
+                AudioIdentityIcon(app: app, size: AOMIcon.launcherTile)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     HStack(spacing: AOMSpace.x1) {
                         Text(app.name).font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
@@ -2704,7 +2704,7 @@ struct AudioChannelStrip: View {
             VStack(spacing: AOMSpace.x1) {
                 Button(action: onSelect) {
                     HStack(spacing: AOMSpace.x1) {
-                        AudioIdentityIcon(app: app, size: AOMIcon.identityRow)
+                        AudioIdentityIcon(app: app, size: AOMIcon.launcherTile)
                         Text(app.name)
                             .font(AOMFont.headline)
                             .lineLimit(1)

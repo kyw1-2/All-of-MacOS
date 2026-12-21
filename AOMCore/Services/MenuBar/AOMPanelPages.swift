@@ -129,6 +129,13 @@ public struct AOMTileLayout: Equatable, Sendable {
 
     public func contains(_ id: String) -> Bool { tiles.contains { $0.id == id } }
 
+    /// The quick action a tile already is, so the page never offers one twice.
+    static let sameAs = ["captureArea": "qa.captureArea", "clipboard": "qa.clipboardHistory", "shelf": "qa.dropShelf",
+                         "micMute": "qa.muteMicrophone", "recording": "qa.recordScreen"]
+
+    /// Whether a tile on the page does what the command `id` does.
+    public func covers(command id: String) -> Bool { tiles.contains { Self.sameAs[$0.id] == id } }
+
     public mutating func resize(_ id: String) {
         guard let index = tiles.firstIndex(where: { $0.id == id }) else { return }
         tiles[index].size = tiles[index].size.next

@@ -45,7 +45,8 @@ extension QuickCommandPalette {
     // compiler 15 s, and every source of rows was a view layer of its own.
     var body: some View {
         let items = results
-        let selected = selection(in: items)
+        // Collapsed, no row is on screen, so none is what Return acts on.
+        let selected = isCollapsed ? nil : selection(in: items)
         let actions = presentedActions(for: selected)
         let size = host == .launcher ? AOMLauncherController.shared.panelSize
             : CGSize(width: AOMSize.paletteWidth, height: AOMFeatureSize.paletteHeight)
@@ -258,6 +259,7 @@ extension QuickCommandPalette {
         if (window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
         if (window as? AOMLauncherPanel)?.composition.deliveringMarkedReturn == true { return .handled }
         if NSApp.currentEvent?.isARepeat == true { return .handled }
+        if isCollapsed { compactOpened = true; return .handled }
         let modifiers = press.modifiers.intersection([.command, .shift, .control, .option])
         if inlineActionEditor != nil {
             guard isAliasFieldFocused, modifiers.isEmpty else { return .ignored }

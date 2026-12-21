@@ -18,8 +18,15 @@ CG.CGDisplayCopyDisplayMode.argtypes = [ctypes.c_uint32]
 for name in ("CGDisplayModeGetWidth", "CGDisplayModeGetHeight"):
     getattr(CG, name).restype = ctypes.c_size_t
     getattr(CG, name).argtypes = [ctypes.c_void_p]
-CG.CGDisplaySetDisplayMode.restype = ctypes.c_int32
-CG.CGDisplaySetDisplayMode.argtypes = [ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p]
+# A mode set directly lasts as long as this process; a configuration lasts the
+# login session.
+CG.CGBeginDisplayConfiguration.restype = ctypes.c_int32
+CG.CGBeginDisplayConfiguration.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+CG.CGConfigureDisplayWithDisplayMode.restype = ctypes.c_int32
+CG.CGConfigureDisplayWithDisplayMode.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p]
+CG.CGCompleteDisplayConfiguration.restype = ctypes.c_int32
+CG.CGCompleteDisplayConfiguration.argtypes = [ctypes.c_void_p, ctypes.c_int]
+FOR_SESSION = 1
 CF.CFArrayGetCount.restype = ctypes.c_long
 CF.CFArrayGetCount.argtypes = [ctypes.c_void_p]
 CF.CFArrayGetValueAtIndex.restype = ctypes.c_void_p
@@ -39,7 +46,11 @@ print("modes:", sorted({size(m) for m in found}))
 usable = [m for m in found if 1400 <= size(m)[0] <= 2600]
 if usable:
     best = max(usable, key=lambda m: size(m)[0] * size(m)[1])
-    error = CG.CGDisplaySetDisplayMode(display, best, None)
+    config = ctypes.c_void_p()
+    error = CG.CGBeginDisplayConfiguration(ctypes.byref(config))
+    if not error:
+        error = CG.CGConfigureDisplayWithDisplayMode(config, display, best, None)
+        error = CG.CGCompleteDisplayConfiguration(config, FOR_SESSION) or error
     after = CG.CGDisplayCopyDisplayMode(display)
     print("asked for", size(best), "error", error, "now", size(after) if after else "none")
 else:

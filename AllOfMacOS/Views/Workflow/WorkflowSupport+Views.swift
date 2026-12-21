@@ -123,10 +123,13 @@ struct CheatSheetView: View {
                     if shownTriggers.isEmpty, shownGroups.isEmpty, note == nil, !query.isEmpty {
                         Text("Nothing matches “\(query)”").aomText(AOMFont.body, AOMColor.textGuide).padding(.horizontal, AOMSpace.x1)
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.captureCard + AOMSpace.x12), spacing: AOMSpace.x4, alignment: .top)],
-                              alignment: .leading, spacing: AOMSpace.x4) {
-                        ForEach(shownGroups, id: \.menu) { group in
-                            card(group.menu) { ForEach(group.items) { row($0) } }
+                    // Two stacks, each menu under the shorter one, so a short
+                    // menu leaves no hole beside a long one.
+                    HStack(alignment: .top, spacing: AOMSpace.x4) {
+                        ForEach(Array(Self.columns(shownGroups).enumerated()), id: \.offset) { _, column in
+                            LazyVStack(spacing: AOMSpace.x4) {
+                                ForEach(column, id: \.menu) { group in card(group.menu) { ForEach(group.items) { row($0) } } }
+                            }
                         }
                     }
                 }
@@ -210,7 +213,7 @@ struct CheatSheetView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(AOMRowButtonStyle())
-        .disabled(!item.isEnabled || snapshot == nil)
+        .disabled(!item.isEnabled)
         .help(item.fullPath)
         .accessibilityLabel("\(item.title), \(item.shortcut ?? "")")
     }
@@ -243,6 +246,18 @@ struct CheatSheetView: View {
             let error = PaletteMenuIndex.shared.press(item, in: snapshot)
             if error != .success { GestureHUD.shared.show(title: "Menu Item Not Run", detail: PaletteMenuIndex.failureReason(error)) }
         }
+    }
+
+    /// Pure: the menus dealt into two columns, each to the one with fewer rows.
+    static func columns(_ groups: [(menu: String, items: [PaletteMenuItem])]) -> [[(menu: String, items: [PaletteMenuItem])]] {
+        var columns: [[(menu: String, items: [PaletteMenuItem])]] = [[], []]
+        var rows = [0, 0]
+        for group in groups {
+            let shorter = rows[1] < rows[0] ? 1 : 0
+            columns[shorter].append(group)
+            rows[shorter] += group.items.count + 2
+        }
+        return columns
     }
 
     /// Pure: what the search keeps — a title, a menu's name or the keys.

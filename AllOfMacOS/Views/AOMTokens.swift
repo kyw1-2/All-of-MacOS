@@ -206,6 +206,12 @@ enum AOMSize {
     static let contextDisc: CGFloat = 20
     /// Today's quick actions: the least width of one.
     static let todayChip: CGFloat = 146
+    /// A block of the day at least this wide has room for its name.
+    static let ribbonLabelMin: CGFloat = 56
+    /// The narrowest System Tools health card that also shows the four meters.
+    static let healthMeters: CGFloat = 300
+    /// A Recap column, however few days share the width.
+    static let recapColumnMax: CGFloat = 64
     /// 9.0-g: the theme sliders and the two window thumbnails on the
     /// Appearance page (the window and sidebar sizes are below).
     static let themeSlider: CGFloat = 180
@@ -605,6 +611,9 @@ struct AOMTint: Equatable, Hashable {
     // Behind white type: 4.5:1 on both ends.
     static let roseHero = AOMTint(0xD13A6E, 0x7E2A66)
     static let indigoHero = AOMTint(0x5B54D6, 0x352F8F)
+
+    /// The desktop in Window Tiling's display map: a plain dusk, no wallpaper of anyone's.
+    static let desktop = AOMTint(0x6FA8F5, 0xA07BE6)
 
     static let sunrise = AOMTint(0xFFB54D, 0xFF6B52)
     static let rose = AOMTint(0xFF7E9F, 0xEA3A6E)

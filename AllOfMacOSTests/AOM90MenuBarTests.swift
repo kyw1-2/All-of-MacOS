@@ -50,6 +50,15 @@ final class AOM90MenuBarTests: XCTestCase {
 
     // MARK: Tools grid
 
+    /// The quick actions under the tiles leave out what a tile already does.
+    func testNoActionIsOfferedTwice() {
+        XCTAssertTrue(AOMTileLayout.standard.covers(command: "qa.captureArea"))
+        XCTAssertTrue(AOMTileLayout.standard.covers(command: "qa.dropShelf"))
+        XCTAssertFalse(AOMTileLayout.standard.covers(command: "qa.recordScreen"), "no Record tile on the standard page")
+        XCTAssertFalse(AOMTileLayout(tiles: []).covers(command: "qa.captureArea"))
+        for id in AOMTileLayout.sameAs.keys { XCTAssertTrue(AOMTileLayout.available.contains(id), id) }
+    }
+
     func testStandardLayoutMatchesTheMockup() {
         let layout = AOMTileLayout.load(defaults)
         XCTAssertEqual(layout, AOMTileLayout.standard)

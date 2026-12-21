@@ -93,6 +93,7 @@ struct AOMMonitorCanvas: View {
     /// A read-only drawing choice. Applying a set still uses the existing
     /// whole-set confirmation path, never the identity of a preview zone.
     @State private var draftLayout: CustomSnapZone.Layout?
+    @Environment(\.colorSchemeContrast) private var contrast
     static let canvasHeight: CGFloat = 180
 
     static func readScreens() -> [AOMMonitorInfo] {
@@ -235,19 +236,27 @@ struct AOMMonitorCanvas: View {
         let usable = place.visibleFrame.offsetBy(dx: -place.frame.minX, dy: -place.frame.minY)
         let dock = Self.dockRect(frameSize: place.frame.size, usable: usable)
         return ZStack(alignment: .topLeading) {
-            // 7.36 (frontend-design: build from the subject's own materials):
-            // the display reads as a screen — its menu bar across the top and
-            // its Dock along the bottom — not as an empty white box.
-            RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                .fill(AOMColor.raised)
+            // 7.36: the display reads as a screen, with its menu bar and its
+            // Dock. 9.0: with a desktop behind them, so a zone looks like the
+            // window it will hold instead of a blue square on white.
+            Rectangle().fill(contrast == .increased ? AnyShapeStyle(AOMColor.raised) : AnyShapeStyle(AOMTint.desktop.hero))
+                .opacity(isSelected ? 1 : 0.55)
             if usable.minY > 0.5 {
                 Rectangle()
-                    .fill(AOMColor.text.opacity(0.09))
+                    .fill(Color.white.opacity(0.38))
                     .frame(width: place.frame.width, height: usable.minY)
             }
             if let dock {
-                Capsule()
-                    .fill(AOMColor.text.opacity(0.13))
+                RoundedRectangle(cornerRadius: dock.height * 0.36, style: .continuous)
+                    .fill(Color.white.opacity(0.42))
+                    .overlay {
+                        HStack(spacing: dock.height * 0.22) {
+                            ForEach(Self.dockTints, id: \.self) { tint in
+                                RoundedRectangle(cornerRadius: dock.height * 0.16, style: .continuous).fill(tint.tile)
+                                    .frame(width: dock.height * 0.62, height: dock.height * 0.62)
+                            }
+                        }
+                    }
                     .frame(width: dock.width, height: dock.height)
                     .offset(x: dock.minX, y: dock.minY)
             }
@@ -255,13 +264,11 @@ struct AOMMonitorCanvas: View {
                 if targetID == monitor.id {
                     let rect = AOMMonitorCanvasGeometry.zone(x: preview.targetX, y: preview.targetY, width: preview.targetWidth,
                                                              height: preview.targetHeight, in: usable)
-                    Rectangle()
-                        .fill(AOMColor.accent.opacity(0.20))
-                        .overlay { Rectangle().strokeBorder(AOMColor.accent, lineWidth: 1) }
+                    zoneShape(filled: 0.86)
                         .overlay {
                             if rect.width >= 64, rect.height >= AOMSize.rowStandard {
                                 Text(preview.name)
-                                    .aomText(AOMFont.caption.weight(.medium), AOMColor.text)
+                                    .aomText(AOMFont.callout.weight(.semibold), contrast == .increased ? AOMColor.text : Color.black.opacity(0.86))
                                     .lineLimit(1)
                                     .padding(.horizontal, AOMSpace.x1)
                             }
@@ -273,8 +280,8 @@ struct AOMMonitorCanvas: View {
                 if isSelected {
                     let drop = AOMMonitorCanvasGeometry.zone(x: preview.hotX, y: preview.hotY, width: preview.hotWidth,
                                                              height: preview.hotHeight, in: usable)
-                    Rectangle()
-                        .strokeBorder(AOMColor.text, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                        .strokeBorder(contrast == .increased ? AOMColor.text : Color.white, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                         .frame(width: drop.width, height: drop.height)
                         .offset(x: drop.minX, y: drop.minY)
                 }
@@ -286,9 +293,7 @@ struct AOMMonitorCanvas: View {
                 }) { zone in
                     let rect = AOMMonitorCanvasGeometry.zone(x: zone.targetX, y: zone.targetY, width: zone.targetWidth,
                                                              height: zone.targetHeight, in: usable)
-                    Rectangle()
-                        .fill(AOMColor.accent.opacity(0.14))
-                        .overlay { Rectangle().strokeBorder(AOMColor.accent.opacity(0.6), lineWidth: 1) }
+                    zoneShape(filled: 0.34)
                         .frame(width: rect.width, height: rect.height)
                         .offset(x: rect.minX, y: rect.minY)
                         .help(zone.name)
@@ -315,6 +320,17 @@ struct AOMMonitorCanvas: View {
         .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
         .accessibilityAction { select(monitor.id) }
     }
+
+    /// A zone as the window it will hold: a light pane with an edge, inset so
+    /// neighbours don't touch.
+    private func zoneShape(filled: Double) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+        return shape.fill(contrast == .increased ? AOMColor.accent.opacity(0.2) : Color.white.opacity(filled))
+            .overlay(shape.strokeBorder(contrast == .increased ? AOMColor.accent : Color.white.opacity(0.9), lineWidth: 1.5))
+            .padding(1.5)
+    }
+
+    private static let dockTints: [AOMTint] = [.blue, .green, .orange, .purple, .graphite]
 
     /// Pure: the Dock drawn in the strip under the usable area, centred, as
     /// wide as a Dock with a handful of apps; nil when the Dock isn't there.
@@ -413,10 +429,7 @@ struct AOMMonitorCanvas: View {
             ForEach(Array(previews.enumerated()), id: \.offset) { _, zone in
                 let rect = AOMMonitorCanvasGeometry.zone(x: zone.targetX, y: zone.targetY, width: zone.targetWidth,
                                                          height: zone.targetHeight, in: usable).insetBy(dx: 3, dy: 3)
-                let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
-                shape.fill(Color.accentColor.opacity(0.08))
-                    .overlay(shape.strokeBorder(Color.accentColor.opacity(0.55),
-                                                style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                zoneShape(filled: 0.34)
                     .frame(width: max(0, rect.width), height: max(0, rect.height))
                     .offset(x: rect.minX, y: rect.minY)
             }

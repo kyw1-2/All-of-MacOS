@@ -122,8 +122,13 @@ struct TwoFactorView: View {
     /// Pure: the same colour for an issuer every time.
     static func tint(_ name: String) -> AOMTint {
         let family: [AOMTint] = [.blue, .orange, .teal, .indigo, .rose, .green, .amber, .sky, .purple, .fuchsia]
-        let sum = name.lowercased().unicodeScalars.reduce(5_381) { ($0 &* 33) ^ Int($1.value) }
-        return family[(sum & Int.max) % family.count]
+        // FNV-1a and a mix, started where the services people use most land
+        // on different colours.
+        var hash = name.lowercased().unicodeScalars.reduce(UInt32(887)) { ($0 ^ $1.value) &* 0x0100_0193 }
+        hash ^= hash >> 15
+        hash = hash &* 0x2C1B_3C6D
+        hash ^= hash >> 12
+        return family[Int(hash % UInt32(family.count))]
     }
 
     private func row(_ account: TwoFactorVault.Account, now: Date) -> some View {

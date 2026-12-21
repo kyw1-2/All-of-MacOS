@@ -19,6 +19,7 @@ struct AOMPanelPagesView: View {
     let sessions: [AOMPanelSession]
     @Namespace private var thumb
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
@@ -49,7 +50,7 @@ struct AOMPanelPagesView: View {
                         .frame(maxWidth: .infinity, minHeight: AOMSize.rowSingle)
                         .background {
                             if chosen {
-                                Capsule().fill(AOMColor.overlaySurface)
+                                Capsule().fill(scheme == .dark ? AnyShapeStyle(Color.white.opacity(0.2)) : AnyShapeStyle(AOMColor.overlaySurface))
                                     .shadow(color: AOMColor.cardShadow.opacity(0.14), radius: 2, y: 1)
                                     .matchedGeometryEffect(id: "page", in: thumb)
                             }
@@ -271,10 +272,11 @@ struct AOMToolsPage: View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             grid
             if editing { gallery }
-            if !quickActions.isEmpty, !editing {
+            let more = quickActions.filter { !layout.covers(command: $0.id) }
+            if !more.isEmpty, !editing {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2, alignment: .top), count: 4),
                           spacing: AOMSpace.x2) {
-                    ForEach(quickActions) { action in
+                    ForEach(more) { action in
                         Button(action: action.onRun) { AOMPanelCommandKey(title: action.title, symbol: action.symbol) }
                             .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
                             .disabled(!action.isEnabled)

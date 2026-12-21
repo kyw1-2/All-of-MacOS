@@ -1040,7 +1040,7 @@ private struct SettingsSearchStrip: View {
         .frame(maxWidth: AOMSize.settingsColumn, minHeight: AOMSize.rowStandard, alignment: .leading)
         .padding(.horizontal, AOMSpace.pageMargin)
         .padding(.top, AOMSpace.x2)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("settings.scope", [
             "scope": results.scope?.rawValue ?? "all", "hasAlternatives": results.counts.count > 1,
@@ -1279,6 +1279,7 @@ struct SettingsHubView: View {
                maxWidth: .infinity, minHeight: SettingsHubMetrics.windowMinHeight,
                idealHeight: SettingsHubMetrics.windowIdealHeight, maxHeight: .infinity)
         .preferredColorScheme(colorScheme)
+        .background(AOMUnifiedToolbar())
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("settings.window", ["category": category.rawValue, "search": isSearching])
 #endif
@@ -1314,7 +1315,7 @@ struct SettingsHubView: View {
         .listStyle(.sidebar)
         // Row size and text follow the system sidebar size (design-336 b.10).
         // 9.0-g: a fixed 200 pt sidebar, as in System Settings.
-        .navigationSplitViewColumnWidth(AOMSize.settingsSidebar)
+        .navigationSplitViewColumnWidth(min: AOMSize.settingsSidebar, ideal: AOMSize.settingsSidebar, max: AOMSize.settingsSidebar)
         .toolbar(removing: .sidebarToggle)
     }
 
@@ -1432,7 +1433,7 @@ struct SettingsHubView: View {
                     .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
                     .padding(.horizontal, AOMSpace.pageMargin)
                     .padding(.top, AOMSpace.x4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
                 switch category {
                 case .shortcuts:
                     ShortcutsSettingsView(showsBanner: false,
@@ -1494,13 +1495,13 @@ struct SettingsHubView: View {
                 .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.x4)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
                 if !isSearching || hits.contains(where: { !$0.navigationOnly }) {
                     footer
                         .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
                         .padding(.horizontal, AOMSpace.pageMargin)
                         .padding(.bottom, AOMSpace.x6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .center)
                 }
             }
             .scrollIndicators(.aomQuiet)
@@ -1766,6 +1767,24 @@ struct SettingsSectionGroup: Identifiable {
 }
 
 /// Settings window sizes the shared scale does not name.
+/// One toolbar row with the pane's title at its leading edge, as in System
+/// Settings. A SwiftUI `Settings` scene gives its window the preference style
+/// (a centred title over a second row) whatever the scene asks for.
+private struct AOMUnifiedToolbar: NSViewRepresentable {
+    private final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            apply()
+            // The scene sets its own style once more after the view arrives.
+            DispatchQueue.main.async { [weak self] in self?.apply() }
+        }
+        func apply() { if let window, window.toolbarStyle != .unified { window.toolbarStyle = .unified } }
+    }
+
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ view: NSView, context: Context) { (view as? Probe)?.apply() }
+}
+
 enum SettingsHubMetrics {
     // 9.0-g: 780 × 560, down to 680 × 480 (System Settings' proportions).
     static let windowMinWidth: CGFloat = AOMSize.settingsWindowMin.width

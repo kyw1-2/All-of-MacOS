@@ -225,6 +225,7 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
     @ViewBuilder var detail: Detail
     @ViewBuilder var inspector: InspectorContent
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.aomPageTab) private var pageTab
     @State private var arrangement: AOMWorkbenchArrangement = .listDetail
     @State private var didMeasure = false
@@ -343,6 +344,8 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
                 return .handled
             }
             .frame(width: compact ? available : listShown)
+            // 9.0: a list is paper beside the page's grey, as in Mail and Notes.
+            .background(scheme == .dark ? Color.clear : AOMColor.object)
             .frame(width: listVisible ? (compact ? available : listShown) : 0)
             .opacity(listVisible ? 1 : 0)
             .disabled(!listVisible)

@@ -97,10 +97,15 @@ private struct AOMSkyBackdrop: View {
         .accessibilityHidden(true)
     }
 
+    /// Only in the open sky between the greeting and the next thing, above the
+    /// day: a star beside a word reads as a full stop.
     private var stars: some View {
         Canvas { context, size in
+            let clear = CGRect(x: AOMSize.skyNext + AOMSpace.x10, y: 0,
+                               width: size.width - 2 * (AOMSize.skyNext + AOMSpace.x10), height: size.height * 0.56)
+            guard clear.width > 0 else { return }
             for star in AOMDaySky.stars {
-                let spot = CGRect(x: star.x * size.width, y: star.y * size.height, width: star.size, height: star.size)
+                let spot = CGRect(x: clear.minX + star.x * clear.width, y: star.y * clear.height, width: star.size, height: star.size)
                 context.fill(Path(ellipseIn: spot), with: .color(.white.opacity(0.8 * sky.starlight)))
             }
         }
@@ -172,10 +177,13 @@ private struct AOMSkyRibbon: View {
         let w = max(AOMSpace.x2, width * (AOMDayRibbon.position(block.end) - AOMDayRibbon.position(block.start)))
         return HStack(spacing: AOMSpace.x1) {
             Capsule().fill(AOMDayRibbonView.color(block.kind)).frame(width: 3)
-            Text(block.title)
-                .font(AOMFont.caption.weight(.medium))
-                .foregroundStyle(past ? Color.white : Color.black.opacity(0.86))
-                .lineLimit(1)
+            // Too narrow for a word: the bar and the tooltip name it.
+            if w >= AOMSize.ribbonLabelMin {
+                Text(block.title)
+                    .font(AOMFont.caption.weight(.medium))
+                    .foregroundStyle(past ? Color.white : Color.black.opacity(0.86))
+                    .lineLimit(1)
+            }
             Spacer(minLength: 0)
         }
         .padding(.leading, AOMSpace.x0_5)
@@ -184,6 +192,7 @@ private struct AOMSkyRibbon: View {
         .background(.white.opacity(past ? 0.18 : 0.94), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
         .clipped()
         .offset(x: x, y: CGFloat(block.lane) * AOMSize.ribbonLane)
+        .help("\(block.title), \(AOMDayRibbonView.clock(block.start)) to \(AOMDayRibbonView.clock(block.end))")
         .accessibilityElement()
         .accessibilityLabel("\(block.title), \(AOMDayRibbonView.clock(block.start)) to \(AOMDayRibbonView.clock(block.end))")
     }

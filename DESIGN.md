@@ -339,8 +339,8 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   ring, one not on screen is said so in words. A drag held 0.25 s over a closed pinboard or folder opens it
   (`AOMSpringLoader`; Reduce Motion keeps the hold and drops only the animation, so a passing drag never opens
   anything) and a sentence says what the drop will do; letting go elsewhere puts the view back. A state in a chain
-  (the Audio signal path) is a word plus a border: solid Applied, dashed Saved, hatched Off or Bypassed, a lock for
-  Unavailable. Controls over a floating pin or card follow the pointer's distance (`AOMApproachChrome`: full
+  (the Audio signal path) is a word at the end of its line, and the stage's tile has its colour only while it is
+  applied (9.0; dashed and hatched boxes before). Controls over a floating pin or card follow the pointer's distance (`AOMApproachChrome`: full
   within 40 pt of an edge, dim after 2 s still, full for keyboard and VoiceOver focus, none on a locked pin); the
   content and its source line never fade. Guides while moving annotations show only during the drag and say
   distances in pixels.

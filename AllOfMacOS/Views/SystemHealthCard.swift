@@ -6,10 +6,34 @@ import SwiftUI
 /// it (CleanMyMac's Smart Care and Sensei show a score; neither says why).
 struct SystemHealthCard: View {
     @ObservedObject var monitor: SystemStatusMonitor
+    @ObservedObject private var battery = HardwareCareModel.shared
     let resolve: (AOMMacHealth.Area) -> Void
+
+    init(monitor: SystemStatusMonitor, resolve: @escaping (AOMMacHealth.Area) -> Void) {
+        self.monitor = monitor
+        self.resolve = resolve
+    }
 
     var body: some View {
         let health = AOMPanelStatus.health(monitor)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: AOMSpace.x6) {
+                score(health).frame(minWidth: AOMSize.detailMinimum)
+                AOMMeterRings(meters: AOMPanelStatus.meters(monitor, battery)).frame(width: AOMSize.healthMeters)
+            }
+            score(health)
+        }
+        .padding(AOMSpace.x5)
+        .aomCardBackground(radius: AOMRadius.hero)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Mac Health, \(health.score) of 100, \(health.word)")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("tools.health", ["score": health.score, "findings": health.findings.count])
+#endif
+    }
+
+    /// The ring, the word, and what costs points.
+    private func score(_ health: AOMMacHealth) -> some View {
         HStack(alignment: .center, spacing: AOMSpace.x6) {
             ZStack {
                 AOMRing(fraction: Double(health.score) / 100, tint: tint(health.score), lineWidth: 12)
@@ -31,13 +55,6 @@ struct SystemHealthCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(AOMSpace.x5)
-        .aomCardBackground(radius: AOMRadius.hero)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Mac Health, \(health.score) of 100, \(health.word)")
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("tools.health", ["score": health.score, "findings": health.findings.count])
-#endif
     }
 
     private func row(_ finding: AOMMacHealth.Finding) -> some View {

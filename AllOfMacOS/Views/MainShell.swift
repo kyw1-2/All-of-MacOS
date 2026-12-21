@@ -438,6 +438,7 @@ struct AOMSidebar: View, Equatable {
     private var settingsButton: some View {
         Button { openSettings() } label: {
             Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
+                .foregroundStyle(.secondary)
                 .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                 .contentShape(Rectangle())
         }
@@ -473,9 +474,11 @@ struct AOMSidebar: View, Equatable {
             Button("Setup Guide") { AOMGuideRequest.shared.show() }
         } label: {
             Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                .foregroundStyle(.secondary)
                 .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                 .contentShape(Rectangle())
         }
+        .tint(.secondary)
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()

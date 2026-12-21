@@ -453,7 +453,7 @@ struct FolderRulesListColumn: View {
     private func folderRow(_ folder: FolderRuleFolder, rules: [FolderRule]) -> some View {
         let problem = engine.folderStates[folder.id]?.problem
         return HStack(spacing: AOMSpace.x2) {
-            Image(systemName: "folder.fill").font(AOMFont.section).symbolRenderingMode(.hierarchical)
+            AOMIconTile("folder.fill", tint: .sky, active: problem == nil)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(folder.name).font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
                 if let problem {

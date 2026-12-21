@@ -19,7 +19,8 @@ struct AOMRecapPoster: View {
             HStack(alignment: .bottom, spacing: AOMSpace.x8) {
                 words
                 Spacer(minLength: 0)
-                bars.frame(width: AOMSize.recapBars.width)
+                // Clear of the button in the corner.
+                bars.frame(width: AOMSize.recapBars.width).padding(.top, save == nil || exporting ? 0 : AOMSpace.x7)
             }
             VStack(alignment: .leading, spacing: AOMSpace.x5) {
                 words
@@ -92,6 +93,7 @@ struct AOMRecapPoster: View {
                     Text(day.count > 0 ? day.count.formatted() : " ").font(AOMFont.callout.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
                     RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                         .fill(.white.opacity(isToday ? 1 : day.count > 0 ? 0.62 : 0.22))
+                        .frame(maxWidth: AOMSize.recapColumnMax)
                         .frame(height: max(AOMSpace.x1, AOMSize.recapBars.height * CGFloat(day.count) / CGFloat(busiest)))
                     Text(isToday ? "Today" : day.start.formatted(.dateTime.weekday(.abbreviated)))
                         .font(AOMFont.callout.weight(isToday ? .bold : .regular))

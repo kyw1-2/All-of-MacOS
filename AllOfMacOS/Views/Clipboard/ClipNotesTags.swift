@@ -37,18 +37,24 @@ struct ClipNotesTagsEditor: View {
 
     private var tagsRow: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            HStack(spacing: AOMSpace.x1) {
+            HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "tag").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
+                TextField("Add tag", text: $tagInput)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 140)
+                    .focused($tagFocused)
+                    .onSubmit { addTyped() }
+                    .help("Type a tag and press Return. Commas add several; # is optional.")
                 ScrollView(.horizontal) {
                     HStack(spacing: AOMSpace.x1) {
                         ForEach(entry.tagList, id: \.self) { tag in
-                            HStack(spacing: 2) {
-                                Text(tag).font(AOMFont.callout)
-                                Button { remove(tag) } label: { Image(systemName: "xmark").font(AOMFont.caption) }
+                            HStack(spacing: AOMSpace.x1) {
+                                Text(tag).font(AOMFont.callout.weight(.medium))
+                                Button { remove(tag) } label: { Image(systemName: "xmark").font(AOMFont.badge) }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("Remove tag \(tag)")
                             }
-                            .padding(.horizontal, AOMSpace.x2).padding(.vertical, 2)
+                            .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5).padding(.vertical, AOMSpace.x1)
                             .background(AOMColor.sunken, in: Capsule())
                         }
                     }
@@ -56,12 +62,6 @@ struct ClipNotesTagsEditor: View {
                 .scrollIndicators(.never)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(ClipboardTags.accessibilityLabel(entry.tagList))
-                TextField("Add tag", text: $tagInput)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 140)
-                    .focused($tagFocused)
-                    .onSubmit { addTyped() }
-                    .help("Type a tag and press Return. Commas add several; # is optional.")
             }
             if !suggestions.isEmpty {
                 HStack(spacing: AOMSpace.x1) {

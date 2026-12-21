@@ -290,7 +290,7 @@ enum AOMPanelTileState {
         // 8.3 (UI pass; Paste and Maccy lead with the history itself): the
         // switch already says it saves; the line says what it holds.
         if expiring > 0 { return "\(expiring) expire in 1 h" }
-        return saved > 0 ? "\(saved.formatted()) saved" : "Nothing saved yet"
+        return saved > 0 ? "\(saved.formatted()) saved" : "No copies yet"
     }
 }
 

@@ -42,13 +42,15 @@ fi
 real_pictures() { # snapshot folder, name
   [ "${GITHUB_ACTIONS:-}" = true ] || return 0
   mkdir -p "$OUT/real"
-  local n=0 f where
+  local n=0 f number
   for f in "$1"/window-*.json; do
     [ -f "$f" ] || continue
-    where="$(python3 -I -c 'import json, sys
-r = json.load(open(sys.argv[1])).get("screenRect") or []
-print(",".join(str(int(v)) for v in r) if len(r) == 4 and min(r[2:]) > 0 else "")' "$f")"
-    [ -n "$where" ] && /usr/sbin/screencapture -x -R"$where" "$OUT/real/$2-w$n.png" 2>/dev/null
+    number="$(python3 -I -c 'import json, sys
+n = json.load(open(sys.argv[1])).get("windowNumber") or 0
+print(int(n) if int(n) > 0 else "")' "$f")"
+    # The window alone, as the window server composites it, even where another
+    # one covers it or the display is smaller.
+    [ -n "$number" ] && /usr/sbin/screencapture -x -l"$number" "$OUT/real/$2-w$n.png" 2>/dev/null
     n=$((n+1))
   done
 }
@@ -419,7 +421,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     done
   fi
   if wants menubarpanel; then
-    MIN_WINDOWS=2 shot "menubarpanel-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-activate
+    MIN_WINDOWS=2 shot "menubarpanel-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-journey --aom-preview-activate
     check_menu "menubarpanel-$mode"
   fi
   if wants island; then

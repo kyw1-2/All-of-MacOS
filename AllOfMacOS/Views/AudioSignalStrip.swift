@@ -3,19 +3,20 @@ import SwiftUI
 
 // 8.16 (feature spec N04): the signal path, read only. What the selected
 // app's sound passes through, top to bottom as a channel strip reads (UAD
-// and Logic inserts, Line 6 HX's dashed outline for a bypassed block,
-// SoundSource and Audio Hijack chains). Each block says its state in a
-// word and a border, never colour alone; a click goes to its control.
+// and Logic inserts, SoundSource and Audio Hijack chains). Each stage is an
+// icon tile on one line with its state in a word; the tile has its colour
+// only while the stage is applied. A click goes to its control.
+// 9.0: they were dashed and hatched boxes, which read as a wiring diagram.
 
 enum AudioSignalStrip {
     enum State: String, Equatable {
-        /// In the path now: a solid border.
+        /// In the path now.
         case applied = "Applied"
-        /// Kept for when mixing applies again: a dashed border.
+        /// Kept for when mixing applies again.
         case saved = "Saved"
-        /// Present but switched off or neutral: hatched and dim.
+        /// Present but switched off or neutral.
         case off = "Off"
-        /// Skipped by the route (HomePod over AirPlay): hatched and dim.
+        /// Skipped by the route (HomePod over AirPlay).
         case bypassed = "Bypassed"
         /// This app has no settings of its own: a lock.
         case unavailable = "Unavailable"
@@ -33,6 +34,30 @@ enum AudioSignalStrip {
             case .equalizer: return "Equalizer"
             case .outputEffect: return "Output Effect"
             case .output: return "Output"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .source: return "app.fill"
+            case .volume: return "speaker.wave.2.fill"
+            case .boost: return "bolt.fill"
+            case .balance: return "arrow.left.and.right"
+            case .equalizer: return "slider.vertical.3"
+            case .outputEffect: return "sparkles"
+            case .output: return "hifispeaker.fill"
+            }
+        }
+
+        var tint: AOMTint {
+            switch self {
+            case .source: return .blue
+            case .volume: return .fuchsia
+            case .boost: return .amber
+            case .balance: return .teal
+            case .equalizer: return .purple
+            case .outputEffect: return .indigo
+            case .output: return .steel
             }
         }
 
@@ -124,8 +149,9 @@ struct AudioSignalStripView: View {
             ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
                 blockView(block)
                 if index < blocks.count - 1 {
-                    Image(systemName: "arrow.down").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                        .frame(maxWidth: .infinity).frame(height: AOMSpace.x3)
+                    // The wire from one tile to the next.
+                    Capsule().fill(AOMColor.hairline).frame(width: 2, height: AOMSpace.x2)
+                        .frame(width: AOMIcon.sidebarTile)
                         .accessibilityHidden(true)
                 }
             }
@@ -157,9 +183,10 @@ struct AudioSignalStripView: View {
 
     private func blockLabel(_ block: AudioSignalStrip.Block) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            Text(block.kind.title).aomText(AOMFont.callout.weight(.medium), AOMColor.text).lineLimit(1)
+            AOMIconTile(block.kind.symbol, tint: block.kind.tint, active: block.state == .applied)
+            Text(block.kind.title).aomText(AOMFont.body.weight(.medium), AOMColor.text).lineLimit(1)
             if !block.value.isEmpty {
-                Text(block.value).aomText(AOMFont.callout, AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
+                Text(block.value).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: AOMSpace.x1)
             if block.kind == .source, let level, block.state == .applied {
@@ -167,9 +194,7 @@ struct AudioSignalStripView: View {
             }
             if block.showsState || block.state == .unavailable { AudioSignalStateTag(state: block.state) }
         }
-        .padding(.horizontal, AOMSpace.x2)
-        .frame(minHeight: AOMSize.rowSingle)
-        .background(AudioSignalBlockShape(state: block.state))
+        .frame(minHeight: AOMIcon.sidebarTile + AOMSpace.x1)
         .contentShape(Rectangle())
     }
 }
@@ -185,46 +210,6 @@ private struct AudioSignalStateTag: View {
         }
         .aomText(AOMFont.caption, state == .applied ? AOMColor.text : AOMColor.textGuide)
         .fixedSize()
-    }
-}
-
-/// Solid for Applied, dashed for Saved, hatched and dim for Off and
-/// Bypassed, a plain well for Unavailable.
-private struct AudioSignalBlockShape: View {
-    let state: AudioSignalStrip.State
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-        switch state {
-        case .applied:
-            shape.fill(AOMColor.group).overlay(shape.strokeBorder(AOMColor.text.opacity(0.55), lineWidth: 1.5))
-        case .saved:
-            shape.fill(AOMColor.group.opacity(0.6))
-                .overlay(shape.strokeBorder(AOMColor.textSecondary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
-        case .off, .bypassed:
-            shape.fill(AOMColor.sunken)
-                .overlay(AudioSignalHatch().clipShape(shape).opacity(0.5))
-                .overlay(shape.strokeBorder(AOMColor.chromeRim, lineWidth: 1))
-                .opacity(0.8)
-        case .unavailable:
-            shape.fill(AOMColor.sunken).overlay(shape.strokeBorder(AOMColor.chromeRim, lineWidth: 1))
-        }
-    }
-}
-
-private struct AudioSignalHatch: View {
-    var body: some View {
-        Canvas { context, size in
-            var path = Path()
-            var x: CGFloat = -size.height
-            while x < size.width {
-                path.move(to: CGPoint(x: x, y: size.height))
-                path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                x += 6
-            }
-            context.stroke(path, with: .color(AOMColor.textGuide), lineWidth: 1)
-        }
-        .accessibilityHidden(true)
     }
 }
 

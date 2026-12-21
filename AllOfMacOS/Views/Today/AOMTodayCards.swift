@@ -94,25 +94,7 @@ struct AOMTodayMacCard: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Open System Tools")
         }) {
-            HStack(alignment: .top, spacing: AOMSpace.x2) {
-                ForEach(AOMPanelStatus.meters(monitor, battery)) { meter in
-                    VStack(spacing: AOMSpace.x1) {
-                        ZStack {
-                            AOMRing(fraction: meter.fraction ?? 0, tint: AOMPanelMeterCell.tint(meter), lineWidth: 6)
-                            Image(systemName: meter.level == .normal ? meter.symbol : "exclamationmark.triangle.fill")
-                                .foregroundStyle(meter.level == .normal ? AOMColor.textGuide : AOMColor.warningText)
-                                .imageScale(.medium)
-                        }
-                        .frame(width: AOMSize.ringSmall, height: AOMSize.ringSmall)
-                        Text(meter.value).aomText(AOMFont.metric, AOMColor.text).lineLimit(1).minimumScaleFactor(0.7)
-                        Text(meter.title).aomText(AOMFont.caption, AOMColor.textGuide).lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(meter.spoken)
-                    .help(meter.title + ": " + meter.value + ", " + meter.note.lowercased())
-                }
-            }
+            AOMMeterRings(meters: AOMPanelStatus.meters(monitor, battery))
         }
         .aomOnPageVisibilityChange { visible in
             guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
@@ -121,6 +103,34 @@ struct AOMTodayMacCard: View {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.mac", ["score": health.score, "word": health.word])
 #endif
+    }
+}
+
+/// Processor, memory, disk and battery as four small rings with their figures:
+/// Today's This Mac card and System Tools' health card.
+struct AOMMeterRings: View {
+    let meters: [AOMPanelStatus.Meter]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: AOMSpace.x2) {
+            ForEach(meters) { meter in
+                VStack(spacing: AOMSpace.x1) {
+                    ZStack {
+                        AOMRing(fraction: meter.fraction ?? 0, tint: AOMPanelMeterCell.tint(meter), lineWidth: 6)
+                        Image(systemName: meter.level == .normal ? meter.symbol : "exclamationmark.triangle.fill")
+                            .foregroundStyle(meter.level == .normal ? AOMColor.textGuide : AOMColor.warningText)
+                            .imageScale(.medium)
+                    }
+                    .frame(width: AOMSize.ringSmall, height: AOMSize.ringSmall)
+                    Text(meter.value).aomText(AOMFont.metric, AOMColor.text).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(meter.title).aomText(AOMFont.caption, AOMColor.textGuide).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(meter.spoken)
+                .help(meter.title + ": " + meter.value + ", " + meter.note.lowercased())
+            }
+        }
     }
 }
 
