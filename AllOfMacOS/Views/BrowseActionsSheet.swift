@@ -129,9 +129,10 @@ struct BrowseActionsSheet: View {
 
     private var sidebar: some View {
         List(selection: Binding<Section?>(get: { section }, set: { if let value = $0 { section = value } })) {
-            Label("Favorites & Recent", systemImage: "star").tag(Section.quick)
+            Label { Text("Favorites & Recent") } icon: { AOMIconTile("star.fill", tint: .amber, size: AOMIcon.listBadge) }
+                .tag(Section.quick)
             ForEach(ActionCategory.allCases) { category in
-                Label(category.rawValue, systemImage: category.iconName)
+                Label { Text(category.rawValue) } icon: { AOMIconTile(category.iconName, tint: category.tint, size: AOMIcon.listBadge) }
                     .tag(Section.category(category))
             }
         }
@@ -149,7 +150,7 @@ struct BrowseActionsSheet: View {
                         // 6.1: mark, name and one line on what it does, so the
                         // list answers "which one?" without selecting each.
                         HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
-                            AOMAppIcon(AOMIdentity(symbol: type.iconName, color: AOMModule.automation.hue), size: 26)
+                            AOMIconTile(type.iconName, tint: type.category.tint, size: AOMIcon.launcherTile)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(type.rawValue)
                                     .font(AOMFont.body.weight(.medium))

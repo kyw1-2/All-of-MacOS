@@ -31,7 +31,6 @@ final class AOM90MenuBarTests: XCTestCase {
         XCTAssertFalse(icons.has(.system))
         XCTAssertFalse(icons.has(.tools))
         XCTAssertEqual(AOMPanelPage.allCases, [.now, .system, .tools])
-        XCTAssertEqual(AOMPanelPage.allCases.filter(\.defaultIcon), [.now])
     }
 
     func testIconsPersistAndNowCannotBeRemoved() {
@@ -47,15 +46,6 @@ final class AOM90MenuBarTests: XCTestCase {
         XCTAssertEqual(Set(AOMStatusItemName.all).count, 4)
         XCTAssertTrue(AOMStatusItemName.all.contains(AOMStatusItemName.system))
         XCTAssertTrue(AOMStatusItemName.all.contains(AOMStatusItemName.tools))
-    }
-
-    /// Metering only while the panel is open on System, every 2 s.
-    func testMeteringOnlyWhileSystemShows() {
-        XCTAssertEqual(AOMPanelMetering.interval, 2)
-        XCTAssertTrue(AOMPanelMetering.runs(panelShown: true, page: .system))
-        XCTAssertFalse(AOMPanelMetering.runs(panelShown: false, page: .system))
-        XCTAssertFalse(AOMPanelMetering.runs(panelShown: true, page: .now))
-        XCTAssertFalse(AOMPanelMetering.runs(panelShown: true, page: .tools))
     }
 
     // MARK: Tools grid

@@ -119,20 +119,6 @@ final class AOM7402Tests: XCTestCase {
         XCTAssertEqual(AOMMainTab.displayOrder[9].pageShortcutLabel, "⌥⌘1")
     }
 
-    // MARK: C11: an activity line says what ran
-
-    func testARunOfADeletedAutomationStillSaysWhatRan() {
-        let id = UUID()
-        let named = GestureEvent(gesture: "⌘K", timestamp: Date(), fired: true, triggerID: id, triggerName: "Open KakaoTalk")
-        XCTAssertEqual(WorkspaceRunAttribution.title(named, trigger: nil), "Ran “Open KakaoTalk” (deleted)")
-        let unnamed = GestureEvent(gesture: "⌘K", timestamp: Date(), fired: true, triggerID: id)
-        XCTAssertEqual(WorkspaceRunAttribution.title(unnamed, trigger: nil), "Ran a deleted automation (⌘K)")
-        let trigger = Trigger(name: "Open KakaoTalk", input: .keyboardShortcut(KeyboardShortcut(keyCode: 40, modifiers: .command)))
-        XCTAssertEqual(WorkspaceRunAttribution.title(unnamed, trigger: trigger), "Ran “\(trigger.displayName)”")
-        let old = GestureEvent(gesture: "Three-Finger Tap", timestamp: Date(), fired: true)
-        XCTAssertEqual(WorkspaceRunAttribution.title(old, trigger: nil), "Ran Three-Finger Tap")
-    }
-
     // MARK: D15, D16: deleting a preset asks; Undo outlives the toast
 
     func testAnUndoToastReplacedByAnotherGoesToEditUndo() {

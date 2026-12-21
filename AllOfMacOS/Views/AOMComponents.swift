@@ -168,7 +168,7 @@ struct AOMPageHeader<Trailing: View>: View {
                     AOMHeroBand(identity: pageTab.identity, active: active) {
                         headerText.frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    trailingControls.padding(.leading, AOMSpace.rowInset + AOMIcon.heroMark + AOMSpace.x3)
+                    trailingControls.padding(.leading, AOMSpace.rowInset + AOMIcon.actionTile + AOMSpace.x3)
                 }
             }
         } else {
@@ -796,20 +796,18 @@ struct AOMStatusPill: View {
 
 // MARK: - Module badge and tile
 
-/// A module or item mark (5.0): the module's identity — its filled symbol in
-/// white on the module's hue — or, for a plain symbol, the same mark in the
-/// hue of the page it sits on (graphite outside the main window). An
-/// inactive mark desaturates.
+/// A module's icon tile, or a plain symbol's in the colour of the page it sits
+/// on (graphite outside the main window).
 struct AOMModuleBadge: View {
     let symbol: String
-    var color: Color?
+    var tint: AOMTint?
     var size: CGFloat = AOMIcon.tileBadge
     var active = true
     @Environment(\.aomPageTab) private var pageTab
 
     init(_ module: AOMModule, size: CGFloat = AOMIcon.tileBadge, active: Bool = true) {
         self.symbol = module.identity.symbol
-        self.color = module.identity.color
+        self.tint = module.tint
         self.size = size
         self.active = active
     }
@@ -821,265 +819,8 @@ struct AOMModuleBadge: View {
     }
 
     var body: some View {
-        let pageColor = pageTab.map { $0.identity.color }
-        AOMAppIcon(AOMIdentity(symbol: symbol, color: color ?? pageColor ?? AOMBrand.graphite),
-                   size: size, active: active)
+        AOMIconTile(symbol, tint: tint ?? pageTab?.identity.tint ?? .graphite, size: size, active: active)
     }
-}
-
-/// A Workspace module row: glyph, name over status, the live figure and the
-/// module's switch.
-struct AOMModuleTile<Control: View, MenuItems: View>: View {
-    let module: AOMModule
-    let metric: String
-    var unit: String?
-    let status: String
-    var statusTone: AOMTone?
-    /// 7.32: the last 7 days, oldest first (runs, captures, copies), drawn as
-    /// a line in the tool's hue beside the figure.
-    var history: [Int]?
-    var active = true
-    var running = false
-    let open: () -> Void
-    /// 7.11 (spec §3): the card's commands also behind a visible button, not
-    /// only the right-click menu.
-    var menuButton = false
-    @ViewBuilder var control: Control
-    @ViewBuilder var menuItems: MenuItems
-    @Environment(\.workspaceCardLayout) private var isCard
-    @State private var hovering = false
-
-    init(_ module: AOMModule, metric: String, unit: String? = nil, status: String, statusTone: AOMTone? = nil,
-         history: [Int]? = nil,
-         active: Bool = true, running: Bool = false, menuButton: Bool = false, open: @escaping () -> Void,
-         @ViewBuilder control: () -> Control, @ViewBuilder menu: () -> MenuItems) {
-        self.module = module
-        self.metric = metric
-        self.unit = unit
-        self.status = status
-        self.statusTone = statusTone
-        self.history = history
-        self.active = active
-        self.running = running
-        self.open = open
-        self.control = control()
-        self.menuItems = menu()
-        self.menuButton = menuButton
-    }
-
-    /// Warning, danger and recording statuses carry their glyph and text colour.
-    private var emphasisedTone: AOMTone? {
-        guard let statusTone, statusTone != .neutral, statusTone != .success else { return nil }
-        return statusTone
-    }
-
-    /// The name and state take priority over the optional count and chart.
-    /// VoiceOver and the tooltip still get the unit when a short card cannot.
-    private var spokenSummary: String {
-        let count = [metric, unit].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-        return [module.title, count, status].filter { !$0.isEmpty }.joined(separator: ", ")
-    }
-
-    var body: some View {
-        // One page target behind the readout. The menu and control are
-        // siblings, not nested inside the button that opens the tool.
-        let height = isCard ? AOMSize.toolCardHeight : AOMSize.moduleRowHeight
-        ZStack {
-            Button(action: open) {
-                Color.clear.frame(maxWidth: .infinity, minHeight: height, maxHeight: .infinity)
-            }
-            .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.well))
-            .accessibilityLabel(spokenSummary)
-            .accessibilityHint("Opens \(module.title)")
-            .help(spokenSummary)
-
-            if isCard { card } else { row }
-        }
-        .frame(minHeight: height, maxHeight: isCard ? nil : height)
-        // 7.46: a tool is an object: its own card, one step above the group.
-        .aomObjectCard()
-        .onHover { hovering = $0 }
-        .contextMenu {
-            Button("Open \(module.title)", action: open)
-            menuItems
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private var glyph: some View {
-        AOMToolGlyph(AOMIdentity(symbol: module.symbol, color: module.hue), active: active)
-            .allowsHitTesting(false)
-    }
-
-    private var row: some View {
-        HStack(spacing: AOMSpace.x2) {
-            glyph
-            readout
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            controls
-        }
-        .padding(.horizontal, AOMSpace.rowInset)
-        .frame(maxHeight: .infinity)
-    }
-
-    /// A narrow tile has two separate lines for its title and its state.
-    /// Controls never compete with a long device name or a recovery message.
-    private var card: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            HStack(spacing: AOMSpace.x2) {
-                glyph
-                if let history, history.contains(where: { $0 > 0 }) {
-                    AOMSparkline(counts: history, tint: active ? module.hue : AOMColor.textTertiary)
-                        .frame(maxWidth: AOMSpace.x12, maxHeight: AOMIcon.row)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                Spacer(minLength: 0)
-                controls
-            }
-            .frame(height: AOMIcon.hitArea)
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                ViewThatFits(in: .horizontal) {
-                    if !metric.isEmpty && metric != "0" {
-                        if unit != nil { cardHeading(showUnit: true) }
-                        cardHeading(showUnit: false)
-                    }
-                    toolName
-                }
-                statusLine
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-        .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, AOMSpace.x2)
-    }
-
-    private func cardHeading(showUnit: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-            toolName.fixedSize()
-            Spacer(minLength: 0)
-            figure(showUnit: showUnit)
-        }
-    }
-
-    private var controls: some View {
-        HStack(spacing: AOMSpace.x2) {
-            // 7.24 (menu bar spec §4.3): every row keeps the same 22 pt
-            // slot here, with visible commands (these commands
-            // are also on right-click), so the controls form one column.
-            ZStack {
-                if menuButton {
-                    Menu { menuItems } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .aomText(AOMFont.callout, AOMColor.textSecondary)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .tint(AOMColor.textSecondary)
-                    .opacity(hovering ? 1 : 0.85)
-                    .fixedSize()
-                    .help("\(module.title) commands")
-                    .accessibilityLabel("\(module.title) commands")
-                }
-            }
-            .frame(width: 22)
-            control
-                .labelsHidden()
-                .toggleStyle(AOMRowSwitchStyle())
-                .controlSize(.small)
-                .fixedSize()
-                .frame(width: AOMSize.moduleControlSlot, alignment: .trailing)
-        }
-    }
-
-    /// Fit the actual labels, not the nominal width of the tile. A large
-    /// count, a long audio route or a larger type size must drop the chart
-    /// and then the unit before taking space from the tool's name and state.
-    @ViewBuilder
-    private var readout: some View {
-        let hasFigure = !metric.isEmpty && metric != "0"
-        ViewThatFits(in: .horizontal) {
-            if let history, history.contains(where: { $0 > 0 }) {
-                HStack(spacing: AOMSpace.x2) {
-                    lines.fixedSize()
-                    Spacer(minLength: 0)
-                    AOMSparkline(counts: history, tint: active ? module.hue : AOMColor.textTertiary)
-                        .frame(width: 64, height: 22)
-                    if hasFigure { figure(showUnit: true) }
-                }
-            }
-            if hasFigure {
-                if unit != nil {
-                    HStack(spacing: AOMSpace.x2) {
-                        lines.fixedSize()
-                        Spacer(minLength: 0)
-                        figure(showUnit: true)
-                    }
-                }
-                HStack(spacing: AOMSpace.x2) {
-                    lines.fixedSize()
-                    Spacer(minLength: 0)
-                    figure(showUnit: false)
-                }
-            }
-            lines
-        }
-    }
-
-    private func figure(showUnit: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
-            Text(metric)
-                .aomText(AOMFont.metric, active ? AOMColor.text : AOMColor.textSecondary)
-                .contentTransition(.numericText())
-            if showUnit, let unit {
-                Text(unit).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-            }
-        }
-        .lineLimit(1)
-        .fixedSize()
-    }
-
-    private var toolName: some View {
-        Text(module.title)
-            .aomText(isCard ? AOMFont.body.weight(.semibold) : AOMFont.headline, AOMColor.text)
-            .lineLimit(1)
-    }
-
-    private var statusLine: some View {
-        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
-            if let tone = emphasisedTone {
-                Image(systemName: tone.symbol)
-                    .imageScale(.small)
-                    .foregroundStyle(tone.color)
-                    .accessibilityHidden(true)
-            } else if active {
-                Circle()
-                    .fill(AOMColor.success)
-                    .frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                    .accessibilityHidden(true)
-            }
-            Text(status)
-                .aomText(AOMFont.caption, emphasisedTone?.textColor ?? AOMColor.textGuide)
-                .lineLimit(isCard ? 2 : 1)
-                .truncationMode(.tail)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var lines: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            toolName
-            statusLine
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-extension AOMModuleTile where MenuItems == EmptyView {
 }
 
 // MARK: - Destructive button
@@ -1194,10 +935,10 @@ struct AOMNotice<Actions: View>: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-        // 6.1: a card, not a coloured box — the tone lives in the glyph's
-        // tinted plate and a hairline in the tone (Linear's inline banners).
-        HStack(alignment: .center, spacing: AOMSpace.x2 + AOMSpace.x0_5) {
-            AOMAppIcon(AOMIdentity(symbol: semantic.symbol, color: semantic.color), size: 26, colored: true)
+        // 6.1: a card, not a coloured box — the tone lives in the icon tile
+        // and a hairline in the tone (Linear's inline banners).
+        HStack(alignment: .center, spacing: AOMSpace.x3) {
+            AOMIconTile(semantic.symbol, tint: semantic.tint, size: AOMIcon.launcherTile)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1276,7 +1017,7 @@ extension View {
 
 // MARK: - Hero band (7.14)
 
-/// The tool's identity mark beside a status sentence; off tools keep their colour, dimmed.
+/// The tool's icon tile beside a status sentence; grey while the tool is off.
 struct AOMHeroBand<Content: View>: View {
     let identity: AOMIdentity
     var active = true
@@ -1290,9 +1031,7 @@ struct AOMHeroBand<Content: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: AOMSpace.x3) {
-            // 7.18: the tool's own colour stays (identity, 7.14); off dims it.
-            AOMAppIcon(identity, size: AOMIcon.heroMark + AOMSpace.x1, active: true, style: .solid, colored: true)
-                .opacity(active ? 1 : 0.6)
+            AOMIconTile(identity: identity, size: AOMIcon.actionTile, active: active)
             content
         }
         .frame(minHeight: AOMSize.rowDetail)

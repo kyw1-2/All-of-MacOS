@@ -3,20 +3,20 @@ import AppKit
 import SwiftUI
 
 /// 9.0: the home. The sky at this hour with the greeting, the next thing and
-/// the day along its foot; then what comes next beside a Focus clock and the
-/// Mac's state; then what was captured and copied last; then six ways to
-/// start something. One hero, plain white cells under it, each with one job.
-///
-/// Second pass: the first drew a bold Expanded greeting, a grey ribbon and a
-/// table of "Planned" pills over grey boxes, and looked like a wireframe.
-struct AOMTodaySection: View {
+/// the day along its foot; anything that needs you right under it; then what
+/// comes next beside a Focus clock and the Mac's state; then ways to start
+/// something and what was made last. One hero, plain white cells under it,
+/// each with one job. Customize Today hides any of them but the sky and what
+/// needs you.
+struct AOMTodaySection<Alerts: View, Actions: View, Ideas: View>: View {
     let width: CGFloat
-    /// The engine's line ("Running", "Paused") and its preview receipt.
-    let status: String
-    let statusPreview: String
-    let modulesOn: Int
+    let hero: WorkspaceHeroState
+    @ObservedObject var layout: AOMWorkspaceLayout
     let recent: AOMTodayRecentCard
     let openPage: (AOMMainTab) -> Void
+    @ViewBuilder let alerts: Alerts
+    @ViewBuilder let actions: Actions
+    @ViewBuilder let ideas: Ideas
 
     @ObservedObject private var source = AOMTodaySource.shared
     @State private var showsAll = false
@@ -27,25 +27,17 @@ struct AOMTodaySection: View {
     var body: some View {
         let rows = source.board(now: clock)
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
-            AOMSkyCard(now: clock, greeting: greeting, status: statusLine, blocks: source.ribbon(now: clock),
+            AOMSkyCard(now: clock, greeting: greeting, status: hero.line, blocks: source.ribbon(now: clock),
                        nowHour: source.nowHour(clock), next: rows.first { $0.status != .past }, open: open)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 // The snapshot receipt for the engine's state.
-                .aomPreviewSection("workspace.status", ["state": statusPreview, "overview": true])
+                .aomPreviewSection("workspace.status", ["state": hero.previewName, "overview": true])
 #endif
-            let columns = width >= AOMSize.todayTwoColumns
-                ? AnyLayout(HStackLayout(alignment: .top, spacing: AOMSpace.x4))
-                : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x4))
-            columns {
-                board(rows)
-                VStack(spacing: AOMSpace.x4) {
-                    AOMTodayFocusCard { openPage(.focus) }
-                    AOMTodayMacCard { openPage(.tools) }
-                }
-                .frame(width: width >= AOMSize.todayTwoColumns ? AOMSize.todaySide : nil)
-            }
-            AOMTodayActions()
+            alerts
+            middle(rows)
+            actions
             if !recent.captures.isEmpty || !recent.clips.isEmpty { recent }
+            ideas
             if readyCount > 0 { readyRow }
         }
         .onAppear {
@@ -64,7 +56,7 @@ struct AOMTodaySection: View {
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.board", ["rows": rows.count, "shown": min(rows.count, showsAll ? rows.count : AOMTodayBoard.todayLimit),
-                                           "columns": width >= AOMSize.todayTwoColumns ? 2 : 1])
+                                           "columns": columns])
 #endif
     }
 
@@ -74,15 +66,32 @@ struct AOMTodaySection: View {
         return WorkspaceGreeting.greeting(at: clock) + (first.isEmpty ? "" : ", \(first)")
     }
 
-    private var statusLine: String {
-        status == "Running" ? "\(modulesOn) module\(modulesOn == 1 ? "" : "s") on" : status
+    private var showsSide: Bool { layout.shows(.focus) || layout.shows(.thisMac) }
+    /// Two columns only when both have something in them.
+    private var columns: Int { layout.shows(.next) && showsSide && width >= AOMSize.todayTwoColumns ? 2 : 1 }
+
+    @ViewBuilder private func middle(_ rows: [AOMBoardItem]) -> some View {
+        if layout.shows(.next) || showsSide {
+            let layoutKind = columns == 2 ? AnyLayout(HStackLayout(alignment: .top, spacing: AOMSpace.x4))
+                                          : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x4))
+            layoutKind {
+                if layout.shows(.next) { board(rows) }
+                if showsSide {
+                    VStack(spacing: AOMSpace.x4) {
+                        if layout.shows(.focus) { AOMTodayFocusCard { openPage(.focus) } }
+                        if layout.shows(.thisMac) { AOMTodayMacCard { openPage(.tools) } }
+                    }
+                    .frame(width: columns == 2 ? AOMSize.todaySide : nil)
+                }
+            }
+        }
     }
 
     // MARK: Up next
 
     private func board(_ rows: [AOMBoardItem]) -> some View {
         let shown = AOMTodayBoard.shown(rows, limit: showsAll ? rows.count : AOMTodayBoard.todayLimit)
-        return AOMBentoCard("Up Next", fillsHeight: width >= AOMSize.todayTwoColumns, trailing: {
+        return AOMBentoCard("Up Next", fillsHeight: columns == 2, trailing: {
             if rows.count > AOMTodayBoard.todayLimit {
                 Button(showsAll ? "Show Less" : "Show All (\(rows.count))") { withAnimation(AOMMotion.inlineFold) { showsAll.toggle() } }
                     .buttonStyle(.link)

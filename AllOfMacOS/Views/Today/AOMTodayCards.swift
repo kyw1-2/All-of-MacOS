@@ -4,7 +4,7 @@ import SwiftUI
 
 // 9.0 (second pass): the cells under Today's sky. Each says one thing and has
 // one action (the bento rule): a Focus clock, how the Mac is doing, what was
-// captured and copied last, and six ways to start something.
+// captured and copied last, what needs you, and ways to start something.
 
 /// The Focus clock: the ring and one button. While a round runs it counts
 /// down once a second, only while the page is on screen.
@@ -206,29 +206,147 @@ struct AOMTodayRecentCard: View {
     }
 }
 
-/// Six ways to start something, as Shortcuts draws its tiles: the tool's icon,
-/// the name and its keys.
-struct AOMTodayActions: View {
-    static let kinds: [WorkspaceQuickActionKind] = [.captureArea, .recordScreen, .copyText, .clipboardHistory, .windowSwitcher, .dropShelf]
+// MARK: - Something to know, and what to do about it
+
+/// One line of a Today card: something to fix, a session that runs, or an
+/// idea, each with the one button that deals with it.
+struct AOMTodayNote: Identifiable {
+    enum Kind { case fixNow, session, suggestion }
+
+    let id: String
+    var kind: Kind = .fixNow
+    let symbol: String
+    let tint: AOMTint
+    let title: String
+    let detail: String
+    let button: String
+    let run: () -> Void
+}
+
+struct AOMTodayNoteRow: View {
+    let note: AOMTodayNote
+    /// Hides a suggestion; nil where a line can't be dismissed.
+    var dismiss: (() -> Void)?
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.todayChip), spacing: AOMSpace.x3)], alignment: .leading, spacing: AOMSpace.x3) {
-            ForEach(Self.kinds) { kind in
-                Button { kind.run() } label: {
-                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                        AOMIconTile(kind.symbol, tint: kind.module.tint, size: AOMIcon.actionTile)
-                        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                            Text(kind.title).aomText(AOMFont.headline, AOMColor.text).lineLimit(1).minimumScaleFactor(0.85)
-                            Text(kind.shortcut ?? " ").aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
-                        }
-                    }
-                    .padding(AOMSpace.x3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(AOMCardButtonStyle())
-                .help(kind.help + (kind.shortcut.map { " (\($0))" } ?? ""))
-                .accessibilityLabel(kind.title)
+        HStack(spacing: AOMSpace.x3) {
+            AOMIconTile(note.symbol, tint: note.tint, size: AOMIcon.launcherTile)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(note.title).aomText(AOMFont.body.weight(.medium), AOMColor.text)
+                Text(note.detail).aomText(AOMFont.callout, AOMColor.textGuide)
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(note.button, action: note.run)
+                .buttonStyle(AOMSoftButtonStyle())
+                .accessibilityLabel("\(note.button): \(note.title)")
+            if let dismiss { AOMIconButton("xmark", label: "Hide “\(note.title)”", action: dismiss) }
         }
+        .frame(minHeight: AOMSize.rowDouble)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+// MARK: - Quick actions
+
+/// Ways to start something, as Shortcuts draws its tiles. One row, or two
+/// where a row holds few, until Show All.
+struct AOMTodayActions<Tiles: View>: View {
+    let total: Int
+    let columns: Int
+    /// Nil when everything already fits.
+    var expanded: Binding<Bool>?
+    @ViewBuilder let tiles: Tiles
+
+    /// Pure: as many tiles as fit side by side, two to six.
+    static func columns(width: CGFloat) -> Int {
+        min(6, max(2, Int((width + AOMSpace.x3) / (AOMSize.todayChip + AOMSpace.x3))))
+    }
+
+    /// Pure: how many show before Show All.
+    static func foldedCount(columns: Int) -> Int { columns >= 5 ? columns : columns * 2 }
+
+    var body: some View {
+        if total > 0 {
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Quick Actions").aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    if let expanded {
+                        Button(expanded.wrappedValue ? "Show Less" : "Show All (\(total))") {
+                            withAnimation(AOMMotion.inlineFold) { expanded.wrappedValue.toggle() }
+                        }
+                        .buttonStyle(.link)
+                    }
+                }
+                .padding(.horizontal, AOMSpace.x1)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x3), count: columns),
+                          alignment: .leading, spacing: AOMSpace.x3) { tiles }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Quick Actions")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("workspace.actions", ["total": total, "columns": columns, "expanded": expanded?.wrappedValue ?? false])
+#endif
+        }
+    }
+}
+
+/// One quick action: the icon, the name, and its keys or the tool it is from.
+struct AOMTodayActionTile: View {
+    let title: String
+    let symbol: String
+    let tint: AOMTint
+    var active = true
+    let note: String
+    var state: AOMRunState = .idle
+    let help: String
+    let action: () -> Void
+
+    private var failed: Bool { if case .failed = state { return true }; return false }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                HStack {
+                    AOMIconTile(symbol, tint: tint, size: AOMIcon.actionTile, active: active)
+                    Spacer(minLength: 0)
+                    if state == .running {
+                        ProgressView().controlSize(.small)
+                    } else if failed {
+                        Image(systemName: AOMTone.danger.symbol).foregroundStyle(AOMColor.danger)
+                    }
+                }
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text(title).aomText(AOMFont.headline, AOMColor.text).lineLimit(1).minimumScaleFactor(0.85)
+                    Text(state == .running ? "Running" : failed ? "Last run failed" : note)
+                        .aomText(AOMFont.callout, failed ? AOMColor.dangerText : AOMColor.textGuide).lineLimit(1)
+                }
+            }
+            .padding(AOMSpace.x3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(AOMCardButtonStyle())
+        .help(help)
+        .accessibilityLabel(title)
+        .accessibilityValue(state == .running ? "Running" : failed ? "Last run failed" : note)
+    }
+}
+
+/// Drag a built-in action onto another to put it in front of it.
+struct AOMQuickActionReorder: ViewModifier {
+    let kind: WorkspaceQuickActionKind
+    let drop: (WorkspaceQuickActionKind) -> Void
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .aomDropTarget(targeted, radius: AOMRadius.card)
+            .draggable(kind.rawValue)
+            .dropDestination(for: String.self) { items, _ in
+                guard let dragged = items.first.flatMap(WorkspaceQuickActionKind.init(rawValue:)), dragged != kind else { return false }
+                drop(dragged)
+                return true
+            } isTargeted: { targeted = $0 }
     }
 }

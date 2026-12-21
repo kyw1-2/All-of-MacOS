@@ -191,8 +191,7 @@ struct AddTriggerSheet: View {
                     if category != item { keyboardMonitor.stopRecording(); learningButton = false; category = item }
                 } label: {
                     HStack(spacing: AOMSpace.x2) {
-                        AOMAppIcon(AOMIdentity(symbol: Self.railSymbol(item), color: AOMModule.automation.hue),
-                                   size: 26)
+                        AOMIconTile(Self.railSymbol(item), tint: item.tint, size: AOMIcon.launcherTile)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(Self.shortTitle(item)).font(AOMFont.body.weight(.medium))
                                 .foregroundStyle(AOMColor.text)

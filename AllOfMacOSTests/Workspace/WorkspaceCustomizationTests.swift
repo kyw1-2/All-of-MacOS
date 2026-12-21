@@ -28,37 +28,6 @@ final class WorkspaceCustomizationTests: XCTestCase {
         }
     }
 
-    func testShowOnWorkspaceRevealsTheActualTileInOneUndoableStep() throws {
-        try withSettings { defaults in
-            let layout = AOMWorkspaceLayout(defaults: defaults)
-            layout.setHidden(AOMWorkspaceLayout.Part.productivity.rawValue, true)
-            layout.setHidden(AOMWorkspaceLayout.tileID(.files), true)
-            layout.setHidden(AOMWorkspaceLayout.tileID(.focus), true)
-            let before = layout.state
-            let manager = UndoManager()
-            manager.groupsByEvent = false
-            var updates = 0
-            let observation = layout.objectWillChange.sink { updates += 1 }
-            defer { observation.cancel(); manager.removeAllActions() }
-            XCTAssertFalse(layout.showsTile(.audio), "A tile isn't visible if its parent is off")
-            manager.beginUndoGrouping()
-            layout.change("Show Tile", undoManager: manager) { $0.setTile(.files, visible: true) }
-            manager.endUndoGrouping()
-            XCTAssertEqual(updates, 1, "The parent, section and tile must publish together")
-            XCTAssertTrue(layout.showsTile(.files))
-            XCTAssertFalse(layout.showsTile(.focus), "A different hidden item must stay hidden")
-            XCTAssertTrue(AOMWorkspaceLayout(defaults: defaults).showsTile(.files))
-            manager.undo()
-            XCTAssertEqual(layout.state, before)
-            XCTAssertEqual(AOMWorkspaceLayout(defaults: defaults).state, before)
-            manager.redo()
-            XCTAssertTrue(layout.showsTile(.files))
-            layout.setTile(.files, visible: false)
-            XCTAssertFalse(layout.showsTile(.files))
-            XCTAssertTrue(layout.state.toolGroups)
-        }
-    }
-
     func testToastShowCannotUndoAnUnrelatedWindowEditEvenWithTheSameActionName() throws {
         try withSettings { defaults in
             let layout = AOMWorkspaceLayout(defaults: defaults)
@@ -108,21 +77,18 @@ final class WorkspaceCustomizationTests: XCTestCase {
 
     func testRestoreSuggestionsAndResetHaveDifferentScopes() throws {
         try withSettings { defaults in
-            defaults.set(true, forKey: AOMWorkspaceLayout.groupsKey)
-            defaults.set(true, forKey: AOMWorkspaceLayout.singleColumnKey)
             let layout = AOMWorkspaceLayout(defaults: defaults)
             layout.setHidden("suggest.tiling", true)
             layout.setHidden("suggest.automation", true)
-            layout.setHidden(AOMWorkspaceLayout.tileID(.tiling), true)
+            layout.setHidden(AOMWorkspaceLayout.Part.focus.rawValue, true)
             layout.move(.recordScreen, before: .captureArea)
             let order = layout.order
             XCTAssertTrue(layout.hasHiddenSuggestions)
             layout.restoreSuggestions()
             let next = AOMWorkspaceLayout(defaults: defaults)
             XCTAssertFalse(next.hasHiddenSuggestions)
-            XCTAssertFalse(next.showsTile(.tiling))
-            XCTAssertTrue(next.state.singleColumn)
-            XCTAssertTrue(next.state.toolGroups)
+            XCTAssertFalse(next.shows(.focus))
+            XCTAssertTrue(next.shows(.next))
             XCTAssertEqual(next.order, order)
             XCTAssertFalse(next.isDefault)
             next.reset()

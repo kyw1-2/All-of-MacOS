@@ -2,18 +2,12 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-// AOM 5.0 "Studio" identity layer.
-//
-// Up to 4.x every page and tool drew the same monochrome symbol tinted with
-// the accent, so eleven tools read as one undifferentiated list. 5.0 gives
-// each destination a fixed identity, the way System Settings, Raycast and
-// Loop do: a filled SF Symbol in white on a squircle filled with the tool's
-// own hue. The identity is used where a person looks for *which* tool they
-// are in or about to open — the sidebar, the page header, the action bar,
-// Workspace cards, the ⌘K palette, setting-row symbols and empty states.
-// Interaction (switches, selection, prominent buttons) keeps the system
-// accent, so controls behave identically on every page; status keeps the
-// semantic colours with a glyph and words.
+// What a tool, a setting, an action or a state looks like: one component,
+// `AOMIconTile`, a white symbol on a coloured rounded square, as in System
+// Settings. 9.0 replaced three marks that drew the same things in grey (a
+// tinted plate, a bare glyph and a sidebar glyph). Interaction keeps the
+// accent, so controls behave the same on every page; status keeps its
+// semantic colours, always with words.
 
 /// What a destination looks like: a filled symbol on a coloured squircle.
 struct AOMIdentity: Equatable {
@@ -89,96 +83,56 @@ extension AOMModule {
 }
 
 
-// MARK: - The mark
+// MARK: - Colours for what an automation does and hears
 
-/// How strongly a mark carries its hue (6.0 "Calm", after the 5.0 reviews:
-/// saturated squircles on every row read as decoration, not information).
-enum AOMMarkStyle {
-    /// The glyph in its hue on a soft wash of the same hue (Linear, Craft,
-    /// Notion): the default wherever a destination or command is listed.
-    case tinted
-    /// The glyph alone in its hue, no plate (Things' sidebar).
-    case glyph
-    /// White glyph on the solid hue: reserved for the app's own brand mark.
-    case solid
-}
-
-/// A destination's or command's mark. Off items turn grey (no filter
-/// layers, so long lists never render offscreen); Increase Contrast adds an
-/// edge to plated styles. On a selected row of a key window it turns white.
-struct AOMAppIcon: View {
-    let identity: AOMIdentity
-    var size: CGFloat = AOMIcon.identityRow
-    var active = true
-    var style: AOMMarkStyle = .tinted
-    /// 7.30 (design spec v2, colour): a mark carries its hue only where the
-    /// hue is information — the page's own header (`AOMHeroBand`) and status
-    /// (notices, live recording, tones). Lists, the sidebar, the palette and
-    /// Settings rows draw it neutral, so a screen has at most the accent and
-    /// a status colour.
-    var colored = false
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.backgroundProminence) private var prominence
-
-    init(_ identity: AOMIdentity, size: CGFloat = AOMIcon.identityRow, active: Bool = true,
-         style: AOMMarkStyle = .tinted, colored: Bool = false) {
-        self.identity = identity
-        self.size = size
-        self.active = active
-        self.style = style
-        self.colored = colored
-    }
-
-    init(_ tab: AOMMainTab, size: CGFloat = AOMIcon.identityRow, active: Bool = true,
-         style: AOMMarkStyle = .tinted, colored: Bool = false) {
-        self.init(tab.identity, size: size, active: active, style: style, colored: colored)
-    }
-
-    private var hue: Color {
-        guard active else { return AOMColor.textTertiary }
-        // 7.30 (HIG Sidebars: "by default, sidebar icons use your app's
-        // accent color" and follow the one people choose): a glyph mark —
-        // the sidebar's — takes the system accent; other neutral marks grey.
-        guard colored else { return style == .glyph ? AOMColor.accent : AOMColor.textSecondary }
-        return identity.color
-    }
-
-    /// A neutral mark is never a white glyph on grey: it's the quiet plate.
-    private var shownStyle: AOMMarkStyle { !colored && style == .solid ? .tinted : style }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: (size * 0.28).rounded(), style: .continuous)
-        let onSelection = prominence == .increased
-        switch shownStyle {
-        case .glyph:
-            // 7.30: at the sidebar's text size (Finder), not filling the frame.
-            // 7.33 (UI UX Pro Max, "one icon style per hierarchy level"): the
-            // sidebar mixed filled and outline glyphs; all are outline now, as
-            // Finder and Mail draw a sidebar.
-            Image(systemName: identity.outlineSymbol)
-                .font(.system(size: (size * 0.65).rounded(), weight: .regular))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(onSelection ? Color.white : hue)
-                .frame(width: size, height: size)
-                .accessibilityHidden(true)
-        case .tinted:
-            Image(systemName: identity.symbol)
-                .font(.system(size: (size * 0.5).rounded(), weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(onSelection ? Color.white : hue)
-                .frame(width: size, height: size)
-                .background(onSelection ? Color.white.opacity(0.2)
-                                : (colored ? hue.opacity(scheme == .dark ? 0.2 : 0.12) : AOMColor.track), in: shape)
-                .overlay {
-                    if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
-                }
-                .accessibilityHidden(true)
-        case .solid:
-            AOMIconTile(identity: identity, size: size, active: active)
+extension ActionCategory {
+    /// 9.0: an action takes the colour of what it touches, as in Shortcuts, so
+    /// a list of steps can be read by colour as well as by name.
+    var tint: AOMTint {
+        switch self {
+        case .workflow, .controlFlow: .graphite
+        case .windowManagement: .blue
+        case .keyboardActions: .steel
+        case .applicationControl: .indigo
+        case .systemActions: .ink
+        case .scriptExecution: .green
+        case .mediaControls: .fuchsia
+        case .mouseActions: .teal
+        case .screenCapture: .purple
+        case .clipboard: .orange
+        case .spacesMissionControl: .sky
+        case .utilityActions: .amber
         }
     }
 }
+
+extension TriggerCategory {
+    var tint: AOMTint {
+        switch self {
+        case .all: .graphite
+        case .trackpad: .blue
+        case .keyboard: .steel
+        case .normalMouse: .teal
+        case .drawings: .purple
+        case .otherTriggers: .amber
+        }
+    }
+}
+
+extension AOMTone {
+    /// The tile of a notice or a HUD in this tone.
+    var tint: AOMTint {
+        switch self {
+        case .success: .green
+        case .warning: .orange
+        case .danger, .recording: .red
+        case .info: .blue
+        case .neutral: .graphite
+        }
+    }
+}
+
+// MARK: - The tile
 
 /// 9.0 (second pass): a tool's icon as macOS draws an app's or a System
 /// Settings pane's — a white symbol on a rounded square in the tool's two
@@ -257,34 +211,6 @@ struct AOMRowIcon: View {
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(active ? AOMColor.textSecondary : AOMColor.textTertiary)
             .frame(width: size, height: size)
-            .accessibilityHidden(true)
-    }
-}
-
-// MARK: - The tool's glyph (7.46)
-
-/// 7.46 (Paste, System Settings, Workspace tiles): a tool's mark is its
-/// outline SF Symbol in the tool's hue, hierarchical, with no tile behind it.
-/// White on a selected sidebar row while the window is active
-/// (`backgroundProminence`), the selection's grey otherwise; grey when the
-/// tool is off.
-struct AOMToolGlyph: View {
-    let identity: AOMIdentity
-    var active = true
-    @Environment(\.backgroundProminence) private var prominence
-
-    init(_ identity: AOMIdentity, active: Bool = true) {
-        self.identity = identity
-        self.active = active
-    }
-
-    var body: some View {
-        let onSelection = prominence == .increased
-        Image(systemName: identity.outlineSymbol)
-            .imageScale(.large)
-            .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(onSelection ? Color.white : (active ? identity.color : AOMColor.textTertiary))
-            .frame(width: AOMIcon.sidebarGlyph, height: AOMIcon.sidebarGlyph)
             .accessibilityHidden(true)
     }
 }

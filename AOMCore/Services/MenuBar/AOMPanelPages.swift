@@ -28,9 +28,6 @@ public enum AOMPanelPage: String, CaseIterable, Identifiable, Sendable {
         case .tools: "square.grid.2x2"
         }
     }
-
-    /// Now is AOM's own icon and always there; the others are opt-in.
-    public var defaultIcon: Bool { self == .now }
 }
 
 /// Which pages have their own menu bar icon.
@@ -183,11 +180,4 @@ public struct AOMTileLayout: Equatable, Sendable {
                width: CGFloat(size.columns) * unit + CGFloat(size.columns - 1) * gap,
                height: CGFloat(size.rows) * unit + CGFloat(size.rows - 1) * gap)
     }
-}
-
-/// System page metering: only while the panel shows, every two seconds.
-public enum AOMPanelMetering {
-    public static let interval: TimeInterval = 2
-
-    public static func runs(panelShown: Bool, page: AOMPanelPage) -> Bool { panelShown && page == .system }
 }

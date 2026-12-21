@@ -189,11 +189,8 @@ struct AutomationListRow: View, Equatable {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
         let enabled = trigger.isEnabled
-        HStack(alignment: .center, spacing: AOMSpace.x2) {
-            Image(systemName: symbol)
-                .aomText(AOMFont.title, ink)
-                .frame(width: AOMIcon.hitArea)
-                .accessibilityHidden(true)
+        HStack(alignment: .center, spacing: AOMSpace.x3) {
+            AOMIconTile(symbol, tint: trigger.input.category.tint, size: AOMIcon.launcherTile, active: enabled)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
                     if trigger.isFavorite {

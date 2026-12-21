@@ -611,6 +611,7 @@ struct AOMEmptyState<Actions: View>: View {
     let systemImage: String
     let message: String
     @ViewBuilder var actions: Actions
+    @Environment(\.aomPageTab) private var pageTab
 
     init(_ title: String, systemImage: String, message: String, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
         self.title = title
@@ -620,21 +621,41 @@ struct AOMEmptyState<Actions: View>: View {
     }
 
     var body: some View {
-        // 9.0-h (spec §9; Things 3's "a clean sheet of paper"): no big glyph —
-        // the sentence, what it means, and the page's one large button.
-        // `systemImage` stays for the callers; it is no longer drawn.
-        VStack(spacing: AOMSpace.x3) {
+        // 9.0: the page's own icon tile over one sentence, what it means and
+        // one large button (Things 3's "a clean sheet of paper"). A region too
+        // low for the tile keeps the words.
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: AOMSpace.x4) {
+                AOMIconTile(systemImage, tint: tint, size: AOMIcon.paneTile).symbolVariant(.fill)
+                words
+            }
+            words
+        }
+        .padding(AOMSpace.x6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The page's colour; grey for a search that found nothing and outside the main window.
+    private var tint: AOMTint {
+        systemImage == "magnifyingglass" ? .graphite : (pageTab?.identity.tint ?? .graphite)
+    }
+
+    private var words: some View {
+        VStack(spacing: AOMSpace.x2) {
             Text(title)
                 .font(AOMFont.section)
                 .foregroundStyle(AOMColor.text)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text(message)
-                .font(AOMFont.callout)
-                .foregroundStyle(AOMColor.textGuide)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: AOMSize.readableText)
+            if !message.isEmpty {
+                Text(message)
+                    .font(AOMFont.callout)
+                    .foregroundStyle(AOMColor.textGuide)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: AOMSize.readableText)
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AOMSpace.x2) { actions }
                 VStack(alignment: .center, spacing: AOMSpace.x2) { actions }
@@ -642,11 +663,8 @@ struct AOMEmptyState<Actions: View>: View {
             // 8.4 (design-8.4 R1): the action that starts an empty page
             // is the page's one big button.
             .controlSize(.large)
-            .padding(.top, AOMSpace.x1)
+            .padding(.top, AOMSpace.x2)
         }
-        .padding(AOMSpace.x6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
     }
 }
 

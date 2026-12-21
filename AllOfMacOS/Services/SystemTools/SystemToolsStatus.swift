@@ -310,7 +310,6 @@ final class SystemStatusMonitor: ObservableObject {
     var memory: SystemStatus.Memory? { snapshot.memory }
     var disk: SystemStatus.Disk? { snapshot.disk }
     var battery: SystemStatus.Battery? { snapshot.battery }
-    var hasBattery: Bool { snapshot.hasBattery }
     var uptime: TimeInterval { snapshot.uptime }
     var address: SystemStatus.InterfaceAddress? { snapshot.address }
     var wifiSSID: String? { snapshot.wifiSSID }

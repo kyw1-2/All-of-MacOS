@@ -36,20 +36,6 @@ final class ClipboardDeliveryAndStackPreviewTests: XCTestCase {
                        [[string: Data("hello\nhello".utf8)]])
     }
 
-    func testMenuBarClipboardRequestCannotInheritNewPanelOrOverlay() {
-        func canContinue(_ generation: UInt64, _ current: UInt64, shown: Bool,
-                         closedForRequest: Bool, anotherOverlay: Bool = false) -> Bool {
-            AOMStatusPanelController.ownsClipboardRequest(generation, current: current, isShown: shown,
-                closedForRequest: closedForRequest, overlayOwnsKeys: anotherOverlay)
-        }
-        XCTAssertTrue(canContinue(1, 1, shown: false, closedForRequest: true))
-        XCTAssertTrue(canContinue(1, 1, shown: true, closedForRequest: false))
-        XCTAssertFalse(canContinue(1, 2, shown: true, closedForRequest: true))
-        XCTAssertFalse(canContinue(1, 2, shown: false, closedForRequest: true))
-        XCTAssertFalse(canContinue(1, 1, shown: false, closedForRequest: false))
-        XCTAssertFalse(canContinue(1, 1, shown: false, closedForRequest: true, anotherOverlay: true))
-    }
-
     func testNewClipboardValueDuringFinalSessionValidationSurvives() async throws {
         let board = NSPasteboard(name: .init("AOMFinalWrite.\(UUID().uuidString)"))
         defer { board.releaseGlobally() }

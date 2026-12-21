@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import SwiftUI
 
 extension QuickCommandPalette {
@@ -40,7 +41,9 @@ extension QuickCommandPalette {
         }
     }
 
-    @ViewBuilder var body: some View {
+    // 9.0: the body in four parts. As one chain of sixty modifiers it took the
+    // compiler 15 s, and every source of rows was a view layer of its own.
+    var body: some View {
         let items = results
         let selected = selection(in: items)
         let actions = presentedActions(for: selected)
@@ -48,9 +51,16 @@ extension QuickCommandPalette {
             : CGSize(width: AOMSize.paletteWidth, height: AOMFeatureSize.paletteHeight)
         // 7.36 (§15): the empty launcher is a small window of recent rows;
         // typing opens a ranked list. Its summary is opt-in.
-        let shownHeight = Self.shownHeight(full: size.height, compact: isCompact, rowHeight: PaletteMetrics.rowHeight,
-                                           collapsed: isCollapsed)
-        let header = routeHeader
+        let height = Self.shownHeight(full: size.height, compact: isCompact, rowHeight: PaletteMetrics.rowHeight, collapsed: isCollapsed)
+        let drawn = panel(items: items, selected: selected, actions: actions, size: size, height: height)
+        let kept = editing(watching(drawn, selected: selected, actions: actions, height: height), selected: selected)
+        return keys(kept, items: items, selected: selected)
+            .sheet(isPresented: $editingQuicklinks) { PaletteQuicklinksEditor(store: quicklinks) }
+            .sheet(isPresented: $editingLinkRouter) { PaletteLinkRouterSheet() }
+    }
+
+    private func panel(items: [PaletteItem], selected: PaletteItem?, actions: [PaletteAction],
+                       size: CGSize, height: CGFloat) -> some View {
         ZStack {
             if host == .window {
                 Color.black.opacity(0.18)
@@ -58,17 +68,16 @@ extension QuickCommandPalette {
                     .onTapGesture { close() }
                     .accessibilityHidden(true)
             }
-
-            paletteContents(items: items, selected: selected, header: header, width: size.width, actions: actions)
-            .frame(width: size.width, height: shownHeight)
-            // 7.0: frosted — glass at the rim, a mostly opaque base under the
-            // text, so nothing behind the launcher makes it hard to read.
-            .aomLauncherSurface(radius: PaletteMetrics.panelRadius, inWindow: host == .window)
-            // Fade and settle by 6 pt; content never scales (7.0 craft rules).
-            .offset(y: appeared || Self.reducesMotion ? 0 : -6)
-            .opacity(appeared ? 1 : 0)
-            .frame(width: size.width, height: host == .launcher ? shownHeight : size.height, alignment: .top)
-            .background(alignment: .topLeading) { hiddenKeyButtons(selected) }
+            paletteContents(items: items, selected: selected, header: routeHeader, width: size.width, actions: actions)
+                .frame(width: size.width, height: height)
+                // 7.0: frosted — glass at the rim, a mostly opaque base under the
+                // text, so nothing behind the launcher makes it hard to read.
+                .aomLauncherSurface(radius: PaletteMetrics.panelRadius, inWindow: host == .window)
+                // Fade and settle by 6 pt; content never scales (7.0 craft rules).
+                .offset(y: settle)
+                .opacity(appeared ? 1 : 0)
+                .frame(width: size.width, height: host == .launcher ? height : size.height, alignment: .top)
+                .background(alignment: .topLeading) { hiddenKeyButtons(selected) }
         }
         .background(PaletteNavigationKeys(handle: { event in
             // 7.69 (Ghidra spec #1, as Homerow): a held Return runs a row
@@ -79,208 +88,215 @@ extension QuickCommandPalette {
         }, flagsChanged: { flags in
             commandFlagsChanged(flags)
         }))
-        // A split view changes width in a single layout pass, without
-        // animating every row (or reflowing the answer over many frames).
-        .onChange(of: showsActions && actions.isEmpty) { _, invalid in
-            if invalid { actionTarget = nil }
+    }
+
+    private var settle: CGFloat { appeared || Self.reducesMotion ? 0 : -6 }
+
+    /// Opening, closing and everything that changes what is listed.
+    private func watching(_ content: some View, selected: PaletteItem?, actions: [PaletteAction], height: CGFloat) -> some View {
+        content
+            .onChange(of: showsActions && actions.isEmpty) { _, invalid in
+                if invalid { actionTarget = nil }
+            }
+            .onChange(of: selected?.previewURL) { _, url in LauncherQuickLook.shared.follow(url) }
+            .onChange(of: height, initial: true) { _, height in
+                if host == .launcher { AOMLauncherController.shared.fitContent(height) }
+            }
+            .onAppear {
+                appear()
+                // 7.30: the launcher opens many times a day, so it appears at
+                // once (HIG Motion: no motion on frequent interactions).
+                appeared = true
+            }
+            .onDisappear {
+                LauncherQuickLook.shared.close()
+                finishInlineActionEditor(returnFocus: false)
+                session.end()
+                recentFiles.stop()
+                screens.end()
+                end72()
+                PaletteDiffJob.shared.clear()
+            }
+            .modifier(PaletteRowWatcher(sources: { rowSources() }, changed: { sourceChanged($0) }))
+            // 7.11: kept while hidden — Kill Process stops reading processes, and
+            // reads them again (and refreshes everything) when shown as it was.
+            .onReceive(NotificationCenter.default.publisher(for: .aomLauncherVisibility)) { note in
+                launcherVisibilityChanged(note)
+            }
+            // 7.53.6: the search never took the keys after the panel appeared.
+            .onReceive(NotificationCenter.default.publisher(for: .aomLauncherTypingNotice)) { note in
+                guard host == .launcher, let text = note.userInfo?["text"] as? String else { return }
+                screens.show(text)
+            }
+            .onReceive(brew.toasts.$message.compactMap { $0 }) { text in if isBrewScreen { screens.show(text) } }
+            .onReceive(vpn.toasts.$message.compactMap { $0 }) { text in if navigation.current == .tool(.vpn) { screens.show(text) } }
+    }
+
+    /// Every source of rows; hover and arrow keys reuse the cached list.
+    private func rowSources() -> [AnyPublisher<PaletteRowSource, Never>] {
+        func object<O: ObservableObject>(_ object: O, _ source: PaletteRowSource = .rows) -> AnyPublisher<PaletteRowSource, Never> {
+            object.objectWillChange.map { _ in source }.eraseToAnyPublisher()
         }
-        .onChange(of: selected?.previewURL) { _, url in LauncherQuickLook.shared.follow(url) }
-        .onDisappear { LauncherQuickLook.shared.close() }
-        .onChange(of: shownHeight, initial: true) { _, height in
-            if host == .launcher { AOMLauncherController.shared.fitContent(height) }
+        func note(_ name: Notification.Name, _ source: PaletteRowSource = .rows) -> AnyPublisher<PaletteRowSource, Never> {
+            NotificationCenter.default.publisher(for: name).map { _ in source }.eraseToAnyPublisher()
         }
-        .onAppear {
-            appear()
-            // 7.30: the launcher opens many times a day, so it appears at
-            // once (HIG Motion: no motion on frequent interactions; Raycast
-            // opens without a transition).
-            appeared = true
-        }
-        // Every source of rows; hover and arrow keys reuse the cached list.
-        .onReceive(clipboardStore.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(PaletteCurrencyRates.shared.$rates.dropFirst()) { _ in sourcesChanged() }
-        .onReceive(ClipboardPreferences.shared.$concealSecrets.dropFirst().removeDuplicates()) { _ in sourcesChanged() }
-        .onReceive(ClipboardPanelController.shared.state.objectWillChange) { _ in
-            if navigation.current == .tool(.pasteStack) { sourcesChanged() }
-        }
-        .onReceive(captureHistory.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(quicklinks.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(session.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(recentFiles.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(KeepAwakeService.shared.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
-            if navigation.isRoot || navigation.current == .keepAwake { sourcesChanged() }
-        }
-        .onReceive(appState.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(screens.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(PaletteUninstallFlow.recentDidChange) { _ in sourcesChanged() }
-        // 7.37 (F3): installed apps join the rows when a scan lands.
-        .onReceive(NotificationCenter.default.publisher(for: PaletteApplications.didRefresh)) { _ in sourcesChanged() }
-        // 7.11: kept while hidden — Kill Process stops reading processes, and
-        // reads them again (and refreshes everything) when shown as it was.
-        .onReceive(NotificationCenter.default.publisher(for: .aomLauncherVisibility)) { note in
-            launcherVisibilityChanged(note)
-        }
-        // 7.53.6: the search never took the keys after the panel appeared.
-        .onReceive(NotificationCenter.default.publisher(for: .aomLauncherTypingNotice)) { note in
-            guard host == .launcher, let text = note.userInfo?["text"] as? String else { return }
-            screens.show(text)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AOMAIConfig.didChange)) { _ in sourcesChanged() }
-        // 7.2: the new screens' sources.
-        .onReceive(data.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(brew.objectWillChange) { _ in if isBrewScreen { sourcesChanged() } }
-        .onReceive(vpn.objectWillChange) { _ in if navigation.current == .tool(.vpn) { sourcesChanged() } }
-        .onReceive(hotkeys.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(aliasStore.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(quickKeys.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(GlobalHotKeyManager.shared.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(schedule.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(contacts.objectWillChange) { _ in sourcesChanged() }
-        .onReceive(brew.toasts.$message.compactMap { $0 }) { text in if isBrewScreen { screens.show(text) } }
-        .onReceive(vpn.toasts.$message.compactMap { $0 }) { text in if navigation.current == .tool(.vpn) { screens.show(text) } }
-        // 7.0: only what the AI rows show; tokens are drawn by the transcript.
-        .onReceive(PaletteAIChat.shared.objectWillChange) { _ in
+        return [
+            object(clipboardStore), object(captureHistory), object(quicklinks), object(session), object(recentFiles),
+            object(appState), object(screens), object(data), object(hotkeys), object(aliasStore), object(quickKeys),
+            object(schedule), object(contacts), object(KeepAwakeService.shared), object(GlobalHotKeyManager.shared),
+            object(brew, .brew), object(vpn, .vpn), object(ClipboardPanelController.shared.state, .pasteStack),
+            object(PaletteAIChat.shared, .chat),
+            PaletteCurrencyRates.shared.$rates.dropFirst().map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
+            ClipboardPreferences.shared.$concealSecrets.dropFirst().removeDuplicates().map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
+            PaletteUninstallFlow.recentDidChange.map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
+            // 7.37 (F3): installed apps join the rows when a scan lands.
+            note(PaletteApplications.didRefresh), note(AOMAIConfig.didChange), note(.NSProcessInfoPowerStateDidChange, .power)
+        ]
+    }
+
+    /// A source that only one screen lists refreshes only that screen.
+    private func sourceChanged(_ source: PaletteRowSource) {
+        switch source {
+        case .rows: sourcesChanged()
+        case .pasteStack: if navigation.current == .tool(.pasteStack) { sourcesChanged() }
+        case .power: if navigation.isRoot || navigation.current == .keepAwake { sourcesChanged() }
+        case .brew: if isBrewScreen { sourcesChanged() }
+        case .vpn: if navigation.current == .tool(.vpn) { sourcesChanged() }
+        case .chat:
+            // 7.0: only what the AI rows show; tokens are drawn by the transcript.
             DispatchQueue.main.async {
                 let signature = Self.aiSignature(ai)
                 if signature != aiSignature { aiSignature = signature; sourcesChanged() }
             }
         }
-        .onChange(of: actionTarget) { old, new in
-            guard old != nil, new == nil else { return }
-            finishInlineActionEditor(returnFocus: false)
-            actionQuery = ""
-            isActionSearchFocused = false
-            if navigation.current?.isSearchable != false { isFieldFocused = true }
-        }
-        .onChange(of: isFieldFocused) { _, focused in
-            guard focused, showsActions else { return }
-            isFieldFocused = false
-            if inlineActionEditor?.kind.isText == true { isAliasFieldFocused = true }
-            else if inlineActionEditor == nil { isActionSearchFocused = true }
-        }
-        .onChange(of: actionQuery) { _, filter in
-            guard showsActions else { return }
-            actionIndex = LauncherActionPanel.selectedIndex(actionIndex, rows: LauncherActionPanel.rows(
-                presentedActions(for: selection(in: results)), query: filter)) ?? -1
-        }
-        .onChange(of: selected?.id) { _, id in
-            // 7.53.3 (Astra): the row under the selection is what ↩ acts on.
-            // When it is no longer the one asked about (a refresh reordered
-            // the list under an implicit first-row selection, the row left,
-            // another was picked), the question is withdrawn.
-            if let actionTarget, id != actionTarget.id { self.actionTarget = nil }
-            if let armed = screens.killConfirmation.armed, armed != id { screens.cancelForceQuit() }
-        }
-        .onChange(of: query) { _, _ in
-            // 7.53.2: a new search drops a pending Kill Process question.
-            screens.cancelForceQuit()
-            // 8.11 (UX-01): typing returns the footer to its hint at once.
-            screens.clearFeedback()
-            // A popped screen gives its selected row back with its query.
-            if let restore = pendingSelection {
-                selectedID = restore
-                pendingSelection = nil
-            } else {
-                selectedID = nil
+    }
+
+    /// The search, the selection and the Actions panel keep each other honest.
+    private func editing(_ content: some View, selected: PaletteItem?) -> some View {
+        content
+            .onChange(of: actionTarget) { old, new in
+                guard old != nil, new == nil else { return }
+                finishInlineActionEditor(returnFocus: false)
+                actionQuery = ""
+                isActionSearchFocused = false
+                if navigation.current?.isSearchable != false { isFieldFocused = true }
             }
-            actionTarget = nil
-            if navigation.isRoot && !isSearching { rootPreviewVisible = false }
-            // A confirmation is answered, not searched.
-            if navigation.current?.isSearchable == false, !query.isEmpty { query = "" }
-            queryChanged72()
-        }
-        .onDisappear {
-            finishInlineActionEditor(returnFocus: false)
-            session.end()
-            recentFiles.stop()
-            screens.end()
-            end72()
-            PaletteDiffJob.shared.clear()
-        }
-        .onExitCommand {
-            // Esc goes back one level: the Actions panel, the screen (6.7),
-            // the query, then the palette.
-            if showsActions { actionEscape(); return }
-            // 7.53.2: first, a pending Kill Process question.
-            if screens.killConfirmation.armed != nil { screens.cancelForceQuit(); return }
-            if navigation.isRoot && !isSearching && searchScope != .all { selectScope(.all); return }
-            switch PaletteSearch.escapeOutcome(query: query, depth: navigation.depth) {
-            case .pop: pop()
-            case .clearQuery: query = ""
-            case .close: close()
+            .onChange(of: isFieldFocused) { _, focused in
+                guard focused, showsActions else { return }
+                isFieldFocused = false
+                if inlineActionEditor?.kind.isText == true { isAliasFieldFocused = true }
+                else if inlineActionEditor == nil { isActionSearchFocused = true }
             }
-        }
-        .onKeyPress(.upArrow) {
-            guard inlineActionEditor == nil,
-                  (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
-            moveSelection(-1, in: items, selected: selected)
-            return .handled
-        }
-        .onKeyPress(.downArrow) {
-            guard inlineActionEditor == nil,
-                  (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
-            // 9.0-f: ↓ opens a collapsed launcher onto its recent rows.
-            if isCollapsed { compactOpened = true; return .handled }
-            moveSelection(1, in: items, selected: selected)
-            return .handled
-        }
-        .onKeyPress(.return, phases: .down) { press in
-            // AppKit owns all marked input. Even if it already cleared the
-            // mark during this event, never run the ordinary Return path too.
-            let window = NSApp.currentEvent?.window ?? NSApp.keyWindow
-            if (window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
-            if (window as? AOMLauncherPanel)?.composition.deliveringMarkedReturn == true { return .handled }
-            if NSApp.currentEvent?.isARepeat == true { return .handled }
-            if inlineActionEditor != nil {
-                guard isAliasFieldFocused, press.modifiers.intersection([.command, .option, .control, .shift]).isEmpty
-                else { return .ignored }
-                saveInlineActionEditor()
-                return .handled
+            .onChange(of: actionQuery) { _, filter in
+                guard showsActions else { return }
+                let rows = LauncherActionPanel.rows(presentedActions(for: selection(in: results)), query: filter)
+                actionIndex = LauncherActionPanel.selectedIndex(actionIndex, rows: rows) ?? -1
             }
-            // Only a deliberate Return in the composer submits a question.
-            // The Actions panel and keyboard-focused controls keep their Return.
-            if navigation.current == .ai, !trimmed.isEmpty, !showsActions, !press.modifiers.contains(.command) {
-                guard isFieldFocused, press.modifiers.intersection([.control, .option, .shift]).isEmpty
-                else { return .ignored }
-                askAI(trimmed)
-                return .handled
+            .onChange(of: selected?.id) { _, id in
+                // 7.53.3 (Astra): the row under the selection is what ↩ acts on.
+                // When it is no longer the one asked about (a refresh reordered
+                // the list under an implicit first-row selection, the row left,
+                // another was picked), the question is withdrawn.
+                if let actionTarget, id != actionTarget.id { self.actionTarget = nil }
+                if let armed = screens.killConfirmation.armed, armed != id { screens.cancelForceQuit() }
             }
-            guard let item = selected else { return .handled }
-            guard !showsActions || !presentedActions(for: item).isEmpty else {
-                actionTarget = nil
-                return .handled
+            .onChange(of: query) { _, _ in queryChanged() }
+    }
+
+    private func queryChanged() {
+        // 7.53.2: a new search drops a pending Kill Process question.
+        screens.cancelForceQuit()
+        // 8.11 (UX-01): typing returns the footer to its hint at once.
+        screens.clearFeedback()
+        // A popped screen gives its selected row back with its query.
+        selectedID = pendingSelection
+        pendingSelection = nil
+        actionTarget = nil
+        if navigation.isRoot && !isSearching { rootPreviewVisible = false }
+        // A confirmation is answered, not searched.
+        if navigation.current?.isSearchable == false, !query.isEmpty { query = "" }
+        queryChanged72()
+    }
+
+    private func keys(_ content: some View, items: [PaletteItem], selected: PaletteItem?) -> some View {
+        content
+            .onExitCommand(perform: stepBack)
+            .onKeyPress(.upArrow) { arrow(-1, in: items, selected: selected) }
+            .onKeyPress(.downArrow) {
+                // 9.0-f: ↓ opens a collapsed launcher onto its recent rows.
+                if isCollapsed, inlineActionEditor == nil, !hasMarkedText { compactOpened = true; return .handled }
+                return arrow(1, in: items, selected: selected)
             }
-            // The keycaps in the Actions panel keep their meaning while
-            // it is open. A missing secondary must never fall back to ↩.
-            let modifiers = press.modifiers.intersection([.command, .shift, .control, .option])
-            let action: PaletteAction?
-            if modifiers == .command {
-                action = item.secondaries.first
-            } else if modifiers == .shift {
-                action = item.shiftReturnAction
-            } else if !modifiers.isEmpty {
-                return .ignored
-            } else if showsActions {
-                chooseAction(at: actionIndex, target: actionTarget)
-                return .handled
-            } else {
-                action = item.primary
-            }
-            if let action {
-                actionTarget = nil
-                perform(action, of: item)
-            }
-            return .handled
-        }
-        .sheet(isPresented: $editingQuicklinks) {
-            PaletteQuicklinksEditor(store: quicklinks)
-        }
-        .sheet(isPresented: $editingLinkRouter) {
-            PaletteLinkRouterSheet()
+            .onKeyPress(.return, phases: .down) { press in returnPressed(press, selected: selected) }
+    }
+
+    private var hasMarkedText: Bool { (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true }
+
+    private func arrow(_ step: Int, in items: [PaletteItem], selected: PaletteItem?) -> KeyPress.Result {
+        guard inlineActionEditor == nil, !hasMarkedText else { return .ignored }
+        moveSelection(step, in: items, selected: selected)
+        return .handled
+    }
+
+    /// Esc goes back one level: the Actions panel, a pending Kill Process
+    /// question (7.53.2), the scope, the screen (6.7), the query, the launcher.
+    private func stepBack() {
+        if showsActions { actionEscape(); return }
+        if screens.killConfirmation.armed != nil { screens.cancelForceQuit(); return }
+        if navigation.isRoot && !isSearching && searchScope != .all { selectScope(.all); return }
+        switch PaletteSearch.escapeOutcome(query: query, depth: navigation.depth) {
+        case .pop: pop()
+        case .clearQuery: query = ""
+        case .close: close()
         }
     }
 
+    private func returnPressed(_ press: KeyPress, selected: PaletteItem?) -> KeyPress.Result {
+        // AppKit owns all marked input. Even if it already cleared the
+        // mark during this event, never run the ordinary Return path too.
+        let window = NSApp.currentEvent?.window ?? NSApp.keyWindow
+        if (window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
+        if (window as? AOMLauncherPanel)?.composition.deliveringMarkedReturn == true { return .handled }
+        if NSApp.currentEvent?.isARepeat == true { return .handled }
+        let modifiers = press.modifiers.intersection([.command, .shift, .control, .option])
+        if inlineActionEditor != nil {
+            guard isAliasFieldFocused, modifiers.isEmpty else { return .ignored }
+            saveInlineActionEditor()
+            return .handled
+        }
+        // Only a deliberate Return in the composer submits a question.
+        // The Actions panel and keyboard-focused controls keep their Return.
+        if navigation.current == .ai, !trimmed.isEmpty, !showsActions, !modifiers.contains(.command) {
+            guard isFieldFocused, modifiers.isEmpty else { return .ignored }
+            askAI(trimmed)
+            return .handled
+        }
+        guard let item = selected else { return .handled }
+        guard !showsActions || !presentedActions(for: item).isEmpty else {
+            actionTarget = nil
+            return .handled
+        }
+        // The keycaps in the Actions panel keep their meaning while
+        // it is open. A missing secondary must never fall back to ↩.
+        let action: PaletteAction?
+        if modifiers == .command {
+            action = item.secondaries.first
+        } else if modifiers == .shift {
+            action = item.shiftReturnAction
+        } else if !modifiers.isEmpty {
+            return .ignored
+        } else if showsActions {
+            chooseAction(at: actionIndex, target: actionTarget)
+            return .handled
+        } else {
+            action = item.primary
+        }
+        if let action {
+            actionTarget = nil
+            perform(action, of: item)
+        }
+        return .handled
+    }
 
     static func blocksRepeatedReturn(code: UInt16, isRepeat: Bool, multiline: Bool) -> Bool {
         isRepeat && !multiline && (code == 36 || code == 76)
@@ -756,5 +772,27 @@ extension QuickCommandPalette {
         .padding(.horizontal, AOMSpace.x4)
         .frame(height: 28)
         .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// What a change of the launcher's rows came from: most refresh any list, some
+/// only the screen that shows them.
+enum PaletteRowSource { case rows, pasteStack, power, brew, vpn, chat }
+
+/// All the sources as one subscription, made once for the launcher's life.
+struct PaletteRowWatcher: ViewModifier {
+    @StateObject private var signal: Signal
+    let changed: (PaletteRowSource) -> Void
+
+    init(sources: @escaping () -> [AnyPublisher<PaletteRowSource, Never>], changed: @escaping (PaletteRowSource) -> Void) {
+        _signal = StateObject(wrappedValue: Signal(Publishers.MergeMany(sources()).eraseToAnyPublisher()))
+        self.changed = changed
+    }
+
+    func body(content: Content) -> some View { content.onReceive(signal.changes, perform: changed) }
+
+    final class Signal: ObservableObject {
+        let changes: AnyPublisher<PaletteRowSource, Never>
+        init(_ changes: AnyPublisher<PaletteRowSource, Never>) { self.changes = changes }
     }
 }

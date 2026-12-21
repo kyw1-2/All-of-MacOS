@@ -38,18 +38,15 @@ final class WorkspaceLaunchDeckTests: XCTestCase {
         layout.setHidden(WorkspaceQuickActionKind.recordScreen.layoutID, true)
         let restored = AOMWorkspaceLayout(defaults: defaults)
         let expected: [WorkspaceQuickActionKind] = [
-            .windowSwitcher, .captureArea, .captureWindow, .copyText,
-            .clipboardHistory, .measureScreen, .dropShelf, .muteMicrophone
+            .windowSwitcher, .captureArea, .copyText, .clipboardHistory,
+            .dropShelf, .captureWindow, .measureScreen, .muteMicrophone
         ]
         XCTAssertEqual(restored.visibleQuickActions, expected)
-        let columns = WorkspaceHubLayout.commandColumns(width: 1043, count: expected.count)
-        XCTAssertEqual(columns, 3)
-        // Moving a command one step earlier uses the visible sequence, not
+        // Moving an action one step earlier uses the visible sequence, not
         // the hidden slot.
-        XCTAssertEqual(restored.visibleQuickActions[columns], .copyText)
-        restored.move(.copyText, by: -1)
+        restored.move(.clipboardHistory, by: -1)
         XCTAssertEqual(Array(restored.visibleQuickActions.prefix(4)),
-                       [.windowSwitcher, .captureArea, .copyText, .captureWindow])
+                       [.windowSwitcher, .captureArea, .clipboardHistory, .copyText])
         XCTAssertFalse(restored.visibleQuickActions.contains(.recordScreen))
     }
 }

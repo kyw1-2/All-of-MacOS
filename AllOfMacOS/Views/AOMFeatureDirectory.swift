@@ -120,7 +120,7 @@ struct AOMFeatureDirectory: View {
                 TextField(searchPrompt, text: $query)
                     .textFieldStyle(.plain).focusEffectDisabled().focused($searchFocused).accessibilityLabel("Find a tool or task")
                     .onSubmit {
-                        let results = scope == .setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group)
+                        let results = pages
                         if results.count == 1, let tab = results.first { appState.selectedMainTab = tab }
                         else if results.isEmpty, let topic = topics.first { topic.open() }
                     }
@@ -143,7 +143,7 @@ struct AOMFeatureDirectory: View {
                     scopeButton("Setup Guide", value: .setup)
                 }
             }.scrollIndicators(.never)
-            let results = scope == .setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group)
+            let results = pages
             let settings = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? [] : SettingsCategory.allCases.filter { $0.matchesDiscovery(query) }
             let matchedTopics = topics
@@ -154,15 +154,9 @@ struct AOMFeatureDirectory: View {
                 }
             } else {
                 if !results.isEmpty {
-                    // Reserve space for the shortcut but let useful detail wrap.
-                    // Two columns still show all twelve routes at minimum size.
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: AOMSpace.x1),
-                                        GridItem(.flexible(), spacing: AOMSpace.x1)],
-                              alignment: .leading, spacing: AOMSpace.x1) {
-                        ForEach(results) { tab in AOMFeatureCard(tab: tab) { appState.selectedMainTab = tab } }
+                    AOMDirectoryGrid {
+                        ForEach(results) { tab in AOMDirectoryRow(tab: tab) { appState.selectedMainTab = tab } }
                     }
-                    .padding(AOMSpace.x1 + AOMSpace.x0_5)
-                    .aomCard(padding: 0)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                     .aomPreviewSection("workspace.tools", ["count": results.count, "filtered": !query.isEmpty])
 #endif
@@ -183,7 +177,7 @@ struct AOMFeatureDirectory: View {
                             } label: {
                                 HStack {
                                     Label { Text("\(category.title) Settings") } icon: {
-                                        AOMAppIcon(category.identity, size: AOMIcon.identityRow)
+                                        AOMIconTile(identity: category.identity)
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right")
@@ -204,6 +198,11 @@ struct AOMFeatureDirectory: View {
         .onChange(of: query) { _, value in
             if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, scope.group != nil { scope = .all }
         }
+    }
+
+    /// Every page but this one.
+    private var pages: [AOMMainTab] {
+        scope == .setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group).filter { $0 != .home }
     }
 
     /// The Setup Guide's topics: all of them in its scope, the matching ones
@@ -253,37 +252,108 @@ struct AOMFeatureDirectory: View {
     }
 }
 
-private struct AOMFeatureCard: View {
-    let tab: AOMMainTab
+/// Two columns of directory rows in one card; every page fits at the minimum
+/// window size.
+struct AOMDirectoryGrid<Rows: View>: View {
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: 2),
+                  alignment: .leading, spacing: AOMSpace.x1) { rows }
+            .padding(AOMSpace.x2)
+            .aomCard(padding: 0)
+    }
+}
+
+/// A place or a utility: its icon tile, its name and what it is for.
+struct AOMDirectoryRow: View {
+    let identity: AOMIdentity
+    let title: String
+    let detail: String
+    var keys: String?
     let action: () -> Void
-    @State private var hovering = false
+
+    init(tab: AOMMainTab, action: @escaping () -> Void) {
+        identity = tab.identity
+        title = tab.title
+        detail = tab.subtitle
+        keys = tab.pageShortcutLabel
+        self.action = action
+    }
+
+    init(link: AOMUtilityLink, open: @escaping (AOMUtilityLink) -> Void) {
+        identity = AOMIdentity(symbol: link.symbol, color: link.tint.bottomColor, tint: link.tint)
+        title = link.title
+        detail = link.detail
+        action = { open(link) }
+    }
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: AOMSpace.x3) {
-                AOMAppIcon(tab, size: AOMIcon.identityCard)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(tab.title).font(AOMFont.headline).foregroundStyle(AOMColor.text).lineLimit(1)
-                    Text(tab.subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                        .fixedSize(horizontal: false, vertical: true)
+                AOMIconTile(identity: identity, size: AOMIcon.actionTile)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).aomText(AOMFont.headline, AOMColor.text).lineLimit(1)
+                    Text(detail).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: AOMSpace.x1)
-                if let key = tab.pageShortcutLabel {
-                    // 8.4 (design-8.4 R4): the shortcut is always shown, not on hover.
-                    Text(key)
-                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textTertiary)
-                }
-                Image(systemName: "chevron.right")
-                    .aomText(AOMFont.caption.weight(.semibold), hovering ? AOMColor.textSecondary : AOMColor.textTertiary)
+                // 8.4 (design-8.4 R4): the shortcut is always shown, not on hover.
+                if let keys { Text(keys).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide) }
             }
-            .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-            .padding(.vertical, AOMSpace.x1)
+            .padding(.horizontal, AOMSpace.x2)
+            .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
             .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail + AOMSpace.x3, alignment: .leading)
-            // 8.9 (R-13): no hover fill on directory rows.
-            .background(Color.clear,
-                        in: RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).onHover { hovering = $0 }.aomAnimation(.quick, value: hovering)
-        .accessibilityLabel("Open \(tab.title)").accessibilityHint(tab.subtitle).help(tab.subtitle)
+        .buttonStyle(AOMRowButtonStyle())
+        .help(detail)
+        .accessibilityLabel("Open \(title)")
+        .accessibilityHint(detail)
     }
+}
+
+/// The utilities that have no page of their own: some open a window or run at
+/// once, some are a Settings pane.
+struct AOMUtilityLink: Identifiable {
+    enum Target {
+        case settings(String), page(AOMMainTab), run(@MainActor () -> Void)
+    }
+
+    let id: String
+    let title: String
+    let detail: String
+    let symbol: String
+    let tint: AOMTint
+    let target: Target
+
+    @MainActor static let all: [AOMUtilityLink] = [
+        .init(id: "mirror", title: "Mirror", detail: "Camera and microphone before a meeting", symbol: "video.fill", tint: .green,
+              target: .run { AOMMirror.shared.show() }),
+        .init(id: "colorStudio", title: "Color Studio", detail: "Picked colors, formats and contrast", symbol: "paintpalette.fill", tint: .fuchsia,
+              target: .run { AOMColorShelf.open() }),
+        .init(id: "twoFactor", title: "2FA Codes", detail: "Two-factor codes after Touch ID", symbol: "lock.shield.fill", tint: .graphite,
+              target: .run { AOMFileToolsLauncher.twoFactorCodes() }),
+        .init(id: "convert", title: "Convert Media", detail: "Videos, sounds and images to other formats", symbol: "photo.fill.on.rectangle.fill", tint: .purple,
+              target: .run { AOMFileToolsLauncher.convertMedia() }),
+        .init(id: "cleaning", title: "Cleaning Mode", detail: "Locks the keys and blacks out the screen", symbol: "sparkles", tint: .sky,
+              target: .run { AOMCleaningMode.shared.start() }),
+        .init(id: "cheatSheet", title: "Shortcut Sheet", detail: "The front app's shortcuts and yours", symbol: "command", tint: .teal,
+              target: .run { GestureHUD.shared.toggleCheatSheet() }),
+        .init(id: "floatingMixer", title: "Floating Mixer", detail: "Per-app volume and EQ over any window", symbol: "slider.vertical.3", tint: .fuchsia,
+              target: .run { AppAudioMixerService.shared.showPanel() }),
+        .init(id: "displays", title: "Displays", detail: "Brightness, resolution and arrangement", symbol: "display", tint: .blue,
+              target: .run { DisplayMenu.present() }),
+        .init(id: "floatingMenus", title: "Floating Menus", detail: "Palettes and screen widgets", symbol: "filemenu.and.selection", tint: .indigo,
+              target: .run { FloatingMenuController.shared.edit() }),
+        .init(id: "clickHints", title: "Click Hints", detail: "Click anything from the keyboard", symbol: "keyboard.fill", tint: .teal,
+              target: .page(.textActions)),
+        .init(id: "hyperKey", title: "Hyper Key and Remaps", detail: "Caps Lock as ⌃⌥⌘⇧, other keys remapped", symbol: "capslock.fill", tint: .ink,
+              target: .settings("automation")),
+        .init(id: "inputSources", title: "Input Sources", detail: "Korean or English for each app", symbol: "globe", tint: .blue,
+              target: .settings("input")),
+        .init(id: "linkRules", title: "Browser Links", detail: "Which browser opens a link, without trackers", symbol: "arrow.triangle.branch", tint: .orange,
+              target: .settings("sheet:linkRules")),
+        .init(id: "shortcuts", title: "Shortcuts", detail: "Capture, clipboard and tool keys", symbol: "command.square.fill", tint: .steel,
+              target: .settings("shortcuts"))
+    ]
 }

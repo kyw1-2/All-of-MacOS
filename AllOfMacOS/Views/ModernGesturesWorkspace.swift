@@ -777,7 +777,7 @@ struct ModernGesturesWorkspace: View {
                 if let trigger = page.explicit {
                     let id = identity(trigger)
                     Button("Duplicate") { if let current = actionable(id) { duplicate(current) } }
-                    Button(trigger.isFavorite ? "Unpin from Workspace" : "Pin to Workspace") {
+                    Button(trigger.isFavorite ? "Unpin from Today" : "Pin to Today") {
                         if let current = actionable(id) { appState.toggleFavorite(current) }
                     }
                     Divider()
@@ -1018,7 +1018,7 @@ struct ModernGesturesWorkspace: View {
                 if let current = actionable(id, fromRow: fromRow) { appState.toggleTrigger(current) }
             }
         }
-        Button(trigger.isFavorite ? "Unpin from Workspace" : "Pin to Workspace") {
+        Button(trigger.isFavorite ? "Unpin from Today" : "Pin to Today") {
             if let current = actionable(id, fromRow: fromRow) { appState.toggleFavorite(current) }
         }
         Button("Duplicate") { if let current = actionable(id, fromRow: fromRow) { duplicate(current) } }
@@ -1071,7 +1071,7 @@ struct ModernGesturesWorkspace: View {
         actions.append(AOMBarAction(id: "auto.duplicate", title: "Duplicate",
                                     identity: AOMIdentity(symbol: "plus.square.on.square", color: hue),
                                     run: { if let now = actionable(id) { duplicate(now) } }))
-        actions.append(AOMBarAction(id: "auto.pin", title: trigger.isFavorite ? "Unpin from Workspace" : "Pin to Workspace",
+        actions.append(AOMBarAction(id: "auto.pin", title: trigger.isFavorite ? "Unpin from Today" : "Pin to Today",
                                     identity: AOMIdentity(symbol: trigger.isFavorite ? "pin.slash" : "pin", color: hue),
                                     run: { if let now = actionable(id) { appState.toggleFavorite(now) } }))
         actions.append(AOMBarAction(id: "auto.delete", title: "Delete",

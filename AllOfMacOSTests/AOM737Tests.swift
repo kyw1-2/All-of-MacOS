@@ -188,36 +188,6 @@ final class AOM737Tests: XCTestCase {
 
     // MARK: D1 — a run belongs to its automation
 
-    func testRunsAreAttributedByTriggerAndSharedOldRecordsShowTheInput() {
-        let input = TriggerInput.keyboardShortcut(KeyboardShortcut(keyCode: 17, modifiers: .option))
-        let first = Trigger(name: "Open Notes", input: input), second = Trigger(name: "Open Mail", input: input)
-        let solo = Trigger(name: "Solo", input: .keyboardShortcut(KeyboardShortcut(keyCode: 18, modifiers: .option)))
-        let triggers = [first, second, solo]
-        let byID = Dictionary(uniqueKeysWithValues: triggers.map { ($0.id, $0) })
-        let byInput = Dictionary(grouping: triggers, by: \.input.displayName)
-        let now = Date()
-        let named = GestureEvent(gesture: input.displayName, timestamp: now, fired: true, triggerID: second.id)
-        let shared = GestureEvent(gesture: input.displayName, timestamp: now, fired: true)
-        let legacySolo = GestureEvent(gesture: solo.input.displayName, timestamp: now, fired: true)
-        let deleted = GestureEvent(gesture: "Gone", timestamp: now, fired: true, triggerID: UUID())
-
-        XCTAssertEqual(WorkspaceRunAttribution.resolve(named, byID: byID, byInput: byInput).trigger?.id, second.id)
-        XCTAssertNil(WorkspaceRunAttribution.resolve(shared, byID: byID, byInput: byInput).trigger,
-                     "an older record on a shared input is no single automation's")
-        XCTAssertEqual(WorkspaceRunAttribution.resolve(shared, byID: byID, byInput: byInput).groupKey, "run.input.\(input.displayName)")
-        XCTAssertEqual(WorkspaceRunAttribution.resolve(legacySolo, byID: byID, byInput: byInput).trigger?.id, solo.id)
-        XCTAssertNil(WorkspaceRunAttribution.resolve(deleted, byID: byID, byInput: byInput).trigger)
-        XCTAssertEqual(WorkspaceRunAttribution.resolve(deleted, byID: byID, byInput: byInput).groupKey, "run.\(deleted.triggerID!.uuidString)")
-
-        // Two automations with the same name stay two lines; two captures with the same title too.
-        func line(_ title: String, _ key: String, _ module: AOMModule = .automation) -> WorkspaceActivity {
-            WorkspaceActivity(id: UUID().uuidString, module: module, title: title, date: now, open: {}, groupKey: key)
-        }
-        let lines = WorkspaceActivity.grouped([line("Ran “Open”", "run.A"), line("Ran “Open”", "run.B"), line("Ran “Open”", "run.B"),
-                                               line("Captured Screenshot", "capture.1", .capture), line("Captured Screenshot", "capture.2", .capture)])
-        XCTAssertEqual(lines.map(\.count), [1, 2, 1, 1])
-    }
-
     func testAutomationRowsDateTheirOwnRuns() {
         let stats = GestureStatistics(defaults: nil)
         let notes = UUID(), mail = UUID()

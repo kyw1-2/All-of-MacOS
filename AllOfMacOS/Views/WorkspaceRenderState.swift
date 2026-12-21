@@ -20,140 +20,23 @@ final class WorkspaceValueProjection<Value: Equatable>: ObservableObject {
     }
 }
 
-struct WorkspaceAudioSummary: Equatable {
-    var enabled: Bool
-    var eqEnabled: Bool
-    var eqPreset: String
-    var customApps: Int
-
-    @MainActor
-    static func read(_ audio: AppAudioMixerService) -> Self {
-        Self(enabled: audio.soundEnabled, eqEnabled: audio.eqEnabled,
-             eqPreset: audio.eqPreset, customApps: audio.apps.filter(audio.hasCustomSettings).count)
-    }
-}
-
-extension WorkspaceValueProjection where Value == [GestureEvent] {
-    /// 7.37 (F4): the runs are read again only when they change — not on
-    /// every detection, which used to filter the whole 2,048-event log.
-    convenience init(statistics: GestureStatistics) {
-        self.init(initial: statistics.events.filter(\.fired), publisher: statistics.firedEventsChanged) { _ in
-            statistics.events.filter(\.fired)
-        }
-    }
-}
-
-extension WorkspaceValueProjection where Value == WorkspaceAudioSummary {
+extension WorkspaceValueProjection where Value == Bool {
+    /// Whether per-app sound is on; the mixer publishes far more often than that.
     convenience init(audio: AppAudioMixerService) {
         // objectWillChange precedes storage; read after its main-queue turn.
-        self.init(initial: .read(audio), publisher: audio.objectWillChange.receive(on: DispatchQueue.main)) { _ in
-            .read(audio)
+        self.init(initial: audio.soundEnabled, publisher: audio.objectWillChange.receive(on: DispatchQueue.main)) { _ in
+            audio.soundEnabled
         }
-    }
-}
-
-/// Invalidated by the two inputs to the lookup, not every window resize,
-/// meter update or command disclosure. The view already observes both
-/// publishers; no extra redraw, scan to compare arrays, or global cache.
-@MainActor
-final class WorkspaceRunCache {
-    private weak var source: AppState?
-    private weak var history: WorkspaceValueProjection<[GestureEvent]>?
-    private var invalidation: AnyCancellable?
-    private var plan: WorkspaceRunIndex.Plan?
-
-    func index(state: AppState, activity: WorkspaceValueProjection<[GestureEvent]>) -> WorkspaceRunIndex {
-        if source !== state || history !== activity {
-            source = state
-            history = activity
-            plan = nil
-            invalidation = state.$currentPreset.dropFirst().map { _ in () }
-                .merge(with: activity.$value.dropFirst().map { _ in () })
-                .sink { [weak self] _ in self?.plan = nil }
-        }
-        let triggers = state.currentPreset.triggers
-        let index = WorkspaceRunIndex(triggers: triggers, events: activity.value, plan: plan)
-        if plan == nil { plan = index.plan }
-        return index
-    }
-}
-
-/// Today and the optional tool sparklines share local calendar boundaries
-/// and source-specific columns. A new copy need not re-bin 2,048 runs.
-/// First copied (the Clipboard tile) and last copied (Today) are distinct.
-@MainActor
-final class WorkspaceWeekCache {
-    enum Series { case actions, captures, copies, created }
-    private struct Column {
-        let dates: [Date]
-        let counts: [Int]
-    }
-    private var window: (calendar: Calendar, axis: AOMCalendarAxis)?
-    private var columns: [Series: Column] = [:]
-    private var cached: [WorkspaceDay]?
-
-    private func axis(now: Date, calendar: Calendar) -> AOMCalendarAxis? {
-        if let window, window.calendar == calendar, let today = window.axis.starts.last,
-           now >= today, now < window.axis.end { return window.axis }
-        guard let day = calendar.dateInterval(of: .day, for: now) else { return nil }
-        var start = day.start
-        var starts = [start]
-        for _ in 1..<7 {
-            // The previous local day may not be 24 hours or start at 00:00.
-            start = calendar.startOfDay(for: start.addingTimeInterval(-1))
-            starts.append(start)
-        }
-        let axis = AOMCalendarAxis(starts: Array(starts.reversed()), end: day.end)
-        window = (calendar, axis)
-        columns.removeAll(keepingCapacity: true)
-        cached = nil
-        return axis
-    }
-
-    private func column(_ series: Series, dates: [Date], axis: AOMCalendarAxis) -> [Int] {
-        if let old = columns[series], old.dates == dates { return old.counts }
-        let counts = axis.counts(dates)
-        columns[series] = Column(dates: dates, counts: counts)
-        if series != .created { cached = nil }
-        return counts
-    }
-
-    func counts(_ series: Series, dates: [Date], now: Date = Date(), calendar: Calendar = .current) -> [Int] {
-        guard let axis = axis(now: now, calendar: calendar) else { return [] }
-        return column(series, dates: dates, axis: axis)
-    }
-
-    func days(actions: [Date], captures: [Date], copies: [Date],
-              now: Date = Date(), calendar: Calendar = .current) -> [WorkspaceDay] {
-        guard let axis = axis(now: now, calendar: calendar) else { return [] }
-        let a = column(.actions, dates: actions, axis: axis)
-        let c = column(.captures, dates: captures, axis: axis)
-        let p = column(.copies, dates: copies, axis: axis)
-        if let cached { return cached }
-        let rows = axis.starts.indices.map { WorkspaceDay(date: axis.starts[$0], actions: a[$0],
-                                                          captures: c[$0], copies: p[$0]) }
-        cached = rows
-        return rows
     }
 }
 
 // MARK: - 7.53: the stores Workspace shows, read once per change
 
-/// What Workspace shows from the clipboard history. Through 7.52 the page
-/// observed the whole store and, on every redraw, counted the pinned items and
-/// bucketed every item's dates for the sparkline and the Today card: with a
-/// long history that was several passes over every item, and the store
-/// publishes every second while history is paused. Now the items are read once
-/// when they change, and only the last eight days of dates are kept (the
-/// sparkline and the Today card show seven).
+/// What Today shows from the clipboard history: its first items. The page
+/// never observes the store, which publishes every second while history is
+/// paused (7.53); 9.0 stopped reading the rest of the history for charts the
+/// page no longer has.
 struct WorkspaceClipboardSummary: Equatable {
-    static let window: TimeInterval = 8 * 86_400
-
-    var count = 0
-    var pinned = 0
-    /// When the recent items were first copied, and last copied.
-    var created: [Date] = []
-    var copied: [Date] = []
     /// Hold only the masked label and the identity needed to recheck an
     /// explicit action, never the copied payload or its decrypted data.
     struct Item: Equatable {
@@ -180,22 +63,12 @@ struct WorkspaceClipboardSummary: Equatable {
     init() {}
 
     @MainActor init(_ entries: [ClipboardEntry], now: Date = Date(), headCount: Int = 5) {
-        count = entries.count
-        let since = now.addingTimeInterval(-Self.window)
-        for entry in entries {
-            if !entry.pinboardIDs.isEmpty { pinned += 1 }
-            if entry.createdAt >= since { created.append(entry.createdAt) }
-            if entry.lastCopiedAt >= since { copied.append(entry.lastCopiedAt) }
-        }
         head = entries.prefix(headCount).compactMap { $0.hasExpired(at: now) ? nil : Item($0) }
     }
 }
 
-/// What Workspace shows from the capture history, read once per change.
+/// What Today shows from the capture history, read once per change.
 struct WorkspaceCaptureSummary: Equatable {
-    var count = 0
-    /// When the recent captures were taken (the last eight days).
-    var recent: [Date] = []
     /// Do not retain full screenshots, or let an old row edit a different
     /// object's pixels even if a restore reused the same UUID.
     struct Item: Equatable {
@@ -230,10 +103,7 @@ struct WorkspaceCaptureSummary: Equatable {
 
     init() {}
 
-    init(_ entries: [CaptureHistoryEntry], now: Date = Date(), headCount: Int = 5) {
-        count = entries.count
-        let since = now.addingTimeInterval(-WorkspaceClipboardSummary.window)
-        recent = entries.compactMap { $0.capturedAt >= since ? $0.capturedAt : nil }
+    init(_ entries: [CaptureHistoryEntry], headCount: Int = 5) {
         head = entries.prefix(headCount).map(Item.init)
     }
 }

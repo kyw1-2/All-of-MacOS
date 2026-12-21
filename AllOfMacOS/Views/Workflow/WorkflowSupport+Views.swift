@@ -184,7 +184,7 @@ struct CheatSheetView: View {
 
     private func row(_ trigger: Trigger) -> some View {
         HStack(spacing: AOMSpace.x3) {
-            AOMIconTile(trigger.input.category.iconName, tint: .amber)
+            AOMIconTile(trigger.input.category.iconName, tint: trigger.input.category.tint)
             VStack(alignment: .leading, spacing: 0) {
                 Text(trigger.actions.filter(\.isEnabled).map(\.displayName).joined(separator: ", "))
                     .aomText(AOMFont.body, AOMColor.text).lineLimit(2)

@@ -399,7 +399,7 @@ struct AOMMenuEditorView: View {
             }
             .buttonStyle(.borderless)
             .disabled(locked)
-            .help(locked ? "Turn off Follow Workspace to add actions" : action)
+            .help(locked ? "Turn off Follow Today to add actions" : action)
         }
         .padding(.horizontal, AOMSpace.x2)
         .contentShape(Rectangle())
@@ -514,7 +514,7 @@ struct AOMMenuEditorView: View {
     private func panelOrder(_ plan: AOMPanelPreviewPlan) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             columnTitle("Panel order")
-            Toggle("Follow Workspace", isOn: Binding(get: { followsWorkspace }, set: { on in
+            Toggle("Follow Today", isOn: Binding(get: { followsWorkspace }, set: { on in
                 let ids = panelIDs
                 let columns = draft.effectivePanelColumns
                 draft.panel = on ? nil : ids
@@ -543,7 +543,7 @@ struct AOMMenuEditorView: View {
             .background(AOMColor.sunken.opacity(0.5), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             if followsWorkspace {
-                Text("Turn off Follow Workspace to edit this order.")
+                Text("Turn off Follow Today to edit this order.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
         }

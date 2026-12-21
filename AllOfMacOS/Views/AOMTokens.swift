@@ -855,7 +855,6 @@ enum AOMIcon {
     /// The glyph frame of a floating HUD (mic mute, focus start).
     static let hudGlyph: CGFloat = 40
 
-    // 5.0 identity marks (AOMAppIcon): a filled glyph on the tool's hue.
     /// Setting rows, sidebar rows and palette rows (System Settings row icon).
     static let identityRow: CGFloat = 20
     /// 9.0: icon tiles — a sidebar or settings row's, a launcher row's, a
@@ -919,14 +918,6 @@ enum AOMColorVariant {
 /// #0058D0/#00449F). The plain ones keep 4.5:1 on white and on a 12 % tone
 /// wash; the darker ones on the 22 % wash Increase Contrast draws. Dark mode
 /// uses the system colours, which bring their own high-contrast variants.
-/// 7.38 (review): `AOMColor.textGuide`'s inks, apart so a test measures them.
-enum AOMGuideInk {
-    static let light = NSColor(white: 0, alpha: 0.62)
-    static let dark = NSColor(white: 1, alpha: 0.64)
-    static let highContrastLight = NSColor(white: 0, alpha: 0.85)
-    static let highContrastDark = NSColor(white: 1, alpha: 0.85)
-}
-
 enum AOMStatusInk {
     static let success = (light: NSColor(srgbRed: 0.118, green: 0.482, blue: 0.204, alpha: 1),
                           highContrast: NSColor(srgbRed: 0.078, green: 0.361, blue: 0.149, alpha: 1))

@@ -27,7 +27,7 @@ extension AOMSetupRoute {
                              nextStep: "‘Menu bar reading’에서 ‘CPU and memory’나 ‘Network speed’를 선택하세요. AOM 아이콘이 안 보이면 ‘Show Icon’을 누르세요.")
         case .panel:
             return GuideCopy(goal: "AOM 패널의 빠른 동작 편집하기",
-                             nextStep: "‘Edit Panel…’을 열고 ‘Follow Workspace's quick actions’를 끄세요. 순서를 바꾼 뒤 ‘Apply’를 눌러 저장하세요.")
+                             nextStep: "‘Edit Panel…’을 열고 ‘Follow Today’를 끄세요. 순서를 바꾼 뒤 ‘Apply’를 눌러 저장하세요.")
         case .layout:
             return GuideCopy(goal: "메뉴 막대 아이콘 숨기기와 순서 바꾸기",
                              nextStep: "숨김 기능이 꺼져 있으면 ‘Turn On’을 누르세요. 필요하면 손쉬운 사용(Accessibility) 권한을 허용한 뒤 아이콘을 ‘Hidden’이나 ‘Shown’으로 끌어 놓으세요.")
@@ -105,7 +105,7 @@ extension AOMSetupRoute {
         case .panel:
             return Topic(goal: "Choose quick actions for the AOM panel",
                          destination: "Menu Bar › Panel and Menu",
-                         nextStep: "Click Edit Panel… and turn off Follow Workspace's quick actions to change the order. Click Apply to save.",
+                         nextStep: "Click Edit Panel… and turn off Follow Today to change the order. Click Apply to save.",
                          symbol: "rectangle.grid.2x2",
                          keywords: "customize pins edit menu favorites 패널 메뉴 편집 고정 즐겨찾기 빠른동작 순서")
         case .layout:

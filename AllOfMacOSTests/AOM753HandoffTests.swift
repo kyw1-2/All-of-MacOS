@@ -27,7 +27,7 @@ final class AOM753HandoffTests: XCTestCase {
 
     // MARK: Workspace redraws from what it shows (7.53)
 
-    func testClipboardSummaryCountsOnceAndKeepsOnlyTheRecentDays() {
+    func testClipboardSummaryReadsOnlyItsHead() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let board: Set<UUID> = [UUID()]
         let entries = [
@@ -37,13 +37,7 @@ final class AOM753HandoffTests: XCTestCase {
                            lastCopiedAt: now.addingTimeInterval(-120), items: []),
         ]
         let summary = WorkspaceClipboardSummary(entries, now: now, headCount: 2)
-        XCTAssertEqual(summary.count, 3)
-        XCTAssertEqual(summary.pinned, 1)
-        XCTAssertEqual(summary.created.count, 2, "a month-old item is not in the week's sparkline")
-        XCTAssertEqual(summary.copied.count, 3, "copied again two minutes ago counts today")
         XCTAssertEqual(summary.head.map(\.title), ["new", "week"])
-        XCTAssertEqual(AOMDailyCounts.counts(summary.created, now: now),
-                       AOMDailyCounts.counts(entries.map(\.createdAt), now: now), "the same sparkline as reading every item")
     }
 
     func testPauseCountdownChangesTheStatusOncePerMinute() {

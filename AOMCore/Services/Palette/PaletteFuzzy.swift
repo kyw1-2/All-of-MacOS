@@ -236,18 +236,9 @@ public enum PaletteFuzzy {
         return folded.unicodeScalars.first?.value ?? value
     }
 
-    private static func inOrder(_ needle: [UInt32], in haystack: [UInt32]) -> Bool {
-        var index = 0
-        for wanted in needle {
-            while index < haystack.count, !matches(wanted, haystack[index]) { index += 1 }
-            guard index < haystack.count else { return false }
-            index += 1
-        }
-        return true
-    }
-
-    /// The in-order test above, read straight from the text: the same
-    /// folding and the same leftmost match, without the arrays.
+    /// Whether every character of the search appears in order, read straight
+    /// from the text: the same folding and leftmost match as the scorer,
+    /// without its arrays.
     private static func inOrder(_ needle: [UInt32], inText text: String) -> Bool {
         var index = 0
         for scalar in text.unicodeScalars {

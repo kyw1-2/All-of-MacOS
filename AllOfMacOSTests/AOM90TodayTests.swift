@@ -83,11 +83,33 @@ final class AOM90TodayTests: XCTestCase {
     }
 
     func testStatusIsAlwaysAWord() {
-        XCTAssertEqual(AOMHomeView.todayStatus(.running(on: 11, total: 13, automations: 2, last: nil)), "Running")
-        XCTAssertEqual(AOMHomeView.todayStatus(.paused(detail: nil)), "Paused")
-        XCTAssertEqual(AOMHomeView.modulesOn(.running(on: 11, total: 13, automations: 2, last: nil)), 11)
-        XCTAssertEqual(AOMHomeView.modulesOn(.paused(detail: nil)), 0)
+        XCTAssertEqual(WorkspaceHeroState.running(on: 11).line, "11 modules on")
+        XCTAssertEqual(WorkspaceHeroState.running(on: 1).line, "1 module on")
+        XCTAssertEqual(WorkspaceHeroState.paused(detail: nil).line, "Paused")
+        XCTAssertEqual(WorkspaceHeroState.blocked(.accessibility, count: 2).line, "Needs access")
+        XCTAssertTrue(WorkspaceHeroState.running(on: 0).isRunning)
+        XCTAssertTrue(WorkspaceHeroState.blocked(.accessibility, count: 1).isBlocked)
         for status in AOMBoardItem.Status.allCases { XCTAssertFalse(status.word.isEmpty) }
+    }
+
+    /// One row, or two where a row holds few; Show All appears only when
+    /// something is folded away.
+    func testQuickActionsFillWholeRows() {
+        XCTAssertEqual(AOMTodayActions<EmptyView>.columns(width: 1_040), 6)
+        XCTAssertEqual(AOMTodayActions<EmptyView>.columns(width: 700), 4)
+        XCTAssertEqual(AOMTodayActions<EmptyView>.columns(width: 200), 2)
+        XCTAssertEqual(AOMTodayActions<EmptyView>.foldedCount(columns: 6), 6)
+        XCTAssertEqual(AOMTodayActions<EmptyView>.foldedCount(columns: 4), 8)
+        XCTAssertEqual(Array(WorkspaceQuickActionKind.allCases.prefix(6)),
+                       [.captureArea, .recordScreen, .copyText, .clipboardHistory, .windowSwitcher, .dropShelf])
+    }
+
+    func testUtilitiesHaveTheirOwnIconsAndPlaces() {
+        XCTAssertEqual(Set(AOMUtilityLink.all.map(\.id)).count, AOMUtilityLink.all.count)
+        for link in AOMUtilityLink.all {
+            XCTAssertNotNil(NSImage(systemSymbolName: link.symbol, accessibilityDescription: nil), link.title)
+            XCTAssertFalse(link.detail.contains("·"))
+        }
     }
 
     func testGreetingFollowsTheHour() {

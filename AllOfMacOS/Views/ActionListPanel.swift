@@ -2,7 +2,7 @@ import AOMCore
 import SwiftUI
 
 /// One step of an automation as an opaque card: a row in the shared row
-/// style (step number, monochrome glyph, name over one line of detail, item
+/// style (step number, icon tile, name over one line of detail, item
 /// menu, disclosure chevron), and the step's options as groups inside the
 /// same card when it is expanded.
 struct ActionCardView: View {
@@ -72,9 +72,8 @@ struct ActionCardView: View {
                     Text(index.formatted())
                         .aomText(AOMFont.metric, AOMColor.textGuide)
                         .frame(minWidth: AOMIcon.row)
-                    Image(systemName: action.actionType.iconName)
-                        .font(AOMFont.title)
-                        .frame(width: AOMIcon.row)
+                    AOMIconTile(action.actionType.iconName, tint: action.actionType.category.tint,
+                                size: AOMIcon.launcherTile, active: action.isEnabled)
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                         if let branch {
                             Label(branch == .then ? "Then" : "Else",

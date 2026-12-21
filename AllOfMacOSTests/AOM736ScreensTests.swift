@@ -206,24 +206,6 @@ final class AOM736ScreensTests: XCTestCase {
         XCTAssertEqual(CaptureStageKeys.focusAfterDelete(remaining: 0), .emptyAction)
     }
 
-    // MARK: Workspace (Codex Workspace P2)
-
-    func testRepeatedRunsAreOneLineWithTheirCount() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        func run(_ title: String, _ minutesAgo: Double, _ module: AOMModule = .automation) -> WorkspaceActivity {
-            WorkspaceActivity(id: "\(title).\(minutesAgo)", module: module, title: title,
-                              date: now.addingTimeInterval(-minutesAgo * 60), open: {})
-        }
-        let events = [run("Ran “Button 4”", 1), run("Ran “Button 4”", 2), run("Ran “Button 4”", 3), run("Ran “Button 4”", 4),
-                      run("Ran “Button 4”", 5), run("Copied “x”", 6, .clipboard), run("Ran “Button 4”", 7)]
-        let lines = WorkspaceActivity.grouped(events)
-        XCTAssertEqual(lines.map(\.title), ["Ran “Button 4”", "Copied “x”", "Ran “Button 4”"], "only neighbours join")
-        XCTAssertEqual(lines.map(\.count), [5, 1, 1])
-        XCTAssertEqual(lines[0].date, now.addingTimeInterval(-60), "the line keeps the latest time")
-        XCTAssertEqual(lines[0].dates.count, 5, "and lists all five on request")
-        XCTAssertEqual(lines[0].dates.last, now.addingTimeInterval(-300))
-    }
-
     // MARK: UX-10 — middle dots
 
     func testAMetadataLineHasAtMostTwoDots() {

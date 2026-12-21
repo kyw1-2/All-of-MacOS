@@ -552,7 +552,7 @@ private struct LauncherDensityChoices: View {
                                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                                     Text("Window Tiling").font(AOMFont.body.weight(.medium))
                                     if option != .compact {
-                                        Text("Workspace").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                                        Text("Arrange").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                                     }
                                 }
                                 .lineLimit(1)

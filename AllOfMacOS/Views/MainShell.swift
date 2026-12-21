@@ -315,7 +315,6 @@ struct AOMSidebar: View, Equatable {
         })
     }
 
-    @ObservedObject private var layout = AOMWorkspaceLayout.shared
     /// 7.2.2 (Codex audit R09): Activity leaves the sidebar unless kept there;
     /// ⌘8, Workspace's activity link and the launcher still open it.
     /// 7.40.2: shown by default, in its group, like every other page.
@@ -495,6 +494,7 @@ struct AOMSidebar: View, Equatable {
         .toggleStyle(.switch).controlSize(.mini).fixedSize()
         .accessibilityLabel("AOM automation engine")
         .help(engineOn ? "Pause gestures, shortcuts and automations" : "Resume AOM")
+        .aomCoachAnchor("shell.pause")
     }
 
     /// Every page has the same way into Favorites. It used to require
@@ -601,15 +601,6 @@ struct AOMSidebar: View, Equatable {
                     favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: true)
                 }
                 .disabled(pinned.count >= AOMSidebarFavorites.limit)
-            }
-        }
-        if let module = AOMModule(tab: tab) {
-            let visible = layout.showsTile(module)
-            Divider()
-            Button(visible ? "Hide from Workspace" : "Show on Workspace") {
-                layout.change(visible ? "Hide Tile" : "Show Tile", undoManager: undoManager) {
-                    $0.setTile(module, visible: !visible)
-                }
             }
         }
     }

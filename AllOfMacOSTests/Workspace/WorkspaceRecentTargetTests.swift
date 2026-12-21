@@ -12,43 +12,6 @@ final class WorkspaceRecentTargetTests: XCTestCase {
         return try XCTUnwrap(ctx.makeImage())
     }
 
-    func testPrimaryVerbAndDisclosureAnnounceDifferentTargets() {
-        let now = Date()
-        let row = WorkspaceActivity(id: "sample", module: .automation, title: "Ran Open Notes", date: now,
-                                    open: {}, dates: [now, now.addingTimeInterval(-1)], subject: "Open Notes")
-        XCTAssertEqual(row.primaryLabel, "Open automation: Open Notes")
-        XCTAssertEqual(row.disclosureLabel(expanded: false), "Show 2 run times for Open Notes")
-        XCTAssertEqual(row.disclosureLabel(expanded: true), "Hide 2 run times for Open Notes")
-        let clip = WorkspaceActivity(id: "clip", module: .clipboard, title: "Copied example", date: now,
-                                    open: {}, openLabel: "Copy", subject: "example")
-        XCTAssertEqual(clip.primaryLabel, "Copy: example")
-    }
-
-    func testRunDisclosureGroupsLocalDaysWithoutLosingRepeatedRuns() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))
-        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_800_003_600))
-        let times = [2.0, 1.6, 1.3, 0.0, -0.1, -0.9].map { day.addingTimeInterval($0) }
-        let days = WorkspaceRunDay.grouped(times, calendar: calendar)
-        XCTAssertEqual(days.map(\.start), [day, day.addingTimeInterval(-86_400)])
-        XCTAssertEqual(days.map { $0.times.map(\.count) }, [[1, 2, 1], [2]])
-        XCTAssertTrue(WorkspaceRunDay.grouped([]).isEmpty)
-        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
-        let repeated = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-01T06:30:00Z"))
-        let dst = WorkspaceRunDay.grouped([repeated, repeated.addingTimeInterval(-3600)], calendar: calendar)
-        XCTAssertEqual(dst.map { $0.times.map(\.count) }, [[1, 1]])
-    }
-
-    func testUnknownRunShowsListVerbInsteadOfOfferingAStaleEditor() {
-        var row = WorkspaceActivity(id: "stale", module: .automation, title: "Ran Old", date: Date(), open: {})
-        XCTAssertEqual(row.verb, "Open List")
-        row.subject = "Old"
-        XCTAssertEqual(row.verb, "Open")
-        let clip = WorkspaceActivity(id: "clip", module: .clipboard, title: "Clip", date: Date(),
-                                     open: {}, openLabel: "Copy")
-        XCTAssertEqual(clip.verb, "Copy")
-    }
-
     func testCaptureTicketDoesNotRetainOrReaddressAnEditedOrRestoredCapture() throws {
         let id = UUID()
         let date = Date()

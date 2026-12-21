@@ -156,18 +156,4 @@ final class AOM815Tests: XCTestCase {
         XCTAssertEqual(MenuBarSceneEngine.winner([ghost, display], context: both, presets: ["Desk"])?.id, display.id)
         XCTAssertNil(MenuBarSceneEngine.winner([battery], context: context(battery: false), presets: ["Travel"]))
     }
-
-    // MARK: Workspace
-
-    func testGreetingAndTodayLine() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        func at(_ hour: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: hour))! }
-        XCTAssertEqual(WorkspaceGreeting.greeting(at: at(8), calendar: calendar), "Good morning")
-        XCTAssertEqual(WorkspaceGreeting.greeting(at: at(14), calendar: calendar), "Good afternoon")
-        XCTAssertEqual(WorkspaceGreeting.greeting(at: at(23), calendar: calendar), "Good evening")
-        let day = WorkspaceDay(date: Date(), actions: 3, captures: 0, copies: 1)
-        XCTAssertTrue(WorkspaceGreeting.summary(day, now: Date()).hasSuffix(" · 3 actions and 1 copy so far"))
-        XCTAssertTrue(WorkspaceGreeting.summary(nil, now: Date()).hasSuffix(" · Nothing yet today"))
-    }
 }

@@ -32,7 +32,6 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     /// Hold the icon's display for the whole presentation. A screen change
     /// closes the panel; a search or an expanded tile does not change screens.
     private var iconBounds: CGRect = .infinite
-    var widthLimit: CGFloat { max(0, iconBounds.width - 16) }
     /// 7.11 (spec §4): a press on the icon itself can close the panel before
     /// its click arrives (the panel resigns key on mouse-down); that click
     /// must not open it again. Uptime until which a reopen is refused.
@@ -74,26 +73,6 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     /// 7.24.1 (agy §6.1-2): the app in front when the panel opened — where a
     /// copy from the panel is pasted, even though the panel holds the keys.
     private(set) var destination: NSRunningApplication?
-    private var clipboardRequestGeneration: UInt64 = 0
-
-    func beginClipboardRequest(closingPanel: Bool) -> (generation: UInt64, target: NSRunningApplication?)? {
-        guard isShown else { return nil }
-        clipboardRequestGeneration &+= 1
-        let request = (clipboardRequestGeneration, destination)
-        if closingPanel { close() }
-        return request
-    }
-
-    static func ownsClipboardRequest(_ generation: UInt64, current: UInt64, isShown: Bool,
-                                     closedForRequest: Bool, overlayOwnsKeys: Bool) -> Bool {
-        generation == current && (closedForRequest ? !isShown && !overlayOwnsKeys : isShown)
-    }
-
-    func isCurrentClipboardRequest(_ generation: UInt64, closedForRequest: Bool) -> Bool {
-        Self.ownsClipboardRequest(generation, current: clipboardRequestGeneration, isShown: isShown,
-                                 closedForRequest: closedForRequest, overlayOwnsKeys: AOMOverlayCoordinator.shared.activeSurface != nil)
-    }
-
     /// 7.25.1 (your request): the panel grows down as its content grows —
     /// an open tile menu, more copies — and scrolls only past the bottom of
     /// the screen (7.24.1 capped it at 560 pt and scrolled inside, which
@@ -110,7 +89,6 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     }
 
     func show<Content: View>(_ content: Content, under button: NSStatusBarButton) {
-        clipboardRequestGeneration &+= 1
         close()
         // The last panel's target must not survive a show from AOM itself.
         destination = nil

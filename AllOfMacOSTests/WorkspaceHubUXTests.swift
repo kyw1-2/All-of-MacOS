@@ -4,17 +4,6 @@ import XCTest
 
 @MainActor
 final class WorkspaceHubUXTests: XCTestCase {
-
-    func testHiddenToolsAndSavedSingleColumnDoNotLeaveHoles() {
-        for count in 0...6 {
-            XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: 1180, count: count, singleColumn: true), 1)
-        }
-        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: 1180, count: 1, singleColumn: false), 1)
-        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: 1180, count: 2, singleColumn: false), 2)
-        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: 1180, count: 3, singleColumn: false), 3)
-        XCTAssertEqual(WorkspaceHubLayout.toolColumns(width: 1180, count: 4, singleColumn: false), 2)
-    }
-
     /// 9.0: every settings pane has a tile of its own colours and a symbol
     /// that exists.
     func testSettingsSidebarHasATileForEveryDestination() {
@@ -45,7 +34,6 @@ final class WorkspaceHubUXTests: XCTestCase {
         layout.setHidden("suggest.tiling", true)
         let restored = AOMWorkspaceLayout(defaults: defaults)
         XCTAssertTrue(restored.hidden.contains("suggest.tiling"))
-        XCTAssertTrue(restored.shows(.tiling))
         restored.reset()
         XCTAssertTrue(restored.isDefault)
     }
