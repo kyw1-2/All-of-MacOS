@@ -84,7 +84,7 @@ struct FocusSessionSection: View {
             }
             Spacer(minLength: AOMSpace.x3)
             if !awaits {
-                Text(LiveStripModel.clock(Int(run.remaining(at: now).rounded(.up))))
+                Text(AOMIslandModel.clock(Int(run.remaining(at: now).rounded(.up))))
                     .font(AOMFont.focusNumber)
                     .accessibilityLabel("\(FocusDurationFormat.spoken(run.remaining(at: now))) left")
             }

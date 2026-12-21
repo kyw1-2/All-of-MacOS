@@ -202,6 +202,10 @@ enum AOMSize {
     static let settingsSidebar: CGFloat = 200
     /// Tool page header: pageTitle, a status pill and up to three actions.
     static let toolHeaderActions = 3
+    /// The island's status dot, value bar and action capsule.
+    static let islandDot: CGFloat = 8
+    static let islandBar = CGSize(width: 40, height: 4)
+    static let islandCapsule: CGFloat = 24
 }
 
 // MARK: - Type ramp (macOS text styles)

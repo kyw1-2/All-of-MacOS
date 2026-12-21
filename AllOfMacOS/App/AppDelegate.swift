@@ -108,6 +108,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     /// Keeps the UI-preview menu bar window alive; written only, on purpose.
 #if DEBUG || AOM_INTERNAL_PREVIEWS
     private var previewPanelWindow: NSWindow?
+    private var previewIslandWindow: NSWindow?
 #endif
     var appState: AppState? {
         didSet {
@@ -175,8 +176,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 MenuBarScripts.shared.refresh()
                 // 8.17 (U06): the Trash watcher, only when turned on.
                 UninstallSentinelWatcher.shared.refresh()
-                // 8.18 (UI 1): the band under the notch; it shows only while something runs.
-                LiveStripController.shared.start()
+                // 9.0-b: the island replaces the Live Strip and, unless
+                // "Separate HUD windows" is on, the transient HUD window.
+                AOMContextStore.shared.start()
+                AOMIslandController.shared.start()
+                HUDPresenter.shared.islandRoute = { content, key, duration in
+                    AOMIslandController.shared.show(AOMIslandTransient(
+                        key: key ?? content.kind.rawValue, symbol: content.symbol, title: content.title,
+                        value: content.value, detail: content.detail, failure: content.kind.isFailure, duration: duration))
+                }
+                HUDPresenter.shared.islandDismiss = { AOMIslandController.shared.dismissTransient() }
                 MenuBarDDays.prune()
                 // 7.2: every launcher row's own hotkey (⌘K › Set Hotkey…).
                 PaletteHotkeyStore.shared.start { AOMLauncherController.shared.run($0) }
@@ -413,6 +422,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                     window.setFrameOrigin(NSPoint(x: 60, y: 200))
                     window.makeKeyAndOrderFront(nil)
                     self.previewPanelWindow = window
+                }
+            }
+            // 9.0-b: every state of the island on one sheet (`--aom-preview-island`).
+            if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-island") {
+                MainActor.assumeIsolated {
+                    let window = NSWindow(contentViewController: NSHostingController(rootView: AOMIslandGallery()))
+                    window.title = "AOM Island"
+                    window.styleMask = [.titled]
+                    window.setFrameOrigin(NSPoint(x: 80, y: 120))
+                    window.makeKeyAndOrderFront(nil)
+                    self.previewIslandWindow = window
                 }
             }
             if AOMMenuEditorView.showsPanelDraftFixture {

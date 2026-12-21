@@ -401,6 +401,9 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     MIN_WINDOWS=2 shot "menubarpanel-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-activate
     check_menu "menubarpanel-$mode"
   fi
+  if wants island; then
+    MIN_WINDOWS=2 shot "island-${mode}" --aom-preview-island --aom-preview-activate
+  fi
   if wants automation-inspector; then
     shot "automation-inspector-${mode}" --aom-preview-size 1320x860 --aom-preview-tab 2 --aom-preview-activate \
       --aom-preview-sample-data --aom-preview-editor-open --aom-preview-step-inspector

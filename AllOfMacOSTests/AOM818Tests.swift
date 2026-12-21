@@ -10,50 +10,7 @@ import XCTest
 final class AOM818Tests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
-    // MARK: Live Strip (UI 1)
-
-    private func item(_ id: String, _ kind: LiveStripItem.Kind, since: TimeInterval = 0) -> LiveStripItem {
-        LiveStripItem(id: id, kind: kind, symbol: "circle", title: id, detail: "", actionTitle: "Open",
-                      since: Date(timeIntervalSince1970: since))
-    }
-
-    func testTheMostUrgentLineWinsTheCollapsedBand() {
-        let items = [item("focus", .focus), item("rec", .recording), item("agent", .agentWaiting), item("book", .runbook)]
-        XCTAssertEqual(LiveStripModel.collapsed(items)?.id, "agent", "an agent waiting for approval comes first")
-        XCTAssertEqual(LiveStripModel.ordered(items).map(\.id), ["agent", "rec", "focus", "book"])
-        XCTAssertNil(LiveStripModel.collapsed([]), "nothing running hides the band")
-    }
-
-    func testTheOpenBandShowsFourAndCountsTheRest() {
-        let items = (0..<6).map { item("a\($0)", .agentWorking, since: TimeInterval($0)) }
-        let open = LiveStripModel.expanded(items)
-        XCTAssertEqual(open.lines.count, 4)
-        XCTAssertEqual(open.more, 2)
-        XCTAssertEqual(open.lines.first?.id, "a0", "the same kind keeps its oldest first")
-    }
-
-    func testTheClockSaysItsHours() {
-        XCTAssertEqual(LiveStripModel.clock(2530), "42:10")
-        XCTAssertEqual(LiveStripModel.clock(4503), "1:15:03")
-        XCTAssertEqual(LiveStripModel.clock(-5), "00:00")
-    }
-
-    func testTheBandHangsFromTheNotchWithoutCoveringTheMenuBar() {
-        // A 1512 × 982 display, a 32 pt notch 184 pt wide between two areas.
-        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
-        let placed = LiveStripGeometry.place(screen: screen, visibleTop: 950, safeTop: 32, leftArea: 664, rightArea: 664,
-                                             body: CGSize(width: 184, height: 30))
-        XCTAssertEqual(placed.notchWidth, 184)
-        XCTAssertEqual(placed.frame.width, 184, "collapsed, the band is exactly the notch's width")
-        XCTAssertEqual(placed.frame.maxY, 982)
-        XCTAssertEqual(placed.frame.minX, 664)
-        XCTAssertEqual(placed.frame.height, 62)
-        let pill = LiveStripGeometry.place(screen: screen, visibleTop: 957, safeTop: 0, leftArea: 0, rightArea: 0,
-                                           body: CGSize(width: 240, height: 30))
-        XCTAssertEqual(pill.notchHeight, 0)
-        XCTAssertEqual(pill.frame.midX, 756)
-        XCTAssertEqual(pill.frame.maxY, 957 - LiveStripGeometry.pillGap, "without a notch, a pill under the menu bar")
-    }
+    // 9.0-b: the Live Strip's tests moved to AOM90IslandTests with the island.
 
     // MARK: Agent alerts (U01)
 

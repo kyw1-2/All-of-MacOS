@@ -602,7 +602,7 @@ struct MenuBarAOMMenuPane: View {
         }
         .onReceive(defaultsChanged) { _ in liveStatus.sync(); pinned.sync() }
         MenuBarTokensSection()
-        LiveStripSettingsSection()
+        IslandSettingsSection()
     }
 
     /// Same ordered command IDs and one-row rule as the live popover.
@@ -790,18 +790,24 @@ struct MenuBarTokensSection: View {
     }
 }
 
-/// 8.18 (spec UI 1 and U01): the band under the notch and the coding
-/// agents' hooks that feed it.
-struct LiveStripSettingsSection: View {
-    @State private var stripOn = LiveStripController.isEnabled
+/// 9.0-b (redesign spec, "하나의 섬"): the island at the notch, the
+/// separate HUD windows it replaces, and the coding agents' hooks.
+struct IslandSettingsSection: View {
+    @State private var stripOn = AOMIslandController.isEnabled
+    @State private var separateHUD = AOMIslandController.separateHUD
     @State private var agentsOn = AgentAlerts.isEnabled
     @State private var copied: String?
 
     var body: some View {
-        AOMSection("Live Strip", detail: stripOn ? nil : "Off",
-                   help: "A black band under the notch (a pill under the menu bar on a display without one) for what runs now: a Focus round, a screen recording, a Paste Runbook, a class or meeting within ten minutes and coding agents. Point at it to see up to four lines; click a line to go there. Screenshots and recordings never show it.") {
-            AOMToggleRow("Show the Live Strip", detail: "Hidden while nothing runs", symbol: "rectangle.topthird.inset.filled",
-                         isOn: Binding(get: { stripOn }, set: { LiveStripController.isEnabled = $0; stripOn = $0 }))
+        AOMSection("Island", detail: stripOn ? nil : "Off",
+                   help: "One black island grows from the notch (a capsule under the menu bar on a display without one) for what runs now — a coding agent waiting, a recording, a class within ten minutes, a Focus round, a Paste Runbook — and for 1.6 s when AOM changes the volume or brightness, snaps a window, copies or saves a capture. Point at the notch to open it. Menu bar items beside the notch stay clickable. Screenshots and recordings never show it.") {
+            AOMToggleRow("Show the island", detail: "Hidden while nothing runs", symbol: "capsule.fill",
+                         isOn: Binding(get: { stripOn }, set: { AOMIslandController.isEnabled = $0; stripOn = $0 }))
+            AOMToggleRow("Separate HUD windows", detail: "Volume, snap and copy in their own window instead",
+                         symbol: "rectangle.on.rectangle", indent: true,
+                         isOn: Binding(get: { separateHUD || !stripOn },
+                                       set: { AOMIslandController.separateHUD = $0; separateHUD = $0 }))
+                .disabled(!stripOn)
             AOMToggleRow("Coding agent alerts", detail: "Claude Code and Codex say when they wait or finish",
                          symbol: "hand.raised", indent: true,
                          isOn: Binding(get: { agentsOn }, set: { AgentAlerts.isEnabled = $0; agentsOn = $0 }))

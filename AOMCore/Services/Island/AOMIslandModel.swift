@@ -1,0 +1,272 @@
+import CoreGraphics
+import Foundation
+
+// 9.0-b (AOM 9.0 redesign spec, "하나의 섬"; Dynamic Island, Flighty): the
+// Live Strip and the separate volume, snap, copy and capture HUDs become one
+// black island that grows out of the notch. It is minimal (a wing beside
+// the notch), compact (a wing either side), expanded (up to four rows under
+// the notch) or transient (a value change for 1.6 s), and gone when nothing
+// runs. Pure: the app draws it (AOMIsland.swift) and places its window.
+
+/// One thing running now, as the island shows it.
+public struct AOMLiveActivity: Identifiable, Equatable {
+    /// In priority order: lower wins the compact island and the top row.
+    public enum Kind: String, CaseIterable {
+        /// A coding agent waits for an approval.
+        case agentWaiting
+        case recording
+        /// A class or meeting within ten minutes, or now.
+        case classSoon
+        case focus
+        case runbook
+        /// A file copy, an upload, a download.
+        case transfer
+        case agentWorking
+        case agentDone
+
+        public var priority: Int { Self.allCases.firstIndex(of: self) ?? Self.allCases.count }
+    }
+
+    /// Status in words first; the colour only repeats it.
+    public enum Tone: String, Equatable {
+        case neutral, attention, live, done
+    }
+
+    public struct Action: Identifiable, Equatable {
+        public var id: String
+        public var title: String
+
+        public init(id: String, title: String) {
+            self.id = id
+            self.title = title
+        }
+    }
+
+    public var id: String
+    public var kind: Kind
+    public var symbol: String
+    /// The compact left wing and the row's title: "Focus", "Claude Code".
+    public var leading: String
+    /// The compact right wing: "42:10", "12m", "3 of 7". Empty draws the
+    /// minimal island (a dot in one wing).
+    public var trailing: String
+    /// The expanded row's second part: "Approval · Terminal 2".
+    public var detail: String
+    public var tone: Tone
+    /// 0…1 for a ring; nil draws none.
+    public var progress: Double?
+    /// At most two; the first is what clicking the row does.
+    public var actions: [Action]
+    public var since: Date
+
+    public static let actionLimit = 2
+
+    public init(id: String, kind: Kind, symbol: String, leading: String, trailing: String = "", detail: String = "",
+                tone: Tone = .neutral, progress: Double? = nil, actions: [Action] = [], since: Date = .distantPast) {
+        self.id = id
+        self.kind = kind
+        self.symbol = symbol
+        self.leading = leading
+        self.trailing = trailing
+        self.detail = detail
+        self.tone = tone
+        self.progress = progress.map { min(1, max(0, $0)) }
+        self.actions = Array(actions.prefix(Self.actionLimit))
+        self.since = since
+    }
+
+    /// "Claude Code, Approval, Terminal 2" for VoiceOver.
+    public var spoken: String {
+        [leading, trailing, detail].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// A value AOM just changed — volume, brightness, a snap, a copy, a capture
+/// saved. Repeats of the same `key` update the one island in place.
+public struct AOMIslandTransient: Equatable {
+    public var key: String
+    public var symbol: String
+    public var title: String
+    /// 0…1 draws a bar and its percent.
+    public var value: Double?
+    public var detail: String?
+    public var failure: Bool
+    public var duration: TimeInterval
+
+    public init(key: String, symbol: String, title: String, value: Double? = nil, detail: String? = nil,
+                failure: Bool = false, duration: TimeInterval = 1.6) {
+        self.key = key
+        self.symbol = symbol
+        self.title = title
+        self.value = value.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil }
+        self.detail = detail.flatMap { $0.isEmpty ? nil : $0 }
+        self.failure = failure
+        self.duration = max(1.6, duration)
+    }
+
+    /// "37" for a value; the detail otherwise.
+    public var trailing: String {
+        if let value { return String(Int((value * 100).rounded())) }
+        return detail ?? ""
+    }
+
+    public var spoken: String { [title, value.map { "\(Int(($0 * 100).rounded())) percent" } ?? detail].compactMap { $0 }.joined(separator: ", ") }
+}
+
+public enum AOMIslandMode: String, Equatable {
+    case hidden, minimal, compact, expanded, transient
+}
+
+public enum AOMIslandModel {
+    /// Rows the expanded island shows: the first activity's header and three more.
+    public static let expandedLimit = 4
+
+    /// Most urgent first; one kind keeps its oldest first.
+    public static func ordered(_ activities: [AOMLiveActivity]) -> [AOMLiveActivity] {
+        activities.sorted { a, b in
+            if a.kind.priority != b.kind.priority { return a.kind.priority < b.kind.priority }
+            if a.since != b.since { return a.since < b.since }
+            return a.id < b.id
+        }
+    }
+
+    public static func primary(_ activities: [AOMLiveActivity]) -> AOMLiveActivity? { ordered(activities).first }
+
+    /// The second activity, shown as a detached circle beside a compact
+    /// island; nil when there is one, or when the island is open.
+    public static func detached(_ activities: [AOMLiveActivity], mode: AOMIslandMode) -> AOMLiveActivity? {
+        guard mode == .compact || mode == .minimal else { return nil }
+        let list = ordered(activities)
+        return list.count > 1 ? list[1] : nil
+    }
+
+    /// The open island's rows and how many more there are.
+    public static func expanded(_ activities: [AOMLiveActivity]) -> (rows: [AOMLiveActivity], more: Int) {
+        let list = ordered(activities)
+        return (Array(list.prefix(expandedLimit)), max(0, list.count - expandedLimit))
+    }
+
+    /// What the island is now. A value change wins for its 1.6 s unless the
+    /// pointer has opened the island; nothing running hides it.
+    public static func mode(_ activities: [AOMLiveActivity], transient: AOMIslandTransient?, hovering: Bool) -> AOMIslandMode {
+        if hovering, !activities.isEmpty { return .expanded }
+        if transient != nil { return .transient }
+        guard let first = primary(activities) else { return .hidden }
+        return first.trailing.isEmpty ? .minimal : .compact
+    }
+
+    /// An agent that starts waiting is said once, not on every refresh.
+    public static func newlyWaiting(_ activities: [AOMLiveActivity], announced: Set<String>) -> [AOMLiveActivity] {
+        activities.filter { $0.kind == .agentWaiting && !announced.contains($0.id) }
+    }
+
+    /// "42:10", "1:15:03": a running timer says its hours.
+    public static func clock(_ seconds: Int) -> String {
+        let total = max(0, seconds)
+        let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
+    }
+}
+
+/// Where the island and its window sit. The window is one fixed transparent
+/// panel at the notch, large enough for the expanded island and the
+/// detached circle; the island grows inside it, so the morph is one
+/// SwiftUI animation and the window never moves.
+public struct AOMIslandGeometry: Equatable {
+    public static let minimalWing: CGFloat = 26
+    public static let compactWing: CGFloat = 92
+    /// A value change's wings grow for a longer title ("Window Snapped").
+    public static let transientWing: ClosedRange<CGFloat> = 92...160
+    public static let expandedWidth: ClosedRange<CGFloat> = 360...420
+    public static let rowHeight: CGFloat = 36
+    public static let expandedPadding: CGFloat = 12
+    public static let detachedSize: CGFloat = 26
+    public static let detachedGap: CGFloat = 6
+    /// Without a notch the island is a capsule this far under the menu bar.
+    public static let pillGap: CGFloat = 8
+    public static let pillHeight: CGFloat = 30
+
+    /// The panel, in screen coordinates.
+    public var panel: CGRect
+    /// The notch, in panel coordinates from the top-left; zero without one.
+    public var notch: CGRect
+    public var notched: Bool
+    /// The menu bar's height (the notch's height on a notched display).
+    public var barHeight: CGFloat
+
+    public init(panel: CGRect, notch: CGRect, notched: Bool, barHeight: CGFloat) {
+        self.panel = panel
+        self.notch = notch
+        self.notched = notched
+        self.barHeight = barHeight
+    }
+
+    public static func place(screen: CGRect, visibleTop: CGFloat, safeTop: CGFloat,
+                             leftArea: CGFloat, rightArea: CGFloat) -> AOMIslandGeometry {
+        let notched = safeTop > 0 && leftArea > 0 && rightArea > 0
+        let notchWidth = notched ? max(0, screen.width - leftArea - rightArea) : 0
+        let barHeight = notched ? safeTop : max(0, screen.maxY - visibleTop)
+        let half = max(expandedWidth.upperBound / 2, notchWidth / 2 + transientWing.upperBound) + detachedGap + detachedSize + 8
+        let height = (notched ? barHeight : pillGap) + CGFloat(AOMIslandModel.expandedLimit) * rowHeight
+            + expandedPadding * 2 + 8
+        let midX = notched ? screen.minX + leftArea + notchWidth / 2 : screen.midX
+        let x = min(max(screen.minX, midX - half), screen.maxX - half * 2)
+        let top = notched ? screen.maxY : visibleTop
+        let panel = CGRect(x: x, y: top - height, width: half * 2, height: height)
+        let notch = notched ? CGRect(x: midX - x - notchWidth / 2, y: 0, width: notchWidth, height: barHeight) : .zero
+        return AOMIslandGeometry(panel: panel, notch: notch, notched: notched, barHeight: barHeight)
+    }
+
+    /// The island's rectangle for a mode and row count, in panel
+    /// coordinates from the top-left.
+    /// The wing a value change needs for its title: about 7.5 pt a
+    /// character at Callout semibold, plus the glyph and padding.
+    public static func wing(for title: String) -> CGFloat {
+        min(transientWing.upperBound, max(transientWing.lowerBound, CGFloat(title.count) * 7.5 + 44))
+    }
+
+    public func island(_ mode: AOMIslandMode, rows: Int = 1, wing: CGFloat = compactWing) -> CGRect {
+        let midX = notched ? notch.midX : panel.width / 2
+        let top: CGFloat = notched ? 0 : Self.pillGap
+        let bar = notched ? barHeight : Self.pillHeight
+        let base = notched ? notch.width : 0
+        switch mode {
+        case .hidden:
+            return CGRect(x: midX - base / 2, y: top, width: base, height: notched ? barHeight : 0)
+        case .minimal:
+            // One wing, on the right: the notch keeps its left edge.
+            let width = notched ? base + Self.minimalWing : Self.minimalWing * 3
+            let x = notched ? notch.minX : midX - width / 2
+            return CGRect(x: x, y: top, width: width, height: bar)
+        case .compact, .transient:
+            let side = mode == .transient ? wing : Self.compactWing
+            let width = notched ? base + side * 2 : side * 2 + 16
+            return CGRect(x: midX - width / 2, y: top, width: width, height: bar)
+        case .expanded:
+            let width = min(Self.expandedWidth.upperBound, max(Self.expandedWidth.lowerBound, base + 40))
+            let count = max(1, min(AOMIslandModel.expandedLimit, rows))
+            let height = (notched ? barHeight : 0) + CGFloat(count) * Self.rowHeight + Self.expandedPadding * 2
+            return CGRect(x: midX - width / 2, y: top, width: width, height: height)
+        }
+    }
+
+    /// The detached circle, to the right of the compact or minimal island.
+    public func detached(beside island: CGRect) -> CGRect {
+        let size = Self.detachedSize
+        return CGRect(x: island.maxX + Self.detachedGap, y: island.midY - size / 2, width: size, height: size)
+    }
+
+    /// The part that opens the island under the pointer: the island itself
+    /// below the menu bar, and only the notch inside it, so the menu bar
+    /// items beside the notch keep their clicks.
+    public func hoverZone(_ mode: AOMIslandMode, rows: Int) -> CGRect {
+        let rect = island(mode, rows: rows)
+        guard notched, mode != .expanded else { return rect }
+        return notch.insetBy(dx: -4, dy: 0)
+    }
+
+    /// A panel point (top-left origin) for a screen point.
+    public func local(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: point.x - panel.minX, y: panel.maxY - point.y)
+    }
+}

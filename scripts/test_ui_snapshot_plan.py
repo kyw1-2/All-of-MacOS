@@ -55,7 +55,7 @@ class SnapshotPlanTests(unittest.TestCase):
 
     def test_full_is_still_the_default(self):
         plan = PLAN.plan({})
-        self.assertEqual(plan["count"], 76)
+        self.assertEqual(plan["count"], 78)
         self.assertEqual(plan, PLAN.plan({"SNAPSHOT_EXTRAS": "all"}))
         rows = self.enumerate(plan)
         for mode in ("light", "dark"):
@@ -128,7 +128,7 @@ class SnapshotPlanTests(unittest.TestCase):
         self.assertEqual(self.enumerate(detail), [self.enumerate(plan)[2]])
         mixed = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: [
             "AllOfMacOS/Views/MainShell.swift", "AllOfMacOS/Views/Launcher/QuickCommandPalette.swift"])
-        self.assertEqual((mixed["scope"], len(self.enumerate(mixed))), ("full-fallback", 82))
+        self.assertEqual((mixed["scope"], len(self.enumerate(mixed))), ("full-fallback", 84))
 
     def test_change_union_and_inspectors(self):
         plan = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: [
@@ -161,7 +161,7 @@ class SnapshotPlanTests(unittest.TestCase):
         plan = PLAN.plan({"SNAPSHOT_EXTRAS": "tool-compare", "SNAPSHOT_TABS": "none"})
         self.assertTrue(all("--aom-preview-file-tool compare:" in row for row in self.enumerate(plan)))
         legacy = PLAN.plan({"SNAPSHOT_TABS": "4 6", "SNAPSHOT_SIZES": "980x652"})
-        self.assertEqual(len(self.enumerate(legacy)), 28)
+        self.assertEqual(len(self.enumerate(legacy)), 30)
         tabs_only = PLAN.plan({"SNAPSHOT_EXTRAS": "none", "SNAPSHOT_TABS": "4 4"})
         self.assertEqual(len(self.enumerate(tabs_only)), 4)
 
@@ -169,7 +169,7 @@ class SnapshotPlanTests(unittest.TestCase):
         for paths in [None, ["AllOfMacOS/Views/AOMTokens.swift"], ["Package.swift"], ["unknown/path"],
                       ["AllOfMacOS/Views/Files/FilesPage.swift", "AllOfMacOS/Views/MainWindow.swift"]]:
             plan = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: paths)
-            self.assertEqual((plan["scope"], plan["count"]), ("full-fallback", 76))
+            self.assertEqual((plan["scope"], plan["count"]), ("full-fallback", 78))
         self.assertEqual(PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: ["docs/guide.md"])["count"], 0)
 
     def test_journeys_are_single_opt_in_launch_vectors_not_a_size_cross_product(self):

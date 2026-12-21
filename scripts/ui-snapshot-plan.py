@@ -28,7 +28,7 @@ ACCESSIBILITY = {
 }
 AX_KEYS = ("reduceTransparency", "increaseContrast", "reduceMotion")
 RUNNER_NATIVE = "runner-native"
-EXTRAS = ("settings", "launcher", "menubarpanel", "automation-inspector",
+EXTRAS = ("settings", "launcher", "menubarpanel", "island", "automation-inspector",
           "folderrules-inspector", "files-inspector", "tool-archives", "tool-convert",
           "tool-compare", "tool-pdf-empty", "tool-cheat-empty", "tool-twofactor")
 SETUP_STATES = ("setup-guide", "system-stats", "menu-settings")
@@ -46,6 +46,7 @@ ROUTES = (
     (r"Workspace|HomeDashboard", "1", "menubarpanel"),
     (LAUNCHER_PATH, "", "launcher " + " ".join(LAUNCHER_STATES)),
     (r"MenuBar/|MenuBar[A-Z]|AOMMenuBar|AOMStatusMenu|AOMStatusPanel", "13", "menubarpanel"),
+    (r"Island/|AOMIsland|HUDPresenter", "", "island"),
     (r"Automation|Workflow/|ModernGestures|TriggerList|GesturePreview|ActionList", "2", "automation-inspector"),
     (r"ModernWindowSnapping|SnapEditors|SnapZone|WindowPinning", "3", ""),
     (r"Capture|Annotation|Recording|ScreenRuler|PinnedScreenshot", "4", ""),

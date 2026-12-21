@@ -104,6 +104,11 @@ final class HUDPresenter {
     static let windowIdentifier = NSUserInterfaceItemIdentifier("aom.transient.hud")
     /// Set by the app's status-item owner. The rect must be in screen points.
     static var statusItemAnchor: (() -> (bounds: CGRect?, menuOpen: Bool))?
+    /// 9.0-b: set at launch on `shared` only. Returns true when the island
+    /// showed the change (it is on and "Separate HUD windows" is off), so
+    /// this presenter draws no window of its own.
+    var islandRoute: ((HUDContent, String?, TimeInterval) -> Bool)?
+    var islandDismiss: (() -> Void)?
 
     private var panel: HUDPassivePanel?
     private var host: NSHostingView<HUDFeedbackView>?
@@ -159,6 +164,17 @@ final class HUDPresenter {
             return false
         }
 
+        if let islandRoute {
+            let routed = HUDContent(title: String(title.prefix(88)), detail: detail.map { String($0.prefix(240)) },
+                                    icon: icon, kind: kind,
+                                    value: preferences.valuesEnabled && (kind == .volume || kind == .brightness)
+                                        ? value.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil } : nil)
+            if islandRoute(routed, key, kind.displayDuration(title: routed.title, detail: routed.detail)) {
+                if panel?.isVisible == true { dismiss() }
+                return true
+            }
+        }
+
         let isVisible = panel?.isVisible == true
         var requestedDisplay: CGDirectDisplayID?
         if preferences.screen == .affected, case .display(let id)? = target, id != 0 { requestedDisplay = id }
@@ -203,6 +219,7 @@ final class HUDPresenter {
     /// Capture and other protections order out immediately, not by fading
     /// content through a screen grab. Hidden views keep no previous payload.
     func dismiss(key: String? = nil) {
+        if key == nil { islandDismiss?() }
         if let key, String(key.prefix(120)) != displayedKey { return }
         expiry.cancel()
         if let panel, panel.isVisible { panel.orderOut(nil) }
