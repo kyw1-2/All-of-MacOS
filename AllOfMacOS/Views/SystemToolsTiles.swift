@@ -90,12 +90,10 @@ struct SystemToolTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: info.symbol)
-                    .aomText(AOMFont.headline, AOMColor.textGuide)
-                    .accessibilityHidden(true)
+            HStack(spacing: AOMSpace.x3) {
+                AOMIconTile(info.symbol, tint: info.group.tint, size: AOMIcon.launcherTile)
                 Text(info.title)
-                    .aomText(AOMFont.headline, AOMColor.text)
+                    .aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -122,7 +120,7 @@ struct SystemToolTile: View {
             }
             .frame(minHeight: AOMSize.rowStandard)
         }
-        .padding(AOMSpace.x3)
+        .padding(AOMSpace.x4)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .aomObjectCard()
         .aomDropTarget(dropTargeted, radius: AOMRadius.object)
@@ -136,8 +134,8 @@ struct SystemToolTile: View {
     }
 }
 
-/// A compact switch tile: the round glyph fills with the accent while the
-/// setting is on, and the live value sits beside the name.
+/// A compact switch tile (Control Center's): the round glyph fills with its
+/// colour while the setting is on, and the live value sits beside the name.
 struct SystemToggleTile: View {
     let info: SystemToolInfo
     let state: SystemToolState?
@@ -146,8 +144,8 @@ struct SystemToggleTile: View {
     let run: () -> Void
     let toggleFavorite: () -> Void
 
-    static let height: CGFloat = 56
-    private static let glyph: CGFloat = 32
+    static let height: CGFloat = 64
+    private static let glyph: CGFloat = 36
 
     private var isOn: Bool { state?.tone == .success }
 
@@ -176,29 +174,29 @@ struct SystemToggleTile: View {
             SystemToolFavoriteButton(title: info.title, selected: isFavorite, action: toggleFavorite)
                 .padding(.trailing, AOMSpace.x1)
         }
-        .aomCardBackground()
+        .aomCardBackground(radius: AOMRadius.tile)
         .accessibilityElement(children: .contain)
     }
 
     private var primaryAction: some View {
         Button(action: run) {
-            HStack(spacing: AOMSpace.x2) {
+            HStack(spacing: AOMSpace.x3) {
                 ZStack {
-                    Circle().fill(AOMColor.track)
+                    Circle().fill(isOn && !isRunning ? AnyShapeStyle(info.group.tint.tile) : AnyShapeStyle(AOMColor.sunken))
                     if isRunning {
                         ProgressView().controlSize(.small)
                     } else {
                         Image(systemName: info.symbol)
                             .font(AOMFont.headline)
                             .symbolRenderingMode(.monochrome)
-                            .foregroundStyle(isOn ? AOMColor.successText : AOMColor.textSecondary)
+                            .foregroundStyle(isOn ? Color.white : AOMColor.textSecondary)
                     }
                 }
                 .frame(width: Self.glyph, height: Self.glyph)
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(info.title)
-                        .aomText(AOMFont.headline, AOMColor.text)
+                        .aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
                         .lineLimit(2)
                     Text(stateLine)
                         .aomText(AOMFont.callout, isOn && !isRunning ? AOMColor.successText : AOMColor.textGuide)
@@ -213,7 +211,7 @@ struct SystemToggleTile: View {
             .padding(.vertical, AOMSpace.x1)
             .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
         }
-        .buttonStyle(SystemTileButtonStyle(radius: AOMRadius.card))
+        .buttonStyle(SystemTileButtonStyle(radius: AOMRadius.tile))
         .disabled(isRunning)
         .help(info.help)
         .contextMenu {

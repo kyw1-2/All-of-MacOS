@@ -134,7 +134,7 @@ struct ClipNotesTagsEditor: View {
 
 /// The Clipboard page's Tags menu: every tag with its count; choosing one
 /// searches for it. Rename and Delete change every item and can be undone.
-struct ClipTagsToolbarMenu: View {
+struct ClipTagsMenu: View {
     @ObservedObject var store: ClipboardStore
     let search: (String) -> Void
     let toast: AOMToastModel
@@ -147,7 +147,7 @@ struct ClipTagsToolbarMenu: View {
             } else {
                 Section("Show Items Tagged") {
                     ForEach(counts.prefix(30), id: \.tag) { entry in
-                        Button("\(entry.tag) (\(entry.count))") { search(ClipTagsToolbarMenu.query(for: entry.tag)) }
+                        Button("\(entry.tag) (\(entry.count))") { search(Self.query(for: entry.tag)) }
                     }
                 }
                 Divider()
@@ -165,8 +165,6 @@ struct ClipTagsToolbarMenu: View {
         } label: {
             Label("Tags", systemImage: "tag")
         }
-        .help("Your tags and notes: search by tag, rename or delete a tag everywhere")
-        .aomCoachAnchor("clipboard.tags")
     }
 
     static func query(for tag: String) -> String {

@@ -1679,10 +1679,19 @@ struct ClipboardStudioView: View {
             }
             .help("Clipboard inspector and history options")
         }
-        ToolbarItem(placement: .automatic) { PasteRunbooksToolbarMenu() }
-        ToolbarItem(placement: .automatic) { PasteRecipesToolbarButton() }
+        // 9.0: one menu with names, where three unlabelled icons stood.
         ToolbarItem(placement: .automatic) {
-            ClipTagsToolbarMenu(store: store, search: { search.query = $0 }, toast: toast)
+            Menu {
+                PasteRecipesButton()
+                PasteRunbooksMenu()
+                ClipTagsMenu(store: store, search: { search.query = $0 }, toast: toast)
+            } label: {
+                Label("Recipes, Runbooks and Tags", systemImage: "wand.and.stars")
+            }
+            .help("Paste recipes, saved Paste Stacks, and your tags and notes")
+            .aomCoachAnchor("clipboard.recipes")
+            .aomCoachAnchor("clipboard.runbooks")
+            .aomCoachAnchor("clipboard.tags")
         }
         ToolbarItem(placement: .primaryAction) {
             Menu {

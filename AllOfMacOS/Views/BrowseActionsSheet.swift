@@ -119,8 +119,8 @@ struct BrowseActionsSheet: View {
                 }
             }
             .padding(.horizontal, AOMSpace.x3)
-            .frame(height: AOMSize.rowStandard - AOMSpace.x1)
-            .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+            .frame(height: AOMSize.rowStandard)
+            .background(AOMColor.sunken, in: Capsule())
         }
         .padding(.horizontal, AOMSpace.x5)
         .padding(.top, AOMSpace.x4)

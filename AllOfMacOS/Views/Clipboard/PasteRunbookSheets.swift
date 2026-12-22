@@ -18,8 +18,8 @@ struct PasteRunbookPageSheets: ViewModifier {
     }
 }
 
-/// The Clipboard page's toolbar menu: run a runbook, or open the list.
-struct PasteRunbooksToolbarMenu: View {
+/// Runbooks in the Clipboard page's Recipes menu: run one, or open the list.
+struct PasteRunbooksMenu: View {
     @ObservedObject private var runbooks = PasteRunbookStore.shared
     @ObservedObject private var stack = ClipboardPanelController.shared.state
 
@@ -41,8 +41,6 @@ struct PasteRunbooksToolbarMenu: View {
         } label: {
             Label("Runbooks", systemImage: "list.number")
         }
-        .help("Paste the same fields in the same order: saved Paste Stacks with step names")
-        .aomCoachAnchor("clipboard.runbooks")
     }
 }
 

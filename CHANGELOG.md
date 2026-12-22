@@ -2,21 +2,25 @@
 
 **The look**
 
-- AOM now looks like one of the Mac's own apps: a light grey page with white cards, the system's glass sidebar, and every tool with its own coloured icon, the same one in the sidebar, the launcher, the panel, Settings and on its page. Figures are SF Rounded and roll when they change; amounts are rings. The page is neutral by default; Settings › Appearance sets the base hue, the highlight colour and the contrast, with Light and Dark previews side by side.
+- AOM now looks like one of the Mac's own apps: soft white cards with large round corners, the system's glass sidebar, and every tool with its own coloured icon, the same one in the sidebar, the launcher, the panel, Settings and on its page. Each page is lit from the top by its tool's colour. Settings › Appearance sets the base hue, the highlight colour and the contrast, with Light and Dark previews side by side.
+- Nothing is square any more: buttons, fields, pop-ups, segments, chips and search boxes are capsules, a selected row is a soft round plate in the page's colour, and lists, details and inspectors are cards of their own instead of columns cut by lines.
+- A tool's page opens with its icon, its name, its state and one sentence, with its main buttons and switch beside them. Titles and figures are SF Rounded; figures roll when they change; amounts are rings.
 - Sidebar: five groups (Now, Make, Arrange, Run, Machine) that fold, a Search field across the top, and one row at the bottom with the AOM is on switch, the context, More and Settings. ⌘S folds it to icons. ⌘1 to ⌘9 and the View menu follow the new order.
 - Settings has System Settings' layout: a sidebar with each tool under Modules, a page per tool that opens on its icon, name and switch, and search results grouped by path. Permissions is now Privacy and Data is Advanced.
 
 **Pages**
 
-- Today replaces Workspace. It opens on a sky that follows the clock, with your greeting, what comes next and the day from 09 to 24; then what needs you, Up Next beside a Focus clock and This Mac, your pinned automations and quick actions as tiles, and the last captures and copies. Customize Today hides cards and orders the actions. All Tools lists every page and fourteen utilities.
+- Today replaces Workspace. It opens on the sky outside: the hour, the real sunrise and sunset, and cloud decide its colours. On it are the greeting, the weather with today's range and the one thing worth knowing ("Rain at 14:00"), what comes next, and the day from 06 to 24 with every hour's weather under what is planned. Click the weather for the week. It uses the city of the menu bar weather, or asks you to add one; nothing is requested before you do.
+- Under it: what needs you, your pinned automations and quick actions as tiles, Up Next, a Focus clock and This Mac side by side, and the last captures and copies. Customize Today hides cards and orders the actions. All Tools shows every page and fourteen utilities as cards.
+- Capture opens on six large tiles, one for each way to capture, with its keys. Clipboard has Save History and Open Shelf in its header, and an item reads as a page beside the list. An automation's Run button and switch are beside its name.
 - Recap replaces Activity: a poster of your week (one sentence, automation runs, Focus minutes, captures and copies, each against your own last week in words) with Save as Image, which leaves out app names and window titles; then the week hour by hour as dots, where choosing one narrows the log to that hour. In your first week it says so and compares nothing.
 - Focus is one large ring, lengths to pick with one click, and Start Focus. System Tools opens on Mac Health: a score, a word for it, and only the things that cost points, each with the button that settles it.
-- Window Tiling's map shows a desktop with the zones as windows. The Audio page's signal path is a line of icons that light up while a stage is applied. An automation's steps take the colour of what they touch, as in Shortcuts.
+- Window Tiling's map shows your displays as they look, with the zones as windows on their desktops. The Audio page's signal path is a line of icons that light up while a stage is applied. An automation's steps take the colour of what they touch, as in Shortcuts.
 
 **Launcher, panel and island**
 
 - Launcher: a larger search line with scopes (All ⌘0, Tools ⌘1, Clips ⌘2, Captures ⌘3, Files ⌘4, Actions ⌘5, and Apps), Quick Keys (⌘K › Set Quick Key… puts a command first when you type its key), and a compact form that is only the search line until you type or press ↓. Running a row by number moves from ⌘1–⌘9 to ⌃1–⌃9; if macOS's "Switch to Desktop" shortcuts use those, they win.
-- Menu bar panel, rebuilt like Control Center: Now (a quick-entry field, the next three things, the day, four ways to start), System (Mac Health and four rings) and Tools (tiles in three sizes that you resize, reorder, remove and add). System and Tools can have menu bar icons of their own.
+- Menu bar panel, rebuilt like Control Center: Now (a quick-entry field, the weather and the next hours, the next three things, the day, four ways to start), System (Mac Health and four rings) and Tools (tiles in three sizes that you resize, reorder, remove and add). System and Tools can have menu bar icons of their own.
 - One island: the Live Strip and the volume, brightness, snap and capture HUDs are one black island growing from the notch, or a capsule on a display without one. It shows the most urgent thing, a second one beside it, a value you just changed for 1.6 s, and opens on hover. It stays out of screenshots. Settings › Menu Bar › Separate HUD windows brings the old ones back.
 - Contexts: Class, Build and Everyday, guessed from your calendar, the front app and the active scene, or chosen by you.
 

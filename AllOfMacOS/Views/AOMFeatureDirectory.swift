@@ -129,20 +129,13 @@ struct AOMFeatureDirectory: View {
                         .buttonStyle(.plain).accessibilityLabel("Clear tool search")
                 } else { AOMKeycap(text: "⌘F") }
             }
-            .padding(.horizontal, AOMSpace.x3)
-            .frame(height: 34)
-            .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous)
-                    .strokeBorder(searchFocused ? AOMColor.accent : AOMColor.hairline, lineWidth: searchFocused ? 1.5 : 0.5)
-            }
-            ScrollView(.horizontal) {
-                HStack(spacing: AOMSpace.x2) {
-                    scopeButton("All Tools", value: .all)
-                    ForEach(AOMFeatureGroup.allCases) { item in scopeButton(item.title, value: .group(item)) }
-                    scopeButton("Setup Guide", value: .setup)
-                }
-            }.scrollIndicators(.never)
+            .font(AOMFont.entry)
+            .padding(.horizontal, AOMSpace.x4)
+            .frame(height: ClipboardSearchBar.height)
+            .aomCardBackground(radius: ClipboardSearchBar.height / 2)
+            .overlay { if searchFocused { Capsule().strokeBorder(AOMColor.accent, lineWidth: 2) } }
+            AOMScopeBar(items: Self.scopes, selection: $scope, accessibilityLabel: "Group", wrapsLabels: true)
+                .onChange(of: scope) { _, value in if value == .setup { searchFocused = true } }
             let results = pages
             let settings = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? [] : SettingsCategory.allCases.filter { $0.matchesDiscovery(query) }
@@ -228,40 +221,19 @@ struct AOMFeatureDirectory: View {
         .accessibilityHint(Text(copy.nextStep))
     }
 
-    private func scopeButton(_ title: String, value: AOMDirectoryScope) -> some View {
-        // 6.0: a segmented row of words — the selected one on a raised
-        // plate, the rest plain (Linear's view tabs).
-        Button {
-            scope = value
-            if value == .setup { searchFocused = true }
-        } label: {
-            Text(title).font(AOMFont.callout.weight(scope == value ? .semibold : .regular))
-                .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5).frame(height: 26)
-                .foregroundStyle(scope == value ? AOMColor.text : AOMColor.textSecondary)
-                .background(scope == value ? AOMColor.surface : Color.clear,
-                            in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-                .overlay {
-                    if scope == value {
-                        RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                            .strokeBorder(AOMColor.hairline, lineWidth: 0.5)
-                    }
-                }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).accessibilityAddTraits(.aomSelected(scope == value))
-    }
+    private static let scopes: [AOMScopeItem<AOMDirectoryScope>] = [AOMScopeItem(id: .all, title: "All")]
+        + AOMFeatureGroup.allCases.map { AOMScopeItem(id: .group($0), title: $0.title) }
+        + [AOMScopeItem(id: .setup, title: "Setup Guide")]
 }
 
-/// Two columns of directory rows in one card; every page fits at the minimum
-/// window size.
+/// The places and utilities as cards, two or three to a row; every page fits
+/// at the minimum window size.
 struct AOMDirectoryGrid<Rows: View>: View {
     @ViewBuilder let rows: Rows
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: 2),
-                  alignment: .leading, spacing: AOMSpace.x1) { rows }
-            .padding(AOMSpace.x2)
-            .aomCard(padding: 0)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: AOMSpace.x3)],
+                  alignment: .leading, spacing: AOMSpace.x3) { rows }
     }
 }
 
@@ -293,19 +265,18 @@ struct AOMDirectoryRow: View {
             HStack(spacing: AOMSpace.x3) {
                 AOMIconTile(identity: identity, size: AOMIcon.actionTile)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).aomText(AOMFont.headline, AOMColor.text).lineLimit(1)
+                    Text(title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text).lineLimit(1)
                     Text(detail).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: AOMSpace.x1)
                 // 8.4 (design-8.4 R4): the shortcut is always shown, not on hover.
                 if let keys { Text(keys).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide) }
             }
-            .padding(.horizontal, AOMSpace.x2)
-            .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
-            .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail + AOMSpace.x3, alignment: .leading)
-            .contentShape(Rectangle())
+            .padding(.horizontal, AOMSpace.x4)
+            .padding(.vertical, AOMSpace.x3)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.tileUnit, alignment: .leading)
         }
-        .buttonStyle(AOMRowButtonStyle())
+        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.tile))
         .help(detail)
         .accessibilityLabel("Open \(title)")
         .accessibilityHint(detail)

@@ -381,8 +381,8 @@ struct SystemToolsView: View {
     /// 7.46: each tool is an object of its own (a tile with its live reading
     /// and one action), not a row inside one card.
     private func grid(_ tools: [SystemToolInfo]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimumWidth), spacing: AOMSpace.x2)],
-                  alignment: .leading, spacing: AOMSpace.x2) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimumWidth), spacing: AOMSpace.x3)],
+                  alignment: .leading, spacing: AOMSpace.x3) {
             ForEach(tools) { info in
                 SystemToolTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
                                isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
@@ -393,8 +393,8 @@ struct SystemToolsView: View {
     }
 
     private func toggleGrid(_ tools: [SystemToolInfo]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.toggleMinimumWidth), spacing: AOMSpace.tileGap)],
-                  alignment: .leading, spacing: AOMSpace.tileGap) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.toggleMinimumWidth), spacing: AOMSpace.x3)],
+                  alignment: .leading, spacing: AOMSpace.x3) {
             ForEach(tools) { info in
                 SystemToggleTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
                                  isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },

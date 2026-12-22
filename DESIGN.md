@@ -10,14 +10,20 @@ current rulebook. Where an older ledger disagrees, this file wins. The sources f
 The bar is an app people take for one of Apple's: System Settings, Control Center, Weather, Fitness and Clock on
 macOS 27. Nothing here invents a style; it picks the parts of theirs that suit a set of utilities.
 
-1. **White cards on a quiet grey page.** The page is neutral (`canvas`, #F4F4F7 / #1C1C1E); a group is a white card
-   (#29292C in Dark) with a soft two-part shadow and radius 16. A card is lighter than its page in both
-   appearances, never a grey box on white. Nothing is tinted by default.
-2. **Colour lives in icon tiles.** A tool, a file kind or a setting is a white symbol on a coloured rounded square
-   (`AOMIconTile`), as in System Settings. A tool keeps one tint everywhere: sidebar, page, launcher, panel. Tiles
-   are 22 pt in the sidebar, 28 in lists, 34 on action rows, 56 on a page of its own.
+1. **White cards on a page lit by its tool.** The page is neutral (`canvas`, #F4F4F7 / #1C1C1E) with its tool's
+   colour as light from the top edge, gone after 380 pt (`aomPageGround`, `AOMTint.wash`); text over it keeps
+   4.5:1. A group is a white card (#29292C in Dark), radius 24, with a soft two-part shadow. A card is lighter than
+   its page in both appearances, never a grey box on white.
+2. **Nothing is square.** Buttons, fields, pop-ups, segments, chips and search boxes are capsules at every size
+   (`AOMButtonMetrics.radius`, `AOMSegmented`, `.textFieldStyle(.aom)`, `.buttonBorderShape(.capsule)` at every
+   root). Cards are 24, quick tiles 22, a hero 32, a well inside a card 14, a thumbnail 10; what sits inside is
+   rounder than nothing and squarer than what holds it. The owner's words for the pass before: "too angular".
+   *Colour lives in icon tiles.* A tool, a file kind or a setting is a white symbol on a coloured tile
+   (`AOMIconTile`, corner 0.30 of its side, its own colour glowing under it from 28 pt). A tool keeps one tint
+   everywhere. Tiles are 22 pt in the sidebar, 28 in lists, 38 on action rows, 52 in a page's header.
 3. **One hero a page.** One region may carry a full gradient — Today's sky, Recap's rose poster — and everything
-   round it stays white. Two heroes compete, so a second one is a mistake.
+   round it stays white. Two heroes compete, so a second one is a mistake. A hero carries information, not only
+   colour: Today's says the weather, what is next and the whole day.
 4. **Round shapes for amounts.** A share of something is a ring (`AOMRing`), a figure is SF Rounded with tabular
    digits and rolls when it changes (`numericText`). Meters, Focus, timers and 2FA codes all use the same ring.
 5. **Glass is the system's.** Sidebar, toolbar and floating panels take the system's glass and AOM adds no wash,
@@ -39,11 +45,14 @@ context's colour appears in two places: the island's rim and the dot beside Now 
 footer has its glyph. Increase Contrast turns the colour off, and the context is always named in words as well.
 
 **Surfaces.**
-- *Sidebar*: the system's own (`List(.sidebar)`, its glass, its selection) with an icon tile per page, the title
-  semibold while selected, five groups — Now, Make, Arrange, Run, Machine — and a full-width Search field on top.
+- *Sidebar*: the system's own list and glass (`List(.sidebar)`) with an icon tile per page and a soft plate in the
+  page's colour behind the selected one (`aomSoftSelection`, `aomRowPlate`), its title semibold, five groups — Now, Make, Arrange, Run, Machine — and a full-width Search field on top.
   One footer row holds the "AOM is on" switch, the context, More and Settings; nothing critical sits there alone.
-- *Today* opens on a card whose sky follows the clock (night, dawn, day, dusk; `AOMDaySky`), with the greeting and
-  what comes next on it, then cards with one job each: the day, recent things, tools.
+- *Today* opens on the sky outside (`AOMDaySky`: the hour, the city's real sunrise and sunset, its cloud) with the
+  greeting, the weather, what comes next and the day from 06 to 24: a column an hour with its weather at the foot,
+  what is planned above it as capsules as long as they last, a name beside a block too short for it, a light column
+  at now. Then quick actions, then Up Next, Focus and This Mac side by side, then what was made last. The weather is
+  the menu bar weather's city; with none chosen the card offers one button and asks the network for nothing.
 - *Recap* opens on the rose poster: one sentence, three large figures each against your own last week in words,
   seven day columns, Save as Image with no app names or window titles; then the week as a grid of dots, hour by
   day, whose dot narrows the log. Under seven days it says "first week" and compares nothing. Never against other
@@ -51,7 +60,10 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
 - *Focus* is one large ring with the time in it, lengths as chips and one Start button; timers sit under it.
 - *System Tools* opens on Mac Health: one sentence, one ring, and only the things that need you, each with its
   button. A figure nobody has to act on is a figure, not a warning.
-- *Menu bar panel*: 360 pt, up to three named pages (Now, System, Tools). Tiles come in three sizes; while editing,
+- *Lists, details and inspectors* are cards of their own over the page's light (`aomPaneCard`), 12 pt clear of the
+  window's edges. No full-height column with a line beside it; the resizer is a handle that shows under the pointer.
+- *Menu bar panel*: 360 pt, up to three named pages (Now, System, Tools). Now opens with the same sky as Today: the
+  weather and the next eight hours. Tiles come in three sizes; while editing,
   remove is at a tile's top left and resize at its bottom right. A value is always visible on its tile.
 - *Launcher*: a large search line, scopes as words (All · Tools · Clips · Captures · Files · Actions, ⌘0–⌘5),
   results with an icon tile, Quick Keys, ⌃1–⌃9 for a numbered row, an action bar, and a compact form that shows
@@ -66,8 +78,10 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
   concealed or locked item shows no value.
 - *Tool windows* (2FA Codes, Convert Media, Color Studio, QR, Mirror, Shortcuts): rows you can click anywhere,
   a picture or a tile at the left, the result at the right, and the outcome said where you clicked ("Copied").
-- *Tool pages*: one header line (the page title, a status pill, at most three actions;
-  `scripts/test_tool_headers.py` holds it in CI), 28 pt margins, the main region at least 60 % of the first screen.
+- *Tool pages*: a header (`AOMPageHeader`) with the 52 pt tile, the name in Title bold rounded, a status pill and one
+  sentence, at most three actions at its end (`scripts/test_tool_headers.py` holds it in CI), 28 pt margins, the
+  main region at least 60 % of the first screen. Rarer options fold into one card that names what is inside
+  (`AOMDisclosureCardStyle`).
 
 ## Current rules — Apple system chrome, AOM work surfaces
 
@@ -138,20 +152,22 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
 
 **Rules.**
 1. *Content first.* A tool page opens on its content — the clips, the captures, the rules, the mixer — not on a
-   sentence about the tool. The header is one line: the page name, its state as a switch or a pill, and at most
-   three controls. A sentence that explains the tool lives behind ⓘ, not under the title.
+   paragraph about the tool. The header is the icon, the name, its state as a pill, one short sentence and at most
+   three controls. A longer explanation lives behind ⓘ.
 2. *Two surfaces, no more.* **Groups** (settings rows, lists, a form) are white cards (`aomCardBackground`,
-   `AOMColor.group`), radius `AOMRadius.card` (16), a soft shadow in Light and none in Dark. **Objects** (a clip, a
+   `AOMColor.group`), radius `AOMRadius.card` (24), a soft shadow in Light and none in Dark. **Objects** (a clip, a
    capture, a tile, a device) are the same card one step up (`AOMColor.object`) with a shadow that deepens on hover.
    Wells and chips inside a card use `sunken`. A group never holds a card that holds a group.
 3. *Rhythm varies.* A page has one dominant region (a board, a gallery, a mixer, an editor) and secondary groups
-   that are visibly lighter. Never three equal cards in a row as decoration.
-4. *Color means one thing.* An icon tile's colour says which tool it is; the accent is the primary action and the
-   selection; green, amber and red are states, always with words. No colour bands, rails or tinted pages.
+   that are visibly lighter. Three cards in a row are for three things people compare or start side by side (Today's
+   Up Next, Focus and This Mac), never decoration.
+4. *Color means one thing.* A tool's colour says where you are: its tile, the light on its page and the plate of a
+   selected row. The accent is the primary action and a control that is on; green, amber and red are states, always
+   with words. No colour bands or rails.
 5. *Selection is a highlight, focus is the keyboard's.* A selected object gets a 2 pt accent ring just outside its edge
-   (grey when the window is inactive or the search field has the keyboard); a selected row a full-row fill. The
-   focus ring shows only after a navigation key (`AOMFocusVisibility`); a click never draws one. Text fields keep
-   the system's own ring unless they sit in a rounded bar, which then shows focus on the bar.
+   (grey when the window is inactive or the search field has the keyboard); a selected row a soft plate
+   (`AOMRowPlate`) light enough that its text keeps its colour. The focus ring shows only after a navigation key
+   (`AOMFocusVisibility`); a click never draws one. A field shows focus as an accent line round its capsule.
 6. *Interaction answers.* Hover is a 5 % fill on buttons, tiles and objects; list and settings rows show no hover
    fill, only press 10 % and selection (8.9, R-13). 0.12 s ease-out. A button or tile also dips to 97 %
    while pressed (on macOS 27 and later a glass button uses the system's own press bounce instead, R-04) and springs back (`AOMMotion.pressScale`, `pressSpring`; HIG Buttons: a custom button always
@@ -161,29 +177,29 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
    become boring by then goes (Things 3's test; 8.8).
 7. *Copy is short.* Titles are nouns ("Clipboard"), state is words in a pill ("On · 1,204 clips"), buttons are
    verbs. No "is on" sentences as titles, no helper line under every row.
-8. *Sidebar like the system's.* Use `List(.sidebar)` with native selection and its glass. Active and inactive
-   selection follow the window; no custom tint layer. Icons are 22 pt tiles in fixed colours, which HIG Sidebars
-   allows when a colour helps recognise the item, as System Settings does.
+8. *Sidebar like the system's.* Use `List(.sidebar)` with its glass, arrow keys and type-to-select; only the
+   highlight is AOM's (rule 5). Icons are 22 pt tiles in fixed colours, which HIG Sidebars allows when a colour
+   helps recognise the item, as System Settings does.
 
 ## Palette
 
 | Role | Token | Use |
 |---|---|---|
 | Source | Actual app icon or named semantic data series | content only |
-| Tint | `AOMTint`: a top and a bottom colour per family; `.tile` for an icon tile, `.hero` for a page's one gradient | tiles, rings, a hero; never a page, a card or a control |
+| Tint | `AOMTint`: a top and a bottom colour per family; `.tile` for an icon tile, `.hero` for a page's one gradient, `.wash` for the light at a page's top | tiles, rings, a hero, the wash, a selected row's plate; never a card or a control |
 | Ground | 9.0 theme roles at the default theme: `AOMColor.canvas` (#F4F4F7 light, #1C1C1E dark), groups `AOMColor.group` (#FFFFFF / #29292C), objects `AOMColor.object` (#FFFFFF / #2D2D31), overlays (#FFFFFF / #39393D); `sidebarWash` (#EBEBEF / #18181A) only where the system draws no sidebar glass | pages, grouped content and objects |
 | Context | Class, Build, Everyday | the island's rim and the Now dot only; off under Increase Contrast |
 | Island | `AOMColor.island` (black in both appearances), `islandInk` white | the island only |
 | Accent | `AOMColor.accent` (the person's) | primary actions, selection, switches |
 | Status | `AOMColor.success/warning/danger`, text in `successText/warningText/dangerText` | state, always with a glyph or words; small text uses the `*Text` variants (4.5:1) |
 
-Controls and page chrome never take an identity colour.
+Controls never take an identity colour (Today's Start is the ring's indigo, the one exception).
 
 ## Type
 
-- System fonts. SF Pro for text, SF Rounded for figures: the island (`islandCompact`), the ring's time
-  (`ringClock`), Recap's numbers (`recapNumber`), meters (`metric`, `metricLarge`) and Today's times (`boardValue`).
-  No Expanded or Condensed width.
+- System fonts. SF Pro for text, SF Rounded for titles and figures: page, card and section titles (`toolTitle`,
+  `cardTitle`, `section`), the island (`islandCompact`), the ring's time (`ringClock`), Recap's numbers
+  (`recapNumber`), meters (`metric`, `metricLarge`), Today's times and temperature. No Expanded or Condensed width.
 - One window title, in native toolbar chrome. Today can lead with the task and current context without a
   duplicate oversized title. A tool starts with its state or working control and no decorative mark.
 - Rows and sentences: Body 13 regular or medium; section titles semibold; metadata 12 (`AOMFont.caption` is
@@ -191,7 +207,7 @@ Controls and page chrome never take an identity colour.
 - Text styles, not fixed sizes: no numeric `.system(size:)`; sizes above Large Title live in `AOMDisplaySize`.
 - Nothing in a sentence is below 12 pt, and nothing at all below 11 pt (8.4). Hierarchy comes from weight and
   colour, never from smaller type.
-- Section titles (`AOMSectionTitle`, `AOMFont.section`) are Title 3 semibold in the label colour, a size
+- Section titles (`AOMSectionTitle`, `AOMFont.section`) are Title 3 bold rounded in the label colour, a size
   above the rows; the count beside them stays secondary.
 - Headings are title style, as System Settings sets its groups: section titles, Settings groups and the launcher's
   headers ("Recent Searches", "Show the Bar When"); articles, conjunctions and short prepositions stay lower case
@@ -204,13 +220,18 @@ Controls and page chrome never take an identity colour.
   hairline appears only with Increase Contrast or Show Borders. Glass is chrome only (toolbar, sidebar, HUDs,
   floating panels), never a card.
 - Objects (`aomObjectCard`: a clip, a capture, a tile) are `AOMColor.object` with a shadow that lifts on hover,
-  radius `AOMRadius.object` (16). A selected object gets a 2 pt ring 1 pt outside its edge.
-- Radii: well 8, drop zone 12, card and tile 16, hero 22, a tile's own corner 0.24 of its side; always `.continuous`.
+  radius `AOMRadius.object` (22). A selected object gets a 2 pt ring 1 pt outside its edge.
+- Radii: keycap 6, control 10, well 14, drop zone 20, object and tile 22, card 24, panel 28, hero 32, a tile's own
+  corner 0.30 of its side; always `.continuous`. Rows and free content start 16 pt in, so nothing reaches into a
+  card's round corner.
+- Segments in a page are `AOMSegmented` (a capsule track, the chosen one on a light thumb that slides); in a toolbar
+  they are the system's (`aomToolbarSegments`), which draws them in its glass.
 - Selected chips and segments take `AOMColor.labelFill(scheme)` (a soft label fill) with a semibold label; text-only
   scope chips draw no edge unless Increase Contrast or Differentiate Without Color is on.
 - An instrument's master strip (`AOMDisplayPlate`, Audio's output line) is a card like any other, in both
   appearances.
-- No page-wide tints, bands or rails. `AOMPageTint` is a content background, not a sidebar or toolbar backdrop.
+- `aomPageGround` lays a page's ground and light once, under the toolbar too; panes inside it draw none of their own,
+  or the light would step where they meet. No bands or rails.
 - Hover and press are one curve, `AOMMotion.hoverCurve` (0.12 s ease-out): rows 10 % of the label colour on press only (no hover fill),
   buttons a soft fill one step deeper plus the 97 % dip on `pressSpring`. Rows, cards and lists never scale.
 
@@ -227,10 +248,10 @@ Pages share the rules, not a template. `AOMMainTab.archetype` names each page's 
 
 | Archetype | Pages | Structure |
 |---|---|---|
-| Today | Today | 9.0: the sky card with the greeting and what comes next, then cards with one job each — the day in rows, recent things with their pictures, the tools as tiles; two columns from 900 pt, one below |
+| Today | Today | 9.0: the sky card (greeting, weather, what comes next, the day), quick actions as tiles, Up Next, Focus and This Mac in one row from 900 pt (Up Next over the other two from 560, one column below), recent things with their pictures |
 | Hub (8.18) | Workspace | on Now a greeting and the date with today's line in words first (8.15: the Today screens of Things, Cadence and OneMacTools), then the launcher field (Raycast, Linear) with the status beside it — its menu holds Pause, All Tools and Insights — then what needs you and what runs, then three quick actions of one width in the user's order (one accent and one keycap style) with the rest as rows, then recent work beside today's counts (repeated runs are one line with a count and their times); from 900 pt Today and This Mac stack instead of sharing a switch, and each figure carries seven thin bars for its week — today in the label colour, earlier days in the guide ink; the full charts are Insights' — and the status shows a thin ring for the share of modules ready beside the count in words; Now lists no tool grids unless View › Show Tool Groups is on — View All Tools opens All Tools |
 | Board | Clipboard, Recap | 9.0: Recap is the poster, the heatmap, the folded log and Ready to Turn On (see the 9.0 section); content first: Clipboard is a list with the item beside it (Notes, Mail; 7.66) — the source app's icon, the title over the kind and the source, the time at the end — and a saved Gallery choice keeps the board of cards, whose header is one neutral line with the app's icon at 16 pt. Activity opens on its chart with the period and its total beside it (the busiest bar a line under the total) and the event log under it, listing the same span; picking an hour (or ←/→ on the chart) narrows both, Esc returns; no failure filter, since a run's failure isn't recorded; totals fold away |
-| Studio | Capture, Menu Bar | Capture's bar: Capture Area (the one filled button), Window, Full Screen and More, Record Screen plain at its end until it records (7.66); the gallery's pictures fit on a light well, and a selection pins Copy (filled), Save As… and Annotate at the bottom. The studio: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted, so the page header counts nothing while all is well — over three short lanes (picture and name side by side at every width), the selected icon's moves and settings under them; on the map ⌥← and ⌥→ move the icon into the section beside it; the other panes sit behind a Settings menu (Bartender, Ice) |
+| Studio | Capture, Menu Bar | 9.0: six tiles, one per way to capture, each with its icon, name and keys (icons over names in a narrow window), the timer and More in the header; the gallery's pictures fit on a light well, and a selection pins Copy (filled), Save As… and Annotate at the bottom. The studio: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted, so the page header counts nothing while all is well — over three short lanes (picture and name side by side at every width), the selected icon's moves and settings under them; on the map ⌥← and ⌥→ move the icon into the section beside it; the other panes sit behind a Settings menu (Bartender, Ice) |
 | Instrument | Audio, System Tools | the live state first: Audio's master line on one row (the output as a menu, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over the apps as a table — app, output, volume, options (7.66) — or, chosen, a channel strip per app (SoundSource); System Tools' categories as a short list beside the tools, the quick toggles first and the Mac's figures in one line under them, the live meter (processor, memory, disk) behind Show Chart; a search looks through every category |
 | Flow | Automation, Folder Rules, Text Actions | list + editor; an automation row reads as its flow: the input, an arrow, the action (Shortcuts, BetterTouchTool), and a step moves between Then and Else or out of the If from its menu; the input is a filter menu beside the scope, not a row of buttons; the steps are one list in one group — a nested step sits 20 pt in per level with a hairline guide per level, Then and Else are words, and the step inspector's In row gives the path (If / Else › Else › Repeat › Then); a folder rule reads as two lines (If, Then) with the items it matches right under them; Edit Rule is a button on that title, not a tab, and a run is its own step whose last look gives the counts per change, the names that clash and the re-check (Hazel); Text Actions opens on the preview stage, with only the bar's place, its names and its triggers under it and the rest in More Options |
 | Form | Window Tiling, Files, Focus, Settings | grouped rows, as System Settings, after the page's object: Window Tiling's display map with its zone sets — picked under the map while there are none, the picked set drawn full size on the display and saved only by Use; Focus's next break, large, over its reminders while one is on (with both off, what a reminder does and Turn On Eye Breaks), the Mac's idle apps and memory under them, with what is never touched in the idle rules' footer; the drag options show only while Drag to Snap is on (advanced settings folded); Files' shelf — one 84 pt line while empty, a row of files while dragged over (7.67) — then the newest downloads at the left with the favourites and tools as one quiet line each beside them, the recent screenshots and Two-Pane in Tools (Relink… for a missing favourite); Settings' appearance as one System / Light / Dark row with its window samples behind Preview, the reason the glass is solid (Reduce Transparency, Increase Contrast) right under the glass setting it overrides, saved choice and what shows apart, result groups named by their path ("Appearance › Theme") and Back to Results (Esc); 9.0: Settings is its own System Settings layout, above |
@@ -265,7 +286,7 @@ actions, not a tile; Warmth and On-Screen Feedback are found by the panel's sear
 Review keeps these. Until 7.58 tests read the sources to hold them; those checks were removed to shorten CI. Run-time
 checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar panel's placement (`AOM756Tests`).
 
-- tool pages start at Title 2; no page draws a band, rail or stations; Audio opens on its master line (a card),
+- tool pages start with their header; no page draws a band, rail or stations; Audio opens on its master line (a card),
   then its channels; Today on the sky card, with recent work before the tools; Capture's stage fits without
   upscaling and pans within the capture;
 - no secondary sentences below 12 pt and no text below 11 pt; fixed sizes that equal a text style use the style;
@@ -322,14 +343,13 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
 - since 7.42: caption text that is read uses `AOMColor.textGuide`, never `textSecondary` (4.5:1);
   the launcher shows the ⌘ number the View menu uses, in sidebar order; a filter that matches nothing is
   `ContentUnavailableView.search`, and ⌘F reaches a pane's filter; General stays a short pane (window gestures and
-  typing have their own); a selected row in a window that can lose focus greys with it
-  (`AOMColor.selectionFill(active:)` with `controlActiveState`); a dialog's button names what runs ("Split",
+  typing have their own); a dialog's button names what runs ("Split",
   "Continue"), not "OK"; the screen says "color" and "and", not "colour" and "&" in page subtitles.
 - since 7.46: a card is a group with no edge (a hairline only under Increase Contrast or Show Borders); glass is
-  never a card's fill; hover and press take 0.12 s (`hoverCurve`); a tool header keeps its explanation behind ⓘ
-  (`toolText` has no subtitle line); scope chips are text-only with a label fill for the selection.
-- since 8.4: size follows importance (`AOMButtonMetrics`: mini 20, small 24, regular 28, large 36, extra
-  large 44; large and extra large are capsules). Pages and cards default to regular controls (`AOMPage`); an
+  never a card's fill; hover and press take 0.12 s (`hoverCurve`); scope chips are text-only with a label fill for
+  the selection.
+- since 8.4: size follows importance (`AOMButtonMetrics`: mini 22, small 26, regular 30, large 36, extra
+  large 44; 9.0: all of them capsules). Pages and cards default to regular controls (`AOMPage`); an
   empty page's starting action is large; inspectors, popovers, tables, the floating mixer and the menu bar panel
   stay small, the dense exception Apple keeps. Icon buttons are 28×28 (`AOMIcon.hitArea`). An action or value
   appears without hover: a page's shortcut is always shown, and a selected card keeps its actions; only buttons
@@ -371,6 +391,12 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
 ## Retired rules (and why)
 
 Retired in 9.0 (sources in `docs/AOM-9.0-UI-References.md`):
+
+- **Neutral pages, a one-line header with its sentence behind ⓘ, full-height columns cut by hairlines, a solid accent
+  bar for a selected row, radius 8 to 16** (9.0's second pass, never released): the owner found it empty and too
+  angular, "nowhere near Apple's". The page has its tool's light, the header says what the tool does, lists are
+  cards, and everything is rounder.
+- **A day bar with blocks only** (the same pass): most of it was empty on most days. Every hour has its weather.
 
 - **Grey groups on a near-white page** (7.46–8.18): a box darker than its page read as a wireframe. Groups are
   white cards on a grey page, as in System Settings.

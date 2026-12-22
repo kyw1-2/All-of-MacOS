@@ -925,9 +925,10 @@ struct MenuBarItemSettingsList: View {
                     AOMIconButton("xmark.circle.fill", label: "Clear") { filter = "" }
                 }
             }
-            .padding(.horizontal, AOMSpace.x2).padding(.vertical, AOMSpace.x1)
-            .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .aomFocusRing(filterFocused, radius: AOMRadius.control)
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(minHeight: AOMSize.rowStandard)
+            .background(AOMColor.sunken, in: Capsule())
+            .aomFocusRing(filterFocused, radius: AOMSize.rowStandard / 2)
             let apps = filtered
             if !model.isSample && !AXIsProcessTrusted() {
                 AOMNotice(.warning, "Allow Accessibility to read icons", detail: "Your saved choices stay in place.") {

@@ -31,10 +31,10 @@ enum WhatsNew {
     static let items: [Item] = [
         // 9.0.0
         Item(version: "9.0.0", symbol: "paintbrush.fill", title: "A New Look",
-             detail: "White cards on a quiet page, the system's glass sidebar, and one colored icon for each tool wherever it appears. Settings › Appearance has the hue, the highlight color and the contrast.",
+             detail: "Round white cards on a page lit by its tool's color, the system's glass sidebar, and one icon for each tool wherever it appears. Settings › Appearance has the hue, the highlight color and the contrast.",
              note: "New"),
         Item(version: "9.0.0", symbol: "sun.horizon.fill", title: "Today and Recap",
-             detail: "Today opens on the sky at this hour with what comes next, a Focus clock, this Mac and your quick actions. Recap is your week on one poster, against your own last week.",
+             detail: "Today opens on the sky outside, with the weather of every hour under your day, what comes next and your quick actions. Recap is your week on one poster, against your own last week.",
              note: "New"),
         Item(version: "9.0.0", symbol: "switch.2", title: "A Panel Like Control Center",
              detail: "Now, System and Tools pages in the menu bar panel. Resize, reorder, remove and add tiles with Edit Controls; each page can have its own menu bar icon.",
