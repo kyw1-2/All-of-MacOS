@@ -121,10 +121,10 @@ jobs:
             spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
       - name: Build debug binary
         run: swift build -j "$(sysctl -n hw.ncpu)"
-      # 9.0: the runner reduces transparency and motion, and macOS then draws
-      # older, squarer controls that a Mac with its default settings never
-      # shows. Best effort: where the image refuses, the pictures stay as they
-      # were, and each receipt's `accessibility.system` says which it was.
+      # 9.0: the runner reduces transparency and motion, which a Mac with its
+      # default settings doesn't. Best effort: where the image refuses, the
+      # pictures stay as they were, and each receipt's `accessibility.system`
+      # says which it was.
       - name: Use a Mac's default transparency and motion
         continue-on-error: true
         run: |
@@ -144,6 +144,7 @@ jobs:
           SNAPSHOT_MODES: ${{ matrix.mode }}
         run: |
           BIN="$(swift build --show-bin-path)/AllOfMacOS"
+          bash scripts/record-build-sdk.sh "$BIN"
           bash scripts/ui-snapshot-matrix.sh "$BIN" "$RUNNER_TEMP/aom-snapshots" "$SNAPSHOT_SIZES" "$SNAPSHOT_TABS"
       # The pictures go up even when a check above failed, so it can be seen.
       - uses: actions/upload-artifact@v4
@@ -186,6 +187,7 @@ jobs:
           # second build on an unrelated baseline.
           swift build -j "$(sysctl -n hw.ncpu)"
           bin="$(swift build --show-bin-path)/AllOfMacOS"
+          bash scripts/record-build-sdk.sh "$bin"
           before_bin=""
           if [ -n "$SNAPSHOT_COMPARE" ]; then
             [[ "$SNAPSHOT_COMPARE" =~ ^[0-9a-f]{40}$ ]]
@@ -196,6 +198,7 @@ jobs:
             test "$(git -C "$before" rev-parse HEAD)" = "$SNAPSHOT_COMPARE"
             (cd "$before" && swift build -j "$(sysctl -n hw.ncpu)")
             before_bin="$(cd "$before" && swift build --show-bin-path)/AllOfMacOS"
+            bash scripts/record-build-sdk.sh "$before_bin"
           fi
           out="$RUNNER_TEMP/aom-design-snapshots"
           mkdir -p "$out"
