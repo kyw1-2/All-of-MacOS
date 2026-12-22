@@ -452,8 +452,7 @@ final class FilesShelfPanelController: NSObject {
         let open = AOMFilePicker.open(files: false, folders: true, multiple: false, createsFolders: true,
                                       message: move ? "Move \(Self.count(items.count)) to:" : "Copy \(Self.count(items.count)) to:",
                                       prompt: move ? "Move" : "Copy")
-        AOMOverlayActivation.activateForOverlay()
-        open.begin { [weak self] response in
+        AOMOverlayActivation.begin(open) { [weak self] response in
             guard response == .OK, let folder = open.url else { return }
             MainActor.assumeIsolated { self?.runTransfer(items, to: folder, move: move) }
         }
@@ -644,8 +643,7 @@ final class FilesShelfPanelController: NSObject {
         alert.informativeText = "\(names)\(more). Other files stay where they are."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
-        AOMOverlayActivation.activateForOverlay()
-        guard alert.runModal() == .alertSecondButtonReturn else { return nil }
+        guard AOMOverlayActivation.runModal(alert) == .alertSecondButtonReturn else { return nil }
         guard store.activeID == shelfID, store.shelf(shelfID) == shelf,
               ReceivedReview(urls: receivedFiles(items, shelfID: shelfID)) == review else {
             model.show("The shelf changed. Review the items again.", tone: .neutral)
@@ -1300,9 +1298,8 @@ enum FilesShelfNaming {
         alert.accessoryView = field
         alert.addButton(withTitle: title == "New Shelf" ? "Make" : "Rename")
         alert.addButton(withTitle: "Cancel")
-        AOMOverlayActivation.activateForOverlay()
         alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty || title == "New Shelf" else { return }
         done(name)

@@ -16,8 +16,7 @@ enum ActionConfirmation {
             alert.alertStyle = .warning
             alert.addButton(withTitle: confirmTitle)
             alert.addButton(withTitle: "Cancel")
-            AOMOverlayActivation.activateForOverlay()
-            answer(alert.runModal() == .alertFirstButtonReturn)
+            answer(AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn)
         }
         if Thread.isMainThread { show() } else { DispatchQueue.main.async(execute: show) }
     }

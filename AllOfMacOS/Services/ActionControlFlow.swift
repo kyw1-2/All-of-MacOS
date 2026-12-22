@@ -164,8 +164,7 @@ enum AskForInput {
             field.setAccessibilityLabel(alert.messageText)
             alert.accessoryView = field
             alert.window.initialFirstResponder = field
-            AOMOverlayActivation.activateForOverlay()
-            answer(alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil)
+            answer(AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn ? field.stringValue : nil)
         }
         if Thread.isMainThread { show() } else { DispatchQueue.main.async(execute: show) }
     }

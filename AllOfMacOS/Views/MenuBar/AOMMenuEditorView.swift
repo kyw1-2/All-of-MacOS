@@ -191,8 +191,7 @@ enum AOMMenuEditorNavigation {
         if let window, window.isVisible {
             // Switch only the editor pane, never reload an unapplied draft.
             NotificationCenter.default.post(name: selectTarget, object: target.rawValue)
-            window.makeKeyAndOrderFront(nil)
-            AOMOverlayActivation.activateForOverlay()
+            AOMOverlayActivation.present(window)
             return
         }
         let host = NSHostingController(rootView: AOMMenuEditorView(inWindow: true, target: target)
@@ -205,8 +204,7 @@ enum AOMMenuEditorNavigation {
         window.setContentSize(NSSize(width: 960, height: 600))
         window.center()
         self.window = window
-        window.makeKeyAndOrderFront(nil)
-        AOMOverlayActivation.activateForOverlay()
+        AOMOverlayActivation.present(window)
     }
 }
 

@@ -70,8 +70,7 @@ enum FolderRulesModule {
         accessory.addSubview(trashBox)
         panel.accessoryView = accessory
         panel.isAccessoryViewDisclosed = true
-        AOMOverlayActivation.activateForOverlay()
-        panel.begin { response in
+        AOMOverlayActivation.begin(panel) { response in
             guard response == .OK, let url = panel.url else { return }
             FolderRulesEngine.shared.installDiskImage(url, trashAfter: trashBox.state == .on)
         }

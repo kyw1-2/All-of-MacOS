@@ -86,10 +86,9 @@ enum ShortcutConflicts {
         alert.addButton(withTitle: "Use \(alternativeHistoryShortcut.displayString) for All of MacOS")
         alert.addButton(withTitle: "Quit \(conflict.appName)")
         alert.addButton(withTitle: "Keep Both")
-        AOMOverlayActivation.activateForOverlay()
         isAsking = true
         defer { isAsking = false }
-        switch alert.runModal() {
+        switch AOMOverlayActivation.runModal(alert) {
         case .alertFirstButtonReturn:
             ClipboardShortcuts.shared.setShortcut(alternativeHistoryShortcut, for: .history)
             GestureHUD.shared.show(title: "Clipboard Shortcut", detail: "Open the shelf with \(alternativeHistoryShortcut.displayString)")

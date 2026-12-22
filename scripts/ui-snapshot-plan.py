@@ -284,6 +284,9 @@ FIXTURES = {
     "workspace-customize": Fixture(("--aom-preview-tab", "1", "--aom-preview-size", SIZES[1],
         "--aom-preview-sample-data", "--aom-preview-workspace-customize"), "", (),
         "workspace.customize", dict(cards=7, recent=False)),
+    # Record says what it is missing beside its button.
+    "capture-step": page(4, "Capture", SIZES[1], "capture.tiles", dict(count=6, step="Microphone is off"),
+        "--aom-preview-recording-step"),
     # Today's two lists in both widths, and with every card turned on.
     "today-lists": page(1, "Today", SIZES[1], "today.waiting", dict(count=2)),
     "today-narrow": page(1, "Today", SIZES[0], "today.board", dict(live=False, shown=3)),

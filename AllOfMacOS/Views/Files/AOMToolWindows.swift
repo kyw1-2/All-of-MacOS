@@ -17,8 +17,7 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
     func show<Content: View>(_ key: String, title: String, size: NSSize, minSize: NSSize, autosave: String,
                              bridgesToolbar: Bool = false, @ViewBuilder content: () -> Content) {
         if let window = windows[key] {
-            AOMOverlayActivation.activateForOverlay()
-            window.makeKeyAndOrderFront(nil)
+            AOMOverlayActivation.present(window)
             return
         }
         let hosting = NSHostingController(rootView: content().modifier(AOMToolWindowRoot(hasToolbar: bridgesToolbar)))
@@ -42,8 +41,7 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
         }
         window.delegate = self
         windows[key] = window
-        AOMOverlayActivation.activateForOverlay()
-        window.makeKeyAndOrderFront(nil)
+        AOMOverlayActivation.present(window)
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -62,8 +60,7 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
     /// Brings the window forward when it is open.
     func focus(_ key: String) -> Bool {
         guard let window = windows[key] else { return false }
-        AOMOverlayActivation.activateForOverlay()
-        window.makeKeyAndOrderFront(nil)
+        AOMOverlayActivation.present(window)
         return true
     }
 }
@@ -105,8 +102,7 @@ enum AOMFileToolsLauncher {
                      files: Bool = true, folders: Bool = false) -> [URL]? {
         let panel = AOMFilePicker.open(files: files, folders: folders, multiple: multiple, message: message)
         if !contentTypes.isEmpty { panel.allowedContentTypes = contentTypes }
-        AOMOverlayActivation.activateForOverlay()
-        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return nil }
+        guard AOMOverlayActivation.runModal(panel) == .OK, !panel.urls.isEmpty else { return nil }
         return panel.urls
     }
 

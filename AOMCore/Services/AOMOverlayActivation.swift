@@ -343,6 +343,77 @@ public enum AOMOverlayActivation {
         _ = app.activate(options: [])
     }
 
+    // MARK: One way up, one way back (9.0-t)
+
+    /// Pure: whether a window may make AOM the front app when it shows. A
+    /// panel that takes the keys by itself leaves the app at work in front
+    /// (Capso, AltTab, Homerow and Shortcat show theirs so); an editor, an
+    /// alert or a file picker needs AOM's menus, so AOM comes forward.
+    public static func activatesApp(isPanel: Bool, styleMask: NSWindow.StyleMask) -> Bool {
+        !(isPanel && styleMask.contains(.nonactivatingPanel))
+    }
+
+    /// Shows a window over the app at work, with the keys. When it closes,
+    /// Esc included, they go back to the app it took them from.
+    public static func present(_ window: NSWindow) {
+        MainActor.assumeIsolated {
+            if activatesApp(isPanel: window is NSPanel, styleMask: window.styleMask) {
+                activateForOverlay()
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                window.orderFrontRegardless()
+                window.makeKey()
+            }
+            givesKeysBackOnClose(window)
+        }
+    }
+
+    /// Asks over the app at work, and gives the keys back after the answer.
+    public static func runModal(_ alert: NSAlert) -> NSApplication.ModalResponse {
+        NSApplication.ModalResponse(rawValue: MainActor.assumeIsolated {
+            activateForOverlay()
+            let answer = alert.runModal().rawValue
+            handKeyboardBack(closing: alert.window)
+            return answer
+        })
+    }
+
+    /// The same for a file picker (a save panel is an open panel's parent).
+    public static func runModal(_ panel: NSSavePanel) -> NSApplication.ModalResponse {
+        NSApplication.ModalResponse(rawValue: MainActor.assumeIsolated {
+            activateForOverlay()
+            let answer = panel.runModal().rawValue
+            handKeyboardBack(closing: panel)
+            return answer
+        })
+    }
+
+    /// A file picker that doesn't stop AOM; `done` runs once the keys are back.
+    public static func begin(_ panel: NSSavePanel, _ done: @escaping (NSApplication.ModalResponse) -> Void) {
+        MainActor.assumeIsolated {
+            activateForOverlay()
+            panel.begin { response in
+                MainActor.assumeIsolated { handKeyboardBack(closing: panel) }
+                done(response)
+            }
+        }
+    }
+
+    private static var closeObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
+
+    @MainActor
+    private static func givesKeysBackOnClose(_ window: NSWindow) {
+        let id = ObjectIdentifier(window)
+        guard closeObservers[id] == nil else { return }
+        closeObservers[id] = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window] _ in
+            MainActor.assumeIsolated {
+                if let observer = closeObservers.removeValue(forKey: id) { NotificationCenter.default.removeObserver(observer) }
+                handKeyboardBack(closing: window)
+            }
+        }
+    }
+
     // MARK: The closed main window (8.19)
 
     /// 8.19 ("capturing or opening the launcher makes AOM's window jump up"):

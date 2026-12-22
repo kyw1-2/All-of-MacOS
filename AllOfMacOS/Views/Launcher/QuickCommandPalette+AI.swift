@@ -251,8 +251,7 @@ extension QuickCommandPalette {
         guard !PresetManager.isUIPreview else { return }
         let panel = AOMFilePicker.open(files: false, folders: true, multiple: false,
                                        message: "Ask AI may read this folder (read-only) for the next question.", prompt: "Allow")
-        AOMOverlayActivation.activateForOverlay()
-        panel.begin { response in
+        AOMOverlayActivation.begin(panel) { response in
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated { ai.addFolder(url) }
         }

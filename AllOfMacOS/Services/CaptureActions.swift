@@ -132,9 +132,9 @@ enum CaptureActions {
         let keepsLineBreaks = override ?? CaptureSettings.ocrKeepsLineBreaks
         Task { @MainActor in
             do {
-                let text = try await output.recognize(await entry.loadImage(), keepsLineBreaks)
-                guard !text.isEmpty else {
-                    output.notify("No Text Found", nil)
+                let read = try await output.recognize(await entry.loadImage(), keepsLineBreaks)
+                guard let text = TextCaptureController.worthCopying(read) else {
+                    output.notify("No Text Found", TextCaptureController.nothingFound)
                     completion?(false)
                     return
                 }

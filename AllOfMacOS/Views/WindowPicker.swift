@@ -39,9 +39,12 @@ final class WindowPickerPanel: NSWindowController {
     init(windows: [SCWindow], title: String = "Capture Window", actionLabel: String = "Capture",
          showsThumbnails: Bool = false, completion: @escaping (SCWindow?) -> Void) {
         self.completion = completion
+        // It takes the keys without making AOM the front app, so the window
+        // to capture keeps the look of the active one.
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 720, height: 480),
-                            styleMask: [.titled, .closable, .resizable, .utilityWindow],
+                            styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
                             backing: .buffered, defer: false)
+        panel.hidesOnDeactivate = false
         panel.title = title
         panel.applyCaptureVisibilityPreference()
         panel.level = .floating
@@ -58,16 +61,14 @@ final class WindowPickerPanel: NSWindowController {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func present() {
-        window?.center()
-        window?.makeKeyAndOrderFront(nil)
-        AOMOverlayActivation.activateForOverlay()
+        guard let window else { return }
+        window.center()
+        AOMOverlayActivation.present(window)
     }
 
     private func finish(_ window: SCWindow?) {
         guard !didFinish else { return }
         didFinish = true
-        // 8.15: the card that follows the capture never needs AOM in front.
-        AOMOverlayActivation.handKeyboardBack(closing: self.window)
         self.window?.orderOut(nil)
         // Destroy the hosting tree so thumbnail tasks stop even if AppKit keeps
         // the closed NSWindow alive briefly.

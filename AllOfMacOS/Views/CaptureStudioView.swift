@@ -32,6 +32,9 @@ struct CaptureStudioView: View {
     @State private var gallerySearch = CaptureGallerySearch()
     @State private var galleryWidth: CGFloat = 0
     @State private var showingSettingsSheet = false
+    /// What a recording would be missing, read when the page shows, when AOM
+    /// comes back from System Settings and when the settings sheet closes.
+    @State private var recordingSteps: [RecordingStep] = []
     @State private var pendingRemoval: CaptureRemovalReview?
     /// 7.40.1: the recording banner's Discard is waiting for a yes.
     @State private var confirmingDiscard = false
@@ -213,6 +216,16 @@ struct CaptureStudioView: View {
                   secondaryButton: .destructive(Text(review.action)) { confirmRemoval(review) })
         }
         .aomToast(toast)
+        .aomOnPageVisibilityChange { if $0 { readRecordingSteps() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in readRecordingSteps() }
+        .onChange(of: showingSettingsSheet) { _, open in if !open { readRecordingSteps() } }
+    }
+
+    private func readRecordingSteps() {
+        // A picture never depends on the runner's permissions.
+        let steps = PresetManager.isUIPreview
+            ? (CommandLine.arguments.contains("--aom-preview-recording-step") ? [.microphone] : []) : RecordingStep.missing()
+        if steps != recordingSteps { recordingSteps = steps }
     }
 
     /// A hidden gallery, an inspector without a selection and a multi-item
@@ -632,6 +645,8 @@ struct CaptureStudioView: View {
         var shortcut: String?
         var help: String?
         var disabled = false
+        /// What is missing before it can start (9.0-t).
+        var step: RecordingStep?
         let action: () -> Void
 
         /// One word under the icon where six tiles share a narrow row.
@@ -674,8 +689,11 @@ struct CaptureStudioView: View {
                 CaptureCoordinator.shared.captureText()
             },
             Tool(id: "record", title: recordingService.isRecording ? "Recording" : "Record Screen", symbol: "record.circle",
-                 shortcut: shortcut(.recordScreen), disabled: recordingService.isRecording) {
-                recordingService.promptAndStartRecording()
+                 shortcut: shortcut(.recordScreen), help: recordingSteps.first?.detail, disabled: recordingService.isRecording,
+                 step: recordingSteps.first) {
+                if let pane = recordingSteps.first?.privacyPane.flatMap(URL.init(string:)) { NSWorkspace.shared.open(pane) }
+                else if recordingSteps.isEmpty { recordingService.promptAndStartRecording() }
+                else { showingSettingsSheet = true }
             },
             Tool(id: "qr", title: "QR Code", symbol: "qrcode.viewfinder") {
                 CaptureCoordinator.shared.captureQRCode()
@@ -699,6 +717,9 @@ struct CaptureStudioView: View {
             HStack(spacing: AOMSpace.x2) { ForEach(shown) { tile($0, stacked: true) } }
         }
         .fixedSize(horizontal: false, vertical: true)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("capture.tiles", ["count": shown.count, "step": recordingSteps.first?.title ?? ""])
+#endif
     }
 
     private func tile(_ tool: Tool, stacked: Bool) -> some View {
@@ -710,7 +731,12 @@ struct CaptureStudioView: View {
                     .frame(width: AOMIcon.launcherTile, height: AOMIcon.launcherTile)
                 VStack(alignment: stacked ? .center : .leading, spacing: 0) {
                     Text(stacked ? tool.short : tool.title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
-                    if !stacked { Text(tool.shortcut ?? "Click to start").aomText(AOMFont.callout, AOMColor.textGuide) }
+                    if let step = tool.step {
+                        Label(step.title, systemImage: "exclamationmark.triangle.fill").labelStyle(.titleAndIcon)
+                            .aomText(stacked ? AOMFont.badge : AOMFont.callout, AOMColor.warningText)
+                    } else if !stacked {
+                        Text(tool.shortcut ?? "Click to start").aomText(AOMFont.callout, AOMColor.textGuide)
+                    }
                 }
                 .lineLimit(1)
                 .fixedSize()
@@ -724,6 +750,7 @@ struct CaptureStudioView: View {
         .disabled(tool.disabled)
         .help(tool.help ?? (tool.shortcut.map { "\(tool.title) (\($0))" } ?? tool.title))
         .accessibilityLabel(tool.title)
+        .accessibilityValue(tool.step?.title ?? "")
     }
 
     /// 7.48: the Self-Timer and how long it counts (Capture Settings'

@@ -316,6 +316,8 @@ final class PaletteLinkRouter {
         }
         AOMOverlayActivation.activateForOverlay()
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        // Esc: nothing was chosen, so the app at work is in front again.
+        AOMOverlayActivation.handKeyboardBack(closing: nil)
     }
 }
 

@@ -172,8 +172,7 @@ enum FolderRulesDecision {
             alert.accessoryView = view
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: skip ? "Skip" : (alwaysAllow ? "Run and Always Allow" : approval.verb))
-            AOMOverlayActivation.activateForOverlay()
-            guard alert.runModal() == .alertSecondButtonReturn else { return }
+            guard AOMOverlayActivation.runModal(alert) == .alertSecondButtonReturn else { return }
         }
         // The engine checks full equality, not just an approval group UUID.
         if skip { engine.skip(approval) } else { engine.approve(approval, alwaysAllow: alwaysAllow) }

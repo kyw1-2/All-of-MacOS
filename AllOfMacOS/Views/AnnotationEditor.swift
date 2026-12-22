@@ -64,8 +64,7 @@ final class AnnotationEditorController {
     func chooseImageOrProject() {
         let panel = AOMFilePicker.open(multiple: true, types: [.png, .jpeg, .heic, .tiff, .webP, .gif, .bmp, AnnotationProject.contentType],
                                        prompt: "Open")
-        AOMOverlayActivation.activateForOverlay()
-        panel.begin { [weak self] response in
+        AOMOverlayActivation.begin(panel) { [weak self] response in
             guard response == .OK else { return }
             MainActor.assumeIsolated {
                 for url in panel.urls { self?.openFile(at: url) }
@@ -224,13 +223,12 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func present() {
-        window?.center()
-        window?.makeKeyAndOrderFront(nil)
-        AOMOverlayActivation.activateForOverlay()
+        guard let window else { return }
+        window.center()
+        AOMOverlayActivation.present(window)
     }
 
     func windowWillClose(_ notification: Notification) {
-        AOMOverlayActivation.handKeyboardBack(closing: notification.object as? NSWindow)
         historyEdit?.cancel()
         onClose?()
     }

@@ -1048,8 +1048,7 @@ final class RecordingExportEditorController: NSObject, NSWindowDelegate {
     func open(source: URL) {
         let source = AOMStudioSourceLink.resolve(source)
         if let existing = windows[source] {
-            existing.makeKeyAndOrderFront(nil)
-            AOMOverlayActivation.activateForOverlay()
+            AOMOverlayActivation.present(existing)
             return
         }
         let height = RecordingExportEditor.preferredHeight
@@ -1066,8 +1065,7 @@ final class RecordingExportEditorController: NSObject, NSWindowDelegate {
             onClose: { [weak window] in window?.close() }))
         windows[source] = window
         window.center()
-        window.makeKeyAndOrderFront(nil)
-        AOMOverlayActivation.activateForOverlay()
+        AOMOverlayActivation.present(window)
     }
 
     /// An export writes from this window's state; closing waits for it.
@@ -1082,7 +1080,6 @@ final class RecordingExportEditorController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow,
               let source = windows.first(where: { $0.value === window })?.key else { return }
-        AOMOverlayActivation.handKeyboardBack(closing: window)
         windows.removeValue(forKey: source)
     }
 }

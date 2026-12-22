@@ -13,8 +13,7 @@ final class AOMAIChatWindowController: NSObject, NSWindowDelegate {
 
     func show() {
         if let window {
-            AOMOverlayActivation.activateForOverlay()
-            window.makeKeyAndOrderFront(nil)
+            AOMOverlayActivation.present(window)
             return
         }
         let hosting = NSHostingController(rootView: AOMAIChatWindowView(chat: .shared, history: .shared))
@@ -29,8 +28,7 @@ final class AOMAIChatWindowController: NSObject, NSWindowDelegate {
         window.center()
         window.delegate = self
         self.window = window
-        AOMOverlayActivation.activateForOverlay()
-        window.makeKeyAndOrderFront(nil)
+        AOMOverlayActivation.present(window)
     }
 
     func windowWillClose(_ notification: Notification) {

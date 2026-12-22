@@ -29,8 +29,7 @@ final class PinnedScreenshotController {
     /// CleanShot "Pin to the Screen…": choose image files to pin.
     func chooseAndPin() {
         let panel = AOMFilePicker.open(multiple: true, types: [.png, .jpeg, .heic, .tiff, .webP, .gif, .bmp], prompt: "Pin")
-        AOMOverlayActivation.activateForOverlay()
-        panel.begin { [weak self] response in
+        AOMOverlayActivation.begin(panel) { [weak self] response in
             guard response == .OK else { return }
             MainActor.assumeIsolated {
                 for url in panel.urls {
@@ -428,8 +427,7 @@ private final class PinnedWindow: NSPanel {
         let panel = AOMFilePicker.save(types: [format.contentType], directory: CaptureSettings.saveDirectory)
         panel.nameFieldStringValue = (url?.deletingPathExtension().lastPathComponent
             ?? CaptureNaming.defaultName(for: result)) + "." + format.fileExtension
-        AOMOverlayActivation.activateForOverlay()
-        panel.begin { [weak self] response in
+        AOMOverlayActivation.begin(panel) { [weak self] response in
             guard response == .OK, let destination = panel.url else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -451,10 +449,10 @@ private final class PinnedWindow: NSPanel {
         let image = entry.image
         Task { @MainActor in
             do {
-                let text = try await TextRecognitionService.recognize(
+                let read = try await TextRecognitionService.recognize(
                     image, keepsLineBreaks: CaptureSettings.ocrKeepsLineBreaks)
-                guard !text.isEmpty else {
-                    GestureHUD.shared.show(title: "No Text Found", detail: nil)
+                guard let text = TextCaptureController.worthCopying(read) else {
+                    GestureHUD.shared.show(title: "No Text Found", detail: TextCaptureController.nothingFound)
                     return
                 }
                 if asCard {

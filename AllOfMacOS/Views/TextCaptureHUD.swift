@@ -368,12 +368,10 @@ final class TextCaptureEditorWindowController: NSObject, NSWindowDelegate {
         window.setContentSize(NSSize(width: 520, height: 360))
         window.center()
         self.window = window
-        AOMOverlayActivation.activateForOverlay()
-        window.makeKeyAndOrderFront(nil)
+        AOMOverlayActivation.present(window)
     }
 
     func windowWillClose(_ notification: Notification) {
-        AOMOverlayActivation.handKeyboardBack(closing: notification.object as? NSWindow)
         TextCaptureSpeech.shared.stop()
     }
 }

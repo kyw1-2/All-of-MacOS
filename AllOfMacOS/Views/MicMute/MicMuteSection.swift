@@ -126,8 +126,7 @@ struct MicMuteSection: View {
 
     private func openShortcutSettings() {
         guard !PresetManager.isUIPreview else { return }
-        AOMOverlayActivation.activateForOverlay()
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        AppDelegate.current?.openSettingsWindow()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.shortcuts.rawValue)
         }

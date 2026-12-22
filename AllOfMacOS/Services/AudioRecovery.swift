@@ -75,8 +75,7 @@ enum AudioRecovery {
         alert.informativeText = "Every app loses sound for a few seconds while macOS restarts its audio service. Use this when the HomePod stays silent for every app. macOS asks for an administrator password."
         alert.addButton(withTitle: "Restart")
         alert.addButton(withTitle: "Cancel")
-        AOMOverlayActivation.activateForOverlay()
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         switch SystemToolsCommand.runAsAdministrator([restartCommand]) {
         case .done:
             GestureLog.shared.logFromAnyThread("Core Audio restarted on request", level: .action)

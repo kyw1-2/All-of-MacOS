@@ -248,8 +248,7 @@ extension QuickCommandPalette {
     private func relocateFavorite(_ favorite: PaletteFolderFavorite) {
         guard !PresetManager.isUIPreview else { return }
         let panel = AOMFilePicker.open(files: false, folders: true, message: "Where is “\(favorite.name)” now?", prompt: "Use Folder")
-        AOMOverlayActivation.activateForOverlay()
-        panel.begin { response in
+        AOMOverlayActivation.begin(panel) { response in
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated { PaletteFolderFavorites.shared.relocate(favorite.id, to: url) }
         }

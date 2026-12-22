@@ -92,6 +92,8 @@ struct BatteryCareSection: View {
         if let target = discharging { return "Discharging to \(target)% — the adapter is cut" }
         if !power.externalConnected { return "On battery" }
         if power.isCharging { return topUp ? "Charging to 100% (top up)" : "Charging" + (limit.map { " to \($0)%" } ?? "") }
+        // The limit is asked for at once, but a fuller battery only drains to it.
+        if let limit, let percent = power.percent, percent > limit + 1 { return "Not charging: above the \(limit)% limit until it is used down" }
         if let limit, let percent = power.percent, percent >= limit - 1 { return "Not charging — held at \(limit)%, running on the adapter" }
         if power.fullyCharged || power.percent == 100 { return "Fully charged" }
         return "Not charging" + (power.notChargingReason != nil ? " (macOS is managing the charge)" : "")
@@ -126,10 +128,15 @@ struct BatteryCareSection: View {
                 .disabled(model.busy || !model.nativeAvailable)
                 Spacer()
             }
-            if let request = model.pendingNativeLimit {
-                let confirmed = model.nativeLimit.map { "Last confirmed: \($0)%" } ?? model.nativeStatus
-                Text("Applying \(request) · \(confirmed)").aomText(AOMFont.callout, AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let asked = model.pendingNativeLimit ?? model.refusedNativeLimit {
+                // 9.0-t (AlDente): what was asked for beside what is in force.
+                HStack(spacing: AOMSpace.x5) {
+                    limitReading("Asked for", asked)
+                    limitReading("In force", model.nativeLimit.map { "\($0)%" } ?? "Off")
+                    Text(model.pendingNativeLimit != nil ? "Waiting for macOS to confirm" : "macOS kept the limit it had")
+                        .aomText(AOMFont.callout, model.pendingNativeLimit != nil ? AOMColor.textGuide : AOMColor.warningText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             } else if !model.nativeAvailable {
                 Text(model.nativeStatus).aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
@@ -181,6 +188,14 @@ struct BatteryCareSection: View {
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func limitReading(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).aomText(AOMFont.caption, AOMColor.textGuide)
+            Text(value).aomText(AOMFont.metric, AOMColor.text)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func powerFlow(_ power: BatteryTelemetry) -> some View {

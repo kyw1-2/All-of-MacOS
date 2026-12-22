@@ -157,14 +157,14 @@ final class FloatingMenuController: NSObject, NSWindowDelegate {
     }
     func hideAll() { panels.values.forEach { $0.close() }; panels.removeAll() }
     func edit() {
-        if let editor { editor.makeKeyAndOrderFront(nil); AOMOverlayActivation.activateForOverlay(); return }
+        if let editor { AOMOverlayActivation.present(editor); return }
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: FloatingMenuMetrics.editorSize),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Floating Menus & Widgets"; window.isReleasedWhenClosed = false
         window.delegate = self
         window.applyCaptureVisibilityPreference()
         window.contentView = NSHostingView(rootView: FloatingMenuEditor())
-        window.center(); editor = window; window.makeKeyAndOrderFront(nil); AOMOverlayActivation.activateForOverlay()
+        window.center(); editor = window; AOMOverlayActivation.present(window)
     }
 }
 

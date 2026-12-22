@@ -421,6 +421,16 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   ("+12 % vs last week"); a heatmap square names its hour and count to VoiceOver and in its help. A tool header holds
   at most three actions (`AOMSize.toolHeaderActions`). Raw sizes for all of this live in `AOMTokens.swift`.
 
+- since 9.0-t (the Ghidra comparison of AlDente, Audio Hijack, Homerow and TextSniper): a value that was asked for and
+  one that is in force are two readings while they differ ("Asked for 85%, In force 80%"; "Asked for 72%; the display
+  reports 68%"). What a start is missing is written beside its button before the start, and the button then opens the
+  way to settle it (`RecordingStep`). A result with nothing in it changes nothing: an empty OCR leaves the last copy
+  where it was and says so (`TextCaptureController.worthCopying`).
+- since 9.0-t every window over another app comes up one way: `AOMOverlayActivation.present`, `runModal` for an alert,
+  `begin` for a file picker. A nonactivating panel takes the keys and leaves the app at work in front; an ordinary
+  window brings AOM forward. Closing either, Esc included, gives the keys back to the app they came from. Don't call
+  `NSApp.activate` or `activateForOverlay` for a new window.
+
 ## Retired rules (and why)
 
 Retired in 9.0 (sources in `docs/AOM-9.0-UI-References.md`):

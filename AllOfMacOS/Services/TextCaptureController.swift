@@ -34,6 +34,17 @@ final class TextCaptureController {
         return extra.isEmpty ? trimmed : trimmed + "\n" + extra.joined(separator: "\n")
     }
 
+    /// 9.0-t (TextSniper): recognised text worth a copy. Spaces and line
+    /// breaks are no result, and no result never takes the place of what was
+    /// copied last.
+    nonisolated static func worthCopying(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// What an empty result says, wherever text is read.
+    nonisolated static let nothingFound = "Nothing was copied; your last copy is still there."
+
     /// Additive clipboard: append to the clipboard's current text on a new line.
     nonisolated static func clipboardText(for output: String, existing: String?, additive: Bool) -> (text: String, appended: Bool) {
         guard additive, let existing, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -67,7 +78,7 @@ final class TextCaptureController {
         let output = Self.composeOutput(text: result.text, barcodes: barcodes)
         guard !output.isEmpty else {
             if settings.playsSound { AOMSystemSound.play("Funk") }
-            GestureHUD.shared.show(title: "No Text Detected", detail: "Select another area to try again.")
+            GestureHUD.shared.show(title: "No Text Detected", detail: Self.nothingFound)
             return nil
         }
         guard clipboardUnchanged(since: clipboardBefore) else { return nil }
@@ -129,11 +140,11 @@ final class TextCaptureController {
     @discardableResult
     func deliverBarcodes(image: CGImage, anchor: CGRect? = nil) async -> [String] {
         let clipboardBefore = pasteboard.changeCount
-        let codes = ((try? await TextRecognitionService.detectBarcodes(image)) ?? []).map(\.payload)
+        let codes = ((try? await TextRecognitionService.detectBarcodes(image)) ?? []).map(\.payload).filter { Self.worthCopying($0) != nil }
         guard !Task.isCancelled, !ScreenLock.isLocked, ScreenCaptureService.hasPermission else { return [] }
         guard !codes.isEmpty else {
             if settings.playsSound { AOMSystemSound.play("Funk") }
-            GestureHUD.shared.show(title: "No QR/Bar Code Detected", detail: "Try a larger selection.")
+            GestureHUD.shared.show(title: "No QR/Bar Code Detected", detail: Self.nothingFound)
             return []
         }
         guard clipboardUnchanged(since: clipboardBefore) else { return [] }

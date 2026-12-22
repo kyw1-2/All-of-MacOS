@@ -489,9 +489,9 @@ final class QuickAccessOverlayController {
         let keepBreaks = CaptureSettings.ocrKeepsLineBreaks
         Task { @MainActor in
             do {
-                let text = try await TextRecognitionService.recognize(await entry.loadImage(), keepsLineBreaks: keepBreaks)
-                guard !text.isEmpty else {
-                    GestureHUD.shared.show(title: "No Text Found", detail: nil)
+                let read = try await TextRecognitionService.recognize(await entry.loadImage(), keepsLineBreaks: keepBreaks)
+                guard let text = TextCaptureController.worthCopying(read) else {
+                    GestureHUD.shared.show(title: "No Text Found", detail: TextCaptureController.nothingFound)
                     return
                 }
                 let pasteboard = NSPasteboard.general
@@ -511,8 +511,7 @@ final class QuickAccessOverlayController {
         panel.nameFieldStringValue = entry.fileURL?.lastPathComponent
             ?? "Screenshot-\(entry.id.uuidString.prefix(8)).\(isVideo ? "mp4" : CaptureSettings.format.fileExtension)"
         pauseAutoClose()
-        AOMOverlayActivation.activateForOverlay()
-        panel.begin { [weak self] response in
+        AOMOverlayActivation.begin(panel) { [weak self] response in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 guard response == .OK, let url = panel.url else {
@@ -651,7 +650,6 @@ final class QuickAccessOverlayController {
         pauseAutoClose()
         defer { resumeAutoClose() }
         let prompt = QuickAccessResizePrompt(width: entry.pixelWidth, height: entry.pixelHeight)
-        AOMOverlayActivation.activateForOverlay()
         guard let size = prompt.run() else { return }
         transform(label: "Resized") { QuickAccessImageTools.resized($0, width: size.width, height: size.height) }
     }
@@ -833,8 +831,7 @@ final class QuickAccessOverlayController {
             alert.informativeText = "The recording is removed from Capture History and its file goes to the Trash."
             alert.addButton(withTitle: "Move to Trash")
             alert.addButton(withTitle: "Cancel")
-            AOMOverlayActivation.activateForOverlay()
-            let response = alert.runModal()
+            let response = AOMOverlayActivation.runModal(alert)
             guard response == .alertFirstButtonReturn else { resumeAutoClose(); return }
             guard reviewed == TrashTarget(entry) else { reportUnverifiedTrash(); return }
         }
@@ -1071,7 +1068,7 @@ private final class QuickAccessResizePrompt: NSObject, NSTextFieldDelegate {
         alert.accessoryView = grid
         alert.window.initialFirstResponder = widthField
 
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return nil }
         let width = max(1, widthField.integerValue)
         let height = max(1, heightField.integerValue)
         return (width, height)

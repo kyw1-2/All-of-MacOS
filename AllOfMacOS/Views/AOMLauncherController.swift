@@ -412,6 +412,16 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                 guard self?.presentation == ticket else { return }
                 let settleMainWindow = AOMOverlayActivation.beginLauncherWindowTransition()
                 defer { settleMainWindow() }
+                // 9.0-t: the app the keys go back to comes forward first. With
+                // AOM still active, AppKit would hand them to its next window,
+                // the main one, and raise it.
+                if let target, !target.isTerminated,
+                   Self.shouldActivateOnDismiss(target: target.processIdentifier,
+                                                front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                                                own: ProcessInfo.processInfo.processIdentifier, runningAction: then != nil) {
+                    if NSApp.isActive { NSApp.yieldActivation(to: target) }
+                    target.activate(options: [])
+                }
                 panel.orderOut(nil)
                 // 7.37 (C3): Esc, a click outside or an action ends the
                 // showing here; during the fade another surface still hides
@@ -433,12 +443,6 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
                 // 8.11 (UX-03): opened inside AOM — the field, row or
                 // control that had the keyboard gets it back, with its caret.
                 giveBack?.restore()
-                if let target, !target.isTerminated,
-                   Self.shouldActivateOnDismiss(target: target.processIdentifier,
-                                                front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                                                own: ProcessInfo.processInfo.processIdentifier, runningAction: then != nil) {
-                    target.activate(options: [])
-                }
                 if restoresInput {
                     // After the app has the keyboard again: switching while the
                     // panel still resigns can change only the menu bar's flag.

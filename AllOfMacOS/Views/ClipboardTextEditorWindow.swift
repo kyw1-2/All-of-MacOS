@@ -41,7 +41,7 @@ struct ClipboardTextEditorPresenter: NSViewRepresentable {
             if case .newText = request.operation { size = NSSize(width: 500, height: 360) }
             else { size = NSSize(width: 390, height: 316) }
             let window = ClipboardTextPanel(contentRect: NSRect(origin: .zero, size: size),
-                                 styleMask: [.borderless, .resizable], backing: .buffered, defer: false)
+                                 styleMask: [.borderless, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
             window.sharingType = ClipboardPreferences.shared.showInScreenCapture ? .readOnly : .none
             window.level = .floating
             AOMHUDWindow.configure(window)
@@ -56,8 +56,8 @@ struct ClipboardTextEditorPresenter: NSViewRepresentable {
             window.contentView = NSHostingView(rootView: content)
             panel = window
             window.center()
+            // It takes the keys by itself; the app at work stays in front.
             AOMHUDWindow.present(window, makeKey: true)
-            AOMOverlayActivation.activateForOverlay()
         }
 
         func windowShouldClose(_ sender: NSWindow) -> Bool {

@@ -99,8 +99,7 @@ public enum FolderRulesLive {
             alert.addButton(withTitle: "Replace").hasDestructiveAction = true
             alert.addButton(withTitle: "Keep Both")
             alert.addButton(withTitle: "Cancel")
-            AOMOverlayActivation.activateForOverlay()
-            switch alert.runModal() {
+            switch AOMOverlayActivation.runModal(alert) {
             case .alertFirstButtonReturn: return .replace
             case .alertSecondButtonReturn: return .keepBoth
             default: return .cancel
@@ -120,8 +119,7 @@ public enum FolderRulesLive {
             alert.accessoryView = popup
             alert.addButton(withTitle: "Install")
             alert.addButton(withTitle: "Cancel")
-            AOMOverlayActivation.activateForOverlay()
-            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+            guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return nil }
             let index = popup.indexOfSelectedItem
             return apps.indices.contains(index) ? apps[index] : nil
         }

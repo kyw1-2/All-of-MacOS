@@ -765,8 +765,7 @@ final class ClipboardPanelController {
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Erase History")
         alert.addButton(withTitle: "Cancel")
-        AOMOverlayActivation.activateForOverlay()
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         state.status = "Erasing history…"
         Task { @MainActor in
             // 7.53.6: "erased" only once the encrypted history is written.
@@ -795,8 +794,7 @@ final class ClipboardPanelController {
     func openSettings() {
         guard !PresetManager.isUIPreview else { return }
         hideImmediately()
-        AOMOverlayActivation.activateForOverlay()
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        AppDelegate.current?.openSettingsWindow()
     }
 
     /// ⌘O: open a link in the browser or a file in its default app.

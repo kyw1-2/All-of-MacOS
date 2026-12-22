@@ -80,7 +80,6 @@ enum AOMLinkConsent {
     }
 
     static func askUser(_ trigger: Trigger) -> Answer {
-        AOMOverlayActivation.activateForOverlay()
         let alert = NSAlert()
         alert.messageText = "A link asks to run “\(trigger.name)”"
         // 7.27: what it would do, with scripts and destructive steps called out.
@@ -96,7 +95,7 @@ enum AOMLinkConsent {
         alert.addButton(withTitle: "Don't Run")
         alert.addButton(withTitle: "Run Once").keyEquivalent = ""
         alert.addButton(withTitle: "Always Allow").keyEquivalent = ""
-        switch alert.runModal() {
+        switch AOMOverlayActivation.runModal(alert) {
         case .alertSecondButtonReturn: return .once
         case .alertThirdButtonReturn: return .always
         default: return .no

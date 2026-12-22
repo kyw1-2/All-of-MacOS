@@ -117,8 +117,15 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         else { promptAndStartRecording() }
     }
 
+    /// Says what is missing before an area is drawn, not after.
+    private func isReady() -> Bool {
+        guard let step = RecordingStep.missing().first else { return true }
+        GestureHUD.shared.show(title: step.title, detail: step.detail, kind: .failure)
+        return false
+    }
+
     func recordFullscreenUnderPointer(completion: ((Bool) -> Void)? = nil) {
-        guard !isRecording, !isStarting, !isStopping, !SelectionOverlayController.isActive else { completion?(false); return }
+        guard !isRecording, !isStarting, !isStopping, !SelectionOverlayController.isActive, isReady() else { completion?(false); return }
         Task {
             do {
                 let content = try await SCShareableContent.current
@@ -134,7 +141,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     }
 
     func promptAndStartRecording() {
-        guard !isRecording, !isStarting, !isStopping, !SelectionOverlayController.isActive else { return }
+        guard !isRecording, !isStarting, !isStopping, !SelectionOverlayController.isActive, isReady() else { return }
         SelectionOverlayController { [weak self] rect in
             guard let self, let selected = rect, selected.width >= 30, selected.height >= 30 else { return }
             Task {

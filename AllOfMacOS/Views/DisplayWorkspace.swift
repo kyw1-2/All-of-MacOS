@@ -72,6 +72,13 @@ struct DisplayBrightnessReading: Equatable {
         return nil
     }
 
+    /// What was asked for beside what the display reports, when they differ
+    /// by more than rounding (9.0-t).
+    func shortfall(asked: Int) -> String? {
+        guard let level, abs(level - asked) > 1 else { return nil }
+        return "Asked for \(asked)%; the display reports \(level)%."
+    }
+
     func comparison(draft: Int) -> String? {
         guard let level else { return nil }
         return level == draft ? "\(level)%" : "Last known \(level)% → Draft \(draft)%"
@@ -418,7 +425,8 @@ final class DisplayBrightnessEditor: ObservableObject {
         }
         applying = true
         problem = nil
-        DisplayControlService.setCombinedBrightness(id, Float(percent) / 100) { [weak self] ok in
+        let asked = percent
+        DisplayControlService.setCombinedBrightness(id, Float(asked) / 100) { [weak self] ok in
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 applying = false
@@ -434,6 +442,8 @@ final class DisplayBrightnessEditor: ObservableObject {
                     problem = "Brightness control changed from \(latest.path.label) to \(result.path.label). Check the level."
                 } else if !ok {
                     problem = "Couldn’t apply brightness. Check the connection and read the level again."
+                } else {
+                    problem = result.shortfall(asked: asked)
                 }
             }
         }
