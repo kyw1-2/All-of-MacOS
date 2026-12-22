@@ -2,8 +2,8 @@ import Foundation
 import Darwin
 
 /// Watches the target inode and its parent. The parent event re-arms a replaced
-/// inode. Polling checks every 30 s when both sources are armed and every
-/// second while a file or parent watch is unavailable.
+/// inode. Polling checks every 30 s while the parent is armed, and backs off
+/// from 1 s to 30 s while the parent watch is unavailable (8.19).
 /// All callbacks run on main, and stop cancels every source before release.
 public final class ResilientFileWatcher {
     private let path: String
@@ -20,7 +20,7 @@ public final class ResilientFileWatcher {
     }
     public init(path: String, onChange: @escaping () -> Void) { self.path = path; self.onChange = onChange }
     public func start() {
-        stop(); active = true; signature = currentSignature(); armFile(); armParent()
+        stop(); active = true; missedChecks = 0; signature = currentSignature(); armFile(); armParent()
         updatePollingTimer()
     }
     public func stop() {
@@ -28,9 +28,12 @@ public final class ResilientFileWatcher {
         fileSource?.cancel(); fileSource = nil; parentSource?.cancel(); parentSource = nil
     }
     deinit { stop() }
+    private var missedChecks = 0
     private func updatePollingTimer() {
         guard active else { return }
-        let interval = FileWatcherPolling.interval(fileArmed: fileSource != nil, parentArmed: parentSource != nil)
+        missedChecks = parentSource == nil ? missedChecks + 1 : 0
+        let interval = FileWatcherPolling.interval(fileArmed: fileSource != nil, parentArmed: parentSource != nil,
+                                                   missedChecks: missedChecks - 1)
         guard timer?.timeInterval != interval else { return }
         timer?.invalidate()
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.reconcile() }

@@ -286,7 +286,8 @@ final class AppAudioEngine {
         // 7.27: every 2 s (the shortest sweep interval) instead of every
         // second; half the idle wake-ups, same sweeps.
         timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
-            guard let self, self.isEnabled, !self.systemSleeping else { return }
+            guard let self else { return }
+            guard self.isEnabled, !self.systemSleeping else { self.rearmBackstop(); return }
             // While nothing is captured the timer is only a backstop: the CoreAudio
             // process and device listeners already wake us as soon as playback starts.
             // Sweeping the whole process table every second kept an idle MacBook Air
@@ -300,6 +301,7 @@ final class AppAudioEngine {
             // own atomics (no coreaudiod call), so it keeps its 2 s pace on
             // its own; the full CoreAudio sweep behind it is a backstop.
             if playing, !self.syncing { self.runWatchdog(now: now) }
+            defer { self.rearmBackstop() }
             guard now - self.lastSyncAt >= Self.sweepInterval(hasSessions: !self.sessions.isEmpty, playing: playing) else { return }
             // A backstop notifies the mixer only when something changed.
             self.scheduleGather(announce: false)
@@ -308,6 +310,30 @@ final class AppAudioEngine {
         // coalesce with other wake-ups while App Audio runs all day.
         timer?.tolerance = 0.3
         if let timer { RunLoop.main.add(timer, forMode: .common) }
+        rearmBackstop()
+    }
+
+    /// 8.19 perf: seconds until the backstop's next tick. The 2 s pace is for
+    /// the watchdog, which only has work while a session exists; with none (the
+    /// usual state, App Audio on but no app tapped) or with App Audio off the
+    /// timer used to wake the main thread 30 times a minute to do nothing for
+    /// nine ticks in ten. Pure.
+    static func backstopDelay(enabled: Bool, sleeping: Bool, hasSessions: Bool,
+                              sinceSync: TimeInterval) -> TimeInterval {
+        guard enabled, !sleeping else { return sweepInterval(hasSessions: false) }
+        if hasSessions { return watchdogInterval }
+        let remaining = sweepInterval(hasSessions: false) - sinceSync
+        return min(sweepInterval(hasSessions: false), max(watchdogInterval, remaining))
+    }
+
+    /// Moves the backstop's next fire to the pace the current state needs
+    /// (the repeating timer keeps its 2 s interval as the upper rate).
+    private func rearmBackstop() {
+        guard let timer else { return }
+        let delay = Self.backstopDelay(enabled: isEnabled, sleeping: systemSleeping, hasSessions: !sessions.isEmpty,
+                                       sinceSync: ProcessInfo.processInfo.systemUptime - lastSyncAt)
+        timer.tolerance = delay * 0.1 + 0.1
+        timer.fireDate = Date(timeIntervalSinceNow: delay)
     }
 
     /// What a session list looks like to the mixer: which apps, and on which
@@ -495,6 +521,9 @@ final class AppAudioEngine {
         var listChanged = false
         defer {
             syncing = false
+            // 8.19 perf: the first session needs the watchdog's 2 s pace now,
+            // not at the idle backstop's next tick (up to 20 s away).
+            if hadSessions != !sessions.isEmpty { rearmBackstop() }
             // While App Audio is off, a playback refresh the mixer asked for
             // only notifies when it changed something; otherwise the reload
             // it causes would ask again.

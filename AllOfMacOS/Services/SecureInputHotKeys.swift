@@ -175,22 +175,37 @@ final class SecureInputHotKeys {
             guard let self else { return }
             self.refresh(front: self.frontPID)
         }
-        timer.tolerance = 0.1
+        // 8.19 perf: a quarter second of slack lets the 2 Hz check share
+        // wakeups with the rest of the system.
+        timer.tolerance = 0.25
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
+
+    /// 8.19 perf: while Secure Input stays on in the same app (Terminal's
+    /// Secure Keyboard Entry can hold it all day) the resolved set is reused
+    /// for a few seconds instead of resolving every shortcut twice a second.
+    static let steadyReuse: TimeInterval = 5
+    private var steadySince: (pid: pid_t?, at: TimeInterval)?
 
     private func refresh(front pid: pid_t?) {
         if pid != frontPID {
             cancel()
             held.removeAll()
             frontPID = pid
+            steadySince = nil
         }
         // Retain registrations through key-up if the action changes secure state.
         guard held.isEmpty else { return }
         let secureInput = IsSecureEventInputEnabled()
-        let wanted = Self.wantedShortcuts(secureInput: secureInput, screenLocked: secureInput && ScreenLock.isLocked,
+        let now = ProcessInfo.processInfo.systemUptime
+        if secureInput, let steady = steadySince, steady.pid == pid,
+           now - steady.at < Self.steadyReuse { return }
+        // The lock cache is enough to decide what to register; `receive`
+        // asks the precise probe before acting on a key.
+        let wanted = Self.wantedShortcuts(secureInput: secureInput, screenLocked: secureInput && ScreenLock.isLockedForPolling,
                                           shortcuts: shortcuts)
+        steadySince = secureInput ? (pid, now) : nil
         guard wanted != requested else { return }
         unregister()
         requested = wanted

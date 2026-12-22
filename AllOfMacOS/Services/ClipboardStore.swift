@@ -473,12 +473,31 @@ final class ClipboardStore: ObservableObject {
         }
     }
 
+    /// 8.19 perf: one pasteboard sampler for the app. Posted with the new
+    /// `changeCount` (in `userInfo["changeCount"]`) whenever the general
+    /// pasteboard changed, so other features (the clipboard image optimizer)
+    /// need no timer of their own while the history samples quickly.
+    static let pasteboardDidChange = Notification.Name("AOMPasteboardDidChange")
+    /// Posted when the sampling rate changes (started, stopped, paused,
+    /// switched on or off), so listeners can fall back to their own timer.
+    static let samplingDidChange = Notification.Name("AOMClipboardSamplingDidChange")
+
+    /// The store samples the general pasteboard at the quick rate.
+    var samplesQuickly: Bool {
+        guard let timer, !isolated else { return false }
+        return timer.timeInterval < 1
+    }
+
     private func schedulePolling() {
+        defer { if !isolated { NotificationCenter.default.post(name: Self.samplingDidChange, object: self) } }
         let interval = Self.pollInterval(recording: settings.enabled && !paused)
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
-        timer.tolerance = interval < 1 ? 0.01 : 5
+        // 8.19 perf: 10 ms kept the system from coalescing two wakeups a
+        // second all day; ⌘C/⌘X are caught by `pollSoon`, so the background
+        // sample can drift by a quarter second.
+        timer.tolerance = interval < 1 ? 0.25 : 5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -497,6 +516,7 @@ final class ClipboardStore: ObservableObject {
         timer = nil
         captureGeneration += 1
         lastChangeCount = pasteboard.changeCount
+        if !isolated { NotificationCenter.default.post(name: Self.samplingDidChange, object: self) }
     }
 
     /// Isolated stores only (UI preview/tests): seed sample items through the
@@ -515,6 +535,9 @@ final class ClipboardStore: ObservableObject {
         if now().timeIntervalSince(lastTrimDate) >= 60 { trim(); lastTrimDate = now() }
         guard count != lastChangeCount else { return }
         lastChangeCount = count
+        if !isolated {
+            NotificationCenter.default.post(name: Self.pasteboardDidChange, object: self, userInfo: ["changeCount": count])
+        }
         guard settings.enabled, !paused, internalSuppressionCount == 0 else { return }
         let frontmost = isolated ? nil : NSWorkspace.shared.frontmostApplication
         let bundleID = sourceBundleID ?? frontmost?.bundleIdentifier
@@ -614,8 +637,10 @@ final class ClipboardStore: ObservableObject {
         }
         let search = ClipboardSearchQuery(query, boards: boards)
         // 7.23: hidden secrets are not found by their words (see ClipboardSearchQuery.matches).
+        // 8.19 perf: the cached verdict (keyed by `verdictKey`), not a full
+        // secret scan of every entry per keystroke on the main thread.
         let conceal: ((ClipboardEntry) -> Bool)? = ClipboardPreferences.shared.concealSecrets
-            ? { ClipboardItemClassifier.classify($0) == .secret } : nil
+            ? { ClipboardIntelligence.shared.itemClass($0) == .secret } : nil
         let matched = entries.filter { entry in
             (kind == nil || entry.kind == kind) &&
             (source == nil || entry.sourceBundleID == source || entry.sourceName == source) &&
@@ -984,7 +1009,15 @@ final class ClipboardStore: ObservableObject {
     }
 
     /// Every tag in history with how many items carry it, most used first.
-    var tagCounts: [(tag: String, count: Int)] { ClipboardTags.counts(entries.map(\.tagList)) }
+    /// 8.19 perf: read by every row's context menu; one pass per revision
+    /// instead of one per row per render.
+    private var tagCountCache: (revision: Int, counts: [(tag: String, count: Int)])?
+    var tagCounts: [(tag: String, count: Int)] {
+        if let cached = tagCountCache, cached.revision == revision { return cached.counts }
+        let counts = ClipboardTags.counts(entries.map(\.tagList))
+        tagCountCache = (revision, counts)
+        return counts
+    }
 
     func rename(entryID: UUID, title: String) {
         let title = String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))

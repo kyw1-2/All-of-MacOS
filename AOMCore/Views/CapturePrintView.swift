@@ -201,10 +201,29 @@ public enum CapturePrintController {
         let operation = makeOperation(image: image, scale: scale, title: title)
         AOMOverlayActivation.activateForOverlay()
         if let window {
-            operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+            // 8.19: the sheet's end lets go of the job and its full-size
+            // capture image; it used to stay until the next print.
+            operation.runModal(for: window, delegate: CapturePrintEnd.shared,
+                               didRun: #selector(CapturePrintEnd.printOperationDidRun(_:success:contextInfo:)),
+                               contextInfo: nil)
         } else {
             operation.run()
             active = nil
         }
+    }
+
+    fileprivate static func finish(_ operation: NSPrintOperation) {
+        if active?.0 === operation { active = nil }
+    }
+}
+
+/// The sheet-modal print's end (Objective-C callback target).
+@MainActor
+final class CapturePrintEnd: NSObject {
+    static let shared = CapturePrintEnd()
+
+    @objc func printOperationDidRun(_ operation: NSPrintOperation, success: Bool,
+                                    contextInfo: UnsafeMutableRawPointer?) {
+        CapturePrintController.finish(operation)
     }
 }

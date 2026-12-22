@@ -28,6 +28,7 @@ public final class PermissionWatchdog {
     private var timer: Timer?
     private var activationObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
+    private var trustListObserver: NSObjectProtocol?
     private let trustCheck: () -> Bool
     private let requestPrompt: () -> Void
     private let notifications: NotificationCenter
@@ -49,12 +50,15 @@ public final class PermissionWatchdog {
         timer?.invalidate()
         if let activationObserver { notifications.removeObserver(activationObserver) }
         if let wakeObserver { workspaceNotifications.removeObserver(wakeObserver) }
+        if let trustListObserver { DistributedNotificationCenter.default().removeObserver(trustListObserver) }
     }
     private var granted = true
     private var promptedForCurrentLoss = false
     private var consecutiveFailures = 0
     private var lastPromptTime: Date?
     private let minPromptInterval: TimeInterval = 60.0
+    /// Seconds between idle checks while Accessibility is granted.
+    public static let grantedInterval: TimeInterval = 60
 
     public func start() {
         guard timer == nil else { return }
@@ -70,18 +74,30 @@ public final class PermissionWatchdog {
                                                           object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
         }
+        // 8.19 perf: the system posts this whenever the Accessibility list
+        // changes, so a loss is seen at once and the idle poll can be slow.
+        if notifications === NotificationCenter.default {
+            trustListObserver = DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main) { [weak self] _ in
+                // TCC settles a moment after the notification.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { self?.check() } }
+            }
+        }
         let accessState = granted ? "granted" : "missing"
         watchdogLog.info("Started (accessibility: \(accessState, privacy: .public))")
     }
 
     private func schedule() {
-        let interval: TimeInterval = granted && consecutiveFailures == 0 ? 10 : 2
+        // 8.19 perf: 10 → 60 s while granted (8,640 → 1,440 wakeups a day);
+        // the trust-list notification, app activation and wake still check
+        // at once. A missing grant keeps the 2 s pace.
+        let interval: TimeInterval = granted && consecutiveFailures == 0 ? Self.grantedInterval : 2
         guard timer?.timeInterval != interval else { return }
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
         }
-        timer?.tolerance = interval == 10 ? 2 : 0.2
+        timer?.tolerance = interval == Self.grantedInterval ? 15 : 0.2
     }
 
     public func check() {

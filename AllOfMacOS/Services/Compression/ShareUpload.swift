@@ -158,23 +158,55 @@ final class ClipboardImageOptimizer {
     private var timer: Timer?
     private var lastChange = 0
     private var pending: Task<Void, Never>?
+    private var changeObserver: NSObjectProtocol?
+    private var samplingObserver: NSObjectProtocol?
 
+    /// 8.19 perf: while Clipboard History samples the pasteboard (the
+    /// default), this listens to its change signal instead of running a
+    /// second 0.5 s poll of its own; the timer is only the fallback while the
+    /// history is off or stopped.
     func refresh() {
         stop()
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview,
               UserDefaults.standard.bool(forKey: ShareUpload.clipboardEnabledKey) else { return }
         lastChange = NSPasteboard.general.changeCount
-        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.poll() }
+        samplingObserver = NotificationCenter.default.addObserver(
+            forName: ClipboardStore.samplingDidChange, object: ClipboardStore.shared, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followSampler() }
         }
-        timer.tolerance = 0.15
-        self.timer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        followSampler()
+    }
+
+    private func followSampler() {
+        if ClipboardStore.shared.samplesQuickly {
+            timer?.invalidate()
+            timer = nil
+            guard changeObserver == nil else { return }
+            changeObserver = NotificationCenter.default.addObserver(
+                forName: ClipboardStore.pasteboardDidChange, object: ClipboardStore.shared, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.poll() }
+            }
+        } else {
+            if let changeObserver { NotificationCenter.default.removeObserver(changeObserver) }
+            changeObserver = nil
+            guard timer == nil else { return }
+            let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.poll() }
+            }
+            timer.tolerance = 0.15
+            self.timer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        }
     }
 
     func stop() {
         timer?.invalidate()
         timer = nil
+        for observer in [changeObserver, samplingObserver].compactMap({ $0 }) {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        changeObserver = nil
+        samplingObserver = nil
         pending?.cancel()
         pending = nil
     }

@@ -279,8 +279,12 @@ final class TrackpadUtilityGestures: ObservableObject {
     var missionControlGesturesEnabled: Bool { switches.missionControl }
     /// Injectable so tests are not at the mercy of the session's lock state
     /// (a headless or locked session reports locked, which would swallow every
-    /// gesture). Defaults to the real screen-lock probe.
-    var isScreenLocked: () -> Bool = { ScreenLock.isLocked }
+    /// gesture). Defaults to the lock cache that the lock and unlock
+    /// notifications update (8.19 perf: this runs on every two-finger frame,
+    /// about 100 times a second while scrolling, and the synchronous
+    /// WindowServer probe was a round trip each; these gestures move windows
+    /// and Spaces but never type).
+    var isScreenLocked: () -> Bool = { ScreenLock.isLockedForPolling }
     /// True when anything that reads the two-finger stream is on — the utility
     /// gestures or the title-bar snap — so the trackpad hardware stays up even
     /// without trackpad triggers. While AOM is switched off nothing may act on
