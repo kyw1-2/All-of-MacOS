@@ -30,8 +30,8 @@ final class MicMuteHUDPanel: MicMuteHUDPresenting {
 
     private func present(_ content: AOMHUDContent, seconds: TimeInterval) {
         guard NSApp != nil else { return }
-        let host = NSHostingView(rootView: content.aomFloatingSurface(.hud, radius: AOMRadius.hud).fixedSize()
-            .aomHUDShadow(radius: AOMRadius.hud))
+        let host = NSHostingView(rootView: content.aomFloatingSurface(.hud, radius: AOMRadius.panel).fixedSize()
+            .aomHUDShadow(radius: AOMRadius.panel))
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
         let panel = self.panel ?? Self.makePanel()

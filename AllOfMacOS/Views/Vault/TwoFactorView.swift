@@ -35,7 +35,7 @@ struct TwoFactorView: View {
     private var locked: some View {
         VStack(spacing: AOMSpace.x3) {
             Spacer(minLength: 0)
-            AOMIconTile("lock.shield.fill", tint: .graphite, size: AOMIcon.paneTile)
+            AOMTitleMark("lock.shield", font: .system(size: AOMDisplaySize.glyph))
             Text("Locked").font(AOMFont.focus).foregroundStyle(AOMColor.text).accessibilityAddTraits(.isHeader)
             Text("\(vault.accounts.count) account\(vault.accounts.count == 1 ? "" : "s") · secrets stay in your keychain")
                 .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
@@ -66,7 +66,7 @@ struct TwoFactorView: View {
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
                 TextField("Find an account", text: $filter)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .onSubmit { if let top = shown.first { copy(top) } }
                 Button { adding = true } label: { Label("Add", systemImage: "plus") }
                     .aomPopover(isPresented: $adding, arrowEdge: .bottom) { addForm }
@@ -111,8 +111,8 @@ struct TwoFactorView: View {
                 .aomPrimaryButton().controlSize(.large).disabled(scanning)
                 .help("Reads the QR codes on the screen under the pointer")
             Text("Or paste a link").aomText(AOMFont.callout, AOMColor.textGuide)
-            TextField("otpauth:// link or secret", text: $link).textFieldStyle(.aom)
-            TextField("Name", text: $name).textFieldStyle(.aom)
+            TextField("otpauth:// link or secret", text: $link).textFieldStyle(.roundedBorder)
+            TextField("Name", text: $name).textFieldStyle(.roundedBorder)
             Button("Add") { add() }.disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .padding(AOMSpace.x4)

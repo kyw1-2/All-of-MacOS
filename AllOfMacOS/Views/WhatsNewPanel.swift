@@ -412,7 +412,7 @@ enum WhatsNew {
         Item(version: "7.56.0", symbol: "menubar.rectangle", title: "The Panel Opens Under Its Icon",
              detail: "On any display, or with the menu bar hidden, the menu bar panel opens under its icon and fits the screen.", note: "Fixed"),
         // 7.55.0
-        Item(version: "7.55.0", symbol: "sparkles", title: "Panels Fade In and Out",
+        Item(version: "7.55.0", symbol: "rectangle.on.rectangle", title: "Panels Fade In and Out",
              detail: "The menu bar panel, What's New, the window switcher and other floating windows no longer pop or vanish.", note: "Changed"),
         Item(version: "7.55.0", symbol: "arrow.up.and.down", title: "The Menu Bar Panel Grows Smoothly",
              detail: "Opening a tool's choices eases the panel taller instead of jumping. Reduce Motion keeps the jump.", note: "Changed"),
@@ -584,10 +584,7 @@ private struct WhatsNewView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
             HStack(alignment: .center, spacing: AOMSpace.x3) {
-                // The panel's identity, like the page headers: a squircle
-                // with the release's glyph.
-                AOMModuleBadge(symbol: "sparkles", size: AOMIcon.headerBadge)
-                    .accessibilityHidden(true)
+                AOMTitleMark("newspaper")
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("What's New")
                         .aomText(AOMFont.pageStatus, AOMColor.text)

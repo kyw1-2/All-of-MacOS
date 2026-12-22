@@ -187,7 +187,7 @@ private struct ScrollSessionView: View {
                 }.disabled(!session.canChangeDirection)
             }
             ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.black.opacity(0.12))
+                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).fill(.black.opacity(0.12))
                 if let preview = session.preview {
                     Image(nsImage: preview).resizable().scaledToFit().padding(8)
                 } else { ProgressView() }
@@ -224,6 +224,6 @@ private struct ScrollSessionView: View {
                 Button(session.paused ? "Resume" : "Pause") { session.paused.toggle() }
                 Button("Finish", action: session.finish).aomPrimaryButton()
             }.controlSize(.regular)
-        }.padding(16).aomFloatingSurface(.bar, radius: AOMRadius.bar)
+        }.padding(16).aomFloatingSurface(.bar, radius: AOMRadius.card)
     }
 }

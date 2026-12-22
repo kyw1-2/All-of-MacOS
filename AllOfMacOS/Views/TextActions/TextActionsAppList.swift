@@ -17,7 +17,7 @@ struct TextActionsAppList: View {
             .filter { needle.isEmpty || $0.id.localizedCaseInsensitiveContains(needle) || $0.name.localizedCaseInsensitiveContains(needle) }
         if !bundleIDs.isEmpty || !needle.isEmpty {
             TextField("Filter excluded apps", text: $filter)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.vertical, AOMSpace.x2)
         }

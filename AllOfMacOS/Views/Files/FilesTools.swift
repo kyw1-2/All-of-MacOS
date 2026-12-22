@@ -747,7 +747,7 @@ struct PDFComparisonSheet: View {
                         .disabled(saving == nil)
                 }
                 .padding(AOMSpace.x3)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(AOMColor.text.opacity(0.04)))
+                .background(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).fill(AOMColor.text.opacity(0.04)))
             }
             HStack {
                 Spacer()

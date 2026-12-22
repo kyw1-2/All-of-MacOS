@@ -57,7 +57,7 @@ extension AnnotationEditorView {
                                     var updated = object; updated.text = newValue; document.update(fittedText(updated))
                                 }), axis: .vertical)
                             .lineLimit(2...6)
-                            .textFieldStyle(.aom)
+                            .textFieldStyle(.roundedBorder)
                             .help("⌥↩ starts a new line")
                         }
                     }
@@ -67,7 +67,7 @@ extension AnnotationEditorView {
                     section("Next Step") {
                         Stepper(value: $counterValue, in: 1...9999) {
                             TextField("Starting number", value: $counterValue, format: .number)
-                                .textFieldStyle(.aom)
+                                .textFieldStyle(.roundedBorder)
                                 .onChange(of: counterValue) { _, value in counterValue = min(9999, max(1, value)) }
                         }
                         Button("Reset to 1") { counterValue = 1 }

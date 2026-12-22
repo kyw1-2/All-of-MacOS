@@ -44,8 +44,8 @@ struct AOMSkyCard: View {
         .padding(AOMSpace.x6)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background { AOMSkyBackdrop(sky: moment.sky) }
-        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.hero, style: .continuous))
-        .shadow(color: Self.color(moment.sky.bottom).opacity(0.38), radius: 20, y: 10)
+        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
+        .aomCardShadow()
         .accessibilityElement(children: .contain)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.sky", ["phase": moment.sky.phase.rawValue, "next": next != nil, "blocks": blocks.count,
@@ -162,9 +162,9 @@ struct AOMSkyCard: View {
             }
             .padding(AOMSpace.x4)
             .frame(width: AOMSize.skyNext, alignment: .leading)
-            .background(Self.plate, in: RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
+            .background(Self.plate, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous).strokeBorder(.white.opacity(0.20), lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(.white.opacity(0.20), lineWidth: 0.5)
             }
             .contentShape(Rectangle())
         }
@@ -240,7 +240,7 @@ struct AOMSkyTile: View {
                 .foregroundStyle(.white)
                 .padding(AOMSpace.x3)
                 .background { AOMSkyBackdrop(sky: moment.sky, reach: AOMDaySky.wordsReach) }
-                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.tile, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
@@ -348,7 +348,7 @@ private struct AOMSkyDay: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .background(.black.opacity(well), in: RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
+        .background(.black.opacity(well), in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { if abs($0 - width) > 0.5 { width = $0 } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Today from 06 to 24")

@@ -111,7 +111,7 @@ struct ScreenRecordingBarView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .aomFloatingSurface(.hud, radius: 22)
+        .aomFloatingSurface(.hud, radius: AOMRadius.panel)
         .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
     }
 }

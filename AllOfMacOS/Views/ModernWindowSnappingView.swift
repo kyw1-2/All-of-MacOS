@@ -282,7 +282,7 @@ struct ModernWindowSnappingView: View {
             }
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 HStack(spacing: AOMSpace.x2) {
-                    AOMIconTile(appState.displayIDs.count > 1 ? "display.2" : "display", tint: .blue, size: AOMIcon.launcherTile)
+                    AOMTitleMark(appState.displayIDs.count > 1 ? "display.2" : "display", font: AOMFont.section)
                     Text(profile.name)
                         .font(AOMFont.section)
                         .fixedSize(horizontal: false, vertical: true)
@@ -346,9 +346,9 @@ struct ModernWindowSnappingView: View {
                         .font(AOMFont.callout)
                         .padding(.horizontal, AOMSpace.x3)
                         .frame(height: AOMButtonMetrics.height(.large))
-                        .background(current ? AOMColor.accent.opacity(0.16) : AOMColor.surface, in: Capsule())
-                        .overlay { if current { Capsule().strokeBorder(AOMColor.accent, lineWidth: 1.5) } }
-                        .contentShape(Capsule())
+                        .background(current ? AOMColor.accent.opacity(0.16) : AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                        .overlay { if current { RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 1.5) } }
+                        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(collection.rawValue), \(collection.layouts.count) zones")
@@ -1141,7 +1141,6 @@ private struct SnapLayoutChip: View {
                         RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                             .strokeBorder(AOMColor.hairline, lineWidth: 0.5)
                     }
-                    .shadow(color: .black.opacity(isHovered ? 0.10 : 0.04), radius: isHovered ? 4 : 1, y: 1)
                 if !compact {
                     Text(title)
                         .aomText(AOMFont.caption.weight(.medium), AOMColor.text)

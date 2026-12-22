@@ -338,7 +338,7 @@ struct AOMMenuEditorView: View {
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             columnTitle("Commands")
             TextField("Find a command", text: $search)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
                 .focused($field, equals: .search)
                 .onSubmit { field = nil }
                 .onExitCommand { search = "" }
@@ -914,7 +914,7 @@ private struct AOMMenuTitleField: View {
             input = value
             rename(value)
         }))
-        .textFieldStyle(.aom)
+        .textFieldStyle(.roundedBorder)
         .focused(field, equals: .title)
         .accessibilityLabel("Menu item name")
         .onSubmit { input = nil; field.wrappedValue = nil }

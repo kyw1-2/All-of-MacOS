@@ -29,7 +29,7 @@ struct AOMPasteCraftCard: View {
     @Environment(\.self) private var environment
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
         let source = model.sourceColor.resolve(in: environment)
         let header = NSColor(srgbRed: CGFloat(source.red), green: CGFloat(source.green),
                              blue: CGFloat(source.blue), alpha: 1)
@@ -73,7 +73,7 @@ struct AOMPasteCraftCard: View {
             // ⌘ 키 홀드 시 우상단 ⌘1~⌘9 키캡
             if showsQuickBadge, let idx = model.quickIndex, (1...9).contains(idx) {
                 Text("⌘\(idx)")
-                    .aomText(.system(.subheadline, design: .rounded).weight(.bold), .white)
+                    .aomText(AOMFont.badge.weight(.bold), .white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                     .background(.black.opacity(0.65), in: Capsule())
@@ -144,7 +144,7 @@ struct AOMPasteCraftCard: View {
                             .lineLimit(1)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color.yellow.opacity(0.92), in: RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous))
+                            .background(Color.yellow.opacity(0.92), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                     }
                     Text("\(width) × \(height) · \(format)")
                         .font(AOMFont.caption.weight(.semibold))

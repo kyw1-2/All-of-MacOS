@@ -114,7 +114,7 @@ struct AOMHomeView: View {
         .scrollIndicators(.automatic)
         .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
         .aomScrollEdge()
-        .aomPageGround(.daylight(AOMSkyNow(.shared, at: Date(), hour: AOMTodaySource.shared.nowHour()).sky.phase))
+        .aomPageGround()
         .aomPageToolbar {
             // 7.21 (HIG Segmented controls: "use a segmented control to switch
             // views in a toolbar"): where Finder keeps its own.

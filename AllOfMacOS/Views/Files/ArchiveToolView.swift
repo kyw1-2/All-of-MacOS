@@ -205,7 +205,7 @@ struct ArchiveToolView: View {
             if model.needsPassword || !model.password.isEmpty {
                 AOMNotice(.info, "This archive is protected") {
                     SecureField("Password", text: $model.password)
-                        .textFieldStyle(.aom)
+                        .textFieldStyle(.roundedBorder)
                         .frame(width: 200)
                         .onSubmit { model.load() }
                     Button("Unlock") { model.load() }
@@ -288,7 +288,7 @@ struct ArchiveToolView: View {
             HStack(spacing: AOMSpace.x2) {
                 Text("Password").font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
                 SecureField(model.format.supportsPassword ? "Optional" : "Not for \(model.format.title)", text: $model.newPassword)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 260)
                     .disabled(!model.format.supportsPassword)
                 Spacer(minLength: 0)

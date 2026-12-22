@@ -705,8 +705,9 @@ struct CaptureStudioView: View {
         let layout = stacked ? AnyLayout(VStackLayout(spacing: AOMSpace.x2)) : AnyLayout(HStackLayout(spacing: AOMSpace.x2 + AOMSpace.x0_5))
         return Button(action: tool.action) {
             layout {
-                AOMIconTile(tool.symbol, tint: tool.id == "record" ? .red : AOMModule.capture.tint,
-                            size: stacked ? AOMIcon.launcherTile : AOMIcon.actionTile, active: !tool.disabled)
+                // Record's red is the light a camera shows, the only colour here.
+                AOMTitleMark(tool.symbol, color: tool.id == "record" ? AOMTone.recording.color : AOMColor.text)
+                    .frame(width: AOMIcon.launcherTile, height: AOMIcon.launcherTile)
                 VStack(alignment: stacked ? .center : .leading, spacing: 0) {
                     Text(stacked ? tool.short : tool.title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
                     if !stacked { Text(tool.shortcut ?? "Click to start").aomText(AOMFont.callout, AOMColor.textGuide) }
@@ -719,7 +720,7 @@ struct CaptureStudioView: View {
             .padding(.vertical, AOMSpace.x3)
             .frame(minWidth: stacked ? 88 : 142, maxWidth: .infinity)
         }
-        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.tile))
+        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.card))
         .disabled(tool.disabled)
         .help(tool.help ?? (tool.shortcut.map { "\(tool.title) (\($0))" } ?? tool.title))
         .accessibilityLabel(tool.title)
@@ -1085,7 +1086,7 @@ struct CaptureStudioView: View {
                             Section {
                                 ForEach(entries[group.range]) { entry in
                                     card(entry, chosen: chosen)
-                                        .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.object)
+                                        .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.card)
                                         .id(entry.id)
                                 }
                             } header: {
@@ -2003,10 +2004,10 @@ private struct CaptureCard: View {
                     picture
                     footer
                 }
-                .aomObjectCard(selected: isSelected, dimSelection: !isFocused, radius: AOMRadius.object)
+                .aomObjectCard(selected: isSelected, dimSelection: !isFocused, radius: AOMRadius.card)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: asRow ? AOMRadius.well : AOMRadius.object, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: asRow ? AOMRadius.well : AOMRadius.card, style: .continuous))
         // One recogniser: the first click selects at once (⌘ and ⇧ add to
         // the selection), the second annotates.
         .onTapGesture {
@@ -2095,7 +2096,7 @@ private struct CaptureCard: View {
                 .padding(AOMSpace.x2)
         }
         .aspectRatio(CaptureGalleryMetrics.thumbnailAspect, contentMode: .fit)
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.object, topTrailingRadius: AOMRadius.object,
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.card, topTrailingRadius: AOMRadius.card,
                                           style: .continuous))
         .overlay(alignment: .topLeading) {
             ViewThatFits(in: .horizontal) {
@@ -2145,9 +2146,9 @@ private struct CaptureCard: View {
             hoverButton("arrow.up.left.and.arrow.down.right", "Preview in Studio", action: onView)
         }
         .padding(AOMSpace.x0_5)
-        .background(AOMColor.raised, in: Capsule())
-        .overlay(Capsule().strokeBorder(AOMColor.hairline, lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+        .background(AOMColor.raised, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+        .aomCardShadow()
     }
 
     /// 7.46: the name, then the real metadata — kind, pixel size and when it
@@ -2254,7 +2255,7 @@ private struct CaptureCard: View {
             Image(systemName: symbol)
                 .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
                 .frame(width: AOMIcon.hitArea + AOMSpace.x1, height: AOMIcon.hitArea)
-                .contentShape(Capsule())
+                .contentShape(Rectangle())
         }
         .buttonStyle(CaptureHoverActionStyle())
         .help(help)
@@ -2268,7 +2269,8 @@ private struct CaptureHoverActionStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(AOMColor.text.opacity(configuration.isPressed ? 0.12 : (hovering ? 0.07 : 0)), in: Capsule())
+            .background(AOMColor.text.opacity(configuration.isPressed ? 0.12 : (hovering ? 0.07 : 0)),
+                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .aomPressDip(configuration.isPressed)
             .onHover { hovering = $0 }
             .aomAnimation(.hover, value: hovering)

@@ -450,7 +450,7 @@ struct HomebrewSheet: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: AOMSpace.x3) {
-            AOMModuleBadge(symbol: "mug.fill", size: AOMIcon.headerBadge)
+            AOMTitleMark("mug")
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(model.version ?? "Homebrew")
                     .font(AOMFont.pageStatus)
@@ -551,7 +551,7 @@ struct HomebrewSheet: View {
             }
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 TextField("Filter installed packages", text: $installedFilter)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                 List(shown) { item in
                     AOMListRow(item.name, detail: [item.version, item.summary].filter { !$0.isEmpty }.aomMetaLine(),
                                dimmed: !item.onRequest) {
@@ -609,7 +609,7 @@ struct HomebrewSheet: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x2) {
                 TextField("Formula or cask name", text: $model.searchText)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .focused($searchFocused)
                     .onSubmit { model.search() }
                 Button("Search") { model.search() }

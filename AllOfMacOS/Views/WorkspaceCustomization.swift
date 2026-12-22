@@ -275,7 +275,7 @@ struct WorkspaceCustomizeSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x3) {
-                AOMIconTile(identity: AOMMainTab.home.identity, size: AOMIcon.actionTile)
+                AOMTitleMark(AOMMainTab.home.identity.symbol)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Customize Today").aomText(AOMFont.title, AOMColor.text).accessibilityAddTraits(.isHeader)
                     Text("What needs your attention always shows").aomText(AOMFont.callout, AOMColor.textGuide)

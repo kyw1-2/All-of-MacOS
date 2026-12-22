@@ -14,7 +14,7 @@ struct MenuBarScenesSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x3) {
-                AOMModuleBadge(symbol: "wand.and.rays", size: AOMIcon.tileBadge)
+                AOMTitleMark("arrow.triangle.2.circlepath")
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("Switch Presets Automatically")
                         .aomText(AOMFont.title, AOMColor.text)

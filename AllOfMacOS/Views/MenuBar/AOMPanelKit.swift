@@ -57,7 +57,7 @@ enum AOMMenuBarPanelStyle {
     /// Fields, round keys and the page switch's track.
     static let controlFill = Color.primary.opacity(0.08)
     static let fieldHeight: CGFloat = 38
-    static let tileRadius: CGFloat = AOMRadius.tile
+    static let tileRadius: CGFloat = AOMRadius.card
     static let tileGap: CGFloat = AOMSpace.x2
     static let tilePressScale: CGFloat = 0.96
     /// How long a closing panel waits before another floating panel or the

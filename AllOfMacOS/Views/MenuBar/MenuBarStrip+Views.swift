@@ -9,7 +9,7 @@ struct MenuBarStripView: View {
 
     var body: some View {
         let entries = controller.entries
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
         HStack(spacing: 4) {
             GeometryReader { geometry in
                 ScrollView(.horizontal) {
@@ -46,7 +46,7 @@ struct MenuBarStripView: View {
         .onHover { controller.pointerInside($0) }
         .background {
             ZStack {
-                VisualEffectBackground(material: .menu, blendingMode: .behindWindow, state: .active, cornerRadius: 10)
+                VisualEffectBackground(material: .menu, blendingMode: .behindWindow, state: .active, cornerRadius: AOMRadius.well)
                 if let color = model.barColor { Color(nsColor: color).opacity(0.55) }
             }
         }

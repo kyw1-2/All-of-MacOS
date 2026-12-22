@@ -131,7 +131,7 @@ private struct ClipboardMCPConnectSheet: View {
                     Button("Done") { done() }.keyboardShortcut(.defaultAction).aomPrimaryButton()
                 }
             } else {
-                TextField("Name (e.g. My AI Tool)", text: $request.name).textFieldStyle(.aom)
+                TextField("Name (e.g. My AI Tool)", text: $request.name).textFieldStyle(.roundedBorder)
                 if let connectError {
                     Text(connectError).font(AOMFont.caption).foregroundStyle(AOMColor.dangerText)
                 }

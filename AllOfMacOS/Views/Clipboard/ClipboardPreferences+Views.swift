@@ -129,7 +129,7 @@ struct ClipboardDetachedPreview: View {
             HStack {
                 if isEditingTitle {
                     TextField("Title", text: $editedTitle)
-                        .textFieldStyle(.aom).font(AOMFont.headline)
+                        .textFieldStyle(.roundedBorder).font(AOMFont.headline)
                         .focused($titleFocused)
                         .onSubmit { commitTitle() }
                         .onExitCommand { isEditingTitle = false }
@@ -197,7 +197,7 @@ struct ClipboardSearchTokenChip: View {
                 .aomPopover(isPresented: $editing) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Edit Search Filter").font(AOMFont.section)
-                        TextField("Filter", text: $draft).textFieldStyle(.aom)
+                        TextField("Filter", text: $draft).textFieldStyle(.roundedBorder)
                             .onSubmit { update(draft); editing = false }
                         HStack { Button("Cancel") { editing = false }; Spacer(); Button("Apply") { update(draft); editing = false }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
                     }.padding(14).frame(width: 270)

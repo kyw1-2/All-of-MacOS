@@ -72,7 +72,7 @@ struct PaletteQuicklinksEditor: View {
                         }
                     }
                 }
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, AOMSpace.x5)
                 .padding(.bottom, AOMSpace.x3)
             }}

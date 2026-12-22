@@ -67,17 +67,17 @@ struct AOMWindowLayoutMiniPreview: View {
                 let w = geo.size.width
                 let h = geo.size.height
                 ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                         .fill(AOMColor.chromeHover)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                                 .strokeBorder(AOMCraftColor.hairline, lineWidth: 1)
                         )
                     // 미니 메뉴바
                     Rectangle()
                         .fill(Color.primary.opacity(0.08))
                         .frame(height: 10)
-                        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 10, topTrailingRadius: 10))
+                        .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.control, topTrailingRadius: AOMRadius.control))
 
                     // 창 스냅 영역 애니메이션
                     let inset: CGFloat = 5

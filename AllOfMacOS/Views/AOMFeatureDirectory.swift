@@ -276,7 +276,7 @@ struct AOMDirectoryRow: View {
             .padding(.vertical, AOMSpace.x2)
             .frame(maxWidth: .infinity, minHeight: AOMSize.directoryRow, alignment: .leading)
         }
-        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.tile))
+        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.card))
         .help(detail)
         .accessibilityLabel("Open \(title)")
         .accessibilityHint(detail)
@@ -306,7 +306,7 @@ struct AOMUtilityLink: Identifiable {
               target: .run { AOMFileToolsLauncher.twoFactorCodes() }),
         .init(id: "convert", title: "Convert Media", detail: "Videos, sounds and images to other formats", symbol: "photo.fill.on.rectangle.fill", tint: .purple,
               target: .run { AOMFileToolsLauncher.convertMedia() }),
-        .init(id: "cleaning", title: "Cleaning Mode", detail: "Locks the keys and blacks out the screen", symbol: "sparkles", tint: .sky,
+        .init(id: "cleaning", title: "Cleaning Mode", detail: "Locks the keys and blacks out the screen", symbol: "lock.display", tint: .sky,
               target: .run { AOMCleaningMode.shared.start() }),
         .init(id: "cheatSheet", title: "Shortcut Sheet", detail: "The front app's shortcuts and yours", symbol: "command", tint: .teal,
               target: .run { GestureHUD.shared.toggleCheatSheet() }),

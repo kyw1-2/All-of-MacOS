@@ -240,13 +240,6 @@ struct AOMLauncherSurfaceModifier: ViewModifier {
                     lineWidth: contrast == .increased ? 1 : 0.5)
                     .allowsHitTesting(false)
             }
-            .overlay(alignment: .top) {
-                // The light catching the top edge.
-                shape.strokeBorder(LinearGradient(colors: [AOMCraftColor.specularEdge, .clear],
-                                                  startPoint: .top, endPoint: .center), lineWidth: 0.75)
-                    .allowsHitTesting(false)
-                    .opacity(solid ? 0 : 1)
-            }
             .environment(\.aomLauncherSelection, theme.selection)
             .environment(\.aomLauncherOpaqueBase, theme.base(opacity: 1))
             // A light or dark theme inside a window of the other appearance.
@@ -268,7 +261,7 @@ struct AOMLauncherSurfaceModifier: ViewModifier {
 }
 
 extension View {
-    func aomLauncherSurface(radius: CGFloat = AOMCraftRadius.launcherPanel, inWindow: Bool = false) -> some View {
+    func aomLauncherSurface(radius: CGFloat = AOMRadius.panel, inWindow: Bool = false) -> some View {
         modifier(AOMLauncherSurfaceModifier(radius: radius, inWindow: inWindow))
     }
 }

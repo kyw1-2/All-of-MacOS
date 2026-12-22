@@ -41,6 +41,6 @@ struct ConflictPaletteView: View {
         }
         .padding(AOMSpace.x4)
         .frame(width: 340)
-        .aomFloatingSurface(.hud, radius: AOMRadius.hud)
+        .aomFloatingSurface(.hud, radius: AOMRadius.panel)
     }
 }

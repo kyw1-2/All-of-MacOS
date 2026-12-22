@@ -195,7 +195,7 @@ struct AOMMirrorView: View {
         .foregroundStyle(.white)
         .padding(.horizontal, AOMSpace.x4)
         .frame(height: AOMSpace.x10)
-        .background(.black.opacity(0.55), in: Capsule())
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
         .padding(.bottom, AOMSpace.x3)
     }
 

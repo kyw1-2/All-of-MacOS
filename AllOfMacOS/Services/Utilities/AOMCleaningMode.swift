@@ -119,7 +119,7 @@ struct AOMCleaningView: View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             let left = max(0, mode.endsAt.map { $0.timeIntervalSince(context.date) } ?? 0)
             VStack(spacing: AOMSpace.x5) {
-                AOMIconTile("sparkles", tint: .sky, size: AOMIcon.paneTile)
+                AOMTitleMark("lock.display", font: .system(size: AOMDisplaySize.glyph), color: .white)
                 Text(AOMIslandModel.clock(Int(left.rounded(.up))))
                     .font(AOMFont.ringClock)
                     .contentTransition(.numericText(countsDown: true))

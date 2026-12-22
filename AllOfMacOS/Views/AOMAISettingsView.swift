@@ -188,7 +188,7 @@ private struct AOMAIProviderSettingsRow: View {
             if provider.needsKey || provider == .localProxy {
                 HStack {
                     SecureField(provider.needsKey ? "API key" : "API key (optional)", text: $key)
-                        .textFieldStyle(.aom)
+                        .textFieldStyle(.roundedBorder)
                         .onSubmit(saveKey)
                     Button("Save", action: saveKey).disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
                     if AOMAIKeychain.hasKey(for: provider) {
@@ -201,7 +201,7 @@ private struct AOMAIProviderSettingsRow: View {
             }
             HStack {
                 TextField("Address", text: $baseURL)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .font(AOMFont.callout.monospaced())
                     .onSubmit { AOMAIConfig.setBaseURL(baseURL, for: provider) }
                 Button("Use") { AOMAIConfig.setBaseURL(baseURL, for: provider); message = "Address saved" }

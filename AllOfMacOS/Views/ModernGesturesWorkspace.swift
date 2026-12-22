@@ -1178,27 +1178,19 @@ struct ModernGesturesWorkspace: View {
         }
     }
 
-    /// The automation as its page would open: the tool's icon, the name, where
-    /// and when it last ran, then Run and the switch.
+    /// The automation as its page would open: the name, where and when it last
+    /// ran, then Run and the switch. What starts it is drawn under When.
     private func editorHeader(_ trigger: Trigger, visible: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: AOMSpace.x3) {
-                editorTile(trigger)
                 editorName(trigger, visible: visible).frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
                 editorControls(trigger)
             }
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                HStack(spacing: AOMSpace.x3) {
-                    editorTile(trigger)
-                    editorName(trigger, visible: visible).frame(maxWidth: .infinity, alignment: .leading)
-                }
+                editorName(trigger, visible: visible).frame(maxWidth: .infinity, alignment: .leading)
                 editorControls(trigger)
             }
         }
-    }
-
-    private func editorTile(_ trigger: Trigger) -> some View {
-        AOMIconTile(identity: AOMModule.automation.identity, size: AOMIcon.headerTile, active: trigger.isEnabled)
     }
 
     /// "Every app · Ran 3 min ago".
@@ -1215,7 +1207,7 @@ struct ModernGesturesWorkspace: View {
             TextField("Name", text: Binding(get: { memory.name.wrappedValue ?? "" },
                                             set: { memory.name.wrappedValue = $0 }),
                       prompt: Text(trigger.input.displayName))
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
                 .controlSize(.large)
                 .font(AOMFont.pageTitle)
                 .focused($nameFieldFocused)
@@ -1372,7 +1364,7 @@ struct ModernGesturesWorkspace: View {
     private func whenInput(_ trigger: Trigger) -> some View {
         HStack(spacing: AOMSpace.x3) {
             AOMIconTile(AOMTriggerGlyph.symbol(name: trigger.input.displayName, category: trigger.input.category),
-                        tint: trigger.input.category.tint, size: AOMIcon.actionTile, active: trigger.isEnabled)
+                        tint: trigger.input.category.tint, size: AOMIcon.launcherTile, active: trigger.isEnabled)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text("When").font(AOMFont.callout.weight(.semibold))
                     .foregroundStyle(AOMColor.textGuide)

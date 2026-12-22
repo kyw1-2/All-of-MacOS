@@ -44,20 +44,8 @@ enum AudioSignalStrip {
             case .boost: return "bolt.fill"
             case .balance: return "arrow.left.and.right"
             case .equalizer: return "slider.vertical.3"
-            case .outputEffect: return "sparkles"
+            case .outputEffect: return "dial.medium"
             case .output: return "hifispeaker.fill"
-            }
-        }
-
-        var tint: AOMTint {
-            switch self {
-            case .source: return .blue
-            case .volume: return .fuchsia
-            case .boost: return .amber
-            case .balance: return .teal
-            case .equalizer: return .purple
-            case .outputEffect: return .indigo
-            case .output: return .steel
             }
         }
 
@@ -183,7 +171,7 @@ struct AudioSignalStripView: View {
 
     private func blockLabel(_ block: AudioSignalStrip.Block) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            AOMIconTile(block.kind.symbol, tint: block.kind.tint, active: block.state == .applied)
+            AOMRowIcon(symbol: block.kind.symbol, size: AOMIcon.sidebarTile, active: block.state == .applied)
             Text(block.kind.title).aomText(AOMFont.body.weight(.medium), AOMColor.text).lineLimit(1)
             if !block.value.isEmpty {
                 Text(block.value).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).truncationMode(.middle)

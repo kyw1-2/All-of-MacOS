@@ -221,7 +221,7 @@ private final class SnapPreviewView: NSView {
         let accent = NSColor.controlAccentColor
         let base: CGFloat = restoring ? 0.12 : 0.20
         layer.backgroundColor = accent.withAlphaComponent(committed ? 0.34 : (strong ? base + 0.12 : base)).cgColor
-        layer.cornerRadius = 12
+        layer.cornerRadius = AOMRadius.well
         layer.cornerCurve = .continuous
         plate.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         outline.strokeColor = accent.withAlphaComponent(strong ? 1 : 0.95).cgColor

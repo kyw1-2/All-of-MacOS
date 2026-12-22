@@ -194,7 +194,7 @@ struct ClipboardCardView: View, Equatable {
             } else {
                 HStack(spacing: AOMSpace.x1) {
                     if isSuggested {
-                        Image(systemName: "sparkles").font((compact ? AOMFont.badge : AOMFont.caption).weight(.semibold))
+                        Image(systemName: "lightbulb.fill").font((compact ? AOMFont.badge : AOMFont.caption).weight(.semibold))
                             .help("Suggested for the app you are pasting into")
                             .accessibilityLabel("Suggested")
                     }
@@ -300,7 +300,7 @@ struct ClipboardCardView: View, Equatable {
             }
         } else if compact && side < 150 {
             if entry.kind == .color, let hex = entry.text {
-                RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
+                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                     .fill(Color(hex: hex) ?? .clear)
                     .overlay {
                         Text(hex).font(AOMFont.badge).monospaced()

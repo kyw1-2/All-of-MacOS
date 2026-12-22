@@ -1288,10 +1288,11 @@ private struct QuickAccessIconStyle: ButtonStyle {
 private struct QuickAccessPillStyle: ButtonStyle {
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
-        // 8.4: the fill deepens (mediaPill) and the pill dips (DESIGN.md §6).
+        // 8.4: the fill deepens (mediaPill) and the button dips (DESIGN.md §6).
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
         configuration.label
-            .background(AOMFeatureColor.mediaPill(pressed: configuration.isPressed, hovering: hovering), in: Capsule())
-            .overlay(Capsule().strokeBorder(AOMFeatureColor.mediaPillEdge(hovering: hovering), lineWidth: 0.5))
+            .background(AOMFeatureColor.mediaPill(pressed: configuration.isPressed, hovering: hovering), in: shape)
+            .overlay(shape.strokeBorder(AOMFeatureColor.mediaPillEdge(hovering: hovering), lineWidth: 0.5))
             .aomPressDip(configuration.isPressed)
             .onHover { hovering = $0 }
             .aomAnimation(.quick, value: hovering)

@@ -30,7 +30,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .capture: return ("Capture", "camera.viewfinder")
         case .clipboard: return ("Clipboard", "doc.on.clipboard")
         case .automation: return ("Automation", "hand.draw")
-        case .ai: return ("AI", "sparkles")
+        case .ai: return ("AI", AOMSymbol.ask)
         case .shortcuts: return ("Shortcuts", "command")
         case .permissions: return ("Privacy", "checkmark.shield")
         case .data: return ("Advanced", "externaldrive")
@@ -589,7 +589,7 @@ enum SettingsCatalog {
     private static func aiItems() -> [SettingItem] {
         [
             destination("ai-providers", .ai, "AI Providers", "API keys and local models for Ask AI",
-                        ["ai", "provider", "api key", "ollama", "claude", "openai", "인공지능", "모델", "키"], "sparkles"),
+                        ["ai", "provider", "api key", "ollama", "claude", "openai", "인공지능", "모델", "키"], AOMSymbol.ask),
             destination("ai-model", .ai, "Ask AI Model", "Model and effort for Ask AI in the launcher",
                         ["ask ai", "model", "effort", "launcher", "모델", "질문"], "text.bubble"),
             destination("ai-instructions", .ai, "AI Instructions", "Added to every question",
@@ -873,7 +873,7 @@ enum SettingsCatalog {
             item("backups", .data, "Backups", "Automatic backups, retention and restore", ["백업", "복원", "스냅샷"], AnyView(HubActionRow(icon: "clock.arrow.circlepath", tint: .orange, title: "Backups", subtitle: "Automatic backups, retention and restore") {
                 Button("Manage…") { sheet.wrappedValue = .backups }
             })),
-            item("tutorial", .data, "Show Welcome Again", "The first-run welcome, its access and its shortcuts", ["welcome", "환영", "튜토리얼", "안내", "온보딩", "onboarding", "tour", "단축키"], AnyView(HubActionRow(icon: "sparkles", tint: .pink, title: "Show Welcome Again", subtitle: "The first-run welcome, its access and its shortcuts") {
+            item("tutorial", .data, "Show Welcome Again", "The first-run welcome, its access and its shortcuts", ["welcome", "환영", "튜토리얼", "안내", "온보딩", "onboarding", "tour", "단축키"], AnyView(HubActionRow(icon: "hand.wave", tint: .pink, title: "Show Welcome Again", subtitle: "The first-run welcome, its access and its shortcuts") {
                 Button("Show") { NotificationCenter.default.post(name: .aomRestartTutorial, object: nil) }
             })),
             item("reset", .data, "Reset Preferences", "Restore default preferences", ["Reset", "리셋"], AnyView(HubActionRow(icon: "arrow.counterclockwise", tint: .red, title: "Reset Preferences", subtitle: "Restore default preferences; keep automations and data") {
@@ -1333,7 +1333,7 @@ struct SettingsHubView: View {
             // shell's content default itself: Body text, regular controls.
             .font(AOMFont.body)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .aomPageGround(isSearching ? .graphite : category.identity.tint)
+            .aomPageGround()
             // Translucent window is the main window's; Settings stays solid.
             .background { AOMColor.canvas.ignoresSafeArea() }
             .navigationTitle(isSearching ? "Search Results" : category.title)
@@ -1842,7 +1842,7 @@ extension SettingsCategory {
         case .capture: return AOMMainTab.capture.identity
         case .clipboard: return AOMMainTab.clipboard.identity
         case .automation: return AOMIdentity(symbol: "hand.draw.fill", color: AOMModule.automation.hue, tint: .amber)
-        case .ai: return AOMIdentity(symbol: "sparkles", color: AOMModule.capture.hue, tint: .fuchsia)
+        case .ai: return AOMIdentity(symbol: AOMSymbol.ask, color: AOMModule.capture.hue, tint: .fuchsia)
         case .shortcuts: return AOMIdentity(symbol: "command", color: AOMBrand.graphite, tint: .teal)
         case .permissions: return AOMIdentity(symbol: "hand.raised.fill", color: AOMModule.tiling.hue, tint: .blue)
         case .data: return AOMIdentity(symbol: "externaldrive.fill", color: AOMModule.folderRules.hue, tint: .green)

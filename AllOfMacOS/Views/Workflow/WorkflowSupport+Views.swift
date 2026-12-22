@@ -139,8 +139,8 @@ struct CheatSheetView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AOMColor.canvas)
-        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.hero, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: AOMRadius.hero, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
+        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
         .task { await load() }
         .onAppear { DispatchQueue.main.async { searching = true } }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -153,7 +153,7 @@ struct CheatSheetView: View {
             if let icon = running?.icon {
                 Image(nsImage: icon).resizable().frame(width: AOMIcon.actionTile, height: AOMIcon.actionTile).accessibilityHidden(true)
             } else {
-                AOMIconTile("command", tint: .teal, size: AOMIcon.actionTile)
+                AOMTitleMark("command")
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text("Shortcuts").aomText(AOMFont.pageTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
@@ -161,7 +161,7 @@ struct CheatSheetView: View {
             }
             Spacer(minLength: AOMSpace.x3)
             TextField("Search", text: $query)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
                 .controlSize(.large)
                 .frame(width: AOMSize.themeSlider)
                 .focused($searching)

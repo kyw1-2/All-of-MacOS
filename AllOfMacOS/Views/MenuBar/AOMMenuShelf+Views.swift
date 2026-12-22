@@ -18,7 +18,7 @@ struct AOMMenuShelfView: View {
                     .help("Close shelf")
             }
             TextField("Search app or menu bar item", text: $controller.query)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
             Toggle("Open the Bar when the pointer rests at the top center", isOn: $controller.hoverEnabled)
                 .font(AOMFont.caption)
                 .toggleStyle(.switch)
@@ -61,7 +61,7 @@ struct AOMMenuShelfView: View {
                                 .help(controller.pinned.contains(item.pinKey) ? "Unpin item" : "Pin in shelf")
                             }
                             .padding(.horizontal, 8).padding(.vertical, 5)
-                            .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
+                            .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                         }
                     }
                 }

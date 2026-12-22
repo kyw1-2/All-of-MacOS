@@ -242,7 +242,7 @@ struct ClipboardStudioView: View {
             search.query = ClipboardPanelState.togglingMeaning(search.query)
             searchFocused = true
         } label: {
-            Label(on ? "Meaning On" : "Search by Meaning", systemImage: on ? "checkmark.circle.fill" : "sparkle.magnifyingglass")
+            Label(on ? "Meaning On" : "Search by Meaning", systemImage: on ? "checkmark.circle.fill" : "text.magnifyingglass")
                 .foregroundStyle(on ? AOMColor.accent : AOMColor.textGuide)
         }
         .help(on ? "Searching by meaning; click to match words" : "Search by meaning")
@@ -1416,7 +1416,7 @@ struct ClipboardStudioView: View {
                 if let icon = AppMetadataCache.shared.icon(for: entry.sourceBundleID) {
                     Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                 } else {
-                    AOMModuleBadge(symbol: entry.kind.symbol, size: AOMIcon.actionTile)
+                    AOMTitleMark(entry.kind.symbol, font: .title.weight(.medium))
                 }
             }
             .frame(width: AOMIcon.actionTile, height: AOMIcon.actionTile)
@@ -1792,7 +1792,7 @@ struct ClipboardStudioView: View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
             Text("New Pinboard").font(AOMFont.pageStatus).foregroundStyle(AOMColor.text)
             TextField("Name (e.g. Snippets, Colors, Work)", text: $newBoardName)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 Text("Color").font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMColor.textGuide)
                 HStack(spacing: AOMSpace.x3) {
@@ -2149,8 +2149,8 @@ private struct ClipboardStudioCard: View, Equatable {
         }
         .frame(width: cardSide, height: cardSide)
         // The selection ring and the hover lift come from the object card (7.46).
-        .aomObjectCard(selected: isSelected, dimSelection: !keyboardHere, radius: AOMRadius.object)
-        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
+        .aomObjectCard(selected: isSelected, dimSelection: !keyboardHere, radius: AOMRadius.card)
+        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
         .contextMenu {
             Button("Copy", action: onCopy)
             Button("Add to Paste Stack", action: onQueue)

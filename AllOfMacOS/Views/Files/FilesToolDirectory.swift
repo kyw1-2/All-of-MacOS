@@ -41,7 +41,7 @@ struct FilesToolDirectory: View {
             .padding(AOMSpace.x3)
             .frame(minWidth: AOMFeatureSize.fileTool, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.tile))
+        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.card))
         .help(entry.summary)
         .accessibilityLabel("Open \(entry.title)")
         .accessibilityHint(entry.summary)

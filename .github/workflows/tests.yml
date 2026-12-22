@@ -41,6 +41,8 @@ jobs:
         run: python3 -I scripts/test_tool_headers.py
       - name: Check quiet words are in the 4.5:1 ink
         run: python3 -I scripts/test_text_ink.py
+      - name: Check nothing is drawn as decoration (four corners, no glow, no sparkles)
+        run: python3 -I scripts/test_quiet_native.py
       - name: Check representative product, test and documentation paths
         run: |
           set -euo pipefail

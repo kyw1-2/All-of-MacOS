@@ -46,7 +46,7 @@ struct PaletteSystemCommand: Identifiable {
               group: "Power & session", kind: .action(.sleepComputer), aliases: ["sleep", "잠자기", "절전"]),
         .init(id: "system.sleepDisplays", title: "Sleep Displays", subtitle: "Turn the displays off · 화면 끄기",
               symbol: "display", group: "Power & session", kind: .action(.sleepDisplay), aliases: ["화면 끄기", "display off"]),
-        .init(id: "system.screenSaver", title: "Start Screen Saver", subtitle: "화면 보호기", symbol: "sparkles.tv",
+        .init(id: "system.screenSaver", title: "Start Screen Saver", subtitle: "화면 보호기", symbol: "tv",
               group: "Power & session", kind: .action(.startScreenSaver), aliases: ["screen saver", "화면 보호기"]),
         .init(id: "system.restart", title: "Restart…", subtitle: "macOS asks before anything quits · 재시동",
               symbol: "arrow.clockwise.circle", group: "Power & session", kind: .restartDialog,

@@ -58,7 +58,7 @@ struct PasteRunbookEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x3) {
-                AOMModuleBadge(symbol: "list.number", size: AOMIcon.tileBadge)
+                AOMTitleMark("list.number")
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text(draft.replacing == nil ? "Save as Runbook" : "Edit Runbook")
                         .aomText(AOMFont.title, AOMColor.text)
@@ -74,9 +74,9 @@ struct PasteRunbookEditor: View {
                     AOMSection("Runbook") {
                         VStack(alignment: .leading, spacing: AOMSpace.x2) {
                             TextField("Name", text: $draft.name)
-                                .textFieldStyle(.aom)
+                                .textFieldStyle(.roundedBorder)
                             TextField("Note (optional)", text: $draft.note)
-                                .textFieldStyle(.aom)
+                                .textFieldStyle(.roundedBorder)
                         }
                         .padding(AOMSpace.rowInset)
                     }
@@ -121,10 +121,10 @@ struct PasteRunbookEditor: View {
                 .padding(.top, AOMSpace.x1)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 TextField("Step name", text: binding(step.id, \.label))
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Name of step \(index + 1)")
                 TextField("Hint (optional)", text: binding(step.id, \.hint))
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Hint for step \(index + 1)")
                 Label(step.isText ? "Pastes text" : "Pastes a picture or files from history",
                       systemImage: step.isText ? "doc.text" : "photo")
@@ -167,7 +167,7 @@ struct PasteRunbooksManager: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x3) {
-                AOMModuleBadge(symbol: "list.number", size: AOMIcon.tileBadge)
+                AOMTitleMark("list.number")
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("Runbooks").aomText(AOMFont.title, AOMColor.text)
                     Text("Saved Paste Stacks. Running one loads a copy; the runbook itself never changes.")

@@ -95,7 +95,7 @@ struct PaletteShortcutSheetView: View {
         .padding(AOMSpace.x5)
         .frame(maxWidth: maxSize.width, maxHeight: maxSize.height, alignment: .topLeading)
         .fixedSize()
-        .aomFloatingSurface(.hud, radius: AOMRadius.hud)
+        .aomFloatingSurface(.hud, radius: AOMRadius.panel)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(content.appName) keyboard shortcuts")
     }

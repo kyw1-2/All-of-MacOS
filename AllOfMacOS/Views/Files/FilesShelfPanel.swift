@@ -1076,7 +1076,6 @@ struct FilesShelfView: View {
         let selected = model.selection.contains(item.id)
         let exists = item.exists
         return shelfRowContent(item, selected: selected, exists: exists)
-            .aomHoverHighlight(radius: AOMRadius.control, enabled: !selected)
             .onHover { inside in
                 if inside { hoveredItem = item.id } else if hoveredItem == item.id { hoveredItem = nil }
             }

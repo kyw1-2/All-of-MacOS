@@ -470,7 +470,7 @@ struct MenuBarLayoutEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Save Preset").font(AOMFont.title)
             Text("Keeps which section every app is in.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-            TextField("Preset name (e.g. Work, Presenting)", text: $presetName).textFieldStyle(.aom).frame(width: 300)
+            TextField("Preset name (e.g. Work, Presenting)", text: $presetName).textFieldStyle(.roundedBorder).frame(width: 300)
             HStack {
                 Spacer()
                 Button("Cancel") { naming = false }.keyboardShortcut(.cancelAction)
@@ -1277,7 +1277,7 @@ struct MenuBarMap: View {
         .background(alignment: .top) {
             RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(artwork.background)
                 .frame(height: Self.barHeight)
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                     .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5))
         }
     }

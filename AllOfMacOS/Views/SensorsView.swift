@@ -58,7 +58,7 @@ struct SensorsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
     }
 }
 
@@ -131,7 +131,7 @@ private struct FanCurveEditor: View {
                     TextField("RPM", value: $curve.points[index].rpm, format: .number.grouping(.never))
                     Text("RPM")
                 }
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
             }
             HStack {
                 Button("Reset Values") { curve = .standard }

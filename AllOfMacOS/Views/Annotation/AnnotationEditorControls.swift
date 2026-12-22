@@ -54,10 +54,10 @@ struct ColorSwatchRow: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 4) {
             ForEach(AnnotationColor.allCases) { choice in
                 Button { selection = choice } label: {
-                    RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
+                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                         .fill(Color(nsColor: choice.nsColor))
                         .frame(height: 18)
-                        .overlay(RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
+                        .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                             .stroke(selection == choice ? Color.accentColor : Color.primary.opacity(0.15),
                                     lineWidth: selection == choice ? 2 : 1))
                 }
@@ -274,7 +274,7 @@ struct AnnotationResizeDialog: View {
                 }
                 .labelsHidden().frame(width: 100)
             }
-            .textFieldStyle(.aom)
+            .textFieldStyle(.roundedBorder)
 
             Toggle("Preserve aspect ratio", isOn: $keepAspect)
                 .onChange(of: keepAspect) { _, enabled in

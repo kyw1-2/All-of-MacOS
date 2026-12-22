@@ -58,7 +58,7 @@ struct PaletteLinkRouterSettingsView: View {
                     } value: {
                         HStack(spacing: AOMSpace.x2) {
                             TextField("uos.ac.kr", text: $rule.pattern)
-                                .textFieldStyle(.aom)
+                                .textFieldStyle(.roundedBorder)
                                 .accessibilityLabel("Pattern")
                             Text("open in").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                             if rule.appBundleID == nil {
@@ -76,7 +76,7 @@ struct PaletteLinkRouterSettingsView: View {
                 }
                 AOMSettingRow("Other links open in", symbol: "globe") { browserPicker($settings.fallbackBrowserBundleID) }
                 AOMSettingRow("Test a link", detail: testResult, symbol: "link") {
-                    TextField("https://…", text: $testURL).textFieldStyle(.aom)
+                    TextField("https://…", text: $testURL).textFieldStyle(.roundedBorder)
                     Button("Test") { testLink() }
                 }
             }
@@ -178,7 +178,7 @@ struct PaletteLinkRouterSettingsView: View {
                 }
             }
         }
-        .textFieldStyle(.aom)
+        .textFieldStyle(.roundedBorder)
         .padding(.horizontal, AOMSpace.rowInset)
     }
 

@@ -1323,7 +1323,7 @@ struct AudioMasterLine: View {
                 .disabled(PresetManager.isUIPreview)
         } label: {
             HStack(spacing: AOMSpace.x2) {
-                AOMIconTile(AudioOutputSymbol.symbol(for: current?.name ?? ""), tint: .fuchsia, size: AOMIcon.actionTile)
+                AOMTitleMark(AudioOutputSymbol.symbol(for: current?.name ?? ""), font: .title.weight(.medium))
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: AOMSpace.x1) {
                         Text(title)
@@ -1864,7 +1864,7 @@ private enum AudioSystemSettings {
 
 // MARK: - Shared row controls
 
-/// SoundSource's Magic Boost button: a sparkle that lights when on.
+/// SoundSource's Magic Boost button: a waveform that lights when on.
 struct MagicBoostButton: View {
     @Environment(\.isEnabled) private var isEnabled
     let isOn: Bool
@@ -1874,7 +1874,7 @@ struct MagicBoostButton: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
         Button(action: action) {
-            Image(systemName: "sparkles")
+            Image(systemName: "waveform.badge.plus")
                 .aomText(AOMFont.callout.weight(.semibold), isOn && isEnabled && !savedOnly ? AOMColor.accent : AOMColor.textSecondary)
                 .frame(width: AudioRowMetrics.buttonWidth, height: AudioRowMetrics.buttonHeight)
                 .overlay {
@@ -1963,7 +1963,7 @@ struct ApplicationAudioRow: View {
                 .saturation(service.soundEnabled ? 1 : 0)
                 .contentShape(Rectangle())
                 .background { AOMRowPlate(selected: inspectorShown && isSelected, inset: AOMSpace.x1 + AOMSpace.x0_5) }
-                .aomCalmHover(radius: AOMRadius.dropZone)
+                .aomCalmHover(radius: AOMRadius.card)
                 // Clicking a row (or a control on it) makes it the inspected app.
                 .simultaneousGesture(TapGesture().onEnded { onSelect() })
                 .contextMenu { contextMenu(display) }

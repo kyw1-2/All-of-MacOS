@@ -59,7 +59,7 @@ struct FolderRulesRuleEditor: View {
                     if editing(rule) {
                         AOMSettingRow("Name", showsDivider: false) {
                             TextField("Rule name", text: model.binding(\.name, fallback: rule.name))
-                                .textFieldStyle(.aom)
+                                .textFieldStyle(.roundedBorder)
                                 .accessibilityLabel("Rule name")
                         }
                         .aomCard(padding: 0)
@@ -493,7 +493,7 @@ struct FolderRuleConditionValue: View {
         case .name:
             if condition.comparison == .matchesRegex {
                 TextField("Regular expression, such as invoice|receipt", text: $condition.pattern)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .font(AOMFont.mono)
                     .accessibilityLabel("Pattern")
             } else {
@@ -514,7 +514,7 @@ struct FolderRuleConditionValue: View {
         case .dateAdded, .dateCreated, .dateModified, .dateLastOpened:
             HStack(spacing: AOMSpace.x1) {
                 TextField("Amount", value: $condition.amount, format: .number)
-                    .textFieldStyle(.aomCompact)
+                    .textFieldStyle(.roundedBorder)
                     .frame(width: 64)
                     .accessibilityLabel("Amount")
                 AOMPopUp("Unit", selection: $condition.timeUnit, FolderRuleTimeUnit.allCases) { Text($0.title(condition.amount)).tag($0) }
@@ -527,7 +527,7 @@ struct FolderRuleConditionValue: View {
         case .size:
             HStack(spacing: AOMSpace.x1) {
                 TextField("Size", value: $condition.amount, format: .number)
-                    .textFieldStyle(.aomCompact)
+                    .textFieldStyle(.roundedBorder)
                     .frame(width: 72)
                     .accessibilityLabel("Size")
                 AOMPopUp("Unit", selection: $condition.sizeUnit, FolderRuleSizeUnit.allCases) { Text($0.rawValue).tag($0) }
@@ -591,7 +591,7 @@ struct FolderRuleActionValue: View {
         case .rename:
             HStack(spacing: AOMSpace.x1) {
                 TextField("New name, such as {name} {date:yyyy-MM-dd}", text: $action.pattern)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Name pattern")
                 FolderRulesTokenMenu(tokens: ["{name}", "{ext}", "{date:yyyy-MM-dd}", "{counter}", "{counter:3}", "{kind}", "{after:공급자}", "{pdfdate}"]) {
                     action.pattern += $0
@@ -624,13 +624,13 @@ struct FolderRuleActionValue: View {
                                     clear: { action.appPath = "" }) { url in action.appPath = url.path }
         case .notify:
             TextField("Text, such as {name} is ready", text: $action.message)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("Notification text")
         case .runAutomation:
             automationPicker
         case .runShortcut:
             TextField("Shortcut name", text: $action.shortcutName)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("Shortcut name")
         }
     }
@@ -680,7 +680,7 @@ struct FolderRuleActionOptions: View {
                 HStack(spacing: AOMSpace.x1) {
                     Text("Subfolders").font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
                     TextField("Optional, such as {year}-{month}", text: $action.subfolderPattern)
-                        .textFieldStyle(.aom)
+                        .textFieldStyle(.roundedBorder)
                         .accessibilityLabel("Subfolders")
                     FolderRulesTokenMenu(tokens: ["{year}", "{month}", "{day}", "{kind}", "{ext}", "/"]) { action.subfolderPattern += $0 }
                 }
@@ -737,7 +737,7 @@ struct FolderRulesImageOptionsEditor: View {
                 label("Longest side")
                 HStack(spacing: AOMSpace.x1) {
                     TextField("Pixels", value: $options.maxDimension, format: .number)
-                        .textFieldStyle(.aomCompact)
+                        .textFieldStyle(.roundedBorder)
                         .frame(width: 72)
                         .accessibilityLabel("Longest side in pixels")
                     Text("px").font(AOMFont.body).foregroundStyle(AOMColor.textGuide)

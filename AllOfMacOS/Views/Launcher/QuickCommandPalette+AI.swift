@@ -71,7 +71,7 @@ extension QuickCommandPalette {
                                subtitle: command.needsSelection ? "The text selected in the front app · \(ai.model.title)"
                                                                 : "The text on the clipboard · \(ai.model.title)",
                                icon: command.symbol, section: .commands,
-                               primary: PaletteAction(title: "Ask", symbol: "sparkles", effect: .stay) { runAICommand(command) })
+                               primary: PaletteAction(title: "Ask", symbol: AOMSymbol.ask, effect: .stay) { runAICommand(command) })
         item.aliases = command.aliases
         item.group = "AI commands"
         return item
@@ -297,7 +297,7 @@ extension QuickCommandPalette {
             let title = ai.lastAnswer.map { String($0.prefix(80)) }
                 ?? (failed ? "No answer to the last question" : "Waiting for the answer…")
             var answer = PaletteItem(id: "ai.answer", title: title,
-                                subtitle: ai.model.title, icon: failed ? "exclamationmark.bubble" : "sparkles", section: .commands,
+                                subtitle: ai.model.title, icon: failed ? "exclamationmark.bubble" : AOMSymbol.ask, section: .commands,
                                 primary: ai.isRunning
                                     ? PaletteAction(title: "Stop", symbol: "stop.circle", effect: .stay) { ai.cancel() }
                                     : failed
@@ -310,8 +310,8 @@ extension QuickCommandPalette {
         var items: [PaletteItem] = []
         if isSearching {
             let question = trimmed
-            var ask = screenRow("ai.ask", "Ask \(ai.model.title)", "“\(question)”", icon: "sparkles", group: "Ask",
-                                primary: PaletteAction(title: "Ask", symbol: "sparkles", effect: .stay) { askAI(question) })
+            var ask = screenRow("ai.ask", "Ask \(ai.model.title)", "“\(question)”", icon: AOMSymbol.ask, group: "Ask",
+                                primary: PaletteAction(title: "Ask", symbol: AOMSymbol.ask, effect: .stay) { askAI(question) })
             ask.accessory = "↩"
             items.append(ask)
         }

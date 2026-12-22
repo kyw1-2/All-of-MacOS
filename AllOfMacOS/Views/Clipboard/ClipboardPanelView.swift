@@ -395,7 +395,7 @@ struct ClipboardPanelView: View {
                         state.query = ClipboardPanelState.togglingMeaning(state.query)
                         state.searchFocusToken = UUID()
                     } label: {
-                        Image(systemName: "sparkle.magnifyingglass")
+                        Image(systemName: "text.magnifyingglass")
                             .foregroundStyle(ClipboardPanelState.asksForMeaning(state.query) ? AOMColor.accent : AOMColor.textSecondary)
                             .frame(width: AOMIcon.hitArea - AOMSpace.x0_5, height: AOMIcon.hitArea)
                             .contentShape(Rectangle())

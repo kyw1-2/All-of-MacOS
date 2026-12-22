@@ -368,7 +368,7 @@ private struct FilesShelfDropZone: View {
     let opening: Binding<Bool>?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
         HStack(spacing: AOMSpace.x4) {
             Image(systemName: targeted ? "tray.and.arrow.down.fill" : "tray.and.arrow.down")
                 .font(AOMFont.hero)
@@ -454,8 +454,8 @@ struct FilesShelfItemRow: View {
                 AOMIconButton(item.isPinned ? "pin.fill" : "pin", label: item.isPinned ? "Unpin" : "Pin", action: togglePin)
             }.padding(AOMSpace.x1)
         }
-        .aomObjectCard(selected: false, dimSelection: false, radius: AOMRadius.object)
-        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
+        .aomObjectCard(selected: false, dimSelection: false, radius: AOMRadius.card)
+        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
         .background { if exists { FilesFileDragSource(urls: { [item.url] }) } }
         .onTapGesture {
             if exists, NSApp.currentEvent?.clickCount == 2 { openIfAvailable() }
@@ -829,7 +829,6 @@ struct FilesRecentRow: View {
     private func interactiveRow(_ name: String, detail: String, size: String?) -> some View {
         rowContent(name, detail: detail, size: size)
             .background { AOMRowPlate(selected: selected, inset: AOMSpace.x1) }
-            .aomHoverHighlight(radius: AOMRadius.well, enabled: !selected)
             .contentShape(Rectangle())
             .background { FilesFileDragSource(urls: { [file.url] }) }
             .onTapGesture {
@@ -914,7 +913,7 @@ struct FilesThumbnail: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: image == nil ? 0 : AOMRadius.keycap, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: image == nil ? 0 : AOMRadius.control, style: .continuous))
         .accessibilityHidden(true)
         .aomVisibleTask(id: request) {
             let result = await FilesThumbnails.thumbnail(for: url, size: size, scale: scale)

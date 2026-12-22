@@ -126,7 +126,7 @@ enum AOMMenuCommandCatalog {
         }
         // AC-01: saved Scenes, by their id.
         for scene in SceneStore.shared.scenes {
-            commands.append(AOMMenuCommand(id: "scene:\(scene.id.uuidString)", title: scene.name, symbol: "sparkles.rectangle.stack",
+            commands.append(AOMMenuCommand(id: "scene:\(scene.id.uuidString)", title: scene.name, symbol: "rectangle.3.group",
                                            category: "Scenes") {
                 if let current = SceneStore.shared.scenes.first(where: { $0.id == scene.id }) { SceneRunner.shared.run(current) }
             })

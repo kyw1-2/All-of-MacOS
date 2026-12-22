@@ -113,7 +113,7 @@ struct AnnotationColorPickerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Hex").font(AOMFont.caption).foregroundStyle(.aomGuide)
                     TextField("RRGGBB", text: $hexText)
-                        .textFieldStyle(.aom)
+                        .textFieldStyle(.roundedBorder)
                         .font(.system(.callout).monospaced())
                         .frame(width: 96)
                         .onSubmit { applyHex(hexText); noteRecent() }
@@ -258,7 +258,7 @@ struct AnnotationColorPickerView: View {
                                             set: { value.wrappedValue = min(range.upperBound, max(range.lowerBound, $0))
                                                    commitFields() }),
                       format: .number)
-                .textFieldStyle(.aomCompact)
+                .textFieldStyle(.roundedBorder)
                 .font(.system(.callout).monospacedDigit())
                 .multilineTextAlignment(.center)
                 .frame(width: 52)

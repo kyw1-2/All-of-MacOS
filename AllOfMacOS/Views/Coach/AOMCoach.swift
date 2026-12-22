@@ -452,7 +452,6 @@ struct AOMCoachRing: View {
                                   style: StrokeStyle(lineWidth: AOMCoachLayout.ringWidth, dash: step.available ? [] : [6, 4]))
                     .frame(width: ring.width, height: ring.height)
                     .offset(x: ring.minX, y: ring.minY)
-                    .shadow(color: AOMColor.accent.opacity(0.35), radius: 6)
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: controller.step?.ring)
@@ -485,7 +484,7 @@ struct AOMCoachNote: View {
                 if let shortcut = step.spot.shortcut {
                     Text(shortcut).aomText(AOMFont.mono, AOMColor.text)
                         .padding(.horizontal, AOMSpace.x2).padding(.vertical, AOMSpace.x0_5)
-                        .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous))
+                        .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                         .accessibilityLabel("Shortcut \(shortcut)")
                 }
                 if step.ring == nil {

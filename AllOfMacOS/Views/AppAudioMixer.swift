@@ -1028,7 +1028,7 @@ private struct AppAudioMixerView: View {
                 Text("Applications").font(AOMFont.headline).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x2)
                 TextField("Filter", text: $filter)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
                     .frame(maxWidth: 160)
                     .focused($filterFocused)
@@ -1105,7 +1105,7 @@ struct MasterBoostControls: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Toggle(isOn: $service.allAppsBoostEnabled) {
-                    Label("Magic Boost", systemImage: "sparkles")
+                    Label("Magic Boost", systemImage: "waveform.badge.plus")
                 }
                 .toggleStyle(.switch)
                 .controlSize(.small)

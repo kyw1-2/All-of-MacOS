@@ -75,7 +75,7 @@ private struct AOMToolWindowRoot: ViewModifier {
 
     func body(content: Content) -> some View {
         Group {
-            if hasToolbar { content.buttonBorderShape(.capsule) } else { content.aomButtonDefaults() }
+            if hasToolbar { content } else { content.aomButtonDefaults() }
         }
         .background(AOMColor.canvas)
     }

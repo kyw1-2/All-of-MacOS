@@ -125,11 +125,11 @@ struct ActionParameterForm: View {
         case .filePath: filePath
         case .speak: speak
         case .notification:
-            TextField("Title", text: stringBinding(\.notificationTitle, default: "")).textFieldStyle(.aom)
-            TextField("Message", text: stringBinding(\.text, default: "")).textFieldStyle(.aom)
+            TextField("Title", text: stringBinding(\.notificationTitle, default: "")).textFieldStyle(.roundedBorder)
+            TextField("Message", text: stringBinding(\.text, default: "")).textFieldStyle(.roundedBorder)
             footnote("Falls back to an on-screen message if notifications are not allowed for AOM.")
         case .shortcut:
-            TextField("Shortcut name (exactly as in Shortcuts)", text: stringBinding(\.shortcutName, default: "")).textFieldStyle(.aom)
+            TextField("Shortcut name (exactly as in Shortcuts)", text: stringBinding(\.shortcutName, default: "")).textFieldStyle(.roundedBorder)
             timeout(default: 60)
             footnote("Runs /usr/bin/shortcuts in AOM's script helper. A failing shortcut fails this step.")
         case .imageTemplate:
@@ -150,13 +150,13 @@ struct ActionParameterForm: View {
         case .toggle:
             footnote("First run does the ON list, the next the OFF list, and so on. Use + inside this step to fill ON, and the OFF button for the second list. The position resets when AOM restarts.")
         case .variableStep:
-            TextField("Variable name (letters, numbers, underscore)", text: stringBinding(\.variableName, default: "")).textFieldStyle(.aom)
+            TextField("Variable name (letters, numbers, underscore)", text: stringBinding(\.variableName, default: "")).textFieldStyle(.roundedBorder)
             numberRow("Step", \.variableStep, default: 1, range: -1_000_000...1_000_000)
             footnote("An empty or non-numeric variable counts as 0.")
         case .askInput:
-            TextField("Prompt", text: stringBinding(\.inputPrompt, default: "")).textFieldStyle(.aom)
-            TextField("Save to variable", text: stringBinding(\.variableName, default: "")).textFieldStyle(.aom)
-            TextField("Default text", text: stringBinding(\.variableValue, default: "")).textFieldStyle(.aom)
+            TextField("Prompt", text: stringBinding(\.inputPrompt, default: "")).textFieldStyle(.roundedBorder)
+            TextField("Save to variable", text: stringBinding(\.variableName, default: "")).textFieldStyle(.roundedBorder)
+            TextField("Default text", text: stringBinding(\.variableValue, default: "")).textFieldStyle(.roundedBorder)
             footnote("Cancel stops the whole sequence and leaves the variable unchanged.")
         case .debounce:
             Stepper(value: intBinding(\.waitMs, default: 500), in: 0...60_000, step: 50) { Text("Wait \(p.waitMs ?? 500) ms") }
@@ -224,7 +224,7 @@ struct ActionParameterForm: View {
     @ViewBuilder
     private var appAudioForm: some View {
         TextField("App bundle ID (empty = frontmost app)", text: stringBinding(\.targetApplicationBundleID, default: ""))
-            .textFieldStyle(.aom)
+            .textFieldStyle(.roundedBorder)
         if action.actionType == .setAppVolume {
             numberRow("Volume (%)", \.levelPercent, default: 100, range: 0...200)
         }
@@ -409,7 +409,7 @@ struct ActionParameterForm: View {
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack {
                 TextField(type == .playSoundFile ? "Path to an audio file" : "Path to a file or folder", text: stringBinding(\.filePath, default: ""))
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                 Button("Choose…") {
                     let panel = NSOpenPanel()
                     panel.canChooseFiles = true; panel.canChooseDirectories = type != .playSoundFile
@@ -448,7 +448,7 @@ struct ActionParameterForm: View {
 
     private var triggerSelector: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            TextField("Trigger name or UUID", text: stringBinding(\.triggerSelector, default: "")).textFieldStyle(.aom)
+            TextField("Trigger name or UUID", text: stringBinding(\.triggerSelector, default: "")).textFieldStyle(.roundedBorder)
             Menu("Choose a Trigger") {
                 ForEach(triggers.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }) { trigger in
                     Button("\(trigger.name) · \(trigger.input.displayName)") { save { $0.parameters.triggerSelector = trigger.id.uuidString } }
@@ -479,7 +479,7 @@ struct ActionParameterForm: View {
             if !WaitFor.targetless.contains(condition) {
                 TextField(["fileExists", "fileGone"].contains(condition) ? "Path"
                           : condition == "windowTitleContains" ? "Title text" : "App bundle ID",
-                          text: stringBinding(\.waitTarget, default: "")).textFieldStyle(.aom)
+                          text: stringBinding(\.waitTarget, default: "")).textFieldStyle(.roundedBorder)
             }
             Stepper(value: intBinding(\.waitTimeoutMs, default: 30_000), in: 0...600_000, step: 1000) {
                 Text("Time out after \((p.waitTimeoutMs ?? 30_000) / 1000) s")
@@ -505,7 +505,7 @@ struct ActionParameterForm: View {
             Spacer(minLength: AOMSpace.x3)
             TextField("", value: Binding(get: { action.parameters[keyPath: key] ?? value },
                                          set: { new in save { $0.parameters[keyPath: key] = min(range.upperBound, max(range.lowerBound, new)) } }),
-                      format: .number).textFieldStyle(.aom).frame(width: AOMEditorSize.numberField).multilineTextAlignment(.trailing)
+                      format: .number).textFieldStyle(.roundedBorder).frame(width: AOMEditorSize.numberField).multilineTextAlignment(.trailing)
                 .accessibilityLabel(title)
         }
     }
@@ -518,7 +518,7 @@ struct ActionParameterForm: View {
             if action.parameters[keyPath: key] != nil {
                 TextField("", value: Binding(get: { action.parameters[keyPath: key] ?? fallback },
                                              set: { new in save { $0.parameters[keyPath: key] = min(range.upperBound, max(range.lowerBound, new)) } }),
-                          format: .number).textFieldStyle(.aom).frame(width: AOMEditorSize.numberField).multilineTextAlignment(.trailing)
+                          format: .number).textFieldStyle(.roundedBorder).frame(width: AOMEditorSize.numberField).multilineTextAlignment(.trailing)
                     .accessibilityLabel(title)
             } else {
                 Spacer(minLength: AOMSpace.x3)

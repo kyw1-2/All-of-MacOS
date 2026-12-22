@@ -35,7 +35,7 @@ enum AOMAIProvider: String, CaseIterable, Identifiable, Codable {
     private var aomTitleMetadata: (title: String, symbol: String) {
         switch self {
         case .apple: return ("Apple Intelligence", "apple.intelligence")
-        case .anthropic: return ("Anthropic", "sparkle")
+        case .anthropic: return ("Anthropic", "asterisk")
         case .localProxy: return ("Local Proxy", "server.rack")
         case .openAI: return ("OpenAI", "circle.hexagongrid")
         case .deepSeek: return ("DeepSeek", "water.waves")
@@ -49,7 +49,7 @@ enum AOMAIProvider: String, CaseIterable, Identifiable, Codable {
     var symbol: String { aomTitleMetadata.symbol }
 
     /// A fallback for `symbol` on systems without the newer glyph.
-    var fallbackSymbol: String { self == .apple ? "sparkles" : self == .deepSeekHarness ? "water.waves" : symbol }
+    var fallbackSymbol: String { self == .apple ? "apple.logo" : self == .deepSeekHarness ? "water.waves" : symbol }
 
     /// Runs a local CLI (with tools) rather than calling a model.
     var isAgent: Bool { self == .claudeCode || self == .codex || self == .deepSeekHarness }

@@ -236,7 +236,7 @@ private struct ClipboardRichTextEditor: View {
                 formatButton("strikethrough", title: "Strikethrough (⇧⌘X)", active: model.strike, formatting: .strike)
                 if #available(macOS 15.2, *) {
                     Button { model.showWritingTools() } label: {
-                        Image(systemName: "wand.and.sparkles").font(AOMFont.callout)
+                        Image(systemName: "pencil.and.outline").font(AOMFont.callout)
                             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                             .contentShape(Rectangle())
                     }

@@ -86,8 +86,8 @@ struct FocusHUDView: View {
         .padding(.horizontal, AOMSpace.x6)
         .padding(.vertical, AOMSpace.x4)
         .frame(minWidth: AOMSize.quickActionMin + AOMSpace.x8, maxWidth: 320)
-        .aomFloatingSurface(.hud, radius: AOMRadius.hud)
-        .aomHUDShadow(radius: AOMRadius.hud)
+        .aomFloatingSurface(.hud, radius: AOMRadius.panel)
+        .aomHUDShadow(radius: AOMRadius.panel)
         .accessibilityElement(children: .combine)
     }
 }

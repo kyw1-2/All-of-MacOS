@@ -430,7 +430,7 @@ private struct SnapZoneDetailEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             HStack(spacing: AOMSpace.x3) {
-                TextField("Zone name", text: $zone.name).textFieldStyle(.aom)
+                TextField("Zone name", text: $zone.name).textFieldStyle(.roundedBorder)
                 Toggle("Enabled", isOn: $zone.isEnabled).toggleStyle(.switch).controlSize(.small)
             }
             AOMEditorNote("Move the colored rectangles, or use the ready-made positions below.")
@@ -493,7 +493,7 @@ private struct SnapZoneDetailEditor: View {
                             }()
                             Slider(value: preciseValue(key), in: 0...1, step: 0.01)
                             TextField(title, value: percent(key), format: .number.precision(.fractionLength(0...1)))
-                                .labelsHidden().textFieldStyle(.aomCompact).monospacedDigit()
+                                .labelsHidden().textFieldStyle(.roundedBorder).monospacedDigit()
                                 .multilineTextAlignment(.trailing).frame(width: AOMRowControlMetrics.valueWidth + AOMSpace.x2)
                             Text("%").foregroundStyle(AOMColor.textGuide)
                         }

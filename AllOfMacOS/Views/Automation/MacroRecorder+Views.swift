@@ -26,6 +26,6 @@ struct MacroRecordingBar: View {
         .padding(.horizontal, AOMSpace.x4)
         .padding(.vertical, AOMSpace.x3)
         .frame(width: 320)
-        .aomFloatingSurface(.hud, radius: AOMRadius.hud)
+        .aomFloatingSurface(.hud, radius: AOMRadius.panel)
     }
 }

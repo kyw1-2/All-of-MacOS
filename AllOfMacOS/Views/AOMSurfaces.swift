@@ -75,7 +75,7 @@ struct AOMCardSurface: ViewModifier {
             content.padding(padding ?? 0)
         } else {
             // 9.0: a group is a white card on the grey page (a lighter one in
-            // Dark), with a soft shadow and no outline; glass is chrome only,
+            // Dark), with a short shadow and no outline; glass is chrome only,
             // so cards are opaque. A line appears only with Increase Contrast
             // or Show Borders.
             content
@@ -83,7 +83,7 @@ struct AOMCardSurface: ViewModifier {
                 .coordinateSpace(name: AOMSectionCardSpace.space)
                 .padding(padding ?? 0)
                 // Rows stay clear of the round corners.
-                .padding(.vertical, padding == 0 && radius >= AOMRadius.object ? AOMSpace.x1 : 0)
+                .padding(.vertical, padding == 0 && radius >= AOMRadius.card ? AOMSpace.x1 : 0)
                 .aomClipped(to: shape, Self.clipsContent(padding: padding, radius: radius))
                 .background { AOMCardFill(shape: shape, hovering: hovering) }
                 .overlay {
@@ -97,35 +97,47 @@ struct AOMCardSurface: ViewModifier {
     }
 }
 
-/// 9.0: the fill every card shares. Light: white over a contact shadow and a
-/// wide soft one, both faint enough to be felt and not seen. Dark: a lighter
-/// fill with a light top edge and no shadow, since black on black says nothing.
+/// The fill every card shares. Light: white on one short shadow. Dark: a
+/// lighter fill with one hairline and no shadow, since black on black says
+/// nothing. Under the pointer the fill changes and nothing lifts (N021). With
+/// Increase Contrast or Show Borders every card has the same 1 pt line.
 struct AOMCardFill<S: InsettableShape>: View {
     let shape: S
     var hovering = false
     var fill: Color?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.aomContrast) private var contrast
+    @Environment(\.accessibilityShowBorders) private var showBorders
 
     var body: some View {
         let color = fill ?? (hovering ? AOMColor.groupHover : AOMColor.group)
-        if contrast == .increased {
+        if contrast == .increased || showBorders {
             shape.fill(color)
+                .overlay { shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: 1) }
         } else if scheme == .dark {
-            shape.fill(color)
-                .overlay {
-                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0.03)],
-                                                      startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
-                }
+            shape.fill(color).overlay { shape.strokeBorder(.white.opacity(0.06), lineWidth: 0.5) }
         } else {
-            shape.fill(color)
-                .shadow(color: AOMColor.cardShadow.opacity(0.04), radius: 1, y: 0.5)
-                .shadow(color: AOMColor.cardShadow.opacity(hovering ? 0.10 : 0.055), radius: hovering ? 18 : 14, y: hovering ? 7 : 5)
+            shape.fill(color).aomCardShadow()
         }
     }
 }
 
+/// 9.0-o (N012, N021; spec F15): the one shadow anything on a page has, a step
+/// off the ground. The sky card's was its own blue, 20 pt wide.
+private struct AOMCardShadow: ViewModifier {
+    let on: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.aomContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content.shadow(color: AOMColor.cardShadow.opacity(on && scheme == .light && contrast != .increased ? 0.09 : 0), radius: 4, y: 1)
+    }
+}
+
 extension View {
+    /// The shadow of a card, for a surface that draws its own fill (a hero).
+    func aomCardShadow(_ on: Bool = true) -> some View { modifier(AOMCardShadow(on: on)) }
+
     /// 9.0: the shared card fill behind content that sets its own padding.
     func aomCardBackground(radius: CGFloat = AOMRadius.card, hovering: Bool = false, fill: Color? = nil) -> some View {
         background { AOMCardFill(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), hovering: hovering, fill: fill) }
@@ -138,7 +150,7 @@ extension View {
         if clips { clipShape(shape) } else { self }
     }
 
-    /// The content layer's only card style: radius 24, the group fill, a soft
+    /// The content layer's only card style: radius 18, the group fill, a short
     /// shadow in Light, no outline (1 pt with Increase Contrast or Show
     /// Borders), 16 pt padding for free content (pass 0 when it holds rows).
     func aomCard(radius: CGFloat = AOMRadius.card, padding: CGFloat? = AOMSpace.cardPadding, hovering: Bool = false) -> some View {
@@ -348,7 +360,7 @@ struct AOMKeycap: View {
     private var borderWidth: CGFloat { contrast == .increased ? 1 : 0.5 }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
         Text(text)
             .aomText(prominent ? AOMFont.callout.weight(.medium) : AOMFont.badge, textColor)
             .lineLimit(1)
@@ -426,9 +438,9 @@ private extension EnvironmentValues {
 
 extension View {
     /// The page's ground, drawn once however many panes and pages sit inside
-    /// it: a second wash in a pane would show as a step beside its neighbour.
-    func aomPageGround(_ tint: AOMTint? = nil) -> some View {
-        environment(\.aomPageTinted, true).background(AOMPageTint(tint: tint))
+    /// it: a second tint over the window's blur would show as a step.
+    func aomPageGround() -> some View {
+        environment(\.aomPageTinted, true).background(AOMPageTint())
     }
 }
 
@@ -438,31 +450,19 @@ extension View {
 /// resolved once and kept). Opaque with Reduce Transparency or Increase
 /// Contrast; the user's own setting returns when those are turned off.
 ///
-/// 9.0: over it, the page's own light: its tool's colour from the top edge,
-/// fading out behind the first cards, so each page has a colour of its own.
+/// 9.0-o (N004, N025): neutral on every page. A tool's colour is on its tile
+/// and on the plate of what is selected, where it says which tool; a light of
+/// the same colour behind the whole page said it once more and meant nothing.
 private struct AOMPageTint: View {
-    /// Another colour than the page's (Today follows the sky's).
-    var tint: AOMTint?
     @AppStorage(AOMTranslucency.defaultsKey) private var translucent = AOMTranslucency.defaultOn
     @AppStorage(AOMTranslucency.levelKey) private var levelName = AOMTranslucency.Level.balanced.rawValue
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.aomReduceTransparency) private var reduceTransparency
     @Environment(\.aomContrast) private var contrast
-    @Environment(\.aomPageTab) private var pageTab
     @Environment(\.aomPageTinted) private var tinted
 
     var body: some View {
-        if !tinted {
-            ground
-                .overlay(alignment: .top) {
-                    if contrast != .increased, let tint = tint ?? pageTab?.identity.tint {
-                        tint.wash(dark: colorScheme == .dark).frame(height: AOMTint.washHeight)
-                    }
-                }
-                .clipped()
-                .ignoresSafeArea(edges: .top)
-                .accessibilityHidden(true)
-        }
+        if !tinted { ground.ignoresSafeArea(edges: .top).accessibilityHidden(true) }
     }
 
     /// The canvas laid over the window's blur, solid without it.
@@ -651,7 +651,6 @@ struct AOMEmptyState<Actions: View>: View {
     let systemImage: String
     let message: String
     @ViewBuilder var actions: Actions
-    @Environment(\.aomPageTab) private var pageTab
 
     init(_ title: String, systemImage: String, message: String, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
         self.title = title
@@ -661,12 +660,12 @@ struct AOMEmptyState<Actions: View>: View {
     }
 
     var body: some View {
-        // 9.0: the page's own icon tile over one sentence, what it means and
-        // one large button (Things 3's "a clean sheet of paper"). A region too
-        // low for the tile keeps the words.
+        // A plain symbol over one sentence, what it means and one large button
+        // (Things 3's "a clean sheet of paper"), as macOS's own empty lists
+        // are drawn. A region too low for the symbol keeps the words.
         ViewThatFits(in: .vertical) {
             VStack(spacing: AOMSpace.x4) {
-                AOMIconTile(systemImage, tint: tint, size: AOMIcon.paneTile).symbolVariant(.fill)
+                AOMTitleMark(systemImage, font: .system(size: AOMDisplaySize.glyph))
                 words
             }
             words
@@ -674,11 +673,6 @@ struct AOMEmptyState<Actions: View>: View {
         .padding(AOMSpace.x6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
-    }
-
-    /// The page's colour; grey for a search that found nothing and outside the main window.
-    private var tint: AOMTint {
-        systemImage == "magnifyingglass" ? .graphite : (pageTab?.identity.tint ?? .graphite)
     }
 
     private var words: some View {

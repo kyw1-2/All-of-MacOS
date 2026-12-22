@@ -180,7 +180,7 @@ final class DimOverlayView: NSView {
         bounds.fill()
         let path = NSBezierPath(rect: bounds)
         if let hole {
-            path.append(NSBezierPath(roundedRect: hole, xRadius: 12, yRadius: 12))
+            path.append(NSBezierPath(roundedRect: hole, xRadius: AOMRadius.well, yRadius: AOMRadius.well))
             path.windingRule = .evenOdd
         }
         NSColor.black.withAlphaComponent(alpha).setFill()

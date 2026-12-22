@@ -1,11 +1,11 @@
 import AOMCore
 import SwiftUI
 
-/// 9.0 (second pass): one progress ring for the app — the Focus clock,
-/// Today's readings, Mac Health and the island — as Activity and the
-/// Batteries widget draw theirs: a faint track in the ring's own colour, a
-/// round-capped arc that fills clockwise, two shades along it. The number or
-/// word beside it says the value; the ring only shows how far along it is.
+/// 9.0: one progress ring for the app — the Focus clock, Today's readings,
+/// Mac Health and the island — as the Batteries widget draws its own: a faint
+/// track in the ring's own colour and a round-capped arc that fills clockwise.
+/// The number or word beside it says the value; the ring only shows how far
+/// along it is.
 struct AOMRing: View {
     let fraction: Double
     var tint: AOMTint = .blue
@@ -18,10 +18,7 @@ struct AOMRing: View {
             Circle().strokeBorder(tint.bottomColor.opacity(0.18), lineWidth: lineWidth)
             Circle().inset(by: lineWidth / 2)
                 .trim(from: 0, to: share)
-                .stroke(AngularGradient(colors: [tint.topColor, tint.bottomColor], center: .center,
-                                        // The round cap starts a little before twelve o'clock.
-                                        startAngle: .degrees(-12), endAngle: .degrees(max(12, 360 * share))),
-                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(tint.bottomColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .animation(reduceMotion ? nil : AOMMotion.standardCurve, value: share)
@@ -125,7 +122,7 @@ struct AOMDisclosureCardStyle: DisclosureGroupStyle {
                 .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.vertical, AOMSpace.x3)
             }
-            .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.tile))
+            .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.card))
             .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
             if configuration.isExpanded { configuration.content.transition(.opacity) }
         }

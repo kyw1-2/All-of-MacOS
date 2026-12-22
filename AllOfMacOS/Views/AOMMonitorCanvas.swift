@@ -241,7 +241,7 @@ struct AOMMonitorCanvas: View {
             // 7.36: the display reads as a screen, with its menu bar and its
             // Dock. 9.0: with a desktop behind them, so a zone looks like the
             // window it will hold instead of a blue square on white.
-            Rectangle().fill(contrast == .increased ? AnyShapeStyle(AOMColor.raised) : AnyShapeStyle(AOMTint.desktop.hero))
+            Rectangle().fill(contrast == .increased ? AnyShapeStyle(AOMColor.raised) : AnyShapeStyle(AOMTint.color(AOMTint.desktop)))
                 .opacity(isSelected ? 1 : 0.55)
             if usable.minY > 0.5 {
                 Rectangle()

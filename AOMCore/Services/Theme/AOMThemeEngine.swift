@@ -85,6 +85,23 @@ public enum AOMColorMath {
         let (x, y) = (luminance(a), luminance(b))
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
+
+    /// How far apart two colours look: the distance in OKLab, about 0.02 for
+    /// a difference one can just see side by side.
+    public static func distance(_ a: AOMRGB, _ b: AOMRGB) -> Double {
+        let (x, y) = (oklab(a), oklab(b))
+        return ((x.0 - y.0) * (x.0 - y.0) + (x.1 - y.1) * (x.1 - y.1) + (x.2 - y.2) * (x.2 - y.2)).squareRoot()
+    }
+
+    private static func oklab(_ color: AOMRGB) -> (Double, Double, Double) {
+        let (r, g, b) = (linear(color.r), linear(color.g), linear(color.b))
+        let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        let s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+                1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+    }
 }
 
 /// The three numbers a person sets in Settings › Appearance.

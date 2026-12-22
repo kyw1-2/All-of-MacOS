@@ -141,7 +141,7 @@ struct FocusSessionSection: View {
         }
         .padding(AOMSpace.x6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .aomCardBackground(radius: AOMRadius.hero)
+        .aomCardBackground(radius: AOMRadius.panel)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("focus.session", ["running": FocusSession.shared.run != nil, "minutes": plan.focusMinutes, "rounds": plan.rounds])
 #endif
@@ -263,7 +263,7 @@ struct FocusNoteCard: View {
             Text("What did you get done?")
                 .aomText(AOMFont.callout, AOMColor.textGuide)
             TextField("One line", text: $text)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
                 .focused($focused)
                 .onSubmit { done(text) }
             HStack(spacing: AOMSpace.x2) {

@@ -10,31 +10,39 @@ current rulebook. Where an older ledger disagrees, this file wins. The sources f
 The bar is an app people take for one of Apple's: System Settings, Control Center, Weather, Fitness and Clock on
 macOS 27. Nothing here invents a style; it picks the parts of theirs that suit a set of utilities.
 
-1. **White cards on a page lit by its tool.** The page is neutral (`canvas`, #F4F4F7 / #1C1C1E) with its tool's
-   colour as light from the top edge, gone after 380 pt (`aomPageGround`, `AOMTint.wash`); text over it keeps 4.5:1.
-   A group is a white card (#29292C in Dark), radius 24, with a soft two-part shadow. A card is lighter than its
-   page in both appearances, never a grey box on white. The light starts at the window's edge, behind the toolbar: a
-   page whose top stays put while a part of it scrolls clears the band macOS would lay there (`AOMToolbarBlend`).
-   With Translucent window on, the canvas is a tint over the window's blur (70 % in Light, 92 % in Dark, where a
-   thinner one over a bright desktop lifts the page to the cards), never a material over a solid page, which reads
-   as grey.
-2. **Nothing is square.** Buttons, fields, pop-ups, segments, chips and search boxes are capsules at every size
-   (`AOMButtonMetrics.radius`, `AOMSegmented`, `AOMPopUp`, `.textFieldStyle(.aom)`, `.buttonBorderShape(.capsule)`
-   at every root). A menu on a page ends in a small chevron (`.menuStyle(.aomSoft)`, the default); the rarer
-   commands of a row or a list are three grey dots (`AOMIconMenu`), never an accent circle. The toolbar takes none
-   of this: its items are the system's glass, and page styles stop at the page (`aomPageToolbar`). A sheet or a
-   popover opens with `aomSheet` or `aomPopover`, which bring the page's buttons along, and its default button is
-   the filled one (`aomPrimaryButton`). Cards are 24, quick tiles 22, a hero 32, a well inside a card 14, a
-   thumbnail 10; what sits inside is rounder than nothing and squarer than what holds it. The owner's words for the
-   pass before: "too angular".
-   *Colour lives in icon tiles.* A tool, a file kind or a setting is a white symbol on a coloured tile
-   (`AOMIconTile`, corner 0.30 of its side, its own colour glowing under it from 28 pt). A tool keeps one tint
-   everywhere. Tiles are 22 pt in the sidebar, 28 in lists, 38 on action rows, 52 in a page's header.
-3. **One hero a page.** One region may carry a full gradient — Today's sky, Recap's rose poster — and everything
-   round it stays white. Two heroes compete, so a second one is a mistake. A hero carries information, not only
-   colour: Today's says the weather, what is next and the whole day.
-4. **Round shapes for amounts.** A share of something is a ring (`AOMRing`), a figure is SF Rounded with tabular
-   digits and rolls when it changes (`numericText`). Meters, Focus, timers and 2FA codes all use the same ring.
+1. **White cards on a neutral page.** The page is `canvas` (#F4F4F7 / #1C1C1E) and nothing else, on every page and
+   behind its toolbar, which is the system's own bar (`aomPageGround`; N004, N016, N025). A group is a white card
+   (#29292C in Dark), lighter than its page in both appearances, never a grey box on white. A tool's colour is on its
+   tile and on the plate of what is selected, where it says which tool. With Translucent window on, the canvas is a
+   tint over the window's blur (70 % in Light, 92 % in Dark, where a thinner one over a bright desktop lifts the page
+   to the cards), never a material over a solid page, which reads as grey.
+2. **Quiet native (9.0-o).** Nothing is drawn that a Mac app would not draw. `scripts/test_quiet_native.py` holds
+   the parts a script can see.
+   - *Four corners* (`AOMRadius`; N015, N016, N026): 8 for a control, 12 for what sits in a card, 18 for a card, an
+     object or a tile, 26 for what floats or leads. They nest: a panel holds cards, a card holds wells, a well holds
+     controls. No view writes a number; marks drawn at 4 pt or less keep theirs.
+   - *Controls are the system's*: a text field, a pop-up (`AOMPopUp`), segments (`AOMSegmented`), a slider and a switch
+     take macOS's own bezel, so they look right on every macOS. **A capsule is the one filled button, a chip, or the
+     one search field of a page** (P410, N023); it is how those are found.
+   - *One shadow step* (`aomCardShadow`), short and black, in Light only. A shadow with a colour is a glow, and nothing
+     glows (N012, N021). Under the pointer a fill changes and nothing lifts.
+   - *Flat colour*: no gradient on a tile, a ring, a card or a poster (N012, N024). Only Today's sky has one, because a
+     sky does.
+   - *No sparkles* (N012, N022): a symbol says what the thing is. Ask AI is a speech bubble with words in it.
+   - A menu on a page ends in a small chevron (`.menuStyle(.aomSoft)`, the default); the rarer commands of a row or a
+     list are three grey dots (`AOMIconMenu`). Page styles stop at the page (`aomPageToolbar`). A sheet or a popover
+     opens with `aomSheet` or `aomPopover`, which bring the page's buttons along, and its default button is the filled
+     one (`aomPrimaryButton`).
+
+   *Icon tiles tell tools apart in a list*: a white symbol on a flat coloured rounded square with one hairline
+   (`AOMIconTile`, corner 0.24 of its side), in the sidebar (22 pt, 16 in a short window), in Settings, on a launcher
+   result and at the front of a list (28). A tool keeps one tint everywhere, no two look alike, and the white symbol is
+   3:1 on each (`AOM90ThemeTests`). A page's header, a sheet's title, an empty page and a HUD have the symbol plain
+   (`AOMTitleMark`), and so has a button: the sidebar has already said which tool this is.
+3. **One hero a page.** One region may be larger or stronger than the rest — Today's sky, Recap's poster in one flat
+   colour — and everything round it stays white. It carries information, not only colour.
+4. **Round shapes for amounts.** A share of something is a ring in one colour (`AOMRing`), a figure is SF Rounded with
+   tabular digits and rolls when it changes (`numericText`). Meters, Focus, timers and 2FA codes all use the same ring.
 5. **Glass is the system's.** Sidebar, toolbar and floating panels take the system's glass and AOM adds no wash,
    band or dimming over it. Glass never sits on a page and never on glass; tiles in the menu bar panel are plain
    light fills.
@@ -71,7 +79,7 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
 - *Files* opens on the shelf, then its four tools as tiles, then Recent and Favorites side by side.
 - *System Tools* opens on Mac Health: one sentence, one ring, and only the things that need you, each with its
   button. A figure nobody has to act on is a figure, not a warning.
-- *Lists, details and inspectors* are cards of their own over the page's light (`aomPaneCard`), 12 pt clear of the
+- *Lists, details and inspectors* are cards of their own on the page (`aomPaneCard`), 12 pt clear of the
   window's edges, and a list's headers scroll with it. No full-height column with a line beside it; the resizer is a handle that shows under the pointer.
 - *Menu bar panel*: 360 pt, up to three named pages (Now, System, Tools). Now opens with the same sky as Today: the
   weather and the next eight hours. Tiles come in three sizes; while editing,
@@ -81,7 +89,7 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
   only the search line until you type or press ↓. It also answers: a sum, a unit, "timer 10m", "qr …", "password 20".
 - *Settings*: System Settings' layout, 780 × 560 (minimum 680 × 480) with a 200 pt sidebar — General, Appearance,
   Shortcuts, Contexts; Modules with each tool under it; Privacy, AI, Advanced, About. A module's page opens on its
-  56 pt tile, its name, one line and its switch. Search results are grouped by path; Esc goes back.
+  60 pt tile, its name, one line and its switch. Search results are grouped by path; Esc goes back.
 - *Island* (`AOMIsland`): compact, with a detached circle for a second activity; transient (a value change for
   1.6 s, `AOMMotion.islandTransientSeconds`); expanded on hover or click; never in screenshots.
 - *Capture cards*: up to three, 220 wide, stacked at the bottom left; the island says "Captured" as one arrives.
@@ -91,8 +99,8 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
   cards in a row start level; cards in a row share its height.
 - *Tool windows* (2FA Codes, Convert Media, Color Studio, QR, Mirror, Shortcuts): rows you can click anywhere,
   a picture or a tile at the left, the result at the right, and the outcome said where you clicked ("Copied").
-- *Tool pages*: a header (`AOMPageHeader`) with the 52 pt tile, the name in Title bold rounded, a status pill and one
-  sentence, at most three actions at its end (`scripts/test_tool_headers.py` holds it in CI), 28 pt margins, the
+- *Tool pages*: a header (`AOMPageHeader`) with the name in Large Title and its symbol beside it in grey, a status pill
+  and one sentence, at most three actions at its end (`scripts/test_tool_headers.py` holds it in CI), 28 pt margins, the
   main region at least 60 % of the first screen. Rarer options fold into one card that names what is inside
   (`AOMDisclosureCardStyle`).
 
@@ -168,24 +176,23 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
    paragraph about the tool. The header is the icon, the name, its state as a pill, one short sentence and at most
    three controls. A longer explanation lives behind ⓘ.
 2. *Two surfaces, no more.* **Groups** (settings rows, lists, a form) are white cards (`aomCardBackground`,
-   `AOMColor.group`), radius `AOMRadius.card` (24), a soft shadow in Light and none in Dark. **Objects** (a clip, a
-   capture, a tile, a device) are the same card one step up (`AOMColor.object`) with a shadow that deepens on hover.
+   `AOMColor.group`), radius `AOMRadius.card` (18), a short shadow in Light and none in Dark. **Objects** (a clip, a
+   capture, a tile, a device) are the same card one step up (`AOMColor.object`); its fill changes under the pointer.
    Wells and chips inside a card use `sunken`. A group never holds a card that holds a group.
 3. *Rhythm varies.* A page has one dominant region (a board, a gallery, a mixer, an editor) and secondary groups
    that are visibly lighter. Three cards in a row are for three things people compare or start side by side (Today's
    Up Next, Focus and This Mac), never decoration.
-4. *Color means one thing.* A tool's colour says where you are: its tile, the light on its page and the plate of a
-   selected row. The accent is the primary action and a control that is on; green, amber and red are states, always
+4. *Color means one thing.* A tool's colour says where you are: its tile and the plate of a selected row. The accent is the primary action and a control that is on; green, amber and red are states, always
    with words. No colour bands or rails.
 5. *Selection is a highlight, focus is the keyboard's.* A selected object gets a 2 pt accent ring just outside its edge
    (grey when the window is inactive or the search field has the keyboard); a selected row a soft plate
    (`AOMRowPlate`) light enough that its text keeps its colour. The focus ring shows only after a navigation key
-   (`AOMFocusVisibility`); a click never draws one. A field shows focus as an accent line round its capsule.
+   (`AOMFocusVisibility`); a click never draws one. A field shows focus as macOS draws it; a search capsule has an accent line.
 6. *Interaction answers.* Hover is a 5 % fill on buttons, tiles and objects; list and settings rows show no hover
    fill, only press 10 % and selection (8.9, R-13). 0.12 s ease-out. A button or tile also dips to 97 %
    while pressed (on macOS 27 and later a glass button uses the system's own press bounce instead, R-04) and springs back (`AOMMotion.pressScale`, `pressSpring`; HIG Buttons: a custom button always
    shows its press); rows and cards change fill only, so a list never ripples, and Reduce Motion keeps the fill
-   without the dip. Objects lift (shadow) on hover. Panels open in 0.2 s, no bounce. Reduce Motion crossfades.
+   without the dip. Nothing lifts on hover. Panels open in 0.2 s, no bounce. Reduce Motion crossfades.
    An animation earns its place by telling what happened: use the build for a week, and an animation that has
    become boring by then goes (Things 3's test; 8.8).
 7. *Copy is short.* Titles are nouns ("Clipboard"), state is words in a pill ("On · 1,204 clips"), buttons are
@@ -199,7 +206,7 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
 | Role | Token | Use |
 |---|---|---|
 | Source | Actual app icon or named semantic data series | content only |
-| Tint | `AOMTint`: a top and a bottom colour per family; `.tile` for an icon tile, `.hero` for a page's one gradient, `.wash` for the light at a page's top | tiles, rings, a hero, the wash, a selected row's plate; never a card or a control |
+| Tint | `AOMTint`: a full and a light colour per tool; `.tile` is the full one, flat | tiles, rings, a selected row's plate; never a card, a page or a control |
 | Ground | 9.0 theme roles at the default theme: `AOMColor.canvas` (#F4F4F7 light, #1C1C1E dark), groups `AOMColor.group` (#FFFFFF / #29292C), objects `AOMColor.object` (#FFFFFF / #2D2D31), overlays (#FFFFFF / #39393D); `sidebarWash` (#EBEBEF / #18181A) only where the system draws no sidebar glass | pages, grouped content and objects |
 | Context | Class, Build, Everyday | the island's rim and the Now dot only; off under Increase Contrast |
 | Island | `AOMColor.island` (black in both appearances), `islandInk` white | the island only |
@@ -212,8 +219,8 @@ Controls never take an identity colour (Today's Start is the ring's indigo, the 
 
 ## Type
 
-- System fonts. SF Pro for text, SF Rounded for titles and figures: page, card and section titles (`toolTitle`,
-  `cardTitle`, `section`), the island (`islandCompact`), the ring's time (`ringClock`), Recap's numbers
+- System fonts. SF Pro for every word, titles included (`toolTitle`, `cardTitle`, `section`, `focus`); SF Rounded for
+  figures only (N003, P426): the island (`islandCompact`), the ring's time (`ringClock`), Recap's numbers
   (`recapNumber`), meters (`metric`, `metricLarge`), Today's times and temperature. No Expanded or Condensed width.
 - One window title, in native toolbar chrome. Today can lead with the task and current context without a
   duplicate oversized title. A tool starts with its state or working control and no decorative mark.
@@ -222,7 +229,7 @@ Controls never take an identity colour (Today's Start is the ring's indigo, the 
 - Text styles, not fixed sizes: no numeric `.system(size:)`; sizes above Large Title live in `AOMDisplaySize`.
 - Nothing in a sentence is below 12 pt, and nothing at all below 11 pt (8.4). Hierarchy comes from weight and
   colour, never from smaller type.
-- Section titles (`AOMSectionTitle`, `AOMFont.section`) are Title 3 bold rounded in the label colour, a size
+- Section titles (`AOMSectionTitle`, `AOMFont.section`) are Title 3 semibold in the label colour, a size
   above the rows; the count beside them stays secondary.
 - Headings are title style, as System Settings sets its groups: section titles, Settings groups and the launcher's
   headers ("Recent Searches", "Show the Bar When"); articles, conjunctions and short prepositions stay lower case
@@ -231,22 +238,21 @@ Controls never take an identity colour (Today's Start is the ring's indigo, the 
 ## Surfaces
 
 - Groups (`aomCard`, `AOMCardSurface`, `AOMSection`, settings rows) are `AOMCardFill` with `AOMColor.group`: opaque,
-  a contact shadow and a soft one in Light; the hover and press steps are `groupHover` and `groupPressed`. A 1 pt
+  one short shadow in Light; the hover and press steps are `groupHover` and `groupPressed`. A 1 pt
   hairline appears only with Increase Contrast or Show Borders. Glass is chrome only (toolbar, sidebar, HUDs,
   floating panels), never a card.
-- Objects (`aomObjectCard`: a clip, a capture, a tile) are `AOMColor.object` with a shadow that lifts on hover,
-  radius `AOMRadius.object` (22). A selected object gets a 2 pt ring 1 pt outside its edge.
-- Radii: keycap 6, control 10, well 14, drop zone 20, object and tile 22, card 24, panel 28, hero 32, a tile's own
-  corner 0.30 of its side; always `.continuous`. Rows and free content start 16 pt in, so nothing reaches into a
-  card's round corner.
-- Segments in a page are `AOMSegmented` (a capsule track, the chosen one on a light thumb that slides); in a toolbar
-  they are the system's (`aomToolbarSegments`), which draws them in its glass.
+- Objects (`aomObjectCard`: a clip, a capture, a tile) are `AOMColor.object`, a card like the rest whose fill changes
+  under the pointer. A selected object gets a 2 pt ring 1 pt outside its edge.
+- Radii: control 8, well 12, card 18, panel 26, a tile's own corner 0.24 of its side; always `.continuous`. Rows and
+  free content start 16 pt in, so nothing reaches into a card's round corner.
+- Segments are the system's in a page (`AOMSegmented`) and in a toolbar (`aomToolbarSegments`), which draws them in
+  its glass.
 - Selected chips and segments take `AOMColor.labelFill(scheme)` (a soft label fill) with a semibold label; text-only
   scope chips draw no edge unless Increase Contrast or Differentiate Without Color is on.
 - An instrument's master strip (`AOMDisplayPlate`, Audio's output line) is a card like any other, in both
   appearances.
-- `aomPageGround` lays a page's ground and light once, under the toolbar too; panes inside it draw none of their own,
-  or the light would step where they meet. No bands or rails.
+- `aomPageGround` lays a page's ground once; panes inside it draw none of their own, or the tint over the window's blur
+  would show twice. No bands or rails.
 - Hover and press are one curve, `AOMMotion.hoverCurve` (0.12 s ease-out): rows 10 % of the label colour on press only (no hover fill),
   buttons a soft fill one step deeper plus the 97 % dip on `pressSpring`. Rows, cards and lists never scale.
 
@@ -310,7 +316,7 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
 - a dotted metadata line has three parts at most (`AOMMeta`, `aomMetaLine()`); lists and sentences use commas;
 - no numeric `.system(size:)`: every size is a text style, and the few above Large Title live in `AOMDisplaySize`;
 - captions ≤ 60 characters (longer help goes behind ⓘ, `AOMFootnote`); one token name per role;
-- a tool's tint is drawn by `AOMIconTile`, `AOMRing` or a hero, nowhere else;
+- a tool's tint is drawn by `AOMIconTile`, `AOMRing` or a selected row's plate, nowhere else;
 - section titles, Settings groups and launcher headers are title style; the event log folds runs under their days;
   an empty display outlines the zones a first set adds; Text Actions keeps its title above the stage; no "..." in
   an interface string; a section's detail moves under its title rather than being cut; the network figure names
@@ -363,7 +369,7 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   never a card's fill; hover and press take 0.12 s (`hoverCurve`); scope chips are text-only with a label fill for
   the selection.
 - since 8.4: size follows importance (`AOMButtonMetrics`: mini 22, small 26, regular 30, large 36, extra
-  large 44; 9.0: all of them capsules). Pages and cards default to regular controls (`AOMPage`); an
+  large 44; since 9.0-o only the filled one is a capsule). Pages and cards default to regular controls (`AOMPage`); an
   empty page's starting action is large; inspectors, popovers, tables, the floating mixer and the menu bar panel
   stay small, the dense exception Apple keeps. Icon buttons are 28×28 (`AOMIcon.hitArea`). An action or value
   appears without hover: a page's shortcut is always shown, and a selected card keeps its actions; only buttons
@@ -406,10 +412,12 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
 
 Retired in 9.0 (sources in `docs/AOM-9.0-UI-References.md`):
 
-- **Neutral pages, a one-line header with its sentence behind ⓘ, full-height columns cut by hairlines, a solid accent
-  bar for a selected row, radius 8 to 16** (9.0's second pass, never released): the owner found it empty and too
-  angular, "nowhere near Apple's". The page has its tool's light, the header says what the tool does, lists are
-  cards, and everything is rounder.
+- **Everything a capsule, ten radii from 6 to 32, tiles that glow in their own colour, a page lit by its tool, a
+  gradient on tiles, rings and Recap, SF Rounded titles, sparkles for AI** (9.0.0): the owner found contrast and
+  "decoration that looks AI-made" to be what was left to fix. See Quiet native.
+- **A one-line header with its sentence behind ⓘ, full-height columns cut by hairlines, a solid accent bar for a
+  selected row** (9.0's second pass, never released): the owner found it empty and too angular, "nowhere near
+  Apple's". The header says what the tool does and lists are cards.
 - **A day bar with blocks only** (the same pass): most of it was empty on most days. Every hour has its weather.
 
 - **Grey groups on a near-white page** (7.46–8.18): a box darker than its page read as a wireframe. Groups are

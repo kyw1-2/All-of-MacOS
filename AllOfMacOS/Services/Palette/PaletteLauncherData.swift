@@ -366,12 +366,12 @@ enum AOMLargeType {
 
         var body: some View {
             Text(text)
-                .aomText(.system(size: Self.fontSize(for: text, in: size), weight: .semibold, design: .rounded), .white)
+                .aomText(.system(size: Self.fontSize(for: text, in: size), weight: .semibold), .white)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.2)
                 .padding(40)
                 .frame(width: size.width, height: size.height)
-                .background(Color.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+                .background(Color.black.opacity(0.82), in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
                 .onTapGesture { AOMLargeType.hide() }
         }
 

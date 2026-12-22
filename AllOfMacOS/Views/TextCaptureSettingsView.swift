@@ -57,7 +57,7 @@ struct TextCaptureSettingsSection: View {
             AOMSettingRow("Custom words", indent: true,
                           help: "Comma-separated names and jargon to prefer.") {
                 TextField("AOM, TextSniper, …", text: $customWords)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .frame(width: AOMRowControlMetrics.fieldWidth)
                     .onSubmit { settings.customWordsText = customWords }
                     .onChange(of: customWords) { _, value in settings.customWordsText = value }

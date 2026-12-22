@@ -49,8 +49,8 @@ struct DrawingStrokePreview: View {
             context.fill(Path(ellipseIn: start), with: .color(.green))
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.secondary.opacity(0.25)))
+        .background(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).strokeBorder(.secondary.opacity(0.25)))
     }
 }
 
@@ -122,9 +122,9 @@ struct DrawingPatternComposer: View {
                                 Text(template.name).font(AOMFont.caption.weight(.medium))
                             }
                             .padding(6)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .background(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                                 .fill(name == template.name ? Color.accentColor.opacity(0.12) : Color.clear))
-                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                                 .strokeBorder(name == template.name ? Color.accentColor : Color.clear))
                         }.buttonStyle(.plain)
                     }
@@ -186,7 +186,7 @@ struct DrawingPatternComposer: View {
                     .disabled(samples.isEmpty)
             }
             TextField("Drawing name", text: $name)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
             HStack {
                 Text("Required recognition certainty")
                     .font(AOMFont.caption)

@@ -614,7 +614,7 @@ struct FilesPaneColumn: View {
                 selectionBar
             }
         }
-        .aomDropTarget(targeted, radius: AOMRadius.dropZone)
+        .aomDropTarget(targeted, radius: AOMRadius.card)
         .overlay(alignment: .top) {
             if spring.state.openKey != nil, !spring.state.dropped {
                 Label(AOMSpringLoading.sentence("copy into", model.folder.lastPathComponent) + " · ⌘ moves",

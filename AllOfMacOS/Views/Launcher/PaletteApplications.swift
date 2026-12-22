@@ -282,8 +282,8 @@ enum PaletteMetrics {
     static let actionBarHeight: CGFloat = AOMSize.actionBarHeight
     static let launcherSearchHeight: CGFloat = 56
     static let launcherQueryFont = AOMFont.hero.weight(.regular)
-    static let panelRadius = AOMCraftRadius.floatingPanel
-    static let rowRadius = AOMCraftRadius.control
+    static let panelRadius = AOMRadius.panel
+    static let rowRadius = AOMRadius.well
 }
 
 /// A result row's button with its own hover state, so the pointer moving

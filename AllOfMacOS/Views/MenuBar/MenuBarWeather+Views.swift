@@ -17,7 +17,7 @@ struct WeatherCityPicker: View {
             Text("Choose the city for the menu bar weather").font(AOMFont.section)
             HStack {
                 TextField("City name, e.g. Seoul or 부산", text: $query)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .focused($focused)
                     .onSubmit(search)
                 Button("Search", action: search).disabled(query.trimmingCharacters(in: .whitespaces).count < 2 || searching)
@@ -196,7 +196,7 @@ struct WeatherMenuCard: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
         .frame(maxWidth: .infinity)
-        .weatherWell(radius: 8)
+        .weatherWell(radius: AOMRadius.control)
         .accessibilityElement(children: .combine)
     }
 
@@ -218,7 +218,7 @@ struct WeatherMenuCard: View {
             }
         }
         .padding(.vertical, 6)
-        .weatherWell(radius: 8)
+        .weatherWell(radius: AOMRadius.control)
     }
 
     private func weekly(_ days: [WeatherDay], now: WeatherReading) -> some View {
@@ -245,7 +245,7 @@ struct WeatherMenuCard: View {
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
-        .weatherWell(radius: 8)
+        .weatherWell(radius: AOMRadius.control)
     }
 
     private var footer: some View {

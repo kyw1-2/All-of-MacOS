@@ -149,7 +149,7 @@ struct AddTriggerSheet: View {
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
                         Text("Name").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
                         TextField("Optional — titled by its input otherwise", text: $triggerName)
-                            .textFieldStyle(.aom)
+                            .textFieldStyle(.roundedBorder)
                             .help("Unnamed automations are titled by their input")
                     }
                 }
@@ -231,7 +231,7 @@ struct AddTriggerSheet: View {
         case .keyboard: return "keyboard.fill"
         case .normalMouse: return "computermouse.fill"
         case .drawings: return "scribble.variable"
-        case .otherTriggers: return "sparkles"
+        case .otherTriggers: return "ellipsis.circle.fill"
         case .all: return "square.grid.2x2.fill"
         }
     }
@@ -328,7 +328,7 @@ struct AddTriggerSheet: View {
             Text("Gesture")
                 .aomText(AOMFont.headline, AOMColor.text)
             TextField("Search gestures", text: $gestureSearch)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
             // A real list: arrow keys and type-to-select move the selection,
             // Return or a double-click adds (b.4).
             ScrollViewReader { proxy in
@@ -486,7 +486,7 @@ struct AddTriggerSheet: View {
                 HStack(spacing: AOMSpace.x2) {
                     Text("Every")
                     TextField("30", value: $intervalMinutes, format: .number)
-                        .textFieldStyle(.aom).frame(width: AOMEditorSize.numberField)
+                        .textFieldStyle(.roundedBorder).frame(width: AOMEditorSize.numberField)
                     Text("minutes")
                 }
                 Toggle("Restrict to a time and weekday window", isOn: $restrictInterval)
@@ -546,7 +546,7 @@ struct AddTriggerSheet: View {
                 AOMSettingRow("Device or SSID",
                               help: "USB, Bluetooth and MIDI match a substring; Wi-Fi matches the full SSID. Use regex:pattern for a regular expression. SSID names require Location permission.") {
                     TextField("Empty = any", text: $eventFilter)
-                        .textFieldStyle(.aom)
+                        .textFieldStyle(.roundedBorder)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                         .accessibilityLabel("Device name / SSID filter (empty = any)")
                 }
@@ -554,7 +554,7 @@ struct AddTriggerSheet: View {
             if systemEventKind == "file" {
                 AOMSettingRow("Path", help: "Watches this file or immediate folder changes, including atomic replacement and later creation.") {
                     TextField("Absolute file or folder path", text: $eventFilter)
-                        .textFieldStyle(.aom)
+                        .textFieldStyle(.roundedBorder)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
                 HStack {
@@ -569,7 +569,7 @@ struct AddTriggerSheet: View {
             if systemEventKind == "screenText" {
                 AOMSettingRow("Text", help: "Read on this Mac with on-device text recognition on the display under the pointer, only while the screen changes. Fires once when the text appears, again after it has gone. Needs Screen Recording permission.") {
                     TextField("Text to look for", text: $eventFilter)
-                        .textFieldStyle(.aom)
+                        .textFieldStyle(.roundedBorder)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
                 AOMSettingRow("Check every") {
@@ -601,7 +601,7 @@ struct AddTriggerSheet: View {
             if systemEventKind == "variable" {
                 AOMSettingRow("Variable") {
                     TextField("Variable name (empty = any)", text: $eventFilter)
-                        .textFieldStyle(.aom)
+                        .textFieldStyle(.roundedBorder)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
             }
@@ -643,7 +643,7 @@ struct AddTriggerSheet: View {
             if ["appLaunch", "appQuit", "appActive", "appInactive"].contains(systemEventKind) {
                 AOMSettingRow("Application") {
                     TextField("Application bundle ID", text: $systemEventAppID)
-                        .textFieldStyle(.aom)
+                        .textFieldStyle(.roundedBorder)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
                 HStack {
@@ -662,7 +662,7 @@ struct AddTriggerSheet: View {
     private func hidRow(_ title: String, _ value: Binding<Int>, help: String? = nil) -> some View {
         AOMSettingRow(title, help: help) {
             TextField(title, value: value, format: .number)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
                 .frame(width: AOMEditorSize.numberField)
                 .multilineTextAlignment(.trailing)
         }
@@ -752,10 +752,10 @@ struct AddTriggerSheet: View {
     private var typedStringFields: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             TextField("Abbreviation, e.g. ;email", text: $typedAbbreviation)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
             TextField("Replacement text (empty = run the trigger's actions)", text: $typedReplacement, axis: .vertical)
                 .lineLimit(1...6)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
             HStack(spacing: AOMSpace.x2) {
                 Toggle("Placeholders", isOn: $typedPlaceholders)
                     .help("Placeholders: {clipboard}, {date}, {time}, {cursor}, {arg:…}, {choice:…}")
@@ -841,7 +841,7 @@ struct AddTriggerSheet: View {
             Text("Name")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             TextField("Enter trigger name", text: $namedTriggerName)
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
             AOMEditorNote("aom://trigger?name=… links ask before they run it (Run Once, Always Allow, Don't Run); Forget Link Permissions in the launcher resets the answers.")
         }
     }

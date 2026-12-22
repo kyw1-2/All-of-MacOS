@@ -250,8 +250,8 @@ private struct AOMCodeBlock: View {
                     .padding(10)
             }.scrollIndicators(.never)
         }
-        .background(AOMCraftColor.codeWell, in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous)
+        .background(AOMCraftColor.codeWell, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
             .strokeBorder(AOMCraftColor.hairline, lineWidth: 0.5))
     }
 }
@@ -278,7 +278,7 @@ private struct AOMMarkdownTable: View {
             }
             .padding(10)
         }.scrollIndicators(.never)
-        .background(AOMCraftColor.well, in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
+        .background(AOMCraftColor.well, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
     }
 }
 
@@ -311,12 +311,12 @@ struct AOMAIProviderGlyph: View {
     var size: CGFloat = 22
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AOMIconTile.radius(size), style: .continuous)
         Image(systemName: provider.resolvedSymbol)
             .aomText(.system(size: size * 0.5, weight: .semibold), .white)
             .frame(width: size, height: size)
             .background(provider.tint, in: shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
+            .overlay(shape.strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
             .accessibilityHidden(true)
     }
 }
@@ -361,8 +361,8 @@ struct AOMAIModelMenu: View {
             }
             .padding(.horizontal, 8)
             .frame(height: 26)
-            .background(AOMCraftColor.well, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(AOMCraftColor.hairline, lineWidth: 0.5))
+            .background(AOMCraftColor.well, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMCraftColor.hairline, lineWidth: 0.5))
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -459,7 +459,7 @@ struct AOMAITranscriptView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(AOMCraftColor.well, in: RoundedRectangle(cornerRadius: AOMCraftRadius.row, style: .continuous))
+            .background(AOMCraftColor.well, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             .accessibilityElement(children: .combine)
             .accessibilityLabel("You: \(message.text)" + (message.scopeSummary.map { ". Records: \($0)" } ?? ""))
         case .assistant:
@@ -483,7 +483,7 @@ struct AOMAITranscriptView: View {
                                 .frame(width: 22, height: 20)
                         }
                         .buttonStyle(.plain)
-                        .aomCalmHover(radius: 5)
+                        .aomCalmHover(radius: AOMRadius.control)
                         .help("Copy this answer")
                     }
                 }
@@ -510,7 +510,7 @@ struct AOMAITranscriptView: View {
             .aomText(AOMFont.callout, AOMColor.dangerText)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AOMColor.danger.opacity(0.09), in: RoundedRectangle(cornerRadius: AOMCraftRadius.row, style: .continuous))
+            .background(AOMColor.danger.opacity(0.09), in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
         }
     }
 

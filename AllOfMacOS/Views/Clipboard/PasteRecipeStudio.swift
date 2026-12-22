@@ -153,10 +153,10 @@ struct PasteRecipeStudio: View {
         return HStack(alignment: .top, spacing: AOMSpace.x3) {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 HStack {
-                    TextField("Name", text: recipe.name).textFieldStyle(.aom).disabled(builtIn)
+                    TextField("Name", text: recipe.name).textFieldStyle(.roundedBorder).disabled(builtIn)
                     Toggle("On", isOn: recipe.isEnabled).toggleStyle(.switch).controlSize(.small).disabled(builtIn)
                 }
-                TextField("Note (optional)", text: recipe.note).textFieldStyle(.aom).disabled(builtIn)
+                TextField("Note (optional)", text: recipe.note).textFieldStyle(.roundedBorder).disabled(builtIn)
                 if builtIn {
                     Text("Built-in recipes can't be changed. Duplicate one to add steps to it.")
                         .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
@@ -211,7 +211,7 @@ struct PasteRecipeStudio: View {
                         .toggleStyle(.checkbox)
                         .help("Treat Find as a regular expression; $1 in Replace inserts a group")
                 }
-                .textFieldStyle(.aom)
+                .textFieldStyle(.roundedBorder)
                 .disabled(locked)
             }
             if case .failed(let reason)? = status(for: step) {
@@ -241,7 +241,7 @@ struct PasteRecipeStudio: View {
         }
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Text("Add a Step").font(AOMFont.headline)
-            TextField("Search steps", text: $librarySearch).textFieldStyle(.aom)
+            TextField("Search steps", text: $librarySearch).textFieldStyle(.roundedBorder)
             List {
                 ForEach(steps) { operation in
                     Button {

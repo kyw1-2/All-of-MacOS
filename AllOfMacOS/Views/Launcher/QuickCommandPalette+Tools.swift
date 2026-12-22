@@ -167,7 +167,7 @@ extension QuickCommandPalette {
         }
         rows.append(screenRow("brew.update", "Update Homebrew", "brew update, then check for updates", icon: "arrow.triangle.2.circlepath",
                               group: "Homebrew", primary: PaletteAction(title: "Update", effect: .stay) { brew.update() }))
-        rows.append(screenRow("brew.cleanup", "Clean Up…", "Shows how much brew cleanup frees, then asks", icon: "sparkles",
+        rows.append(screenRow("brew.cleanup", "Clean Up…", "Shows how much brew cleanup frees, then asks", icon: "trash",
                               group: "Homebrew", primary: PaletteAction(title: "Clean Up…", effect: .stay) { brew.cleanUp() }))
         rows.append(screenRow("brew.doctor", "Run brew doctor", "Checks the installation for problems", icon: "stethoscope",
                               group: "Homebrew", primary: PaletteAction(title: "Run", effect: .stay) { brew.doctor() }))

@@ -9,11 +9,11 @@ import SwiftUI
 // accent, so controls behave the same on every page; status keeps its
 // semantic colours, always with words.
 
-/// What a destination looks like: a filled symbol on a coloured squircle.
+/// What a destination looks like: a filled symbol and its tile's colour.
 struct AOMIdentity: Equatable {
     let symbol: String
     let color: Color
-    /// 9.0: the icon tile's gradient; nil takes `color`'s own.
+    /// The icon tile's colour; nil takes `color`.
     var tint: AOMTint?
 
     init(symbol: String, color: Color, tint: AOMTint? = nil) {
@@ -35,9 +35,8 @@ struct AOMIdentity: Equatable {
         return outline
     }
 
-    /// The fill of the squircle. (7.30: the two-hue brand gradient Workspace
-    /// wore is the app icon's alone; every mark is one hue.)
-    var fill: AnyShapeStyle { tint.map { AnyShapeStyle($0.tile) } ?? AnyShapeStyle(color.gradient) }
+    /// The fill of the squircle: one flat colour.
+    var fill: Color { tint?.tile ?? color }
 
     /// Neutral identity for Settings categories and anything without a tool.
     static func neutral(_ symbol: String) -> AOMIdentity {
@@ -151,10 +150,13 @@ extension AOMTone {
 
 // MARK: - The tile
 
-/// 9.0 (second pass): a tool's icon as macOS draws an app's or a System
-/// Settings pane's — a white symbol on a rounded square in the tool's two
-/// colours, a light top edge and a soft contact shadow. Grey when the tool
-/// is off. Decorative: the row beside it says the name.
+/// A tool's icon as System Settings draws a pane's: a white symbol on a
+/// rounded square in the tool's colours, with one hairline round it. No glow,
+/// no light edge, no shadow (9.0-o; N012, N021, N025): four sizes of glowing
+/// tiles on every page were the look the owner called generated. For the
+/// sidebar, Settings, a launcher result and the front of a list; a page's
+/// header has its symbol plain. Grey when the tool is off. Decorative: the row
+/// beside it says the name.
 struct AOMIconTile: View {
     let identity: AOMIdentity
     var size: CGFloat = AOMIcon.sidebarTile
@@ -171,9 +173,8 @@ struct AOMIconTile: View {
         self.init(identity: AOMIdentity(symbol: symbol, color: tint.bottomColor, tint: tint), size: size, active: active)
     }
 
-    /// The corner of a rounded-square icon of `size`: rounder than an app
-    /// icon's, as Control Center and the widgets draw theirs.
-    static func radius(_ size: CGFloat) -> CGFloat { size * 0.30 }
+    /// The corner of a rounded-square icon of `size`, as macOS rounds an app's.
+    static func radius(_ size: CGFloat) -> CGFloat { size * 0.24 }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Self.radius(size), style: .continuous)
@@ -181,22 +182,11 @@ struct AOMIconTile: View {
             .font(.system(size: (size * 0.5).rounded(), weight: .semibold))
             .symbolRenderingMode(.monochrome)
             .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.16), radius: 0.5, y: 0.5)
             .frame(width: size, height: size)
-            .background {
-                shape.fill(active ? identity.fill : AnyShapeStyle(AOMTint.graphite.tile.opacity(0.7)))
-                    // The tile's own colour glows under it, once it is big enough to show.
-                    .shadow(color: size < AOMIcon.launcherTile || !active ? .black.opacity(0.16) : (identity.tint?.bottomColor ?? identity.color).opacity(0.34),
-                            radius: max(0.5, size * 0.11), y: max(0.5, size * 0.06))
-            }
+            .background(active ? identity.fill : AOMTint.graphite.tile.opacity(0.7), in: shape)
             .overlay {
-                if contrast == .increased {
-                    shape.strokeBorder(AOMColor.strongLine, lineWidth: 1)
-                } else {
-                    // The light from above, as on every macOS icon.
-                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.04)],
-                                                      startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
-                }
+                shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : Color.black.opacity(0.12),
+                                   lineWidth: contrast == .increased ? 1 : 0.5)
             }
             .accessibilityHidden(true)
     }
@@ -215,6 +205,29 @@ extension EnvironmentValues {
     var aomPageTab: AOMMainTab? {
         get { self[AOMPageTabKey.self] }
         set { self[AOMPageTabKey.self] = newValue }
+    }
+}
+
+/// A title's symbol: plain and grey, as large as the words it stands beside.
+/// For a page's header, a sheet's title, an empty page and a HUD (9.0-o); the
+/// coloured tile is for telling tools apart in a list.
+struct AOMTitleMark: View {
+    let symbol: String
+    var font: Font
+    var color: Color
+
+    init(_ symbol: String, font: Font = .title2.weight(.medium), color: Color = AOMColor.textGuide) {
+        self.symbol = symbol
+        self.font = font
+        self.color = color
+    }
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(font)
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(color)
+            .accessibilityHidden(true)
     }
 }
 

@@ -324,7 +324,7 @@ private struct DisplayChoice: View {
             }
             .padding(AOMSpace.x2)
             .aomObjectCard(selected: selected)
-            .aomFocusRing(focused, radius: AOMRadius.object)
+            .aomFocusRing(focused, radius: AOMRadius.card)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

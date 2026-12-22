@@ -8,11 +8,11 @@ import UniformTypeIdentifiers
 // an older macOS next to flat cards. 6.0 draws two buttons of its own, the
 // way Linear, Raycast and Things do:
 //
-// - `AOMSoftButtonStyle` — the default for every page button: a capsule with
-//   a quiet fill, no outline, no shadow; it deepens under the pointer and
-//   when pressed.
-// - `AOMPrimaryButtonStyle` — a page's one main action: the accent fill
-//   with white text. Call sites write `.aomPrimaryButton()` (7.65: one
+// - `AOMSoftButtonStyle` — the default for every page button: a quiet fill
+//   with the system's own corner, no outline, no shadow; it deepens under
+//   the pointer and when pressed.
+// - `AOMPrimaryButtonStyle` — a page's one main action: a capsule in the
+//   accent with white text. Call sites write `.aomPrimaryButton()` (7.65: one
 //   spelling; 63 wrote the style out).
 //
 // Both read the control size (mini … large), keep the system focus ring for
@@ -53,8 +53,9 @@ enum AOMButtonMetrics {
         }
     }
 
-    /// 9.0: every button is a capsule (large ones were since 8.4).
-    static func radius(_ size: ControlSize) -> CGFloat { height(size) / 2 }
+    /// 9.0-o (P410, N023): the page's one filled button is a capsule, so it is
+    /// found at a glance. Every other button has the corner the system's have.
+    static func radius(_ size: ControlSize, prominent: Bool) -> CGFloat { prominent ? height(size) / 2 : AOMRadius.control }
 }
 
 /// The default page button.
@@ -122,7 +123,7 @@ private struct AOMButtonBody: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMButtonMetrics.radius(controlSize), style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AOMButtonMetrics.radius(controlSize, prominent: prominent), style: .continuous)
         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             configuration.label
             if opensMenu, menuIndicator != .hidden {
@@ -151,9 +152,9 @@ private struct AOMButtonBody: View {
 
 extension View {
     /// The page default: buttons and menus without a style of their own become
-    /// soft, and the system's pop-ups and buttons are capsules like them.
+    /// soft. Pop-ups, segments, fields and steppers are the system's.
     func aomButtonDefaults() -> some View {
-        buttonStyle(AOMSoftButtonStyle()).menuStyle(.aomSoft).buttonBorderShape(.capsule)
+        buttonStyle(AOMSoftButtonStyle()).menuStyle(.aomSoft)
     }
 
     /// A sheet or a popover with the page's buttons and menus. SwiftUI hands

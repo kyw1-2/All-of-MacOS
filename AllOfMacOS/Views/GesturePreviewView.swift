@@ -56,10 +56,10 @@ private struct GesturePreviewContent: View {
         VStack(spacing: 8) {
             ZStack {
                 // Trackpad body
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                     .fill(Color(nsColor: .darkGray).opacity(0.3))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                             .stroke(Color.gray.opacity(0.4), lineWidth: 1)
                     )
 
@@ -129,23 +129,12 @@ struct FingerDot: View {
 
     var body: some View {
         Circle()
-            .fill(
-                RadialGradient(
-                    colors: [
-                        themeColor.opacity(0.9),
-                        themeColor.opacity(0.4)
-                    ],
-                    center: .center,
-                    startRadius: 0,
-                    endRadius: size / 2
-                )
-            )
+            .fill(themeColor.opacity(0.7))
             .frame(width: size, height: size)
             .overlay(
                 Circle()
                     .stroke(themeColor, lineWidth: isClick ? 2 : 0.5)
             )
-            .shadow(color: themeColor.opacity(0.5), radius: 4)
             .opacity(opacity)
     }
 }
@@ -275,7 +264,7 @@ struct DoubleTapAnimation: View {
 
             // "x2" badge
             Text("x2")
-                .font(.system(.callout, design: .rounded, weight: .bold))
+                .font(.callout.weight(.bold))
                 .foregroundColor(themeColor)
                 .offset(y: 28)
                 .opacity(phase == 2 ? 1 : 0)
@@ -575,7 +564,7 @@ struct EdgeDragAnimation: View {
 
         ZStack {
             // Edge zone highlight
-            RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
+            RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                 .fill(themeColor.opacity(0.08))
                 .frame(width: 24, height: 110)
                 .offset(x: edgeX)
@@ -611,7 +600,7 @@ struct PositionClickAnimation: View {
     var body: some View {
         ZStack {
             // Zone highlight
-            RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
+            RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                 .fill(themeColor.opacity(pressing ? 0.25 : 0.08))
                 .frame(width: zoneW, height: zoneH)
                 .offset(x: zoneX, y: zoneY)

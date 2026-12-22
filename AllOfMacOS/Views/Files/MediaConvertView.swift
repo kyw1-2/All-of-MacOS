@@ -186,9 +186,7 @@ struct MediaConvertView: View {
     private var empty: some View {
         VStack(spacing: AOMSpace.x4) {
             HStack(spacing: AOMSpace.x3) {
-                AOMIconTile("film.fill", tint: .purple, size: AOMIcon.paneTile)
-                AOMIconTile("photo.fill", tint: .sky, size: AOMIcon.paneTile)
-                AOMIconTile("waveform", tint: .fuchsia, size: AOMIcon.paneTile)
+                ForEach(["film", "photo", "waveform"], id: \.self) { AOMTitleMark($0, font: .system(size: AOMDisplaySize.glyph)) }
             }
             VStack(spacing: AOMSpace.x1) {
                 Text("Drop videos, images or sounds").aomText(AOMFont.focus, AOMColor.text)

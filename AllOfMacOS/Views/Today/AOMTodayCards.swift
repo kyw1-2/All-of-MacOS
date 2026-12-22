@@ -215,9 +215,9 @@ struct AOMTodayRecentCard: View {
                     }
                 }
                 .frame(width: AOMSize.recentThumb.width, height: AOMSize.recentThumb.height)
-                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.dropZone, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: AOMRadius.dropZone, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5)
                 }
                 Text(capture.displayName).aomText(AOMFont.callout, AOMColor.text).lineLimit(1).truncationMode(.middle)
                     .frame(width: AOMSize.recentThumb.width, alignment: .leading)
@@ -376,7 +376,7 @@ struct AOMTodayActionTile: View {
             .padding(AOMSpace.x4)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.tile))
+        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.card))
         .help(help)
         .accessibilityLabel(title)
         .accessibilityValue(state == .running ? "Running" : failed ? "Last run failed" : note)
@@ -391,7 +391,7 @@ struct AOMQuickActionReorder: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .aomDropTarget(targeted, radius: AOMRadius.tile)
+            .aomDropTarget(targeted, radius: AOMRadius.card)
             .draggable(kind.rawValue)
             .dropDestination(for: String.self) { items, _ in
                 guard let dragged = items.first.flatMap(WorkspaceQuickActionKind.init(rawValue:)), dragged != kind else { return false }

@@ -557,7 +557,7 @@ extension QuickCommandPalette {
         }
         command("tool.mirror", "Mirror", "Check the camera and microphone before a meeting · 거울 카메라 확인", "video.fill",
                 keywords: "mirror camera webcam selfie microphone mic check preview meeting zoom 거울 카메라 웹캠 마이크 확인") { AOMMirror.shared.toggle() }
-        command("tool.cleaning", "Cleaning Mode", "Locks the keys and blacks out the screen for a minute · 청소 모드", "sparkles",
+        command("tool.cleaning", "Cleaning Mode", "Locks the keys and blacks out the screen for a minute · 청소 모드", "lock.display",
                 keywords: "clean cleaning keyboard lock wipe screen trackpad 청소 키보드 잠금 닦기 모드") { AOMCleaningMode.shared.start() }
         command("color.pick", "Pick Color", "A color on the screen, copied as \(AOMColorShelf.shared.format.title) · 색 추출", "eyedropper",
                 keywords: "color colour picker eyedropper hex rgb 색 색상 추출 스포이드 컬러") { AOMColorShelf.shared.pick() }
@@ -1193,8 +1193,8 @@ extension QuickCommandPalette {
         // 7.41 (UI/UX review L1): built here, listed last (`fallbackOrder`).
         let question = trimmed
         items.append(PaletteItem(id: "fallback.ai", title: "Ask \(ai.model.title) “\(question)”",
-                                 subtitle: "Sends this text to \(ai.model.title)", icon: "sparkles", section: .fallback,
-                                 primary: PaletteAction(title: "Ask \(ai.model.title)", symbol: "sparkles", effect: .stay) { askAI(question) },
+                                 subtitle: "Sends this text to \(ai.model.title)", icon: AOMSymbol.ask, section: .fallback,
+                                 primary: PaletteAction(title: "Ask \(ai.model.title)", symbol: AOMSymbol.ask, effect: .stay) { askAI(question) },
                                  placement: .fallback))
         if PaletteQuicklinks.match(query, in: quicklinks.links) == nil {
             for keyword in ["g", "n"] {

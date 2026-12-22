@@ -24,7 +24,7 @@ struct SystemHealthCard: View {
             score(health)
         }
         .padding(AOMSpace.x5)
-        .aomCardBackground(radius: AOMRadius.hero)
+        .aomCardBackground(radius: AOMRadius.panel)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Mac Health, \(health.score) of 100, \(health.word)")
 #if DEBUG || AOM_INTERNAL_PREVIEWS

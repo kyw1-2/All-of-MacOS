@@ -98,7 +98,7 @@ final class SwishGestureTooltip {
         background.blendingMode = .behindWindow
         background.state = .active
         background.wantsLayer = true
-        background.layer?.cornerRadius = 8
+        background.layer?.cornerRadius = AOMRadius.control
         background.layer?.masksToBounds = true
         label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         label.textColor = .labelColor

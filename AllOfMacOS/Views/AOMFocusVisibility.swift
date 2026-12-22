@@ -62,12 +62,12 @@ struct AOMFocusRingModifier: ViewModifier {
 
 extension View {
     /// 7.46 (DESIGN.md "Calm canvas, real objects"): the card of an object —
-    /// a clip, a capture, a tile. `AOMColor.object` with a hairline and a soft
-    /// shadow that lifts on hover; a selected card gets a 2 pt accent ring
+    /// a clip, a capture, a tile. `AOMColor.object` and the card's one shadow;
+    /// under the pointer its fill changes. A selected card gets a 2 pt accent ring
     /// just outside its edge (7.66; 3 pt before), grey while the window is inactive or `dimSelection`
     /// (the search field has the keyboard). No scale, ever.
     func aomObjectCard(selected: Bool = false, dimSelection: Bool = false,
-                       radius: CGFloat = AOMRadius.object) -> some View {
+                       radius: CGFloat = AOMRadius.card) -> some View {
         modifier(AOMObjectCard(selected: selected, dimSelection: dimSelection, radius: radius))
     }
 }
@@ -79,17 +79,12 @@ struct AOMObjectCard: ViewModifier {
     @State private var hovering = false
     @Environment(\.controlActiveState) private var activeState
     @Environment(\.aomContrast) private var contrast
-    @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let dark = scheme == .dark
         content
             .clipShape(shape)
-            .background {
-                AOMCardFill(shape: shape, hovering: hovering, fill: AOMColor.object)
-                    .shadow(color: .black.opacity(dark ? (hovering ? 0.36 : 0.20) : 0), radius: hovering ? 10 : 4, y: hovering ? 4 : 1)
-            }
+            .background { AOMCardFill(shape: shape, fill: hovering ? AOMColor.groupHover : AOMColor.object) }
             .overlay {
                 if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
             }

@@ -90,7 +90,7 @@ struct ClickHintsDetail: View {
             AOMSection("Enhanced Accessibility",
                        help: "Chrome, Edge, Brave, Arc and Electron apps such as VS Code, Slack, Discord and Notion build their accessibility tree only when an assistive app asks. For the apps listed here, AOM asks before reading: Electron apps through AXManualAccessibility, which has no side effects; other Chromium apps through AXEnhancedUserInterface, the flag VoiceOver uses, which can slow their window moves, so AOM sets it only while hints are shown and puts it back.",
                        footer: "Add an app only when its buttons get no hints. The first hints in it can take a moment longer.") {
-                ClickHintsAppList(bundleIDs: $apps.enhanced, noun: "Enhanced", emptySymbol: "sparkles",
+                ClickHintsAppList(bundleIDs: $apps.enhanced, noun: "Enhanced", emptySymbol: "cursorarrow.click.2",
                                   emptyMessage: "No apps yet. Add one whose buttons get no hints.", prefersWebApps: true)
             }
 

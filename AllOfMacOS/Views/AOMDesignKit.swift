@@ -104,8 +104,7 @@ extension View {
     /// Use for floating functional information, never a page or a card.
     func aomChrome(radius: CGFloat = AOMRadius.panel, interactive: Bool = false,
                    role: AOMFloatingRole = .panel, inWindow: Bool = true) -> some View {
-        buttonBorderShape(.capsule)
-            .modifier(AOMChromeSurface(radius: radius, interactive: interactive, role: role, inWindow: inWindow))
+        modifier(AOMChromeSurface(radius: radius, interactive: interactive, role: role, inWindow: inWindow))
     }
 
     /// Primary action (6.0): the accent-filled AOM button. Use for the one
@@ -126,7 +125,7 @@ extension View {
         } else if prominent {
             buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
         } else {
-            buttonStyle(.bordered).buttonBorderShape(.capsule)
+            buttonStyle(.bordered)
         }
     }
 
@@ -155,8 +154,7 @@ extension View {
     /// Floating chrome (panels, HUDs, bars) in the shared AOM material.
     func aomFloatingSurface(_ role: AOMFloatingRole = .panel, radius: CGFloat = AOMRadius.panel,
                             inWindow: Bool = false, systemGlass: Bool = false) -> some View {
-        buttonBorderShape(.capsule)
-            .modifier(AOMFloatingSurface(role: role, radius: radius, inWindow: inWindow, systemGlass: systemGlass))
+        modifier(AOMFloatingSurface(role: role, radius: radius, inWindow: inWindow, systemGlass: systemGlass))
     }
 }
 
@@ -220,8 +218,8 @@ struct AOMCardLink: View {
             .aomText(AOMFont.callout.weight(.medium), hovering ? AOMColor.text : AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.x2)
             .frame(minHeight: AOMIcon.row + AOMSpace.x0_5)
-            .background(hovering ? AOMColor.track : .clear, in: Capsule())
-            .contentShape(Capsule())
+            .background(hovering ? AOMColor.track : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

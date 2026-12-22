@@ -33,7 +33,7 @@ struct ClipboardEditorSheet: View {
                 if text.utf8.count > ClipboardStore.maximumEntryBytes {
                     Text("Text exceeds the item size limit").font(AOMFont.caption).foregroundStyle(AOMColor.dangerText)
                 }
-            } else { TextField("Name", text: $text).textFieldStyle(.aom).focused($inputFocused) }
+            } else { TextField("Name", text: $text).textFieldStyle(.roundedBorder).focused($inputFocused) }
             if case .newBoard = request.operation {
                 HStack(spacing: AOMSpace.x3) {
                     Text("Color").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
@@ -203,7 +203,7 @@ struct ClipboardPreviewSheet: View {
                 }.help("Close Preview (Space / Esc)").accessibilityLabel("Close Preview")
                 if isEditingTitle {
                     TextField("Title", text: $editedTitle)
-                        .textFieldStyle(.aom)
+                        .textFieldStyle(.roundedBorder)
                         .font(AOMFont.callout.weight(.semibold))
                         .focused($titleFocused)
                         .onSubmit { commitTitle() }

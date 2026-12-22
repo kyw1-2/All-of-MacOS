@@ -31,9 +31,9 @@ struct AOMRecapPoster: View {
         .padding(AOMSpace.x6)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background {
-            RoundedRectangle(cornerRadius: AOMRadius.hero, style: .continuous)
-                .fill(contrast == .increased ? AnyShapeStyle(AOMTint.roseHero.bottomColor) : AnyShapeStyle(AOMTint.roseHero.hero))
-                .shadow(color: AOMColor.cardShadow.opacity(exporting ? 0 : 0.16), radius: 14, y: 6)
+            RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous)
+                .fill(AOMTint.color(AOMTint.poster))
+                .aomCardShadow(!exporting)
         }
         .overlay(alignment: .topTrailing) {
             if let save, !exporting {

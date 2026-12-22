@@ -34,9 +34,9 @@ struct ClipboardImageInspector: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                 ForEach(Array(matches.enumerated()), id: \.offset) { _, box in
                     let rect = ClipboardImageText.viewRect(for: box, in: fitted).insetBy(dx: -AOMSpace.x0_5, dy: -1)
-                    RoundedRectangle(cornerRadius: AOMRadius.keycap - 1, style: .continuous)
+                    RoundedRectangle(cornerRadius: AOMRadius.control - 1, style: .continuous)
                         .fill(AOMFeatureColor.findHighlight.opacity(0.32))
-                        .overlay(RoundedRectangle(cornerRadius: AOMRadius.keycap - 1, style: .continuous)
+                        .overlay(RoundedRectangle(cornerRadius: AOMRadius.control - 1, style: .continuous)
                             .strokeBorder(AOMFeatureColor.findHighlight, lineWidth: 1.5))
                         .frame(width: max(AOMSpace.x1, rect.width), height: max(AOMSpace.x1, rect.height))
                         .position(x: rect.midX, y: rect.midY)
@@ -167,9 +167,9 @@ struct ClipboardImageMatchOverlay: View {
             let fitted = ClipboardImageText.fittedRect(imageSize: imageSize, in: CGRect(origin: .zero, size: geometry.size))
             ForEach(Array(ClipboardImageText.matchBoxes(in: lines, terms: terms, limit: 40).enumerated()), id: \.offset) { _, box in
                 let rect = ClipboardImageText.viewRect(for: box, in: fitted).insetBy(dx: -1.5, dy: -1)
-                RoundedRectangle(cornerRadius: AOMRadius.keycap - 2, style: .continuous)
+                RoundedRectangle(cornerRadius: AOMRadius.control - 2, style: .continuous)
                     .fill(AOMFeatureColor.findHighlight.opacity(0.35))
-                    .overlay(RoundedRectangle(cornerRadius: AOMRadius.keycap - 2, style: .continuous)
+                    .overlay(RoundedRectangle(cornerRadius: AOMRadius.control - 2, style: .continuous)
                         .strokeBorder(AOMFeatureColor.findHighlight, lineWidth: 1))
                     .frame(width: max(3, rect.width), height: max(3, rect.height))
                     .position(x: rect.midX, y: rect.midY)

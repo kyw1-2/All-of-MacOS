@@ -407,7 +407,7 @@ extension View {
     /// A small label on top of a picture or a colour swatch (image size, a
     /// quick-paste number): an opaque raised plate with a hairline, cheaper
     /// to draw than a material in a scrolling shelf and readable on any media.
-    func aomMediaBadge(radius: CGFloat = AOMRadius.keycap) -> some View { modifier(AOMMediaBadge(radius: radius)) }
+    func aomMediaBadge(radius: CGFloat = AOMRadius.control) -> some View { modifier(AOMMediaBadge(radius: radius)) }
 }
 
 private struct AOMInPanelCapsule: ViewModifier {
@@ -450,20 +450,12 @@ enum AOMCraftColor {
     static let rowHover = AOMColor.chromeHover
     static let hairline = AOMColor.hairline
     static let panelRim = AOMColor.chromeRim
-    static let specularEdge = AOMColor.lighterEdge
     static let ink = AOMColor.text
     static let inkSecondary = AOMColor.textGuide
     static let launcherBaseOpaque = AOMColor.canvas
     static let selection = AOMColor.chromeSelection
     static let well = AOMColor.chromeWell
     static let codeWell = AOMColor.sunken
-}
-
-enum AOMCraftRadius {
-    static let launcherPanel = AOMRadius.launcherFrame
-    static let floatingPanel = AOMRadius.floatingPanel
-    static let row = AOMRadius.dropZone
-    static let control = AOMRadius.well
 }
 
 enum AOMCraftMotion {
@@ -577,7 +569,7 @@ struct AOMProgressiveHydration<Placeholder: View, Content: View>: View {
 }
 
 extension View {
-    func aomFloatingGlass(radius: CGFloat = AOMCraftRadius.floatingPanel, systemGlass: Bool = false) -> some View {
+    func aomFloatingGlass(radius: CGFloat = AOMRadius.panel, systemGlass: Bool = false) -> some View {
         modifier(AOMFloatingGlassModifier(radius: radius, systemGlass: systemGlass))
     }
 
@@ -585,7 +577,7 @@ extension View {
         modifier(AOMContentSurfaceModifier(radius: radius, padding: padding))
     }
 
-    func aomCalmHover(radius: CGFloat = AOMCraftRadius.row) -> some View {
+    func aomCalmHover(radius: CGFloat = AOMRadius.well) -> some View {
         modifier(AOMCalmHoverModifier(radius: radius))
     }
 }

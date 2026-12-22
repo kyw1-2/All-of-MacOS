@@ -813,7 +813,7 @@ struct StatisticsView: View {
                 BarMark(x: .value(unit, bucket.start, unit: series.unit),
                         y: .value("Runs", bucket.runs), width: .ratio(0.65))
                     .foregroundStyle(Self.barColor(isSelected: bucket.id == selected?.id, anySelected: selected != nil))
-                    .cornerRadius(AOMRadius.keycap)
+                    .cornerRadius(AOMRadius.control)
                     .accessibilityLabel(series.detailLabel(for: bucket.start))
                     .accessibilityValue("\(bucket.runs) run\(bucket.runs == 1 ? "" : "s")")
             }

@@ -179,51 +179,41 @@ final class AOM90ThemeTests: XCTestCase {
         XCTAssertLessThan(Self.rgb(hover).r, Self.rgb(AOMThemePalette.resolved(.group, dark: false, increased: false)).r)
     }
 
-    /// Page margins and section gaps grow; every button and field is a
-    /// capsule and a card is rounder than anything inside it.
+    /// Page margins and section gaps grow. Four corners, each concentric with
+    /// the next; the one filled button is a capsule and no other is (9.0-o).
     func testNineOhSpacingAndRadii() {
         XCTAssertEqual(AOMSpace.pageMargin, 28)
         XCTAssertEqual(AOMSpace.sectionGap, 28)
+        XCTAssertEqual(AOMRadius.steps, [8, 12, 18, 26])
         for size in [ControlSize.mini, .small, .regular, .large, .extraLarge] {
-            XCTAssertEqual(AOMButtonMetrics.radius(size), AOMButtonMetrics.height(size) / 2)
+            XCTAssertEqual(AOMButtonMetrics.radius(size, prominent: true), AOMButtonMetrics.height(size) / 2)
+            XCTAssertEqual(AOMButtonMetrics.radius(size, prominent: false), AOMRadius.control)
         }
-        let steps = [AOMRadius.keycap, AOMRadius.control, AOMRadius.well, AOMRadius.dropZone, AOMRadius.object, AOMRadius.card, AOMRadius.hero]
-        XCTAssertEqual(steps, steps.sorted())
-        XCTAssertGreaterThanOrEqual(AOMRadius.card, 20)
         XCTAssertGreaterThanOrEqual(AOMSpace.rowInset, 16, "nothing in a row reaches into a card's round corner")
-        XCTAssertEqual(AOMRadius.concentric(AOMRadius.card, inset: 4), AOMRadius.card - 4)
+        // What sits inside a corner takes the next step down, never a fifth radius.
+        XCTAssertEqual(AOMRadius.concentric(AOMRadius.panel, inset: 8), AOMRadius.card)
+        XCTAssertEqual(AOMRadius.concentric(AOMRadius.card, inset: 4), AOMRadius.well)
+        XCTAssertEqual(AOMRadius.concentric(AOMRadius.control, inset: 4), AOMRadius.control)
         XCTAssertEqual(AOMSize.windowMinWidth, 980)
         XCTAssertEqual(AOMMotion.islandTransientSeconds, 1.6)
     }
 
-    /// Guide text keeps 4.5:1 on every page's own light, where the header
-    /// starts under the toolbar, in Light and Dark.
-    func testTextReadsOnEveryPagesWash() {
-        AOMThemePalette.use(.standard)
-        // The toolbar and the page's top margin are above the first words.
-        let down = Double((52 + AOMSpace.pageTop) / AOMTint.washHeight)
-        for dark in [false, true] {
-            let ground = Self.rgb(AOMThemePalette.resolved(.canvas, dark: dark, increased: false))
-            let ink = Self.rgb(AOMThemePalette.resolved(.textGuide, dark: dark, increased: false))
-            let alpha = AOMTint.washAlpha(dark: dark) * (1 - down)
-            for tint in AOMMainTab.allCases.compactMap(\.identity.tint) + AOMDaySky.Phase.allCases.map(AOMTint.daylight) {
-                let light = dark ? tint.bottom : tint.top
-                func mixed(_ base: Double, _ shift: UInt32) -> Double { base + (Double(light >> shift & 0xFF) / 255 - base) * alpha }
-                let page = AOMRGB(mixed(ground.r, 16), mixed(ground.g, 8), mixed(ground.b, 0))
-                XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(ink, page), 4.5, "\(String(light, radix: 16)) dark: \(dark)")
-            }
-        }
-    }
-
-    /// Every tool has its own tile, and a tile's light comes from above.
-    func testIconTilesAreDistinctAndLitFromAbove() {
+    /// Every tool has its own flat tile, its white symbol is 3:1 on it (WCAG
+    /// 1.4.11), and no two are close enough to mix up at 22 pt.
+    func testIconTilesAreDistinctAndTheirSymbolsRead() {
         let tints = AOMMainTab.allCases.compactMap(\.identity.tint)
         XCTAssertEqual(tints.count, AOMMainTab.allCases.count)
-        XCTAssertEqual(Set(tints).count, tints.count, "two tools share a tile")
-        func luminance(_ value: UInt32) -> Double {
-            AOMColorMath.luminance(AOMRGB(Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255))
+        func rgb(_ value: UInt32) -> AOMRGB {
+            AOMRGB(Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
         }
-        for tint in tints { XCTAssertGreaterThan(luminance(tint.top), luminance(tint.bottom)) }
+        for (index, tint) in tints.enumerated() {
+            XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(AOMRGB(1, 1, 1), rgb(tint.bottom)), 3, String(tint.bottom, radix: 16))
+            XCTAssertGreaterThan(AOMColorMath.luminance(rgb(tint.top)), AOMColorMath.luminance(rgb(tint.bottom)))
+            for other in tints[(index + 1)...] {
+                XCTAssertGreaterThanOrEqual(AOMColorMath.distance(rgb(tint.bottom), rgb(other.bottom)), 0.08,
+                                            "\(String(tint.bottom, radix: 16)) and \(String(other.bottom, radix: 16))")
+            }
+        }
     }
 
     private static func rgb(_ color: NSColor) -> AOMRGB {

@@ -807,7 +807,7 @@ private struct SelectionView: View {
                 // Cut out the hovered window from the dimming layer
                 Path { path in
                     path.addRect(CGRect(origin: .zero, size: size))
-                    path.addRoundedRect(in: target.localRect, cornerSize: CGSize(width: 8, height: 8),
+                    path.addRoundedRect(in: target.localRect, cornerSize: CGSize(width: AOMRadius.control, height: AOMRadius.control),
                                         style: .continuous)
                 }
                 .fill(Color.black.opacity(0.42), style: FillStyle(eoFill: true))
@@ -824,16 +824,15 @@ private struct SelectionView: View {
     @ViewBuilder
     private func windowHighlight(target: WindowCandidate) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                 .fill(Color.accentColor.opacity(0.18))
                 .frame(width: target.localRect.width, height: target.localRect.height)
                 .position(x: target.localRect.midX, y: target.localRect.midY)
 
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                 .stroke(Color.accentColor, lineWidth: 2.5)
                 .frame(width: target.localRect.width, height: target.localRect.height)
                 .position(x: target.localRect.midX, y: target.localRect.midY)
-                .shadow(color: Color.accentColor.opacity(0.4), radius: 6, y: 2)
 
             // Window Information Pill (App Name, Window Title, Dimensions)
             HStack(spacing: 6) {
@@ -962,9 +961,9 @@ private struct SelectionView: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
-        .background(.ultraThinMaterial, in: Capsule())
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
         .environment(\.colorScheme, .dark)
-        .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).stroke(Color.white.opacity(0.25), lineWidth: 0.5))
         .shadow(color: Color.black.opacity(0.35), radius: 10, y: 3)
         .padding(.top, 24)
         .allowsHitTesting(false)
@@ -1002,7 +1001,7 @@ private struct SelectionView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
-                .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous))
+                .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 .position(x: pointer.x + 52, y: pointer.y + 16)
         }
         .allowsHitTesting(false)
@@ -1209,7 +1208,7 @@ private struct AllInOneToolbar: View {
                                   action: onCancel)
             }
             .padding(6)
-            .aomFloatingSurface(.bar, radius: AOMRadius.bar, systemGlass: true)
+            .aomFloatingSurface(.bar, radius: AOMRadius.card, systemGlass: true)
             // Overlaid so opening the list never moves the toolbar itself.
             .overlay(alignment: opensUpward ? .bottomTrailing : .topTrailing) {
                 if state.ratioMenuOpen {
@@ -1269,7 +1268,7 @@ private struct AllInOneToolbar: View {
                 .accessibilityLabel("Selection height in pixels")
                 .help("Height in pixels")
         }
-        .textFieldStyle(.aomCompact)
+        .textFieldStyle(.roundedBorder)
         .font(.system(.body).monospacedDigit())
         .multilineTextAlignment(.center)
         .frame(width: 136)
@@ -1356,7 +1355,7 @@ private struct SelectionRatioList: View {
                         .disabled(customRatio == nil)
                         .help("Lock the selection to this custom ratio")
                 }
-                .textFieldStyle(.aomCompact)
+                .textFieldStyle(.roundedBorder)
                 .font(.system(.callout).monospacedDigit())
                 .frame(width: 168)
                 .padding(.horizontal, 6).padding(.vertical, 4)
@@ -1370,7 +1369,7 @@ private struct SelectionRatioList: View {
         }
         .padding(6)
         .frame(width: 184)
-        .aomFloatingSurface(.bar, radius: AOMRadius.bar)
+        .aomFloatingSurface(.bar, radius: AOMRadius.card)
         .shadow(color: .black.opacity(0.35), radius: 10, y: 3)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Aspect ratio list")
@@ -1421,8 +1420,8 @@ private struct ToolbarIconButton: View {
                 .frame(width: 34, height: 30)
                 .foregroundStyle(selected ? Color.white : Color.primary)
                 .background(selected ? Color.accentColor : hovering ? Color.white.opacity(0.12) : .clear,
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -1462,8 +1461,8 @@ private struct MagnifierView: View {
                     .shadow(color: .black.opacity(0.8), radius: 0.5)
             }
             .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.35), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).stroke(Color.white.opacity(0.35), lineWidth: 1))
 
             Text("\(Int((pointer.x * screen.backingScaleFactor).rounded())), \(Int((pointer.y * screen.backingScaleFactor).rounded()))")
                 .aomText(.system(.subheadline, design: .rounded, weight: .medium).monospacedDigit(), .white)
@@ -1471,7 +1470,7 @@ private struct MagnifierView: View {
                 .background(.black.opacity(0.8), in: Capsule())
         }
         .padding(4)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
         .accessibilityHidden(true)
     }
 

@@ -63,8 +63,8 @@ struct AOMQRCodeView: View {
             .frame(width: AOMSize.qrCode, height: AOMSize.qrCode)
             .padding(AOMSpace.x3)
             // Always on white, so a phone reads it in Dark too.
-            .background(.white, in: RoundedRectangle(cornerRadius: AOMRadius.hero, style: .continuous))
-            .shadow(color: AOMColor.cardShadow.opacity(0.10), radius: 12, y: 4)
+            .background(.white, in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
+            .aomCardShadow()
             Text(text).aomText(AOMFont.body, AOMColor.textGuide).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
             HStack(spacing: AOMSpace.x2) {
                 Button("Save as Image…", action: save)
@@ -106,7 +106,7 @@ struct AOMTimersSection: View {
                     Button("\(minutes) min") { start(minutes) }.controlSize(.large)
                 }
                 Spacer(minLength: 0)
-                TextField("Name", text: $label).textFieldStyle(.aom).frame(width: AOMSpace.x12 * 3)
+                TextField("Name", text: $label).textFieldStyle(.roundedBorder).frame(width: AOMSpace.x12 * 3)
             }
             .padding(AOMSpace.x3)
             ForEach(timers) { timer in AOMTimerRow(timer: timer) }

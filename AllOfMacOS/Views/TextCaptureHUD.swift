@@ -322,7 +322,7 @@ struct TextCaptureHUDView: View {
         }
         .padding(AOMSpace.x3)
         .frame(width: AOMFeatureSize.textHUDWidth)
-        .aomFloatingSurface(.hud, radius: AOMRadius.hud)
+        .aomFloatingSurface(.hud, radius: AOMRadius.panel)
         .onHover(perform: onHover)
     }
 

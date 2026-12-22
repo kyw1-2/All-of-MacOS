@@ -170,7 +170,7 @@ enum PaletteRoute: Hashable {
         case .battery: return "battery.75percent"
         case .menuBarItems: return "menubar.rectangle"
         case .browserTabs: return "square.on.square"
-        case .ai: return "sparkles"
+        case .ai: return AOMSymbol.ask
         case .aiModels: return "cpu"
         case .aiRecords: return "tray.full"
         case .confirm: return "exclamationmark.triangle"

@@ -781,7 +781,7 @@ struct RemoteFilesView: View {
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 .padding(8)
                 .frame(maxWidth: .infinity)
-                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 .dropDestination(for: URL.self) { files, _ in
                     let local = files.filter(\.isFileURL)
                     guard model.busy == nil, !local.isEmpty else { return false }

@@ -152,7 +152,7 @@ struct AOMTodaySection<Alerts: View, Actions: View, Ideas: View>: View {
     private var readyRow: some View {
         Button { openPage(.insights) } label: {
             HStack(spacing: AOMSpace.x3) {
-                AOMIconTile("sparkles", tint: .sunrise, size: AOMIcon.launcherTile)
+                AOMIconTile("switch.2", tint: .sunrise, size: AOMIcon.launcherTile)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("\(readyCount) features are ready to turn on").aomText(AOMFont.headline, AOMColor.text)
                     Text("Nothing turns on until you choose it").aomText(AOMFont.callout, AOMColor.textGuide)

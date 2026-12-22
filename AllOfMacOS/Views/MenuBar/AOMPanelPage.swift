@@ -17,9 +17,6 @@ struct AOMPanelPagesView: View {
     let quickActions: [AOMPanelQuickAction]
     /// Live sessions (recording, Keep Awake, muted mic) with their Stop.
     let sessions: [AOMPanelSession]
-    @Namespace private var thumb
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
@@ -41,30 +38,9 @@ struct AOMPanelPagesView: View {
     }
 
     private var pages: some View {
-        HStack(spacing: 0) {
-            ForEach(AOMPanelPage.allCases) { item in
-                let chosen = page == item
-                Button { withAnimation(reduceMotion ? nil : AOMMotion.quickCurve) { page = item } } label: {
-                    Text(item.title)
-                        .aomText(AOMFont.body.weight(chosen ? .semibold : .medium), chosen ? AOMColor.text : AOMColor.textGuide)
-                        .frame(maxWidth: .infinity, minHeight: AOMSize.rowSingle)
-                        .background {
-                            if chosen {
-                                Capsule().fill(scheme == .dark ? AnyShapeStyle(Color.white.opacity(0.2)) : AnyShapeStyle(AOMColor.overlaySurface))
-                                    .shadow(color: AOMColor.cardShadow.opacity(0.14), radius: 2, y: 1)
-                                    .matchedGeometryEffect(id: "page", in: thumb)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(.aomSelected(chosen, base: .isButton))
-            }
-        }
-        .padding(AOMSpace.x0_5)
-        .background(AOMMenuBarPanelStyle.controlFill, in: Capsule())
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Panel page")
+        AOMSegmented("Panel page", selection: $page, fills: true, AOMPanelPage.allCases) { Text($0.title).tag($0) }
+            .labelsHidden()
+            .controlSize(.large)
     }
 
     private var footer: some View {
@@ -418,7 +394,7 @@ struct AOMToolsPage: View {
             return AOMTileState(title: "Color", subtitle: "Pick one", symbol: "eyedropper", isOn: nil, tint: .fuchsia,
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { AOMColorShelf.shared.pick() } })
         case "cleaning":
-            return AOMTileState(title: "Clean", subtitle: "Lock the keys", symbol: "sparkles", isOn: nil, tint: .sky,
+            return AOMTileState(title: "Clean", subtitle: "Lock the keys", symbol: "lock.display", isOn: nil, tint: .sky,
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { AOMCleaningMode.shared.start() } })
         default:
             return AOMTileState(title: id, subtitle: "", symbol: "questionmark", isOn: nil, run: {})

@@ -63,7 +63,7 @@ struct CapturePreviewContent: View {
                     Label(isVideo ? "Edit Recording" : "Annotate", systemImage: isVideo ? "film.stack" : "pencil")
                         .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                         .padding(.horizontal, AOMSpace.x3).frame(height: AOMFeatureSize.barControlHeight)
-                        .background(AOMColor.track, in: Capsule())
+                        .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 }
                 .keyboardShortcut("e", modifiers: .command)
                 .disabled(isVideo && entry.savedCaptureURL == nil)
@@ -71,7 +71,7 @@ struct CapturePreviewContent: View {
                     Text("Save as…").font(AOMFont.headline)
                         .foregroundStyle(AOMColor.onAccent(AOMColor.accent))
                         .padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
-                        .background(AOMColor.accent, in: Capsule())
+                        .background(AOMColor.accent, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 }.keyboardShortcut("s", modifiers: .command)
                     .disabled(isVideo && entry.savedCaptureURL == nil)
             }
@@ -95,7 +95,7 @@ struct CapturePreviewContent: View {
                             .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowSingle)
                     }
                     .menuStyle(.borderlessButton).fixedSize()
-                    .background(AOMColor.track, in: Capsule())
+                    .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                     .help("Zoom")
                 }
                 Spacer(minLength: AOMSpace.x2)
@@ -107,7 +107,7 @@ struct CapturePreviewContent: View {
                 if entry.savedCaptureURL != nil {
                     CaptureShareButton(entry: entry)
                         .frame(width: AOMFeatureSize.barButtonWidth - AOMSpace.x0_5, height: AOMSize.rowSingle)
-                        .background(AOMColor.track, in: Capsule())
+                        .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 }
                 Button { copy() } label: {
                     previewAction("doc.on.doc.fill")
@@ -173,8 +173,8 @@ struct CapturePreviewContent: View {
         Image(systemName: symbol).font(AOMFont.body.weight(.medium))
             .foregroundStyle(AOMColor.text)
             .frame(width: AOMFeatureSize.barButtonWidth - AOMSpace.x0_5, height: AOMSize.rowSingle)
-            .background(AOMColor.track, in: Capsule())
-            .contentShape(Capsule())
+            .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
     }
 
     @ViewBuilder private var canvas: some View {
@@ -523,8 +523,8 @@ struct CaptureDragHandle: View {
         }
         .foregroundStyle(AOMColor.textGuide).padding(.horizontal, AOMSpace.x3 + AOMSpace.x0_5)
         .frame(height: AOMFeatureSize.barControlHeight)
-        .background(AOMColor.track, in: Capsule())
-        .overlay(Capsule().strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+        .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
         .accessibilityLabel("Drag image to another app")
     }
 }

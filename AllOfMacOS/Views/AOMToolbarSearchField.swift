@@ -27,7 +27,7 @@ struct AOMToolbarSearchItem: ToolbarContent {
 }
 
 /// The same field inside a page, as a soft capsule with the accent round it
-/// while it has the keyboard, like the page's other fields (`AOMFieldStyle`).
+/// while it has the keyboard: a page has one search, and a capsule says which.
 struct AOMPageSearchField: View {
     @Binding var text: String
     let prompt: String

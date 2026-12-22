@@ -40,7 +40,7 @@ struct ClipNotesTagsEditor: View {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "tag").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
                 TextField("Add tag", text: $tagInput)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .frame(width: 140)
                     .focused($tagFocused)
                     .onSubmit { addTyped() }

@@ -88,7 +88,7 @@ struct AnnotationDropZoneOverlay: View {
         GeometryReader { geometry in
             let size = geometry.size
             ZStack {
-                RoundedRectangle(cornerRadius: AOMRadius.keycap, style: .continuous)
+                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                     .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                 ForEach(AnnotationCombinePlacement.allCases) { placement in
                     arrow(placement, highlighted: placement == active)

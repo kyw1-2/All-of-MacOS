@@ -667,17 +667,17 @@ extension QuickCommandPalette {
                                        pop(); screens.show("Paste Stack · \(state.stack.count) queued")
                                    }))
         }
-        var ask = screenRow("send.ask", "Ask \(ai.model.title)…", "Opens Ask AI with the text; add your question", icon: "sparkles",
+        var ask = screenRow("send.ask", "Ask \(ai.model.title)…", "Opens Ask AI with the text; add your question", icon: AOMSymbol.ask,
                             group: "AI", primary: PaletteAction(title: "Ask", effect: .stay) {
                                 AOMLauncherController.shared.reveal()
                                 pop(); push(.ai); query = text
                             })
-        ask.identity = AOMIdentity(symbol: "sparkles", color: AOMColor.accent)
+        ask.identity = AOMIdentity(symbol: AOMSymbol.ask, color: AOMColor.accent)
         items.append(ask)
         for command in PaletteAICommand.all where command.needsSelection {
             guard let prompt = PaletteAICommand.fill(command.template, selection: text, clipboard: text) else { continue }
             items.append(screenRow("send.ai.\(command.id)", command.title, ai.model.title, icon: command.symbol, group: "AI",
-                                   primary: PaletteAction(title: "Ask", symbol: "sparkles", effect: .stay) { pop(); askAI(prompt) }))
+                                   primary: PaletteAction(title: "Ask", symbol: AOMSymbol.ask, effect: .stay) { pop(); askAI(prompt) }))
         }
         for keyword in ["g", "n"] {
             guard let link = quicklinks.links.first(where: { $0.isEnabled && $0.keyword == keyword }),

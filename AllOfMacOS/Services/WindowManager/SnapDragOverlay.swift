@@ -17,7 +17,7 @@ final class SnapDragOverlay {
                                   width: bounds.width * zone.hotWidth,
                                   height: bounds.height * zone.hotHeight)
                 let active = zone.id == activeID
-                let path = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
+                let path = NSBezierPath(roundedRect: rect, xRadius: AOMRadius.well, yRadius: AOMRadius.well)
                 NSColor.controlAccentColor.withAlphaComponent(active ? 0.30 : 0.17).setFill()
                 path.fill()
                 NSColor.controlAccentColor.withAlphaComponent(active ? 0.95 : 0.70).setStroke()
@@ -33,7 +33,7 @@ final class SnapDragOverlay {
                                       y: rect.midY - size.height / 2), withAttributes: attrs)
             }
             if let (frame, name) = target {
-                let path = NSBezierPath(roundedRect: frame, xRadius: 10, yRadius: 10)
+                let path = NSBezierPath(roundedRect: frame, xRadius: AOMRadius.well, yRadius: AOMRadius.well)
                 NSColor.systemGreen.withAlphaComponent(0.19).setFill(); path.fill()
                 NSColor.systemGreen.withAlphaComponent(0.88).setStroke()
                 path.lineWidth = 3; path.stroke()

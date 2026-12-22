@@ -102,7 +102,7 @@ struct ContinuousValueBindingEditor: View {
                     AOMSettingRow("App", indent: true,
                                   help: "The app's bundle ID, such as com.apple.Music. Leave it empty to follow the frontmost app.") {
                         TextField("App bundle ID (empty = frontmost app)", text: field(\.appBundleID))
-                            .textFieldStyle(.aom)
+                            .textFieldStyle(.roundedBorder)
                             .frame(width: AOMRowControlMetrics.fieldWidth)
                     }
                 }

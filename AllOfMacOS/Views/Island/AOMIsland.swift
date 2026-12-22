@@ -40,7 +40,7 @@ struct AOMIslandBody: View {
     }
     private var radius: CGFloat {
         switch mode {
-        case .expanded: AOMRadius.islandExpanded
+        case .expanded: AOMRadius.panel
         default: min(rect.height / 2, geometry.notched ? 12 : rect.height / 2)
         }
     }

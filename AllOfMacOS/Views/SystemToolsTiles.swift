@@ -123,7 +123,7 @@ struct SystemToolTile: View {
         .padding(AOMSpace.x4)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .aomObjectCard()
-        .aomDropTarget(dropTargeted, radius: AOMRadius.object)
+        .aomDropTarget(dropTargeted, radius: AOMRadius.card)
         .modifier(SystemToolDropModifier(dropApp: dropApp, targeted: $dropTargeted))
         .contextMenu {
             Button(actionTitle) { run() }.disabled(isRunning)
@@ -174,7 +174,7 @@ struct SystemToggleTile: View {
             SystemToolFavoriteButton(title: info.title, selected: isFavorite, action: toggleFavorite)
                 .padding(.trailing, AOMSpace.x1)
         }
-        .aomCardBackground(radius: AOMRadius.tile)
+        .aomCardBackground(radius: AOMRadius.card)
         .accessibilityElement(children: .contain)
     }
 
@@ -182,14 +182,15 @@ struct SystemToggleTile: View {
         Button(action: run) {
             HStack(spacing: AOMSpace.x3) {
                 ZStack {
-                    Circle().fill(isOn && !isRunning ? AnyShapeStyle(info.group.tint.tile) : AnyShapeStyle(AOMColor.sunken))
+                    // On is the accent here as on every switch.
+                    Circle().fill(isOn && !isRunning ? AOMColor.accent : AOMColor.sunken)
                     if isRunning {
                         ProgressView().controlSize(.small)
                     } else {
                         Image(systemName: info.symbol)
                             .font(AOMFont.headline)
                             .symbolRenderingMode(.monochrome)
-                            .foregroundStyle(isOn ? Color.white : AOMColor.textSecondary)
+                            .foregroundStyle(isOn ? AOMColor.onAccent(AOMColor.accent) : AOMColor.textSecondary)
                     }
                 }
                 .frame(width: Self.glyph, height: Self.glyph)
@@ -211,7 +212,7 @@ struct SystemToggleTile: View {
             .padding(.vertical, AOMSpace.x1)
             .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
         }
-        .buttonStyle(SystemTileButtonStyle(radius: AOMRadius.tile))
+        .buttonStyle(SystemTileButtonStyle(radius: AOMRadius.card))
         .disabled(isRunning)
         .help(info.help)
         .contextMenu {

@@ -115,7 +115,7 @@ struct AOMColorStudioView: View {
         .foregroundStyle(ink)
         .padding(AOMSpace.x5)
         .frame(maxWidth: .infinity, minHeight: AOMSize.colorWell, alignment: .bottomLeading)
-        .aomCardBackground(radius: AOMRadius.hero, fill: current.color)
+        .aomCardBackground(radius: AOMRadius.panel, fill: current.color)
         .accessibilityElement(children: .contain)
     }
 
@@ -178,7 +178,7 @@ struct AOMColorStudioView: View {
                 Text("Picked").aomText(AOMFont.section, AOMColor.text)
                 Spacer(minLength: 0)
                 TextField("#1D70F0", text: $typed)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .frame(width: AOMSpace.x12 * 2)
                     .onSubmit { if let color = AOMColorFormat.parse(typed) { shelf.add(color); chosen = color; typed = "" } }
                     .accessibilityLabel("Add a hex color")

@@ -115,7 +115,6 @@ struct AOMMainShell<Content: View>: View {
         }
         .background { AOMWorkspaceBackground() }
         .modifier(AOMShellTitle())
-        .modifier(AOMToolbarBlend())
         .toolbar { shellToolbar(launcherKeys: launcherKeys) }
     }
 
@@ -238,46 +237,6 @@ private struct AOMShellTitle: ViewModifier {
             .navigationTitle(navigation.selected.title)
             .navigationSubtitle(subtitles.values[navigation.selected] ?? "")
     }
-}
-
-/// Capture, Clipboard and Folder Rules keep their top in place while a part
-/// below it scrolls. macOS lays a band of its own under the toolbar of such a
-/// page and cuts the page's colour off at a hard line; with nothing passing
-/// under the toolbar it isn't needed. A page that scrolls keeps the system's.
-private struct AOMToolbarBlend: ViewModifier {
-    @ObservedObject private var navigation = AOMNavigation.shared
-
-    static func hasFixedTop(_ tab: AOMMainTab) -> Bool { [.capture, .clipboard, .folderRules].contains(tab) }
-
-    func body(content: Content) -> some View {
-        content.background(AOMTitlebarClear(clear: Self.hasFixedTop(navigation.selected)).frame(width: 0, height: 0))
-    }
-}
-
-private struct AOMTitlebarClear: NSViewRepresentable {
-    let clear: Bool
-
-    final class Probe: NSView {
-        var clear = false { didSet { apply() } }
-        private var watch: NSKeyValueObservation?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            // SwiftUI writes its own value again as the window comes up.
-            watch = window?.observe(\.titlebarAppearsTransparent) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.apply() }
-            }
-            apply()
-        }
-
-        private func apply() {
-            guard let window, window.titlebarAppearsTransparent != clear else { return }
-            window.titlebarAppearsTransparent = clear
-        }
-    }
-
-    func makeNSView(context: Context) -> Probe { let view = Probe(); view.clear = clear; return view }
-    func updateNSView(_ view: Probe, context: Context) { if view.clear != clear { view.clear = clear } }
 }
 
 /// Each page's context line, written by the page itself (5.1). It used to be
@@ -636,9 +595,9 @@ struct AOMSidebar: View, Equatable {
                 statusBadge(for: tab)
             }
         } icon: {
-            // 9.0 (second pass): the tool's icon tile, as System Settings lists
-            // its panes; macOS 27 brought colour back to sidebar icons.
-            AOMIconTile(identity: tab.identity, size: AOMIcon.sidebarTile)
+            // The tool's icon tile, as System Settings lists its panes; macOS
+            // 27 brought colour back to sidebar icons (N015, N019).
+            AOMSidebarTile(identity: tab.identity)
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .background {
@@ -654,6 +613,17 @@ struct AOMSidebar: View, Equatable {
         .help("\(tab.title) · \(hint)")
         .accessibilityHint(Text(hint))
         .contextMenu { rowMenu(tab, pinned: pinned) }
+    }
+}
+
+/// A row's tile: macOS's small sidebar icon where the rows are the short
+/// window's, so the row can be as low as they are.
+private struct AOMSidebarTile: View {
+    let identity: AOMIdentity
+    @Environment(\.defaultMinListRowHeight) private var row
+
+    var body: some View {
+        AOMIconTile(identity: identity, size: row < AOMSize.sidebarRow ? AOMIcon.row : AOMIcon.sidebarTile)
     }
 }
 
@@ -914,7 +884,6 @@ struct AOMAccentRoot<Content: View>: View {
         content()
             .accentColor(appState.accentColorChoice.color)
             .tint(appState.accentColorChoice.color)
-            .buttonBorderShape(.capsule)
     }
 }
 

@@ -1,15 +1,14 @@
 import SwiftUI
 
-/// 9.0: one of many choices as a capsule that opens the system's menu. The
-/// system's own pop-up has near-square corners on a page and writes its value
-/// in the app's accent, like a link. Options are `Text` or `Label` with a `.tag`, as in a Picker;
-/// the capsule shows the chosen one. A row in a form keeps its label
-/// (`.labelsHidden()` hides it). Before macOS 15, which can't read the options
-/// back, it is the system control.
+/// One of many choices in the system's own pop-up: grey, with its two arrows
+/// and the corner macOS gives it (9.0-o; N017, N023, P410). Options are `Text`
+/// or `Label` with a `.tag`, as in a Picker. It is as wide as its longest
+/// choice and narrower where there is less room, or takes the width the caller
+/// gives (`fills`). In a row its label starts the line and the choice ends it;
+/// `.labelsHidden()` hides the label.
 struct AOMPopUp<Value: Hashable, Options: View>: View {
     let title: String
     @Binding var selection: Value
-    /// Take the width the caller gives; otherwise as wide as the choice.
     let fills: Bool
     let options: Options
 
@@ -22,11 +21,15 @@ struct AOMPopUp<Value: Hashable, Options: View>: View {
 
     var body: some View {
         if #available(macOS 15.0, *) {
-            AOMPopUpRow(title: title, selection: $selection, fills: fills, options: options)
+            AOMControlRow(title: title) {
+                if fills { picker.labelsHidden() } else { AOMHug { picker.labelsHidden() } }
+            }
         } else {
-            Picker(title, selection: $selection) { options }.pickerStyle(.menu)
+            picker
         }
     }
+
+    private var picker: some View { Picker(title, selection: $selection) { options }.pickerStyle(.menu) }
 }
 
 extension AOMPopUp {
@@ -45,92 +48,41 @@ extension AOMPopUp {
     }
 }
 
+/// A pop-up's or segments' label at the start of the line and the control at
+/// its end, or the control alone inside `.labelsHidden()`.
 @available(macOS 15.0, *)
-private struct AOMPopUpRow<Value: Hashable, Options: View>: View {
+struct AOMControlRow<Control: View>: View {
     let title: String
-    @Binding var selection: Value
-    let fills: Bool
-    let options: Options
+    @ViewBuilder let control: Control
     @Environment(\.labelsVisibility) private var labels
 
     var body: some View {
         if labels == .hidden || title.isEmpty {
-            menu
+            control
         } else {
-            // Its label at the start of the row and the choice at the end, as
-            // in System Settings; side by side where the row is only as wide.
             HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
                 Text(title).lineLimit(1).accessibilityHidden(true)
                 Spacer(minLength: 0)
-                menu
+                control
             }
         }
     }
+}
 
-    private var menu: some View {
-        Menu {
-            Picker(title, selection: $selection) { options }.pickerStyle(.inline).labelsHidden()
-        } label: {
-            Group(subviews: options) { choices in
-                if let chosen = choices.first(where: { $0.containerValues.tag(for: Value.self) == selection }) {
-                    chosen
-                } else {
-                    // A saved value that is no longer offered.
-                    Text(title.isEmpty ? "Choose" : title).foregroundStyle(AOMColor.textGuide)
-                }
-            }
-        }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(AOMPopUpButtonStyle(fills: fills))
-        // The control is named for what it sets; the button inside says the choice.
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(title)
+/// As wide as its content asks to be, and narrower where there is less room.
+/// A pop-up button on its own takes all the width it is offered.
+struct AOMHug: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let ideal = content.sizeThatFits(.unspecified)
+        return CGSize(width: min(ideal.width, proposal.width ?? ideal.width), height: ideal.height)
     }
-}
 
-/// The soft button's fill with the two small arrows that say there is more.
-private struct AOMPopUpButtonStyle: ButtonStyle {
-    let fills: Bool
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
 
-    func makeBody(configuration: Configuration) -> some View { AOMPopUpButtonBody(configuration: configuration, fills: fills) }
-}
-
-private struct AOMPopUpButtonBody: View {
-    let configuration: ButtonStyleConfiguration
-    let fills: Bool
-    @State private var hovering = false
-    @Environment(\.controlSize) private var size
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.aomContrast) private var contrast
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        let side = AOMButtonMetrics.horizontalPadding(size)
-        HStack(spacing: AOMSpace.x2) {
-            configuration.label
-                .labelStyle(.titleAndIcon)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if fills { Spacer(minLength: 0) }
-            Image(systemName: "chevron.up.chevron.down")
-                .imageScale(.small)
-                .foregroundStyle(AOMColor.textGuide)
-                .accessibilityHidden(true)
-        }
-        .aomText(AOMButtonMetrics.font(size), AOMColor.text)
-        .padding(.leading, side)
-        .padding(.trailing, side - AOMSpace.x0_5)
-        .frame(minHeight: AOMButtonMetrics.height(size))
-        .background {
-            Capsule().fill(AOMColor.controlFill(scheme))
-            if hovering || configuration.isPressed { Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.08 : 0.04)) }
-        }
-        .overlay { if contrast == .increased { Capsule().strokeBorder(AOMColor.strongLine, lineWidth: 1) } }
-        .contentShape(Capsule())
-        .opacity(isEnabled ? 1 : 0.45)
-        .aomPressDip(configuration.isPressed)
-        .onHover { hovering = $0 && isEnabled }
-        .aomAnimation(.hover, value: hovering)
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews.first.map { bounds.minY + $0.dimensions(in: ProposedViewSize(bounds.size))[guide] }
     }
 }

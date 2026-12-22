@@ -436,7 +436,7 @@ struct AnnotationEditorView: View {
                 AOMFootnote("Finds text on this Mac and highlights it", detail: "Finds text in this screenshot locally with Apple's Vision OCR and adds editable highlights.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 TextField("Words to highlight", text: $smartHighlightQuery)
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Text to highlight")
                 HStack {
                     Spacer()

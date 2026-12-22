@@ -24,18 +24,11 @@ import UniformTypeIdentifiers
 //   AOMIconButton          a 24 pt borderless symbol button with tooltip and label
 //   AOMFlowLayout          wraps chips and tokens onto new lines
 //   AOMUndo                one-call undo registration with redo
-//   aomHoverHighlight / aomFocusRing / aomDropTarget   the interaction layer (b.4)
+//   aomFocusRing / aomDropTarget   the interaction layer (b.4)
 
 // MARK: - Interaction layer
 
 extension View {
-    /// The quiet hover fill for a custom row or cell (lists, cards). Buttons
-    /// get this from `AOMRowButtonStyle`; use this on non-button rows that
-    /// still select or open on click.
-    func aomHoverHighlight(radius: CGFloat = AOMRadius.well, enabled: Bool = true) -> some View {
-        modifier(AOMHoverHighlight(radius: radius, enabled: enabled))
-    }
-
     /// The keyboard focus ring for a custom focusable view, in the system
     /// focus colour, concentric with the view's corners. 7.46: only while the
     /// keyboard drives (`AOMFocusVisibility`) — a click never draws it.
@@ -63,7 +56,7 @@ extension View {
     }
 }
 
-/// 9.0: a page's list as a card of its own over the page's light, clear of the
+/// 9.0: a page's list as a card of its own on the page, clear of the
 /// window's edges, where a full-height column with a hairline beside it used
 /// to cut the page in two (macOS 26 floats its sidebars the same way).
 private struct AOMPaneCard: ViewModifier {
@@ -80,24 +73,6 @@ private struct AOMPaneCard: ViewModifier {
 
 extension View {
     func aomPaneCard(_ edges: Edge.Set = [.leading, .vertical]) -> some View { modifier(AOMPaneCard(edges: edges)) }
-}
-
-private struct AOMHoverHighlight: ViewModifier {
-    let radius: CGFloat
-    let enabled: Bool
-    @State private var hovering = false
-
-    func body(content: Content) -> some View {
-        content
-            .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    // 8.9 (R-13): shelf and file rows keep no hover fill.
-                    .fill(Color.clear)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .onHover { hovering = $0 }
-            .aomAnimation(.quick, value: hovering)
-    }
 }
 
 /// A borderless symbol button with a 24 pt hit area, a tooltip and a
@@ -1082,10 +1057,10 @@ struct AOMHUDContent: View {
 
     var body: some View {
         VStack(spacing: AOMSpace.x2) {
-            // 5.0: the HUD wears a mark like Swish's live tooltips — the
-            // state's colour on a squircle, readable over any wallpaper.
-            AOMIconTile(identity: AOMIdentity(symbol: symbol, color: tone?.color ?? AOMColor.accent, tint: tone?.tint),
-                        size: AOMIcon.hudGlyph + AOMSpace.x2)
+            // The state's symbol in the state's colour, as macOS's own HUDs
+            // draw theirs.
+            AOMTitleMark(symbol, font: .system(size: AOMIcon.empty, weight: .medium), color: tone?.color ?? AOMColor.text)
+                .frame(height: AOMIcon.hudGlyph)
             Text(title)
                 .aomText(AOMFont.headline, AOMColor.text)
                 .lineLimit(1)

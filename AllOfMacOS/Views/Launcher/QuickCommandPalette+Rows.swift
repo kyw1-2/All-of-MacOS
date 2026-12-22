@@ -138,7 +138,7 @@ extension QuickCommandPalette {
         Button { draftAI() } label: {
             HStack(spacing: AOMSpace.x1) {
                 if compact {
-                    Image(systemName: "sparkles")
+                    Image(systemName: AOMSymbol.ask)
                         .aomText(AOMFont.body, AOMCraftColor.inkSecondary)
                         .frame(width: AOMSize.tokenHeight)
                 } else {
@@ -530,7 +530,7 @@ extension QuickCommandPalette {
     func actionBar(_ item: PaletteItem?, listing: LauncherActionPanel.Listing, width: CGFloat) -> some View {
         if navigation.current == .ai, isSearching, !showsActions {
             return AOMLauncherFooterBar(
-                breadcrumbSymbol: "sparkles", breadcrumbPath: "Ask AI",
+                breadcrumbSymbol: AOMSymbol.ask, breadcrumbPath: "Ask AI",
                 primaryTitle: "Ask \(ai.model.title)", status: ai.isRunning ? "Still answering" : nil,
                 offersActions: hasAdditionalActions(item),
                 onPrimary: { askAI(trimmed) },
@@ -812,7 +812,7 @@ extension QuickCommandPalette {
                         inlineActionEditor?.alias = value
                         inlineActionEditor?.error = nil
                     }))
-                    .textFieldStyle(.aom)
+                    .textFieldStyle(.roundedBorder)
                     .focused($isAliasFieldFocused)
                     .accessibilityLabel(editor.kind == .quickKey ? "Quick Key" : "Search alias")
                     .onAppear { isAliasFieldFocused = true }
@@ -866,7 +866,7 @@ extension QuickCommandPalette {
             .padding(.vertical, AOMSpace.x1)
             .frame(minHeight: AOMSpace.x8)
             .background(isCurrent ? launcherSelection : .clear,
-                        in: RoundedRectangle(cornerRadius: AOMCraftRadius.control, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

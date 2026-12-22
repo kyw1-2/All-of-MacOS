@@ -132,19 +132,22 @@ struct AOMPageHeader<Trailing: View>: View {
     }
 
     var body: some View {
-        // 9.0: the tool's icon, its name, its state and one sentence, as a
-        // pane in System Settings opens. When the controls don't fit beside
-        // them (a narrow window, a long name) they move underneath.
+        // The tool's name in Large Title with its symbol beside it, its state
+        // and one sentence. 9.0-o (N012, N025): the 52 pt tile said the same
+        // thing a third time, after the sidebar's and the toolbar's title.
+        // When the controls don't fit beside them they move underneath.
         if identity, let pageTab {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: AOMSpace.x4) {
-                    AOMIconTile(identity: pageTab.identity, size: AOMIcon.headerTile)
-                    toolText.frame(minWidth: 220, idealWidth: 320, maxWidth: .infinity, alignment: .leading)
+                    HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
+                        AOMTitleMark(pageTab.identity.symbol, font: .title.weight(.semibold))
+                        toolText.frame(minWidth: 220, idealWidth: 320, maxWidth: .infinity, alignment: .leading)
+                    }
                     trailingControls
                 }
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                    HStack(alignment: .center, spacing: AOMSpace.x4) {
-                        AOMIconTile(identity: pageTab.identity, size: AOMIcon.headerTile)
+                    HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
+                        AOMTitleMark(pageTab.identity.symbol, font: .title.weight(.semibold))
                         toolText.frame(maxWidth: .infinity, alignment: .leading)
                     }
                     trailingControls
@@ -900,10 +903,10 @@ struct AOMNotice<Actions: View>: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-        // 6.1: a card, not a coloured box — the tone lives in the icon tile
-        // and a hairline in the tone (Linear's inline banners).
+        // 6.1: a card, not a coloured box — the tone lives in the symbol and
+        // a hairline in the tone (Linear's inline banners).
         HStack(alignment: .center, spacing: AOMSpace.x3) {
-            AOMIconTile(semantic.symbol, tint: semantic.tint, size: AOMIcon.launcherTile)
+            AOMTitleMark(semantic.symbol, color: semantic.color)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
