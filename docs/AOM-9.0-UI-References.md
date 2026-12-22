@@ -1,18 +1,229 @@
 # AOM 9.0 — UI references
 
-9.0 rebuilds AOM's look from the "AOM 9.0 전면 UI 개편 명세서" (113 sources) and its seven Figma mockups: one island
-grown from the notch for everything that is happening, menu bar pages, a Today board, a darker sidebar in five
-groups with context colours, a launcher with scope chips and Quick Keys, Settings in System Settings' layout, Recap
-as a weekly poster, a three-number colour theme, and SF Pro Expanded for display lines and figures.
+9.0 rebuilds AOM's look in two passes. The first followed the "AOM 9.0 전면 UI 개편 명세서" (113 sources) and its
+seven Figma mockups; the second, a day later, replaced the parts that didn't look good with the look of Apple's own
+apps, from 174 sources of its own. What the second pass changed wins where the two differ.
 
-Below: what each step takes from its sources, then the 44 sources the spec links, each marked by how it was
-checked on 2026-12-21 — *read in full* (opened again and the cited point found), *partly confirmed* (opened; part
-of the cited point was not there, and AOM does not rely on that part), *Exa summary* (only Exa's summary was
-available), or *from the spec, not reopened*. The spec's other sources are in its own project file; as the spec
-says, its list joins the 403 references collected for 8.18, repeated at the end, which the spec builds on. They
-were read for behaviour and layout only; no code was copied from any of them, and no decompiled code was used.
+Below: the second pass and its sources; then what each step of the first took from its sources and the 44 sources
+the spec links, each marked by how it was checked on 2026-12-21 — *read in full* (opened again and the cited point
+found), *partly confirmed* (opened; part of the cited point was not there, and AOM does not rely on that part), *Exa
+summary* (only Exa's summary was available), or *from the spec, not reopened*; and last the 403 references collected
+for 8.18, which the spec builds on. All were read for behaviour and layout only; no code was copied from any of
+them, and no decompiled code was used.
 
-## What each step takes from them
+## Second pass, 2026-12-22
+
+The first pass followed the spec's mockups. Seen on CI's pictures it read as a wireframe: grey boxes darker than
+the page, thin grey glyphs everywhere, SF Pro Expanded in bold for every figure, a peach wash over the sidebar's
+glass, names cut off in the panel. The person asked for the look people widely call beautiful, Apple's own, so this
+pass gathered new sources first and let them decide.
+
+How they were gathered: web searches and three Exa research runs on 2026-12-22. The 22 in the first table were
+opened or their quoted passages read; for the 152 after it only Exa's summary of each page was read, so their
+takeaways are Exa's words, not checked against the page. Games and other hits that say nothing about a Mac utility
+were left out. No code was copied from any source.
+
+Then the look was judged on macOS itself. CI's pictures had been taken from a binary that carries macOS 14 as its
+SDK, which macOS 26 and later draw in their compatibility look: square toolbar controls, white pop-ups with a blue
+stepper, no glass. They now carry the SDK the release does (`scripts/record-build-sdk.sh`). What a page does under
+the toolbar, a list's headers and the sidebar's edge were settled with small test windows on the same Mac: a page
+whose top stays put gets a band of the system's own under its toolbar, a list's header floats as a grey strip, and
+a sidebar whose first row touches the bar over it draws a line; none of the three is in 9.0.
+
+| Source | What it says | What AOM does |
+| --- | --- | --- |
+| [macOS 27: The Ars Technica review](https://arstechnica.com/gadgets/2026/09/macos-27-golden-gate-the-ars-technica-review/) | Sidebar icons regain colour, sidebars reach the window edge, the hard title bar returns, corners tighten. | Coloured icon tiles in a sidebar the system draws; no wash of AOM's own |
+| [macOS 27 review (Six Colors)](https://sixcolors.com/post/2026/09/macos-27-golden-gate-review-bridging-the-tahoe-gap/) | Colored sidebar icons on a darker background; toolbars that read as bars. | The same |
+| [macOS 27: The MacStories Review](https://www.macstories.net/stories/macos-27-the-macstories-review/3/) | Clearer toolbars and distinguishable windows matter more than glass effects. | Glass stays on chrome; cards are opaque |
+| [macOS 27 design changes (9to5Mac)](https://9to5mac.com/2026/06/09/macos-27-golden-gate-includes-these-changes-that-tahoe-critics-will-appreciate/) | Edge-to-edge sidebars, one window shape, sidebar icon colour returns. | The same |
+| [HIG: Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars.md) | Fixed icon colours can clarify an icon's meaning; nothing critical at the bottom. | One footer row with the engine switch, context, More and Settings |
+| [HIG: Materials](https://developer.apple.com/design/human-interface-guidelines/materials.md) | No Liquid Glass in the content layer; use it sparingly. | White cards on the grouped grey, no glass in pages |
+| [WWDC25: Get to know the new design system](https://developer.apple.com/videos/play/wwdc2025/356/) | Three shapes: fixed, capsule, concentric; capsules for standout actions; hierarchy from layout, not decoration. | Radii 16 for cards, 22 for a hero; capsules for the page switch and primary buttons |
+| [WWDC25: Build an AppKit app with the new design](https://developer.apple.com/videos/play/wwdc2025/310/) | Remove visual effect views from the sidebar: they hide the glass. | The sidebar's flat wash is gone |
+| [WWDC25: Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/) | Avoid glass on glass; fills and vibrancy on top. | Panel tiles are light fills on the panel's glass |
+| [WWDC26: Modernize your AppKit app](https://developer.apple.com/videos/play/wwdc2026/289/) | Sidebar selection in semibold; content flows behind an edge-to-edge sidebar. | System selection, semibold title |
+| [Adopting Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass.md) | Reduce custom backgrounds in controls and navigation. | Same |
+| [macOS design language, Tahoe to Golden Gate](https://sumonos.rohi-lab.org/docs/research/2026-10-18-mac-gui-design/02-hig-tahoe-golden-gate/) | A digest of the HIG and WWDC25–26 with availability; the type ramp and target sizes. | Checked the type styles, 28 pt targets and one primary action per view |
+| [The Design Of SoundSource (Rogue Amoeba)](https://weblog.rogueamoeba.com/category/news/the-design-of/) | Tahoe's Control Center lost legibility; match Apple's harmony, not every effect. | Panel tiles keep solid fills and visible values |
+| [Inside Control Center on macOS Tahoe](https://appleinsider.com/inside/macos-tahoe/tips/inside-control-center-on-macos-tahoe) | A minus on every control while editing; controls take one, two or four slots. | Remove badge at the top left, resize at the bottom right |
+| [macbetter: List](https://macbetter.dev/docs/components/list) | System Settings rows: 13 pt text, 36–40 pt rows, a 20 pt icon tile, faint grouped boxes. | Settings and lists use 20–28 pt tiles |
+| [Annotate: SettingsHeader](https://github.com/epilande/Annotate/blob/dca0460b/Annotate/SettingsHeader.swift) | A white symbol at about half of a gradient rounded square, corner 0.23 of the side. | AOMIconTile: symbol at 0.5, corner 0.24 (written from the look, no code taken) |
+| [Bento grid layout explained](https://www.setproduct.com/blog/bento-grid-layout-design-guide) | Size encodes importance; one gap and radius; one idea per cell; inner radius = outer − padding. | Today: one hero, cells with one job each, 16 pt gaps and radii |
+| [Bento grid recipe and limits](https://superdesign.dev/styles/bento-grid) | One large anchor; soft grey cells; reading order is the source order. | Today's order for the keyboard is its order on screen |
+| [Bento Grid: The Design Repository](https://design-repository-production.up.railway.app/patterns/bento-grid/) | Neutral surfaces by default; size, not colour, carries the hierarchy. | One coloured hero per page |
+| [Apple Design Awards 2026](https://developer.apple.com/design/awards/) | Tide Guide's palette follows the sky's colour through the day (Visuals and Graphics winner). | Today's sky card follows the clock |
+| [MacStories Selects 2025](https://www.macstories.net/stories/macstories-selects-2025-recognizing-the-best-apps-of-the-year/) | Bloom keeps the familiar look and adds depth; Sequel's headers morph into the content. | Native structure first |
+| [Center Meditation Timer (case study)](https://www.tannerchristensen.com/work/center/) | One large round Start; three tile sizes for settings, information and statistics. | Focus: one large ring and one Start button |
+
+Counted in the binaries of 129 app files kept on the Oracle server (names of public APIs only; GPL apps left out;
+no decompiled code used): `NSGlassEffectView` in 21, `glassEffect` in 18, `contentTransition` in 14, SF Rounded in
+12, `numericText` in 11, `symbolEffect` in 10, `NSHapticFeedbackManager` in 15. AOM already used all of these but
+`NSGlassEffectView` (it draws glass through SwiftUI), and drew its figures in Expanded; they are SF Rounded again.
+
+### Admired apps (53, Exa summaries)
+
+- [Things 3](https://www.macstories.net/reviews/things-3-beauty-and-delight-in-a-task-manager/): Tasks expand into card-like objects while the surrounding list fades, making details feel layered without losing context.
+- [Craft](https://www.macstories.net/reviews/craft-review-a-powerful-native-notes-and-collaboration-app/): Pages support cover images, dynamic spacing, regular or wide widths, and four Apple-designed font options.
+- [Raycast](https://www.macstories.net/stories/macstories-selects-2022-recognizing-the-best-apps-of-the-year/): A search field is paired with a favorites list, while an always-visible ⌘K hint teaches discoverable actions.
+- [CleanShot X](https://www.macstories.net/stories/rediscovering-the-mac/): After capture, a floating thumbnail appears bottom-left; hovering reveals immediate Copy and Save actions.
+- [Bear](https://blog.bear.app/2023/08/learn-about-our-new-custom-font-bear-sans/): Bear Sans increases character-width variation, stroke contrast, apertures, x-height, and tighter spacing for legibility.
+- [Fantastical](https://www.theverge.com/2015/3/25/8284753/fantastical-2-calendar-mac): The Mac desktop uses a two-panel design: running agenda on the left and full calendar on the right.
+- [Mela](https://www.macstories.net/reviews/mela-an-elegant-and-innovative-recipe-and-cooking-app-for-iphone-ipad-and-mac/): Mac cooking mode enters full screen, placing one instruction step at a time beside ingredients for focused reading.
+- [Reeder](https://www.macstories.net/reviews/reeder-2-for-mac-review/): Navigation uses configurable trackpad gestures with a deliberate bounce effect, including swipes between subscriptions and articles.
+- [NetNewsWire](https://netnewswire.com/): The Mac RSS reader offers customizable article themes, dark mode, toolbar customization, and multiple windows.
+- [Flighty](https://www.macstories.net/reviews/flighty-a-pro-level-ios-app-for-frequent-travelers/): A map dominates the view while flight details sit in a card that expands upward with successive swipes.
+- [Structured](https://www.macstories.net/reviews/our-favorite-indie-apps-for-ios-27-vol-3/): Structured visualizes the day on a timeline, using color prediction to suggest task colors from past choices.
+- [Daft Music](https://www.macstories.net/reviews/a-fresh-spin-on-apple-music-exploring-daft-musics-liquid-glass-design/): Uses frosted Liquid Glass controls so playback remains readable over colorful album artwork.
+- [SoundSource 6](https://www.macstories.net/sponsored/new-year-new-audio-setup-soundsource-from-rogue-amoeba-sponsor/): Places Mac audio settings in the menu bar, with a dedicated Audio Devices window for deeper device controls.
+- [iStat Menus 7](https://www.macstories.net/reviews/istat-menus-5-brings-new-design-per-app-stats-yosemite-support-and-more/): Lets users choose light or dark dropdowns and customize menu-bar icon colors, including per-module colors.
+- [DaisyDisk](https://www.macstories.net/reviews/daisydisk-3/): Represents storage as a colored, animated sunburst map whose folder segments expand to reveal contents.
+- [CleanMyMac](https://www.macstories.net/reviews/macpaw-updates-cleanmymac-with-a-fresh-design-and-new-tools/): Simplifies the app into six modules and explains tools in less technical language.
+- [Bartender](https://9to5mac.com/2021/04/19/bartender-4-menu-bar-utility-updated-with-macos-big-sur-and-m1-mac-support/): Introduces configurable spacers—empty space, text, or emoji—to visually group menu-bar items.
+- [MediaMate](https://www.macstories.net/reviews/notchnook-and-mediamate-two-apps-to-add-a-dynamic-island-to-the-mac/): Replicates iOS volume and brightness indicators, with a Notch style that expands the MacBook notch into a slider.
+- [NotchNook](https://www.macstories.net/reviews/notchnook-and-mediamate-two-apps-to-add-a-dynamic-island-to-the-mac/): Expands the Mac notch into a larger island for media controls and widgets, but retains a notch shape on external displays.
+- [Arc](https://www.theverge.com/23462235/arc-web-browser-review): Moves tabs and bookmarks into a left sidebar that combines pinned items, folders, and temporary Today Tabs.
+- [Pixelmator Pro](https://www.macstories.net/reviews/pixelmator-pro-first-impressions-a-beautiful-modern-interface-with-advanced-image-editing-tools/): Replaces floating palettes with translucent, anchored side panels so the image dominates the window.
+- [Nova](https://www.macstories.net/reviews/nova-review-panics-code-editor-demonstrates-why-mac-like-design-matters/): Uses a System Preferences-like icon grid and native controls for its extensive preferences.
+- [Transmit](https://www.macstories.net/reviews/transmit-5-review/): Reduces interface chrome while exposing more file information through an inspector panel.
+- [Kaleidoscope](https://www.macstories.net/reviews/kaleidoscope-2/): Colors added text green, deleted text red, and changed text purple to make differences scannable.
+- [Mimestream](https://www.macstories.net/reviews/mimestream-the-perfect-email-app-for-gmail-users-on-the-mac/): Presents account profiles as labeled icon buttons at the top of the sidebar, each showing its message count.
+- [AirBuddy](https://www.macstories.net/reviews/airbuddy-an-airpods-companion-for-your-mac/): Uses an iPhone-like animated window that slides from the screen edge when nearby AirPods are detected.
+- [System Settings](https://www.apple.com/newsroom/2022/06/macos-ventura-brings-powerful-productivity-tools-new-continuity-features-to-mac/): System Settings replaces System Preferences with a refreshed, streamlined design optimized for Mac navigation and familiar to iPhone and iPad users.
+- [Control Center](https://www.apple.com/newsroom/2020/06/apple-introduces-macos-big-sur-with-a-beautiful-new-design/): macOS Big Sur’s Control Center consolidates favorite menu-bar items into one desktop-accessible control surface.
+- [Weather](https://web.archive.org/web/20200622203758/https:/www.apple.com/macos/big-sur-preview/features/): Weather widgets use different sizes, including medium and large layouts with minute-by-minute precipitation intensity charts.
+- [Shortcuts](https://www.apple.com/os/pdf/All_New_Features_macOS_Tahoe_Sept_2025.pdf): Shortcuts gains automations triggered by events such as saving a file, connecting a display, or reaching a battery level.
+- [Journal](https://www.apple.com/newsroom/2025/06/macos-tahoe-26-makes-the-mac-more-capable-productive-and-intelligent-than-ever/): The Mac version of Journal supports long-form typing, map-based entry viewing, and multiple journals synced across Apple devices.
+- [Music](https://www.apple.com/os/pdf/All_New_Features_macOS_Tahoe_Sept_2025.pdf): Music’s AutoMix uses time stretching and beat matching to create seamless transitions between songs.
+- [Photos](https://www.apple.com/os/pdf/All_New_Features_macOS_Tahoe_Sept_2025.pdf): Photos adds Pinned Collections to the sidebar and lets users choose larger tiles, denser layouts, or a top-row emphasis.
+- [Freeform](https://www.apple.com/newsroom/2022/12/apple-launches-freeform-a-powerful-new-app-designed-for-creative-collaboration/): Freeform uses an infinite canvas that expands as content is added, avoiding fixed layouts or page sizes.
+- [Clock](https://developer.apple.com/design/human-interface-guidelines/tab-bars.md): Apple’s Clock example uses a tab bar to separate Alarm, Stopwatch, and Timer sections while preserving navigation state.
+- [Activity Monitor](https://support.apple.com/guide/activity-monitor/welcome-actmaea30277/mac): Activity Monitor can show CPU activity as a live graph directly in the Dock.
+- [Spotlight](https://www.apple.com/newsroom/2025/06/macos-tahoe-26-makes-the-mac-more-capable-productive-and-intelligent-than-ever/): Spotlight lists files, apps, messages, events, and other results together, ranked by relevance, with filters for types such as PDFs.
+- [Finder](https://www.apple.com/newsroom/2025/06/macos-tahoe-26-makes-the-mac-more-capable-productive-and-intelligent-than-ever/): macOS Tahoe lets users change folder colors and add a symbol or emoji, giving Finder folders distinct visual identities.
+- [Safari](https://www.apple.com/newsroom/2024/06/macos-sequoia-takes-productivity-and-intelligence-on-mac-to-new-heights/): Safari’s redesigned Reader uses a streamlined article view plus a summary and table of contents.
+- [Notes](https://www.apple.com/os/pdf/All_New_Features_macOS_Tahoe_Sept_2025.pdf): macOS Tahoe applies Liquid Glass toolbars and navigation across apps including Notes, bringing focus to the content.
+- [Mail](https://www.apple.com/newsroom/2020/06/apple-introduces-macos-big-sur-with-a-beautiful-new-design/): Big Sur introduces full-height app sidebars, giving Mail more space for tracking and navigating the inbox.
+- [Podcasts](https://www.apple.com/newsroom/2020/06/apple-introduces-macos-big-sur-with-a-beautiful-new-design/): Big Sur’s redesigned widgets support multiple sizes, while Podcasts also receives interactive notifications for quick actions.
+- [macOS Dock app icons](https://www.apple.com/newsroom/2020/11/macos-big-sur-is-here/): Big Sur redesigns Dock icons to be more consistent across Apple platforms while retaining Mac-specific character.
+- [Bears Gratitude](https://developer.apple.com/news/?id=i74v3f4r): The home screen presents journaling prompts as cards users flip by tapping left and right, deliberately choosing a nonstandard interaction.
+- [Crouton](https://developer.apple.com/news/?id=9x75y43e): Cooking mode displays only the current step, ingredients, and measurements, reducing the screen to immediate kitchen essentials.
+- [Play](https://developer.apple.com/design/awards/2025/): Play organizes its prototyping UI into a visually pleasing layout while matching SwiftUI logic and interactions to Xcode.
+- [iA Writer](https://developer.apple.com/design/awards/2025/): iA Writer uses selective text highlighting to keep attention on chosen words while its Mac interface supports distraction-free writing.
+- [Tide Guide: Charts & Tables](https://developer.apple.com/design/awards/): Its palette matches the sky’s color throughout the day, while full-screen charts and custom animations clarify tide data.
+- [Moonlitt: Moon Phase Tracker](https://developer.apple.com/design/awards/): The SwiftUI utility uses Liquid Glass integration to give lunar and celestial-event tracking a simple, elegant surface.
+- [Paste](https://www.macstories.net/reviews/paste-the-clipboard-management-utility-gets-an-elegant-new-design-on-the-mac/): Clipboard history slides up as horizontally scrollable square cards with app icons, editable titles, dates, and content previews.
+- [Amie](https://www.theverge.com/2024/1/24/24048981/amie-calendar-app-ios-mac-web): Its Mac layout puts task lists in a left sidebar and lets users drag tasks directly into calendar time slots.
+- [Linear](https://www.timothyyang.dev/methods/design-critiques/linear): The interface uses near-black layers, near-white text, one indigo accent, pill buttons, rounded tabs, and thin dividers.
+- [Superlist](https://johannesippen.com/2024/superlist-test/): Its design language stays balanced and rewards task completion with a small chime.
+
+### Rules and documentation (60, Exa summaries)
+
+- [The details of UI typography — WWDC20](https://developer.apple.com/videos/play/wwdc2020/10175/): Use SF Text below 20pt and SF Display at larger sizes; optical sizing keeps letterforms legible across point sizes.
+- [Meet the expanded San Francisco font family — WWDC22](https://developer.apple.com/videos/play/wwdc2022/110381/): Use SF’s width axis—regular, condensed, narrow, or compressed—to fit labels while preserving the system family’s proportions.
+- [Design with SwiftUI — WWDC23](https://developer.apple.com/videos/play/wwdc2023/10115/): Prototype on-device with real data; SwiftUI exposes loading, pressed, gesture, animation, and chart details that static mockups hide.
+- [Explore SwiftUI animation — WWDC23](https://developer.apple.com/videos/play/wwdc2023/10156/): Make custom shapes conform to Animatable when their geometry should interpolate rather than jump between states.
+- [Wind your way through advanced animations in SwiftUI — WWDC23](https://developer.apple.com/videos/play/wwdc2023/10157/): Use keyframes to visualize and tune motion curves; Swift Charts can plot the curves before you apply them to UI.
+- [What’s new in SwiftUI — WWDC24](https://developer.apple.com/videos/play/wwdc2024/10144/): LinePlot supports function graphs; set explicit chart domains such as x 1...10 and y 1...100 when the data needs a stable scale.
+- [SwiftUI essentials — WWDC24](https://developer.apple.com/videos/play/wwdc2024/10150/): Use adaptive views and scenes so macOS supplies expected keyboard navigation, multiple windows, and search behavior.
+- [Enhance your UI animations and transitions — WWDC24](https://developer.apple.com/videos/play/wwdc2024/10145/): Use SwiftUI’s spring-based animation APIs for transitions instead of manually updating AppKit or UIKit properties.
+- [Swift Charts: Vectorized and function plots — WWDC24](https://developer.apple.com/videos/play/wwdc2024/10155/): Use vectorized and function plots for large datasets or mathematical curves rather than constructing every mark individually.
+- [Meet Liquid Glass — WWDC25](https://developer.apple.com/videos/play/wwdc2025/219/): Keep controls/navigation in a distinct glass layer; use soft edge effects for floating UI and hard effects for pinned accessory views.
+- [Build an AppKit app with the new design — WWDC25](https://developer.apple.com/videos/play/wwdc2025/310/): Use the new AppKit APIs to align window corners, toolbar glass, sidebars, and scroll-edge behavior with the system.
+- [Get to know the new design system — WWDC25](https://developer.apple.com/videos/play/wwdc2025/356/): Use fixed, capsule, or concentric shapes; a concentric inner radius is the parent radius minus the padding.
+- [Build a SwiftUI app with the new design — WWDC25](https://developer.apple.com/videos/play/wwdc2025/323/): Group related toolbar items with ToolbarSpacer; use backgroundExtensionEffect to mirror and blur artwork beneath a floating sidebar.
+- [Create custom visual effects with SwiftUI — WWDC24](https://developer.apple.com/videos/play/wwdc2024/10151/): Parameterize visual effects such as line width, opacity, and blend mode so you can test many variants quickly.
+- [Tailor macOS windows with SwiftUI — WWDC24](https://developer.apple.com/videos/play/wwdc2024/10148/): Use .containerBackground(.thickMaterial, for: .window), disable minimize for fixed About windows, and disable restoration when reopening is undesirable.
+- [Keynote — WWDC26](https://developer.apple.com/videos/play/wwdc2026/101/): macOS 27 restores edge-to-edge sidebars, more uniform window radii, and colored sidebar icons; let system components provide these refinements.
+- [What’s new in SwiftUI — WWDC26](https://developer.apple.com/videos/play/wwdc2026/269/): Use the macOS 27 SwiftUI updates to adopt refined toolbar, sidebar, corner, and animation behavior instead of fixed geometry.
+- [Bring widgets to life — WWDC23](https://developer.apple.com/videos/play/wwdc2023/10028/): Design widgets for glanceable information and interaction; support the system’s widget families instead of forcing one fixed layout.
+- [What’s new in SF Symbols 7 — WWDC25](https://developer.apple.com/videos/play/wwdc2025/337/): SF Symbols 7 gradients work across all rendering modes; variable draw can communicate progress, temperature, or completion.
+- [Materials — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/materials.md): Use Liquid Glass for controls and navigation, not the content layer; add a 35% dark dimming layer behind clear glass over bright content.
+- [Color — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/color.md): Use semantic system colors; custom colors need light, dark, and increased-contrast variants, and system values must not be hard-coded.
+- [Typography — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/typography.md): macOS SF Pro defaults to 13pt with a 10pt minimum; prefer Regular through Bold and use SF Rounded to echo soft UI.
+- [Layout — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/layout.md): Align related elements, use progressive disclosure, extend rich backgrounds under chrome, and respect safe areas around toolbars and hardware.
+- [SF Symbols — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/sf-symbols.md): Choose monochrome, hierarchical, palette, or multicolor rendering by context; SF Symbols 7 gradients work best at larger sizes.
+- [Sidebars — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/sidebars.md): Keep sidebar hierarchy to two levels, use succinct labels and SF Symbols, and let users hide it with a toolbar control.
+- [Search fields — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/search-fields.md): Start searching as people type, prioritize relevant results, and place common macOS search at the trailing side of the toolbar.
+- [Sliders — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/sliders.md): Use leading-to-trailing min/max direction, tick marks for precision, tooltips for values, and live feedback when the value changes.
+- [Progress indicators — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/progress-indicators.md): Prefer determinate progress when possible, report advancement accurately, and use clockwise filling for circular progress indicators.
+- [Toggles — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/toggles.md): Use switches for emphasized settings and mini switches in grouped rows; never rely on color alone to communicate state.
+- [Buttons — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/buttons.md): Use at most one or two prominent buttons per view; label actions with verbs and add an ellipsis when opening another window.
+- [Dark Mode — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/dark-mode.md): Test every surface and image in both appearances; use semantic colors and materials so grouped backgrounds and cards adapt rather than invert blindly.
+- [Motion — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/motion.md): Use motion to communicate relationships and state changes, keep it purposeful, and respect Reduce Motion rather than making animation essential.
+- [Icons — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/icons.md): Prefer simple, recognizable symbols with consistent optical weight; use an icon alongside a label when the meaning is not immediately clear.
+- [App icons — Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/app-icons.md): Use layered foreground shapes and let the system supply highlights, refraction, shadows, and blur instead of baking those effects into artwork.
+- [Adopting Liquid Glass — Apple Developer](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass.md): Use standard controls to inherit adaptive glass; custom controls should use system colors with light, dark, and increased-contrast variants.
+- [ScrollEdgeEffectStyle — Apple Developer](https://developer.apple.com/documentation/swiftui/scrolledgeeffectstyle): The hard style creates a nearly opaque linear boundary; the soft style creates a subtle blurred transition between pinned controls and content.
+- [scrollEdgeEffectStyle(_:for:) — Apple Developer](https://developer.apple.com/documentation/swiftui/view/scrolledgeeffectstyle(_:for:)): Apply .scrollEdgeEffectStyle(.hard, for: .all) when automatic edge behavior does not provide enough separation for dense controls.
+- [Settings — Apple Developer](https://developer.apple.com/documentation/swiftui/settings): Use a Settings scene with AppStorage bindings; a TabView can group settings, then use scenePadding and a max width of 350 points.
+- [MenuBarExtra — Apple Developer](https://developer.apple.com/documentation/swiftui/menubarextra): Use .menuBarExtraStyle(.window) for data-rich menu-bar utilities; the system supplies a popover-like window with standard controls.
+- [UtilityWindow — Apple Developer](https://developer.apple.com/documentation/swiftui/utilitywindow): UtilityWindow defaults to floating, hides when inactive, is not minimizable, and can be dismissed with Escape—useful for inspectors and mixers.
+- [ContentUnavailableView — Apple Developer](https://developer.apple.com/documentation/swiftui/contentunavailableview): Use ContentUnavailableView for empty lists, errors, and no-search-results; provide a label plus an explanatory description or action.
+- [Gauge — Apple Developer](https://developer.apple.com/documentation/swiftui/gauge): Gauge maps a current value into a finite range; use .gaugeStyle(.circular) for a ring and supply accessible labels even when hidden visually.
+- [CircularGaugeStyle — Apple Developer](https://developer.apple.com/documentation/swiftui/circulargaugestyle): Use a circular gauge for compact progress, and provide a tint or gradient to style the arc without drawing a custom ring.
+- [spring(response:dampingFraction:blendDuration:) — Apple Developer](https://developer.apple.com/documentation/swiftui/animation/spring(response:dampingfraction:blendduration:)): The default spring is response 0.5 seconds and dampingFraction 0.825; response is the approximate duration and blendDuration blends springs.
+- [interactiveSpring(response:dampingFraction:blendDuration:) — Apple Developer](https://developer.apple.com/documentation/swiftui/animation/interactivespring(response:dampingfraction:blendduration:)): Use interactiveSpring for gesture-driven changes; it preserves velocity when a new spring replaces an old one.
+- [symbolEffect(_:options:value:) — Apple Developer](https://developer.apple.com/documentation/swiftui/view/symboleffect(_:options:value:)): Attach symbolEffect to an Image(systemName:) and drive it with a value change so state transitions animate without custom icon artwork.
+- [numericText(value:) — Apple Developer](https://developer.apple.com/documentation/swiftui/contenttransition/numerictext(value:)): Apply .contentTransition(.numericText(value:)) to Text; the animation direction follows whether the numeric value rises or falls.
+- [controlSize(_:) — Apple Developer](https://developer.apple.com/documentation/swiftui/view/controlsize(_:)): Use .controlSize(.mini), .small, or .regular to size native controls consistently instead of hard-coding heights.
+- [defaultHoverEffect(_:) — Apple Developer](https://developer.apple.com/documentation/swiftui/view/defaulthovereffect(_:)): Set a default hover effect for descendant views; bordered SwiftUI buttons can provide a hover effect automatically.
+- [palette — Apple Developer](https://developer.apple.com/documentation/swiftui/symbolrenderingmode/palette): Palette rendering maps successive symbol layers to primary, secondary, and tertiary styles; foregroundStyle(yellow, cyan) colors separate layers.
+- [LazyVGrid — Apple Developer](https://developer.apple.com/documentation/swiftui/lazyvgrid): Use LazyVGrid for a grid that creates children lazily; define adaptive or fixed GridItem columns for responsive dashboard tiles.
+- [ConcentricRectangle in SwiftUI — Natalia Panferova](https://nilcoalescing.com/blog/ConcentricRectangleInSwiftUI/): Set .containerShape(.rect(cornerRadius: 24)) so a padded inner shape resolves its radius as the parent radius minus padding; use minimum: 24 when needed.
+- [Bento Layout (Part 1) — Swift Talk](https://talk.objc.io/episodes/S01E410-bento-layout-part-1): Build bento layouts recursively with alternating HStack/VStack splits; AnyLayout lets the same container switch axis at each level.
+- [How I Built Glassmorphism on macOS](https://www.klaritydisk.com/blog/building-liquid-glass-ui-macos): For custom cards, combine translucent fills, gradient borders, and restrained shadows; dark mode generally needs tighter, darker shadows than light mode.
+- [SwiftUI Color Contrast with OKLCH and APCA](https://horacal.app/blog/2026-05-08-swiftui-color-contrast-oklch-apca/): Use OKLCH’s L, C, and H separately; the article’s light tile starts at L 0.94/C 0.06 and dark tile at L 0.26, then adjusts foreground lightness.
+- [Annotate SettingsHeader.swift](https://github.com/epilande/Annotate/blob/dca0460b/Annotate/SettingsHeader.swift): A concrete icon tile uses a white SF Symbol at about 46% of tile size over a gradient RoundedRectangle with continuous corners at size × 0.23.
+- [Building LowfiTimer: A Focus App That Runs Everywhere](https://ricardodantas.me/posts/building-lowfitimer/): A focus app combines a timer with up to five independently controlled ambient sounds and keeps progress glanceable with a daily ring and weekly chart.
+- [Waves Design System](https://github.com/JonathanRReed/Waves/blob/main/docs/DESIGN.md): Keep mixer rows slider-first; use SF Pro at 13pt body, 11pt labels, compact 10–14pt padding, and reserve one accent color for live signal.
+- [Command Launcher](https://lloydaloysius.com/projects/command-launcher): Use a 640×360 floating NSPanel with .nonactivatingPanel so a command palette appears without stealing focus from the current app.
+- [Notchless case study](https://rexdanquah.dev/projects/notchless): Place a notch overlay in a borderless, non-activating NSPanel; track the active display and support fullscreen so it remains anchored across monitors.
+
+### Small utilities, for the features 9.0 adds (39, Exa summaries)
+
+- [Hand Mirror](https://apps.apple.com/us/app/hand-mirror/id1502839586?mt=12) (camera and microphone check before meetings): One-click menu-bar camera preview; Plus adds microphone-level checking. Movable camera window; Plus adds Polaroid-style snapshots and an optional notch trigger.
+- [Camera Window](https://apps.apple.com/us/app/camera-window/id6444870729?mt=12) (camera and microphone check before meetings): Previews physical or virtual cameras and monitors a selected microphone. Floating mode removes title-bar chrome and stays always on top.
+- [Simple Camera App: Webcam Test](https://apps.apple.com/de/app/simple-camera-app-webcam-test/id6760619879?l=en-GB&mt=12) (camera and microphone check before meetings): Checks framing, camera status, formats, resolutions, frame rates, focus, exposure, and white balance. Free mode shows one live camera window; Pro supports simultaneous windows.
+- [KeyboardCleanTool](https://folivora.ai/keyboardcleantool/) (keyboard and screen cleaning lock): Locks keyboard, Touch Bar, trackpad, mouse, and display touch; offers timed unlocking. Darkens screens, keeps them awake, and displays cleaning duration.
+- [CleanLock – Lock & Clean](https://apps.apple.com/us/app/cleanlock-lock-clean/id6760240690?mt=12) (keyboard and screen cleaning lock): Locks keyboard, trackpad, and connected displays during timed cleaning sessions. Black mode highlights dust; white mode reveals fingerprints.
+- [CleanMyKeyboard](https://apps.apple.com/us/app/cleanmykeyboard/id6468120888?mt=12) (keyboard and screen cleaning lock): Temporarily disables keyboard input while wiping keys. Single-tap Start disables input; Stop restores keyboard operation.
+- [Horo](https://matthewpalmer.net/horo-free-timer-mac/) (quick menu-bar or launcher timers): Menu-bar countdowns, stopwatches, multiple timers, natural-language entry, tags, and shortcuts. Type “45m” or “@12pm,” then press Return to start.
+- [Gestimer](https://maddin.io/gestimer/) (quick menu-bar or launcher timers): Creates timers or reminders by dragging from its menu-bar icon; syncs Apple Reminders. A longer downward drag creates a longer timer.
+- [Timey 3: menu bar timer](https://apps.apple.com/us/app/timey-3-menu-bar-timer/id1421143542?mt=12) (quick menu-bar or launcher timers): Menu-bar stopwatch and timer with presets, shortcuts, fullscreen display, and widget. Mini mode reduces menu-bar space; right-click resets.
+- [Velja](https://sindresorhus.com/velja) (browser chooser): Routes links by website, source app, browser profile, private window, or desktop app. Hold Fn to show a numbered browser-selection prompt.
+- [Choosy](https://choosy.app/) (browser chooser): Prompts for browsers or automatically routes links using rules and profiles. Picker can show only currently running browsers.
+- [OpenIn: Browser & Link Picker](https://apps.apple.com/us/app/openin-browser-link-picker/id1643649331?mt=12) (browser chooser): Routes links, files, email addresses, profiles, private windows, and app links by rules. Picker supports mouse or keyboard selection and previews full links.
+- [Sip Color](https://www.sipapp.io/) (colour picker with palette history and contrast): Manages palettes and checks contrast for accessible text/background combinations. Color History stores picked colors; a dock keeps favorites visible.
+- [Pika](https://superhighfives.com/pika/changelog) (colour picker with palette history and contrast): Offers color history, palettes, WCAG/APCA contrast, and color-blindness previews. A scrolling drawer restores color pairs; Aa swatches show contrast.
+- [Chroma](https://nearbycoder.github.io/chroma/) (colour picker with palette history and contrast): Offers history, draggable palettes, WCAG/APCA checking, and color-blindness previews. Menu-bar picker combines loupe, keyboard nudging, drag palettes, and Color Dock.
+- [Raycast](https://www.raycast.com/store/category/productivity/15) (qr code and password generators in a launcher): Extensions generate QR PNG/SVG files and random or memorable passwords. Separate QR commands handle text, clipboard, and selection.
+- [DevUtils.app](https://apps.apple.com/us/app/devutils-app/id1533756032?mt=12) (qr code and password generators in a launcher): Launcher-style toolbox includes QR generation and random-string generation. Global hotkey opens tools from copied text; smart detection chooses the tool.
+- [MightyBench](https://mightybench.com/) (qr code and password generators in a launcher): Global launcher includes QR codes, strong passwords, and Wi-Fi-password QR. ⌃⌥Space opens it; Smart Drop suggests matching tools and chains results.
+- [NetworkMonitor](https://kevinabouhanna.github.io/NetworkMonitor/) (network speed and per-app data use): Shows live upload/download, per-app totals, hotspot pausing, and speed tests. Fixed-width menu-bar readout prevents neighboring items from jittering.
+- [NetTop](https://nettop.app/en/) (network speed and per-app data use): Shows live speed, per-app activity, network history, limits, and alerts. Menu-bar speed detaches into a pinned always-on-top corner panel.
+- [Bytetally](https://bytetally.app/) (network speed and per-app data use): Tracks live and historical per-app upload/download, domains, and VPN attribution. Compact menu-bar pulse; traffic can be slowed or blocked.
+- [Bartender](https://www.macbartender.com/) (automatic menu-bar layout by situation): Profiles and triggers adapt icons to Focus, battery, Wi-Fi, location, and time. Bartender Bar appears on hover, click, or hotkey and can be themed.
+- [SaneBar](https://setapp.com/apps/sanebar) (automatic menu-bar layout by situation): Uses triggers based on Focus, battery, Wi-Fi, schedule, app, or script. Floating icon panel and searchable secondary menu reveal hidden items.
+- [Koffret](https://koffret.com/features) (automatic menu-bar layout by situation): Rules reveal icons by battery, time, foreground app, icon change, or script. Hidden icons open in place without intermediate frames or flicker.
+- [Loop](https://github.com/MrKai77/Loop/) (app/window switching or radial window menus): Radial window-resizing menu with previews, shortcuts, cycles, stash, and themes. Hold a trigger key, move directionally, and preview resizing before committing.
+- [Orbit](https://github.com/ycl-2004/Orbit) (app/window switching or radial window menus): Radial app/window switcher with previews, recent ordering, keyboard navigation, and drag actions. Modifier summons cards around the cursor; center targets quit, AirDrop, or Trash.
+- [MiddleRing](https://github.com/obalabs/middlering-releases) (app/window switching or radial window menus): Middle-click radial switcher for apps or windows, with display filtering and live previews. Hold middle-click, flick toward a window, and release; center cancels safely.
+- [SpeechCue](https://speechcue.app/) (teleprompter or presentation helpers): Transparent click-through teleprompter overlay for Zoom, Meet, Teams, Keynote, and PowerPoint. Adjust opacity, speed, size, placement, pauses, markers, and private notes.
+- [Tellie](https://tellieapp.com/presenters) (teleprompter or presentation helpers): Shows live Keynote speaker notes in the notch and advances slides by voice. Current-slide notes appear beside the camera; the last word advances slides.
+- [Presentation Prompter](https://apps.apple.com/us/app/presentation-prompter/id532441535?mt=12) (teleprompter or presentation helpers): Provides dual-screen scripts, precision scrolling, bookmarks, timing, mirroring, and remote control. A focus arrow preserves reading position while margins reduce eye movement.
+- [CleanMyMac](https://macpaw.com/mac-cleaner) (system health score and cleanup): Provides health scoring, hardware monitoring, junk removal, malware scanning, and app cleanup. Smart Care summarizes five categories as scan tiles with Review and Remove actions.
+- [MemoryPilot](https://apps.apple.com/us/app/memorypilot-system-optimizer/id6798454081?mt=12) (system health score and cleanup): Shows CPU, memory, storage dashboards, health score, trends, and reviewed cleanup recommendations. CPU, memory, and storage components explain the score with timelines and rankings.
+- [System Toolkit Pro](https://apps.apple.com/us/app/system-toolkit-pro/id6471391855?mt=12) (system health score and cleanup): Combines hardware dashboard with cleaners for junk, privacy, remnants, apps, duplicates, large, and old files. Menu-bar widgets expose processor, memory, temperatures, fans, power, network, and disk speed.
+- [Mate Translate](https://matetranslate.com/en/mac) (translation of selected or captured text): Global shortcut translates selected text; Safari extension handles webpages and screenshots. Menu-bar resident; ⌥⇧T opens translation beside selection.
+- [Easydict](https://easydict.app/) (translation of selected or captured text): Translates selected text or screen regions with OCR, typed input, and clipboard extraction. ⌥D translates selection; ⌥S translates screenshots; ⌥⇧S copies OCR silently.
+- [Lexo](https://kevin-boileux.com/en/lexo) (translation of selected or captured text): On-device selected-text translation using Apple’s framework, with detection and read-aloud. ⌃⇧T opens a cursor-near bubble and restores the clipboard afterward.
+- [macOS Live Captions](https://support.apple.com/guide/mac-help/get-captions-of-spoken-and-computer-audio-mchldd11f4fd/mac) (live captions): Provides real-time captions for computer audio or microphone conversations, processed on-device. Floating window stays onscreen or auto-hides; toggle computer audio or microphone input.
+- [NotchLive](https://notchlive.app/) (live captions): Captions Mac audio, microphone, or both; adds local recognition, search, timeline, and translation. Choose Apps & Media, My Voice, or Everything; show captions in notch or Timeline.
+- [MacWhisper](https://www.macwhisper.com/) (live captions): Provides live captions from microphone, app, or system audio with local or cloud models. Workspace combines live captions, synchronized editing, speaker separation, and subtitle export.
+
+## The first pass
+
+### What each step took from them
 
 | Step | What the references showed | What AOM does |
 | --- | --- | --- |
@@ -25,7 +236,7 @@ were read for behaviour and layout only; no code was copied from any of them, an
 | 9.0-g Settings | HIG and System Settings itself: a sidebar with search and grouped rows. Raycast 2.0 (partly confirmed): settings revamped — the spec's "separate native window" quote was not found, so AOM follows System Settings, not that quote. | 780 × 560 (minimum 680 × 480), a 200 pt sidebar; General, Appearance, Shortcuts, Contexts; Modules with each tool; Privacy, AI, Advanced, About. Appearance has the theme sliders with Light and Dark thumbnails. |
 | 9.0-h Recap and the rest | Any Distance (ADA 2023): metrics on a shareable card. Gentler Streak (ADA 2024): compare with your own history, not others. Timing 2: most active times, related blocks grouped. CleanShot X (Macworld): a floating thumbnail after a capture. Paste 4: a strip of cards. Pixelmator Pro and Things 3: the content is the star. | Recap's poster (three numbers against your own last week, seven bars, Save as Image), an hour × day heatmap that narrows the log, days that fold; capture cards 220 wide, three to a stack, with "Captured" in the island; strip cards 180 (140–240); one-line tool headers with at most three actions; empty states as a sentence and one large button. |
 
-## Sources the spec links (44)
+### Sources the spec links (44)
 
 1. [HIG — Live Activities](https://developer.apple.com/design/human-interface-guidelines/live-activities) — Exa summary. The page did not render (title only); its points here are Exa's summary.
 2. [Behind the Design: Flighty](https://developer.apple.com/news/?id=970ncww4) — read in full. An airport board gives one flight a line.
