@@ -309,15 +309,23 @@ struct AOMToolsPage: View {
             ForEach(placed, id: \.spec.id) { entry in
                 let frame = AOMTileLayout.frame(column: entry.column, row: entry.row, size: entry.spec.size,
                                                 unit: AOMSize.tileUnit, height: AOMSize.tileRow, gap: AOMSpace.tileGap)
-                AOMTileView(spec: entry.spec, state: state(entry.spec.id), editing: editing,
-                            resize: { layout.resize(entry.spec.id) }, remove: { layout.remove(entry.spec.id) },
-                            move: { layout.move(entry.spec.id, by: $0) })
+                tile(entry.spec)
                     .frame(width: frame.width, height: frame.height)
                     .offset(x: frame.minX, y: frame.minY)
             }
         }
         .frame(width: AOMSize.menuPanelWidth - AOMSpace.x3 * 2, height: height, alignment: .topLeading)
         .animation(AOMMotion.quickCurve, value: layout)
+    }
+
+    @ViewBuilder private func tile(_ spec: AOMTileSpec) -> some View {
+        let resize = { layout.resize(spec.id) }, remove = { layout.remove(spec.id) }
+        let move = { layout.move(spec.id, by: $0) }
+        if spec.id == "volume" {
+            AOMVolumeTileHost(spec: spec, editing: editing, resize: resize, remove: remove, move: move)
+        } else {
+            AOMTileView(spec: spec, state: state(spec.id), editing: editing, resize: resize, remove: remove, move: move)
+        }
     }
 
     /// Edit Controls: every tile not yet on the page, one click to add.
@@ -396,12 +404,8 @@ struct AOMToolsPage: View {
                                 value: model.shelfCount == 0 ? "Empty" : model.shelfCount.formatted(),
                                 run: { close(after: AOMMenuBarPanelStyle.panelDelay) { FilesShelfPanelController.shared.show() } })
         case "volume":
-            let level = PresetManager.isUIPreview ? 0.58 : AudioOutputService.currentVolume().map(Double.init)
-            let muted = !PresetManager.isUIPreview && AudioOutputService.isOutputMuted()
-            let figure = level.map { "\(Int(($0 * 100).rounded()))%" } ?? "On the device"
-            return AOMTileState(title: "Volume", subtitle: muted ? "Muted" : figure, symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                                isOn: nil, value: muted ? "Muted" : figure,
-                                run: { AudioOutputService.shared.toggleOutputMute { _ in model.refresh() } })
+            // Its name in Edit Controls; the tile follows the output itself.
+            return AOMVolumeTileHost.state(AudioOutputReadback())
         case "keepAwake":
             return AOMTileState(title: "Awake", subtitle: model.keepAwakeRemaining ?? "Off", symbol: "cup.and.saucer.fill",
                                 isOn: model.keepAwake, value: model.keepAwakeRemaining, run: { model.keepAwake ? model.stopAwake() : model.keepAwakeHour() })

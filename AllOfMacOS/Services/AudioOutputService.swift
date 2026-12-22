@@ -87,6 +87,16 @@ final class AudioOutputService {
         return id
     }
 
+    /// The default output by name, without going through every device.
+    static func currentDevice() -> AudioOutputDevice? {
+        guard let id = currentDeviceID(), let uid = deviceUID(id) else { return nil }
+        return AudioOutputDevice(id: id, uid: uid, name: string(id, kAudioObjectPropertyName))
+    }
+
+    /// Posted when AOM set a level Core Audio tells no listener of: a
+    /// monitor's own volume over DDC, or AOM's software volume.
+    static let didSetQuietLevel = Notification.Name("AOMOutputQuietLevelDidSet")
+
     static func rawDefaultOutputID() -> AudioDeviceID? {
         var property = address(kAudioHardwarePropertyDefaultOutputDevice)
         var id: AudioDeviceID = 0; var size = UInt32(MemoryLayout.size(ofValue: id))
@@ -247,6 +257,7 @@ final class AudioOutputService {
     /// Only a successful manual hardware write replaces the old software
     /// factor. Otherwise the displayed level and the mixer's gain diverge.
     static func monitorVolumeApplied(_ target: AudioOutputTarget) {
+        defer { NotificationCenter.default.post(name: didSetQuietLevel, object: nil) }
         guard #available(macOS 14.2, *), configuredGain(target.uid) != 1,
               supportsSoftwareVolume(target.id), target.isCurrent else { return }
         UserDefaults.standard.removeObject(forKey: "AOMAudioDeviceGain_\(target.uid)")
@@ -454,6 +465,7 @@ final class AudioOutputService {
             }
             UserDefaults.standard.set(Double(level), forKey: "AOMAudioDeviceGain_\(target.uid)")
             AppAudioEngine.shared.syncActiveProcesses()
+            NotificationCenter.default.post(name: Self.didSetQuietLevel, object: nil)
             done(true, "Software output volume: \(Int((level * 100).rounded()))%")
             return
         }

@@ -1,18 +1,44 @@
 import AOMCore
 import SwiftUI
 
+/// The Volume tile at any size. It follows the output on its own, so a turn
+/// of the volume draws this tile and not the whole Tools page (9.2).
+struct AOMVolumeTileHost: View {
+    let spec: AOMTileSpec
+    let editing: Bool
+    let resize: () -> Void
+    let remove: () -> Void
+    let move: (Int) -> Void
+    @ObservedObject private var output = AOMOutputLevel.shared
+
+    var body: some View {
+        AOMTileView(spec: spec, state: Self.state(output.reading), editing: editing, resize: resize, remove: remove, move: move)
+            .onAppear { output.follow() }
+            .onDisappear { output.leave() }
+    }
+
+    /// The round key's name, figure and press: Mute.
+    static func state(_ reading: AudioOutputReadback) -> AOMTileState {
+        let muted = reading.muted == true
+        let figure = reading.percent.map { "\(Int($0.rounded()))%" } ?? "On the device"
+        return AOMTileState(title: "Volume", subtitle: muted ? "Muted" : figure,
+                            symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill", isOn: nil, value: muted ? "Muted" : figure,
+                            run: { AudioOutputService.shared.toggleOutputMute { _ in AOMOutputLevel.shared.read() } })
+    }
+}
+
 /// The Mac's volume on the Tools page, for whoever adds it (9.0-q; N013, how
 /// SoundSource draws its own): Mute is a button beside the slider and never
-/// under its knob, and the knob and the figure always show. Read every two
-/// seconds while it is on screen.
+/// under its knob, and the knob and the figure always show.
 struct AOMVolumeTile: View {
     /// The 2×2 tile names the output too.
     let large: Bool
-    @State private var device: AudioOutputDevice?
-    @State private var reading = AudioOutputReadback()
+    @ObservedObject private var output = AOMOutputLevel.shared
     @State private var level = 0.0
     @State private var dragging = false
 
+    private var device: AudioOutputDevice? { output.device }
+    private var reading: AudioOutputReadback { output.reading }
     private var muted: Bool { reading.muted == true }
 
     /// The figure stays while the sound is off.
@@ -48,7 +74,7 @@ struct AOMVolumeTile: View {
                 .accessibilityLabel(muted ? "Unmute output" : "Mute output")
                 Slider(value: Binding(get: { level }, set: set), in: 0...100) { editing in
                     dragging = editing
-                    if !editing { read() }
+                    if !editing { output.read(); follow() }
                 }
                 .controlSize(.small)
                 .disabled(!reading.adjustable)
@@ -62,34 +88,27 @@ struct AOMVolumeTile: View {
         .help(device?.name ?? "No output")
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Volume")
-        .task {
-            while !Task.isCancelled {
-                if !dragging { read() }
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            }
-        }
+        .onAppear(perform: follow)
+        .onChange(of: reading) { _, _ in follow() }
     }
 
-    private func read() {
-        if PresetManager.isUIPreview {
-            device = AudioOutputDevice(id: 0, uid: "preview", name: "MacBook Pro Speakers")
-            reading = AudioOutputReadback(level: 0.58, mute: false, writable: true)
-        } else {
-            let current = AudioOutputService.currentDeviceID()
-            device = AudioOutputService.devices().first { $0.id == current }
-            reading = device.flatMap(AudioOutputReadback.measured) ?? AudioOutputReadback()
-        }
-        level = reading.percent ?? 0
+    /// The knob goes where the output is, unless a hand is on it.
+    private func follow() {
+        if !dragging { level = reading.percent ?? 0 }
     }
 
     private func set(_ value: Double) {
         level = value
         guard !PresetManager.isUIPreview, let device else { return }
-        AudioOutputService.shared.setVolume(percent: value, expected: device) { done in if !done { read() } }
+        AudioOutputService.shared.setVolume(percent: value, expected: device) { done in
+            guard !done else { return }
+            output.read()
+            follow()
+        }
     }
 
     private func toggleMute() {
         guard !PresetManager.isUIPreview, let device else { return }
-        AudioOutputService.shared.toggleOutputMute(expected: device) { _ in read() }
+        AudioOutputService.shared.toggleOutputMute(expected: device) { _ in output.read() }
     }
 }

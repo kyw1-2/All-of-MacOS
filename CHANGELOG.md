@@ -10,6 +10,7 @@
 **Lighter**
 
 - Whose a shortcut is gets decided beside the keyboard, not on AOM's main thread. A chord nothing is bound to goes to its app at once, one of AOM's works however busy AOM is, and no key is handled by both: one main was slow over could reach the app and run in AOM as well. A capture or clipboard shortcut on a function key works now; macOS's hidden fn kept it from matching.
+- The panel's Volume tile hears of the volume when it changes. It read every audio device every two seconds, and once more each time the page was drawn.
 - The island never asks where the pointer is. macOS says when the pointer comes to it; while only a coding agent is at work it isn't followed at all, and a click opens the island.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
