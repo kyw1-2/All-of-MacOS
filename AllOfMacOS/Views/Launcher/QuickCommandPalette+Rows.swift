@@ -387,29 +387,37 @@ extension QuickCommandPalette {
 
     @ViewBuilder
     private func badge(_ item: PaletteItem, selected: Bool) -> some View {
-        // Real app, file and capture artwork as it is; anything else is the
-        // icon tile of the tool it belongs to (9.0, second pass), as Spotlight
-        // and Raycast show a command's app. The first pass drew thin outlines.
+        // 9.0-r (P586, P609, N006, N012): an app, a file and a capture show
+        // their own picture; a coloured tile is one of AOM's tools, a page or
+        // a Settings pane; everything a row does is a symbol in one grey. A
+        // tile on every row said nothing about any of them.
         let side = PaletteMetrics.rowBadge
         Group {
             if let glyph = item.glyph {
                 Text(glyph).font(AOMFont.command)
             } else if let image = item.image {
                 Image(nsImage: image).resizable().interpolation(.high)
+            } else if let tool = item.identity, tool.tint != nil {
+                AOMIconTile(identity: tool, size: side, active: !item.isDimmed)
             } else if let target = Self.rootWindowTarget(item) {
-                RoundedRectangle(cornerRadius: AOMIconTile.radius(side), style: .continuous)
-                    .fill(AOMTint.blue.tile)
-                    .overlay {
-                        LauncherPlacementMark(target: target)
-                            .fill(.white, style: FillStyle(eoFill: true))
-                            .frame(width: side * 0.62, height: side * 0.62 / 1.6)
-                    }
+                LauncherPlacementMark(target: target)
+                    .fill(AOMColor.textSecondary, style: FillStyle(eoFill: true))
+                    .frame(width: side * 0.72, height: side * 0.72 / 1.6)
             } else {
-                AOMIconTile(identity: item.tile, size: side, active: !item.isDimmed)
+                AOMRowIcon(symbol: Self.outline(item.identity?.symbol ?? item.icon), size: side, active: !item.isDimmed)
             }
         }
         .frame(width: side, height: side)
         .accessibilityHidden(true)
+    }
+
+    /// Outline forms, looked up once a symbol.
+    @MainActor private static var outlines: [String: String] = [:]
+    @MainActor private static func outline(_ symbol: String) -> String {
+        if let known = outlines[symbol] { return known }
+        let outline = AOMIdentity.outline(symbol)
+        outlines[symbol] = outline
+        return outline
     }
 
     /// Allow for section headers without shrinking the text or flattening density preferences.
@@ -474,11 +482,18 @@ extension QuickCommandPalette {
     @ViewBuilder
     private func rowMetadata(_ item: PaletteItem, style: ResultStyle, quickRun: Int?) -> some View {
         if let accessory = item.accessory {
-            // Unavailable / protected and other state keep full contrast.
-            Text(accessory)
-                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
-                .lineLimit(1)
-                .layoutPriority(1)
+            // Unavailable / protected and other state keep full contrast. The
+            // one that is chosen has a checkmark, a symbol and not a letter,
+            // so it follows the text and VoiceOver reads only the word.
+            HStack(spacing: AOMSpace.x1) {
+                if PaletteItem.chosenWords.contains(accessory) {
+                    Image(systemName: "checkmark").imageScale(.small).fontWeight(.semibold).accessibilityHidden(true)
+                }
+                Text(accessory)
+            }
+            .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+            .lineLimit(1)
+            .layoutPriority(1)
         } else if item.section == .recent, quickRun == nil {
             Text(item.subtitle)
                 .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
@@ -887,47 +902,6 @@ enum LauncherClipboardLoading {
 }
 
 extension QuickCommandPalette.PaletteItem {
-    /// 9.0: the icon tile of a row that has no artwork of its own.
-    var tile: AOMIdentity {
-        if let identity, identity.tint != nil { return identity }
-        return AOMIdentity(symbol: identity?.symbol ?? icon, color: AOMBrand.graphite, tint: tileTint)
-    }
-
-    /// Pure: the tool a command belongs to, from its id and then its section.
-    var tileTint: AOMTint {
-        let kinds: [(prefixes: [String], tint: AOMTint)] = [
-            (["capture", "record", "ocr", "ruler"], .purple),
-            (["clipboard", "clip", "snippet", "emoji", "symbols"], .orange),
-            (["window", "tile", "layout", "scene", "display", "space"], .blue),
-            (["files", "file", "folder", "latest", "archive", "convert"], .sky),
-            (["focus"], .indigo),
-            (["timer"], .amber),
-            (["color"], .fuchsia),
-            (["tool.mirror"], .green),
-            (["tool.cleaning"], .sky),
-            (["make"], .teal),
-            (["audio", "sound", "mic", "volume", "dictation"], .fuchsia),
-            (["ai.", "ask"], .fuchsia),
-            (["trigger", "automation", "action", "script"], .amber),
-            (["calendar", "schedule", "event", "dday", "coach"], .rose),
-            (["contacts", "contact", "browser", "bookmark", "quicklink", "link"], .teal),
-            (["calculator"], .green),
-            (["battery", "awake"], .green),
-            (["kill", "confirm", "trash"], .red),
-            (["settings", "go.", "launcher", "menu"], .graphite),
-            (["system", "proc", "brew", "module"], .steel),
-        ]
-        if let kind = kinds.first(where: { $0.prefixes.contains { id.hasPrefix($0) } }) { return kind.tint }
-        switch section {
-        case .events: return .rose
-        case .calculator: return .green
-        case .quicklinks, .bookmarks, .contacts, .fallback: return .teal
-        case .automations, .scripts: return .amber
-        case .clipboard, .snippets, .emoji: return .orange
-        case .captures: return .purple
-        case .recentFiles, .files: return .sky
-        case .commands, .menuItems, .applications: return .steel
-        case .recent, .navigation: return .graphite
-        }
-    }
+    /// What a row says at its end when it is the chosen one of its list.
+    static let chosenWords: Set<String> = ["Current", "Added", "In Use"]
 }

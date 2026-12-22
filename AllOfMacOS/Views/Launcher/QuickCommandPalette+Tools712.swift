@@ -325,7 +325,6 @@ extension QuickCommandPalette {
                                     sourcesChanged()
                                 })
             row.checked = picked
-            row.accessory = picked ? "✓" : nil
             rows.append(row)
         }
         return rows

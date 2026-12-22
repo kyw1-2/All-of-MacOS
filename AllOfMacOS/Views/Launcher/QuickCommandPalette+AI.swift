@@ -211,7 +211,7 @@ extension QuickCommandPalette {
                                 primary: PaletteAction(title: on ? "Remove" : "Add", symbol: on ? "minus.circle" : "plus.circle", effect: .stay) {
                                     ai.toggle(source)
                                 })
-            row.accessory = on ? "✓ Added" : nil
+            row.accessory = on ? "Added" : nil
             row.keywords = source.mention
             rows.append(row)
         }
@@ -222,7 +222,7 @@ extension QuickCommandPalette {
                                     ai.pendingScope.folders.removeAll { $0 == folder }
                                     if ai.pendingScope.folders.isEmpty { ai.pendingScope.sources.remove(.files) }
                                 })
-            row.accessory = "✓ Added"
+            row.accessory = "Added"
             rows.append(row)
         }
         for folder in ai.recentFolders.prefix(5) where !pending.folders.contains(folder) {
@@ -353,7 +353,7 @@ extension QuickCommandPalette {
                                     primary: group.ready
                                         ? PaletteAction(title: "Use \(option.title)", effect: .stay) { ai.model = ref; pop() }
                                         : PaletteAction(title: "Set Up…", effect: .stay) { AOMAISettingsLink.open() })
-                row.accessory = ref == ai.model ? "✓ In use" : nil
+                row.accessory = ref == ai.model ? "In Use" : nil
                 row.identity = AOMIdentity(symbol: group.provider.resolvedSymbol, color: group.provider.tint)
                 row.keywords = group.provider.title
                 return row
