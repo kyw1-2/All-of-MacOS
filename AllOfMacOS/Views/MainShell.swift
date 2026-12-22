@@ -595,7 +595,7 @@ struct AOMSidebar: View, Equatable {
         let shortcut = AOMSidebarRoutes.shortcuts[tab]
         let hint = shortcut.map { "\(tab.subtitle) (\($0))" } ?? tab.subtitle
         return Label {
-            AOMSidebarRowTitle(title: tab.title, selected: selected == tab, shortcut: shortcut) {
+            AOMSidebarRowTitle(title: tab.title, selected: selected == tab, shortcut: shortcut, short: short) {
                 statusBadge(for: tab)
             }
         } icon: {
@@ -687,6 +687,8 @@ private struct AOMSidebarRowTitle<Badge: View>: View {
     let title: String
     let selected: Bool
     let shortcut: String?
+    /// The smallest window's row: macOS would set its text in 11 pt.
+    let short: Bool
     @ViewBuilder var badge: Badge
     @State private var hovering = false
     @Environment(\.backgroundProminence) private var prominence
@@ -694,8 +696,10 @@ private struct AOMSidebarRowTitle<Badge: View>: View {
     var body: some View {
         HStack(spacing: AOMSpace.x1) {
             Text(title)
+                .font(short ? AOMFont.body : nil)
                 .fontWeight(selected ? .semibold : .regular)
                 .lineLimit(1)
+                .frame(height: short ? AOMSize.sidebarRowShort - AOMSpace.x2 : nil)
             Spacer(minLength: 0)
             badge
             if let shortcut, selected || hovering {
