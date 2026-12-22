@@ -108,9 +108,17 @@ final class SelectionOverlayController {
         previousFrontmost = SelectionOverlayFocusPolicy.frontmostOtherApp()
         // 7.43.1: the panel is key before AOM activates, so the activation
         // has a key window of its own and doesn't make the main window key.
+        // 8.19: the nonactivating panel takes the keys (Esc, arrows, the
+        // size fields) without activating AOM, as the launcher has since
+        // 7.53 and as the capture apps studied do; activating raised AOM's
+        // main window over the screen being captured. The old activation
+        // stays behind a setting (`AOMCaptureActivatesApp`) for a Mac where
+        // the crosshair or the keys don't reach an inactive overlay.
         windows.first?.makeKey()
-        AOMOverlayActivation.activateForOverlay()
-        windows.first?.makeKey()
+        if SelectionOverlayFocusPolicy.activatesApp {
+            AOMOverlayActivation.activateForOverlay()
+            windows.first?.makeKey()
+        }
         CaptureCoordinator.textLog.info("selection overlay presented")
     }
 
@@ -329,6 +337,10 @@ extension SelectionOverlayFocusPolicy {
 /// selection. Kept free of AppKit objects so it can be unit-tested
 /// deterministically; the controller supplies the live snapshots.
 enum SelectionOverlayFocusPolicy {
+    /// 8.19: off by default; on brings back the activation at capture start.
+    static let activatesAppKey = "AOMCaptureActivatesApp"
+    static var activatesApp: Bool { UserDefaults.standard.bool(forKey: activatesAppKey) }
+
     /// A frontmost application, identified by process and bundle.
     struct Snapshot: Equatable {
         let processIdentifier: pid_t

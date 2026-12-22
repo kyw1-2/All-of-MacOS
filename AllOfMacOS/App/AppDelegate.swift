@@ -1086,6 +1086,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         sender.orderOut(nil)
+        // 8.19: closed, it can no longer be raised into view by an overlay's
+        // activation; Open All of MacOS (showMainWindow) shows it again.
+        if sender === mainWindow { MainActor.assumeIsolated { AOMOverlayActivation.veilClosedMainWindow(sender) } }
         return false
     }
 

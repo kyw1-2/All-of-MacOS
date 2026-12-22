@@ -124,6 +124,7 @@ public enum AOMOverlayActivation {
     /// over previously scheduled overlay corrections.
     @MainActor
     public static func noteExplicitMainWindowOpen() {
+        unveilMainWindow()
         explicitMainWindowRequest &+= 1
         handBackTarget = nil
         guardedMain = nil
@@ -340,6 +341,83 @@ public enum AOMOverlayActivation {
         guard let app, !app.isTerminated else { return }
         NSApp.yieldActivation(to: app)
         _ = app.activate(options: [])
+    }
+
+    // MARK: The closed main window (8.19)
+
+    /// 8.19 ("capturing or opening the launcher makes AOM's window jump up"):
+    /// a closed main window is only ordered out (`windowShouldClose`), so it
+    /// stays one of AOM's windows, and any activation or overlay close can
+    /// order it in again. Every fix so far put it back afterwards (0, 80 and
+    /// 250 ms, on activation, on key), which by design came after it had been
+    /// drawn: the jump the person sees. While closed it is now transparent
+    /// and lets clicks through, and the moment AppKit shows or keys it, it is
+    /// ordered out again. Only an explicit open (`noteExplicitMainWindowOpen`,
+    /// which every Open path and the Dock reopen call first) makes it visible.
+    private static weak var veiledWindow: NSWindow?
+    private static var veilObservers: [NSObjectProtocol] = []
+
+    /// Whether the closed main window is veiled now.
+    @MainActor
+    public static var isMainWindowVeiled: Bool { veiledWindow != nil }
+
+    /// Pure: the veiled window was shown or keyed by AppKit, not by the person.
+    public static func pullsBackVeiledWindow(veiled: Bool, isVisible: Bool, explicitOpenSinceVeil: Bool) -> Bool {
+        veiled && isVisible && !explicitOpenSinceVeil
+    }
+
+    /// Call after the main window is closed (ordered out).
+    @MainActor
+    public static func veilClosedMainWindow(_ window: NSWindow) {
+        guard window === mainWindow, !window.isVisible else { return }
+        removeVeilObservers()
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        veiledWindow = window
+        let request = explicitMainWindowRequest
+        let center = NotificationCenter.default
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification,
+                     NSWindow.didChangeOcclusionStateNotification, NSWindow.didExposeNotification] {
+            veilObservers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak window] _ in
+                MainActor.assumeIsolated {
+                    guard let window else { return }
+                    pullBackVeiled(window, request: request)
+                }
+            })
+        }
+    }
+
+    @MainActor
+    private static func pullBackVeiled(_ window: NSWindow, request: UInt64) {
+        guard pullsBackVeiledWindow(veiled: veiledWindow === window, isVisible: window.isVisible,
+                                    explicitOpenSinceVeil: request != explicitMainWindowRequest) else { return }
+        let wasKey = window.isKeyWindow
+        window.orderOut(nil)
+        guard wasKey else { return }
+        // The keys go to an overlay still up, else back to the app they came from.
+        if let overlay = NSApp.windows.first(where: {
+            $0 is NSPanel && $0.isVisible && $0.canBecomeKey && $0.level.rawValue >= NSWindow.Level.floating.rawValue
+        }) {
+            overlay.makeKey()
+        } else {
+            handKeyboardBack(closing: window)
+        }
+    }
+
+    /// Makes the main window visible again; a no-op unless it is veiled.
+    @MainActor
+    public static func unveilMainWindow() {
+        guard let window = veiledWindow else { return }
+        veiledWindow = nil
+        removeVeilObservers()
+        window.ignoresMouseEvents = false
+        window.alphaValue = 1
+    }
+
+    @MainActor
+    private static func removeVeilObservers() {
+        for observer in veilObservers { NotificationCenter.default.removeObserver(observer) }
+        veilObservers.removeAll()
     }
 
     /// 7.43.1: when the main window is put back after an overlay's activation.
