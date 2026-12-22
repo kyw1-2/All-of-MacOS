@@ -126,7 +126,7 @@ struct TextActionsPage: View {
                                   ? (action.isOn ? "Leave \(action.id.title) off the bar" : "Put \(action.id.title) on the bar")
                                   : "Turn on the Selection Bar to change which actions it shows.")
                         Image(systemName: "line.3.horizontal")
-                            .foregroundStyle(AOMColor.textTertiary)
+                            .foregroundStyle(AOMColor.textSecondary)
                             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                             .contentShape(Rectangle())
                             .draggable("\(dragScope.uuidString):\(action.id.rawValue)")

@@ -5,6 +5,8 @@ a card: they are for a glyph that only decorates, a disclosure chevron, a drag
 handle, a rule. `textSecondary` and `.secondary` are 3.9:1 on white: they are
 for symbols. Words that step back use `textGuide`, or `.aomGuide` in a row the
 system may paint, and no text is set in a weight lighter than regular (N003).
+A symbol that is all a button shows is a control, so it takes `textSecondary`
+at least (9.2, WCAG 1.4.11: 3:1): a clear button in `textTertiary` was 2:1.
 
 For every one of these greys this finds the view the modifier belongs to by
 walking its chain back to the constructor. The faint ones may be on an image or
@@ -125,6 +127,9 @@ def offences(text):
         name = owner(plain, match.start())
         if name not in GLYPHS and is_ink(plain, match):
             found.append((match.start(), "faint " + (name or "a value")))
+    # Only the words tell a button that is a symbol from one that has a title.
+    for match in re.finditer(r"xmark\.circle(?:\.fill)?\"\)(?:\s*\.\w+\([^()]*\))*?\s*\.(?:foregroundStyle|aomText)\([^()]*textTertiary", text):
+        found.append((match.start(), "faint clear button"))
     for match in re.finditer(QUIET, plain):
         name = owner(plain, match.start())
         if name in WORDS and is_ink(plain, match):
@@ -152,10 +157,12 @@ class TextInk(unittest.TestCase):
             Text("h").font(.system(.title2, weight: .light)).foregroundStyle(.aomGuide)
             Text("i").fontWeight(.light)
             Text("j").foregroundStyle(Color.secondary)
+            Image(systemName: "xmark.circle.fill")
+                .foregroundStyle(AOMColor.textTertiary)
             return AOMColor.textTertiary
         '''
         self.assertEqual([what for _, what in offences(source)],
-                         ["faint Text", "faint Label", "faint HStack", "quiet Text", "thin", "thin", "quiet Text", "faint a value"])
+                         ["faint Text", "faint Label", "faint HStack", "quiet Text", "thin", "thin", "quiet Text", "faint clear button", "faint a value"])
 
     def test_words_keep_their_ink(self):
         wrong = []

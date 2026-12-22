@@ -684,7 +684,7 @@ struct AOMInfoButton: View {
                 .font(textStyle)
                 .imageScale(.medium)
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(hovering || shown ? AOMColor.accent : AOMColor.textTertiary)
+                .foregroundStyle(hovering || shown ? AOMColor.accent : AOMColor.textSecondary)
                 // 7.41 (UI/UX review): the glyph stays row-sized; the button
                 // is an icon button's hit area (24 pt, above the HIG's 20 pt
                 // minimum), so a click on its edge works. It was 16 × 16.

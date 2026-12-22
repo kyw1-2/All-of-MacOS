@@ -174,7 +174,7 @@ struct ClipboardSearchBar: View {
                     focus.wrappedValue = true
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(AOMColor.textTertiary)
+                        .foregroundStyle(AOMColor.textSecondary)
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
