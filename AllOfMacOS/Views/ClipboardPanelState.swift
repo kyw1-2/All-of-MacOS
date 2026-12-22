@@ -388,9 +388,12 @@ final class ClipboardPanelState: ObservableObject {
             // part of its value — the card stayed hidden but still showed up
             // as a match, which told an onlooker the text was there. It is
             // still found by app, type, pinboard, date or `is:secret`.
-            // 7.40.1: the same rule for a search by meaning.
+            // 7.40.1: the same rule for a search by meaning. 9.2: asked of the
+            // verdicts already made, not worked out again for every letter.
+            let classOf = ClipboardIntelligence.shared.verdictLookup()
+            let isSecret: @Sendable (ClipboardEntry) -> Bool = { classOf($0) == .secret }
             let hidden: @Sendable (ClipboardEntry) -> Bool = { entry in
-                key.concealSecrets && !key.revealedSecrets.contains(entry.id) && ClipboardItemClassifier.classify(entry) == .secret
+                key.concealSecrets && !key.revealedSecrets.contains(entry.id) && isSecret(entry)
             }
             let inFilters: @Sendable (ClipboardEntry) -> Bool = { entry in
                 (key.kind == nil || entry.kind == key.kind) &&
@@ -407,7 +410,7 @@ final class ClipboardPanelState: ObservableObject {
                 searchTask = Task.detached(priority: .userInitiated) { [weak self, weak store] in
                     let scope = ClipboardStore.ordered(snapshot.filter(inFilters), board: key.board, boards: boards)
                     guard !Task.isCancelled,
-                          let ranked = ClipboardMeaningIndex.shared.rank(meaning, in: scope, hidden: hidden),
+                          let ranked = ClipboardMeaningIndex.shared.rank(meaning, in: scope, hidden: hidden, isSecret: isSecret),
                           !Task.isCancelled else { return }
                     await MainActor.run { self?.finishSearch(key, ranked, store: store) }
                 }
@@ -418,7 +421,7 @@ final class ClipboardPanelState: ObservableObject {
                 var matches: [ClipboardEntry] = []
                 for entry in snapshot {
                     guard !Task.isCancelled else { return }
-                    if inFilters(entry) && search.matches(entry, boards: boards, contentHidden: hidden) {
+                    if inFilters(entry) && search.matches(entry, boards: boards, contentHidden: hidden, isSecret: isSecret) {
                         matches.append(entry)
                     }
                 }

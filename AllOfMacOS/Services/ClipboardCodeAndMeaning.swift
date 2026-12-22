@@ -127,11 +127,11 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
     }
 
     /// The item's vector, from the cache while its content is unchanged.
-    private func vector(for entry: ClipboardEntry) -> (language: NLLanguage, vector: [Float])? {
+    private func vector(for entry: ClipboardEntry, isSecret: (ClipboardEntry) -> Bool) -> (language: NLLanguage, vector: [Float])? {
         if let cached = vectors[entry.id], cached.revision == entry.contentVersion { return cached.value }
         var value: (language: NLLanguage, vector: [Float])?
         if let text = (entry.text ?? entry.recognizedText)?.trimmingCharacters(in: .whitespacesAndNewlines), text.count >= 2,
-           ClipboardItemClassifier.classify(entry) != .secret {
+           !isSecret(entry) {
             let language = Self.language(of: text)
             if let model = embedding(for: language), let vector = model.vector(for: String(text.prefix(1_000))) {
                 value = (language, vector.map { Float($0) })
@@ -174,7 +174,8 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
     /// 5,000 items are compared (embedding is cached per item). `hidden`:
     /// items whose content the search must not give away (a concealed secret).
     func rank(_ query: String, in entries: [ClipboardEntry],
-              hidden: (ClipboardEntry) -> Bool = { _ in false }) -> [ClipboardEntry]? {
+              hidden: (ClipboardEntry) -> Bool = { _ in false },
+              isSecret: (ClipboardEntry) -> Bool = { ClipboardItemClassifier.classify($0) == .secret }) -> [ClipboardEntry]? {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 else { return entries }
         lock.lock()
@@ -186,7 +187,7 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
         for (offset, entry) in compared.enumerated() {
             if offset % 64 == 0, Task.isCancelled { return nil }
             let lexical = Self.matchesWords(entry, trimmed, hidden: hidden)
-            guard let item = vector(for: entry), item.language == language else {
+            guard let item = vector(for: entry, isSecret: isSecret), item.language == language else {
                 if lexical { scored.append((entry, Self.blended(cosine: 0, lexical: true))) }
                 continue
             }

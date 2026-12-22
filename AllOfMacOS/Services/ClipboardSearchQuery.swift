@@ -114,12 +114,16 @@ struct ClipboardSearchQuery {
         return false
     }
 
-    /// `contentHidden` is asked at most once, only when a word has to be
-    /// looked for in the item's content: a hidden item's words never match
-    /// (an excluded word therefore never excludes it), so its value cannot be
-    /// probed by typing. Metadata terms and `is:secret` still apply.
+    /// A hidden item's words never match (an excluded word therefore never
+    /// excludes it), so its value cannot be probed by typing. `contentHidden`
+    /// is asked at most once, and since 9.2 only of an item that has the word:
+    /// telling a secret apart costs far more than looking for a word, and it
+    /// was done for every item with every letter typed. Metadata terms and
+    /// `is:secret` still apply; `isSecret` answers that one from the verdicts
+    /// the caller already has.
     func matches(_ entry: ClipboardEntry, boards: [ClipboardPinboard],
-                 contentHidden: ((ClipboardEntry) -> Bool)? = nil) -> Bool {
+                 contentHidden: ((ClipboardEntry) -> Bool)? = nil,
+                 isSecret: (ClipboardEntry) -> Bool = { ClipboardItemClassifier.classify($0) == .secret }) -> Bool {
         guard !terms.isEmpty else { return true }
         var hidden: Bool?
         func isHidden() -> Bool {
@@ -146,7 +150,7 @@ struct ClipboardSearchQuery {
                 switch term.value.lowercased() {
                 case "pinned": matched = !entry.pinboardIDs.isEmpty
                 case "unpinned": matched = entry.pinboardIDs.isEmpty
-                case "secret", "secrets", "hidden": matched = ClipboardItemClassifier.classify(entry) == .secret
+                case "secret", "secrets", "hidden": matched = isSecret(entry)
                 default: matched = false
                 }
             // 8.17 (U02): tag:receipt (same tag, any case; "#" optional), note:refund, has:note, has:tag.
@@ -154,8 +158,7 @@ struct ClipboardSearchQuery {
                 matched = entry.tagList.contains { ClipboardTags.same($0, term.value) }
             case "note":
                 // A hidden secret's note is hidden with it.
-                if isHidden() { return term.excluded ? true : false }
-                matched = entry.note?.localizedStandardContains(term.value) ?? false
+                matched = entry.note?.localizedStandardContains(term.value) == true && !isHidden()
             case "has":
                 switch term.value.lowercased() {
                 case "note", "notes": matched = entry.hasNote
@@ -171,8 +174,7 @@ struct ClipboardSearchQuery {
                     }
                 } else { matched = false }
             default:
-                if isHidden() { return term.excluded ? true : false }
-                matched = Self.contains(entry, term.value)
+                matched = Self.contains(entry, term.value) && !isHidden()
             }
             return term.excluded ? !matched : matched
         }

@@ -62,9 +62,11 @@ struct ClipboardConcealedContent: View {
 @MainActor
 enum ClipboardSecretDisplay {
     static func conceals(_ entry: ClipboardEntry, revealed: Set<UUID> = []) -> Bool {
-        ClipboardPreferences.shared.concealSecrets && !revealed.contains(entry.id)
-            && ClipboardIntelligence.shared.itemClass(entry) == .secret
+        ClipboardPreferences.shared.concealSecrets && !revealed.contains(entry.id) && isSecret(entry)
     }
+
+    /// From the verdict already made for the item, where there is one.
+    static func isSecret(_ entry: ClipboardEntry) -> Bool { ClipboardIntelligence.shared.itemClass(entry) == .secret }
 
     /// A one-line label for list rows (the stack, the launcher): the lock
     /// text instead of the value.

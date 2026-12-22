@@ -29,6 +29,7 @@
 
 **Lighter**
 
+- Searching the clipboard looks for the words first and asks whether an item is a secret only where they were found, from what it already knows. With hidden secrets on, every letter used to read and scan the whole history again.
 - Captures have small pictures of their own, made away from the main thread. A card used to unpack its whole PNG each time it was drawn. Full bitmaps are let go three minutes after you last looked at one, or when memory runs short; up to 192 MB of them stayed all day.
 - Whose a shortcut is gets decided beside the keyboard, not on AOM's main thread. A chord nothing is bound to goes to its app at once, one of AOM's works however busy AOM is, and no key is handled by both: one main was slow over could reach the app and run in AOM as well. A capture or clipboard shortcut on a function key works now; macOS's hidden fn kept it from matching.
 - The panel's Volume tile hears of the volume when it changes. It read every audio device every two seconds, and once more each time the page was drawn.

@@ -421,7 +421,11 @@ extension QuickCommandPalette {
         let boards = clipboardStore.boards
         // 8.9 (R-242): items in a locked pinboard never show in the launcher.
         let visible = clipboardStore.visibleEntries()
-        let matching = search.map { query in visible.lazy.filter { query.matches($0, boards: boards, contentHidden: { ClipboardSecretDisplay.conceals($0) }) } }
+        let matching = search.map { query in
+            visible.lazy.filter {
+                query.matches($0, boards: boards, contentHidden: { ClipboardSecretDisplay.conceals($0) }, isSecret: { ClipboardSecretDisplay.isSecret($0) })
+            }
+        }
         // 7.2 (report 05 §3-E): the kind filter of the chips (⇥).
         let kind = clipboardFilter
         let source: LazyFilterSequence<[ClipboardEntry]> = matching

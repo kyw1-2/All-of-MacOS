@@ -647,7 +647,7 @@ final class ClipboardStore: ObservableObject {
             (board == nil || entry.pinboardIDs.contains(board!)) &&
             entry.pinboardIDs.isDisjoint(with: hiddenBoards) &&
             (since == nil || entry.lastCopiedAt >= since!) &&
-            search.matches(entry, boards: boards, contentHidden: conceal)
+            search.matches(entry, boards: boards, contentHidden: conceal, isSecret: { ClipboardSecretDisplay.isSecret($0) })
         }
         return Self.ordered(matched, board: board, boards: boards)
     }

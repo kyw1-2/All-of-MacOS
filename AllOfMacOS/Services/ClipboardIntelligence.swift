@@ -723,6 +723,20 @@ final class ClipboardIntelligence {
         return cached.value
     }
 
+    /// 9.2: the verdicts made so far, to take along to a search on another
+    /// thread. One that is there is looked up; a missing one is worked out
+    /// there and kept for the next letter and for the cards.
+    func verdictLookup() -> @Sendable (ClipboardEntry) -> ClipboardItemClass {
+        let known = classCache, classify = classifier
+        return { [weak self] entry in
+            let digest = Self.verdictKey(entry), id = entry.id
+            if let hit = known[id], hit.digest == digest { return hit.value }
+            let value = classify(entry)
+            Task { @MainActor in self?.classCache[id] = (digest, value) }
+            return value
+        }
+    }
+
     /// 7.42.1 (7.42.0 startup report, P0): classifies `entries` off the main
     /// thread with the same classifier and the same key as `itemClass`, and
     /// returns once the verdicts are in the cache. Reading an item's text
