@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import Combine
 
 /// The login session's lock state. While the lock screen is up it owns Secure
 /// Event Input and every keystroke lands in its password field, so nothing
@@ -94,6 +95,7 @@ final class SecureInputHotKeys {
     /// Says when the first hot key is registered and when the last one goes.
     private let registered: (Bool) -> Void
     private var timer: Timer?
+    private var screenUse: AnyCancellable?
     private var activation: NSObjectProtocol?
     private var handler: EventHandlerRef?
     static let pollInterval: TimeInterval = 0.5
@@ -132,15 +134,19 @@ final class SecureInputHotKeys {
         return plan
     }
 
-    /// Shortcuts to hold as hot keys right now: modified, non-Fn chords during
+    /// Whether a hot key can stand in for this chord at all: not a plain key,
+    /// and not one with fn. 9.2: without one there is nothing to watch for.
+    static func canHold(_ shortcut: KeyboardShortcut) -> Bool {
+        !shortcut.modifiers.intersection([.command, .control, .option]).isEmpty && !shortcut.modifiers.contains(.function)
+    }
+
+    /// Shortcuts to hold as hot keys right now: the ones it can hold during
     /// Secure Input, and none at all outside it or while the screen is locked.
     /// `shortcuts` is only evaluated when something may be registered.
     static func wantedShortcuts(secureInput: Bool, screenLocked: Bool,
                                 shortcuts: () -> Set<KeyboardShortcut>) -> Set<KeyboardShortcut> {
         guard secureInput, !screenLocked else { return [] }
-        return shortcuts().filter {
-            !$0.modifiers.intersection([.command, .control, .option]).isEmpty && !$0.modifiers.contains(.function)
-        }
+        return shortcuts().filter(canHold)
     }
 
     // MARK: Lifecycle
@@ -165,7 +171,6 @@ final class SecureInputHotKeys {
             return owner.receive(hotKey.id, isDown: GetEventKind(event) == UInt32(kEventHotKeyPressed))
         }, types.count, &types, Unmanaged.passUnretained(self).toOpaque(), &handler)
         guard status == noErr else { return }
-        refresh(front: NSWorkspace.shared.frontmostApplication?.processIdentifier)
         // An app switch refreshes at once; the timer now only notices
         // secure input turning on inside the same app (a password field
         // taking focus), so it runs at 2 Hz instead of 4 Hz. The timer
@@ -177,6 +182,21 @@ final class SecureInputHotKeys {
                 let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 self?.refresh(front: app?.processIdentifier ?? NSWorkspace.shared.frontmostApplication?.processIdentifier)
             }
+        // 9.2: and not while the screen is off or locked, where a hot key may
+        // never act.
+        MainActor.assumeIsolated { screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] in self?.watch($0) } }
+    }
+
+    private func watch(_ inUse: Bool) {
+        timer?.invalidate()
+        timer = nil
+        guard inUse else {
+            if !held.isEmpty { cancel(); held.removeAll() }
+            unregister()
+            steadySince = nil
+            return
+        }
+        refresh(front: NSWorkspace.shared.frontmostApplication?.processIdentifier)
         let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.refresh(front: self.frontPID)
@@ -259,6 +279,7 @@ final class SecureInputHotKeys {
     }
 
     func stop() {
+        screenUse = nil
         timer?.invalidate()
         timer = nil
         if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation); self.activation = nil }

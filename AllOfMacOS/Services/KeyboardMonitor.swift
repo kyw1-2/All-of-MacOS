@@ -329,25 +329,10 @@ class KeyboardMonitor: ObservableObject {
         guard (!registeredTriggers.isEmpty || hasCaptureShortcuts || missionControlKeys),
               systemMonitoringEnabled else { return }
         KeyboardMonitor.activeMonitor = self
-        secureHotKeys = SecureInputHotKeys(shortcuts: { [weak self] in
-            guard let self, !self.isMonitoring, !Self.isRecordingShortcut,
-                  AutomationGate.isOn,
-                  TriggerSuppression.shared.allows(kind: .keyboard) else { return [] }
-            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            return Set(self.rawShortcutIndex.compactMap { shortcut, candidates in
-                TriggerResolver.resolve(candidates, payload: true, frontBundleID: front,
-                    payloadOf: { _ in true }, appBundleIDOf: { $0.appBundleID }, groups: self.activationGroups,
-                    activationGroupIDOf: { $0.activationGroupID }).isEmpty ? nil : shortcut
-            })
-        }, handle: { [weak self] shortcut, isDown in
-            guard let self else { return }
-            if isDown && ActionExecutor.activeTextTypingSessions > 0 { return }
-            _ = self.handleInput(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers, isDown: isDown)
-        }, cancel: { [weak self] in self?.releaseKeys() },
-           registered: { [chords] any in chords.write { $0.secureInput = any } })
+        secureHotKeys = makeSecureHotKeys()
         let (builtins, asks) = MainActor.assumeIsolated { Self.ownShortcuts() }
         let page = Self.page(for: registeredTriggers, groups: groups, builtins: builtins, asks: asks)
-        chords.write { $0 = page }
+        chords.turn(to: page)
         keyTap = KeyTap(plan: Self.tapPlan(for: registeredTriggers, page: page), ignoring: SyntheticInput.selfTag,
                         followsTyping: { TypingAutoFix.isEnabledForTap },
                         judge: { [chords] key in chords.judge(key) },
@@ -365,6 +350,33 @@ class KeyboardMonitor: ObservableObject {
             }) { globalMonitors.append(monitor) }
             GestureLog.shared.logFromAnyThread("Keyboard uses listen-only fallback; check Accessibility permission", level: .error)
         }
+    }
+
+    /// Hot keys for the triggers a password field takes the keys of; none
+    /// (9.2) when no trigger has a chord a hot key can hold, so nothing asks
+    /// twice a second whether there is such a field.
+    private func makeSecureHotKeys() -> SecureInputHotKeys? {
+        guard Self.hasSecureStandIns(registeredTriggers) else { return nil }
+        return SecureInputHotKeys(shortcuts: { [weak self] in
+            guard let self, !self.isMonitoring, !Self.isRecordingShortcut,
+                  AutomationGate.isOn,
+                  TriggerSuppression.shared.allows(kind: .keyboard) else { return [] }
+            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            return Set(self.rawShortcutIndex.compactMap { shortcut, candidates in
+                TriggerResolver.resolve(candidates, payload: true, frontBundleID: front,
+                    payloadOf: { _ in true }, appBundleIDOf: { $0.appBundleID }, groups: self.activationGroups,
+                    activationGroupIDOf: { $0.activationGroupID }).isEmpty ? nil : shortcut
+            })
+        }, handle: { [weak self] shortcut, isDown in
+            guard let self else { return }
+            if isDown && ActionExecutor.activeTextTypingSessions > 0 { return }
+            _ = self.handleInput(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers, isDown: isDown)
+        }, cancel: { [weak self] in self?.releaseKeys() },
+           registered: { [chords] any in chords.write { $0.secureInput = any } })
+    }
+
+    static func hasSecureStandIns(_ triggers: [Trigger]) -> Bool {
+        triggers.contains { if case .keyboardShortcut(let shortcut) = $0.input { SecureInputHotKeys.canHold(shortcut) } else { false } }
     }
 
     /// AOM's own shortcuts, and those of them only main can answer for:

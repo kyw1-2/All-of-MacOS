@@ -44,6 +44,16 @@ final class KeyChordBook: @unchecked Sendable {
 
     func write(_ change: (inout Page) -> Void) { page.withValue(change) }
 
+    /// Another set of bindings. Whether hot keys stand in stays as it is: they
+    /// may be up already, when a password field has the keyboard.
+    func turn(to next: Page) {
+        write { page in
+            let secureInput = page.secureInput
+            page = next
+            page.secureInput = secureInput
+        }
+    }
+
     func judge(_ key: KeyTapKey) -> KeyTapVerdict {
         guard !now.recordsShortcut() else { return .theirs }
         if key.keyCode == KeyTapPlan.escape, now.escapeCloses() { return .ask }
