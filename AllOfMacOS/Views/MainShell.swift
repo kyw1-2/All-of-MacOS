@@ -437,6 +437,9 @@ struct AOMSidebar: View, Equatable {
             .padding(.horizontal, rail ? 0 : AOMSpace.rowInset)
             .padding(.bottom, AOMSpace.x2)
         }
+        // At rest the first group clears the bar over it; touching it, macOS
+        // draws the line of a list that is scrolled under.
+        .contentMargins(.top, AOMSpace.x2, for: .scrollContent)
         .contentMargins(.bottom, AOMSpace.x2, for: .scrollContent)
         .aomSidebarBar(edge: .bottom, spacing: AOMSpace.x2) {
             if rail {

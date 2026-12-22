@@ -26,6 +26,9 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
         let window = NSWindow(contentViewController: hosting)
         window.title = title
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        // One ground from the title down; the system's strip is another grey with a line under it.
+        window.titlebarAppearsTransparent = !bridgesToolbar
+        window.backgroundColor = AOMThemePalette.dynamic(.canvas)
         window.setContentSize(size)
         window.minSize = minSize
         window.isReleasedWhenClosed = false

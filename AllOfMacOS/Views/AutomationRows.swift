@@ -243,13 +243,15 @@ struct AutomationListRow: View, Equatable {
                 if case .keyboardShortcut(let shortcut) = trigger.input {
                     AOMShortcutKeys(shortcut: shortcut)
                 } else if let input = trigger.aomFlowInput {
-                    Text(input).lineLimit(2).truncationMode(.middle)
+                    Text(input).lineLimit(1).truncationMode(.middle)
                 }
             }
             Image(systemName: "arrow.right").font(AOMFont.caption)
                 .accessibilityHidden(true)
+            // One line: the count of further steps ("+1") is the last word and
+            // stood alone on a second one.
             Text(trigger.aomActionSummary)
-                .lineLimit(2)
+                .lineLimit(1)
                 .truncationMode(.middle)
         }
         .aomText(AOMFont.callout, AOMColor.textGuide)

@@ -79,7 +79,6 @@ enum AOMSpace {
 // MARK: - Layout sizes
 
 enum AOMSize {
-    static let workspaceModeWidth: CGFloat = 240
     /// Global sidebar, wide enough for task groups and the search label.
     static let sidebarMin: CGFloat = 220
     static let sidebarIdeal: CGFloat = 236

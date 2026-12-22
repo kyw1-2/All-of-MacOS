@@ -82,7 +82,7 @@ shot() { # name, extra args...
   local pdir; pdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMPreview-XXXX")"
   local sdir; sdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMSnap-XXXX")"
   local started; started="$(date '+%Y-%m-%d %H:%M:%S')"
-  "$BIN" --aom-ui-preview "$pdir" --aom-preview-snapshot "$sdir" --aom-preview-snapshot-delay "${SNAPSHOT_DELAY:-7}" "$@" >/dev/null 2>&1 &
+  "$BIN" --aom-ui-preview "$pdir" --aom-preview-snapshot "$sdir" --aom-preview-snapshot-delay "${SNAPSHOT_DELAY:-7}" "$@" >/dev/null 2>"$sdir.err" &
   local pid=$!
   for _ in $(seq 1 40); do
     sleep 1
@@ -98,9 +98,11 @@ shot() { # name, extra args...
     ls "$sdir"/window-*.png >/dev/null 2>&1 && { sleep 1; break; }
   done
   real_pictures "$sdir" "$name"
-  # 9.0: a preview that never drew a window is stuck; say where.
-  if ! ls "$sdir"/window-*.png >/dev/null 2>&1 && kill -0 "$pid" 2>/dev/null; then
-    /usr/bin/sample "$pid" 2 -file "$OUT/$name-stuck.txt" >/dev/null 2>&1
+  # 9.0: a preview that never drew a window: where it is, and what it said
+  # (an exception AppKit catches leaves the app running and only a log line).
+  if ! ls "$sdir"/window-*.png >/dev/null 2>&1; then
+    tail -c 60000 "$sdir.err" > "$OUT/$name-stderr.txt"
+    kill -0 "$pid" 2>/dev/null && /usr/bin/sample "$pid" 2 -file "$OUT/$name-stuck.txt" >/dev/null 2>&1
   fi
   kill "$pid" 2>/dev/null; sleep 0.5; kill -9 "$pid" 2>/dev/null
   local n=0
@@ -127,7 +129,7 @@ shot() { # name, extra args...
     { echo "== $name"; echo "$issues"; } >> "$OUT/runtime-issues.txt"
     echo "$name: runtime issues"; echo "$issues"
   fi
-  rm -rf "$pdir" "$sdir"
+  rm -rf "$pdir" "$sdir" "$sdir.err"
 }
 
 # 7.37 (D6): a main window drawn smaller than the size asked for leaves that

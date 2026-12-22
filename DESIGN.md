@@ -13,10 +13,15 @@ macOS 27. Nothing here invents a style; it picks the parts of theirs that suit a
 1. **White cards on a page lit by its tool.** The page is neutral (`canvas`, #F4F4F7 / #1C1C1E) with its tool's
    colour as light from the top edge, gone after 380 pt (`aomPageGround`, `AOMTint.wash`); text over it keeps
    4.5:1. A group is a white card (#29292C in Dark), radius 24, with a soft two-part shadow. A card is lighter than
-   its page in both appearances, never a grey box on white.
+   its page in both appearances, never a grey box on white. The light starts at the window's edge, behind the
+   toolbar: a page whose top stays put while a part of it scrolls clears the band macOS would lay there
+   (`AOMToolbarBlend`). With Translucent window on, the canvas is a tint over the window's blur (70 % in Light,
+   80 % in Dark), never a material over a solid page, which reads as grey.
 2. **Nothing is square.** Buttons, fields, pop-ups, segments, chips and search boxes are capsules at every size
-   (`AOMButtonMetrics.radius`, `AOMSegmented`, `.textFieldStyle(.aom)`, `.buttonBorderShape(.capsule)` at every
-   root). Cards are 24, quick tiles 22, a hero 32, a well inside a card 14, a thumbnail 10; what sits inside is
+   (`AOMButtonMetrics.radius`, `AOMSegmented`, `AOMPopUp`, `.textFieldStyle(.aom)`, `.buttonBorderShape(.capsule)`
+   at every root). A menu on a page ends in a small chevron (`.menuStyle(.aomSoft)`, the default); the rarer
+   commands of a row or a list are three grey dots (`AOMIconMenu`), never an accent circle. The toolbar takes
+   none of this: its items are the system's glass, and page styles stop at the page (`aomPageToolbar`). Cards are 24, quick tiles 22, a hero 32, a well inside a card 14, a thumbnail 10; what sits inside is
    rounder than nothing and squarer than what holds it. The owner's words for the pass before: "too angular".
    *Colour lives in icon tiles.* A tool, a file kind or a setting is a white symbol on a coloured tile
    (`AOMIconTile`, corner 0.30 of its side, its own colour glowing under it from 28 pt). A tool keeps one tint
@@ -57,11 +62,13 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
   seven day columns, Save as Image with no app names or window titles; then the week as a grid of dots, hour by
   day, whose dot narrows the log. Under seven days it says "first week" and compares nothing. Never against other
   people or an average.
-- *Focus* is one large ring with the time in it, lengths as chips and one Start button; timers sit under it.
+- *Focus* is one large ring with the time in it, lengths as chips, one Start button and the last seven days as
+  bars; timers sit under it.
+- *Files* opens on the shelf, then its four tools as tiles, then Recent and Favorites side by side.
 - *System Tools* opens on Mac Health: one sentence, one ring, and only the things that need you, each with its
   button. A figure nobody has to act on is a figure, not a warning.
 - *Lists, details and inspectors* are cards of their own over the page's light (`aomPaneCard`), 12 pt clear of the
-  window's edges. No full-height column with a line beside it; the resizer is a handle that shows under the pointer.
+  window's edges, and a list's headers scroll with it. No full-height column with a line beside it; the resizer is a handle that shows under the pointer.
 - *Menu bar panel*: 360 pt, up to three named pages (Now, System, Tools). Now opens with the same sky as Today: the
   weather and the next eight hours. Tiles come in three sizes; while editing,
   remove is at a tile's top left and resize at its bottom right. A value is always visible on its tile.
@@ -76,6 +83,8 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
 - *Capture cards*: up to three, 220 wide, stacked at the bottom left; the island says "Captured" as one arrives.
 - *Clipboard strip* (⌘⇧V): square cards 180 by default, dragged between 140 and 240, on the pointer's display; a
   concealed or locked item shows no value.
+- *Side by side*: a section's title is one height with or without a button (`AOMSize.sectionTitleHeight`), so two
+  cards in a row start level; cards in a row share its height.
 - *Tool windows* (2FA Codes, Convert Media, Color Studio, QR, Mirror, Shortcuts): rows you can click anywhere,
   a picture or a tile at the left, the result at the right, and the outcome said where you clicked ("Copied").
 - *Tool pages*: a header (`AOMPageHeader`) with the 52 pt tile, the name in Title bold rounded, a status pill and one

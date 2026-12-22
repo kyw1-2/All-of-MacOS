@@ -123,7 +123,7 @@ struct AOMHomeView: View {
                     Text("Today").tag(true)
                     Text("All Tools").tag(false)
                 }
-                .aomToolbarSegments().labelsHidden().frame(width: AOMSize.workspaceModeWidth)
+                .aomToolbarSegments().labelsHidden().fixedSize()
                 .help("Today: what comes next. All Tools: every page and utility.")
             }
             ToolbarItem(placement: .primaryAction) {

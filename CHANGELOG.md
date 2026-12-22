@@ -3,7 +3,8 @@
 **The look**
 
 - AOM now looks like one of the Mac's own apps: soft white cards with large round corners, the system's glass sidebar, and every tool with its own coloured icon, the same one in the sidebar, the launcher, the panel, Settings and on its page. Each page is lit from the top by its tool's colour. Settings › Appearance sets the base hue, the highlight colour and the contrast, with Light and Dark previews side by side.
-- Nothing is square any more: buttons, fields, pop-ups, segments, chips and search boxes are capsules, a selected row is a soft round plate in the page's colour, and lists, details and inspectors are cards of their own instead of columns cut by lines.
+- Nothing is square any more: buttons, fields, pop-ups, segments, chips and search boxes are capsules, a selected row is a soft round plate in the page's colour, and lists, details and inspectors are cards of their own instead of columns cut by lines. A menu ends in a small arrow, and the rarer commands of a row are three grey dots.
+- Translucent window shows the desktop again on macOS 26 and later. Since 8.16 it only laid a grey material over a solid page. Window glass (Subtle, Balanced, Clear) sets how much comes through.
 - A tool's page opens with its icon, its name, its state and one sentence, with its main buttons and switch beside them. Titles and figures are SF Rounded; figures roll when they change; amounts are rings.
 - Sidebar: five groups (Now, Make, Arrange, Run, Machine) that fold, a Search field across the top, and one row at the bottom with the AOM is on switch, the context, More and Settings. ⌘S folds it to icons. ⌘1 to ⌘9 and the View menu follow the new order.
 - Settings has System Settings' layout: a sidebar with each tool under Modules, a page per tool that opens on its icon, name and switch, and search results grouped by path. Permissions is now Privacy and Data is Advanced.
@@ -14,7 +15,7 @@
 - Under it: what needs you, your pinned automations and quick actions as tiles, Up Next, a Focus clock and This Mac side by side, and the last captures and copies. Customize Today hides cards and orders the actions. All Tools shows every page and fourteen utilities as cards.
 - Capture opens on six large tiles, one for each way to capture, with its keys. Clipboard has Save History and Open Shelf in its header, and an item reads as a page beside the list. An automation's Run button and switch are beside its name.
 - Recap replaces Activity: a poster of your week (one sentence, automation runs, Focus minutes, captures and copies, each against your own last week in words) with Save as Image, which leaves out app names and window titles; then the week hour by hour as dots, where choosing one narrows the log to that hour. In your first week it says so and compares nothing.
-- Focus is one large ring, lengths to pick with one click, and Start Focus. System Tools opens on Mac Health: a score, a word for it, and only the things that cost points, each with the button that settles it.
+- Focus is one large ring, lengths to pick with one click, Start Focus, and the last seven days as bars. Files opens on the shelf, then Compare, Archives, Convert Media and Remote and Sync as tiles, then what is recent beside your favorite folders. System Tools opens on Mac Health: a score, a word for it, and only the things that cost points, each with the button that settles it.
 - Window Tiling's map shows your displays as they look, with the zones as windows on their desktops. The Audio page's signal path is a line of icons that light up while a stage is applied. An automation's steps take the colour of what they touch, as in Shortcuts.
 
 **Launcher, panel and island**

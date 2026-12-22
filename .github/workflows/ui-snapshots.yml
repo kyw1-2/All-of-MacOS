@@ -125,7 +125,7 @@ jobs:
       # default settings doesn't. Best effort: where the image refuses, the
       # pictures stay as they were, and each receipt's `accessibility.system`
       # says which it was.
-      - name: Use a Mac's default transparency and motion
+      - name: Use a Mac's default transparency and motion, and a light desktop
         continue-on-error: true
         run: |
           for key in reduceTransparency reduceMotion; do
@@ -133,6 +133,7 @@ jobs:
             defaults read com.apple.universalaccess "$key" || true
           done
           killall cfprefsd || true
+          xcrun swift scripts/ci-wallpaper.swift || true
       - name: Render preview matrix
         # 7.29 security review (C3): the inputs are passed in the environment;
         # written into the script text, a quote in one ran as shell.
