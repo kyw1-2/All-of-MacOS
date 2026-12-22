@@ -48,6 +48,9 @@ enum WhatsNew {
         Item(version: "9.0.0", symbol: "capsule.portrait.fill", title: "One Island",
              detail: "What's running, and the volume or capture you just changed, grows from the notch as one black island. Hover to open it; Settings › Menu Bar has separate HUD windows.",
              note: "New"),
+        Item(version: "9.0.0", symbol: "macwindow", title: "The Main Window Stays Closed",
+             detail: "Capturing, opening the launcher or closing a Quick Access card no longer brings AOM's window up. Quiet text is darker everywhere, and on Today's sky it reads at every hour.",
+             note: "Fixed"),
         // 8.18.0
         Item(version: "8.18.0", symbol: "capsule.portrait", title: "The Live Strip",
              detail: "What's running hangs from the notch: a Focus round, a recording, a class about to start, a coding agent waiting. Hover to see four, click to go there.",
