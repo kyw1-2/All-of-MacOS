@@ -336,8 +336,25 @@ final class TimeTracker: ObservableObject {
         for (day, segments) in read where pastDays[day] == nil && day != ledgerDay { pastDays[day] = segments }
     }
 
-    /// Nobody looks at the report: up to 90 days of it need no memory.
-    func releasePastDays() { pastDays = [:] }
+    /// How many of the last `days` days are still to be read: a sum without
+    /// them would be short.
+    func unreadDays(_ days: Int, now: Date = Date()) -> Int {
+        Self.dayKeys(days, now: now).filter { $0 != ledgerDay && pastDays[$0] == nil }.count
+    }
+
+    /// The report shows, or is out of sight. A covered window is back in a
+    /// moment and wants its figures whole (9.2; it read up to 89 files again
+    /// each time). One nobody has looked at for ten minutes lets its days go.
+    func reportShows(_ visible: Bool, keeping seconds: TimeInterval = 600) {
+        pastDaysRelease?.cancel()
+        pastDaysRelease = nil
+        guard !visible, !pastDays.isEmpty else { return }
+        let release = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.pastDays = [:] } }
+        pastDaysRelease = release
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: release)
+    }
+
+    private var pastDaysRelease: DispatchWorkItem?
 
     /// Bumped by Erase; a window title read before it is dropped (P1-13).
     private var generation = 0

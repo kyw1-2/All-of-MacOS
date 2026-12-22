@@ -23,6 +23,10 @@
 
 - macOS's camera and microphone questions name Mirror, which uses both while its window is open and records nothing. They said that AOM used them for screen recordings and dictation only.
 
+**Time report**
+
+- The report keeps the days it read while its window is covered or minimized; each time it threw them away and read up to 89 files again. While days are being read it says so instead of showing a sum without them.
+
 **Lighter**
 
 - Whose a shortcut is gets decided beside the keyboard, not on AOM's main thread. A chord nothing is bound to goes to its app at once, one of AOM's works however busy AOM is, and no key is handled by both: one main was slow over could reach the app and run in AOM as well. A capture or clipboard shortcut on a function key works now; macOS's hidden fn kept it from matching.

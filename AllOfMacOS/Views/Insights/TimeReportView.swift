@@ -31,9 +31,10 @@ struct TimeReportView: View {
         let apps = TimeReport.byApp(segments)
         let categories = TimeReport.byCategory(segments, categories: tracker.categories)
         let projects = TimeReport.byProject(segments, projects: tracker.projects)
+        let unread = tracker.unreadDays(days)
         AOMPage {
-            AOMPageHeader(enabled ? (total > 0 ? "\(TimeReport.duration(total)) tracked" : "Nothing tracked yet")
-                                  : "Time tracking is off",
+            AOMPageHeader(!enabled ? "Time tracking is off" : unread > 0 ? "Reading \(unread) day\(unread == 1 ? "" : "s")"
+                                  : total > 0 ? "\(TimeReport.duration(total)) tracked" : "Nothing tracked yet",
                           subtitle: enabled ? "\(period.rawValue) · idle after \(Int(idleMinutes)) min is left out"
                                             : "Turn it on to see which apps your time goes to. It stays on this Mac.",
                           help: "Every 5 seconds AOM notes the app in front (and its window title, if you allow it). Idle time, the lock screen and apps you exclude are left out. Files live in Application Support › All of MacOS › TimeTracking; 90 days are kept.") {
@@ -52,7 +53,8 @@ struct TimeReportView: View {
                             : "Tracking saves app names on this Mac for up to 90 days.")
                     .aomText(AOMFont.body, AOMColor.textGuide)
             }
-            if total > 0 {
+            // A sum with days missing would be a wrong one.
+            if total > 0, unread == 0 {
                 categoryBar(categories, total: total)
                 AOMSection("Apps", detail: "\(apps.count)") {
                     ForEach(apps.prefix(15)) { row in appRow(row, total: total) }
@@ -65,9 +67,9 @@ struct TimeReportView: View {
                     Stepper("\(Int(idleMinutes)) min", value: $idleMinutes, in: 1...30)
                 }
             }
-            AOMSection("Projects", detail: projects.isEmpty ? nil : amountText(projects.reduce(0) { $0 + $1.amount })) {
+            AOMSection("Projects", detail: projects.isEmpty || unread > 0 ? nil : amountText(projects.reduce(0) { $0 + $1.amount })) {
                 ForEach(tracker.projects) { project in
-                    let figure = projects.first { $0.project.id == project.id }
+                    let figure = unread > 0 ? nil : projects.first { $0.project.id == project.id }
                     HStack {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(project.name).font(AOMFont.body.weight(.medium))
@@ -95,7 +97,7 @@ struct TimeReportView: View {
             }
             AOMSection("Data") {
                 HStack {
-                    Button("Export CSV…") { export(segments) }.disabled(segments.isEmpty)
+                    Button("Export CSV…") { export(segments) }.disabled(segments.isEmpty || unread > 0)
                     Button("Show Files") { NSWorkspace.shared.open(TimeTracker.directory) }
                     Spacer()
                     Button("Erase All…", role: .destructive) { confirmingErase = true }
@@ -103,7 +105,8 @@ struct TimeReportView: View {
             }
         }
         .aomVisibleTask(id: days) { await tracker.readPastDays(days) }
-        .aomOnPageVisibilityChange { if !$0 { tracker.releasePastDays() } }
+        .aomOnPageVisibilityChange { tracker.reportShows($0) }
+        .onDisappear { tracker.reportShows(false) }
         .confirmationDialog("Erase all tracked time?", isPresented: $confirmingErase) {
             Button("Erase", role: .destructive) { tracker.eraseAll() }
         } message: { Text("Every recorded day is deleted. Projects and ratings stay.") }

@@ -64,9 +64,9 @@ object, overlay, text, textGuide) for Light and Dark. Text keeps 4.5:1 at every 
 (`AOM90ThemeTests`). Settings › Appearance shows both appearances as live thumbnails.
 
 **Contexts.** Class, Build and Everyday are chosen automatically (a class within ten minutes, a developer tool in
-front) or by hand. A
-context's colour appears in two places: the island's rim and the dot beside Now in the menu bar; the sidebar's
-footer has its glyph. Increase Contrast turns the colour off, and the context is always named in words as well.
+front) or by hand. A context's colour appears in two places: the island's rim and the dot beside Now in the menu
+bar; the sidebar's footer has its glyph. Increase Contrast turns the colour off, and the context is always named in
+words as well.
 
 **Surfaces.**
 - *Sidebar*: the system's own list and glass (`List(.sidebar)`) with an icon tile per page and a soft plate in the
