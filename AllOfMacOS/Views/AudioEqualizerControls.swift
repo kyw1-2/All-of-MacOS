@@ -22,13 +22,23 @@ private struct AudioBandSlider: NSViewRepresentable {
     }
     func updateNSView(_ slider: NSSlider, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.sent = nil
         slider.doubleValue = gain
         slider.isEnabled = enabled
     }
     final class Coordinator: NSObject {
         var parent: AudioBandSlider
         init(_ parent: AudioBandSlider) { self.parent = parent }
-        @objc func changed(_ slider: NSSlider) { parent.gain = slider.doubleValue.rounded() }
+        /// What was last told, until the view has drawn it.
+        var sent: Double?
+        /// 9.1 (survey 08-4): once for each decibel. Every point of a drag
+        /// used to save the preset and set the filters up again.
+        @objc func changed(_ slider: NSSlider) {
+            let gain = slider.doubleValue.rounded()
+            guard gain != sent ?? parent.gain else { return }
+            sent = gain
+            parent.gain = gain
+        }
     }
 }
 

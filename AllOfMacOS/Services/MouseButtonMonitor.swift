@@ -167,7 +167,9 @@ class MouseButtonMonitor {
     /// Processes one event and returns true when the original event must be swallowed.
     @discardableResult
     func handle(_ event: MouseInputEvent) -> Bool {
-        let front = frontmostBundleID()
+        // 9.1 (survey 05-2): asked of LaunchServices only when something needs
+        // it, not with every point of a drag and every notch of a scroll.
+        lazy var front = frontmostBundleID()
         var outputs: [MouseGestureRecognizer.Output] = []
         var swallow = false
 
@@ -208,9 +210,9 @@ class MouseButtonMonitor {
         case .scroll:
             guard TriggerSuppression.shared.allows(kind: .mouse), globalEnabled() else { return false }
             outputs = recognizer.scroll(dx: event.scrollDX, dy: event.scrollDY, time: event.time, modifiers: event.modifiers)
-            swallow = suppressesScroll(modifiers: event.modifiers, front: front)
+            swallow = swallowsScroll && suppressesScroll(modifiers: event.modifiers, front: front)
         }
-        dispatch(outputs, front: front)
+        if !outputs.isEmpty { dispatch(outputs, front: front) }
         scheduleWake()
         return swallow
     }
@@ -239,6 +241,8 @@ class MouseButtonMonitor {
             appBundleIDOf: { $0.appBundleID }, modifiers: modifiers, requiredModifiersOf: { $0.requiredModifiers },
             groups: activationGroups, activationGroupIDOf: { $0.activationGroupID }).isEmpty
     }
+
+    private var swallowsScroll: Bool { entries.contains { $0.spec.kind.isScroll && $0.suppressClick } }
 
     private func suppressesScroll(modifiers: UInt, front: String?) -> Bool {
         let candidates = entries.filter { $0.spec.kind.isScroll && $0.suppressClick }
