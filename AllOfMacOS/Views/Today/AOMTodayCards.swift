@@ -32,7 +32,7 @@ struct AOMTodayFocusCard: View {
 
     private func idle(_ plan: FocusSessionPlan) -> some View {
         HStack(spacing: AOMSpace.x4) {
-            ring(0, value: "\(plan.focusMinutes)", unit: "min", isBreak: false)
+            ring(0, value: "\(plan.focusMinutes)", unit: "min", isBreak: false, spoken: "\(plan.focusMinutes) minutes of focus")
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 Text(plan.rounds > 1 ? "\(plan.rounds) rounds\n\(plan.breakMinutes) min breaks" : "One round")
                     .aomText(AOMFont.callout, AOMColor.textGuide)
@@ -48,7 +48,8 @@ struct AOMTodayFocusCard: View {
         let session = FocusSession.shared
         return HStack(spacing: AOMSpace.x4) {
             ring(awaits ? 1 : run.progress(at: now),
-                 value: awaits ? "0:00" : AOMIslandModel.clock(Int(run.remaining(at: now).rounded(.up))), unit: nil, isBreak: run.phase.isBreak)
+                 value: awaits ? "0:00" : AOMIslandModel.clock(Int(run.remaining(at: now).rounded(.up))), unit: nil, isBreak: run.phase.isBreak,
+                 spoken: FocusSessionSection.spoken(run, now: now, awaits: awaits))
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 Text(awaits ? "Break over" : run.isPaused(at: now) ? "Paused, apps open"
                      : [run.phase.title, run.roundText].compactMap { $0 }.joined(separator: " "))
@@ -71,7 +72,7 @@ struct AOMTodayFocusCard: View {
             .accentColor(AOMTint.Day.focus.color)
     }
 
-    private func ring(_ share: Double, value: String, unit: String?, isBreak: Bool) -> some View {
+    private func ring(_ share: Double, value: String, unit: String?, isBreak: Bool, spoken: String) -> some View {
         ZStack {
             FocusRing(progress: share, lineWidth: 13, isBreak: isBreak)
             VStack(spacing: 0) {
@@ -81,7 +82,9 @@ struct AOMTodayFocusCard: View {
             .padding(.horizontal, AOMSpace.x3)
         }
         .frame(width: AOMSize.ringToday, height: AOMSize.ringToday)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 

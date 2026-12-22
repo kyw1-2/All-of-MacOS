@@ -52,9 +52,17 @@ struct FocusSessionSection: View {
         now.addingTimeInterval(Double(plan.focusMinutes * plan.rounds + plan.breakMinutes * max(0, plan.rounds - 1)) * 60)
     }
 
+    /// Pure: the clock in a sentence. VoiceOver read "42:10" as a number.
+    static func spoken(_ run: FocusRun, now: Date, awaits: Bool) -> String {
+        if awaits { return "Break over. Round \(run.round) waits for its start" }
+        let left = FocusDurationFormat.spoken(run.remaining(at: now)) + " left"
+        return run.phase.title + (run.isPaused(at: now) ? ", paused, " : ", ") + left
+    }
+
     private var idle: some View {
-        card(progress: 0, isBreak: false, clock: AOMIslandModel.clock(plan.focusMinutes * 60),
-             under: "Done at " + Self.finish(plan, from: Date()).formatted(date: .omitted, time: .shortened)) {
+        let done = "Done at " + Self.finish(plan, from: Date()).formatted(date: .omitted, time: .shortened)
+        return card(progress: 0, isBreak: false, clock: AOMIslandModel.clock(plan.focusMinutes * 60), under: done,
+                    spoken: "\(FocusDurationFormat.spoken(TimeInterval(plan.focusMinutes * 60))) of focus. \(done)") {
             VStack(alignment: .leading, spacing: AOMSpace.x4) {
                 choice("Focus", [25, 45, 50, 60, 90, 120], unit: "min", binding(\.focusMinutes))
                 choice("Break", [5, 10, 15, 20], unit: "min", binding(\.breakMinutes))
@@ -74,7 +82,8 @@ struct FocusSessionSection: View {
         let paused = run.isPaused(at: now)
         return card(progress: awaits ? 1 : run.progress(at: now), isBreak: run.phase.isBreak,
                     clock: awaits ? "0:00" : AOMIslandModel.clock(Int(run.remaining(at: now).rounded(.up))),
-                    under: paused ? "Paused, apps open" : "Until " + run.phaseEnd.formatted(date: .omitted, time: .shortened)) {
+                    under: paused ? "Paused, apps open" : "Until " + run.phaseEnd.formatted(date: .omitted, time: .shortened),
+                    spoken: Self.spoken(run, now: now, awaits: awaits)) {
             VStack(alignment: .leading, spacing: AOMSpace.x4) {
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     Text(awaits ? "Break over" : run.phase.title).aomText(AOMFont.focus, AOMColor.text)
@@ -111,7 +120,7 @@ struct FocusSessionSection: View {
         }
     }
 
-    private func card<Side: View>(progress: Double, isBreak: Bool, clock: String, under: String,
+    private func card<Side: View>(progress: Double, isBreak: Bool, clock: String, under: String, spoken: String,
                                   @ViewBuilder side: () -> Side) -> some View {
         let clockAndChoices = HStack(alignment: .center, spacing: AOMSpace.x8) {
             ZStack {
@@ -124,7 +133,9 @@ struct FocusSessionSection: View {
                 .padding(.horizontal, AOMSpace.x6)
             }
             .frame(width: AOMSize.focusRing, height: AOMSize.focusRing)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+            .accessibilityAddTraits(.updatesFrequently)
             side()
         }
         // The week stands beside the clock where there is room for it.
