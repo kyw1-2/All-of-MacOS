@@ -2097,10 +2097,7 @@ private struct CaptureCard: View {
 
     private var listPicture: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-        return Image(nsImage: entry.thumbnail)
-            .resizable()
-            .interpolation(.medium)
-            .aspectRatio(contentMode: .fit)
+        return CaptureThumbnailView(entry: entry)
             .frame(width: CaptureGalleryMetrics.listWidth, height: CaptureGalleryMetrics.listHeight)
             .background(AOMColor.sunken, in: shape)
             .clipShape(shape)
@@ -2115,10 +2112,7 @@ private struct CaptureCard: View {
             // still apart from the card, so transparent and portrait
             // captures keep their edges; the picture fits, never cropped.
             AOMColor.sunken
-            Image(nsImage: entry.thumbnail)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
+            CaptureThumbnailView(entry: entry, interpolation: .high)
                 .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 .padding(AOMSpace.x2)
         }
@@ -2486,11 +2480,8 @@ private struct CaptureStage: View {
                 .interpolation(.high)
                 .aspectRatio(aspect, contentMode: .fit)
         } else {
-            // The cached thumbnail until the full-size pixels arrive.
-            Image(nsImage: entry.thumbnail)
-                .resizable()
-                .interpolation(.medium)
-                .aspectRatio(aspect, contentMode: .fit)
+            // The small picture until the full-size pixels arrive.
+            CaptureThumbnailView(entry: entry)
         }
     }
 
@@ -2604,10 +2595,7 @@ private struct CaptureFilmstrip: View {
         let active = activeState == .active || activeState == .key
         let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
         return VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            Image(nsImage: entry.thumbnail)
-                .resizable()
-                .interpolation(.medium)
-                .aspectRatio(contentMode: .fit)
+            CaptureThumbnailView(entry: entry)
                 .frame(width: Self.frameWidth, height: Self.frameHeight)
                 .background(CaptureStage.mat)
                 .clipShape(shape)

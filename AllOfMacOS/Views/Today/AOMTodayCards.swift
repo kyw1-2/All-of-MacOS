@@ -215,10 +215,6 @@ struct AOMTodayRecentCard: View {
         }
     }
 
-    private func picture(_ capture: WorkspaceCaptureSummary.Item) -> NSImage? {
-        capture.resolve(in: CaptureHistory.shared.entries, limit: Self.reach)?.thumbnail
-    }
-
     private func openCapture(_ entry: WorkspaceCaptureSummary.Item) {
         guard !PresetManager.isUIPreview, pageActivity.isActive else { return }
         guard let live = entry.resolve(in: CaptureHistory.shared.entries, limit: Self.reach) else {
@@ -250,8 +246,8 @@ struct AOMTodayRecentCard: View {
         Button { openCapture(capture) } label: {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Group {
-                    if let image = picture(capture) {
-                        Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
+                    if let live = capture.resolve(in: CaptureHistory.shared.entries, limit: Self.reach) {
+                        CaptureThumbnailView(entry: live, interpolation: .high, contentMode: .fill)
                     } else {
                         AOMColor.sunken
                     }

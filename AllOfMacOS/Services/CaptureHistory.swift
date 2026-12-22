@@ -160,9 +160,9 @@ final class CaptureHistoryEntry: Identifiable {
     /// The decoded bitmap, or nil once the memory policy has evicted it. It is
     /// lazily re-read from `cacheURL`, which keeps full fidelity on demand.
     private var residentImage: CGImage?
-    /// The small preview the overlay draws; built once and reused while the
-    /// entry is resident.
-    private var cachedThumbnail: NSImage?
+    /// When the full bitmap was last asked for: the budget lets go of the one
+    /// unused longest, not of the capture taken first.
+    fileprivate private(set) var lastUsed = ProcessInfo.processInfo.systemUptime
     /// The deterministic location of this entry's managed PNG, assigned by the
     /// owning history. Keeping it independent of `cacheURL` means the file can
     /// still be deleted from `deinit` even if the write that would have set
@@ -180,6 +180,7 @@ final class CaptureHistoryEntry: Identifiable {
     /// Full-fidelity pixels. Resident when in memory; otherwise decoded on
     /// demand from the managed PNG and kept until the budget evicts it again.
     var image: CGImage {
+        lastUsed = ProcessInfo.processInfo.systemUptime
         if let residentImage { return residentImage }
         if cacheIsCurrent, let cacheURL, let loaded = Self.decode(cacheURL) {
             residentImage = loaded
@@ -198,6 +199,7 @@ final class CaptureHistoryEntry: Identifiable {
     /// thread. Publish only if an edit did not supersede this disk snapshot.
     @MainActor
     func loadImage() async -> CGImage {
+        lastUsed = ProcessInfo.processInfo.systemUptime
         if let residentImage { return residentImage }
         guard cacheIsCurrent, let cacheURL else { return Self.placeholderImage }
         let generation = cacheGeneration
@@ -255,27 +257,48 @@ final class CaptureHistoryEntry: Identifiable {
         kind == .videoRecording ? currentCaptureURL : nil
     }
 
+    /// This capture as it is now: an edit has a picture of its own.
+    var thumbnailKey: String { "\(id.uuidString).\(imageRevision)" }
+
+    /// The small picture at once, for a card that comes up with its capture
+    /// still in hand. Everything that lists captures draws
+    /// `CaptureThumbnailView`, which never waits for one on the main thread.
     var thumbnail: NSImage {
-        if let cachedThumbnail { return cachedThumbnail }
-        if let residentImage {
-            let made = Self.makeThumbnail(residentImage)
-            cachedThumbnail = made
-            return made
-        }
-        // Evicted entries build a downscaled preview straight from the PNG, so
-        // the full bitmap is never decoded just to draw a card. It is not kept,
-        // which bounds the thumbnail cache to the resident set.
-        if cacheIsCurrent, let cacheURL, let made = Self.makeThumbnail(from: cacheURL) { return made }
-        let made = Self.makeThumbnail(image)
-        cachedThumbnail = made
+        let key = thumbnailKey
+        if let hit = CaptureThumbnails.cached(key) { return hit }
+        let made = residentImage.map(CaptureThumbnails.make(from:))
+            ?? (cacheIsCurrent ? cacheURL.flatMap(CaptureThumbnails.make(from:)) : nil) ?? CaptureThumbnails.make(from: image)
+        CaptureThumbnails.keep(made, for: key)
         return made
+    }
+
+    /// The small picture, made off the main thread if it isn't there yet; nil
+    /// when the capture's own file is gone or the asker left.
+    @MainActor
+    func loadThumbnail() async -> NSImage? {
+        let key = thumbnailKey
+        if let hit = CaptureThumbnails.cached(key) { return hit }
+        let resident = residentImage, file = cacheIsCurrent ? cacheURL : nil
+        guard resident != nil || file != nil else { return nil }
+        let left = AOMLocked(false)
+        let made: NSImage? = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                CaptureThumbnails.queue.addOperation {
+                    guard !left.value else { continuation.resume(returning: nil); return }
+                    continuation.resume(returning: resident.map(CaptureThumbnails.make(from:)) ?? file.flatMap(CaptureThumbnails.make(from:)))
+                }
+            }
+        } onCancel: { left.value = true }
+        guard let made else { return nil }
+        CaptureThumbnails.keep(made, for: key)
+        // Edited meanwhile: the picture of what it is now.
+        return key == thumbnailKey ? made : await loadThumbnail()
     }
 
     /// Drops the decoded bitmap, keeping the managed PNG for later rehydration.
     func evictResidentImage() {
         guard canEvictResidentImage else { return }
         residentImage = nil
-        cachedThumbnail = nil
     }
 
     /// Marks the start of a managed-PNG write and returns its generation.
@@ -317,7 +340,7 @@ final class CaptureHistoryEntry: Identifiable {
     }
 
     /// Swaps in edited pixels. The on-screen point size follows the new pixel
-    /// size at `scale`, and the cached thumbnail is rebuilt on next access.
+    /// size at `scale`; the small picture has a new key and is made again.
     /// The managed PNG stays stale until the replacement write lands.
     func replaceImage(_ newImage: CGImage, scale newScale: CGFloat) {
         cacheGeneration += 1
@@ -329,7 +352,6 @@ final class CaptureHistoryEntry: Identifiable {
         pixelHeight = newImage.height
         pointSize = CGSize(width: CGFloat(newImage.width) / scale,
                            height: CGFloat(newImage.height) / scale)
-        cachedThumbnail = nil
     }
 
     init(id: UUID = UUID(), image: CGImage, kind: CaptureKind, capturedAt: Date,
@@ -377,47 +399,10 @@ final class CaptureHistoryEntry: Identifiable {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
-    private static func makeThumbnail(from url: URL, maxSide: CGFloat = 480) -> NSImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: Int(maxSide),
-        ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-    }
-
     private static let placeholderImage: CGImage = {
         let context = AOMBitmap.context(width: 1, height: 1, bytesPerRow: 4)!
         return context.makeImage()!
     }()
-
-    private static func makeThumbnail(_ image: CGImage, maxSide: CGFloat = 480) -> NSImage {
-        let width = CGFloat(image.width), height = CGFloat(image.height)
-        let scale = min(1, maxSide / max(width, height))
-        let target = CGSize(width: max(1, (width * scale).rounded()), height: max(1, (height * scale).rounded()))
-        // Under memory pressure NSBitmapImageRep can fail to allocate its backing
-        // store. Fall back to a lightweight wrapper around the existing CGImage
-        // rather than trapping the whole app on a force unwrap.
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(target.width), pixelsHigh: Int(target.height),
-                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else {
-            return NSImage(cgImage: image, size: NSSize(width: width, height: height))
-        }
-        rep.size = target
-        NSGraphicsContext.saveGraphicsState()
-        if let context = NSGraphicsContext(bitmapImageRep: rep) {
-            NSGraphicsContext.current = context
-            context.cgContext.interpolationQuality = .high
-            context.cgContext.draw(image, in: CGRect(origin: .zero, size: target))
-        }
-        NSGraphicsContext.restoreGraphicsState()
-        return NSImage(size: target, flipped: false) { _ in
-            rep.draw(in: CGRect(origin: .zero, size: target))
-            return true
-        }
-    }
 }
 
 /// Encoding and disk I/O for the capture history run on one serial utility
@@ -475,9 +460,10 @@ final class CaptureHistory: ObservableObject {
         var isPinned: Bool? = nil
     }
 
-    /// 7.27: 192 MB of decoded captures (was 512 MB); the rest are read back
-    /// from their PNGs when shown.
-    init(directory: URL, residentByteBudget: Int = 192 * 1_024 * 1_024) {
+    /// 9.2: 64 MB of decoded captures, one 5K screen or a few smaller ones
+    /// (7.27: 192 MB); lists have small pictures of their own, and the rest
+    /// are read back from their PNGs when shown.
+    init(directory: URL, residentByteBudget: Int = 64 * 1_024 * 1_024) {
         self.directory = directory
         self.residentByteBudget = max(0, residentByteBudget)
         if let indexedIDs = load(), partialIndex == nil {
@@ -490,9 +476,16 @@ final class CaptureHistory: ObservableObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshCopies() }
         }
+        let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        pressure.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.releaseImages(unusedFor: 0) } }
+        pressure.activate()
+        memoryPressure = pressure
     }
 
+    deinit { memoryPressure?.cancel() }
+
     private var activationObserver: NSObjectProtocol?
+    private var memoryPressure: DispatchSourceMemoryPressure?
 
     /// Saved copies are read again on their next use; views redraw.
     func refreshCopies() {
@@ -934,22 +927,53 @@ final class CaptureHistory: ObservableObject {
     /// Total decoded bitmap bytes currently held across all entries.
     var residentPixelBytes: Int { entries.reduce(0) { $0 + $1.residentByteCost } }
 
-    /// Drops decoded bitmaps (oldest first, unpinned before pinned) until the
-    /// resident set fits the byte budget. Entries, pins and managed PNGs are
-    /// never removed here, so nothing is lost and pins stay durable; evicted
-    /// pixels are rehydrated on demand.
+    /// Drops decoded bitmaps (longest unused first, unpinned before pinned)
+    /// until the resident set fits the byte budget; the one just asked for
+    /// stays, however large. Entries, pins and managed PNGs are never removed
+    /// here, so nothing is lost and pins stay durable; evicted pixels are
+    /// rehydrated on demand.
     private func enforceResidentBudget() {
+        releaseWhenIdle()
         var total = residentPixelBytes
         guard total > residentByteBudget else { return }
-        let oldestFirst = entries.sorted { $0.capturedAt < $1.capturedAt }
+        let byUse = entries.sorted { $0.lastUsed < $1.lastUsed }
+        let current = byUse.last { $0.residentByteCost > 0 }
         for pinnedPass in [false, true] {
-            for entry in oldestFirst where entry.isPinned == pinnedPass {
+            for entry in byUse where entry.isPinned == pinnedPass && entry !== current {
                 guard total > residentByteBudget else { return }
                 guard entry.canEvictResidentImage else { continue }
                 total -= entry.residentByteCost
                 entry.evictResidentImage()
             }
         }
+    }
+
+    /// Full bitmaps nobody asked for in this many seconds; 0 for all of them.
+    /// A window that shows one holds it itself.
+    func releaseImages(unusedFor seconds: TimeInterval) {
+        let now = ProcessInfo.processInfo.systemUptime
+        for entry in entries where now - entry.lastUsed >= seconds { entry.evictResidentImage() }
+    }
+
+    static let idleSeconds: TimeInterval = 180
+    private var idleRelease: DispatchWorkItem?
+
+    /// Three minutes after the last capture or the last look at one, the full
+    /// bitmaps go; they used to stay all day.
+    private func releaseWhenIdle() {
+        idleRelease?.cancel()
+        idleRelease = nil
+        guard residentPixelBytes > 0 else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.releaseImages(unusedFor: Self.idleSeconds)
+                // One was looked at in between: its three minutes run too.
+                if self.entries.contains(where: \.canEvictResidentImage) { self.releaseWhenIdle() }
+            }
+        }
+        idleRelease = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.idleSeconds, execute: work)
     }
 
     var mostRecent: CaptureHistoryEntry? { entries.first }
