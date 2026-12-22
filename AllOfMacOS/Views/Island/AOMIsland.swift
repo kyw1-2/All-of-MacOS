@@ -14,6 +14,7 @@ struct AOMIslandView: View {
     var body: some View {
         AOMIslandBody(mode: controller.mode, geometry: controller.geometry, activities: controller.activities,
                       transient: controller.transient, context: context.current, pulse: controller.pulse,
+                      toggle: { controller.toggleWithVoiceOver() },
                       activate: { controller.activate($0, action: $1) })
     }
 }
@@ -27,6 +28,8 @@ struct AOMIslandBody: View {
     let transient: AOMIslandTransient?
     let context: AOMContextKind
     var pulse = 0
+    /// VoiceOver's press on the closed island and its Escape on the open one.
+    var toggle: () -> Void = {}
     var activate: (AOMLiveActivity, String) -> Void = { _, _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -113,6 +116,7 @@ struct AOMIslandBody: View {
                       right: AnyView(trailingText(first.trailing, tone: first.tone)))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(compactLabel(first))
+                    .modifier(opensWithVoiceOver)
             }
         case .transient:
             if let transient { transientWings(transient) }
@@ -120,6 +124,8 @@ struct AOMIslandBody: View {
             expanded
         }
     }
+
+    private var opensWithVoiceOver: AOMIslandOpens { AOMIslandOpens(open: toggle) }
 
     private func compactLabel(_ first: AOMLiveActivity) -> String {
         let more = activities.count - 1
@@ -171,6 +177,7 @@ struct AOMIslandBody: View {
         .frame(width: rect.width, height: rect.height)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(compactLabel(first))
+        .modifier(opensWithVoiceOver)
     }
 
     private func dot(_ tone: AOMLiveActivity.Tone) -> some View {
@@ -212,6 +219,7 @@ struct AOMIslandBody: View {
         .frame(width: rect.width, height: rect.height, alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(rows.more > 0 ? "Island, \(rows.more) more not shown" : "Island")
+        .accessibilityAction(.escape, toggle)
     }
 
     private func detached(_ activity: AOMLiveActivity) -> some View {
@@ -242,6 +250,15 @@ struct AOMIslandBody: View {
         case .live: AOMColor.recording
         case .done: AOMColor.success
         }
+    }
+}
+
+/// The closed island is a button to VoiceOver, as a click opens it for others.
+private struct AOMIslandOpens: ViewModifier {
+    let open: () -> Void
+
+    func body(content: Content) -> some View {
+        content.accessibilityAddTraits(.isButton).accessibilityHint("Opens the island").accessibilityAction(.default, open)
     }
 }
 

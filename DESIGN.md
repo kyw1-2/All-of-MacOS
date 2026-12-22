@@ -104,7 +104,8 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
   Shortcuts, Contexts; Modules with each tool under it; Privacy, AI, Advanced, About. A module's page opens on its
   60 pt tile, its name, one line and its switch. Search results are grouped by path; Esc goes back.
 - *Island* (`AOMIsland`): compact, with a detached circle for a second activity; transient (a value change for
-  1.6 s, `AOMMotion.islandTransientSeconds`); expanded on hover or click; never in screenshots.
+  1.6 s, `AOMMotion.islandTransientSeconds`); expanded when the pointer comes to it or on a click, and on a click only
+  while nothing but an agent at work shows; never in screenshots.
 - *Capture cards*: up to three, 220 wide, stacked at the bottom left; the island says "Captured" as one arrives.
 - *Clipboard strip* (⌘⇧V): square cards 180 by default, dragged between 140 and 240, on the pointer's display; a
   concealed or locked item shows no value.

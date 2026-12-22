@@ -10,8 +10,10 @@ import SwiftUI
 /// just changed. One fixed transparent panel sits at the notch; the island
 /// grows and shrinks inside it, so repeated volume keys update one island
 /// rather than opening windows. Beside the notch the panel lets clicks
-/// through to the menu bar items unless the island is open. Screenshots
-/// and recordings never show it.
+/// through to the menu bar items unless the island is open. A second, clear
+/// window lies over the part that opens it and nothing else (9.2), so macOS
+/// says when the pointer comes and AOM never asks. Screenshots and
+/// recordings never show either.
 @MainActor
 final class AOMIslandController: ObservableObject {
     static let shared = AOMIslandController()
@@ -47,9 +49,12 @@ final class AOMIslandController: ObservableObject {
     var mode: AOMIslandMode { AOMIslandModel.mode(activities, transient: transient, hovering: hovering) }
 
     private var panel: AOMIslandPanel?
+    private var content: AOMIslandPointerView?
+    private var sensor: AOMIslandSensor?
+    /// Opened with VoiceOver, so no pointer has to be on it to keep it open.
+    private var held = false
     private var observers: [AnyCancellable] = []
     private var secondTimer: Timer?
-    private var hoverTimer: Timer?
     private var transientWork: DispatchWorkItem?
     private var hideWork: DispatchWorkItem?
     private var announced = Set<String>()
@@ -258,10 +263,37 @@ final class AOMIslandController: ObservableObject {
     }
 
     private func setHovering(_ value: Bool) {
+        if !value { held = false }
         guard value != hovering else { return }
         hovering = value
         layout()
     }
+
+    /// The pointer came in, or a click.
+    private func open() {
+        guard !activities.isEmpty else { return }
+        setHovering(true)
+        // A pointer that only passed is gone by now, and macOS tells no exit
+        // from an area it never saw the pointer in.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            MainActor.assumeIsolated { self?.closeIfPointerLeft() }
+        }
+    }
+
+    /// VoiceOver's press on the closed island, and its Escape on the open one.
+    func toggleWithVoiceOver() {
+        guard !hovering else { setHovering(false); return }
+        guard !activities.isEmpty else { return }
+        held = true
+        setHovering(true)
+    }
+
+    private func closeIfPointerLeft() {
+        guard hovering, !held, !openZone.contains(geometry.local(NSEvent.mouseLocation)) else { return }
+        setHovering(false)
+    }
+
+    private var openZone: CGRect { geometry.hoverZone(.expanded, rows: rowCount).insetBy(dx: -2, dy: -2) }
 
     // MARK: Window
 
@@ -273,10 +305,11 @@ final class AOMIslandController: ObservableObject {
     private var rowCount: Int { AOMIslandModel.expanded(activities).rows.count }
 
     private func layout() {
+        if activities.isEmpty, hovering { hovering = false; held = false }
         let current = mode
         guard current != .hidden, let screen else {
-            stopHoverTracking()
-            hovering = false
+            sensor?.orderOut(nil)
+            content?.followed = nil
             // Let the island shrink into the notch before the panel goes.
             if let panel, panel.isVisible, hideWork == nil {
                 let work = DispatchWorkItem { [weak self] in
@@ -305,41 +338,36 @@ final class AOMIslandController: ObservableObject {
         panel.ignoresMouseEvents = current != .expanded
         panel.setAccessibilityLabel(current == .expanded ? "Island, \(rowCount) rows" : "Island")
         if !panel.isVisible { panel.orderFrontRegardless() }
-        startHoverTracking()
+        listen(current)
     }
 
-    /// The pointer is read ten times a second while the island shows, since
-    /// the panel lets clicks through and so gets no hover of its own.
-    private func startHoverTracking() {
-        guard hoverTimer == nil else { return }
-        let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
-            MainActor.assumeIsolated { AOMIslandController.shared.trackPointer() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        hoverTimer = timer
-    }
-
-    private func stopHoverTracking() {
-        hoverTimer?.invalidate()
-        hoverTimer = nil
-    }
-
-    private func trackPointer() {
-        guard !activities.isEmpty else {
-            if hovering { setHovering(false) }
-            return
-        }
-        let point = geometry.local(NSEvent.mouseLocation)
-        let zone = geometry.hoverZone(hovering ? .expanded : mode, rows: rowCount).insetBy(dx: -2, dy: -2)
-        let inside = zone.contains(point)
-        if inside != hovering { setHovering(inside) }
+    /// Follows the pointer only over the part that matters now, and only as
+    /// long as it matters: one tracking area, no timer and no event monitor.
+    private func listen(_ current: AOMIslandMode) {
+        let pointer = AOMIslandModel.pointer(current, activities: activities)
+        content?.followed = pointer == .open ? openZone : nil
+        guard pointer == .click || pointer == .hover else { sensor?.orderOut(nil); return }
+        let sensor = self.sensor ?? AOMIslandSensor { [weak self] in self?.open() }
+        self.sensor = sensor
+        sensor.listen(geometry.onScreen(geometry.hoverZone(current, rows: rowCount)), followsPointer: pointer == .hover)
     }
 
     private func makePanel() -> AOMIslandPanel {
         let panel = AOMIslandPanel()
         let host = AOMIslandHostingView(rootView: AOMIslandView(controller: self))
         host.sizingOptions = []
-        panel.contentView = host
+        let content = AOMIslandPointerView(frame: host.frame)
+        host.frame = content.bounds
+        host.autoresizingMask = [.width, .height]
+        content.addSubview(host)
+        content.onExit = { [weak self] in
+            guard let self, !self.held else { return }
+            self.setHovering(false)
+        }
+        // From here on it closes like any other when the pointer leaves.
+        content.onEnter = { [weak self] in self?.held = false }
+        self.content = content
+        panel.contentView = content
         return panel
     }
 
@@ -383,4 +411,72 @@ final class AOMIslandPanel: NSPanel {
 /// Takes the first click: the island is never the key window.
 final class AOMIslandHostingView: NSHostingView<AOMIslandView> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// Hears the pointer come into one part of it and leave, and nothing in
+/// between: macOS watches the area, so a resting or distant pointer costs
+/// no work.
+final class AOMIslandPointerView: NSView {
+    var onEnter: () -> Void = {}
+    var onExit: () -> Void = {}
+    var onPress: () -> Void = {}
+    /// The part to follow, from the top left; nil follows nothing.
+    var followed: CGRect? {
+        didSet { if followed != oldValue { updateTrackingAreas() } }
+    }
+    private var area: NSTrackingArea?
+
+    override var isFlipped: Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let area { removeTrackingArea(area) }
+        area = followed.map { NSTrackingArea(rect: $0, options: [.mouseEnteredAndExited, .activeAlways], owner: self) }
+        if let area { addTrackingArea(area) }
+    }
+
+    override func mouseEntered(with event: NSEvent) { if event.trackingArea === area { onEnter() } }
+    override func mouseExited(with event: NSEvent) { if event.trackingArea === area { onExit() } }
+    override func mouseDown(with event: NSEvent) { onPress() }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// The part of a closed island that opens it, as a clear window of its own:
+/// the island's panel lets clicks through to the menu bar, and a window that
+/// lets clicks through hears no pointer either.
+final class AOMIslandSensor: NSPanel {
+    let zone = AOMIslandPointerView()
+
+    init(open: @escaping () -> Void) {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 184, height: 37), styleMask: [.borderless, .nonactivatingPanel],
+                   backing: .buffered, defer: true)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        isFloatingPanel = true
+        level = .statusBar
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        becomesKeyOnlyIfNeeded = true
+        sharingType = .none
+        animationBehavior = .none
+        // Said out loud: a clear window passes clicks on until this is set.
+        ignoresMouseEvents = false
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        setAccessibilityElement(false)
+        setAccessibilityHidden(true)
+        zone.onEnter = open
+        zone.onPress = open
+        contentView = zone
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+
+    /// Lies over `frame`, and hears the pointer come in only when asked to.
+    func listen(_ frame: CGRect, followsPointer: Bool) {
+        if self.frame != frame { setFrame(frame, display: false) }
+        zone.followed = followsPointer ? CGRect(origin: .zero, size: frame.size) : nil
+        if !isVisible { orderFrontRegardless() }
+    }
 }

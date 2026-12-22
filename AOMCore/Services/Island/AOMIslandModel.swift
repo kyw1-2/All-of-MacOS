@@ -120,6 +120,19 @@ public enum AOMIslandMode: String, Equatable {
     case hidden, minimal, compact, expanded, transient
 }
 
+/// 9.2: what the island listens for. It used to read the pointer ten times a
+/// second for as long as it showed, which with a coding agent at work is hours.
+public enum AOMIslandPointer: Equatable {
+    /// Nothing to open.
+    case none
+    /// Only a click on it: the minimal island follows no pointer.
+    case click
+    /// The pointer coming in, or a click.
+    case hover
+    /// It is open: only the pointer leaving.
+    case open
+}
+
 public enum AOMIslandModel {
     /// Rows the expanded island shows: the first activity's header and three more.
     public static let expandedLimit = 4
@@ -156,6 +169,15 @@ public enum AOMIslandModel {
         if transient != nil { return .transient }
         guard let first = primary(activities) else { return .hidden }
         return first.trailing.isEmpty ? .minimal : .compact
+    }
+
+    /// What the island listens for now. An agent at work has nothing to say
+    /// for up to six hours, so the pointer isn't followed then, a value change
+    /// over it included; a click opens it.
+    public static func pointer(_ mode: AOMIslandMode, activities: [AOMLiveActivity]) -> AOMIslandPointer {
+        guard mode != .hidden, let first = primary(activities) else { return .none }
+        if mode == .expanded { return .open }
+        return first.trailing.isEmpty ? .click : .hover
     }
 
     /// An agent that starts waiting is said once, not on every refresh.
@@ -260,16 +282,21 @@ public struct AOMIslandGeometry: Equatable {
     }
 
     /// The part that opens the island under the pointer: the island itself
-    /// below the menu bar, and only the notch inside it, so the menu bar
+    /// below the menu bar, and exactly the notch inside it, so the menu bar
     /// items beside the notch keep their clicks.
     public func hoverZone(_ mode: AOMIslandMode, rows: Int) -> CGRect {
         let rect = island(mode, rows: rows)
         guard notched, mode != .expanded else { return rect }
-        return notch.insetBy(dx: -4, dy: 0)
+        return notch
     }
 
     /// A panel point (top-left origin) for a screen point.
     public func local(_ point: CGPoint) -> CGPoint {
         CGPoint(x: point.x - panel.minX, y: panel.maxY - point.y)
+    }
+
+    /// A panel rectangle (top-left origin) on the screen.
+    public func onScreen(_ rect: CGRect) -> CGRect {
+        CGRect(x: panel.minX + rect.minX, y: panel.maxY - rect.maxY, width: rect.width, height: rect.height)
     }
 }
