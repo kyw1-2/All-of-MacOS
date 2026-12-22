@@ -394,6 +394,7 @@ final class CaptureCoordinator {
     func captureText(keepsLineBreaks: Bool? = nil, completion: ((Bool) -> Void)? = nil) {
         let keepBreaks = keepsLineBreaks ?? TextCaptureSettings.shared.keepsLineBreaks
         Self.textLog.info("capture-text requested (native selector)")
+        TextRecognitionEngine.prewarm()
         run(kind: .area, appliesSelfTimer: false, appliesDesktopSettings: false,
             afterCaptureOverride: .doNothing, completion: completion) {
             let image = try await ScreenCaptureService.withoutPassiveHUD { _ in

@@ -1,12 +1,11 @@
 import AppKit
-import CoreAudio
 
 /// Visible-page notifications; the page retains a slow fallback for settings
 /// (Finder preferences, Wi-Fi, etc.) without a reliable notification contract.
 @MainActor
 final class SystemToolsStateObserver {
     private var notifications: [(NotificationCenter, NSObjectProtocol)] = []
-    private var audio: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+    private let audio = AudioLevelListener(followsInput: true)
     enum Change { case audio, general }
     private var changed: ((Change) -> Void)?
 
@@ -22,7 +21,7 @@ final class SystemToolsStateObserver {
             observe(.default, name)
         }
         observe(DistributedNotificationCenter.default(), .appleInterfaceThemeChanged)
-        bindAudio()
+        audio.start { [weak self] in self?.changed?(.audio) }
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name) {
@@ -32,58 +31,14 @@ final class SystemToolsStateObserver {
         notifications.append((center, token))
     }
 
-    private func bindAudio() {
-        removeAudio()
-        for selector in [kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice,
-                         kAudioHardwarePropertyDevices] {
-            listen(AudioObjectID(kAudioObjectSystemObject), AudioOutputService.address(selector), topology: true)
-        }
-        for (device, scope) in [(AudioOutputService.defaultInputDeviceID(), kAudioDevicePropertyScopeInput),
-                                (AudioOutputService.currentDeviceID(), kAudioDevicePropertyScopeOutput)] {
-            guard let device else { continue }
-            for selector in [kAudioDevicePropertyMute, kAudioDevicePropertyVolumeScalar] {
-                for element: AudioObjectPropertyElement in [kAudioObjectPropertyElementMain, 1, 2] {
-                    listen(device, AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element))
-                }
-            }
-        }
-    }
-
-    private func listen(_ device: AudioObjectID, _ property: AudioObjectPropertyAddress, topology: Bool = false) {
-        var property = property
-        guard AudioObjectHasProperty(device, &property) else { return }
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            MainActor.assumeIsolated {
-                guard let self, self.changed != nil else { return }
-                if topology { self.bindAudio() }
-                self.changed?(.audio)
-            }
-        }
-        if AudioObjectAddPropertyListenerBlock(device, &property, .main, block) == noErr {
-            audio.append((device, property, block))
-        }
-    }
-
-    private func removeAudio() {
-        for (device, property, block) in audio {
-            var property = property
-            AudioObjectRemovePropertyListenerBlock(device, &property, .main, block)
-        }
-        audio.removeAll()
-    }
-
     func stop() {
         changed = nil
         notifications.forEach { $0.0.removeObserver($0.1) }
         notifications.removeAll()
-        removeAudio()
+        audio.stop()
     }
 
     deinit {
         notifications.forEach { $0.0.removeObserver($0.1) }
-        for (device, property, block) in audio {
-            var property = property
-            AudioObjectRemovePropertyListenerBlock(device, &property, .main, block)
-        }
     }
 }

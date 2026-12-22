@@ -6,8 +6,11 @@ final class StatsReadoutTests: XCTestCase {
     func testOnlyOptedInStatsNeedFastUpdates() {
         let stats = AOMMenuBarStatus.Pinned.allCases.filter(\.isStat)
         XCTAssertEqual(stats, [.cpu, .memory, .cpuAndMemory, .network])
-        for pin in stats {
-            XCTAssertTrue(AOMMenuBarStatus.needsTimer(live: nil, pinned: pin))
+        let now = Date(timeIntervalSinceReferenceDate: 90_000)
+        for pin in AOMMenuBarStatus.Pinned.allCases {
+            let needs = AOMMenuBarStatus.needs(live: nil, pinned: pin, countdowns: [], now: now)
+            XCTAssertEqual(needs.stats, stats.contains(pin), pin.rawValue)
+            XCTAssertNil(needs.next, "\(pin.rawValue) comes with its own change")
         }
         XCTAssertEqual(AOMMenuBarStatus.Pinned(rawValue: "weather"), .weather)
     }

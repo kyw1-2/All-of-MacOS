@@ -75,7 +75,8 @@ final class MenuBarDesignSystemTests: XCTestCase {
         XCTAssertEqual(awake, .keepAwake(minutes: 2))
         XCTAssertEqual(awake?.spoken, "Keep Awake, 2 minutes remaining")
         XCTAssertEqual(AOMMenuBarStatus.title(live: awake, pinned: "CPU 12%"), " Awake 2m | CPU 12%")
-        XCTAssertTrue(AOMMenuBarStatus.needsTimer(live: awake, pinned: .none))
+        let needs = AOMMenuBarStatus.needs(live: awake, pinned: .none, countdowns: [now.addingTimeInterval(61)], now: now)
+        XCTAssertEqual(needs.next?.timeIntervalSince(now) ?? 0, 1, accuracy: 0.11, "it moves when a whole minute is left")
         input.recordingSeconds = 61
         XCTAssertEqual(AOMMenuBarStatus.live(input), .recording(minutes: 1, paused: false))
         input.recordingSeconds = nil
@@ -83,7 +84,8 @@ final class MenuBarDesignSystemTests: XCTestCase {
         XCTAssertEqual(AOMMenuBarStatus.live(input), .meeting(minutes: 7))
         input.meetingShownElsewhere = true
         XCTAssertEqual(AOMMenuBarStatus.live(input), .keepAwake(minutes: 2))
-        XCTAssertFalse(AOMMenuBarStatus.needsTimer(live: nil, pinned: .none), "hide the status to use no timer")
+        XCTAssertEqual(AOMMenuBarStatus.needs(live: nil, pinned: .none, countdowns: [], now: now), MenuBarStatusClock.Needs(),
+                       "hide the status to use no timer")
     }
 
     func testPanelDraftVisibilityDoesNotReplaceWorkspaceAndRestoresOrder() {

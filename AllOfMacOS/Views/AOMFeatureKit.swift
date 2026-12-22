@@ -363,16 +363,23 @@ enum AOMAppAppearance {
         if NSApp.appearance?.name != wanted?.name { NSApp.appearance = wanted }
     }
 
-    private static var observer: NSObjectProtocol?
+    private static var observer: NSKeyValueObservation?
 
-    /// Applies now and on every change of the setting.
+    /// Applies now and on every change of the setting. 9.0 (survey 07-4): told
+    /// of this one key; `didChangeNotification` brought the main queue every
+    /// write of every preference, all day.
     static func start() {
         apply()
         guard observer == nil else { return }
-        observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { apply() }
+        observer = UserDefaults.standard.observe(\.AOMAppearance, options: [.new]) { _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { apply() } }
         }
     }
+}
+
+extension UserDefaults {
+    /// Named as its key, which is what key-value observing needs.
+    @objc fileprivate dynamic var AOMAppearance: String? { string(forKey: "AOMAppearance") }
 }
 
 // MARK: - Preview hooks

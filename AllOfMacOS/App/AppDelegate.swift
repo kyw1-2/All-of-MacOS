@@ -138,7 +138,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     private var expiryTimer: Timer?
     /// 7.42.2: what moves the running state beside AOM's icon.
     private var liveStatusObservers: [AnyCancellable] = []
-    private var liveStatusTimer: Timer?
+    @MainActor private lazy var statusClock = MenuBarStatusClock { [weak self] stats in
+        guard let self, statusItem != nil else { return }
+        if stats { StatsReadout.shared.refresh() }
+        updateStatusTitle()
+    }
     private var statusExpiryTip: String?
     private var enabledObserver: AnyCancellable?
     private var featureSettingsObserver: AnyCancellable?
@@ -195,8 +199,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 // 7.2: every launcher row's own hotkey (⌘K › Set Hotkey…).
                 PaletteHotkeyStore.shared.start { AOMLauncherController.shared.run($0) }
             }
+            // A slider posts this for every step; the modules apply once it rests (survey 11-2).
             featureSettingsObserver = NotificationCenter.default.publisher(for: .aomSettingChanged)
-                .receive(on: DispatchQueue.main)
+                .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
                 .sink { _ in
                     MainActor.assumeIsolated {
                         DictationController.shared.refreshShortcut()
@@ -341,11 +346,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                       app.bundleIdentifier?.hasPrefix("com.wiheads.paste") == true else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { ShortcutConflicts.resolveIfNeeded() } }
             }
-            // Warm the OCR model and ScreenCaptureKit so the first Capture
-            // Text of a session is as instant as later ones.
+            // 9.0 (survey 06-4): the text model and the window list are read
+            // when a capture starts, while the person still selects. Read
+            // here, both stayed in memory all day for a capture that may
+            // never come.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                TextRecognitionEngine.prewarm()
-                ScreenCaptureService.shared.prewarm()
                 AOMSystemSound.prewarm()
                 ShortcutConflicts.resolveIfNeeded()
                 DispatchQueue.global(qos: .utility).async { _ = TextPostProcessor.linkDetector }
@@ -749,7 +754,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         MainActor.assumeIsolated {
             AOMStatusPanelController.shared.close()
             trackingStatusMenu = nil
-            scheduleLiveStatusRefresh(false)
+            statusClock.stop()
             StatsReadout.shared.configure(.none)
         }
         if let item = statusItem {
@@ -1404,9 +1409,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         let pinnedText = AOMMenuBarStatus.pinnedText(pinned)
         // 8.18 (spec UI 2): the chosen tokens sit between the two.
         let tokens = MenuBarTokens.texts(inputs: inputs)
-        if changed { scheduleLiveStatusRefresh(false) }
-        scheduleLiveStatusRefresh(AOMMenuBarStatus.needsTimer(live: live, pinned: pinned) || MenuBarTokens.needsMinuteTimer,
-                                  stats: pinned.isStat)
+        if changed { statusClock.stop() }
+        let now = Date()
+        statusClock.follow(AOMMenuBarStatus.needs(live: live, pinned: pinned,
+                                                  countdowns: AOMMenuBarStatus.countdowns(live: live, now: now), now: now))
         applyStatusTitle(to: button, live: live, tokens: tokens, pinned: pinnedText, spokenReading: StatsReadout.shared.value?.spoken)
     }
 
@@ -1456,6 +1462,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             .receive(on: DispatchQueue.main).sink { _ in redraw() })
         liveStatusObservers.append(FilesShelfStore.shared.$items.map(\.count).removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main).sink { _ in redraw() })
+        liveStatusObservers.append(HardwareCareModel.shared.$power.map { $0?.percent }.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main).sink { _ in
+                MainActor.assumeIsolated { if AOMMenuBarStatus.pinned == .battery { redraw() } }
+            })
         // 8.18: the next-event token follows the meeting reads; a D-day moves at midnight.
         liveStatusObservers.append(NotificationCenter.default.publisher(for: MeetingAlerts.didUpdate)
             .receive(on: DispatchQueue.main).sink { _ in
@@ -1466,27 +1476,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 MainActor.assumeIsolated { MenuBarDDays.prune() }
                 redraw()
             })
-    }
-
-    /// Minute counts and values that change without
-    /// telling AOM (volume, battery) are read again every 20 s, only while
-    /// one of them is beside the icon. A pinned system reading uses the
-    /// same timer at a two-second interval.
-    @MainActor private func scheduleLiveStatusRefresh(_ needed: Bool, stats: Bool = false) {
-        guard needed else { liveStatusTimer?.invalidate(); liveStatusTimer = nil; return }
-        let interval: TimeInterval = stats ? 2 : 20
-        guard liveStatusTimer?.timeInterval != interval else { return }
-        liveStatusTimer?.invalidate()
-        let timer = Timer(fire: Date().addingTimeInterval(interval), interval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.statusItem != nil else { return }
-                StatsReadout.shared.refresh()
-                self.updateStatusTitle()
-            }
-        }
-        timer.tolerance = interval / 5
-        RunLoop.main.add(timer, forMode: .common)
-        liveStatusTimer = timer
     }
 
     /// Re-reads the count every 5 minutes while any item can expire.

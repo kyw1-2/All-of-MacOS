@@ -259,6 +259,8 @@ final class TimeTracker: ObservableObject {
 
     private func loadDay(_ day: String) {
         guard day != ledgerDay else { return }
+        // The day that just ended, before its last save has reached the disk.
+        if !ledgerDay.isEmpty { pastDays[ledgerDay] = ledger.kept }
         ledgerDay = day
         ledger = TimeLedger(segments: Self.load(day: day, settingAsideUnreadable: true))
         today = ledger.kept
@@ -301,16 +303,41 @@ final class TimeTracker: ObservableObject {
         return []
     }
 
-    /// The last `days` days, today included (today from memory).
-    func segments(days: Int, now: Date = Date()) -> [TimeSegment] {
-        var all: [TimeSegment] = []
-        for offset in 0..<max(1, days) {
-            guard let date = Calendar.current.date(byAdding: .day, value: -offset, to: now) else { continue }
-            let key = Self.dayKey(date)
-            all += key == ledgerDay ? ledger.kept : Self.load(day: key)
+    /// Finished days as they were read. A day that is over never changes, and
+    /// the report asks for up to 90 of them every five seconds (survey 10-1);
+    /// it used to read and decode their files each time, on the main thread.
+    private var pastDays: [String: [TimeSegment]] = [:]
+
+    /// The last `days` days, newest first.
+    nonisolated static func dayKeys(_ days: Int, now: Date) -> [String] {
+        (0..<max(1, days)).compactMap { offset in
+            Calendar.current.date(byAdding: .day, value: -offset, to: now).map(dayKey)
         }
-        return all
     }
+
+    /// What is known of the last `days` days, today included (today from
+    /// memory). `readPastDays` fills in the ones not read yet.
+    func segments(days: Int, now: Date = Date()) -> [TimeSegment] {
+        Self.dayKeys(days, now: now).flatMap { $0 == ledgerDay ? ledger.kept : pastDays[$0] ?? [] }
+    }
+
+    /// Reads the finished days the report needs, off the main thread and after
+    /// every save already queued.
+    func readPastDays(_ days: Int, now: Date = Date()) async {
+        let missing = Self.dayKeys(days, now: now).filter { $0 != ledgerDay && pastDays[$0] == nil }
+        guard !missing.isEmpty else { return }
+        let asked = generation
+        let read = await withCheckedContinuation { (continuation: CheckedContinuation<[(String, [TimeSegment])], Never>) in
+            Self.ioQueue.async { continuation.resume(returning: missing.map { ($0, Self.load(day: $0)) }) }
+        }
+        // Erased, or the day turned, while the files were read.
+        guard asked == generation else { return }
+        objectWillChange.send()
+        for (day, segments) in read where pastDays[day] == nil && day != ledgerDay { pastDays[day] = segments }
+    }
+
+    /// Nobody looks at the report: up to 90 days of it need no memory.
+    func releasePastDays() { pastDays = [:] }
 
     /// Bumped by Erase; a window title read before it is dropped (P1-13).
     private var generation = 0
@@ -324,6 +351,7 @@ final class TimeTracker: ObservableObject {
         samplesSinceSave = 0
         ledger = TimeLedger()
         today = []
+        pastDays = [:]
         var failure: String?
         let directory = Self.directory
         Self.ioQueue.sync { failure = Self.erase(directory) }

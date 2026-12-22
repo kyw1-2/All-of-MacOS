@@ -86,6 +86,8 @@ struct AOMPageHost<Page: View>: View {
             }
         }
         .background(AOMPageFocusProbe(memory: memory))
+        // Pictures are taken of windows CI may keep behind another one.
+        .aomOnWindowVisibilityChange { if !PresetManager.isUIPreview { navigation.windowVisible = $0 } }
         .onChange(of: selected, initial: true) { _, tab in
             var order = recent.filter { $0 != tab }
             order.append(tab)
@@ -416,10 +418,11 @@ private struct AOMVisiblePageTask<ID: Equatable>: ViewModifier {
 
 // MARK: - Observation
 
-/// Shared models a page observes, forwarded only while the page is selected.
-/// A page kept alive behind another one would otherwise re-render on every
-/// change (Insights on every gesture detection, Capture on every recording
-/// second); it re-renders once when selected again if anything changed.
+/// Shared models a page observes, forwarded only while the page is selected
+/// and its window can be seen. A page kept alive behind another one, or in a
+/// closed window, would otherwise re-render on every change (Insights on every
+/// gesture detection, Capture on every recording second); it re-renders once
+/// when it is back if anything changed.
 @MainActor
 final class AOMPageObservation: ObservableObject {
     private var subscriptions: [AnyCancellable] = []
@@ -449,8 +452,8 @@ final class AOMPageObservation: ObservableObject {
     /// selects it, and no view observes the flag for this.
     func follow(_ activity: AOMPageActivity) {
         guard following?.activity !== activity else { return }
-        following = (activity, activity.$isActive.sink { [weak self] active in
-            MainActor.assumeIsolated { self?.setActive(active) }
+        following = (activity, activity.live.sink { [weak self] live in
+            MainActor.assumeIsolated { self?.setActive(live) }
         })
     }
 
@@ -519,7 +522,7 @@ extension TimelineSchedule where Self == AOMPageSchedule {
 }
 
 /// `TimelineView(.periodic(from: .now, by: interval))` that pauses while its
-/// page is hidden. Only this view observes the page's activity.
+/// page or its window is hidden. Only this view follows the page's activity.
 struct AOMPageTimeline<Content: View>: View {
     let interval: TimeInterval
     let content: (TimelineViewDefaultContext) -> Content
@@ -538,9 +541,11 @@ struct AOMPageTimeline<Content: View>: View {
 private struct AOMPageTimelineBody<Content: View>: View {
     let interval: TimeInterval
     let content: (TimelineViewDefaultContext) -> Content
-    @ObservedObject var activity: AOMPageActivity
+    let activity: AOMPageActivity
+    @State private var live = true
 
     var body: some View {
-        TimelineView(.aomPeriodic(by: interval, paused: !activity.isActive), content: content)
+        TimelineView(.aomPeriodic(by: interval, paused: !live), content: content)
+            .onReceive(activity.live) { if live != $0 { live = $0 } }
     }
 }

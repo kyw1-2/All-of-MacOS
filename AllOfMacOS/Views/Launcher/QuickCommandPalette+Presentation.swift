@@ -118,7 +118,7 @@ extension QuickCommandPalette {
                 end72()
                 PaletteDiffJob.shared.clear()
             }
-            .modifier(PaletteRowWatcher(sources: { rowSources() }, changed: { sourceChanged($0) }))
+            .modifier(PaletteRowWatcher(sources: { rowSources() }, changed: { sourcesChanged($0) }))
             // 7.11: kept while hidden — Kill Process stops reading processes, and
             // reads them again (and refreshes everything) when shown as it was.
             .onReceive(NotificationCenter.default.publisher(for: .aomLauncherVisibility)) { note in
@@ -155,21 +155,20 @@ extension QuickCommandPalette {
         ]
     }
 
-    /// A source that only one screen lists refreshes only that screen.
-    private func sourceChanged(_ source: PaletteRowSource) {
-        switch source {
-        case .rows: sourcesChanged()
-        case .pasteStack: if navigation.current == .tool(.pasteStack) { sourcesChanged() }
-        case .power: if navigation.isRoot || navigation.current == .keepAwake { sourcesChanged() }
-        case .brew: if isBrewScreen { sourcesChanged() }
-        case .vpn: if navigation.current == .tool(.vpn) { sourcesChanged() }
-        case .chat:
+    /// A source that only one screen lists refreshes only that screen. They
+    /// come together, after the changes have landed.
+    private func sourcesChanged(_ sources: Set<PaletteRowSource>) {
+        var redraws = sources.contains(.rows)
+        if sources.contains(.pasteStack) { redraws = redraws || navigation.current == .tool(.pasteStack) }
+        if sources.contains(.power) { redraws = redraws || navigation.isRoot || navigation.current == .keepAwake }
+        if sources.contains(.brew) { redraws = redraws || isBrewScreen }
+        if sources.contains(.vpn) { redraws = redraws || navigation.current == .tool(.vpn) }
+        if sources.contains(.chat) {
             // 7.0: only what the AI rows show; tokens are drawn by the transcript.
-            DispatchQueue.main.async {
-                let signature = Self.aiSignature(ai)
-                if signature != aiSignature { aiSignature = signature; sourcesChanged() }
-            }
+            let signature = Self.aiSignature(ai)
+            if signature != aiSignature { aiSignature = signature; redraws = true }
         }
+        if redraws { generation &+= 1 }
     }
 
     /// The search, the selection and the Actions panel keep each other honest.
@@ -781,20 +780,73 @@ extension QuickCommandPalette {
 /// only the screen that shows them.
 enum PaletteRowSource { case rows, pasteStack, power, brew, vpn, chat }
 
+/// The launcher's own models, made once for each launcher. It publishes
+/// nothing: their changes come through `PaletteRowWatcher`.
+@MainActor
+final class PaletteModels: ObservableObject {
+    let session = PaletteSession()
+    let recentFiles = PaletteRecentFiles()
+    let screens = PaletteRouteModels()
+    /// 7.2: what the new screens load (files, folders, network, rules, scripts).
+    let data = PaletteLauncherData()
+}
+
 /// All the sources as one subscription, made once for the launcher's life.
 struct PaletteRowWatcher: ViewModifier {
-    @StateObject private var signal: Signal
-    let changed: (PaletteRowSource) -> Void
+    @StateObject private var signal: PaletteRowSignal
+    let changed: (Set<PaletteRowSource>) -> Void
 
-    init(sources: @escaping () -> [AnyPublisher<PaletteRowSource, Never>], changed: @escaping (PaletteRowSource) -> Void) {
-        _signal = StateObject(wrappedValue: Signal(Publishers.MergeMany(sources()).eraseToAnyPublisher()))
+    init(sources: @escaping () -> [AnyPublisher<PaletteRowSource, Never>], changed: @escaping (Set<PaletteRowSource>) -> Void) {
+        _signal = StateObject(wrappedValue: PaletteRowSignal(sources()))
         self.changed = changed
     }
 
     func body(content: Content) -> some View { content.onReceive(signal.changes, perform: changed) }
+}
 
-    final class Signal: ObservableObject {
-        let changes: AnyPublisher<PaletteRowSource, Never>
-        init(_ changes: AnyPublisher<PaletteRowSource, Never>) { self.changes = changes }
+/// What changed, once per turn of the main loop, and not at all while the
+/// launcher is hidden: what it missed comes when it is shown again.
+@MainActor
+final class PaletteRowSignal: ObservableObject {
+    let changes = PassthroughSubject<Set<PaletteRowSource>, Never>()
+    private var waiting: Set<PaletteRowSource> = []
+    private var scheduled = false
+    private var visible = true
+    private var subscriptions: [AnyCancellable] = []
+
+    init(_ sources: [AnyPublisher<PaletteRowSource, Never>],
+         visibility: AnyPublisher<Bool, Never> = NotificationCenter.default.publisher(for: .aomLauncherVisibility)
+            .map { $0.userInfo?["visible"] as? Bool ?? false }.eraseToAnyPublisher()) {
+        subscriptions = [
+            Publishers.MergeMany(sources).sink { [weak self] source in
+                if Thread.isMainThread { MainActor.assumeIsolated { self?.note(source) } }
+                else { DispatchQueue.main.async { self?.note(source) } }
+            },
+            visibility.sink { [weak self] visible in MainActor.assumeIsolated { self?.show(visible) } },
+        ]
+    }
+
+    private func note(_ source: PaletteRowSource) {
+        waiting.insert(source)
+        schedule()
+    }
+
+    private func show(_ now: Bool) {
+        visible = now
+        schedule()
+    }
+
+    /// After the change lands (objectWillChange fires before it).
+    private func schedule() {
+        guard visible, !scheduled, !waiting.isEmpty else { return }
+        scheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            scheduled = false
+            guard visible, !waiting.isEmpty else { return }
+            let changed = waiting
+            waiting = []
+            changes.send(changed)
+        }
     }
 }

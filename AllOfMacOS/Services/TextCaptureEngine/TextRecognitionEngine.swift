@@ -5,6 +5,7 @@ import CoreImage
 import Vision
 import VisionKit
 import NaturalLanguage
+import os
 
 // The Capture Text recognition pipeline.
 //
@@ -268,10 +269,17 @@ enum TextRecognitionEngine {
                                      liveTextTranscript: nil)
     }
 
-    /// Loads Vision's accurate text model off the main thread so the first
-    /// Capture Text of a session is as quick as the rest.
+    /// Loads Vision's accurate text model off the main thread as a capture
+    /// starts, so it is there by the time the selection ends. At most once in
+    /// ten minutes.
     static func prewarm() {
-        DispatchQueue.global(qos: .utility).async {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard warmedAt.withLock({ last in
+            guard now - last > 600 else { return false }
+            last = now
+            return true
+        }) else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
             _ = TextCaptureLanguages.supported
             guard let context = AOMBitmap.context(width: 64, height: 32) else { return }
             context.setFillColor(CGColor(gray: 1, alpha: 1))
@@ -284,6 +292,8 @@ enum TextRecognitionEngine {
             try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
         }
     }
+
+    private static let warmedAt = OSAllocatedUnfairLock(initialState: -Double.infinity)
 
     /// Upscale when the discovered text is small: Vision's accurate model is
     /// trained on text roughly 20–40 px tall.

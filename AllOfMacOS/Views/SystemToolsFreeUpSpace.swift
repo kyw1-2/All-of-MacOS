@@ -151,7 +151,9 @@ extension FreeUpSpaceSheet {
 /// into Free Up Space and System Settings › Storage.
 struct StartupDiskSheet: View {
     @ObservedObject var model: SystemToolsModel
-    @ObservedObject private var monitor = SystemStatusMonitor()
+    /// Its own (survey 13-5): as an observed object a new, never started one
+    /// replaced it each time the page redrew, and the sheet stayed at "Reading".
+    @StateObject private var monitor = SystemStatusMonitor()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

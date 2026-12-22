@@ -18,7 +18,6 @@ struct ModernWindowSnappingView: View {
         return layout
     }
     @StateObject private var toast = AOMToastModel()
-    @ObservedObject private var placements = WindowManager.shared
     @State private var selectedDisplayID: Int?
     /// 7.36 (spec §03): gestures, the grid, keys, the Dock and advanced options fold here.
     @AppStorage("AOMTilingShowsMoreSettings") private var showsMore = false
@@ -180,7 +179,7 @@ struct ModernWindowSnappingView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .aomPageGround()
         .aomToast(toast)
-        .aomPageFocusedSceneValue(\.pageSnapUndo, snapUndoCommand)
+        .modifier(SnapUndoFollower(command: snapUndoCommand))
         .aomSheet(item: $zoneEdit) { target in
             CustomSnapZonesEditor(preset: target.preset, profile: target.profile)
                 .environmentObject(appState)
@@ -388,10 +387,7 @@ struct ModernWindowSnappingView: View {
             .fixedSize()
             .help("Set up automatic snapping or place the front window once")
             .onChange(of: manualTiling) { _, _ in pointerLayout = nil; focusedLayout = nil }
-            if let run = snapUndoCommand.run {
-                Button("Undo Last Snap", action: run)
-                    .help("Return the last window AOM snapped to its previous position")
-            }
+            SnapUndoButton(command: snapUndoCommand)
             Menu("Tools") {
                 Button("Saved Windows…") { showingWindowLayouts = true }
                     .help("Save, preview or restore window positions")
@@ -410,7 +406,9 @@ struct ModernWindowSnappingView: View {
 
     /// The captured ID, not a fresh lookup when an old menu item fires.
     /// The generic Saved Windows undo remains separate and may cover a batch.
-    private var snapUndoCommand: AOMPageSnapUndo {
+    /// Asked for by the two views that follow the window manager (survey
+    /// 12-5): the page itself redrew for every window snapped anywhere.
+    private func snapUndoCommand(_ placements: WindowManager) -> AOMPageSnapUndo {
         guard let request = placements.snapUndo?.id, !placements.layoutBusy, appState.globalEnabled,
               zoneEdit == nil, !showingProfiles, !showingWindowLayouts, !showingScenes else {
             return AOMPageSnapUndo(run: nil)
@@ -1164,5 +1162,32 @@ private struct SnapLayoutChip: View {
         }
         .help("Move the front window: \(layout.rawValue)")
         .accessibilityLabel("Tile front window: \(layout.rawValue)")
+    }
+}
+
+/// Undo Last Snap in the page's header, while there is a snap to undo.
+private struct SnapUndoButton: View {
+    let command: @MainActor (WindowManager) -> AOMPageSnapUndo
+    @ObservedObject private var placements = WindowManager.shared
+
+    init(command: @escaping @MainActor (WindowManager) -> AOMPageSnapUndo) { self.command = command }
+
+    var body: some View {
+        if let run = command(placements).run {
+            Button("Undo Last Snap", action: run)
+                .help("Return the last window AOM snapped to its previous position")
+        }
+    }
+}
+
+/// The same undo for the Edit menu.
+private struct SnapUndoFollower: ViewModifier {
+    let command: @MainActor (WindowManager) -> AOMPageSnapUndo
+    @ObservedObject private var placements = WindowManager.shared
+
+    init(command: @escaping @MainActor (WindowManager) -> AOMPageSnapUndo) { self.command = command }
+
+    func body(content: Content) -> some View {
+        content.aomPageFocusedSceneValue(\.pageSnapUndo, command(placements))
     }
 }

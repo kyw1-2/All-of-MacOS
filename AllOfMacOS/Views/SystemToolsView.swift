@@ -73,13 +73,6 @@ struct SystemToolsView: View {
     @StateObject private var model = SystemToolsModel()
     @StateObject private var readings = SystemToolsReadings()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ObservedObject private var keepAwake = KeepAwakeService.shared
-    @ObservedObject private var sleepTimer = SleepTimerService.shared
-    @ObservedObject private var appAwake = AppAwakeService.shared
-    @ObservedObject private var homebrew = HomebrewModel.shared
-    @ObservedObject private var vpn = VPNModel.shared
-    @ObservedObject private var backups = BackupModel.shared
-    @ObservedObject private var hotspot = HotspotSaver.shared
     @State private var query = ""
     @State private var selectedGroup: SystemToolGroup?
     /// 7.68 (redesign P2): the processor, memory and disk chart opens under
@@ -173,22 +166,15 @@ struct SystemToolsView: View {
         .aomSheet(isPresented: $model.showNetworkInfo) {
             NetworkInfoSheet(model: model)
         }
-        .aomSheet(isPresented: $homebrew.isPresented, onDismiss: { model.refreshStates() }) {
-            HomebrewSheet(model: homebrew)
-        }
-        .aomSheet(isPresented: $vpn.isPresented, onDismiss: { model.refreshStates() }) {
-            VPNSheet(model: vpn)
-        }
-        .aomSheet(isPresented: $backups.isPresented) { BackupSheet(model: backups) }
-        .aomSheet(isPresented: $hotspot.isPresented) { HotspotSaverSheet(model: hotspot) }
+        // Survey 13-1: each sheet follows its own model and each switch its own
+        // service, in a host of its own. Observed here, a backup's progress
+        // redrew the whole page ten times a second.
+        .modifier(HomebrewSheetHost(refresh: { model.refreshStates() }, changed: refreshIfActive))
+        .modifier(VPNSheetHost(refresh: { model.refreshStates() }, changed: refreshIfActive))
+        .modifier(BackupSheetHost())
+        .modifier(HotspotSheetHost())
+        .modifier(AwakeServicesWatch(changed: refreshIfActive))
         .aomToast(model.toasts)
-        // Keep Awake and the keyboard lock also change from menus and timers.
-        // A hidden page catches up when it is selected (`model.appear()`).
-        .onChange(of: keepAwake.current) { _, _ in refreshIfActive() }
-        .onChange(of: sleepTimer.firesAt) { _, _ in refreshIfActive() }
-        .onChange(of: appAwake.appName) { _, _ in refreshIfActive() }
-        .onChange(of: homebrew.outdated) { _, _ in refreshIfActive() }
-        .onChange(of: vpn.lastServices) { _, _ in refreshIfActive() }
         // Which tools exist is checked again at most every 30 s of selections.
         .aomPageLifecycle(minimumInterval: 30, onActivate: { SystemToolAvailability.shared.invalidate() })
         // aom://open-free-up-space opens the Free Up Space sheet.
@@ -205,12 +191,12 @@ struct SystemToolsView: View {
                     selectedGroup = .display
                 }
                 if ProcessInfo.processInfo.arguments.contains("--aom-preview-homebrew") {
-                    homebrew.loadPreviewSample()
-                    homebrew.isPresented = true
+                    HomebrewModel.shared.loadPreviewSample()
+                    HomebrewModel.shared.isPresented = true
                 }
                 if ProcessInfo.processInfo.arguments.contains("--aom-preview-vpn") {
-                    vpn.loadPreviewSample()
-                    vpn.isPresented = true
+                    VPNModel.shared.loadPreviewSample()
+                    VPNModel.shared.isPresented = true
                 }
             }
         }
@@ -453,5 +439,75 @@ enum SystemToolUndoNote {
         case .toggle: return "Run it again to switch it back."
         case .sheet, .command: return nil
         }
+    }
+}
+
+// MARK: - What the page follows, one host each
+
+private struct HomebrewSheetHost: ViewModifier {
+    @ObservedObject private var model = HomebrewModel.shared
+    let refresh: @MainActor () -> Void
+    let changed: @MainActor () -> Void
+
+    init(refresh: @escaping @MainActor () -> Void, changed: @escaping @MainActor () -> Void) {
+        self.refresh = refresh
+        self.changed = changed
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .aomSheet(isPresented: $model.isPresented, onDismiss: refresh) { HomebrewSheet(model: model) }
+            .onChange(of: model.outdated) { _, _ in changed() }
+    }
+}
+
+private struct VPNSheetHost: ViewModifier {
+    @ObservedObject private var model = VPNModel.shared
+    let refresh: @MainActor () -> Void
+    let changed: @MainActor () -> Void
+
+    init(refresh: @escaping @MainActor () -> Void, changed: @escaping @MainActor () -> Void) {
+        self.refresh = refresh
+        self.changed = changed
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .aomSheet(isPresented: $model.isPresented, onDismiss: refresh) { VPNSheet(model: model) }
+            .onChange(of: model.lastServices) { _, _ in changed() }
+    }
+}
+
+private struct BackupSheetHost: ViewModifier {
+    @ObservedObject private var model = BackupModel.shared
+
+    func body(content: Content) -> some View {
+        content.aomSheet(isPresented: $model.isPresented) { BackupSheet(model: model) }
+    }
+}
+
+private struct HotspotSheetHost: ViewModifier {
+    @ObservedObject private var model = HotspotSaver.shared
+
+    func body(content: Content) -> some View {
+        content.aomSheet(isPresented: $model.isPresented) { HotspotSaverSheet(model: model) }
+    }
+}
+
+/// Keep Awake and the sleep timer also change from menus and timers. A hidden
+/// page catches up when it is selected (`SystemToolsModel.appear`).
+private struct AwakeServicesWatch: ViewModifier {
+    @ObservedObject private var keepAwake = KeepAwakeService.shared
+    @ObservedObject private var sleepTimer = SleepTimerService.shared
+    @ObservedObject private var appAwake = AppAwakeService.shared
+    let changed: @MainActor () -> Void
+
+    init(changed: @escaping @MainActor () -> Void) { self.changed = changed }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: keepAwake.current) { _, _ in changed() }
+            .onChange(of: sleepTimer.firesAt) { _, _ in changed() }
+            .onChange(of: appAwake.appName) { _, _ in changed() }
     }
 }

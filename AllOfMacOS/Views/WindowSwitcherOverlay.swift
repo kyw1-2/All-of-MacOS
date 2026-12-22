@@ -141,7 +141,11 @@ final class WindowSwitcherController: NSObject, ObservableObject {
 
     private func present(entries: [SwitcherEntry], frontmost: pid_t?) {
         screenRecordingAllowed = CGPreflightScreenCaptureAccess()
-        let icons = Dictionary(NSWorkspace.shared.runningApplications.map { ($0.processIdentifier, $0.icon) },
+        // Only the apps shown (survey 13-2): reading an icon can load it from
+        // disk, and a Mac runs a hundred processes for a dozen windows.
+        let shown = Set(entries.prefix(60).map(\.pid))
+        let icons = Dictionary(NSWorkspace.shared.runningApplications.lazy.filter { shown.contains($0.processIdentifier) }
+                                   .map { ($0.processIdentifier, $0.icon) },
                                uniquingKeysWith: { first, _ in first })
         items = entries.prefix(60).map { entry in
             Item(id: entry.windowID, title: entry.title, appName: entry.appName, icon: icons[entry.pid] ?? nil,

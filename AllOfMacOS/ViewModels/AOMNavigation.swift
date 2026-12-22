@@ -1,4 +1,5 @@
 import AOMCore
+import Combine
 import Foundation
 import SwiftUI
 
@@ -33,9 +34,19 @@ final class AOMNavigation: ObservableObject {
     /// asks once, when it builds the page) and the same object afterwards.
     func activity(for tab: AOMMainTab) -> AOMPageActivity {
         if let existing = activities[tab] { return existing }
-        let activity = AOMPageActivity(isActive: tab == selected)
+        let activity = AOMPageActivity(isActive: tab == selected, windowVisible: windowVisible)
         activities[tab] = activity
         return activity
+    }
+
+    /// 9.0 (survey 08-3): whether the main window can be seen. Closed,
+    /// minimised or covered, its selected page stops following shared models
+    /// and clocks, which is how a menu bar app spends most of its day.
+    var windowVisible = true {
+        didSet {
+            guard windowVisible != oldValue else { return }
+            for activity in activities.values { activity.setWindowVisible(windowVisible) }
+        }
     }
 
     private let history: AOMNavigationHistory?
@@ -60,16 +71,38 @@ final class AOMPageActivity: ObservableObject, @unchecked Sendable {
     static let alwaysActive = AOMPageActivity(isActive: true)
 
     @Published private(set) var isActive: Bool
+    /// Selected, and in a window that can be seen: what observations and
+    /// clocks follow. The window's chrome (toolbar items, shortcuts, sheets)
+    /// follows `isActive`, which a covered window keeps. A subject of its own,
+    /// so showing or hiding the window re-renders none of the page's leaves.
+    let live: CurrentValueSubject<Bool, Never>
+    private var windowVisible: Bool
     // Async actions keep a ticket so a leave-and-return invalidates an old request.
     private(set) var generation: UInt64 = 0
 
-    init(isActive: Bool) { self.isActive = isActive }
+    init(isActive: Bool, windowVisible: Bool = true) {
+        self.isActive = isActive
+        self.windowVisible = windowVisible
+        live = CurrentValueSubject(isActive && windowVisible)
+    }
 
     /// Publishes only when the value changes.
     func setActive(_ value: Bool) {
         guard value != isActive, self !== Self.alwaysActive else { return }
         generation &+= 1
         isActive = value
+        updateLive()
+    }
+
+    func setWindowVisible(_ value: Bool) {
+        guard value != windowVisible, self !== Self.alwaysActive else { return }
+        windowVisible = value
+        updateLive()
+    }
+
+    private func updateLive() {
+        let next = isActive && windowVisible
+        if live.value != next { live.send(next) }
     }
 }
 

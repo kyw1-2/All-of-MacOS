@@ -24,7 +24,8 @@ struct TimeReportView: View {
     }
 
     var body: some View {
-        // Observed: today's ledger republishes every sample.
+        // Observed: today's ledger republishes every sample; the days before
+        // it are read once, when the page or the period asks for them.
         let segments = tracker.segments(days: days)
         let total = TimeReport.total(segments)
         let apps = TimeReport.byApp(segments)
@@ -101,6 +102,8 @@ struct TimeReportView: View {
                 }
             }
         }
+        .aomVisibleTask(id: days) { await tracker.readPastDays(days) }
+        .aomOnPageVisibilityChange { if !$0 { tracker.releasePastDays() } }
         .confirmationDialog("Erase all tracked time?", isPresented: $confirmingErase) {
             Button("Erase", role: .destructive) { tracker.eraseAll() }
         } message: { Text("Every recorded day is deleted. Projects and ratings stay.") }

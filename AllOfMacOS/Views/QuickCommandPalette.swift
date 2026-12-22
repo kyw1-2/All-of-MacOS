@@ -28,11 +28,25 @@ struct QuickCommandPalette: View {
     /// "Search “q” in the launcher" row hands its query over.
     var initialQuery: String? = nil
     @EnvironmentObject var appState: AppState
-    @ObservedObject var clipboardStore = ClipboardStore.shared
-    @ObservedObject var captureHistory = CaptureHistory.shared
-    @ObservedObject var quicklinks = PaletteQuicklinkStore.shared
-    @StateObject var session = PaletteSession()
-    @StateObject var recentFiles = PaletteRecentFiles()
+    /// The stores its rows come from. None is observed here (survey 11-1):
+    /// `PaletteRowWatcher` follows them all, puts what changed together in one
+    /// redraw and rests while the launcher is hidden. Observed as well, each
+    /// change drew the launcher twice, for 90 seconds after it had closed.
+    @StateObject var models = PaletteModels()
+    var session: PaletteSession { models.session }
+    var recentFiles: PaletteRecentFiles { models.recentFiles }
+    var screens: PaletteRouteModels { models.screens }
+    var data: PaletteLauncherData { models.data }
+    var clipboardStore: ClipboardStore { .shared }
+    var captureHistory: CaptureHistory { .shared }
+    var quicklinks: PaletteQuicklinkStore { .shared }
+    var aliasStore: LauncherAliasStore { .shared }
+    var quickKeys: LauncherQuickKeyStore { .shared }
+    var brew: HomebrewModel { .shared }
+    var vpn: VPNModel { .shared }
+    var hotkeys: PaletteHotkeyStore { .shared }
+    var schedule: PaletteSchedule { .shared }
+    var contacts: PaletteContacts { .shared }
     @Environment(\.openSettings) var openSettings
     /// Resolve the user's selected theme once for each active surface.
     @ObservedObject var launcherLook = AOMLauncherAppearance.shared
@@ -51,8 +65,6 @@ struct QuickCommandPalette: View {
     @FocusState var isAliasFieldFocused: Bool
     @State var inlineActionEditor: InlineActionEditor?
     @State var holdsInlineCapture = false
-    @ObservedObject var aliasStore = LauncherAliasStore.shared
-    @ObservedObject var quickKeys = LauncherQuickKeyStore.shared
     /// 9.0-f: compact mode (on by default) and whether ↓ opened it early.
     @AppStorage(AOMLauncherCompact.key) var compactLauncher = true
     @State var compactOpened = false
@@ -73,14 +85,6 @@ struct QuickCommandPalette: View {
     @State var confirmation: PaletteConfirmation?
     /// The selected row to give back once a popped screen's query is restored.
     @State var pendingSelection: String?
-    @StateObject var screens = PaletteRouteModels()
-    /// 7.2: what the new screens load (files, folders, network, rules, scripts).
-    @StateObject var data = PaletteLauncherData()
-    @ObservedObject var brew = HomebrewModel.shared
-    @ObservedObject var vpn = VPNModel.shared
-    @ObservedObject var hotkeys = PaletteHotkeyStore.shared
-    @ObservedObject var schedule = PaletteSchedule.shared
-    @ObservedObject var contacts = PaletteContacts.shared
     /// 7.12 (Codex 30-app spec): saved file searches and free times.
     @ObservedObject var savedSearches = PaletteSavedSearches.shared
     @ObservedObject var availability = PaletteAvailability.shared

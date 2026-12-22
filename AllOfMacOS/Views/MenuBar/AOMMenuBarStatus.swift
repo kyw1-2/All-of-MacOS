@@ -168,15 +168,25 @@ enum AOMMenuBarStatus {
         }
     }
 
-    /// Whether the title needs reading again on its own: a minute count
-    /// moves, or a pinned value changes without telling AOM. Nothing runs
-    /// while AOM is idle with nothing pinned (or only the weather, which
-    /// posts its own changes).
-    static func needsTimer(live: Live?, pinned: Pinned) -> Bool {
+    /// What of the title moves on its own. A recording's minutes, the shelf's
+    /// count and the weather post their own changes; nothing runs while AOM is
+    /// idle with nothing pinned.
+    static func needs(live: Live?, pinned: Pinned, countdowns: [Date], now: Date) -> MenuBarStatusClock.Needs {
+        MenuBarStatusClock.Needs(stats: pinned.isStat, volume: pinned == .volume, battery: pinned == .battery,
+                                 next: pinned.isStat ? nil : MenuBarStatusClock.nextMinute(after: now, towards: countdowns))
+    }
+
+    /// The dates the shown minutes run down to.
+    @MainActor static func countdowns(live: Live?, now: Date) -> [Date] {
+        var dates: [Date?] = []
         switch live {
-        case .recording, .meeting, .keepAwake: return true
-        default: return pinned.isStat || pinned == .volume || pinned == .battery || pinned == .shelf
+        case .meeting: dates.append(MeetingAlerts.shared.upcoming?.start)
+        case .keepAwake: dates.append(KeepAwakeService.shared.endsAt)
+        default: break
         }
+        if MenuBarTokens.isOn(.focus) { dates.append(FocusSession.shared.run.map { now.addingTimeInterval($0.remaining(at: now)) }) }
+        if MenuBarTokens.isOn(.nextEvent) { dates.append(MeetingAlerts.shared.upcoming?.start) }
+        return dates.compactMap { $0 }
     }
 }
 
@@ -225,11 +235,6 @@ enum MenuBarTokens {
                 return DDayPin.token(MenuBarDDays.pins, now: now).map { (token, $0) }
             }
         }
-    }
-
-    /// Whether a token's figure moves with the clock (minutes left, minutes to go).
-    @MainActor static var needsMinuteTimer: Bool {
-        (isOn(.focus) && FocusSession.shared.run != nil) || (isOn(.nextEvent) && MeetingAlerts.shared.upcoming != nil)
     }
 }
 

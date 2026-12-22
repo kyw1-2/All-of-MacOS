@@ -161,10 +161,13 @@ struct ClipboardLibraryIntent: Equatable {
 /// pinboard tabs, filter menus and an adaptive card grid whose
 /// image thumbnails decode off the main thread.
 struct ClipboardStudioView: View {
-    @ObservedObject private var store = ClipboardStore.shared
+    /// Observed through `observation` (survey 09-1): a copy made while the page
+    /// is hidden or the window is closed filters no list until it is seen again.
+    private let store = ClipboardStore.shared
+    private let preferences = ClipboardPreferences.shared
+    @StateObject private var observation = AOMPageObservation([ClipboardStore.shared.aomChanges, ClipboardPreferences.shared.aomChanges])
     @StateObject private var engine = ClipboardLibraryEngine()
     @StateObject private var search = ClipboardPanelState()
-    @ObservedObject private var preferences = ClipboardPreferences.shared
     // 7.66 (redesign P0): a list with the item beside it by default, as Notes
     // and Mail; a saved Gallery choice stays, and the toolbar switches both.
     @AppStorage("AOMClipboardGridLayout") private var gridLayout = false
@@ -474,6 +477,7 @@ struct ClipboardStudioView: View {
             .aomToast(toast)
             // 6.0: the selected item and what can be done to it, in the action bar.
             .aomBarContext(id: clipboardBarKey) { clipboardBarContext() }
+            .aomObserving(observation)
     }
 
     private func clipboardPage(_ snapshot: ClipboardResultSnapshot?, state: ClipboardEmptyContent) -> some View {

@@ -68,6 +68,7 @@ final class SelectionOverlayController {
         AOMOverlayActivation.beginCapture()
         // The display query overlaps the user's drag instead of following it.
         ScreenCaptureService.shared.prewarm()
+        if state.integrated { TextRecognitionEngine.prewarm() }
         let screens = NSScreen.screens
         guard !screens.isEmpty else { finish(nil); return }
 

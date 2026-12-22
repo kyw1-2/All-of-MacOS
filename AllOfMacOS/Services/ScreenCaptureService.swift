@@ -175,6 +175,7 @@ final class ScreenCaptureService {
             // pixels to capture, and including them makes the picker noisy.
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             contentLock.withLock { cachedContent = (content, Date()) }
+            releaseContentWhenStale()
             return content
         } catch {
             throw CaptureError.captureFailed(error.localizedDescription)
@@ -188,6 +189,17 @@ final class ScreenCaptureService {
         let cached = contentLock.withLock { cachedContent }
         if let cached, Date().timeIntervalSince(cached.fetchedAt) < 300 { return cached.content }
         return try await shareableContent()
+    }
+
+    /// 9.0 (survey 06-4): a list of every window that is too old to use is
+    /// let go instead of staying until the next capture.
+    private func releaseContentWhenStale() {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 301) { [weak self] in
+            guard let self else { return }
+            contentLock.withLock {
+                if let cachedContent, Date().timeIntervalSince(cachedContent.fetchedAt) >= 300 { self.cachedContent = nil }
+            }
+        }
     }
 
     /// Starts the ScreenCaptureKit query while the user is still selecting,
