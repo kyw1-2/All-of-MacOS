@@ -39,7 +39,6 @@
 - Every caption, time, count and hint now has at least 4.5:1 contrast with what is behind it; about 200 of them were in greys the system keeps for symbols. More with Increase Contrast. No text is set thinner than regular.
 - On Today's sky, white text keeps 4.5:1 at every hour, in clear and cloudy weather: the middle of the card is a little deeper, and hours and events that have passed are struck through instead of going faint. With Increase Contrast the card is one plain color. The menu bar panel's weather does the same.
 - Guide texts show the menu bar's hide arrow as the symbol you will click, whichever icon you chose for it, and call it by one name.
-- In the smallest window all thirteen pages fit the sidebar.
 
 **Fixed**
 
