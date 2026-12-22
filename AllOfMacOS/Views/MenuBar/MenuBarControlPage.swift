@@ -99,8 +99,7 @@ struct MenuBarControlPage: View {
     @ViewBuilder private var pageHeader: some View {
         if usesIconLayout {
             AOMPageHeader(tab == .layout ? "Menu Bar Layout" : tab.shortTitle, subtitle: summary,
-                          status: headline.map { AOMStatus($0, tone: headerTone) },
-                          active: modules.isOn(.menuBarHider) || layout.isSample) {
+                          status: headline.map { AOMStatus($0, tone: headerTone) }) {
                 if showsReadAgain { readAgainButton }
                 if tab == .layout, !layout.isSample, !modules.isOn(.menuBarHider), AXIsProcessTrusted() {
                     Button("Turn On Hiding") { _ = modules.set(.menuBarHider, on: true) }

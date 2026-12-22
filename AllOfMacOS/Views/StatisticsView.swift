@@ -663,7 +663,7 @@ struct StatisticsView: View {
             return AOMSection("Event Log", detail: "\(scope) · \(count)",
                               help: "Shows up to \(AOMActivityLog.limit) recent matches. Search filters this log, not the chart.") {
                 controls {
-                    AOMToolbarSearchField(text: $query, prompt: "Filter events", focusRequest: $requestFind)
+                    AOMPageSearchField(text: $query, prompt: "Filter events", focusRequest: $requestFind)
                         .frame(width: narrow ? 160 : 194)
                         .accessibilityLabel("Filter events by input or automation name")
                         .aomCoachAnchor("activity.filter")

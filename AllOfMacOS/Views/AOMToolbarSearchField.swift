@@ -26,6 +26,24 @@ struct AOMToolbarSearchItem: ToolbarContent {
     }
 }
 
+/// The same field inside a page, as a soft capsule with the accent round it
+/// while it has the keyboard, like the page's other fields (`AOMFieldStyle`).
+struct AOMPageSearchField: View {
+    @Binding var text: String
+    let prompt: String
+    var focusRequest: Binding<Bool>?
+    @State private var focused = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        AOMToolbarSearchField(text: $text, prompt: prompt, focusRequest: focusRequest, bezel: false, focusChanged: { focused = $0 })
+            .padding(.horizontal, AOMSpace.x2)
+            .frame(height: AOMButtonMetrics.height(.regular))
+            .background(AOMColor.controlFill(scheme), in: Capsule())
+            .overlay { if focused { Capsule().strokeBorder(AOMColor.accent, lineWidth: 1.5) } }
+    }
+}
+
 /// `NSSearchField` with the system search field's behaviour: it filters as
 /// you type, Edit › Find… (⌘F) focuses it through `focusRequest`, and
 /// Escape clears it and gives up focus.
@@ -33,6 +51,9 @@ struct AOMToolbarSearchField: NSViewRepresentable {
     @Binding var text: String
     let prompt: String
     var focusRequest: Binding<Bool>?
+    /// The system's own box; off where the page draws the field's shape.
+    var bezel = true
+    var focusChanged: ((Bool) -> Void)?
 
     static let widthRange: ClosedRange<CGFloat> = 160...320
     static let idealWidth: CGFloat = 240
@@ -53,6 +74,12 @@ struct AOMToolbarSearchField: NSViewRepresentable {
         field.target = context.coordinator
         field.action = #selector(Coordinator.searchChanged(_:))
         field.coordinator = context.coordinator
+        if !bezel {
+            field.isBezeled = false
+            field.isBordered = false
+            field.drawsBackground = false
+            field.focusRingType = .none
+        }
         return field
     }
 
@@ -123,6 +150,23 @@ struct AOMToolbarSearchField: NSViewRepresentable {
         }
 
         func cancelFocusRequest() { deferredFocus.cancel() }
+
+        override func becomeFirstResponder() -> Bool {
+            let became = super.becomeFirstResponder()
+            if became { tellFocus(true) }
+            return became
+        }
+
+        override func textDidEndEditing(_ notification: Notification) {
+            super.textDidEndEditing(notification)
+            tellFocus(false)
+        }
+
+        /// Next turn: AppKit can move the focus while SwiftUI updates.
+        private func tellFocus(_ focused: Bool) {
+            guard let changed = coordinator?.parent.focusChanged else { return }
+            DispatchQueue.main.async { changed(focused) }
+        }
 
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             if window !== newWindow { cancelFocusRequest() }

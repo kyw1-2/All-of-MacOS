@@ -289,7 +289,7 @@ struct FolderRulesFolderView: View {
         let rules = model.rules(in: folder.id)
         AOMPage(maxWidth: AOMSize.readableWidth) {
             AOMPageHeader(folder.name, subtitle: FolderRulesSafety.display(folder.url),
-                          status: state, active: engine.config.isEnabled && rules.contains(where: \.isEnabled), identity: false) {
+                          status: state, identity: false) {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
             }
             AOMSection("Rules", detail: rules.isEmpty ? nil : "\(rules.filter(\.isEnabled).count) of \(rules.count) on",

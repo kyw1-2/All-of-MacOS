@@ -68,7 +68,11 @@ private struct AOMListHighlightOff: NSViewRepresentable {
         func apply() {
             guard window != nil else { return }
             if table?.window == nil { table = nearestTable() }
-            if let table, table.selectionHighlightStyle != .none { table.selectionHighlightStyle = .none }
+            guard let table else { return }
+            if table.selectionHighlightStyle != .none { table.selectionHighlightStyle = .none }
+            // A header that stays at the top is a grey strip with a hard line,
+            // across the round corners of the card the list is in.
+            if table.floatsGroupRows { table.floatsGroupRows = false }
         }
 
         /// The table drawn where this view sits behind the list.
