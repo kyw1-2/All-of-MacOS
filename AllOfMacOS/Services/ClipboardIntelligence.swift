@@ -103,10 +103,6 @@ struct ClipboardSuggestionTarget: Equatable {
 // MARK: - Item classification
 
 enum ClipboardItemClassifier {
-    // Secret patterns (JWT, provider keys, inline credentials, auth headers,
-    // private keys, URL passwords and signatures), shared with the outbound
-    // scanner so the two can never disagree about a short clip.
-    private static var secretPatterns: [NSRegularExpression] { ClipboardSecretScanner.patterns }
     private static let tracking = try! NSRegularExpression(pattern: #"^(?:1Z[A-Z0-9]{16}|\d{20,22}|\d{15}|\d{12}|\d{10}|[A-Z]{2}\d{9}[A-Z]{2})$"#)
     private static let money = try! NSRegularExpression(pattern: #"^(?:\p{Sc}\s?\d[\d,.\s]*|\d[\d,.\s]*\s?(?:\p{Sc}|[A-Z]{3}|원|円|元))$"#)
     private static let path = try! NSRegularExpression(pattern: #"^(?:~|/)[^\s]*(?:/[^\s]+)+$|^[A-Za-z]:\\\S+$"#)
@@ -139,8 +135,9 @@ enum ClipboardItemClassifier {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return .unclassified }
         let whole = NSRange(text.startIndex..., in: text)
-        if secretPatterns.contains(where: { $0.firstMatch(in: text, range: whole) != nil })
-            || (!text.contains(" ") && password.firstMatch(in: text, range: whole) != nil) {
+        // The outbound scanner's own patterns, so the two can never disagree
+        // about a short clip.
+        if ClipboardSecretScanner.matchesPattern(text) || (!text.contains(" ") && password.firstMatch(in: text, range: whole) != nil) {
             return .secret
         }
         let singleLine = !text.contains("\n")
@@ -693,19 +690,8 @@ final class ClipboardIntelligence {
     /// loaded; the verdicts land in the same cache, under the same key, and
     /// never replace one the main thread made meanwhile.
     func prewarmClasses(_ entries: [ClipboardEntry], limit: Int = 120) {
-        let pending = entries.prefix(limit).filter { classCache[$0.id]?.digest != Self.verdictKey($0) }
-        guard !pending.isEmpty else { return }
-        let classify = classifier
-        Task.detached(priority: .utility) { [weak self] in
-            let verdicts = pending.map { (id: $0.id, digest: Self.verdictKey($0), value: classify($0)) }
-            await MainActor.run {
-                guard let self else { return }
-                for verdict in verdicts where self.classCache[verdict.id] == nil {
-                    self.classCache[verdict.id] = (verdict.digest, verdict.value)
-                }
-                self.pruneCachesIfNeeded()
-            }
-        }
+        let newest = Array(entries.prefix(limit))
+        Task { await classifyInBackground(newest) }
     }
 
     /// 7.42.1: the verdict already made for this version of the item, or
@@ -720,19 +706,29 @@ final class ClipboardIntelligence {
     /// returns once the verdicts are in the cache. Reading an item's text
     /// back from its encrypted blob is what made the launch trim take the
     /// main thread for 20 s and more on a 600-item history.
+    ///
+    /// 9.1: a few at a time, and looked up again between: at launch the sweep
+    /// for old secrets and the newest entries' prewarm were given many of the
+    /// same items, and each read, decrypted and scanned them.
     func classifyInBackground(_ entries: [ClipboardEntry]) async {
-        let pending = entries.filter { cachedClass($0) == nil }
-        guard !pending.isEmpty else { return }
         let classify = classifier
-        let verdicts = await Task.detached(priority: .utility) {
-            pending.map { (id: $0.id, digest: Self.verdictKey($0), value: classify($0)) }
-        }.value
-        // A verdict the main thread made meanwhile is never replaced.
-        for verdict in verdicts where classCache[verdict.id] == nil {
-            classCache[verdict.id] = (verdict.digest, verdict.value)
+        var rest = entries[...]
+        while !rest.isEmpty, !Task.isCancelled {
+            let batch = rest.prefix(Self.batch).filter { cachedClass($0) == nil }
+            rest = rest.dropFirst(Self.batch)
+            guard !batch.isEmpty else { continue }
+            let verdicts = await Task.detached(priority: .utility) {
+                batch.map { (id: $0.id, digest: Self.verdictKey($0), value: classify($0)) }
+            }.value
+            // A verdict the main thread made meanwhile is never replaced.
+            for verdict in verdicts where classCache[verdict.id] == nil {
+                classCache[verdict.id] = (verdict.digest, verdict.value)
+            }
         }
         pruneCachesIfNeeded()
     }
+
+    private static let batch = 24
 
     /// Drops every verdict, as a relaunch does (tests).
     func forgetClasses() { classCache.removeAll() }

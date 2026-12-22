@@ -249,9 +249,16 @@ public enum ClipboardSecretScanner {
         expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
+    /// 9.1: whether a byte an expression needs is there at all, read before the
+    /// expression looks at every character.
+    private static func hasByte(in text: String, where matches: (UInt8) -> Bool) -> Bool {
+        var text = text
+        return text.withUTF8 { $0.contains(where: matches) }
+    }
+
     /// Lenient: valid `%XX` escapes are decoded, anything else is kept.
     public static func percentDecoded(_ text: String) -> String? {
-        guard contains(percentEscape, in: text) else { return nil }
+        guard hasByte(in: text, where: { $0 == UInt8(ascii: "%") }), contains(percentEscape, in: text) else { return nil }
         if let strict = text.removingPercentEncoding, strict != text { return strict }
         var output: [UInt8] = []
         output.reserveCapacity(text.utf8.count)
@@ -288,6 +295,7 @@ public enum ClipboardSecretScanner {
     ]
 
     public static func referenceDecoded(_ text: String) -> String? {
+        guard hasByte(in: text, where: { $0 == UInt8(ascii: "&") }) else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         let matches = characterReference.matches(in: text, range: range)
         guard !matches.isEmpty else { return nil }
@@ -315,7 +323,9 @@ public enum ClipboardSecretScanner {
     /// Removes invisible characters and folds compatibility forms (NFKC), so
     /// `ｓｋ－…` or `sk-\u{200B}…` read like the plain key.
     public static func normalized(_ text: String) -> String? {
-        guard contains(hiddenOrCompatibility, in: text) else { return nil }
+        // The first bytes of the characters looked for; Hangul has none of them.
+        guard hasByte(in: text, where: { $0 == 0xC2 || $0 == 0xE1 || $0 == 0xE2 || $0 == 0xE3 || $0 == 0xEF }),
+              contains(hiddenOrCompatibility, in: text) else { return nil }
         let visible = hiddenCharacters.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
         let folded = visible.precomposedStringWithCompatibilityMapping
         return folded == text ? nil : folded
@@ -328,9 +338,17 @@ public enum ClipboardSecretScanner {
     private static let sliceLength = 1 << 20
     private static let sliceOverlap = 16 * 1_024
 
+    /// The patterns `text` can match; `ClipboardSecretHints` rules out the rest.
+    static func candidates(in text: String) -> [NSRegularExpression] {
+        let hints = ClipboardSecretHints(text)
+        guard !hints.isEmpty else { return [] }
+        return patterns.indices.compactMap { hints.contains(.init(rawValue: 1 << UInt16($0))) ? patterns[$0] : nil }
+    }
+
     public static func matchesPattern(_ text: String) -> Bool {
+        let patterns = candidates(in: text)
+        guard !patterns.isEmpty else { return false }
         let length = text.utf16.count
-        guard length > 0 else { return false }
         if length <= sliceLength + sliceOverlap {
             let range = NSRange(location: 0, length: length)
             return patterns.contains { $0.firstMatch(in: text, options: [.withTransparentBounds], range: range) != nil }
