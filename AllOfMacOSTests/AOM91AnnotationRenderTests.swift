@@ -1,3 +1,4 @@
+import Accelerate
 import AppKit
 import XCTest
 @testable import AOMCore
@@ -57,7 +58,11 @@ final class AOM91AnnotationRenderTests: XCTestCase {
         let a = try pixels(try XCTUnwrap(a)), b = try pixels(try XCTUnwrap(b))
         XCTAssertEqual(a.count, b.count)
         guard a.count == b.count else { return 1 }
-        return Double(zip(a, b).lazy.filter { abs(Int($0) - Int($1)) > 6 }.count) / Double(a.count)
+        let left = vDSP.integerToFloatingPoint(a, floatingPointType: Float.self)
+        let right = vDSP.integerToFloatingPoint(b, floatingPointType: Float.self)
+        // 1 for each byte that is more than 6 apart, 0 for the rest.
+        let apart = vDSP.clip(vDSP.add(-6, vDSP.absolute(vDSP.subtract(left, right))), to: 0...1)
+        return Double(vDSP.sum(apart)) / Double(a.count)
     }
 
     func testAStateIsDrawnOnce() throws {

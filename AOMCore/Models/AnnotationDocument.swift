@@ -372,18 +372,20 @@ public struct AnnotationDocument {
         context.restoreGState()
         context.interpolationQuality = .high
         clipToBlock(Self.flipped(layout.blockRect, in: picture.height), in: context, scale: scale)
-        // As in `drawObjects`: a redaction samples what covers the screenshot below it.
-        let covered = under.contains { $0.kind.coversPixels }
+        // As in a whole picture: a redaction samples the screenshot until
+        // something covers it, and from there on everything drawn below.
+        guard let drawn = picture.cropping(to: layout.imageRect) else { return nil }
         drawObjects(list, in: context, imageRect: Self.flipped(layout.imageRect, in: picture.height), scale: scale,
-                    base: covered ? picture.cropping(to: layout.imageRect) ?? image : image)
+                    base: under.contains { $0.kind.coversPixels } ? drawn : image, drawn: drawn)
         return context.makeImage()
     }
 
     /// Draws `list` in z-order. Blur, pixelate and secure blur sample the
     /// screenshot plus the image layers below them (3.3.3), so a redaction
-    /// over an inserted image hides that image's pixels.
+    /// over an inserted image hides that image's pixels. `drawn` is the
+    /// screenshot with what lies below `list` on it, when that is there already.
     private func drawObjects(_ list: [AnnotationObject], in context: CGContext, imageRect: CGRect,
-                             scale: CGFloat, base: CGImage) {
+                             scale: CGFloat, base: CGImage, drawn: CGImage? = nil) {
         var source = base
         var layerSinceSource = false
         // Several spotlights share one dimmed layer with every cutout,
@@ -399,7 +401,7 @@ public struct AnnotationDocument {
         var mirror: CGContext?
         for (index, object) in list.enumerated() {
             if object.kind.samplesPixelsBelow, layerSinceSource {
-                if mirror == nil, let made = Self.mirrorContext(for: base) {
+                if mirror == nil, let made = Self.mirrorContext(for: drawn ?? base) {
                     // Everything below so far, drawn as it was (it sampled the base).
                     for earlier in list[..<index] where earlier.kind != .spotlight {
                         draw(earlier, in: made, imageRect: fullRect, scale: scale, baseImage: base)
