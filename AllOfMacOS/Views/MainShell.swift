@@ -391,7 +391,11 @@ struct AOMSidebar: View, Equatable {
         .listStyle(.sidebar)
         .aomSoftSelection()
         .modifier(AOMSidebarRailLabels(rail: rail))
+        // The smallest window takes macOS's small sidebar rows whatever System
+        // Settings says; elsewhere the person's own size stands. (The list's
+        // minimum row height alone is ignored below the system's row.)
         .environment(\.defaultMinListRowHeight, short ? AOMSize.sidebarRowShort : AOMSize.sidebarRow)
+        .transformEnvironment(\.sidebarRowSize) { if short { $0 = .small } }
         // At rest the first group clears the bar over it; touching it, macOS
         // draws the line of a list that is scrolled under. (Inside the bar:
         // set after it, the margin has no effect.)
