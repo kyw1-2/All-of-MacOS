@@ -82,7 +82,10 @@ shot() { # name, extra args...
   local pdir; pdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMPreview-XXXX")"
   local sdir; sdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMSnap-XXXX")"
   local started; started="$(date '+%Y-%m-%d %H:%M:%S')"
-  "$BIN" -NSApplicationCrashOnExceptions YES --aom-ui-preview "$pdir" --aom-preview-snapshot "$sdir" --aom-preview-snapshot-delay "${SNAPSHOT_DELAY:-7}" "$@" >/dev/null 2>"$sdir.err" &
+  # A value after two flags in a row ("--aom-preview-settings-width 780") is a
+  # file to open for AppKit, and an app started to open a file shows no window
+  # of its own.
+  "$BIN" -NSTreatUnknownArgumentsAsOpen NO -NSApplicationCrashOnExceptions YES --aom-ui-preview "$pdir" --aom-preview-snapshot "$sdir" --aom-preview-snapshot-delay "${SNAPSHOT_DELAY:-7}" "$@" >/dev/null 2>"$sdir.err" &
   local pid=$!
   for _ in $(seq 1 40); do
     sleep 1
@@ -123,7 +126,7 @@ shot() { # name, extra args...
   # 7.21: SwiftUI runtime issues (e.g. "Publishing changes from within view
   # updates") per rendered page, so a fault in the field can be traced to a page.
   local issues raw
-  raw="$(/usr/bin/log show --start "$started" --predicate "process == \"AllOfMacOS\" AND (subsystem == \"com.apple.runtime-issues\" OR eventMessage CONTAINS \"Publishing changes\")" --style compact 2>/dev/null | grep -v '^Timestamp')"
+  raw="$(/usr/bin/log show --start "$started" --predicate "process == \"AllOfMacOS\" AND (subsystem == \"com.apple.runtime-issues\" OR eventMessage CONTAINS \"Publishing changes\")" --style compact --backtrace 2>/dev/null | grep -v '^Timestamp')"
   issues="$(printf '%s\n' "$raw" | sed -E 's/^[0-9-]+ [0-9:.]+ //' | grep -v '^$' | sort | uniq -c)"
   if [ -n "$issues" ]; then
     # 7.53.4: each one with its time too, to set beside a probe's step times.
