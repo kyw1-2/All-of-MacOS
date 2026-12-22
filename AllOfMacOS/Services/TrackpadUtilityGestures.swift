@@ -406,33 +406,35 @@ final class TrackpadUtilityGestures: ObservableObject {
     /// they landed it disarms. The switch itself happens on lift (`observe`).
     private func armSpaceSwipe(centroid: CGPoint, start: CGPoint) {
         guard spacesEnabled, !spaceCancelled else { return }
-        let cursor = cursorLocation()
-        guard cursorInTopBand(cursor) else { return }
         let dx = centroid.x - start.x
         let dy = abs(centroid.y - start.y)
-        if abs(dx) > Self.spaceSwipeDistance, abs(dx) > dy * 1.6 {
-            // With the menu-bar gestures on, a swipe after tap and hold
-            // switches apps and a ⌘ swipe moves the snapped windows instead.
-            if menuBarGesturesEnabled, recognizer.isHeld || appSwitcherEngaged || modifierFlags().contains(.command) {
-                spaceArmed = nil
-                return
-            }
-            // An ordinary window under the band (the menu bar hidden, a
-            // full-screen app, a display without a menu bar) is the title-bar
-            // snap's, as in `resolvePlace` (3.3.2 review: the Space switched
-            // while the snap previewed a half on the same swipe).
-            if topBandOverWindow == nil {
-                // Resolved as the menu bar already: no window there.
-                if case .menuBar? = place { topBandOverWindow = false }
-                else { topBandOverWindow = windowUnderPointer(cursor)?.layer == 0 }
-            }
-            guard topBandOverWindow == false else { return }
-            // macOS direction: fingers right reveals the Space on the left.
-            spaceArmed = dx > 0
-        } else if abs(dx) < Self.spaceSwipeDistance / 2 {
-            // Back near where the fingers landed: lifting switches nothing.
+        let arms = abs(dx) > Self.spaceSwipeDistance && abs(dx) > dy * 1.6
+        // Back near where the fingers landed: lifting switches nothing.
+        let disarms = !arms && spaceArmed != nil && abs(dx) < Self.spaceSwipeDistance / 2
+        // 9.2: where the pointer is matters only then; plain scrolling asked
+        // for it with each frame.
+        guard arms || disarms else { return }
+        let cursor = cursorLocation()
+        guard cursorInTopBand(cursor) else { return }
+        guard arms else { spaceArmed = nil; return }
+        // With the menu-bar gestures on, a swipe after tap and hold switches
+        // apps and a ⌘ swipe moves the snapped windows instead.
+        if menuBarGesturesEnabled, recognizer.isHeld || appSwitcherEngaged || modifierFlags().contains(.command) {
             spaceArmed = nil
+            return
         }
+        // An ordinary window under the band (the menu bar hidden, a
+        // full-screen app, a display without a menu bar) is the title-bar
+        // snap's, as in `resolvePlace` (3.3.2 review: the Space switched
+        // while the snap previewed a half on the same swipe).
+        if topBandOverWindow == nil {
+            // Resolved as the menu bar already: no window there.
+            if case .menuBar? = place { topBandOverWindow = false }
+            else { topBandOverWindow = windowUnderPointer(cursor)?.layer == 0 }
+        }
+        guard topBandOverWindow == false else { return }
+        // macOS direction: fingers right reveals the Space on the left.
+        spaceArmed = dx > 0
     }
 
     /// Two fingers landed (a new touch): a pinch waiting for its second half

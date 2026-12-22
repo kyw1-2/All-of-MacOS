@@ -34,18 +34,30 @@ enum TriggerSuppressionKind: Equatable {
 enum AutomationGate {
     static let masterSwitchKey = "AOMGlobalEnabled"
 
-    /// The persisted master switch. Thread-safe: it only reads UserDefaults.
-    static var isOn: Bool { isOn(.standard) }
+    /// The persisted master switch, on any thread. 9.2: read again only after
+    /// a setting changed; every touch frame, key and click asks.
+    static var isOn: Bool {
+        _ = outsideChanges
+        let generation = AOMDefaultsGeneration.current
+        if let known = known.value, known.generation == generation { return known.isOn }
+        let isOn = isOn(.standard)
+        known.value = (generation, isOn)
+        return isOn
+    }
     static func isOn(_ defaults: UserDefaults) -> Bool {
         defaults.object(forKey: masterSwitchKey) as? Bool ?? true
     }
+
+    private static let known = AOMLocked<(generation: UInt64, isOn: Bool)?>(nil)
+    /// Another process's write (`defaults write`) moves the counter too.
+    private static let outsideChanges = UserDefaults.standard.observe(\.AOMGlobalEnabled, options: []) { _, _ in AOMDefaultsGeneration.bump() }
 
     /// Whether input of `kind` may act now: the master switch and every
     /// runtime suppression rule. Main thread, like `TriggerSuppression`.
     static func allows(_ kind: TriggerSuppressionKind,
                        suppression: TriggerSuppression = .shared,
                        defaults: UserDefaults = .standard) -> Bool {
-        isOn(defaults) && suppression.allows(kind: kind)
+        (defaults === UserDefaults.standard ? isOn : isOn(defaults)) && suppression.allows(kind: kind)
     }
 }
 
@@ -381,9 +393,13 @@ final class TriggerSuppression: ObservableObject {
             pause.until = nil
             refresh()
         }
+        // 9.2: the app in front and the held keys are asked for only when a
+        // rule needs them. Each is a call to the system, and this runs with
+        // every touch frame, key and click.
+        let pointer = kind != .keyboard && kind != .system
         return Self.evaluate(kind: kind, pause: pause, settings: settings, now: current,
-                             frontmostBundleID: frontmostBundleID(),
-                             heldModifiers: heldModifiers(),
+                             frontmostBundleID: pause.appBundleIDs.isEmpty ? nil : frontmostBundleID(),
+                             heldModifiers: pointer && settings.disableWhileHoldingModifiers & Self.modifierMask != 0 ? heldModifiers() : 0,
                              secondsSinceLastKeyDown: settings.disableTrackpadAfterKeyEnabled && kind == .trackpad
                                 ? secondsSinceLastKeyDown() : .infinity)
     }
