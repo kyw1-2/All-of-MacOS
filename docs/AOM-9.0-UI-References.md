@@ -236,6 +236,7 @@ third pass undoes something the second one did, the third wins.
 | 9.0-n contrast | N001, N003, N004, N006, N010, N419 | Every quiet word is in `textGuide` (4.5:1); the system's second and third greys are for symbols, and `scripts/test_text_ink.py` keeps it so. The sky has a veil across its middle, deeper wells and black plates; the past is struck through, not faint; Increase Contrast turns the sky into one plain colour at 7:1. Guide sentences draw the hide arrow as its symbol. Code, weather and provider colours have a Light, a Dark and two high-contrast forms. |
 | 9.0-o quiet native | N003, N004, N008, N012, N015, N016, N017, N019, N021, N022, N023, N024, N025, N026, P410, P426 | Four corners (8, 12, 18, 26) where there were ten. Fields, pop-ups and segments are the system's; a capsule is the filled button, a chip or the page's search. Icon tiles are flat, with a hairline and no glow, and stand only where tools are told apart; headers, sheets, empty pages and HUDs have a plain symbol. Pages are neutral and the toolbar is the system's bar again. Titles are SF Pro, figures SF Rounded. One short shadow, nothing lifts. No sparkles. `scripts/test_quiet_native.py` keeps it so. |
 | 9.0-p now line | N014, N023, N025, N310, P426, P473 | Today is a 120 pt band (greeting, weather, time) and two lists: Now and Next, one line a thing, and Waiting for You. Seven other cards are folded until Customize Today turns them on. The setup card, the notices and Needs Attention became lines of the second list. |
+| 9.0-q panel tiles | N001, N004, N013, N064, N065, N128, P417 | Tiles are one solid colour in rows of 88 pt; only the key takes the accent. Names have two lines, every size says its state in words. A Volume tile for whoever adds it, with Mute beside the slider and the knob and figure always there; the mixer's knobs show while they can't be moved. Rings are one colour until something is wrong. |
 
 | Id | Source | What it says | How checked |
 | --- | --- | --- | --- |
@@ -246,6 +247,7 @@ third pass undoes something the second one did, the third wins.
 | N008 | [HIG: Materials](https://developer.apple.com/design/human-interface-guidelines/materials.md) | No Liquid Glass in the content layer; custom glass only on the few most important controls. | Read |
 | N010 | [WCAG 2.2, 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) | 3:1 for what identifies a control or its state. | Read |
 | N012 | [Goop: AI slop UI, 12 patterns](https://goop.so/blog/ai-slop-ui) | Gradients, glow, blur and shadow, emoji icons, cards in cards, corners by mood, a pill on every row, spacing by eye. | Read |
+| N013 | [Rogue Amoeba: designing SoundSource 6](https://weblog.rogueamoeba.com/category/news/the-design-of/) | Control Center's blocks, but not its hazy glass and knobless sliders; the icon that mutes stays clear of the knob. | Read |
 | N014 | [Behind the Design: Flighty](https://developer.apple.com/news/?id=970ncww4) | One line per flight, as an airport board; clear to the point of dull; twenty sketches first. | Read |
 | N015 | [Ars Technica: macOS 27](https://arstechnica.com/gadgets/2026/09/macos-27-golden-gate-the-ars-technica-review/) | Window corners less round and all alike, sidebars to the window's edge with coloured icons back. | Excerpt |
 | N016 | [Six Colors: macOS 27](https://sixcolors.com/post/2026/09/macos-27-golden-gate-review-bridging-the-tahoe-gap/) | The floating glass sidebar is gone, the toolbar is a bar again, windows a little squarer. | Excerpt |
@@ -257,9 +259,13 @@ third pass undoes something the second one did, the third wins.
 | N024 | [no-code.supply: Is your website AI slop?](https://no-code.supply/blog/is-your-website-ai-slop/) | Purple to blue gradients, sparkle badges, one weight of one typeface. | Excerpt |
 | N025 | [Ralabs: Reviewing AI-made interfaces](https://ralabs.org/blog/ai-design-slop-how-to-review-ai-generated-interfaces/) | An icon on a tile of its own colour, decoration that says nothing, cards in cards; a dashboard picks two numbers. | Excerpt |
 | N026 | [Sam Vllaco: 100 launches measured](https://samvllaco.com/writing/ai-slop-ui-examples/) | 73 % have no spacing scale, 58 % several filled buttons, 43 % more than four radii. | Excerpt |
+| N064 | [Control Center (Apple)](https://www.apple.com/accessibility/features/) | Controls in groups a person swipes through. | Exa summary |
+| N065 | [Control Center tiles (tech talk)](https://developer.apple.com/videos/play/tech-talks/111433/) | A tile grows wider for large text instead of cutting it. | Exa summary |
+| N128 | [One Switch (TidBITS)](https://tidbits.com/2020/02/05/one-switch-my-new-must-have-mac-utility/) | One-click switches the person chooses, in one small panel. | Exa summary |
 | N310 | [Structured 4](https://structured.app/blog/4-0) | The day as a timeline with fewer things around it reads faster. | Exa summary |
 | N419 | [WCAG 2.2, 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum) | 4.5:1 for text. | Exa summary |
 | P410 | [WWDC25: Get to know the new design system](https://developer.apple.com/videos/play/wwdc2025/356/) | Three shapes: fixed, capsule and concentric; the capsule is for the action that stands out. | Second pass |
+| P417 | [Inside Control Center on macOS Tahoe](https://appleinsider.com/inside/macos-tahoe/tips/inside-control-center-on-macos-tahoe) | A minus on every control while editing; a control takes one, two or four places. | Second pass |
 | P426 | [Things 3 (MacStories)](https://www.macstories.net/reviews/things-3-beauty-and-delight-in-a-task-manager/) | White space and bold type do the work; colour is a splash. | First pass |
 | P473 | [Tide Guide (Apple Design Awards)](https://developer.apple.com/design/awards/) | A palette that follows the sky through the day. | Exa summary |
 
