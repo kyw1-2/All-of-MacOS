@@ -243,6 +243,8 @@ struct AnnotationEditorView: View {
     @State var presets = AnnotationStylePreset.load()
 
     @State var document: AnnotationDocument
+    /// The canvas's picture, drawn again when the document changes.
+    @State var renderCache = AnnotationRenderCache()
     let session: AnnotationEditorSession?
     /// Snapshot at open / last save, for the unsaved-changes prompt.
     @State private var savedState: AnnotationSavedState

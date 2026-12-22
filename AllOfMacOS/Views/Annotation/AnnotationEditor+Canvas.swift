@@ -66,6 +66,12 @@ extension AnnotationEditorView {
         return draft
     }
 
+    /// What the drag under way changes with every event.
+    private var movingIDs: Set<UUID> {
+        if let resizeOriginal { return [resizeOriginal.id] }
+        return moveHasChanged ? Set(moveOriginals.map(\.id)) : []
+    }
+
     var canvas: some View {
         GeometryReader { geometry in
             let imageSize = CGSize(width: CGFloat(document.croppedImage.width) / scale,
@@ -76,7 +82,7 @@ extension AnnotationEditorView {
             let origin = document.imageOrigin(scale: scale).scaled(by: fit)
             ScrollView([.horizontal, .vertical]) {
                 ZStack(alignment: .topLeading) {
-                    if let rendered = document.render(scale: scale, draft: privacyDraft) {
+                    if let rendered = renderCache.picture(of: document, scale: scale, draft: privacyDraft, moving: movingIDs) {
                         Image(decorative: rendered, scale: scale).resizable()
                             .frame(width: drawn.width, height: drawn.height)
                     }

@@ -10,12 +10,19 @@ import CoreImage
 /// structural, so snapshots are both simpler and impossible to get wrong.
 public struct AnnotationDocument {
     /// The unmodified capture. Every render starts from this.
-    public var baseImage: CGImage
+    public var baseImage: CGImage { didSet { updateCrop() } }
     /// Crop applied to the base, in image pixel coordinates. Nil means uncropped.
-    public var cropRect: CGRect?
-    public var objects: [AnnotationObject] = []
+    public var cropRect: CGRect? { didSet { updateCrop() } }
+    public var objects: [AnnotationObject] = [] { didSet { revision = AnnotationRevision.next() } }
     /// Background settings, applied behind the image when the canvas is expanded.
-    public var background: AnnotationBackground = AnnotationBackground()
+    public var background: AnnotationBackground = AnnotationBackground() { didSet { revision = AnnotationRevision.next() } }
+
+    /// 9.1: a number no other state of any document has, so a picture drawn
+    /// from this one can be kept until something changes.
+    public private(set) var revision = AnnotationRevision.next()
+    /// The image after cropping but before annotation. One object for as long
+    /// as the crop stands: what is worked out from it is kept by that object.
+    public private(set) var croppedImage: CGImage
 
     private typealias EditSnapshot = ([AnnotationObject], CGRect?, CGImage, AnnotationBackground)
     private var undoStack: [EditSnapshot] = []
@@ -28,15 +35,17 @@ public struct AnnotationDocument {
 
     public init(baseImage: CGImage) {
         self.baseImage = baseImage
+        croppedImage = baseImage
     }
 
-    /// The image after cropping but before annotation.
-    public var croppedImage: CGImage {
-        guard let cropRect else { return baseImage }
+    private mutating func updateCrop() {
+        revision = AnnotationRevision.next()
         let bounds = CGRect(x: 0, y: 0, width: baseImage.width, height: baseImage.height)
-        let clamped = cropRect.intersection(bounds).integral
-        guard clamped.width >= 1, clamped.height >= 1 else { return baseImage }
-        return baseImage.cropping(to: clamped) ?? baseImage
+        guard let clamped = cropRect?.intersection(bounds).integral, clamped.width >= 1, clamped.height >= 1 else {
+            croppedImage = baseImage
+            return
+        }
+        croppedImage = baseImage.cropping(to: clamped) ?? baseImage
     }
 
     /// The canvas size in points, which is the cropped image's size unless the
@@ -273,6 +282,12 @@ public struct AnnotationDocument {
     /// compositing `NSImage`s, so the output is exactly the pixel grid the editor
     /// previewed and no resampling creeps in at export time.
     public func render(scale: CGFloat, draft: AnnotationObject? = nil) -> CGImage? {
+        render(scale: scale, draft: draft, backdrop: nil)
+    }
+
+    /// `backdrop` keeps the blurred copy behind an expanded canvas between two
+    /// pictures of the same screenshot.
+    func render(scale: CGFloat, draft: AnnotationObject?, backdrop: AnnotationBackdropStore?) -> CGImage? {
         guard scale.isFinite, scale > 0 else { return nil }
         let image = croppedImage
         var renderedObjects = objects
@@ -295,15 +310,13 @@ public struct AnnotationDocument {
         // Background fill behind an expanded canvas.
         if expanded {
             drawBackgroundFill(in: context, rect: canvasRect, image: image, scale: scale,
-                               masking: decoration.protected ? renderedObjects : [])
+                               masking: decoration.protected ? renderedObjects : [], store: backdrop)
         }
+        if !expanded || background.kind != .blurred { backdrop?.clear() }
 
         // Layout rects are top-left origin; CoreGraphics is bottom-left.
-        func flipped(_ rect: CGRect) -> CGRect {
-            CGRect(x: rect.minX, y: CGFloat(height) - rect.maxY, width: rect.width, height: rect.height)
-        }
-        let imageRect = flipped(layout.imageRect)
-        let blockRect = flipped(layout.blockRect)
+        let imageRect = Self.flipped(layout.imageRect, in: height)
+        let blockRect = Self.flipped(layout.blockRect, in: height)
         context.saveGState()
         if expanded, background.shadow > 0 {
             let amount = min(1, max(0, background.shadow))
@@ -314,9 +327,7 @@ public struct AnnotationDocument {
         // both the preview and exported image share the same mask and shadow.
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         context.saveGState()
-        let radius = expanded ? min(background.cornerRadius * scale, min(blockRect.width, blockRect.height) / 2) : 0
-        context.addPath(CGPath(roundedRect: blockRect, cornerWidth: radius, cornerHeight: radius, transform: nil))
-        context.clip()
+        clipToBlock(blockRect, in: context, scale: scale)
         if expanded, layout.imageRect != layout.blockRect {
             context.setFillColor(decoration.edge ?? NSColor.gray.cgColor)
             context.fill(blockRect)
@@ -326,6 +337,45 @@ public struct AnnotationDocument {
         context.restoreGState()
         context.endTransparencyLayer()
         context.restoreGState()
+        return context.makeImage()
+    }
+
+    private static func flipped(_ rect: CGRect, in height: Int) -> CGRect {
+        CGRect(x: rect.minX, y: CGFloat(height) - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    private func clipToBlock(_ rect: CGRect, in context: CGContext, scale: CGFloat) {
+        let radius = background.isExpanded ? min(background.cornerRadius * scale, min(rect.width, rect.height) / 2) : 0
+        context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        context.clip()
+    }
+
+    /// 9.1: `list` drawn on a picture that already shows `under`, everything
+    /// below it: what one step of a drag costs. Nil when the two can't be
+    /// drawn apart: spotlights dim as one, a secure redaction changes the
+    /// canvas behind the screenshot, and the layout has to be the picture's.
+    func draw(_ list: [AnnotationObject], over picture: CGImage, under: [AnnotationObject], scale: CGFloat) -> CGImage? {
+        let image = croppedImage
+        let layout = decoration(for: image, scale: scale, layers: under + list).layout
+        guard layout == decoration(for: image, scale: scale, layers: under).layout,
+              Int(layout.canvasSize.width) == picture.width, Int(layout.canvasSize.height) == picture.height,
+              (under + list).filter({ $0.kind == .spotlight }).count < 2,
+              !background.isExpanded || !list.contains(where: { $0.kind.isSecureRedaction }),
+              let context = CGContext(data: nil, width: picture.width, height: picture.height,
+                                      bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+        context.saveGState()
+        context.setBlendMode(.copy)
+        context.interpolationQuality = .none
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        context.restoreGState()
+        context.interpolationQuality = .high
+        clipToBlock(Self.flipped(layout.blockRect, in: picture.height), in: context, scale: scale)
+        // As in `drawObjects`: a redaction samples what covers the screenshot below it.
+        let covered = under.contains { $0.kind.coversPixels }
+        drawObjects(list, in: context, imageRect: Self.flipped(layout.imageRect, in: picture.height), scale: scale,
+                    base: covered ? picture.cropping(to: layout.imageRect) ?? image : image)
         return context.makeImage()
     }
 
@@ -464,7 +514,7 @@ public struct AnnotationDocument {
     }
 
     private func drawBackgroundFill(in context: CGContext, rect: CGRect, image: CGImage, scale: CGFloat,
-                                    masking layers: [AnnotationObject]) {
+                                    masking layers: [AnnotationObject], store: AnnotationBackdropStore?) {
         switch background.kind {
         case .solid:
             context.setFillColor(background.resolvedSolidColor.cgColor)
@@ -480,13 +530,16 @@ public struct AnnotationDocument {
                 drawGradient(in: context, rect: rect)
             }
         case .blurred:
-            let wallpaper = Self.backdrop(image, scale: scale, masking: layers).flatMap { source in
-                let blurred = source.clampedToExtent()
-                    .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 24 * scale])
-                    .cropped(to: source.extent)
-                return Self.blurCIContext.createCGImage(blurred, from: source.extent)
+            let blur = { () -> CGImage? in
+                Self.backdrop(image, scale: scale, masking: layers).flatMap { source in
+                    let blurred = source.clampedToExtent()
+                        .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 24 * scale])
+                        .cropped(to: source.extent)
+                    return Self.blurCIContext.createCGImage(blurred, from: source.extent)
+                }
             }
-            guard let wallpaper else {
+            let masks = layers.filter { $0.kind.isSecureRedaction }.map(\.rect)
+            guard let wallpaper = store.map({ $0.blurred(image, scale: scale, masks: masks, make: blur) }) ?? blur() else {
                 context.setFillColor(NSColor.gray.cgColor)
                 context.fill(rect)
                 return
