@@ -11,18 +11,22 @@ The bar is an app people take for one of Apple's: System Settings, Control Cente
 macOS 27. Nothing here invents a style; it picks the parts of theirs that suit a set of utilities.
 
 1. **White cards on a page lit by its tool.** The page is neutral (`canvas`, #F4F4F7 / #1C1C1E) with its tool's
-   colour as light from the top edge, gone after 380 pt (`aomPageGround`, `AOMTint.wash`); text over it keeps
-   4.5:1. A group is a white card (#29292C in Dark), radius 24, with a soft two-part shadow. A card is lighter than
-   its page in both appearances, never a grey box on white. The light starts at the window's edge, behind the
-   toolbar: a page whose top stays put while a part of it scrolls clears the band macOS would lay there
-   (`AOMToolbarBlend`). With Translucent window on, the canvas is a tint over the window's blur (70 % in Light,
-   92 % in Dark, where a thinner one over a bright desktop lifts the page to the cards), never a material over a solid page, which reads as grey.
+   colour as light from the top edge, gone after 380 pt (`aomPageGround`, `AOMTint.wash`); text over it keeps 4.5:1.
+   A group is a white card (#29292C in Dark), radius 24, with a soft two-part shadow. A card is lighter than its
+   page in both appearances, never a grey box on white. The light starts at the window's edge, behind the toolbar: a
+   page whose top stays put while a part of it scrolls clears the band macOS would lay there (`AOMToolbarBlend`).
+   With Translucent window on, the canvas is a tint over the window's blur (70 % in Light, 92 % in Dark, where a
+   thinner one over a bright desktop lifts the page to the cards), never a material over a solid page, which reads
+   as grey.
 2. **Nothing is square.** Buttons, fields, pop-ups, segments, chips and search boxes are capsules at every size
    (`AOMButtonMetrics.radius`, `AOMSegmented`, `AOMPopUp`, `.textFieldStyle(.aom)`, `.buttonBorderShape(.capsule)`
    at every root). A menu on a page ends in a small chevron (`.menuStyle(.aomSoft)`, the default); the rarer
-   commands of a row or a list are three grey dots (`AOMIconMenu`), never an accent circle. The toolbar takes
-   none of this: its items are the system's glass, and page styles stop at the page (`aomPageToolbar`). Cards are 24, quick tiles 22, a hero 32, a well inside a card 14, a thumbnail 10; what sits inside is
-   rounder than nothing and squarer than what holds it. The owner's words for the pass before: "too angular".
+   commands of a row or a list are three grey dots (`AOMIconMenu`), never an accent circle. The toolbar takes none
+   of this: its items are the system's glass, and page styles stop at the page (`aomPageToolbar`). A sheet or a
+   popover opens with `aomSheet` or `aomPopover`, which bring the page's buttons along, and its default button is
+   the filled one (`aomPrimaryButton`). Cards are 24, quick tiles 22, a hero 32, a well inside a card 14, a
+   thumbnail 10; what sits inside is rounder than nothing and squarer than what holds it. The owner's words for the
+   pass before: "too angular".
    *Colour lives in icon tiles.* A tool, a file kind or a setting is a white symbol on a coloured tile
    (`AOMIconTile`, corner 0.30 of its side, its own colour glowing under it from 28 pt). A tool keeps one tint
    everywhere. Tiles are 22 pt in the sidebar, 28 in lists, 38 on action rows, 52 in a page's header.
