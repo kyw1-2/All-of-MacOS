@@ -23,13 +23,16 @@ enum AOMPreviewSnapshot {
         var delay: TimeInterval = 4
         if let i = args.firstIndex(of: "--aom-preview-snapshot-delay"), args.indices.contains(i + 1),
            let value = Double(args[i + 1]), (0.5...60).contains(value) { delay = value }
+        say("in \(start + delay) s")
         DispatchQueue.main.asyncAfter(deadline: .now() + start + delay) {
             MainActor.assumeIsolated {
                 // 7.37 (D6): the main window at the size asked for again
                 // (showing it may have fitted it to CI's smaller screen), and
                 // a moment for the pages to lay out at that width.
+                say("sizing")
                 AOMPreviewWindowFrame.apply()
                 AOMPreviewWindowFrame.applySettingsWidthIfRequested()
+                say("sized")
                 DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
                     MainActor.assumeIsolated {
                         if args.contains("--aom-preview-hud-textedit") {
@@ -44,6 +47,9 @@ enum AOMPreviewSnapshot {
             }
         }
     }
+
+    /// To the log the picture script keeps when no picture comes.
+    private static func say(_ step: String) { FileHandle.standardError.write(Data("snapshot: \(step)\n".utf8)) }
 
     /// Time for SwiftUI to lay the pages out again after a resize.
     static let settle: TimeInterval = 1.2
@@ -135,7 +141,9 @@ enum AOMPreviewSnapshot {
             $0.isVisible && (($0.frame.width > 200 && $0.frame.height > 32)
                              || (hudFocus != nil && $0.identifier == HUDPresenter.windowIdentifier))
         }
+        say("\(windows.count) of \(NSApp.windows.count) windows")
         for (number, window) in windows.enumerated() {
+            say("\(number): \(window.title) \(window.frame.size)")
             // The frame view includes the toolbar and title bar.
             guard let view = window.contentView?.superview ?? window.contentView,
                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }

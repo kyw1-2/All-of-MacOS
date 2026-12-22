@@ -82,7 +82,7 @@ shot() { # name, extra args...
   local pdir; pdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMPreview-XXXX")"
   local sdir; sdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMSnap-XXXX")"
   local started; started="$(date '+%Y-%m-%d %H:%M:%S')"
-  "$BIN" --aom-ui-preview "$pdir" --aom-preview-snapshot "$sdir" --aom-preview-snapshot-delay "${SNAPSHOT_DELAY:-7}" "$@" >/dev/null 2>"$sdir.err" &
+  "$BIN" -NSApplicationCrashOnExceptions YES --aom-ui-preview "$pdir" --aom-preview-snapshot "$sdir" --aom-preview-snapshot-delay "${SNAPSHOT_DELAY:-7}" "$@" >/dev/null 2>"$sdir.err" &
   local pid=$!
   for _ in $(seq 1 40); do
     sleep 1
