@@ -101,7 +101,9 @@ shot() { # name, extra args...
   # 9.0: a preview that never drew a window: where it is, and what it said
   # (an exception AppKit catches leaves the app running and only a log line).
   if ! ls "$sdir"/window-*.png >/dev/null 2>&1; then
-    tail -c 60000 "$sdir.err" > "$OUT/$name-stderr.txt"
+    { tail -c 20000 "$sdir.err"
+      /usr/bin/log show --start "$started" --style compact --predicate 'process == "AllOfMacOS" AND (messageType == error OR messageType == fault OR eventMessage CONTAINS[c] "exception")' 2>/dev/null | tail -120
+    } > "$OUT/$name-said.txt"
     kill -0 "$pid" 2>/dev/null && /usr/bin/sample "$pid" 2 -file "$OUT/$name-stuck.txt" >/dev/null 2>&1
   fi
   kill "$pid" 2>/dev/null; sleep 0.5; kill -9 "$pid" 2>/dev/null
