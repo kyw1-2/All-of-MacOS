@@ -192,7 +192,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 HUDPresenter.shared.islandRoute = { content, key, duration in
                     AOMIslandController.shared.show(AOMIslandTransient(
                         key: key ?? content.kind.rawValue, symbol: content.symbol, title: content.title,
-                        value: content.value, detail: content.detail, failure: content.kind.isFailure, duration: duration))
+                        value: content.value, detail: content.detail, duration: duration))
                 }
                 HUDPresenter.shared.islandDismiss = { AOMIslandController.shared.dismissTransient() }
                 MenuBarDDays.prune()

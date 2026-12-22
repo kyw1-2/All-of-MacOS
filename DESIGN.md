@@ -52,8 +52,9 @@ macOS 27. Nothing here invents a style; it picks the parts of theirs that suit a
    light fills.
 6. **What is happening now grows in one place.** Everything in progress — a recording, a Focus round, a timer, an
    agent waiting, the volume you just set, a capture — is one black island that grows from the notch (a floating
-   capsule on a screen without one). Its expanded form keeps the compact form's layout and only grows it. Separate
-   HUD windows are a Settings choice, off by default.
+   capsule on a screen without one). Its expanded form keeps the compact form's layout and only grows it. It takes a
+   value, a snap, a copy and a capture; what failed or has a second line keeps a window (`HUDPolicy.islandTakes`).
+   Separate HUD windows are a Settings choice, off by default.
 7. **State first, tools second.** Today answers two questions — what is now and next, what waits for me — and nothing
    else until a person adds a card (9.0-p; N014, N023, N025). The menu bar panel shows what comes next before any tool.
 

@@ -971,7 +971,7 @@ final class TitleBarWindowSnap {
             GestureLog.shared.logFromAnyThread("Title-bar snap cancelled: fingers held still", level: .detect)
         }
         cancel()
-        if named { GestureHUD.shared.show(title: "Cancelled", kind: .gesture) }
+        if named { GestureHUD.shared.show(title: "Cancelled", kind: .gesture, about: .snap) }
     }
 
     /// Esc cancels the gesture on show (Swish: "Cancel gestures by pressing
@@ -997,7 +997,7 @@ final class TitleBarWindowSnap {
         cancel()
         // The recognizer drops the rest of the touch, as after a watchdog cancel.
         cancelRequestCount.withValue { $0 &+= 1 }
-        GestureHUD.shared.show(title: "Cancelled", kind: .gesture)
+        GestureHUD.shared.show(title: "Cancelled", kind: .gesture, about: .snap)
         return true
     }
 
@@ -1129,7 +1129,7 @@ final class TitleBarWindowSnap {
         let kind: HUDFeedbackKind
         if case .screen = action, plan.rect.isNull { kind = .unsupported }
         else { kind = .gesture }
-        GestureHUD.shared.show(title: hudTitle(for: action, plan: plan), kind: kind)
+        GestureHUD.shared.show(title: hudTitle(for: action, plan: plan), kind: kind, about: .snap)
     }
 
     @MainActor

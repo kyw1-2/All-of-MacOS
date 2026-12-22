@@ -25,17 +25,17 @@ final class GestureHUD {
     }
 
     func show(title: String, detail: String? = nil, icon: String? = nil, key: String? = nil,
-              kind: HUDFeedbackKind? = nil, value: Double? = nil, target: HUDTarget? = nil) {
+              kind: HUDFeedbackKind? = nil, about subject: HUDSubject? = nil, value: Double? = nil, target: HUDTarget? = nil) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { [weak self] in
-                self?.show(title: title, detail: detail, icon: icon, key: key, kind: kind, value: value, target: target)
+                self?.show(title: title, detail: detail, icon: icon, key: key, kind: kind, about: subject, value: value, target: target)
             }
             return
         }
         MainActor.assumeIsolated {
             HUDPresenter.shared.show(title: title, detail: detail, icon: icon, key: key,
                                      kind: kind ?? HUDPolicy.classifyLegacy(title: title, detail: detail),
-                                     value: value, target: target)
+                                     subject: subject, value: value, target: target)
         }
     }
 

@@ -7,6 +7,10 @@
 - A page taller than the screen scrolls between the page bar and the footer; its foot was cut off.
 - The panel has no search of its own since 9.0. What you type in its field opens the launcher, which finds everything the panel's search did.
 
+**Island**
+
+- The island takes only what fits it: the volume, the brightness, a snap, a copy and a capture. What failed, what needs a permission and anything with a second line is in its own window again, on the display and at the place chosen in Settings; in the island it was cut to one line of 160 points.
+
 **Lighter**
 
 - Whose a shortcut is gets decided beside the keyboard, not on AOM's main thread. A chord nothing is bound to goes to its app at once, one of AOM's works however busy AOM is, and no key is handled by both: one main was slow over could reach the app and run in AOM as well. A capture or clipboard shortcut on a function key works now; macOS's hidden fn kept it from matching.

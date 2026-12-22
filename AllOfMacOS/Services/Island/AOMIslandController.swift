@@ -108,7 +108,7 @@ final class AOMIslandController: ObservableObject {
         guard started, Self.isEnabled, !Self.separateHUD else { return false }
         let sameBurst = transient?.key == change.key
         transient = change
-        if !sameBurst { announce(change.spoken, priority: change.failure ? .high : .low) }
+        if !sameBurst { announce(change.spoken, priority: .low) }
         transientWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {

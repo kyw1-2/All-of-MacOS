@@ -4,6 +4,25 @@ import XCTest
 @testable import AllOfMacOS
 
 final class HUDPolicyTests: XCTestCase {
+    /// 9.2: the island holds one short line. A failure or a file's name in it
+    /// was cut in the middle, on the notch's display whatever Settings said.
+    func testTheIslandTakesOnlyWhatFitsIt() {
+        func takes(_ kind: HUDFeedbackKind, _ subject: HUDSubject? = nil, detail: String? = nil, value: Double? = nil) -> Bool {
+            HUDPolicy.islandTakes(kind, subject: subject, detail: detail, value: value)
+        }
+        XCTAssertTrue(takes(.volume, detail: "37%", value: 0.37))
+        XCTAssertTrue(takes(.brightness, value: 0.5))
+        XCTAssertTrue(takes(.gesture, .snap))
+        XCTAssertTrue(takes(.completed, .copy))
+        XCTAssertFalse(takes(.volume), "no value to draw")
+        XCTAssertFalse(takes(.completed, .copy, detail: "Quarterly report.pdf"), "the name has to be read")
+        XCTAssertFalse(takes(.completed), "Wi-Fi On, 2 Disks Ejected")
+        XCTAssertFalse(takes(.gesture, detail: "Maximize Window"), "a trigger names its action")
+        for kind in [HUDFeedbackKind.failure, .permission, .unsupported, .busy, .explicit, .progress] {
+            XCTAssertFalse(takes(kind, .snap), kind.rawValue)
+        }
+    }
+
     func testDefaultRefusesTwentyVisibleGestureBanners() {
         let policy = HUDPreferences()
         XCTAssertTrue((0..<20).allSatisfy { _ in !HUDPolicy.allows(.gesture, preferences: policy) })

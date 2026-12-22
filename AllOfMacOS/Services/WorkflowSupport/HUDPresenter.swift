@@ -104,9 +104,10 @@ final class HUDPresenter {
     static let windowIdentifier = NSUserInterfaceItemIdentifier("aom.transient.hud")
     /// Set by the app's status-item owner. The rect must be in screen points.
     static var statusItemAnchor: (() -> (bounds: CGRect?, menuOpen: Bool))?
-    /// 9.0-b: set at launch on `shared` only. Returns true when the island
-    /// showed the change (it is on and "Separate HUD windows" is off), so
-    /// this presenter draws no window of its own.
+    /// 9.0-b: set at launch on `shared` only, and asked only for what the
+    /// island takes (`HUDPolicy.islandTakes`). Returns true when it showed the
+    /// change (it is on and "Separate HUD windows" is off), so this presenter
+    /// draws no window of its own.
     var islandRoute: ((HUDContent, String?, TimeInterval) -> Bool)?
     var islandDismiss: (() -> Void)?
 
@@ -144,14 +145,14 @@ final class HUDPresenter {
         }
     }
 
-    func show(title: String, detail: String?, icon: String?, key: String?, kind: HUDFeedbackKind,
+    func show(title: String, detail: String?, icon: String?, key: String?, kind: HUDFeedbackKind, subject: HUDSubject? = nil,
               value: Double?, target: HUDTarget?) {
-        present(title: title, detail: detail, icon: icon, key: key, kind: kind, value: value, target: target)
+        present(title: title, detail: detail, icon: icon, key: key, kind: kind, subject: subject, value: value, target: target)
     }
 
     @discardableResult
     private func present(title: String, detail: String?, icon: String? = nil, key: String? = nil,
-                         kind: HUDFeedbackKind, value: Double? = nil, target: HUDTarget? = nil,
+                         kind: HUDFeedbackKind, subject: HUDSubject? = nil, value: Double? = nil, target: HUDTarget? = nil,
                          preferences: HUDPreferences = .read(), contextOverride: HUDPresentationContext? = nil) -> Bool {
         guard let app = NSApp, !HUDPolicy.isAudioOverload(title: title, detail: detail) else { return false }
         guard HUDPolicy.allows(kind, preferences: preferences) else { return false }
@@ -164,7 +165,8 @@ final class HUDPresenter {
             return false
         }
 
-        if let islandRoute {
+        if let islandRoute, HUDPolicy.islandTakes(kind, subject: subject, detail: detail,
+                                                  value: preferences.valuesEnabled ? value : nil) {
             let routed = HUDContent(title: String(title.prefix(88)), detail: detail.map { String($0.prefix(240)) },
                                     icon: icon, kind: kind,
                                     value: preferences.valuesEnabled && (kind == .volume || kind == .brightness)

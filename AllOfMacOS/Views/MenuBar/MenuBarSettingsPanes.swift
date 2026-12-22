@@ -818,10 +818,10 @@ struct IslandSettingsSection: View {
 
     var body: some View {
         AOMSection("Island", detail: stripOn ? nil : "Off",
-                   help: "One black island grows from the notch (a capsule under the menu bar on a display without one) for what runs now — a coding agent waiting, a recording, a class within ten minutes, a Focus round, a Paste Runbook — and for 1.6 s when AOM changes the volume or brightness, snaps a window, copies or saves a capture. Point at the notch to open it. Menu bar items beside the notch stay clickable. Screenshots and recordings never show it.") {
+                   help: "One black island grows from the notch (a capsule under the menu bar on a display without one) for what runs now — a coding agent waiting, a recording, a class within ten minutes, a Focus round, a Paste Runbook — and for 1.6 s when AOM changes the volume or brightness, snaps a window, copies or takes a capture. What failed, or has more to say, keeps its own window. Point at the notch to open the island, or click it. Menu bar items beside the notch stay clickable. Screenshots and recordings never show it.") {
             AOMToggleRow("Show the island", detail: "Hidden while nothing runs", symbol: "capsule.fill",
                          isOn: Binding(get: { stripOn }, set: { AOMIslandController.isEnabled = $0; stripOn = $0 }))
-            AOMToggleRow("Separate HUD windows", detail: "Volume, snap and copy in their own window instead",
+            AOMToggleRow("Separate HUD windows", detail: "Volume, snap and copy in their own window too",
                          symbol: "rectangle.on.rectangle", indent: true,
                          isOn: Binding(get: { separateHUD || !stripOn },
                                        set: { AOMIslandController.separateHUD = $0; separateHUD = $0 }))

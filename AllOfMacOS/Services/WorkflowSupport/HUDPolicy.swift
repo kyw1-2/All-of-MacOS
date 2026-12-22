@@ -122,6 +122,13 @@ enum HUDFeedbackKind: String, Equatable {
     }
 }
 
+/// What a short acknowledgement is about, where the island may say it.
+enum HUDSubject {
+    /// A window gesture: "Full Screen", "Detach Tab", "Cancelled".
+    case snap
+    case copy
+}
+
 struct HUDPresentationContext: Equatable {
     var secureInput = false
     var locked = false
@@ -164,6 +171,19 @@ enum HUDPolicy {
             case .completed: return preferences.completionsEnabled
             case .failure, .permission, .unsupported, .busy, .explicit, .progress: return true
             }
+        }
+    }
+
+    /// 9.2: what the island takes in place of a window: a volume or brightness
+    /// value, and a snap or a copy that its title says whole. (A capture says
+    /// itself there.) A failure, a permission to give or a file's name is more
+    /// than one line of a 160 pt wing holds, so it keeps its window, on the
+    /// display and at the place chosen in Settings.
+    static func islandTakes(_ kind: HUDFeedbackKind, subject: HUDSubject?, detail: String?, value: Double?) -> Bool {
+        switch kind {
+        case .volume, .brightness: value != nil
+        case .gesture, .completed: subject != nil && (detail ?? "").isEmpty
+        case .failure, .permission, .unsupported, .busy, .explicit, .progress: false
         }
     }
 

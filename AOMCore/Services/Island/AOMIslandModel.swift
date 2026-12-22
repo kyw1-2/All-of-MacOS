@@ -84,8 +84,9 @@ public struct AOMLiveActivity: Identifiable, Equatable {
     }
 }
 
-/// A value AOM just changed — volume, brightness, a snap, a copy, a capture
-/// saved. Repeats of the same `key` update the one island in place.
+/// A value AOM just changed — volume, brightness — or a snap, a copy or a
+/// capture in a word or two. Repeats of the same `key` update the one island
+/// in place. What failed, or has more to say, has a window of its own.
 public struct AOMIslandTransient: Equatable {
     public var key: String
     public var symbol: String
@@ -93,17 +94,15 @@ public struct AOMIslandTransient: Equatable {
     /// 0…1 draws a bar and its percent.
     public var value: Double?
     public var detail: String?
-    public var failure: Bool
     public var duration: TimeInterval
 
     public init(key: String, symbol: String, title: String, value: Double? = nil, detail: String? = nil,
-                failure: Bool = false, duration: TimeInterval = 1.6) {
+                duration: TimeInterval = 1.6) {
         self.key = key
         self.symbol = symbol
         self.title = title
         self.value = value.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil }
         self.detail = detail.flatMap { $0.isEmpty ? nil : $0 }
-        self.failure = failure
         self.duration = max(1.6, duration)
     }
 

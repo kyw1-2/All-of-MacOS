@@ -130,7 +130,7 @@ extension TitleBarWindowSnap {
             if hapticsOn { _ = GestureHaptics.shared.feedback(enabled: true) }
             if Self.flag(Self.previewKey, default: true) {
                 let name = NSRunningApplication(processIdentifier: capture.window.pid)?.localizedName
-                GestureHUD.shared.show(title: SwishSnap.title(for: action, appName: name))
+                GestureHUD.shared.show(title: SwishSnap.title(for: action, appName: name), kind: .gesture, about: .snap)
             }
             perform(action, target: capture.window, start: capture.frame)
         case .restore, .cell, .place:
@@ -160,7 +160,7 @@ extension TitleBarWindowSnap {
         let family = SwishTabs.family(bundleID: NSRunningApplication(processIdentifier: capture.window.pid)?.bundleIdentifier)
         guard SwishTabs.support(family).detach, SwishTabs.canDetach(family: family, tabCount: SwishTabs.tabCount(of: tab)) else { return }
         heldTab = (tab, capture.window)
-        if Self.flag(Self.previewKey, default: true) { GestureHUD.shared.show(title: "Detach Tab") }
+        if Self.flag(Self.previewKey, default: true) { GestureHUD.shared.show(title: "Detach Tab", kind: .gesture, about: .snap) }
     }
 
 

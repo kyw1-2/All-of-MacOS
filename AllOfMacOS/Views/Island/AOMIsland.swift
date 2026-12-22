@@ -187,7 +187,7 @@ struct AOMIslandBody: View {
     private func transientWings(_ change: AOMIslandTransient) -> some View {
         wings(left: AnyView(HStack(spacing: AOMSpace.x1) {
                   Image(systemName: change.symbol).font(AOMFont.callout.weight(.semibold))
-                      .foregroundStyle(change.failure ? AOMColor.warning : AOMColor.islandInk)
+                      .foregroundStyle(AOMColor.islandInk)
                   Text(change.title).font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMColor.islandInk).lineLimit(1)
               }),
               right: AnyView(HStack(spacing: AOMSpace.x2) {
@@ -199,7 +199,7 @@ struct AOMIslandBody: View {
                           }
                   }
                   Text(change.trailing).font(AOMFont.islandCompact)
-                      .foregroundStyle(change.failure ? AOMColor.warning : AOMColor.islandInkSecondary).lineLimit(1)
+                      .foregroundStyle(AOMColor.islandInkSecondary).lineLimit(1)
               }))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(change.spoken)
