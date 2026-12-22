@@ -7,7 +7,13 @@ fileprivate struct AOMAccessibilityFixture: Sendable {
 }
 
 private struct AOMAccessibilityFixtureKey: EnvironmentKey {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    /// 9.1: in every window of a preview. Only the main window's root was
+    /// told, so the panel and the launcher were drawn as if nothing was set.
+    static let defaultValue: AOMAccessibilityFixture? = AOMPreviewAccessibility.fixture
+#else
     static let defaultValue: AOMAccessibilityFixture? = nil
+#endif
 }
 
 extension EnvironmentValues {
@@ -53,7 +59,6 @@ private extension EnvironmentValues {
 }
 
 extension AOMAccessibilityFixture: Equatable {
-    @MainActor
     fileprivate static var system: Self {
         let workspace = NSWorkspace.shared
         return Self(reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
@@ -96,14 +101,14 @@ enum AOMPreviewAccessibility {
         }
     }
 
-    static let mode: Mode? = {
+    nonisolated static let mode: Mode? = {
         guard PresetManager.isUIPreview,
               let index = CommandLine.arguments.lastIndex(of: "--aom-preview-accessibility"),
               CommandLine.arguments.indices.contains(index + 1) else { return nil }
         return Mode(rawValue: CommandLine.arguments[index + 1])
     }()
 
-    fileprivate static let fixture: AOMAccessibilityFixture? = {
+    nonisolated fileprivate static let fixture: AOMAccessibilityFixture? = {
         guard let flags = mode?.flags, !AOMAccessibilityFixture.system.matches(flags) else { return nil }
         return flags
     }()
