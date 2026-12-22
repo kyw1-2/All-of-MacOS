@@ -795,8 +795,11 @@ public final class FolderRulesEngine: ObservableObject {
     /// a failure stops automatic runs until it is written.
     nonisolated static func saveMemory(_ runner: FolderRulesRunner, _ store: FolderRulesStore,
                                        report: @escaping @MainActor (String) -> Void) {
+        // 8.19 perf: a pass that changed nothing writes nothing.
+        guard runner.savedMemory != runner.memory else { return }
         do {
             try store.save(memory: runner.memory)
+            runner.savedMemory = runner.memory
         } catch {
             let text = "Folder Rules couldn't record which files it handled (\(error.localizedDescription)), so automatic runs wait."
             DispatchQueue.main.async { MainActor.assumeIsolated { report(text) } }

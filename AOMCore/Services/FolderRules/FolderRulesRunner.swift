@@ -69,7 +69,16 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
         entries[key] = entry
     }
 
-    public mutating func touch(_ key: String, now: Date) { entries[key]?.lastSeen = now }
+    /// 8.19 perf: `lastSeen` only decides the 30-day retention, so a
+    /// sighting within half a day of the last one leaves the entry (and the
+    /// memory's equality) as it was; every pass used to dirty the memory and
+    /// rewrite state.json even when no rule ran.
+    static let touchResolution: TimeInterval = 43_200
+
+    public mutating func touch(_ key: String, now: Date) {
+        guard let seen = entries[key]?.lastSeen, abs(now.timeIntervalSince(seen)) >= Self.touchResolution else { return }
+        entries[key]?.lastSeen = now
+    }
 
     /// The item no longer matches the rule: if it matches again later, the rule runs again.
     public mutating func forget(_ key: String) { entries.removeValue(forKey: key) }
@@ -414,6 +423,9 @@ public final class FolderRulesRunner: @unchecked Sendable {
     public let queue = DispatchQueue(label: "com.kyw.allofmacos.folder-rules", qos: .utility)
     public var environment: FolderRulesEnvironment
     public private(set) var memory: FolderRuleMemory
+    /// 8.19 perf: the memory as last written (on `queue`); an unchanged
+    /// memory is not written again.
+    var savedMemory: FolderRuleMemory?
     private var stability = FolderRuleStability()
     private var limiter = FolderRuleRateLimiter()
     /// 7.12 (NEW-2): PDFs already recorded as needing review, by key, with

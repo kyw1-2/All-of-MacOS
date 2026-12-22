@@ -25,7 +25,8 @@ public final class ClipboardBlobVault: @unchecked Sendable {
     /// and whenever macOS reports memory pressure. Measured on 7.29.2 after
     /// 11 h: 27 MB of `Data` resident, the cache full from one secret scan.
     public static let idleSeconds: Double = 90
-    private var useGeneration = 0
+    private var lastUse: TimeInterval = 0
+    private var idleClearPending = false
     private var pressureSource: DispatchSourceMemoryPressure?
 
     public init() {
@@ -95,12 +96,32 @@ public final class ClipboardBlobVault: @unchecked Sendable {
     }
 
     /// Clears the cache once it has gone `idleSeconds` without a hit or a fill.
+    /// 8.19 perf: one pending check at a time. Each hit used to queue its
+    /// own 90 s closure, so scrolling a list of cached images left a hundred
+    /// wakeups behind; now a hit only notes the time, and the one pending
+    /// check re-arms itself for what is left.
     private func scheduleIdleClear() {
-        lock.lock(); useGeneration += 1; let generation = useGeneration; lock.unlock()
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.idleSeconds) { [weak self] in
+        lock.lock()
+        lastUse = ProcessInfo.processInfo.systemUptime
+        let arm = !idleClearPending
+        idleClearPending = true
+        lock.unlock()
+        if arm { armIdleClear(after: Self.idleSeconds) }
+    }
+
+    private func armIdleClear(after delay: Double) {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
-            self.lock.lock(); let idle = self.useGeneration == generation; self.lock.unlock()
-            if idle { self.clearCache() }
+            self.lock.lock()
+            let remaining = Self.idleSeconds - (ProcessInfo.processInfo.systemUptime - self.lastUse)
+            if remaining > 0.5 {
+                self.lock.unlock()
+                self.armIdleClear(after: remaining)
+                return
+            }
+            self.idleClearPending = false
+            self.lock.unlock()
+            self.clearCache()
         }
     }
 

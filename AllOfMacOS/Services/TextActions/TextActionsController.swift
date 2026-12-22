@@ -114,7 +114,7 @@ final class TextActionsController {
     /// nothing) by ⌘C with the clipboard put back.
     func showForCurrentSelection() {
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
-        if let block = TextActionsGate.check(environment(for: app), settings: preferences.settings, automatic: false) {
+        if let block = TextActionsGate.check(environment(for: app, precise: true), settings: preferences.settings, automatic: false) {
             notify(block)
             return
         }
@@ -180,11 +180,16 @@ final class TextActionsController {
                              keyboardDelay: max(0.35, settings.showDelay + 0.3)))
     }
 
-    private func environment(for app: NSRunningApplication) -> TextActionsEnvironment {
+    /// 8.19 perf: the per-click pre-checks (mouse-down, selection end, the
+    /// reads behind them) use the notification-updated lock cache; only an
+    /// action the person asked for (`precise`) pays the WindowServer round
+    /// trip, which used to run two or three times per click on main.
+    private func environment(for app: NSRunningApplication, precise: Bool = false) -> TextActionsEnvironment {
         let suppression = TriggerSuppression.shared
         return TextActionsEnvironment(isTrusted: AXIsProcessTrusted(), automationOn: AutomationGate.isOn,
                                       paused: suppression.isPaused || suppression.isPaused(forApp: app.bundleIdentifier),
-                                      secureInput: IsSecureEventInputEnabled(), screenLocked: ScreenLock.isLocked,
+                                      secureInput: IsSecureEventInputEnabled(),
+                                      screenLocked: precise ? ScreenLock.isLocked : ScreenLock.isLockedForPolling,
                                       bundleID: app.bundleIdentifier)
     }
 
@@ -385,7 +390,7 @@ final class TextActionsController {
             return
         }
         // The privacy rules once more, at the moment of the click.
-        if let block = TextActionsGate.check(environment(for: app), settings: settings, automatic: false) {
+        if let block = TextActionsGate.check(environment(for: app, precise: true), settings: settings, automatic: false) {
             bar.dismiss(.paused)
             notify(block)
             return

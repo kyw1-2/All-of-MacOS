@@ -176,7 +176,7 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
         if !files.isEmpty {
             entry.kind = .file
             entry.title = files.map(\.lastPathComponent).joined(separator: ", ")
-        } else if entry.imageData != nil {
+        } else if entry.hasImageRepresentation {  // 8.19 perf: a presence test, not a blob read
             entry.kind = .image
             entry.title = "Image"
         } else if let text {
