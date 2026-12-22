@@ -172,15 +172,37 @@ enum ClipboardItemClassifier {
         }
     }
 
-    static func looksLikeCode(_ text: String) -> Bool {
-        let lines = text.split(whereSeparator: \.isNewline)
-        let signals = [";", "{", "}", "()", "=>", "->", "==", "!=", "&&", "||", "func ", "let ", "var ", "const ",
-                       "def ", "import ", "return ", "class ", "#include", "</", "/>", "$ ", "sudo ", "git ", "npm ",
-                       "swift ", "brew ", "cd ", "ls ", "--"]
-        let hits = signals.reduce(0) { $0 + (text.contains($1) ? 1 : 0) }
-        let indented = lines.filter { $0.hasPrefix("    ") || $0.hasPrefix("\t") }.count
-        return hits >= 2 || (lines.count > 2 && indented * 3 >= lines.count) ||
-            (lines.count == 1 && hits >= 1 && text.count < 200 && text.first.map { !$0.isUppercase } == true)
+    private static let codeSignals: [[UInt8]] = [
+        ";", "{", "}", "()", "=>", "->", "==", "!=", "&&", "||", "func ", "let ", "var ", "const ",
+        "def ", "import ", "return ", "class ", "#include", "</", "/>", "$ ", "sudo ", "git ", "npm ",
+        "swift ", "brew ", "cd ", "ls ", "--"
+    ].map { Array($0.utf8) }
+
+    /// 9.1: read by its bytes, and no further than the second signal; thirty
+    /// searches of the whole string were an eighth of the launch sweep.
+    static func looksLikeCode(_ raw: String) -> Bool {
+        var text = raw
+        let (hits, lines, indented) = text.withUTF8 { bytes -> (Int, Int, Int) in
+            guard let start = bytes.baseAddress else { return (0, 0, 0) }
+            var hits = 0
+            for signal in codeSignals where memmem(start, bytes.count, signal, signal.count) != nil {
+                hits += 1
+                if hits == 2 { return (2, 0, 0) }
+            }
+            var lines = 0, indented = 0, lineStart = 0
+            for end in 0...bytes.count where end == bytes.count || bytes[end] == 0x0A || bytes[end] == 0x0D {
+                if end > lineStart {
+                    lines += 1
+                    if bytes[lineStart] == 0x09 || (end - lineStart >= 4 && (0..<4).allSatisfy { bytes[lineStart + $0] == 0x20 }) {
+                        indented += 1
+                    }
+                }
+                lineStart = end + 1
+            }
+            return (hits, lines, indented)
+        }
+        return hits >= 2 || (lines > 2 && indented * 3 >= lines) ||
+            (lines == 1 && hits >= 1 && text.count < 200 && text.first.map { !$0.isUppercase } == true)
     }
 
     /// 7.27: one tagger, reused under a lock (NLTagger is not thread-safe);

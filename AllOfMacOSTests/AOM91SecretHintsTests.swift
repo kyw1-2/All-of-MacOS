@@ -1,5 +1,6 @@
 import XCTest
 @testable import AOMCore
+@testable import AllOfMacOS
 
 /// 9.1: a pattern may be left out of a search only when it can't match.
 final class AOM91SecretHintsTests: XCTestCase {
@@ -117,5 +118,23 @@ final class AOM91SecretHintsTests: XCTestCase {
         XCTAssertEqual(ClipboardSecretScanner.normalized("ｔｏｋｅｎ"), "token")
         XCTAssertTrue(ClipboardSecretScanner.containsSecret(inText: "password%3Dabcdef"))
         XCTAssertTrue(ClipboardSecretScanner.containsSecret(inText: "to\u{200B}ken=abcdef"))
+    }
+
+    /// Code is told from prose as it was when each signal searched the whole string.
+    func testCodeIsToldAsBefore() {
+        func former(_ text: String) -> Bool {
+            let lines = text.split(whereSeparator: \.isNewline)
+            let signals = [";", "{", "}", "()", "=>", "->", "==", "!=", "&&", "||", "func ", "let ", "var ", "const ",
+                           "def ", "import ", "return ", "class ", "#include", "</", "/>", "$ ", "sudo ", "git ", "npm ",
+                           "swift ", "brew ", "cd ", "ls ", "--"]
+            let hits = signals.reduce(0) { $0 + (text.contains($1) ? 1 : 0) }
+            let indented = lines.filter { $0.hasPrefix("    ") || $0.hasPrefix("\t") }.count
+            return hits >= 2 || (lines.count > 2 && indented * 3 >= lines.count) ||
+                (lines.count == 1 && hits >= 1 && text.count < 200 && text.first.map { !$0.isUppercase } == true)
+        }
+        let texts = ["", "one line", "let x = 1", "Let x = 1", "git status", "Git status -- now", "func a() {\n    return 1\n}",
+                     "Dear team,\nThanks for the notes; see you.", "a\n\tb\n\tc", "a\n    b\nc\nd", "a\r\n    b\r\n    c\r\n",
+                     "회의 자료 -> 폴더", "가나다\n    라마바\n사아", "\n\n    one\n\n", "cd ", String(repeating: "word ", count: 60) + "ls "]
+        for text in texts { XCTAssertEqual(ClipboardItemClassifier.looksLikeCode(text), former(text), text) }
     }
 }
