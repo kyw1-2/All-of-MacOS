@@ -22,7 +22,7 @@ WORDS = {"Text", "Label", "AOMFootnote"}
 # as an ink, inside one of these calls.
 INKS = {"foregroundStyle", "foregroundColor", "aomText", "AnyShapeStyle"}
 FAINT = r"\btextTertiary\b|(?<![\w)\]?])\.(?:tertiary|quaternary)\b"
-QUIET = r"\btextSecondary\b|(?<![\w)\]?])\.secondary\b"
+QUIET = r"\btextSecondary\b|\bColor\.secondary\b|(?<![\w)\]?])\.secondary\b"
 THIN = r"\.(?:ultraLight|thin|light)\b"
 
 
@@ -129,7 +129,7 @@ def offences(text):
         name = owner(plain, match.start())
         if name in WORDS and is_ink(plain, match):
             found.append((match.start(), "quiet " + name))
-    for match in re.finditer(r"\bweight(?::\s*|\(\s*)", plain):
+    for match in re.finditer(r"\b(?:weight|fontWeight)(?::\s*|\(\s*)", plain):
         if re.match(THIN, plain[match.end():]):
             found.append((match.start(), "thin"))
     return [(text.count("\n", 0, spot) + 1, what) for spot, what in sorted(found)]
@@ -150,14 +150,17 @@ class TextInk(unittest.TestCase):
             Text("f").background(.quaternary.opacity(0.4), in: Capsule())
             Image("g").foregroundStyle(.secondary)
             Text("h").font(.system(.title2, weight: .light)).foregroundStyle(.aomGuide)
+            Text("i").fontWeight(.light)
+            Text("j").foregroundStyle(Color.secondary)
             return AOMColor.textTertiary
         '''
         self.assertEqual([what for _, what in offences(source)],
-                         ["faint Text", "faint Label", "faint HStack", "quiet Text", "thin", "faint a value"])
+                         ["faint Text", "faint Label", "faint HStack", "quiet Text", "thin", "thin", "quiet Text", "faint a value"])
 
     def test_words_keep_their_ink(self):
         wrong = []
-        for path in sorted(glob.glob(os.path.join(ROOT, "AllOfMacOS", "**", "*.swift"), recursive=True)):
+        for path in sorted(path for folder in ("AllOfMacOS", "AOMCore")
+                           for path in glob.glob(os.path.join(ROOT, folder, "**", "*.swift"), recursive=True)):
             if path.endswith("AOMTokens.swift"):
                 continue
             with open(path, encoding="utf-8") as handle:

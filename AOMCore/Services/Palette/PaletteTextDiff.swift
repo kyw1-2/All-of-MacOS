@@ -19,7 +19,7 @@ public enum PaletteTextDiff {
         (try? compare(old, new, includeSame: false, interactive: false, shouldStop: shouldStop)) ?? []
     }
 
-    public static let newlineAtEnd = "⏎ (newline at end)"
+    public static let newlineAtEnd = "(newline at end)"
 
     /// A real line cannot contain the LF at the end of the sentinel.
     public static func split(_ text: String) -> [String] {

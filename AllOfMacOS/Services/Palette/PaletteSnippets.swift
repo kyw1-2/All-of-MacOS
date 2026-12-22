@@ -67,8 +67,12 @@ enum PaletteSnippets {
     struct Preview: Equatable {
         var text = ""
         var problem: String?
-        /// One or the other, on one line.
-        var line: String { (problem ?? text).replacingOccurrences(of: "\n", with: " ⏎ ") }
+        /// One or the other, on one line: the first, and how many follow it.
+        var line: String {
+            let lines = (problem ?? text).split(separator: "\n", omittingEmptySubsequences: false)
+            guard lines.count > 1, let first = lines.first else { return problem ?? text }
+            return "\(first) · \(lines.count - 1) more line\(lines.count == 2 ? "" : "s")"
+        }
     }
 
     /// 7.3: the snippet test — what it would insert now, or what is wrong

@@ -248,7 +248,8 @@ enum ClipboardStatusTiming {
     }
 }
 
-/// Paste's card measurements, which the shelf keeps (design-3.4.0 b.17).
+/// Paste's card measurements, which the shelf keeps (design-3.4.0 b.17); the
+/// corner is AOM's own for an object (9.2; it was 10).
 enum ShelfCardMetrics {
     /// The coloured header: the title over the time.
     static let header: CGFloat = 48
@@ -256,5 +257,5 @@ enum ShelfCardMetrics {
     /// The source app's icon, drawn over the header's trailing edge.
     static let icon: CGFloat = 56
     static let iconCompact: CGFloat = 43
-    static let radius: CGFloat = 10
+    static let radius = AOMRadius.card
 }

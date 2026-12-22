@@ -135,7 +135,7 @@ struct AOMAIChatWindowView: View {
             }
         }
         .padding(12)
-        .aomContentCard(radius: 14, padding: 0)
+        .aomContentCard(radius: AOMRadius.card, padding: 0)
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
     }

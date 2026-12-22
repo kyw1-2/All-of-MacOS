@@ -47,8 +47,7 @@ struct ClipboardCardView: View, Equatable {
     @State private var characterCount: (version: UUID, count: Int)?
     @FocusState var titleFocused: Bool
 
-    /// Paste's card corner (design-3.4.0 b.17: the shelf keeps Paste's look).
-    static let radius: CGFloat = ShelfCardMetrics.radius
+    static let radius = ShelfCardMetrics.radius
 
     /// Hover, selection and scrolling elsewhere in the shelf leave unchanged
     /// cards alone instead of re-running every visible card body.
@@ -124,9 +123,9 @@ struct ClipboardCardView: View, Equatable {
         // focus, gray while typing in the search field.
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: Self.radius + 3, style: .continuous)
+                RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
                     .strokeBorder(searchActive ? AOMColor.textGuide : AOMColor.accent, lineWidth: 2)
-                    .padding(-3)
+                    .padding(-2)
                     .allowsHitTesting(false)
             }
         }
