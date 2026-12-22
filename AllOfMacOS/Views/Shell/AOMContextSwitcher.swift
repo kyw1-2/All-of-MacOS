@@ -3,9 +3,10 @@ import SwiftUI
 
 /// 9.0 (second pass): the context in the sidebar's footer — one dot in its
 /// colour that opens a menu with Auto, Class, Build and Everyday by name.
-/// The first pass drew three unlabelled circles nobody could read. ⌃1–⌃3
-/// still choose from anywhere in the main window, and choosing the context
-/// already chosen goes back to auto.
+/// The first pass drew three unlabelled circles nobody could read. ⌃⌥1–⌃⌥3
+/// still choose from anywhere in the main window (⌃1–⌃3 until 9.2, which are
+/// macOS's keys to switch desktops), and choosing the context already chosen
+/// goes back to auto.
 struct AOMContextSwitcher: View {
     /// The icon rail: a click goes to the next context.
     var rail = false
@@ -39,7 +40,7 @@ struct AOMContextSwitcher: View {
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("\(current.title) · \(stateWord) (⌃1 to ⌃3)")
+                .help("\(current.title) · \(stateWord) (⌃⌥1 to ⌃⌥3)")
             }
         }
         .background { shortcuts }
@@ -70,12 +71,12 @@ struct AOMContextSwitcher: View {
         return all[((all.firstIndex(of: kind) ?? 0) + 1) % all.count]
     }
 
-    /// ⌃1–⌃3, active while the main window is key.
+    /// ⌃⌥1–⌃⌥3, active while the main window is key.
     private var shortcuts: some View {
         ZStack {
             ForEach(AOMContextKind.allCases) { kind in
                 Button("") { store.choose(kind) }
-                    .keyboardShortcut(KeyEquivalent(Character(String(kind.shortcutDigit))), modifiers: .control)
+                    .keyboardShortcut(KeyEquivalent(Character(String(kind.shortcutDigit))), modifiers: [.control, .option])
             }
         }
         .opacity(0)

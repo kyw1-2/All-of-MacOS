@@ -48,7 +48,7 @@ final class AOM90SidebarTests: XCTestCase {
         XCTAssertNotEqual(AOMSidebarDensity.railKey, AOMSidebarDensity.key)
     }
 
-    /// ⌃1–⌃3 in order, each context with a symbol of its own.
+    /// ⌃⌥1–⌃⌥3 in order, each context with a symbol of its own.
     func testContextSwitcherKeysAndSymbols() {
         XCTAssertEqual(AOMContextKind.allCases.map(\.shortcutDigit), [1, 2, 3])
         XCTAssertEqual(AOMContextKind.allCases.map(\.title), ["Class", "Build", "Everyday"])

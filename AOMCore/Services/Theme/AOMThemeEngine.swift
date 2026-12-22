@@ -244,7 +244,7 @@ public enum AOMContextKind: String, CaseIterable, Codable, Identifiable, Sendabl
 
     public var rgb: AOMRGB { AOMColorMath.srgb(oklch) }
 
-    /// ⌃1…⌃3 in the context switcher.
+    /// ⌃⌥1…⌃⌥3 in the context switcher.
     public var shortcutDigit: Int { (Self.allCases.firstIndex(of: self) ?? 0) + 1 }
 
     /// The alpha each place paints the context colour at.

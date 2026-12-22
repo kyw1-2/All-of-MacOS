@@ -176,8 +176,9 @@ extension QuickCommandPalette {
             if !event.isARepeat { selectScope(scope) }
             return true
         }
-        // ⌃1…⌃9 (⌘ before 9.0): the row with that number, at once.
-        if mods == .control, let digit = Self.quickRunDigit(event.keyCode), quickRunAllowed, !showsActions {
+        // ⌥1…⌥9 (⌘ before 9.0, ⌃ until 9.2, which are macOS's own keys to
+        // switch desktops): the row with that number, at once.
+        if mods == Self.quickRunModifier, let digit = Self.quickRunDigit(event.keyCode), quickRunAllowed, !showsActions {
             guard !event.isARepeat, items.indices.contains(digit - 1) else { return true }
             let item = items[digit - 1]
             showsQuickRunHints = false
@@ -205,12 +206,13 @@ extension QuickCommandPalette {
         return navigation.current.map(\.allowsQuickRun) ?? true
     }
 
-    /// ⌃ held for 0.35 s shows the ⌃1…⌃9 hints; any other key or release hides them.
+    static let quickRunModifier: NSEvent.ModifierFlags = .option
+
+    /// ⌥ held for 0.35 s shows the ⌥1…⌥9 hints; any other key or release hides them.
     func commandFlagsChanged(_ flags: NSEvent.ModifierFlags) {
         commandDownTicket &+= 1
         let ticket = commandDownTicket
-        let onlyControl = flags.intersection([.command, .option, .control, .shift]) == .control
-        guard onlyControl, quickRunAllowed else {
+        guard flags.intersection([.command, .option, .control, .shift]) == Self.quickRunModifier, quickRunAllowed else {
             if showsQuickRunHints { showsQuickRunHints = false }
             return
         }

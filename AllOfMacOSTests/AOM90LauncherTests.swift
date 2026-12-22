@@ -19,11 +19,13 @@ final class AOM90LauncherTests: XCTestCase {
         XCTAssertNil(Scope.forDigit(6))
     }
 
-    func testCommandDigitKeysMapToScopesAndRowsMoveToControl() {
+    func testCommandDigitKeysMapToScopesAndRowsToOption() {
         // The number row's key codes for 0…5.
         XCTAssertEqual([29, 18, 19, 20, 21, 23].compactMap { AOMLauncherScopeKey.digit(keyCode: $0) }, [0, 1, 2, 3, 4, 5])
         XCTAssertNil(AOMLauncherScopeKey.digit(keyCode: 22), "6 is not a scope")
-        // ⌃1…⌃9 still use the same key codes for rows.
+        // ⌥1…⌥9 use the same key codes for rows. ⌃1…⌃9 are macOS's "Switch
+        // to Desktop", which wins when it is on.
+        XCTAssertEqual(QuickCommandPalette.quickRunModifier, .option)
         XCTAssertEqual(QuickCommandPalette.quickRunDigit(18), 1)
         XCTAssertNil(QuickCommandPalette.quickRunDigit(29), "0 never runs a row")
     }

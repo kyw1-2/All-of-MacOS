@@ -90,7 +90,7 @@ struct QuickCommandPalette: View {
     @ObservedObject var availability = PaletteAvailability.shared
     /// 7.2 (report 05 §3-E): Clipboard History's kind filter (⇥ cycles it).
     @State var clipboardFilter: ClipboardEntry.Kind?
-    /// ⌃ held for a moment: the first nine rows show ⌃1…⌃9 (9.0-f: ⌘0–⌘5 pick a scope).
+    /// ⌥ held for a moment: the first nine rows show ⌥1…⌥9 (9.0-f: ⌘0–⌘5 pick a scope).
     @State var showsQuickRunHints = false
     @State var commandDownTicket = 0
     /// 7.0: the conversation is drawn by its own views; the palette redraws

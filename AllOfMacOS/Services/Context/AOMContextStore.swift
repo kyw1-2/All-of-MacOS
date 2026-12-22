@@ -5,7 +5,7 @@ import SwiftUI
 
 /// 9.0 (redesign spec, "맥락"; Arc's Spaces, "an instant visual clue for
 /// what Space you're in"): Class, Build or Everyday. Chosen with the dots at
-/// the bottom of the sidebar (⌃1–⌃3), or guessed: a class or meeting within
+/// the bottom of the sidebar (⌃⌥1–⌃⌥3), or guessed: a class or meeting within
 /// ten minutes means Class, a developer tool in front means Build. The
 /// guess reads only the next calendar event AOM already watches for
 /// Meeting Alerts and the frontmost app's bundle identifier.

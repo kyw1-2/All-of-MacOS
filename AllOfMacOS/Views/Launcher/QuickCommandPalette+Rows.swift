@@ -507,7 +507,7 @@ extension QuickCommandPalette {
                 .lineLimit(1)
         }
         if let quickRun {
-            AOMCraftKeycap(text: "⌃\(quickRun)")
+            AOMCraftKeycap(text: "⌥\(quickRun)")
         } else if let key = item.quickKey {
             AOMCraftKeycap(text: key)
                 .accessibilityLabel("Quick Key \(key)")

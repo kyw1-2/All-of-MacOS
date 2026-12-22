@@ -53,7 +53,7 @@ enum WhatsNew {
              detail: "Now, System and Tools pages in the menu bar panel. Resize, reorder, remove and add tiles with Edit Controls; each page can have its own menu bar icon.",
              note: "New"),
         Item(version: "9.0.0", symbol: "magnifyingglass", title: "Launcher Scopes and Quick Keys",
-             detail: "Scopes sit under the search on ⌘0 to ⌘5, so running a numbered row is now ⌃1 to ⌃9. A Quick Key puts its command first. The launcher opens compact until you type.",
+             detail: "Scopes sit under the search on ⌘0 to ⌘5, so running a numbered row is now ⌥1 to ⌥9. A Quick Key puts its command first. The launcher opens compact until you type.",
              note: "Changed"),
         Item(version: "9.0.0", symbol: "timer", title: "Timers, Mirror, Colors and Codes",
              detail: "Type “timer 10m”, “qr” and a link, or “password 20”. Mirror checks your camera, Color Studio copies a color in six formats, and Cleaning Mode locks the keys while you wipe them.",

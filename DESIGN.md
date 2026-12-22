@@ -99,7 +99,7 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
   and Mute is a button beside the slider, never under its knob (the Volume tile, offered in Edit Controls; the mixer).
   A reading's ring is one quiet blue while it is fine, orange or red with a warning glyph when it isn't.
 - *Launcher*: a large search line, scopes as words (All · Tools · Clips · Captures · Files · Actions, ⌘0–⌘5),
-  results with an app's or file's own icon, a tool's tile or a grey symbol, Quick Keys, ⌃1–⌃9 for a numbered row, an action bar, and a compact form that shows
+  results with an app's or file's own icon, a tool's tile or a grey symbol, Quick Keys, ⌥1–⌥9 for a numbered row, an action bar, and a compact form that shows
   only the search line until you type or press ↓. It also answers: a sum, a unit, "timer 10m", "qr …", "password 20".
 - *Settings*: System Settings' layout, 780 × 560 (minimum 680 × 480) with a 200 pt sidebar — General, Appearance,
   Shortcuts, Contexts; Modules with each tool under it; Privacy, AI, Advanced, About. A module's page opens on its
@@ -418,7 +418,7 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   moving it to the Keychain also removes it from preset backups. A feature that is off is offered with one button
   and a line saying what it does; nothing turns on without a click.
 - since 9.0: a context's colour is never the only sign of it (its name is beside it) and never on a content
-  surface; choosing the chosen context again goes back to Auto. The launcher's ⌘0–⌘5 pick a scope and ⌃1–⌃9 run a
+  surface; choosing the chosen context again goes back to Auto. The launcher's ⌘0–⌘5 pick a scope and ⌥1–⌥9 run a
   numbered row; a Quick Key is 1–12 letters or digits and is shown on its row as a keycap. A Settings page has no
   big title of its own (the toolbar names it). A Recap figure compares only with your own last week, in words
   ("+12 % vs last week"); a heatmap square names its hour and count to VoiceOver and in its help. A tool header holds
@@ -466,7 +466,7 @@ Retired in 9.0 (sources in `docs/AOM-9.0-UI-References.md`):
   2's pinned sidebar).
 - **The Live Strip** (8.18): it became the island, which also carries the HUDs.
 - **The launcher's scope menu** (7.67–8.18) and **⌘1–⌘9 to run a row**: scopes are chips on ⌘0–⌘5, so running a
-  numbered row moved to ⌃1–⌃9.
+  numbered row moved to ⌃1–⌃9 and, since those are macOS's keys to switch desktops, to ⌥1–⌥9 in 9.2.
 - **The empty state's big glyph** (`ContentUnavailableView`, until 8.18): one sentence, what it means and one
   large button, under a tile where a page has room for one.
 
