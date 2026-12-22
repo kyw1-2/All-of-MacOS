@@ -110,6 +110,10 @@ for study in ${SNAPSHOT_CASES:?}; do
     else
       status=1
     fi
+  elif [[ -n "$baseline_bin" ]]; then
+    # 9.0-n: before and after under every setting, not only the standard one.
+    SNAPSHOT_MODES="$modes" SNAPSHOT_DESIGN_CASE="$study" SNAPSHOT_EXTRAS=none \
+      bash "$script/ui-snapshot-matrix.sh" "$baseline_bin" "$out/baseline-$study" "${scope[@]}" || status=1
   fi
   restore_accessibility
 done

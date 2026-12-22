@@ -675,8 +675,8 @@ def plan(env, diff=changed_paths):
         raise ValueError("Expected full, changed or smoke")
     accessibility = env.get("SNAPSHOT_ACCESSIBILITY", "").strip() or "none"
     compare = env.get("SNAPSHOT_COMPARE", "").strip().lower()
-    if accessibility not in ("none", "individual", "combined"):
-        raise ValueError("Accessibility must be none, individual or combined")
+    if accessibility not in ("none", "contrast", "individual", "combined"):
+        raise ValueError("Accessibility must be none, contrast, individual or combined")
     if compare and not re.fullmatch(r"[0-9a-fA-F]{40}", compare):
         raise ValueError("compare_sha must be a full 40-character commit SHA")
     if accessibility != "none" or compare:
@@ -686,8 +686,9 @@ def plan(env, diff=changed_paths):
             raise ValueError("Design review uses all 13 tabs at 980x652 in both appearances")
         requested_extras = env.get("SNAPSHOT_EXTRAS", "").strip()
         extras = select(requested_extras, EXTRAS if requested_extras == "all" else NAMED_EXTRAS, DESIGN_EXTRAS)
-        cases = list(ACCESSIBILITY)[: {"none": 1, "individual": 4, "combined": 5}[accessibility]]
-        count = 2 * (len(TABS) * (len(cases) + bool(compare)) + len(extras))
+        cases = list(ACCESSIBILITY)[: {"none": 1, "contrast": 3, "individual": 4, "combined": 5}[accessibility]]
+        # Before and after under every setting asked for.
+        count = 2 * (len(TABS) * len(cases) * (2 if compare else 1) + len(extras))
         return {"scope": "design", "tabs": " ".join(TABS), "sizes": SIZES[0], "extras": " ".join(extras) or "none",
                 "modes": json.dumps(["light", "dark"]), "count": count, "cases": " ".join(cases), "compare": compare}
     smoke = scope == "smoke"

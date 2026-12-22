@@ -29,9 +29,9 @@ on:
         description: 'Full/smoke: all (baseline), none, or names, e.g. launcher launcher-results launcher-detail'
         default: ''
       accessibility:
-        description: 'Design review at minimum size: individual = three settings; combined also checks all three together'
+        description: 'Design review at minimum size: contrast = Reduce Transparency and Increase Contrast; individual = and Reduce Motion; combined = and all three together'
         type: choice
-        options: [none, individual, combined]
+        options: [none, contrast, individual, combined]
         default: none
       compare_sha:
         description: 'Design review: optional exact ancestor SHA for the same runner before/after frames'

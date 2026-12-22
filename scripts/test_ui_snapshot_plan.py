@@ -469,7 +469,9 @@ class SnapshotPlanTests(unittest.TestCase):
         self.assertEqual(review["sizes"], "980x652")
         self.assertEqual(review["tabs"].split(), list(PLAN.TABS))
         self.assertEqual(review["cases"].split(), list(PLAN.ACCESSIBILITY))
-        self.assertEqual(review["count"], 2 * (13 * 6 + len(PLAN.DESIGN_EXTRAS)))
+        self.assertEqual(review["count"], 2 * (13 * 5 * 2 + len(PLAN.DESIGN_EXTRAS)))
+        contrast = PLAN.plan({"SNAPSHOT_ACCESSIBILITY": "contrast"})
+        self.assertEqual(contrast["cases"].split(), ["standard", "reduce-transparency", "increase-contrast"])
         # Script enumeration counts the standard variant; baseline/other AX
         # runs use the same tab vector without launching the extras again.
         standard = dict(review, count=2 * (13 + len(PLAN.DESIGN_EXTRAS)))
