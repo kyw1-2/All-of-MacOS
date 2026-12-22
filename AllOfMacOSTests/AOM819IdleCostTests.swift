@@ -21,16 +21,17 @@ final class AOM819IdleCostTests: XCTestCase {
 
     @available(macOS 14.2, *)
     func testAudioBackstopWakesOnlyAsOftenAsItsStateNeeds() {
-        // A session keeps the watchdog's 2 s pace.
-        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, hasSessions: true, sinceSync: 0), 2)
-        // No session: the next tick is the next 20 s sweep, never sooner than 2 s.
-        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, hasSessions: false, sinceSync: 0), 20)
-        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, hasSessions: false, sinceSync: 15), 5)
-        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, hasSessions: false, sinceSync: 19.5), 2)
-        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, hasSessions: false, sinceSync: 600), 2)
+        // A session that plays keeps the watchdog's 2 s pace.
+        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, playing: true, sinceSync: 0), 2)
+        // None, or only silent ones (9.2): the next tick is the next 20 s
+        // sweep, never sooner than 2 s.
+        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, playing: false, sinceSync: 0), 20)
+        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, playing: false, sinceSync: 15), 5)
+        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, playing: false, sinceSync: 19.5), 2)
+        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, playing: false, sinceSync: 600), 2)
         // App Audio off or asleep: a slow check only.
-        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: false, sleeping: false, hasSessions: false, sinceSync: 0), 20)
-        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: true, hasSessions: true, sinceSync: 0), 20)
+        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: false, sleeping: false, playing: false, sinceSync: 0), 20)
+        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: true, playing: true, sinceSync: 0), 20)
     }
 
     func testPermissionWatchdogIdlesSlowlyWhileGranted() {
