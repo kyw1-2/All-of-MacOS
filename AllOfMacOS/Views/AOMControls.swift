@@ -169,9 +169,9 @@ extension View {
         sheet(item: item, onDismiss: onDismiss) { content($0).aomButtonDefaults() }
     }
 
-    func aomPopover<Content: View>(isPresented: Binding<Bool>, arrowEdge: Edge = .top,
-                                   @ViewBuilder content: @escaping () -> Content) -> some View {
-        popover(isPresented: isPresented, arrowEdge: arrowEdge) { content().aomButtonDefaults() }
+    func aomPopover<Content: View>(isPresented: Binding<Bool>, attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+                                   arrowEdge: Edge = .top, @ViewBuilder content: @escaping () -> Content) -> some View {
+        popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) { content().aomButtonDefaults() }
     }
 
     /// 8.4 (HIG Buttons: "Always include a press state for a custom button"):
