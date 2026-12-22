@@ -52,7 +52,7 @@ struct PaletteLinkRouterSettingsView: View {
                     AOMConditionRow(canRemove: true, addLabel: "Add Rule", removeLabel: "Remove Rule",
                                     add: { settings.rules.append(PaletteLinkRule()) },
                                     remove: { settings.rules.removeAll { $0.id == rule.id } }) {
-                        AOMPicker("Match", selection: $rule.match, PaletteLinkRule.Match.allCases) { Text($0.title).tag($0) }
+                        AOMPopUp("Match", selection: $rule.match, PaletteLinkRule.Match.allCases) { Text($0.title).tag($0) }
                         .labelsHidden()
                         .fixedSize()
                     } value: {
@@ -143,7 +143,7 @@ struct PaletteLinkRouterSettingsView: View {
         let options = profiles[rule.wrappedValue.browserBundleID] ?? []
         return HStack {
             // 7.63 (Choosy's source-app rules): links opened from one app only.
-            Picker("From", selection: rule.sourceBundleID) {
+            AOMPopUp("From", selection: rule.sourceBundleID) {
                 Text("Any App").tag(nil as String?)
                 ForEach(sourceApps) { Text($0.name).tag(Optional($0.id)) }
                 if let id = rule.wrappedValue.sourceBundleID, !sourceApps.contains(where: { $0.id == id }) {
@@ -151,7 +151,7 @@ struct PaletteLinkRouterSettingsView: View {
                 }
             }
             .fixedSize()
-            Picker("Destination", selection: Binding(get: { rule.wrappedValue.appBundleID != nil }, set: {
+            AOMPopUp("Destination", selection: Binding(get: { rule.wrappedValue.appBundleID != nil }, set: {
                 rule.wrappedValue.appBundleID = $0 ? "" : nil
             })) {
                 Text("Browser").tag(false)
@@ -169,7 +169,7 @@ struct PaletteLinkRouterSettingsView: View {
                     rule.wrappedValue.appBundleID = id
                 }
             } else if !options.isEmpty || rule.wrappedValue.profileID != nil {
-                Picker("Profile", selection: rule.profileID) {
+                AOMPopUp("Profile", selection: rule.profileID) {
                     Text("Default").tag(nil as String?)
                     ForEach(options) { Text($0.name).tag(Optional($0.id)) }
                     if let id = rule.wrappedValue.profileID, !options.contains(where: { $0.id == id }) {
@@ -183,7 +183,7 @@ struct PaletteLinkRouterSettingsView: View {
     }
 
     private func browserPicker(_ selection: Binding<String>) -> some View {
-        Picker("Browser", selection: selection) {
+        AOMPopUp("Browser", selection: selection) {
             ForEach(browsers) { browser in
                 Label {
                     Text(browser.name)

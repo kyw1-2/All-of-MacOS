@@ -28,7 +28,7 @@ extension AnnotationEditorView {
                 if inspectedKind == .text || inspectedKind == .counter {
                     section("Text") {
                         slider(value: $style.fontSize, range: 10...96, label: "\(Int(style.fontSize)) pt")
-                        Picker("Font", selection: Binding(get: { style.fontName ?? "" }, set: { style.fontName = $0.isEmpty ? nil : $0; applyStyleToSelection() })) {
+                        AOMPopUp("Font", selection: Binding(get: { style.fontName ?? "" }, set: { style.fontName = $0.isEmpty ? nil : $0; applyStyleToSelection() })) {
                             Text("System").tag("")
                             ForEach(NSFontManager.shared.availableFontFamilies.sorted(), id: \.self) { Text($0).tag($0) }
                         }
@@ -228,7 +228,7 @@ extension AnnotationEditorView {
                                  automatic: String) -> some View {
         let current = style[keyPath: keyPath] ?? ""
         let palette = AnnotationColor.palette.map { ($0.displayName, AnnotationColorLibrary.hex(of: $0.nsColor)) }
-        return Picker(title, selection: Binding(
+        return AOMPopUp(title, selection: Binding(
             get: { current },
             set: { style[keyPath: keyPath] = $0.isEmpty ? nil : $0; applyStyleToSelection() })) {
             Text(automatic).tag("")

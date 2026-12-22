@@ -59,9 +59,24 @@ enum AOMButtonMetrics {
 
 /// The default page button.
 struct AOMSoftButtonStyle: ButtonStyle {
+    /// Ends in a small chevron: it opens a menu.
+    var opensMenu = false
+
     func makeBody(configuration: Configuration) -> some View {
-        AOMButtonBody(configuration: configuration, prominent: false)
+        AOMButtonBody(configuration: configuration, prominent: false, opensMenu: opensMenu)
     }
+}
+
+/// The default page menu: the soft button with a chevron at its end, so
+/// "Tools" and "More" read as menus before they are clicked.
+struct AOMSoftMenuStyle: MenuStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Menu(configuration).menuStyle(.button).buttonStyle(AOMSoftButtonStyle(opensMenu: true))
+    }
+}
+
+extension MenuStyle where Self == AOMSoftMenuStyle {
+    static var aomSoft: AOMSoftMenuStyle { AOMSoftMenuStyle() }
 }
 
 /// A page's one main action.
@@ -74,7 +89,9 @@ struct AOMPrimaryButtonStyle: ButtonStyle {
 private struct AOMButtonBody: View {
     let configuration: ButtonStyleConfiguration
     let prominent: Bool
+    var opensMenu = false
     @Environment(\.controlSize) private var controlSize
+    @Environment(\.menuIndicatorVisibility) private var menuIndicator
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -106,7 +123,12 @@ private struct AOMButtonBody: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMButtonMetrics.radius(controlSize), style: .continuous)
-        configuration.label
+        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+            configuration.label
+            if opensMenu, menuIndicator != .hidden {
+                Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
+            }
+        }
             .aomText(AOMButtonMetrics.font(controlSize), foreground)
             .lineLimit(1)
             .padding(.horizontal, AOMButtonMetrics.horizontalPadding(controlSize))
@@ -128,9 +150,11 @@ private struct AOMButtonBody: View {
 }
 
 extension View {
-    /// The page default: buttons without a style of their own become soft, and
-    /// the system's pop-ups and buttons are capsules like them.
-    func aomButtonDefaults() -> some View { buttonStyle(AOMSoftButtonStyle()).buttonBorderShape(.capsule) }
+    /// The page default: buttons and menus without a style of their own become
+    /// soft, and the system's pop-ups and buttons are capsules like them.
+    func aomButtonDefaults() -> some View {
+        buttonStyle(AOMSoftButtonStyle()).menuStyle(.aomSoft).buttonBorderShape(.capsule)
+    }
 
     /// 8.4 (HIG Buttons: "Always include a press state for a custom button"):
     /// a button or tile dips while pressed and springs back. Rows and cards

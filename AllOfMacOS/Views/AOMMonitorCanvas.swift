@@ -154,11 +154,10 @@ struct AOMMonitorCanvas: View {
             if offersStarter {
                 draftPicker(current: draft == nil ? nil : draftLayout)
             } else if !enabled.isEmpty, selected != nil {
-                Picker("Preview zone", selection: Binding<UUID?>(get: { preview?.id }, set: { previewedZoneID = $0 })) {
+                AOMPopUp("Preview zone", selection: Binding<UUID?>(get: { preview?.id }, set: { previewedZoneID = $0 }), fills: true) {
                     Text("All zones").tag(UUID?.none)
                     ForEach(enabled) { zone in Text(zone.name).tag(Optional(zone.id)) }
                 }
-                .pickerStyle(.menu)
                 .labelsHidden()
                 .frame(maxWidth: AOMSize.sidebarMin)
                 .help("Preview a drop from the selected display without moving a window")
@@ -378,7 +377,7 @@ struct AOMMonitorCanvas: View {
 
     private func draftPicker(current: CustomSnapZone.Layout?) -> some View {
         let selection = Binding<CustomSnapZone.Layout?>(get: { current }, set: { draftLayout = $0 })
-        return Picker("Preview destination", selection: selection) {
+        return AOMPopUp("Preview destination", selection: selection, fills: true) {
             Text("All zones").tag(CustomSnapZone.Layout?.none)
             ForEach(shownStarter.layouts) { layout in
                 let unavailable = layout == .nextDisplay && monitors.count < 2
@@ -387,7 +386,6 @@ struct AOMMonitorCanvas: View {
                     .disabled(unavailable)
             }
         }
-        .pickerStyle(.menu)
         .labelsHidden()
         .frame(maxWidth: AOMSize.sidebarMin)
         .help("Inspect a drop area and destination without moving a window or saving the set")
@@ -501,7 +499,7 @@ struct AOMMonitorCanvas: View {
             Spacer(minLength: 0)
             let edit = Button("Edit Snap Zones…") { onEditZones(monitor.id) }
             if offersStarter {
-                edit.buttonStyle(.bordered)
+                edit.buttonStyle(AOMSoftButtonStyle())
             } else {
                 edit.aomPrimaryButton()
             }

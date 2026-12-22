@@ -181,8 +181,8 @@ struct StorageMapView: View {
                     .lineLimit(1)
             }
             Spacer()
-            AOMPicker("Color", selection: $model.coloring, StorageColoring.allCases) { Text($0.title).tag($0) }
-            .labelsHidden().pickerStyle(.menu).fixedSize()
+            AOMPopUp("Color", selection: $model.coloring, StorageColoring.allCases) { Text($0.title).tag($0) }
+            .labelsHidden().fixedSize()
             .help("Color the map by folder, by kind of file, or by when files last changed")
             AOMSegmented("View", selection: $model.showsRings) {
                 // 7.40: labels, not bare symbols, so VoiceOver reads "Map" and "Rings".

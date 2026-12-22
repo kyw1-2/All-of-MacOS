@@ -535,7 +535,7 @@ extension FilesPaneColumn {
                         .accessibilityLabel("Move \(chosen.count) selected to \(path)")
                         .help("Move the selection to \(path)")
                     Button("Copy to Other Pane") { _ = send(chosen, destination, false) }
-                        .buttonStyle(.borderedProminent)
+                        .aomPrimaryButton()
                         .accessibilityLabel("Copy \(chosen.count) selected to \(path)")
                         .help("Copy the selection to \(path)")
                 }

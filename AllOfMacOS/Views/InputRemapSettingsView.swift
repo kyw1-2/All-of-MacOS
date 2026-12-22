@@ -19,7 +19,7 @@ struct HyperKeyRow: View {
             if enabled {
                 // Its options, indented under the switch (e.3).
                 HubRowShell(icon: "keyboard", tint: .orange, title: "Key", subtitle: "", indent: true) {
-                    Picker("", selection: $source) {
+                    AOMPopUp("", selection: $source, fills: true) {
                         ForEach(HIDKey.hyperSources) { Text($0.title).tag($0.usage) }
                     }.labelsHidden().frame(width: AOMFeatureSize.keyPicker)
                         .accessibilityLabel("Key for the Hyper key")
@@ -51,11 +51,11 @@ struct KeyRemapRow: View {
             }
             ForEach($remaps) { $remap in
                 HStack(spacing: AOMSpace.x2) {
-                    Picker("From", selection: $remap.from) {
+                    AOMPopUp("From", selection: $remap.from, fills: true) {
                         ForEach(HIDKey.catalog) { Text($0.title).tag($0.usage) }
                     }.labelsHidden().frame(width: AOMFeatureSize.keyPicker)
                     Image(systemName: "arrow.right").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
-                    Picker("To", selection: $remap.to) {
+                    AOMPopUp("To", selection: $remap.to, fills: true) {
                         ForEach(HIDKey.catalog) { Text($0.title).tag($0.usage) }
                     }.labelsHidden().frame(width: AOMFeatureSize.keyPicker)
                     Spacer()
@@ -105,7 +105,7 @@ struct ReverseWheelRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Reverse mouse wheel", isOn: $wheel)
-            Picker("Horizontal wheel", selection: $horizontal) {
+            AOMPopUp("Horizontal wheel", selection: $horizontal) {
                 ForEach(HorizontalScrollMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }
 #if DEBUG || AOM_INTERNAL_PREVIEWS

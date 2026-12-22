@@ -19,7 +19,7 @@ struct FolderRulesRuleEditor: View {
     var body: some View {
         if let rule = model.draft {
             AOMPage(maxWidth: AOMSize.readableWidth) {
-                AOMPageHeader(rule.name.isEmpty ? "Untitled rule" : rule.name, subtitle: subtitle(rule), status: status(rule), active: savedEnabled(rule), identity: false) {
+                AOMPageHeader(rule.name.isEmpty ? "Untitled rule" : rule.name, subtitle: subtitle(rule), status: status(rule), identity: false) {
                     Toggle("Rule", isOn: Binding(get: { savedEnabled(rule) }, set: { model.setEnabled($0) }))
                         .labelsHidden()
                         .toggleStyle(.switch)
@@ -464,7 +464,7 @@ struct FolderRuleConditionSubject: View {
 
     var body: some View {
         HStack(spacing: AOMSpace.x1) {
-            Picker("Attribute", selection: Binding(get: { condition.attribute }, set: { attribute in
+            AOMPopUp("Attribute", selection: Binding(get: { condition.attribute }, set: { attribute in
                 guard attribute != condition.attribute else { return }
                 condition = FolderRuleCondition(id: condition.id, attribute: attribute,
                                                 values: attribute == condition.attribute ? condition.values : [],
@@ -474,7 +474,7 @@ struct FolderRuleConditionSubject: View {
                 ForEach(FolderRuleAttribute.allCases) { Text($0.title).tag($0) }
             }
             .accessibilityLabel("Attribute")
-            AOMPicker("Comparison", selection: $condition.comparison, condition.attribute.comparisons) { Text($0.title).tag($0) }
+            AOMPopUp("Comparison", selection: $condition.comparison, condition.attribute.comparisons) { Text($0.title).tag($0) }
             .accessibilityLabel("Comparison")
         }
     }
@@ -503,7 +503,7 @@ struct FolderRuleConditionValue: View {
                               return value.isEmpty || value.contains("/") ? nil : value
                           })
         case .kind:
-            AOMPicker("Kind", selection: $condition.kind, FolderRuleKind.allCases) { Text($0.title).tag($0) }
+            AOMPopUp("Kind", selection: $condition.kind, FolderRuleKind.allCases) { Text($0.title).tag($0) }
             .fixedSize()
             .accessibilityLabel("Kind")
         case .dateAdded, .dateCreated, .dateModified, .dateLastOpened:
@@ -512,7 +512,7 @@ struct FolderRuleConditionValue: View {
                     .textFieldStyle(.aomCompact)
                     .frame(width: 64)
                     .accessibilityLabel("Amount")
-                AOMPicker("Unit", selection: $condition.timeUnit, FolderRuleTimeUnit.allCases) { Text($0.title(condition.amount)).tag($0) }
+                AOMPopUp("Unit", selection: $condition.timeUnit, FolderRuleTimeUnit.allCases) { Text($0.title(condition.amount)).tag($0) }
                 .fixedSize()
                 .accessibilityLabel("Unit")
                 if condition.comparison == .olderThan {
@@ -525,7 +525,7 @@ struct FolderRuleConditionValue: View {
                     .textFieldStyle(.aomCompact)
                     .frame(width: 72)
                     .accessibilityLabel("Size")
-                AOMPicker("Unit", selection: $condition.sizeUnit, FolderRuleSizeUnit.allCases) { Text($0.rawValue).tag($0) }
+                AOMPopUp("Unit", selection: $condition.sizeUnit, FolderRuleSizeUnit.allCases) { Text($0.rawValue).tag($0) }
                 .fixedSize()
                 .accessibilityLabel("Unit")
             }
@@ -550,7 +550,7 @@ struct FolderRuleActionSubject: View {
     @Binding var action: FolderRuleAction
 
     var body: some View {
-        Picker("Action", selection: Binding(get: { action.kind }, set: { kind in
+        AOMPopUp("Action", selection: Binding(get: { action.kind }, set: { kind in
             guard kind != action.kind else { return }
             action.kind = kind
             if (kind == .move || kind == .copy), action.folderPath.isEmpty {
@@ -597,7 +597,7 @@ struct FolderRuleActionValue: View {
         case .addTags:
             AOMTokenField(tokens: $action.tags, placeholder: "Add a tag")
         case .setColorLabel:
-            Picker("Color", selection: $action.colorLabel) {
+            AOMPopUp("Color", selection: $action.colorLabel) {
                 ForEach(FolderRuleColorLabel.allCases) { label in
                     Text(label.title).tag(label)
                 }
@@ -651,7 +651,7 @@ struct FolderRuleActionValue: View {
 
     private var automationPicker: some View {
         let options = automations
-        return Picker("Automation", selection: Binding(get: { action.automationID }, set: { id in
+        return AOMPopUp("Automation", selection: Binding(get: { action.automationID }, set: { id in
             action.automationID = id
             action.automationName = options.first { $0.id == id }?.displayName ?? ""
         })) {
@@ -754,13 +754,13 @@ struct FolderRulesImageOptionsEditor: View {
             }
             GridRow {
                 label("PNG screenshots")
-                AOMPicker("PNG screenshots", selection: $options.screenshotOutput, FolderRuleImageOptions.Output.allCases) { Text($0.title).tag($0) }
+                AOMPopUp("PNG screenshots", selection: $options.screenshotOutput, FolderRuleImageOptions.Output.allCases) { Text($0.title).tag($0) }
                 .labelsHidden()
                 .fixedSize()
             }
             GridRow {
                 label("Original")
-                AOMPicker("Original", selection: $options.original, FolderRuleImageOptions.Original.allCases) { Text($0.title).tag($0) }
+                AOMPopUp("Original", selection: $options.original, FolderRuleImageOptions.Original.allCases) { Text($0.title).tag($0) }
                 .labelsHidden()
                 .fixedSize()
             }
@@ -1075,7 +1075,7 @@ struct FolderRulesResultTable: View {
     @ViewBuilder private func previewControls(tally: FolderPreviewTally, total: Int,
                                               items: [FolderRulePreviewItem], currentPicks: Bool) -> some View {
         if (tally.ready > 0 && tally.ready < total) || (total > FolderRulesPreviewPage.size && tally.pickedReady > 0) {
-            Picker("Show", selection: Binding(get: { scope }, set: show)) {
+            AOMPopUp("Show", selection: Binding(get: { scope }, set: show)) {
                 ForEach(FolderRulesPreviewPage.Scope.allCases, id: \.self) { choice in
                     let n = choice.count(total: total, tally: tally)
                     if n > 0 && (choice != .ready || n != total) {
@@ -1083,7 +1083,6 @@ struct FolderRulesResultTable: View {
                     }
                 }
             }
-            .pickerStyle(.menu)
             .accessibilityLabel("Filter preview results")
             #if DEBUG || AOM_INTERNAL_PREVIEWS
             .aomPreviewSection("folderRules.scope", [

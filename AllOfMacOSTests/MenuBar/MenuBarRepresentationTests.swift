@@ -184,12 +184,13 @@ final class AOM78Tests: XCTestCase {
         // Codex's measured 7.7 numbers (8/255 margin, 2/255 card in light mode)
         // fit a blur passing ~10 %. 7.9 keeps that heavy blur at every level
         // (a lighter one let the text of windows behind show through) and
-        // lets more of its colour through with lighter tints.
+        // lets more of its colour through with lighter tints. 9.0: thicker
+        // ones, for a bright page and cards that stand above a dark one.
         let swing: CGFloat = 199, blur: CGFloat = 0.106
         let old = AOMTranslucency.Level.subtle, level = AOMTranslucency.Level.balanced, clear = AOMTranslucency.Level.clear
         let oldMargin = passThrough(blur: blur, page: old.page.light) * swing
         XCTAssertGreaterThan(passThrough(blur: blur, page: level.page.light) * swing, oldMargin * 1.35)
-        XCTAssertGreaterThan(passThrough(blur: blur, page: clear.page.light) * swing, 14)
+        XCTAssertGreaterThan(passThrough(blur: blur, page: clear.page.light) * swing, oldMargin * 2.5)
         for each in AOMTranslucency.Level.allCases { XCTAssertEqual(each.material, .underWindowBackground) }
         XCTAssertEqual(AOMTranslucency.pageAlpha(enabled: true, reduceTransparency: true, increaseContrast: false, dark: false, level: .clear), 1,
                        "Reduce Transparency stays solid at every level")

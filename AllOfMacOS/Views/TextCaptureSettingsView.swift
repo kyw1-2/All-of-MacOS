@@ -46,10 +46,9 @@ struct TextCaptureSettingsSection: View {
             }
             AOMSettingRow("Engine",
                           help: "Automatic uses Live Text for Korean, Chinese and Japanese primary languages.") {
-                Picker("Engine", selection: Binding(get: { settings.engine }, set: { settings.engine = $0 })) {
+                AOMPopUp("Engine", selection: Binding(get: { settings.engine }, set: { settings.engine = $0 })) {
                     ForEach(TextRecognitionEngineMode.allCases) { Text($0.displayName).tag($0) }
                 }
-                .pickerStyle(.menu)
             }
             AOMSettingRow("Language correction",
                           help: "Fixes likely misreads in prose. Turn off for code and serial numbers.") {
@@ -97,7 +96,6 @@ struct TextCaptureSettingsSection: View {
                         Button(TextCaptureLanguages.displayName(for: code)) { settings.addLanguage(code) }
                     }
                 }
-                .menuStyle(.borderlessButton)
                 .fixedSize()
                 AOMInfoButton("Earlier languages win when scripts look alike; other languages stay available.",
                               topic: "language order")
@@ -156,11 +154,10 @@ struct TextCaptureSettingsSection: View {
                 toggle(\.showsResultHUD, "Show result HUD")
             }
             AOMSettingRow("HUD duration", indent: true) {
-                Picker("HUD duration", selection: Binding(get: { Int(settings.hudDuration) },
+                AOMPopUp("HUD duration", selection: Binding(get: { Int(settings.hudDuration) },
                                                           set: { settings.hudDuration = Double($0) })) {
                     ForEach([3, 6, 10, 20], id: \.self) { Text("\($0) s").tag($0) }
                 }
-                .pickerStyle(.menu)
                 .accessibilityLabel("HUD duration")
             }
             .aomDependentRows(enabled: settings.showsResultHUD)

@@ -69,12 +69,10 @@ struct ScenesSheet: View {
                     Button("Run Failed Steps") { runner.run(scene, only: failed) }.disabled(runner.isRunning)
                 }
                 Button("Run") { runner.run(scene) }.disabled(runner.isRunning)
-                Menu {
+                AOMIconMenu(label: "More for \(scene.name)") {
                     Button("Edit…") { editing = scene }
                     Button("Delete", role: .destructive) { SceneStore.shared.delete(scene.id) }
-                } label: { Image(systemName: "ellipsis.circle") }
-                .menuStyle(.borderlessButton).fixedSize()
-                .accessibilityLabel("More for \(scene.name)")
+                }
             }
             if previewing == scene.id {
                 stepList(ScenePlanner.preview(scene, state: .live()), preview: true)

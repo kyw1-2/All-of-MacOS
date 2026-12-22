@@ -150,8 +150,7 @@ struct TextActionsPreviewPane: View {
                     AOMSegmented("Sample text", selection: $sample, TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
                         .labelsHidden()
                         .controlSize(.regular)
-                    AOMPicker("Sample text", selection: $sample, TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
-                        .pickerStyle(.menu)
+                    AOMPopUp("Sample text", selection: $sample, TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
                 }
                 TextActionsPreviewBox(settings: settings, sample: $sample, selectedAction: selectedAction,
                                       actionIsOn: actionIsOn, readOnly: $readOnly, edit: edit)
@@ -258,7 +257,7 @@ struct TextActionsPreviewBox: View {
                     }
                     Spacer(minLength: AOMSpace.x1)
                     if variants.count > 1, let first = variants.first {
-                        Picker("Rewrite", selection: Binding(get: { variant ?? first }, set: { variant = $0 })) {
+                        AOMPopUp("Rewrite", selection: Binding(get: { variant ?? first }, set: { variant = $0 })) {
                             ForEach(variants) { Text($0.fullTitle).tag($0) }
                         }
                         .labelsHidden()

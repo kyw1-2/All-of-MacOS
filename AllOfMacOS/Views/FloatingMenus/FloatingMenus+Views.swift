@@ -209,7 +209,7 @@ struct FloatingMenuEditor: View {
                     }
                     AOMToggleRow("Keep open after an action", isOn: $draft.staysOpen)
                     AOMSettingRow("Placement") {
-                        Picker("Placement", selection: Binding(get: { draft.placement ?? "pointer" }, set: { draft.placement = $0 })) {
+                        AOMPopUp("Placement", selection: Binding(get: { draft.placement ?? "pointer" }, set: { draft.placement = $0 })) {
                             Text("At the Pointer").tag("pointer"); Text("Display Center").tag("center"); Text("Below the Menu Bar").tag("notch")
                         }
                         .labelsHidden().fixedSize()
@@ -263,7 +263,7 @@ struct FloatingMenuEditor: View {
         let value = item.wrappedValue
         AOMSettingRow(value.title.isEmpty ? "Untitled item" : value.title, symbol: value.kind == "button" ? value.symbol : Self.kindSymbol(value.kind)) {
             HStack(spacing: AOMSpace.x2) {
-                Picker("Kind", selection: item.kind) {
+                AOMPopUp("Kind", selection: item.kind) {
                     Text("Action Button").tag("button"); Text("Clock").tag("clock"); Text("Variable").tag("variable")
                     Text("Slider").tag("slider")
                 }
@@ -432,7 +432,7 @@ struct FloatingSliderBindingFields: View {
     @Binding var binding: ContinuousValueBinding?
 
     var body: some View {
-        AOMPicker("Drives", selection: field(\.target), ContinuousValueBinding.Target.allCases) { Text($0.title).tag($0) }
+        AOMPopUp("Drives", selection: field(\.target), ContinuousValueBinding.Target.allCases) { Text($0.title).tag($0) }
         Text((binding ?? ContinuousValueBinding()).target.help).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         if binding?.target == .appVolume {
             TextField("App bundle ID (empty = frontmost app)", text: field(\.appBundleID))
@@ -442,7 +442,7 @@ struct FloatingSliderBindingFields: View {
             Slider(value: field(\.outputMinimum), in: 0...1)
             Slider(value: field(\.outputMaximum), in: 0...1)
         }
-        AOMPicker("Curve", selection: field(\.curve), ContinuousValueBinding.Curve.allCases) { Text($0.title).tag($0) }
+        AOMPopUp("Curve", selection: field(\.curve), ContinuousValueBinding.Curve.allCases) { Text($0.title).tag($0) }
         Toggle("Invert", isOn: field(\.inverted))
         if let problem = binding?.mappingProblem { Text(problem).font(AOMFont.caption).foregroundStyle(AOMColor.dangerText) }
     }

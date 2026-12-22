@@ -40,7 +40,7 @@ struct HardwareCareCard: View {
                             Text("Fan \(fan.id + 1): \(fan.rpm, specifier: "%.0f") RPM").monospacedDigit()
                         }
                         Spacer()
-                        Picker("Fans", selection: Binding(get: { model.fan }, set: model.setFan)) {
+                        AOMPopUp("Fans", selection: Binding(get: { model.fan }, set: model.setFan), fills: true) {
                             Text("Auto").tag(FanPreset.auto)
                             Text("Quiet").tag(FanPreset.quiet)
                             Text("Max").tag(FanPreset.max)

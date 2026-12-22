@@ -132,7 +132,7 @@ final class AOM90ThemeTests: XCTestCase {
     /// capsule and a card is rounder than anything inside it.
     func testNineOhSpacingAndRadii() {
         XCTAssertEqual(AOMSpace.pageMargin, 28)
-        XCTAssertEqual(AOMSpace.sectionGap, 32)
+        XCTAssertEqual(AOMSpace.sectionGap, 28)
         for size in [ControlSize.mini, .small, .regular, .large, .extraLarge] {
             XCTAssertEqual(AOMButtonMetrics.radius(size), AOMButtonMetrics.height(size) / 2)
         }

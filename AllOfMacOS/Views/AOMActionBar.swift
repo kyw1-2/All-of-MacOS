@@ -239,22 +239,15 @@ struct AOMActionBar: View {
                 }
                 let overflow = AOMActionBarModel.overflowActions(context.actions, directLimit: directLimit)
                 if !overflow.isEmpty {
-                    Menu {
+                    AOMIconMenu(label: "More Actions") {
                         ForEach(overflow) { action in
                             Button(action.title, role: action.buttonRole) {
                                 run(action, tab: tab, revision: revision)
                             }
                             .keyboardShortcut(action.key)
                         }
-                    } label: {
-                        Label("More Actions", systemImage: "ellipsis").labelStyle(.iconOnly)
                     }
-                    .menuStyle(.borderlessButton)
                     .menuOrder(.fixed)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("More Actions")
-                    .accessibilityLabel("More Actions")
                 }
             }
             .padding(.horizontal, AOMSpace.x3)

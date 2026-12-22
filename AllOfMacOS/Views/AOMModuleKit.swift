@@ -127,6 +127,37 @@ struct AOMIconButton: View {
     }
 }
 
+/// A menu that looks and presses like an `AOMIconButton`: the rarer commands
+/// of a row or a list behind three grey dots. The borderless menu takes the
+/// accent, so a column of rows ended in a column of blue circles.
+struct AOMIconMenu<Content: View>: View {
+    let symbol: String
+    let label: String
+    let hint: String?
+    @ViewBuilder let content: Content
+
+    init(_ symbol: String = "ellipsis", label: String = "More", help: String? = nil, @ViewBuilder content: () -> Content) {
+        self.symbol = symbol
+        self.label = label
+        hint = help
+        self.content = content()
+    }
+
+    var body: some View {
+        Menu { content } label: {
+            Image(systemName: symbol)
+                .font(AOMFont.body.weight(.medium))
+                .symbolRenderingMode(.hierarchical)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(AOMIconButtonStyle(destructive: false))
+        .fixedSize()
+        .help(hint ?? label)
+        .accessibilityLabel(label)
+    }
+}
+
 /// 8.4 (HIG Buttons: a custom button always shows its press): the icon
 /// button had a hover wash only; a press now deepens it and dips the button.
 private struct AOMIconButtonStyle: ButtonStyle {
@@ -499,18 +530,7 @@ struct AOMAddRemoveBar<More: View>: View {
                 AOMIconButton("minus", label: removeLabel) { remove?() }
                     .disabled(remove == nil)
                 if !(More.self == EmptyView.self) {
-                    Menu {
-                        more
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .aomText(AOMFont.body.weight(.medium), AOMColor.textSecondary)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                    .help("More")
-                    .accessibilityLabel("More")
+                    AOMIconMenu { more }
                 }
                 Spacer(minLength: 0)
             }
@@ -588,7 +608,7 @@ struct AOMConditionGroupHeader: View {
     var body: some View {
         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             Text(prefix)
-            AOMPicker(prefix, selection: $match, AOMConditionMatch.allCases) { Text($0.title).tag($0) }
+            AOMPopUp(prefix, selection: $match, AOMConditionMatch.allCases) { Text($0.title).tag($0) }
             .labelsHidden()
             .fixedSize()
             Text(suffix)

@@ -463,7 +463,7 @@ private struct SnapZoneDetailEditor: View {
                     AOMEditorNote("The window is resized to this target after release.")
                 }.frame(maxWidth: .infinity)
             }
-            Picker("Target display", selection: $zone.targetDisplay) {
+            AOMPopUp("Target display", selection: $zone.targetDisplay) {
                 Text("Display under pointer").tag("pointer")
                 Text("Window's current display").tag("current")
                 Text("Main display").tag("primary")

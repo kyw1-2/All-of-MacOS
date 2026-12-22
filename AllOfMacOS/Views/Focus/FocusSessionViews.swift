@@ -31,22 +31,17 @@ struct FocusSessionSection: View {
         .aomOnPageVisibilityChange { isVisible = $0 }
         AOMSection("Session", help: "Messaging, social and video apps stay hidden during a focus round and come back for breaks. Nothing is quit, and nothing leaves this Mac.") {
             AOMSettingRow("Protection", detail: plan.protection.detail) {
-                AOMPicker("Protection", selection: binding(\.protection), FocusSessionPlan.Protection.allCases) { Text($0.title).tag($0) }
+                AOMPopUp("Protection", selection: binding(\.protection), FocusSessionPlan.Protection.allCases) { Text($0.title).tag($0) }
                     .labelsHidden().fixedSize()
             }
             AOMToggleRow("Note after each round", detail: "One line, skippable, kept on this Mac", isOn: binding(\.asksForNote))
             AOMToggleRow("Start the next round by itself", isOn: binding(\.autoStartsNext))
         }
         let week = FocusWeek.summary(notes.rounds, now: Date())
-        if week.sessions > 0 {
-            AOMSection("This Week", detail: "\(week.sessions) round\(week.sessions == 1 ? "" : "s") · \(FocusDurationFormat.short(TimeInterval(week.minutes * 60)))") {
+        if !week.notes.isEmpty {
+            AOMSection("Notes This Week", detail: "\(week.sessions) round\(week.sessions == 1 ? "" : "s") · \(FocusDurationFormat.short(TimeInterval(week.minutes * 60)))") {
                 ForEach(week.notes.prefix(5)) { note in
                     AOMSettingRow(note.text, detail: "\(note.ended.formatted(date: .abbreviated, time: .shortened)) · \(note.minutes) min") { EmptyView() }
-                }
-                if week.notes.isEmpty {
-                    Text("No notes this week. A note can be written as each round ends.")
-                        .aomText(AOMFont.callout, AOMColor.textGuide)
-                        .aomRowInset()
                 }
             }
         }
@@ -118,7 +113,7 @@ struct FocusSessionSection: View {
 
     private func card<Side: View>(progress: Double, isBreak: Bool, clock: String, under: String,
                                   @ViewBuilder side: () -> Side) -> some View {
-        HStack(alignment: .center, spacing: AOMSpace.x8) {
+        let clockAndChoices = HStack(alignment: .center, spacing: AOMSpace.x8) {
             ZStack {
                 FocusRing(progress: progress, lineWidth: 16, isBreak: isBreak)
                 VStack(spacing: AOMSpace.x0_5) {
@@ -131,7 +126,18 @@ struct FocusSessionSection: View {
             .frame(width: AOMSize.focusRing, height: AOMSize.focusRing)
             .accessibilityElement(children: .combine)
             side()
-            Spacer(minLength: 0)
+        }
+        // The week stands beside the clock where there is room for it.
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: AOMSpace.x6) {
+                clockAndChoices
+                Spacer(minLength: 0)
+                FocusWeekChart(days: FocusWeek.days(notes.rounds, now: Date()))
+            }
+            HStack(spacing: 0) {
+                clockAndChoices
+                Spacer(minLength: 0)
+            }
         }
         .padding(AOMSpace.x6)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -155,6 +161,56 @@ struct FocusSessionSection: View {
             plan[keyPath: path] = value
             FocusSession.plan = plan
         })
+    }
+}
+
+/// The last seven days of rounds: the time in all, and a bar for each day,
+/// today's in the full colour.
+struct FocusWeekChart: View {
+    let days: [FocusWeek.Day]
+
+    var body: some View {
+        let minutes = days.reduce(0) { $0 + $1.minutes }, rounds = days.reduce(0) { $0 + $1.rounds }
+        let most = days.map(\.minutes).max() ?? 0
+        VStack(alignment: .leading, spacing: AOMSpace.x4) {
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text("Last 7 days").aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
+                Text(minutes > 0 ? FocusDurationFormat.short(TimeInterval(minutes * 60)) : "No rounds yet").aomText(AOMFont.focus, AOMColor.text)
+                Text(rounds > 0 ? "\(rounds) round\(rounds == 1 ? "" : "s") finished" : "Each round you finish adds here")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+            }
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(days) { day in
+                    if day.id != days.first?.id { Spacer(minLength: 0) }
+                    bar(day, most: most, isToday: day.id == days.last?.id)
+                }
+            }
+        }
+        .frame(width: AOMSize.focusWeek.width, alignment: .leading)
+        .padding(AOMSpace.x5)
+        .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Focus in the last seven days")
+    }
+
+    private func bar(_ day: FocusWeek.Day, most: Int, isToday: Bool) -> some View {
+        let size = AOMSize.focusWeek, width = AOMSize.focusWeekBar
+        let height = most > 0 ? size.height * CGFloat(day.minutes) / CGFloat(most) : 0
+        return VStack(spacing: AOMSpace.x2) {
+            ZStack(alignment: .bottom) {
+                Capsule().fill(AOMTint.indigo.bottomColor.opacity(0.12))
+                if day.minutes > 0 {
+                    Capsule().fill(isToday ? AnyShapeStyle(AOMTint.indigo.tile) : AnyShapeStyle(AOMTint.indigo.bottomColor.opacity(0.62)))
+                        .frame(height: max(width, height))
+                }
+            }
+            .frame(width: width, height: size.height)
+            Text(day.start.formatted(.dateTime.weekday(.narrow)))
+                .aomText(AOMFont.caption.weight(isToday ? .bold : .regular), isToday ? AOMColor.text : AOMColor.textGuide)
+        }
+        .help("\(day.start.formatted(.dateTime.weekday(.wide))): \(day.minutes) min")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(isToday ? "Today" : day.start.formatted(.dateTime.weekday(.wide))), \(day.minutes) minutes")
     }
 }
 

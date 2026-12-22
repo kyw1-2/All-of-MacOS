@@ -144,14 +144,14 @@ struct FocusIdleRuleRow: View {
             Spacer(minLength: AOMSpace.x2)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack(spacing: AOMSpace.x2) {
-                    Picker("Hide timer for \(rule.name)", selection: Binding(get: { rule.hideAfterMinutes }, set: { var r = rule; r.hideAfterMinutes = $0; update(r) })) {
+                    AOMPopUp("Hide timer for \(rule.name)", selection: Binding(get: { rule.hideAfterMinutes }, set: { var r = rule; r.hideAfterMinutes = $0; update(r) })) {
                         Text("Never Hide").tag(Int?.none)
                         ForEach(FocusIntervalChoices.including(rule.hideAfterMinutes, in: FocusIdleRule.hideChoices), id: \.self) {
                             Text("Hide After \($0) min").tag(Int?.some($0))
                         }
                     }
                     .help("Hides \(rule.name) after it has been idle this long")
-                    Picker("Quit timer for \(rule.name)", selection: Binding(get: { rule.quitAfterMinutes }, set: { var r = rule; r.quitAfterMinutes = $0; update(r) })) {
+                    AOMPopUp("Quit timer for \(rule.name)", selection: Binding(get: { rule.quitAfterMinutes }, set: { var r = rule; r.quitAfterMinutes = $0; update(r) })) {
                         Text("No Quit Timer").tag(Int?.none)
                         ForEach(FocusIntervalChoices.including(rule.quitAfterMinutes, in: FocusIdleRule.quitChoices), id: \.self) { minutes in
                             Text("Quit After \(FocusDurationFormat.short(TimeInterval(minutes) * 60))").tag(Int?.some(minutes))
@@ -178,19 +178,7 @@ struct FocusIdleRuleRow: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .help(rule.isEnabled ? "Turns this rule off" : "Turns this rule on")
-            Menu {
-                menuItems
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .aomText(AOMFont.body.weight(.medium), AOMColor.textSecondary)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .tint(AOMColor.textSecondary)
-            .fixedSize()
-            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-            .help("More for \(rule.name)")
-            .accessibilityLabel("More for \(rule.name)")
+            AOMIconMenu(label: "More for \(rule.name)") { menuItems }
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
@@ -248,7 +236,7 @@ struct FocusMemorySection: View {
                          isOn: $settings.settings.memoryPressureEnabled)
                 .disabled(!options.idleAppsEnabled)
             AOMSettingRow("Only apps idle for at least", indent: true) {
-                Picker("Only apps idle for at least", selection: $settings.settings.memoryPressureMinimumIdleMinutes) {
+                AOMPopUp("Only apps idle for at least", selection: $settings.settings.memoryPressureMinimumIdleMinutes) {
                     ForEach(FocusIntervalChoices.including(options.memoryPressureMinimumIdleMinutes, in: Self.minimumIdleChoices), id: \.self) {
                         Text("\($0) min").tag($0)
                     }

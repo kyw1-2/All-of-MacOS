@@ -141,7 +141,6 @@ extension FreeUpSpaceSheet {
             } label: {
                 Label("\(paths.count) Hidden Item\(paths.count == 1 ? "" : "s")", systemImage: "eye.slash")
             }
-            .menuStyle(.borderlessButton)
             .fixedSize()
             .help("Items you chose not to see again in any scan")
         }

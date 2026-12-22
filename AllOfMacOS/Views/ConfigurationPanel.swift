@@ -174,17 +174,15 @@ struct TriggerConfigView: View {
                           help: "What happens when the automation fires again before it has finished, and for keys, when it fires and whether it repeats while held.",
                           rows: true) {
                 AOMSettingRow("When already running") {
-                    Picker("When already running", selection: triggerBinding(\.executionPolicy)) {
+                    AOMPopUp("When already running", selection: triggerBinding(\.executionPolicy)) {
                         ForEach(ExecutionPolicy.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
-                    .pickerStyle(.menu)
                 }
                 if case .keyboardShortcut = trigger.input {
                     AOMSettingRow("Fire on") {
-                        Picker("Fire on", selection: triggerBinding(\.keyboardPhase)) {
+                        AOMPopUp("Fire on", selection: triggerBinding(\.keyboardPhase)) {
                             ForEach(KeyboardPhase.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
-                        .pickerStyle(.menu)
                     }
                     // The same shortcut can carry a single-press and
                     // a double-press binding, as the UGREEN side buttons do.
@@ -192,11 +190,10 @@ struct TriggerConfigView: View {
                                   detail: trigger.pressCount >= 2
                                     ? "Runs only on the second press inside the multi-click window"
                                     : "Runs on the first press; a double-press binding for this shortcut waits for it") {
-                        Picker("Press count", selection: triggerBinding(\.pressCount)) {
+                        AOMPopUp("Press count", selection: triggerBinding(\.pressCount)) {
                             Text("Single press").tag(1)
                             Text("Double press").tag(2)
                         }
-                        .pickerStyle(.menu)
                     }
                 }
                 if trigger.supportsHold && trigger.keyboardPhase == .keyDown {
@@ -270,12 +267,11 @@ struct TriggerConfigView: View {
                           help: "Stage 1 fires on the click, stage 2 on the deep press, once per press. Stage 2 needs Force Click and haptic feedback turned on in Trackpad settings.",
                           rows: true, expanded: true) {
                 AOMSettingRow("Stage") {
-                    Picker("Stage", selection: Binding(get: { stageKey }, set: { key in
+                    AOMPopUp("Stage", selection: Binding(get: { stageKey }, set: { key in
                         if let next = BTTInputTriggerKinds.kind(for: key) { update { $0.input = .systemEvent(next) } }
                     })) {
                         ForEach(BTTInputTriggerKinds.options, id: \.key) { Text($0.title).tag($0.key) }
                     }
-                    .pickerStyle(.menu)
                 }
             }
         }
@@ -613,7 +609,7 @@ struct ActionConfigView: View {
     private var ifElseGroup: some View {
         AOMEditorGroup("If / Else condition",
                        help: "Add the Then steps with Add Inside… and the Else steps with Add to Else… in this step's menu. The condition is checked after the step delay.") {
-            Picker("Read from", selection: Binding(get: { action.parameters.conditionKind ?? "variable" }, set: { kind in
+            AOMPopUp("Read from", selection: Binding(get: { action.parameters.conditionKind ?? "variable" }, set: { kind in
                 saveAction { $0.parameters.conditionKind = kind }
             })) {
                 Text("Variable").tag("variable")
@@ -628,7 +624,7 @@ struct ActionConfigView: View {
                 TextField("Variable name", text: stringParameter(\.variableName))
                     .textFieldStyle(.aom)
             }
-            Picker("Comparison", selection: Binding(get: { action.parameters.conditionOperator ?? "equals" }, set: { op in
+            AOMPopUp("Comparison", selection: Binding(get: { action.parameters.conditionOperator ?? "equals" }, set: { op in
                 saveAction { $0.parameters.conditionOperator = op }
             })) {
                 ForEach(WorkflowBranchCondition.operators, id: \.id) { entry in
@@ -649,7 +645,7 @@ struct ActionConfigView: View {
                        help: "The window is moved only when this action runs. The area automatically scales across different monitor resolutions.",
                        rows: true) {
             AOMSettingRow("Target display") {
-                Picker("Target display", selection: Binding(get: { action.parameters.snapDisplay ?? "current" }, set: { mode in
+                AOMPopUp("Target display", selection: Binding(get: { action.parameters.snapDisplay ?? "current" }, set: { mode in
                     saveAction { $0.parameters.snapDisplay = mode }
                 })) {
                     Text("Current display").tag("current")
@@ -657,7 +653,6 @@ struct ActionConfigView: View {
                     Text("Next display").tag("next")
                     Text("Display under pointer").tag("pointer")
                 }
-                .pickerStyle(.menu)
             }
             snapSetting("X", key: \.snapX, fallback: 0)
             snapSetting("Y", key: \.snapY, fallback: 0)
@@ -894,10 +889,9 @@ struct ActionConfigView: View {
             optionalCondition("At least displays", key: \.minimumDisplayCount, range: 1...32)
             optionalCondition("At most displays", key: \.maximumDisplayCount, range: 1...32)
             AOMSettingRow("Power") {
-                Picker("Power", selection: stringParameter(\.powerSource)) {
+                AOMPopUp("Power", selection: stringParameter(\.powerSource)) {
                     Text("Any").tag(""); Text("AC power").tag("ac"); Text("Battery").tag("battery")
                 }
-                .pickerStyle(.menu)
             }
         }
     }
@@ -908,7 +902,7 @@ struct ActionConfigView: View {
             Label("Run This Step", systemImage: "play.fill")
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(AOMSoftButtonStyle())
         .disabled(!action.isEnabled || !trigger.canRunEditorSteps)
         .help(action.isEnabled ? "Run this step and its enabled children now. Changes are real." : "Turn on the step to run it.")
         .accessibilityHint("Applies real changes, including enabled child steps.")
@@ -1101,7 +1095,7 @@ struct ScreenTextTriggerRows: View {
         AOMSettingRow("Where", detail: area.rect.map { "Region \(Int($0.width))×\(Int($0.height)) at \(Int($0.minX)), \(Int($0.minY))" },
                       help: "A smaller area is read faster and can't match text elsewhere on the screen.") {
             HStack(spacing: AOMSpace.x2) {
-                Picker("Where", selection: Binding(get: { areaChoice }, set: { choice in
+                AOMPopUp("Where", selection: Binding(get: { areaChoice }, set: { choice in
                     switch choice {
                     case 0: area = .display
                     case 1: area = .frontWindow
@@ -1110,7 +1104,7 @@ struct ScreenTextTriggerRows: View {
                 })) {
                     Text("Whole screen").tag(0); Text("Front window").tag(1); Text("Region").tag(2)
                 }
-                .labelsHidden().pickerStyle(.menu).fixedSize()
+                .labelsHidden().fixedSize()
                 if case .region = area { Button("Pick Again…") { pickRegion() } }
             }
         }

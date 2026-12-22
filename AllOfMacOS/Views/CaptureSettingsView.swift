@@ -130,8 +130,7 @@ struct CaptureSettingsView: View {
     private var formatGroup: some View {
         AOMSection("Format") {
             AOMSettingRow("Image format", help: "PNG is lossless; JPEG and HEIC are smaller.") {
-                AOMPicker("Image Format", selection: $formatRaw, CaptureFormat.allCases) { Text($0.displayName).tag($0.rawValue) }
-                .pickerStyle(.menu)
+                AOMPopUp("Image Format", selection: $formatRaw, CaptureFormat.allCases) { Text($0.displayName).tag($0.rawValue) }
             }
             // 7.37 (R1): said before a capture is saved, not after it fails.
             if format == .webp && !WebPEncoder.isAvailable {
@@ -152,8 +151,7 @@ struct CaptureSettingsView: View {
                 if format == .webp {
                     Text("sRGB (WebP)").foregroundStyle(AOMColor.textSecondary)
                 } else {
-                    AOMPicker("Color Profile", selection: $colorProfile, CaptureColorProfile.allCases) { Text($0.title).tag($0.rawValue) }
-                    .pickerStyle(.menu)
+                    AOMPopUp("Color Profile", selection: $colorProfile, CaptureColorProfile.allCases) { Text($0.title).tag($0.rawValue) }
                 }
             }
         }
@@ -173,21 +171,19 @@ struct CaptureSettingsView: View {
             AOMToggleRow("Hide desktop icons",
                          help: "Temporarily restarts Finder to clear the desktop.", isOn: $hidesDesktopIcons)
             AOMSettingRow("Self-Timer interval", help: "The countdown the Self-Timer capture mode uses.") {
-                Picker("Self-Timer Interval", selection: $selfTimerInterval) {
+                AOMPopUp("Self-Timer Interval", selection: $selfTimerInterval) {
                     // Seconds as "3 s", like Delay every capture below.
                     ForEach(SelfTimerInterval.choices, id: \.self) { Text("\($0) s").tag($0) }
                 }
-                .pickerStyle(.menu)
             }
             AOMSettingRow("Delay every capture",
                           help: "Wait before every capture, not only Self-Timer ones.") {
-                Picker("Delay Every Capture", selection: $selfTimer) {
+                AOMPopUp("Delay Every Capture", selection: $selfTimer) {
                     Text("Off").tag(0)
                     Text("3 s").tag(3)
                     Text("5 s").tag(5)
                     Text("10 s").tag(10)
                 }
-                .pickerStyle(.menu)
             }
         }
     }
@@ -202,8 +198,7 @@ struct CaptureSettingsView: View {
             AOMToggleRow("Freeze screen",
                          help: "Hold the desktop still while you draw the selection.", isOn: $freezeScreen)
             AOMSettingRow("Crosshair mode", help: "Guides while selecting an area.") {
-                AOMPicker("Crosshair Mode", selection: $crosshairModeRaw, CrosshairMode.allCases) { Text($0.displayName).tag($0.rawValue) }
-                .pickerStyle(.menu)
+                AOMPopUp("Crosshair Mode", selection: $crosshairModeRaw, CrosshairMode.allCases) { Text($0.displayName).tag($0.rawValue) }
             }
             AOMToggleRow("Show magnifier",
                          help: "A pixel loupe next to the pointer. Hold ⇧ to show it on demand.", isOn: $showsMagnifier)
@@ -216,39 +211,34 @@ struct CaptureSettingsView: View {
         AOMSection("Screen Recording") {
             AOMSettingRow("Recording format",
                           help: "GIF records up to 120 seconds without audio and keeps its MP4 source.") {
-                Picker("Recording Format", selection: $recordingOutputFormat) {
+                AOMPopUp("Recording Format", selection: $recordingOutputFormat) {
                     Text("MP4").tag("mp4")
                     Text("GIF").tag("gif")
                 }
-                .pickerStyle(.menu)
             }
             Group {
                 AOMSettingRow("GIF frame rate", indent: true) {
-                    AOMPicker("GIF Frame Rate", selection: $recordingGIFFPS, [5, 8, 10, 15, 20, 30], id: \.self) { Text("\($0) fps").tag($0) }
-                    .pickerStyle(.menu)
+                    AOMPopUp("GIF Frame Rate", selection: $recordingGIFFPS, [5, 8, 10, 15, 20, 30], id: \.self) { Text("\($0) fps").tag($0) }
                 }
                 AOMSettingRow("GIF size", indent: true, help: "The longest edge of GIF frames.") {
-                    AOMPicker("GIF Size", selection: gifSize, CaptureSettings.recordingGIFSizeChoices, id: \.self) { Text("\($0) px").tag($0) }
-                    .pickerStyle(.menu)
+                    AOMPopUp("GIF Size", selection: gifSize, CaptureSettings.recordingGIFSizeChoices, id: \.self) { Text("\($0) px").tag($0) }
                 }
                 AOMToggleRow("Loop GIF", help: "Off plays the GIF once.", indent: true, isOn: $gifLoops)
             }
             .aomDependentRows(enabled: recordsGIF)
             AOMSettingRow("Frame rate", help: "Lower rates keep files smaller.") {
-                Picker("Frame Rate", selection: $recordingFPS) {
+                AOMPopUp("Frame Rate", selection: $recordingFPS) {
                     Text("15 fps").tag(15)
                     Text("30 fps").tag(30)
                     Text("60 fps").tag(60)
                 }
-                .pickerStyle(.menu)
             }
             AOMSettingRow("Video quality", help: "Sets the H.264 recording bitrate.") {
-                Picker("Video Quality", selection: $recordingQuality) {
+                AOMPopUp("Video Quality", selection: $recordingQuality) {
                     Text("Compact").tag(1)
                     Text("Standard").tag(2)
                     Text("High").tag(3)
                 }
-                .pickerStyle(.menu)
             }
             AOMToggleRow("Scale Retina videos to 1x",
                          help: "Half the width and height on Retina displays, for smaller files.", isOn: $scalesTo1x)
@@ -288,8 +278,7 @@ struct CaptureSettingsView: View {
                          help: "Highlight clicks during screen recordings.", isOn: $recordingClickIndicators)
             Group {
                 AOMSettingRow("Click style", indent: true) {
-                    AOMPicker("Click Style", selection: clickShape, AOMClickRingStyle.allCases) { Text($0.displayName).tag($0) }
-                    .pickerStyle(.menu)
+                    AOMPopUp("Click Style", selection: clickShape, AOMClickRingStyle.allCases) { Text($0.displayName).tag($0) }
                 }
                 AOMSettingRow("Left click color", indent: true) {
                     AOMHexColorWell("Left Click Color", hex: $clickColorHex, fallback: AOMClickStyle.defaultLeftColor)
@@ -328,12 +317,11 @@ struct CaptureSettingsView: View {
             .aomDependentRows(enabled: recordingCameraOverlay)
             AOMSettingRow("Audio source", detail: recordsGIF ? "GIF has no audio" : nil,
                           help: "Record computer sound, microphone, or both.") {
-                Picker("Audio Source", selection: $recordingAudioSourceRaw) {
+                AOMPopUp("Audio Source", selection: $recordingAudioSourceRaw) {
                     ForEach(RecordingAudioSource.allCases) { source in
                         Text(source.displayName).tag(source.rawValue)
                     }
                 }
-                .pickerStyle(.menu)
                 .disabled(recordsGIF)
             }
             if #available(macOS 15, *) {
@@ -354,11 +342,10 @@ struct CaptureSettingsView: View {
                          isOn: $recordingKeystrokeOverlay)
             Group {
                 AOMSettingRow("Keys to show", indent: true) {
-                    Picker("Keys to Show", selection: $keystrokeAllKeys) {
+                    AOMPopUp("Keys to Show", selection: $keystrokeAllKeys) {
                         Text("Shortcuts Only").tag(false)
                         Text("All Keys").tag(true)
                     }
-                    .pickerStyle(.menu)
                 }
                 AOMSettingRow("Shortcut modifiers", indent: true,
                               help: "Keys pressed with these count as shortcuts. ⇧ also shows capitals and symbols typed with Shift.") {
@@ -367,13 +354,13 @@ struct CaptureSettingsView: View {
                 // "Keystroke" is the section's title already.
                 AOMSettingRow("Position, size and style", indent: true) {
                     HStack(spacing: AOMSpace.x2) {
-                        Picker("Keystroke position", selection: $keystrokePosition) {
+                        AOMPopUp("Keystroke position", selection: $keystrokePosition) {
                             ForEach(KeystrokeOverlayPosition.allCases) { Text($0.displayName).tag($0.rawValue) }
                         }
-                        Picker("Keystroke size", selection: $keystrokeSize) {
+                        AOMPopUp("Keystroke size", selection: $keystrokeSize) {
                             ForEach(KeystrokeOverlaySize.allCases) { Text($0.displayName).tag($0.rawValue) }
                         }
-                        AOMPicker("Keystroke style", selection: $keystrokeStyle, AOMKeystrokeStyle.allCases) { Text($0.displayName).tag($0.rawValue) }
+                        AOMPopUp("Keystroke style", selection: $keystrokeStyle, AOMKeystrokeStyle.allCases) { Text($0.displayName).tag($0.rawValue) }
                     }
                     .pickerStyle(.menu)
                 }
@@ -460,7 +447,7 @@ struct CaptureSettingsView: View {
     /// System Default first; a chosen device that is not connected stays
     /// listed, so the menu shows what will happen (the default is used).
     private func devicePicker(_ title: String, selection: Binding<String>, devices: [RecordingInputDevice]) -> some View {
-        Picker(title, selection: selection) {
+        AOMPopUp(title, selection: selection, fills: true) {
             Text("System Default").tag("")
             if !selection.wrappedValue.isEmpty, !devices.contains(where: { $0.id == selection.wrappedValue }) {
                 Text("Disconnected, using the default").tag(selection.wrappedValue)
@@ -468,7 +455,6 @@ struct CaptureSettingsView: View {
             if !devices.isEmpty { Divider() }
             ForEach(devices) { Text($0.name).tag($0.id) }
         }
-        .pickerStyle(.menu)
         .frame(maxWidth: AOMSize.tileMin)
     }
 
@@ -499,8 +485,7 @@ struct CaptureSettingsView: View {
         AOMSection("After Capture") {
             CaptureUploadSettingsRow()
             AOMSettingRow("Action", help: "What happens the moment a capture completes.") {
-                AOMPicker("Action", selection: $afterActionRaw, AfterCaptureAction.allCases) { Text($0.displayName).tag($0.rawValue) }
-                .pickerStyle(.menu)
+                AOMPopUp("Action", selection: $afterActionRaw, AfterCaptureAction.allCases) { Text($0.displayName).tag($0.rawValue) }
             }
             AOMSettingRow("Save location", detail: (saveDirectory as NSString).abbreviatingWithTildeInPath) {
                 Button("Choose…") { chooseDirectory() }
@@ -509,17 +494,15 @@ struct CaptureSettingsView: View {
             AOMSettingRow("History size",
                           help: historyCapacity == 0 ? "Unpinned history is off; pinned captures are kept."
                                                      : "Up to \(historyCapacity) unpinned captures; pins are kept separately.") {
-                Picker("History Size", selection: $historyCapacity) {
+                AOMPopUp("History Size", selection: $historyCapacity) {
                     ForEach(CaptureHistoryChoices.capacities, id: \.value) { item in Text(item.label).tag(item.value) }
                 }
-                .pickerStyle(.menu)
             }
             AOMSettingRow("Keep unpinned captures",
                           help: "The age and count limits both apply. Pinned captures are kept.") {
-                Picker("Keep Unpinned Captures", selection: $historyRetentionDays) {
+                AOMPopUp("Keep Unpinned Captures", selection: $historyRetentionDays) {
                     ForEach(CaptureHistoryChoices.retention, id: \.value) { item in Text(item.label).tag(item.value) }
                 }
-                .pickerStyle(.menu)
             }
         }
     }
@@ -572,12 +555,11 @@ struct CaptureSettingsView: View {
                     .aomDependentRows(enabled: overlayEnabled)
             }
             AOMSettingRow("Position on screen") {
-                Picker("Position on Screen", selection: $overlayCornerRaw) {
+                AOMPopUp("Position on Screen", selection: $overlayCornerRaw) {
                     ForEach(OverlayCorner.pickerOrder.prefix(2)) { Text($0.positionName).tag($0.rawValue) }
                     Divider()
                     ForEach(OverlayCorner.pickerOrder.dropFirst(2)) { Text($0.positionName).tag($0.rawValue) }
                 }
-                .pickerStyle(.menu)
             }
             AOMToggleRow("Move to active screen",
                          help: "The active screen is the one your pointer is on.", isOn: $overlayActiveDisplay)
@@ -609,14 +591,13 @@ struct CaptureSettingsView: View {
             Group {
                 AOMSettingRow("Action", indent: true,
                               help: "If saving fails, the overlay stays so you can retry.") {
-                    Picker("Auto-Close Action", selection: $overlayAutoCloseSave) {
+                    AOMPopUp("Auto-Close Action", selection: $overlayAutoCloseSave) {
                         Text("Save and Close").tag(true)
                         Text("Close").tag(false)
                     }
-                    .pickerStyle(.menu)
                 }
                 AOMSettingRow("Interval", indent: true) {
-                    Picker("Auto-Close Interval", selection: $overlayInterval) {
+                    AOMPopUp("Auto-Close Interval", selection: $overlayInterval) {
                         ForEach(OverlayAutoCloseInterval.choices, id: \.self) {
                             Text(OverlayAutoCloseInterval.label($0)).tag($0)
                         }
@@ -624,7 +605,6 @@ struct CaptureSettingsView: View {
                             Text(OverlayAutoCloseInterval.label(overlayInterval)).tag(overlayInterval)
                         }
                     }
-                    .pickerStyle(.menu)
                 }
             }
             .aomDependentRows(enabled: autoCloseEnabled.wrappedValue)
@@ -635,11 +615,10 @@ struct CaptureSettingsView: View {
             AOMSettingRow("Save button behavior",
                           help: asksNameOnSave ? "Press with ⌥ (Option) to use the export location without asking."
                                                : "Press with ⌥ (Option) to choose the destination.") {
-                Picker("Save Button Behavior", selection: $asksNameOnSave) {
+                AOMPopUp("Save Button Behavior", selection: $asksNameOnSave) {
                     Text("Save to Export Location").tag(false)
                     Text("Ask for Destination").tag(true)
                 }
-                .pickerStyle(.menu)
             }
         }
     }

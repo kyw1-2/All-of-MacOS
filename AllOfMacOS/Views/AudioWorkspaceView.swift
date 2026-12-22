@@ -278,8 +278,7 @@ struct AudioWorkspaceView: View {
     /// its master switch. Off is a state, not a warning (e.6).
     private var header: some View {
         AOMPageHeader("Audio", subtitle: subtitle, status: mixerStatus,
-                      help: "System Output always controls your Mac. App mixing applies individual volumes, outputs and effects. Turn it off to keep those settings and play directly through macOS.",
-                      active: service.isSupported && service.soundEnabled) {
+                      help: "System Output always controls your Mac. App mixing applies individual volumes, outputs and effects. Turn it off to keep those settings and play directly through macOS.") {
             if service.isSupported { mixSwitch }
         }
     }
@@ -475,6 +474,8 @@ struct AudioWorkspaceView: View {
                 section("Other Running Apps", lists.other, inspecting: inspecting, compact: compact, previewDetail: previewDetail)
                 section("Hidden", lists.hidden, inspecting: inspecting, compact: compact, previewDetail: previewDetail)
             }
+            // The first and last rows' plates stay clear of the card's corners.
+            .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
             .background {
                 RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(AOMColor.group)
             }
@@ -1548,7 +1549,7 @@ private struct OutputEffectsPanel: View {
                 PanelLabel("Equalizer")
                 Toggle("Equalizer", isOn: updates.binding(\.eqEnabled))
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                Picker("Output equalizer preset", selection: updates.binding(\.eqPreset)) {
+                AOMPopUp("Output equalizer preset", selection: updates.binding(\.eqPreset)) {
                     ForEach(Array(AudioEQ.presets.keys.sorted()), id: \.self) { Text($0).tag($0) }
                     if service.eqPreset == "Custom" { Text("Custom").tag("Custom") }
                 }
@@ -1660,7 +1661,7 @@ private struct InputDeviceRow: View {
             HStack(spacing: AOMSpace.x2) {
                 DeviceGlyph(symbol: "mic")
                 DeviceTitle("Input")
-                Picker("Input device", selection: Binding(
+                AOMPopUp("Input device", selection: Binding(
                     get: { input.selectedUID },
                     set: { uid in
                         guard !PresetManager.isUIPreview, !gesture.active,
@@ -1958,12 +1959,10 @@ struct ApplicationAudioRow: View {
         VStack(alignment: .leading, spacing: 0) {
             row(display)
                 .audioRowPadding()
+                // Grey while mixing is off; the plate keeps the page's colour.
+                .saturation(service.soundEnabled ? 1 : 0)
                 .contentShape(Rectangle())
-                .background {
-                    if inspectorShown && isSelected {
-                        AOMRowPlate(selected: true, inset: AOMSpace.x1)
-                    }
-                }
+                .background { AOMRowPlate(selected: inspectorShown && isSelected, inset: AOMSpace.x1 + AOMSpace.x0_5) }
                 .aomCalmHover(radius: AOMRadius.dropZone)
                 // Clicking a row (or a control on it) makes it the inspected app.
                 .simultaneousGesture(TapGesture().onEnded { onSelect() })
@@ -1986,10 +1985,10 @@ struct ApplicationAudioRow: View {
             if expanded && !inspectorShown {
                 ApplicationAudioEffects(app: app, stacked: compact, showsRoute: false)
                     .padding(compact ? AOMSpace.x2 : 0)
+                    .saturation(service.soundEnabled ? 1 : 0)
                     .transition(.opacity)
             }
         }
-        .saturation(service.soundEnabled ? 1 : 0)
         .onChange(of: app.gain) { _, _ in volume = combined }
         .onChange(of: app.overdrive) { _, _ in volume = combined }
         .onChange(of: service.soundEnabled) { _, _ in volume = combined }
@@ -2459,7 +2458,7 @@ private struct ApplicationAudioEffects: View {
                 Toggle("Equalizer for \(app.name)", isOn: Binding(get: { service.appEQEnabled(app.bundleID) },
                                                                     set: { service.setAppEQEnabled($0, bundleID: app.bundleID) }))
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                Picker("Equalizer preset for \(app.name)", selection: Binding(
+                AOMPopUp("Equalizer preset for \(app.name)", selection: Binding(
                     get: { service.appEQPreset(app.bundleID) },
                     set: { service.setAppEQPreset($0, bundleID: app.bundleID) })) {
                     ForEach(Array(AudioEQ.presets.keys.sorted()), id: \.self) { Text($0).tag($0) }
@@ -2616,7 +2615,7 @@ private struct EqualizerSheet: View {
                 }
                 Spacer(minLength: AOMSpace.x3)
                 Toggle("Enabled", isOn: $enabled).toggleStyle(.switch).controlSize(.small)
-                Picker("Preset", selection: $preset) {
+                AOMPopUp("Preset", selection: $preset) {
                     ForEach(Array(AudioEQ.presets.keys.sorted()), id: \.self) { Text($0).tag($0) }
                     if preset == "Custom" { Text("Custom").tag("Custom") }
                 }

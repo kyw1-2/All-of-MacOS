@@ -376,7 +376,7 @@ struct MenuBarLayoutEditor: View {
     }
 
     private var newItemDestination: some View {
-        Picker("New icons go to", selection: Binding(get: { newItems }, set: { setDestination($0) })) {
+        AOMPopUp("New icons go to", selection: Binding(get: { newItems }, set: { setDestination($0) })) {
             ForEach(MenuBarSection.allCases) { section in
                 Label(section.title, systemImage: section.symbol).tag(section)
             }
@@ -445,7 +445,7 @@ struct MenuBarLayoutEditor: View {
         } label: {
             Label("Presets", systemImage: "square.stack.3d.up")
         }
-        .menuStyle(.borderlessButton).fixedSize()
+        .fixedSize()
         .help("Save this layout and switch between layouts")
     }
 
@@ -999,7 +999,7 @@ struct MenuBarItemSettingsList: View {
                 if let locked = lead.lockedReason {
                     Text(locked).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 } else {
-                    Picker("Visibility for \(app.name)", selection: Binding(get: { lead.section }, set: { section in
+                    AOMPopUp("Visibility for \(app.name)", selection: Binding(get: { lead.section }, set: { section in
                         guard !model.busy, !model.mirrorReadOnly, model.items.contains(lead),
                               model.isSample || modules.isOn(.menuBarHider) else { return }
                         model.move(lead.id, to: section)

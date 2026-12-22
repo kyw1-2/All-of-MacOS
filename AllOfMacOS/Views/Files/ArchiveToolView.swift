@@ -245,7 +245,7 @@ struct ArchiveToolView: View {
             Button("Add…") { addSources() }
             Button("Clear") { model.sources = [] }.disabled(model.sources.isEmpty)
             Spacer(minLength: AOMSpace.x2)
-            AOMPicker("Format", selection: $model.format, AOMArchive.Format.allCases) { Text($0.title).tag($0) }
+            AOMPopUp("Format", selection: $model.format, AOMArchive.Format.allCases) { Text($0.title).tag($0) }
             .labelsHidden()
             .fixedSize()
             Button("Create…") { model.create() }

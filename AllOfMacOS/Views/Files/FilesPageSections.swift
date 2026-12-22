@@ -248,10 +248,10 @@ struct FilesShelfSection: View {
                                 detail: items.isEmpty ? nil : items.count.formatted(),
                                 help: "Drop files here, switch apps or desktops, then drag them out. Adding a file leaves the original in place.") {
                     if shelves.count > 1 {
-                        Picker("Shelf", selection: Binding(get: { shelf.activeID }, set: { id in
+                        AOMPopUp("Shelf", selection: Binding(get: { shelf.activeID }, set: { id in
                             guard !PresetManager.isUIPreview, shelf.shelf(id) != nil else { return }
                             FilesShelfPanelController.shared.switchTo(id)
-                        })) {
+                        }), fills: true) {
                             ForEach(shelves) { list in Text(list.name).tag(list.id) }
                         }
                         .labelsHidden()

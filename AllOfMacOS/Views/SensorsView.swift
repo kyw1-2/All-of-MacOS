@@ -76,7 +76,7 @@ struct SensorSettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             AOMSettingRow("Sensor on the menu bar", detail: Self.guidance(for: metric, latest: history.entries.last),
                           showsDivider: false) {
-                Picker("Sensor on the menu bar", selection: $metric) {
+                AOMPopUp("Sensor on the menu bar", selection: $metric) {
                     ForEach(SensorMenuMetric.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()

@@ -76,13 +76,11 @@ struct ClickHintsDetail: View {
 
             AOMSection("Hints") {
                 AOMSettingRow("Label letters", detail: alphabet.wrappedValue.sample) {
-                    AOMPicker("Label letters", selection: alphabet, ClickHintsAlphabet.allCases) { Text($0.title).tag($0) }
-                    .pickerStyle(.menu)
+                    AOMPopUp("Label letters", selection: alphabet, ClickHintsAlphabet.allCases) { Text($0.title).tag($0) }
                     .help("Home Row keeps labels on the keys under your fingers")
                 }
                 AOMSettingRow("Hint size") {
-                    AOMPicker("Hint size", selection: size, ClickHintsSize.allCases) { Text($0.title).tag($0) }
-                    .pickerStyle(.menu)
+                    AOMPopUp("Hint size", selection: size, ClickHintsSize.allCases) { Text($0.title).tag($0) }
                 }
                 AOMToggleRow("Include the menu bar", detail: "The front app's menus get hints too", isOn: $includesMenuBar)
                 AOMToggleRow("Include the Dock", detail: "Dock items get hints too", isOn: $includesDock)

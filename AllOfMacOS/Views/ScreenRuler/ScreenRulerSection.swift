@@ -66,12 +66,11 @@ struct ScreenRulerSection: View {
             AOMToggleRow("Show pixels with points", detail: "On Retina displays, as 120 pt · 240 px", isOn: $showsBothUnits)
             AOMSettingRow("Copy format", detail: copyFormat == .css ? "⌘C copies CSS sizes, in points"
                                                                     : "⌘C copies \(copyFormat.example)") {
-                Picker("Copy format", selection: $copyFormatRaw) {
+                AOMPopUp("Copy format", selection: $copyFormatRaw) {
                     ForEach(ScreenRulerCopyFormat.allCases) { format in
                         Text(format.title).tag(format.rawValue)
                     }
                 }
-                .pickerStyle(.menu)
             }
         }
     }

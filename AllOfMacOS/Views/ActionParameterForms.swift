@@ -182,7 +182,7 @@ struct ActionParameterForm: View {
 
     @ViewBuilder
     private var functionKeyForm: some View {
-        Picker("Key", selection: intBinding(\.functionKeyNumber, default: 1)) {
+        AOMPopUp("Key", selection: intBinding(\.functionKeyNumber, default: 1)) {
             ForEach(1...20, id: \.self) { Text("F\($0)").tag($0) }
         }
         footnote("macOS defines key codes for F1–F20 only; F21–F24 are not available.")
@@ -190,7 +190,7 @@ struct ActionParameterForm: View {
 
     @ViewBuilder
     private var modifierForm: some View {
-        Picker("Modifier", selection: stringBinding(\.modifierKey, default: "command")) {
+        AOMPopUp("Modifier", selection: stringBinding(\.modifierKey, default: "command")) {
             ForEach(ActionParameterValidation.modifierNames, id: \.self) { Text(Self.modifierTitle($0)).tag($0) }
         }
         footnote(action.actionType == .modifierKeyDown
@@ -229,7 +229,7 @@ struct ActionParameterForm: View {
             numberRow("Volume (%)", \.levelPercent, default: 100, range: 0...200)
         }
         if action.actionType == .setAppAudioOutput {
-            Picker("Output", selection: stringBinding(\.audioOutputUID, default: "")) {
+            AOMPopUp("Output", selection: stringBinding(\.audioOutputUID, default: "")) {
                 Text("System Default").tag("")
                 ForEach(AudioOutputService.devices()) { Text($0.name).tag($0.uid) }
             }
@@ -239,7 +239,7 @@ struct ActionParameterForm: View {
 
     @ViewBuilder
     private var keepAwakeForm: some View {
-        Picker("Duration", selection: Binding(
+        AOMPopUp("Duration", selection: Binding(
             get: { action.parameters.keepAwakeMinutes },
             set: { newValue in save { $0.parameters.keepAwakeMinutes = newValue } })) {
             Text("Until turned off").tag(Double?.none)
@@ -309,7 +309,7 @@ struct ActionParameterForm: View {
             AOMSegmented("Unit", selection: stringBinding(\.moveResizeUnit, default: "percent")) {
                 Text("Percent of display").tag("percent"); Text("Pixels").tag("pixels")
             }
-            Picker("Anchor", selection: stringBinding(\.moveResizeAnchor, default: "topLeft")) {
+            AOMPopUp("Anchor", selection: stringBinding(\.moveResizeAnchor, default: "topLeft")) {
                 ForEach(ActionParameterValidation.anchors, id: \.self) { Text(Self.anchorTitle($0)).tag($0) }
             }
             numberRow(percent ? "X offset (%)" : "X offset (px)", \.moveResizeX, default: 0, range: -100_000...100_000)
@@ -317,7 +317,7 @@ struct ActionParameterForm: View {
             optionalNumberRow(percent ? "Width (%)" : "Width (px)", \.moveResizeWidth, fallback: percent ? 50 : 800, range: 1...100_000)
             optionalNumberRow(percent ? "Height (%)" : "Height (px)", \.moveResizeHeight, fallback: percent ? 100 : 600, range: 1...100_000)
             windowPicker
-            Picker("Display", selection: stringBinding(\.snapDisplay, default: "current")) {
+            AOMPopUp("Display", selection: stringBinding(\.snapDisplay, default: "current")) {
                 Text("Window's display").tag("current"); Text("Primary display").tag("primary")
                 Text("Next display").tag("next"); Text("Display under pointer").tag("pointer")
             }
@@ -359,7 +359,7 @@ struct ActionParameterForm: View {
     private var customClick: some View {
         let p = action.parameters
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            Picker("Button", selection: intBinding(\.clickButton, default: 0)) {
+            AOMPopUp("Button", selection: intBinding(\.clickButton, default: 0)) {
                 Text("Left").tag(0); Text("Right").tag(1); Text("Middle").tag(2)
                 ForEach(3...8, id: \.self) { Text("Button \($0 + 1)").tag($0) }
             }
@@ -436,7 +436,7 @@ struct ActionParameterForm: View {
             Slider(value: doubleBinding(\.speechRate, default: Double(AVSpeechUtteranceDefaultSpeechRate)), in: 0.1...1, step: 0.05) { Text("Rate") }
             Text("Rate \(String(format: "%.2f", action.parameters.speechRate ?? Double(AVSpeechUtteranceDefaultSpeechRate)))")
                 .font(AOMFont.callout.monospacedDigit())
-            Picker("Voice", selection: stringBinding(\.speechVoiceID, default: "")) {
+            AOMPopUp("Voice", selection: stringBinding(\.speechVoiceID, default: "")) {
                 Text("System default").tag("")
                 ForEach(AVSpeechSynthesisVoice.speechVoices().sorted { $0.name < $1.name }, id: \.identifier) { voice in
                     Text("\(voice.name) (\(voice.language))").tag(voice.identifier)
@@ -468,7 +468,7 @@ struct ActionParameterForm: View {
         let p = action.parameters
         let condition = p.waitCondition ?? "appRunning"
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            Picker("Wait until", selection: stringBinding(\.waitCondition, default: "appRunning")) {
+            AOMPopUp("Wait until", selection: stringBinding(\.waitCondition, default: "appRunning")) {
                 Text("An app is running").tag("appRunning"); Text("An app is frontmost").tag("appFrontmost")
                 Text("An app quits").tag("appQuit")
                 Text("A file or folder exists").tag("fileExists"); Text("A file or folder is gone").tag("fileGone")

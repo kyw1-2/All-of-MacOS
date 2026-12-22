@@ -181,17 +181,15 @@ struct HeadphoneEQCard: View {
     }
 
     private var outputPicker: some View {
-        AOMPicker("Output", selection: $deviceUID, devices) { device in Text(device.name).tag(device.uid) }
-        .pickerStyle(.menu)
+        AOMPopUp("Output", selection: $deviceUID, devices) { device in Text(device.name).tag(device.uid) }
         .accessibilityLabel("Output device")
     }
 
     private var curvePicker: some View {
-        Picker("Curve", selection: $assigned) {
+        AOMPopUp("Curve", selection: $assigned) {
             Text("None").tag("")
             ForEach(names, id: \.self) { name in Text(name).tag(name) }
         }
-        .pickerStyle(.menu)
         .accessibilityLabel("EQ curve for this output")
     }
 

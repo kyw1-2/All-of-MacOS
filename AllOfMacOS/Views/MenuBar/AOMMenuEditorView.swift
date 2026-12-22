@@ -590,7 +590,7 @@ struct AOMMenuEditorView: View {
                         .id(id)
                         if entry.kind == .command {
                             let groups = menuEntries.filter { $0.kind == .group }
-                            Picker("In group", selection: Binding(get: { inspected.parentID }, set: { group in
+                            AOMPopUp("In group", selection: Binding(get: { inspected.parentID }, set: { group in
                                 guard target == .menu, selection == id,
                                       let current = AOMMenuDraftOps.inspect(id, in: menuEntries),
                                       current.parentID == inspected.parentID else { return }

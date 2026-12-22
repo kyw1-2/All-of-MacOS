@@ -529,57 +529,40 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     }
 
     /// `--aom-preview-menubar-sample`: a full reading for Seoul, no network.
-    func loadSample() {
+    /// A winter's day in Seoul on this Mac's clock: "now" is the hour it is,
+    /// so the sky, the day's bar, the panel and the menu bar all agree.
+    func loadSample(now: Date = Date()) {
         let seoul = WeatherCity(id: 1835848, name: "서울특별시", admin: "Seoul", country: "South Korea", timezone: "Asia/Seoul",
                                 latitude: 37.566, longitude: 126.978)
         city = seoul
-        let hours = (0..<13).map { index in
-            WeatherHour(time: String(format: "2026-11-22T%02d:00", (16 + index) % 24), temperature: 4.4 - Double(index) * 0.6,
-                        rain: [0, 0, 10, 20, 40, 60, 40, 20, 10, 0, 0, 0, 0][index], code: [0, 1, 2, 3, 61, 61, 3, 2, 1, 0, 0, 0, 0][index],
-                        isDay: index < 2)
+        problem = nil
+        let warmth: [Double] = [-4, -4, -5, -5, -6, -6, -6, -6, -5, -3, -1, 1, 3, 4, 5, 5, 4, 2, 1, 0, -1, -2, -3, -4]
+        let start = Calendar.current.startOfDay(for: now), hour = Calendar.current.component(.hour, from: now)
+        let stamp = AOMFormatters.date("yyyy-MM-dd'T'HH:mm", timeZone: TimeZone(identifier: seoul.timezone) ?? .current)
+        // Today and half of tomorrow.
+        let timeline = (0..<37).map { index in
+            let clock = index % 24
+            return WeatherHour(time: stamp.string(from: start.addingTimeInterval(Double(index) * 3600)), temperature: warmth[clock],
+                               rain: (14...16).contains(clock) ? 60 : 0,
+                               code: (14...16).contains(clock) ? 61 : [12, 13, 18, 19].contains(clock) ? 2 : clock == 17 ? 3 : 0,
+                               isDay: (8..<18).contains(clock))
         }
-        // Today's bar: a whole day on this Mac's clock, whatever the date.
-        let zone = TimeZone(identifier: seoul.timezone) ?? .current
-        let start = Calendar.current.startOfDay(for: Date())
-        let stamp = AOMFormatters.date("yyyy-MM-dd'T'HH:mm", timeZone: zone)
-        let warmth: [Double] = [-4, -4, -5, -5, -6, -6, -6, -6, -5, -3, -1, 1, 3, 4, 5, 5, 4, 2, 1, 0, -1, -2, -3, -4, -5]
-        let timeline = warmth.indices.map { hour in
-            WeatherHour(time: stamp.string(from: start.addingTimeInterval(Double(hour) * 3600)), temperature: warmth[hour],
-                        rain: (14...16).contains(hour) ? 60 : 0,
-                        code: (14...16).contains(hour) ? 61 : [12, 13, 18, 19].contains(hour) ? 2 : hour == 17 ? 3 : 0,
-                        isDay: (8..<18).contains(hour))
-        }
-        let days = [("2026-11-22", 0, 9.1, -1.2, 10), ("2026-11-23", 61, 7.4, 0.8, 70), ("2026-11-24", 3, 5.0, -2.5, 20),
-                    ("2026-11-25", 71, 1.2, -6.1, 60), ("2026-11-26", 1, 3.3, -4.8, 0), ("2026-11-27", 2, 6.0, -1.0, 10),
-                    ("2026-11-28", 0, 8.2, 0.4, 0)].map { WeatherDay(date: $0.0, code: $0.1, high: $0.2, low: $0.3, rain: $0.4) }
-        var sample = WeatherReading(cityID: seoul.id, temperature: 4.4, feelsLike: 1.1, code: 0, isDay: true, low: -1.2, high: 9.1,
-                                    rainChance: 10, fetchedAt: Date(), unit: .celsius,
-                                    nextHours: hours.map(\.temperature), nextRain: hours.compactMap(\.rain))
+        let ahead = Array(timeline[hour..<(hour + 13)]), current = timeline[hour]
+        let day = { (offset: Int) in String(stamp.string(from: start.addingTimeInterval(Double(offset) * 86_400 + 43_200)).prefix(10)) }
+        let week: [(code: Int, high: Double, low: Double, rain: Int)] = [
+            (61, 5, -6, 60), (61, 7.4, 0.8, 70), (3, 5, -2.5, 20), (71, 1.2, -6.1, 60), (1, 3.3, -4.8, 0), (2, 6, -1, 10), (0, 8.2, 0.4, 0)]
+        var sample = WeatherReading(cityID: seoul.id, temperature: current.temperature, feelsLike: current.temperature - 3, code: current.code,
+                                    isDay: current.isDay, low: warmth.min(), high: warmth.max(), rainChance: 60, fetchedAt: now, unit: .celsius,
+                                    nextHours: ahead.map(\.temperature), nextRain: ahead.compactMap(\.rain))
         sample.humidity = 56
         sample.windSpeed = 4.3
         sample.windDirection = 246
         sample.uvIndex = 3.1
-        sample.sunrise = "2026-11-22T07:18"
-        sample.sunset = "2026-11-22T17:16"
-        sample.hours = hours
-        sample.days = days
+        sample.sunrise = day(0) + "T07:43"
+        sample.sunset = day(0) + "T17:17"
+        sample.hours = ahead
+        sample.days = week.enumerated().map { WeatherDay(date: day($0.offset), code: $0.element.code, high: $0.element.high, low: $0.element.low, rain: $0.element.rain) }
         sample.timeline = timeline
-        reading = sample
-        problem = nil
-    }
-
-    /// Today's previews: the same city, with "now" taken from the sampled day.
-    func loadTodaySample(now: Date = Date()) {
-        loadSample()
-        guard var sample = reading, let city, let rows = sample.timeline,
-              let row = WeatherTimeline.hours(rows, zone: TimeZone(identifier: city.timezone) ?? .current, day: now)[Calendar.current.component(.hour, from: now)]
-        else { return }
-        sample.temperature = row.temperature
-        sample.feelsLike = row.temperature - 3
-        sample.code = row.code
-        sample.isDay = row.isDay
-        sample.high = rows.map(\.temperature).max()
-        sample.low = rows.map(\.temperature).min()
         reading = sample
     }
 

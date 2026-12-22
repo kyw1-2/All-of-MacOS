@@ -113,7 +113,7 @@ struct AOMMainShell<Content: View>: View {
         .onGeometryChange(for: Bool.self, of: { $0.size.width >= AOMSize.drawerSideBySideMinimum }) { fits in
             roomForInspector = fits
         }
-        .background { detailBackdrop }
+        .background { AOMWorkspaceBackground() }
         .modifier(AOMShellTitle())
         .toolbar { shellToolbar(launcherKeys: launcherKeys) }
     }
@@ -131,16 +131,6 @@ struct AOMMainShell<Content: View>: View {
             page.safeAreaBar(edge: .bottom, spacing: 0) { AOMActionBar(nativeEdge: true) }
         } else {
             page.safeAreaInset(edge: .bottom, spacing: 0) { AOMActionBar() }
-        }
-    }
-
-    @ViewBuilder private var detailBackdrop: some View {
-        if #available(macOS 26.0, *) {
-            // Extend the canvas only, never text or interactive controls.
-            AOMColor.canvas.backgroundExtensionEffect()
-                .accessibilityHidden(true).allowsHitTesting(false)
-        } else {
-            AOMWorkspaceBackground()
         }
     }
 
@@ -437,13 +427,7 @@ struct AOMSidebar: View, Equatable {
     }
 
     private var settingsButton: some View {
-        Button { openSettings() } label: {
-            Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
-                .foregroundStyle(.secondary)
-                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
+        AOMIconButton("gearshape", label: "Settings") { openSettings() }
         .help("Settings (⌘,)")
         .aomCoachAnchor("shell.settings")
     }
@@ -468,22 +452,12 @@ struct AOMSidebar: View, Equatable {
     /// Favorites, the icon rail and the setup guide: rarely used, so behind
     /// one button instead of three.
     private func moreMenu(_ pinned: [AOMMainTab]) -> some View {
-        Menu {
+        AOMIconMenu(help: "Favorites, icon sidebar and the setup guide") {
             Menu("Favorites (\(pinned.count) of \(AOMSidebarFavorites.limit))") { favoriteChoices(pinned) }
             Button("Icon Sidebar") { withAnimation(AOMMotion.panelCurve) { rail.toggle() } }
             Divider()
             Button("Setup Guide") { AOMGuideRequest.shared.show() }
-        } label: {
-            Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
-                .foregroundStyle(.secondary)
-                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                .contentShape(Rectangle())
         }
-        .tint(.secondary)
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Favorites, icon sidebar and the setup guide")
         .aomCoachAnchor("home.setupGuide")
         // ⌘S works with the menu closed.
         .background { railToggle.opacity(0).frame(width: 0, height: 0).accessibilityHidden(true) }

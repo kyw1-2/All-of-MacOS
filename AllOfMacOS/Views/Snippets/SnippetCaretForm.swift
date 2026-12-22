@@ -244,8 +244,7 @@ struct SnippetCaretFormView: View {
                 .focused($focused, equals: field.name)
                 .onAppear { if first { focused = field.name } }
         case .choice(let options, _):
-            AOMPicker(field.name, selection: binding(field.name), options, id: \.self) { Text($0.isEmpty ? "(nothing)" : $0).tag($0) }
-            .pickerStyle(.menu)
+            AOMPopUp(field.name, selection: binding(field.name), options, id: \.self) { Text($0.isEmpty ? "(nothing)" : $0).tag($0) }
         case .optional:
             Toggle(field.name, isOn: Binding(
                 get: { SnippetField.isOn(form.values[field.name], default: false) },

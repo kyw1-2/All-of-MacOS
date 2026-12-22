@@ -316,8 +316,8 @@ struct AnnotationBackgroundPanel: View {
                 }
             }
             section("Ratio") {
-                Picker("Ratio", selection: Binding(get: { background.ratio },
-                                                   set: { ratio in change { $0.ratio = ratio } })) {
+                AOMPopUp("Ratio", selection: Binding(get: { background.ratio },
+                                                   set: { ratio in change { $0.ratio = ratio } }), fills: true) {
                     ForEach(AnnotationBackground.Ratio.allCases) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()

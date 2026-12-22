@@ -178,7 +178,7 @@ struct AOMNowPage: View {
         }
         .onAppear {
             source.refresh()
-            if PresetManager.isUIPreview { weather.loadTodaySample() } else { weather.refreshForToday() }
+            if PresetManager.isUIPreview { weather.loadSample() } else { weather.refreshForToday() }
             DispatchQueue.main.async { entryFocused = true }
         }
         .onChange(of: weather.current == nil) { _, _ in DispatchQueue.main.async { actions.resized() } }

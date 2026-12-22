@@ -97,8 +97,7 @@ struct FilesPage: View {
         let status = moduleOn ? AOMStatus("On", tone: .success) : AOMStatus("Off", tone: .neutral)
         return AOMPage {
             AOMPageHeader("Shelf and Places", subtitle: state.subtitle, status: status,
-                          help: "Files puts folders one click away in every Open and Save dialog, holds dragged files on a shelf while you switch apps, and lists the newest downloads and screenshots.",
-                          active: moduleOn) {
+                          help: "Files puts folders one click away in every Open and Save dialog, holds dragged files on a shelf while you switch apps, and lists the newest downloads and screenshots.") {
                 Button {
                     FilesModule.showShelf()
                 } label: {
@@ -127,14 +126,12 @@ struct FilesPage: View {
             // Stage a file, or open the folder where the work already is.
             FilesShelfSection(settings: settings, shelf: shelf, toast: toast, openShortcutSettings: openShortcutSettings,
                               quickLook: quickLook)
+            FilesToolDirectory(model: tools)
             FilesAdaptiveColumns(minimumColumnWidth: 316) {
                 FilesRecentSection(recent: recent, scope: recentBinding, files: recentFiles,
                                    toast: toast, quickLook: quickLook,
                                    selection: selection, onSelect: { selection = $0 })
-                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    favoritesSection
-                    FilesToolDirectory(model: tools)
-                }
+                favoritesSection
             }
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {

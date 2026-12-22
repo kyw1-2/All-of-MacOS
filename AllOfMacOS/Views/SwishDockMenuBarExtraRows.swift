@@ -32,11 +32,10 @@ struct SwishDockMenuBarExtraRows: View {
                 AOMToggleRow("Menu bar: tap to scroll to the top", indent: true, isOn: $scrollToTop)
                     .help(Self.scrollToTopHelp)
                 AOMSettingRow("Menu bar: tap, hold and scroll", indent: true) {
-                    Picker("Menu bar: tap, hold and scroll", selection: $switcher) {
+                    AOMPopUp("Menu bar: tap, hold and scroll", selection: $switcher) {
                         Text("Window switcher").tag(TrackpadUtilityGestures.SwitcherMode.windows.rawValue)
                         Text("App switcher (⌘-Tab)").tag(TrackpadUtilityGestures.SwitcherMode.apps.rawValue)
                     }
-                    .pickerStyle(.menu)
                 }
                 .help(Self.switcherHelp)
             }

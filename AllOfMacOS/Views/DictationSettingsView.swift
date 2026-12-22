@@ -13,9 +13,9 @@ struct DictationSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            AOMPicker("Global shortcut", selection: $shortcut, DictationSettings.Shortcut.allCases, id: \.self) { Text($0.title).tag($0) }
+            AOMPopUp("Global shortcut", selection: $shortcut, DictationSettings.Shortcut.allCases, id: \.self) { Text($0.title).tag($0) }
             if !dictation.shortcutStatus.isEmpty { Text(dictation.shortcutStatus).font(AOMFont.caption) }
-            Picker("Language", selection: $language) {
+            AOMPopUp("Language", selection: $language) {
                 Text("Follow the keyboard input source").tag("auto")
                 Text("한국어").tag("ko-KR")
                 Text("English (US)").tag("en-US")
@@ -28,7 +28,7 @@ struct DictationSettingsView: View {
                     HStack {
                         Text(NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.deletingPathExtension().lastPathComponent ?? id)
                             .lineLimit(1)
-                        Picker("Style", selection: Binding(get: { styles[id] ?? "natural" }, set: { styles[id] = $0 })) {
+                        AOMPopUp("Style", selection: Binding(get: { styles[id] ?? "natural" }, set: { styles[id] = $0 })) {
                             ForEach(DictationSettings.Style.allCases) { Text($0.title).tag($0.rawValue) }
                         }
                         Button("Remove") { styles[id] = nil }

@@ -66,7 +66,7 @@ struct SmartPinboardRulesSheet: View {
             HStack(spacing: AOMSpace.x2) {
                 TextField("Rule Name", text: rule.name)
                     .textFieldStyle(.aom)
-                Picker("Match", selection: rule.matchAll) {
+                AOMPopUp("Match", selection: rule.matchAll) {
                     Text("All Conditions").tag(true)
                     Text("Any Condition").tag(false)
                 }
@@ -107,7 +107,7 @@ struct SmartPinboardRulesSheet: View {
 
     private func conditionRow(_ condition: Binding<SmartPinboardCondition>, remove: @escaping () -> Void) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            Picker("Condition", selection: condition.field) {
+            AOMPopUp("Condition", selection: condition.field, fills: true) {
                 ForEach(SmartPinboardCondition.Field.allCases) { Text($0.title).tag($0) }
             }
             .labelsHidden()
@@ -117,7 +117,7 @@ struct SmartPinboardRulesSheet: View {
             }
             switch condition.wrappedValue.field {
             case .kind:
-                Picker("Kind", selection: condition.value) {
+                AOMPopUp("Kind", selection: condition.value) {
                     ForEach(ClipboardEntry.Kind.allCases) { Text($0.displayName).tag($0.rawValue) }
                 }
                 .labelsHidden()

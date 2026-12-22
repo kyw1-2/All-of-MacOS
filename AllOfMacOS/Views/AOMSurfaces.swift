@@ -391,24 +391,24 @@ struct AOMWorkspaceBackground: View {
     @AppStorage(AOMTranslucency.defaultsKey) private var translucent = AOMTranslucency.defaultOn
     @AppStorage(AOMTranslucency.levelKey) private var levelName = AOMTranslucency.Level.balanced.rawValue
 
-    /// 6.5 (Raycast's window): the desktop seen through the window, a soft
-    /// accent light from the top corner; the pages lay their canvas tint on
-    /// top. The opaque canvas otherwise.
+    /// 6.5: the desktop seen through the window; the pages lay their canvas
+    /// tint on top. The opaque canvas otherwise, which macOS 26 also draws
+    /// under a floating sidebar.
+    /// 9.0: on macOS 26 and later too. Since 8.16 the window there was solid
+    /// and the page a grey material over it, whatever the setting said.
     var body: some View {
         Group {
             if translucent && !reduceTransparency && contrast != .increased {
-                ZStack {
-                    VisualEffectBackground(material: (AOMTranslucency.Level(rawValue: levelName) ?? .balanced).material,
-                                           blendingMode: .behindWindow, state: .followsWindowActiveState)
-                    // 7.30: no accent or brand light on the chrome — Linear's 2024
-                    // redesign took the blue out of its chrome for a neutral,
-                    // timeless look; the desktop shows through the material alone.
-                }
+                VisualEffectBackground(material: (AOMTranslucency.Level(rawValue: levelName) ?? .balanced).material,
+                                       blendingMode: .behindWindow, state: .followsWindowActiveState)
+                    .ignoresSafeArea()
+            } else if #available(macOS 26.0, *) {
+                AOMColor.canvas.backgroundExtensionEffect()
             } else {
-                AOMColor.canvas
+                AOMColor.canvas.ignoresSafeArea()
             }
         }
-        .ignoresSafeArea()
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
@@ -465,22 +465,11 @@ private struct AOMPageTint: View {
         }
     }
 
-    @ViewBuilder
+    /// The canvas laid over the window's blur, solid without it.
     private var ground: some View {
-        if #available(macOS 26.0, *) {
-            // Content never introduces a second Liquid Glass layer.
-            if translucent && !reduceTransparency && contrast != .increased {
-                Rectangle().fill(.regularMaterial)
-            } else {
-                AOMColor.canvas
-            }
-        } else {
-            let dark = colorScheme == .dark
-            let alpha = AOMTranslucency.pageAlpha(enabled: translucent, reduceTransparency: reduceTransparency,
-                                                  increaseContrast: contrast == .increased, dark: dark,
-                                                  level: AOMTranslucency.Level(rawValue: levelName) ?? .balanced)
-            AOMColor.canvas.opacity(Double(alpha))
-        }
+        AOMColor.canvas.opacity(Double(AOMTranslucency.pageAlpha(
+            enabled: translucent, reduceTransparency: reduceTransparency, increaseContrast: contrast == .increased,
+            dark: colorScheme == .dark, level: AOMTranslucency.Level(rawValue: levelName) ?? .balanced)))
     }
 }
 

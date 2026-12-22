@@ -50,7 +50,7 @@ struct PresenterSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("Drawings fade after", selection: $fade) {
+            AOMPopUp("Drawings fade after", selection: $fade, fills: true) {
                 Text("Never").tag(0.0)
                 Text("2 seconds").tag(2.0)
                 Text("5 seconds").tag(5.0)

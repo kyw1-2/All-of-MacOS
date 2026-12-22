@@ -89,7 +89,7 @@ struct MenuBarGeneralPane: View {
         .disabled(!on)
         AOMSection("Automatically Rehide") {
             AOMSettingRow("Hide again after", detail: "Waits while a menu is open or the pointer is on the menu bar", symbol: "arrow.uturn.backward") {
-                Picker("Hide again after", selection: rehide.binding) {
+                AOMPopUp("Hide again after", selection: rehide.binding) {
                     ForEach(MenuBarHider.rehideChoices, id: \.self) { Text($0 == 0 ? "Never" : "\(Int($0)) s").tag($0) }
                 }
                 .labelsHidden().fixedSize()
@@ -104,7 +104,7 @@ struct MenuBarGeneralPane: View {
         .disabled(!on)
         AOMSection("AOM Menu Bar Item") {
             AOMSettingRow("Menu bar icon", detail: "The button that shows and hides the icons", symbol: "photo") {
-                Picker("Menu bar icon", selection: icon.binding) {
+                AOMPopUp("Menu bar icon", selection: icon.binding) {
                     ForEach(MenuBarPrefs.ToggleIcon.allCases) { choice in
                         Label(choice.title, systemImage: choice.symbols.collapsed).tag(choice)
                     }
@@ -126,7 +126,7 @@ struct MenuBarGeneralPane: View {
         }
         AOMSection("Displays") {
             AOMSettingRow("Show all menu bar items when the active screen is wider than", symbol: "display") {
-                Picker("Wider than", selection: wide.binding) {
+                AOMPopUp("Wider than", selection: wide.binding) {
                     Text("Off").tag(0.0)
                     Text("1920 pt").tag(1920.0)
                     Text("2560 pt").tag(2560.0)
@@ -144,7 +144,7 @@ struct MenuBarGeneralPane: View {
     }
 
     private func seconds(_ value: Binding<Double>, _ choices: [Double]) -> some View {
-        AOMPicker("Seconds", selection: value, choices, id: \.self) { Text($0 == 0 ? "None" : "\($0.formatted()) s").tag($0) }
+        AOMPopUp("Seconds", selection: value, choices, id: \.self) { Text($0 == 0 ? "None" : "\($0.formatted()) s").tag($0) }
         .labelsHidden().fixedSize()
     }
 
@@ -209,7 +209,7 @@ struct MenuBarBarPane: View {
             AOMToggleRow("Show the Bar at the mouse", detail: "Otherwise under ❮", symbol: "cursorarrow", isOn: atMouse.binding)
             AOMToggleRow("Hide the Bar when your pointer leaves it", symbol: "rectangle.portrait.and.arrow.right", isOn: autohide.binding)
             AOMSettingRow("After", symbol: "timer", indent: true) {
-                AOMPicker("After", selection: leave.binding, [0.5, 1, 2, 3, 5], id: \.self) { Text("\($0.formatted()) s").tag($0) }
+                AOMPopUp("After", selection: leave.binding, [0.5, 1, 2, 3, 5], id: \.self) { Text("\($0.formatted()) s").tag($0) }
                 .labelsHidden().fixedSize()
             }
             .disabled(!autohide.binding.wrappedValue)
@@ -279,7 +279,7 @@ struct MenuBarHotkeysPane: View {
                         }
                     }
                 } label: { Label("Add menu bar item hot key", systemImage: "plus") }
-                .menuStyle(.borderlessButton).fixedSize()
+                .fixedSize()
                 Spacer()
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
@@ -328,7 +328,7 @@ struct MenuBarHotkeysPane: View {
         HStack {
             itemLabel(key, fallback: title)
             recorder(id, title: title, saved: saved).frame(width: 262)
-            Picker("Activation", selection: Binding(get: { activation }, set: choose)) {
+            AOMPopUp("Activation", selection: Binding(get: { activation }, set: choose), fills: true) {
                 ForEach(MenuBarHotkeys.Activation.allCases) { Text($0.title).tag($0) }
             }
             .labelsHidden().frame(width: 210)
@@ -410,7 +410,7 @@ struct MenuBarAdvancedPane: View {
                          detail: "The menu bar can't fit them beside the notch or the app's menus", symbol: "rectangle.compress.vertical",
                          isOn: noRoom.binding)
             AOMSettingRow("Delay before hiding temporarily shown menu bar items from the Bar", symbol: "hourglass") {
-                AOMPicker("Delay", selection: temporary.binding, [2.0, 5, 10, 15, 30, 60], id: \.self) { Text("\(Int($0)) Seconds").tag($0) }
+                AOMPopUp("Delay", selection: temporary.binding, [2.0, 5, 10, 15, 30, 60], id: \.self) { Text("\(Int($0)) Seconds").tag($0) }
                 .labelsHidden().fixedSize()
             }
             if !MenuBarHider.shared.native {
@@ -595,7 +595,7 @@ struct MenuBarAOMMenuPane: View {
                          isOn: liveStatus.binding)
             AOMSettingRow("Pinned value", detail: "Stays beside the icon even when nothing is running.",
                           symbol: "pin", help: "Choosing Weather also turns on Inside AOM's Icon in Weather.") {
-                AOMPicker("Pinned value", selection: pinned.binding, AOMMenuBarStatus.Pinned.allCases) { Text($0.title).tag($0) }
+                AOMPopUp("Pinned value", selection: pinned.binding, AOMMenuBarStatus.Pinned.allCases) { Text($0.title).tag($0) }
                 .labelsHidden().fixedSize()
             }
         }
@@ -665,7 +665,7 @@ struct MenuBarAOMMenuPane: View {
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Edit Panel…") { AOMMenuEditorNavigation.open(target: .panel) }
-                .buttonStyle(.borderedProminent)
+                .aomPrimaryButton()
             Text("Right-click").font(AOMFont.body.weight(.medium))
                 .padding(.top, AOMSpace.x1)
             Text(menuStore.layout.menu == nil ? "Standard commands" : "Custom commands and groups")

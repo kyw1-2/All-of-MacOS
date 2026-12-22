@@ -270,9 +270,15 @@ private struct AOMPageToolbar<Items: ToolbarContent>: ViewModifier {
     @ObservedObject var activity: AOMPageActivity
 
     func body(content: Content) -> some View {
-        content.toolbar {
-            if activity.isActive { items }
-        }
+        content
+            .aomButtonDefaults()
+            .toolbar {
+                if activity.isActive { items }
+            }
+            // Toolbar items take the styles set round the page, and the soft
+            // button's fill would sit inside the system's own glass capsule.
+            .buttonStyle(.automatic)
+            .menuStyle(.automatic)
     }
 }
 

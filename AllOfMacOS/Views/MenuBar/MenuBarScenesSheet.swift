@@ -101,7 +101,7 @@ struct MenuBarScenesSheet: View {
             Image(systemName: "arrow.right")
                 .aomText(AOMFont.caption, AOMColor.textGuide)
                 .accessibilityHidden(true)
-            Picker("Preset", selection: scene.presetName) {
+            AOMPopUp("Preset", selection: scene.presetName, fills: true) {
                 ForEach(presets) { Text($0.name).tag($0.name) }
                 if !presets.contains(where: { $0.name == current.presetName }) {
                     Text("\(current.presetName) (deleted)").tag(current.presetName)
@@ -137,7 +137,7 @@ struct MenuBarScenesSheet: View {
             }
         case .schedule(let days, let start, let end):
             HStack(spacing: AOMSpace.x1) {
-                Picker("Days", selection: Binding(get: { Self.dayChoice(days) },
+                AOMPopUp("Days", selection: Binding(get: { Self.dayChoice(days) },
                                                   set: { scene.wrappedValue.trigger = .schedule(days: $0.days, start: start, end: end) })) {
                     ForEach(DayChoice.allCases) { Text($0.title).tag($0) }
                 }

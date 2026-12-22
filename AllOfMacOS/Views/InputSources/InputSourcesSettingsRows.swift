@@ -133,7 +133,7 @@ struct InputSourcesRulesRows: View {
                 .font(AOMFont.body).foregroundStyle(AOMColor.text).lineLimit(1)
                 .help(rule.bundleID)
             Spacer(minLength: AOMSpace.x3)
-            Picker("Input source for \(rule.appName)", selection: Binding(
+            AOMPopUp("Input source for \(rule.appName)", selection: Binding(
                 get: { rule.inputSourceID }, set: { model.set($0, for: rule) })) {
                 ForEach(model.sources) { Text($0.name).tag($0.id) }
                 if let missing = InputSourcesSettingsModel.missingSourceLabel(for: rule.inputSourceID, in: model.sources) {
@@ -190,7 +190,7 @@ struct InputSourcesFallbackRow: View {
 
     var body: some View {
         HubRowShell(icon: "keyboard", tint: .indigo, title: "Other apps", subtitle: "") {
-            Picker("Other apps", selection: $model.fallback) {
+            AOMPopUp("Other apps", selection: $model.fallback) {
                 Text("Leave As Is").tag("")
                 ForEach(model.sources) { Text($0.name).tag($0.id) }
                 if !model.fallback.isEmpty,
@@ -225,7 +225,7 @@ struct InputSourcesBadgeRow: View {
                     .toggleStyle(AOMRowSwitchStyle())
             }
             HStack(spacing: AOMSpace.x2) {
-                AOMPicker("Where", selection: $position, InputSourceBadgePosition.allCases) { Text($0.title).tag($0) }
+                AOMPopUp("Where", selection: $position, InputSourceBadgePosition.allCases) { Text($0.title).tag($0) }
                 .fixedSize()
                 Spacer(minLength: AOMSpace.x3)
                 Button("Preview") {

@@ -34,8 +34,7 @@ struct MicMuteSection: View {
                              help: "While the microphone is muted, holding the key opens it; letting go mutes it again. Needs Accessibility, which AOM already uses for gestures.",
                              isOn: $mic.pushToTalkEnabled)
                 AOMSettingRow("Key to hold", indent: true) {
-                    AOMPicker("Key to hold", selection: $mic.pushToTalkKey, MicPushToTalkKey.allCases) { Text($0.title).tag($0) }
-                    .pickerStyle(.menu)
+                    AOMPopUp("Key to hold", selection: $mic.pushToTalkKey, MicPushToTalkKey.allCases) { Text($0.title).tag($0) }
                 }
                 .disabled(!mic.pushToTalkEnabled)
                 if mic.pushToTalkEnabled && !accessibilityTrusted {

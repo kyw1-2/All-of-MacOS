@@ -65,7 +65,6 @@ struct ClipboardIntelligenceSettingsView: View {
                         Button(client.rawValue) { connecting = .init(client: client, name: client.rawValue) }
                     }
                 }
-                .menuStyle(.button)
                 .fixedSize()
             }
             ForEach(mcp.tools) { tool in

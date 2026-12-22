@@ -31,6 +31,8 @@ enum AOMFeatureSize {
     /// Finder file icons in previews and cards.
     static let fileIcon: CGFloat = 48
     static let fileIconLarge: CGFloat = 64
+    /// The least width of a file tool's tile, four in a row.
+    static let fileTool: CGFloat = 206
     /// Fixed-width sheets: a name and a colour; a short text or form.
     static let sheetCompact: CGFloat = 420
     static let sheetStandard: CGFloat = 500

@@ -92,11 +92,10 @@ enum AudioMixerScope: String, CaseIterable, Identifiable, Hashable {
 struct AudioMixerScopePicker: View {
     @Binding var scope: AudioMixerScope
     var body: some View {
-        Picker("Applications to show", selection: $scope) {
+        AOMPopUp("Applications to show", selection: $scope) {
             ForEach(AudioMixerScope.allCases) { Text($0.title).tag($0) }
         }
         .labelsHidden()
-        .pickerStyle(.menu)
         .fixedSize()
         .help(scope.detail)
         .accessibilityLabel("Applications to show")
@@ -1144,7 +1143,7 @@ struct EQSection: View {
                     .controlSize(.small)
                     .help("Applies to every app you've adjusted")
                 Spacer(minLength: AOMSpace.x2)
-                Picker("Equalizer preset", selection: $service.eqPreset) {
+                AOMPopUp("Equalizer preset", selection: $service.eqPreset) {
                     ForEach(Array(AudioEQ.presets.keys.sorted()), id: \.self) { Text($0).tag($0) }
                     if service.eqPreset == "Custom" { Text("Custom").tag("Custom") }
                 }

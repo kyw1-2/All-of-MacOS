@@ -56,20 +56,20 @@ struct ParityActionForm: View {
         case .tileFrontWindowsSideBySide:
             note("The front window goes left and the next window right, on the front window's display. Undo Last Window Placement reverts.")
         case .switchInputSource:
-            Picker("Input source", selection: string(\.inputSourceID, default: "")) {
+            AOMPopUp("Input source", selection: string(\.inputSourceID, default: "")) {
                 Text("Next input source").tag("")
                 ForEach(inputSources) { Text($0.name).tag($0.id) }
             }
             note("Lists the input sources enabled in Keyboard settings.")
         case .setSoundInput:
-            Picker("Input", selection: string(\.audioInputUID, default: "")) {
+            AOMPopUp("Input", selection: string(\.audioInputUID, default: "")) {
                 Text("Choose…").tag("")
                 ForEach(AudioOutputService.inputDevices()) { Text($0.name).tag($0.uid) }
             }
         case .toggleDisplayMirroring:
             note("Mirrors every display to the main display, or turns mirroring off. Needs two or more displays.")
         case .setDisplayInputSource:
-            Picker("Monitor input (DDC/CI)", selection: int(\.displayInputCode, default: 0x11)) {
+            AOMPopUp("Monitor input (DDC/CI)", selection: int(\.displayInputCode, default: 0x11)) {
                 ForEach(MonitorVCP.inputSources, id: \.code) { source in
                     Text(source.title).tag(Int(source.code))
                 }
@@ -134,7 +134,7 @@ struct ParityActionForm: View {
     @ViewBuilder
     private var transformForm: some View {
         let p = action.parameters
-        Picker("Transform", selection: string(\.textTransform, default: TextTransform.uppercase.rawValue)) {
+        AOMPopUp("Transform", selection: string(\.textTransform, default: TextTransform.uppercase.rawValue)) {
             ForEach(TextTransform.allCases) { Text($0.title).tag($0.rawValue) }
         }
         if let transform = TextTransform(rawValue: p.textTransform ?? TextTransform.uppercase.rawValue) {
@@ -164,7 +164,7 @@ struct ParityActionForm: View {
         Stepper(value: int(\.clipboardItemIndex, default: 1), in: 1...500) {
             Text("Item \(p.clipboardItemIndex ?? 1)\((p.clipboardItemIndex ?? 1) == 1 ? " (most recent)" : "")")
         }.accessibilityLabel("Clipboard item number")
-        Picker("From", selection: string(\.pinboardName, default: "")) {
+        AOMPopUp("From", selection: string(\.pinboardName, default: "")) {
             Text("Clipboard History").tag("")
             ForEach(pinboards, id: \.self) { Text($0).tag($0) }
         }
@@ -190,7 +190,7 @@ struct ParityActionForm: View {
     @ViewBuilder
     private var midiForm: some View {
         let p = action.parameters
-        Picker("Message", selection: string(\.midiMessage, default: MIDIMessage.Kind.noteOn.rawValue)) {
+        AOMPopUp("Message", selection: string(\.midiMessage, default: MIDIMessage.Kind.noteOn.rawValue)) {
             ForEach(MIDIMessage.Kind.allCases) { Text($0.title).tag($0.rawValue) }
         }
         Stepper(value: int(\.midiChannel, default: 1), in: 1...16) { Text("Channel \(p.midiChannel ?? 1)") }
@@ -223,7 +223,7 @@ struct ParityActionForm: View {
     @ViewBuilder
     private var sceneForm: some View {
         let scenes = SceneStore.shared.scenes
-        Picker("Scene", selection: Binding(
+        AOMPopUp("Scene", selection: Binding(
             get: { action.parameters.sceneID ?? "" },
             set: { id in
                 save {

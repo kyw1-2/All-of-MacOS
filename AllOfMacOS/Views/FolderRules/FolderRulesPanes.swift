@@ -133,8 +133,7 @@ struct FolderRulesActivityView: View {
 
     var body: some View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
-            AOMPageHeader("Activity", subtitle: "\(engine.filesToday) \(engine.filesToday == 1 ? "file" : "files") handled today",
-                          active: engine.config.isEnabled, identity: false) {
+            AOMPageHeader("Activity", subtitle: "\(engine.filesToday) \(engine.filesToday == 1 ? "file" : "files") handled today", identity: false) {
                 if !engine.activity.isEmpty {
                     Button("Clear") { model.clearActivity(undoManager: undoManager) }
                         .help("Clear the list; files stay put and Undo restores it")

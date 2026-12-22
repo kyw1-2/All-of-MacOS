@@ -40,6 +40,7 @@ struct AOMTodayFocusCard: View {
             }
             Spacer(minLength: 0)
         }
+        .frame(maxHeight: .infinity)
     }
 
     private func running(_ run: FocusRun, now: Date, awaits: Bool) -> some View {
@@ -59,6 +60,7 @@ struct AOMTodayFocusCard: View {
             }
             Spacer(minLength: 0)
         }
+        .frame(maxHeight: .infinity)
     }
 
     /// The one button of the card, in the ring's own colour.
@@ -70,14 +72,14 @@ struct AOMTodayFocusCard: View {
 
     private func ring(_ share: Double, value: String, unit: String?, isBreak: Bool) -> some View {
         ZStack {
-            FocusRing(progress: share, lineWidth: 11, isBreak: isBreak)
+            FocusRing(progress: share, lineWidth: 13, isBreak: isBreak)
             VStack(spacing: 0) {
                 Text(value).aomText(AOMFont.display, AOMColor.text).minimumScaleFactor(0.7).lineLimit(1)
                 if let unit { Text(unit).aomText(AOMFont.caption, AOMColor.textGuide) }
             }
             .padding(.horizontal, AOMSpace.x3)
         }
-        .frame(width: AOMSize.ringCard, height: AOMSize.ringCard)
+        .frame(width: AOMSize.ringToday, height: AOMSize.ringToday)
         .accessibilityElement(children: .combine)
     }
 }
@@ -92,7 +94,7 @@ struct AOMTodayMacCard: View {
     var body: some View {
         let health = AOMPanelStatus.health(monitor)
         AOMBentoCard("This Mac", detail: health.word, trailing: { AOMCardOpenButton("Open System Tools", action: openPage) }) {
-            AOMMeterRings(meters: AOMPanelStatus.meters(monitor, battery), beside: true)
+            AOMMeterRings(meters: AOMPanelStatus.meters(monitor, battery), beside: true).frame(maxHeight: .infinity)
         }
         .aomOnPageVisibilityChange { visible in
             guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }

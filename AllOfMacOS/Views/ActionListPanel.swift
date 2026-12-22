@@ -109,14 +109,7 @@ struct ActionCardView: View {
                 .labelsHidden()
                 .help(action.isEnabled ? "Turn this step off" : "Turn this step on")
                 .accessibilityLabel("Step \(index) enabled")
-            Menu { stepMenuItems } label: {
-                Image(systemName: "ellipsis.circle").font(AOMFont.body)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Action options")
-            .accessibilityLabel("Options for \(action.displayName)")
+            AOMIconMenu(label: "Options for \(action.displayName)", help: "Step options") { stepMenuItems }
         }
         .padding(.horizontal, AOMSpace.x2)
         .contextMenu { stepMenuItems }

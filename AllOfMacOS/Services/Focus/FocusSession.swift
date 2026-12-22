@@ -247,6 +247,12 @@ final class FocusNotes: ObservableObject {
     func load() {
         guard !loaded else { return }
         loaded = true
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if PresetManager.isUIPreview {
+            rounds = Self.sample(now: Date())
+            return
+        }
+#endif
         rounds = FocusWeek.pruned(FocusStorage.loadChecked([FocusNote].self, named: Self.fileName, in: directory).value ?? [], now: Date())
     }
 
@@ -276,7 +282,24 @@ final class FocusNotes: ObservableObject {
     }
 
     private func save() {
-        guard !PresetManager.isRunningTests else { return }
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         FocusStorage.save(rounds, named: Self.fileName, in: directory)
     }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    /// Isolated previews: a week with a day off and two notes.
+    private static func sample(now: Date) -> [FocusNote] {
+        let today = Calendar.current.startOfDay(for: now)
+        let week: [(back: Double, minutes: [Int])] = [(6, [50, 50]), (5, [25, 25, 50]), (4, [90]), (2, [50, 50, 50]), (1, [25, 50])]
+        var rounds = week.flatMap { day in
+            day.minutes.enumerated().map { index, minutes in
+                FocusNote(ended: today.addingTimeInterval(-day.back * 86_400 + Double(10 + index * 2) * 3600), minutes: minutes, text: "")
+            }
+        }
+        for (index, text) in [(rounds.count - 1, "Finished the problem set"), (rounds.count - 4, "Read chapter 6")] {
+            rounds[index] = FocusNote(id: rounds[index].id, ended: rounds[index].ended, minutes: rounds[index].minutes, text: text)
+        }
+        return rounds
+    }
+#endif
 }

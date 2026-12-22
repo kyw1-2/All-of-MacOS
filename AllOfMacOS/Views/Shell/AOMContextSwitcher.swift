@@ -34,7 +34,9 @@ struct AOMContextSwitcher: View {
                 } label: {
                     dot(current)
                 }
-                .menuStyle(.borderlessButton)
+                // The borderless menu draws its label in the accent and drops the disc.
+                .menuStyle(.button)
+                .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help("\(current.title) · \(stateWord) (⌃1 to ⌃3)")

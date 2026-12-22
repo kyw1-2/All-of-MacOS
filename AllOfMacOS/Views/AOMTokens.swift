@@ -58,9 +58,9 @@ enum AOMSpace {
     /// From the toolbar to the top of a page's first content, on every page,
     /// so switching pages never moves the first line up or down.
     static let pageTop = x5
-    static let sectionGap: CGFloat = 32
+    static let sectionGap: CGFloat = 28
     /// Section title ↔ its card.
-    static let titleGap: CGFloat = 10
+    static let titleGap: CGFloat = 6
     static let cardPadding = x4
     static let tileGap = x2
     /// Leading and trailing inset of a row's content; section titles and
@@ -142,9 +142,9 @@ enum AOMSize {
 
     /// The ⌘K palette's empty-state column.
     static let quickActionMin: CGFloat = 132
-    /// A section title row: a 16 pt ⓘ or an 18 pt link, so a title with or
-    /// without an accessory is one height.
-    static let sectionTitleHeight: CGFloat = 20
+    /// A section title row: as tall as a regular button, so the cards of two
+    /// sections side by side start level whether or not a title has one.
+    static let sectionTitleHeight: CGFloat = 30
     /// List + detail pages (Folder Rules, Text Actions, Files): the list
     /// column, the detail minimum and the optional trailing inspector.
     static let moduleListRange: ClosedRange<Double> = 240...360
@@ -181,10 +181,14 @@ enum AOMSize {
     /// Three cards side by side under the sky from here, two from the other.
     static let todayThreeColumns: CGFloat = 900
     static let todayTwoColumns: CGFloat = 560
-    static let ringSmall: CGFloat = 46
+    static let ringSmall: CGFloat = 52
     static let ringCard: CGFloat = 108
+    static let ringToday: CGFloat = 132
     static let ringHealth: CGFloat = 124
     static let focusRing: CGFloat = 232
+    /// The Focus clock's week: as wide as seven bars want, and their height.
+    static let focusWeek = CGSize(width: 212, height: 96)
+    static let focusWeekBar: CGFloat = 18
     static let recentThumb = CGSize(width: 148, height: 92)
     /// The board: a row, its time column (the panel's is narrower) and the
     /// coloured rule that names a row's kind.
@@ -538,7 +542,6 @@ enum AOMColor {
     }
     /// Text on a selected row: white on the accent, the label colour on grey.
     static func selectionInk(active: Bool) -> Color { active ? .white : text }
-    static func selectionInkSecondary(active: Bool) -> Color { active ? Color.white.opacity(0.85) : textSecondary }
     /// Row hover and press fills (the same values `AOMRowButtonStyle` draws).
     static let rowHover = Color(nsColor: .tertiarySystemFill).opacity(0.7)
     /// A drop target under a drag: an accent wash under an accent ring.
@@ -999,12 +1002,14 @@ enum AOMTranslucency {
             case .clear: return "Clear"
             }
         }
-        /// The page tint over the blur (light, dark).
+        /// The page tint over the blur (light, dark). 9.0: bright enough to
+        /// read as a white page in Light, and in Dark always below the cards,
+        /// which a thinner tint over a bright desktop turned into wells.
         var page: (light: CGFloat, dark: CGFloat) {
             switch self {
-            case .subtle: return (0.62, 0.55)
-            case .balanced: return (0.46, 0.42)
-            case .clear: return (0.30, 0.28)
+            case .subtle: return (0.84, 0.90)
+            case .balanced: return (0.70, 0.80)
+            case .clear: return (0.50, 0.70)
             }
         }
         /// The blur under everything — heavy at every level (7.9).

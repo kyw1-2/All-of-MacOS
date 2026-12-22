@@ -151,22 +151,14 @@ struct FilesDialogPanelView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x1)
-            Menu {
+            AOMIconMenu(label: "Files options") {
                 Button("Open Files Settings…") { model.openFilesPage() }
                 Divider()
                 Button("Hide for This Dialog") { model.hideForThisDialog() }
                 if !model.appName.isEmpty {
                     Button("Never Show in \(model.appName)") { model.excludeApp() }
                 }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .aomText(AOMFont.body, AOMColor.textSecondary)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Files options")
-            .accessibilityLabel("Files options")
         }
         .padding(.horizontal, AOMSpace.x3)
         .frame(height: 44)

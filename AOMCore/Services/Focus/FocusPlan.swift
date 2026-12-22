@@ -192,6 +192,26 @@ public struct FocusWeek: Equatable {
                          notes: week.filter { !$0.text.isEmpty }.sorted { $0.ended > $1.ended })
     }
 
+    /// One day of rounds, for the week's bars.
+    public struct Day: Equatable, Identifiable {
+        public let start: Date
+        public var rounds = 0
+        public var minutes = 0
+        public var id: Date { start }
+    }
+
+    /// The last seven days, oldest first and today last, each with the rounds
+    /// that ended in it.
+    public static func days(_ rounds: [FocusNote], now: Date, calendar: Calendar = .current) -> [Day] {
+        let today = calendar.startOfDay(for: now)
+        return (0..<7).reversed().compactMap { back in
+            guard let start = calendar.date(byAdding: .day, value: -back, to: today),
+                  let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
+            let ended = rounds.filter { $0.ended >= start && $0.ended < end && $0.ended <= now }
+            return Day(start: start, rounds: ended.count, minutes: ended.reduce(0) { $0 + $1.minutes })
+        }
+    }
+
     /// Drops rounds older than `keepDays`.
     public static func pruned(_ rounds: [FocusNote], now: Date) -> [FocusNote] {
         rounds.filter { now.timeIntervalSince($0.ended) < TimeInterval(keepDays) * 86_400 }

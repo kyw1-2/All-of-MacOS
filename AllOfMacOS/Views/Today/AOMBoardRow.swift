@@ -33,7 +33,7 @@ struct AOMBoardRow: View {
                 Text(item.timeLabel(now: now))
                     .font(compact ? AOMFont.metric : AOMFont.boardValue)
                     .foregroundStyle(past ? AOMColor.textGuide : AOMColor.text)
-                    .frame(width: compact ? AOMSize.boardTimeCompact : AOMSize.boardTime, alignment: .trailing)
+                    .frame(width: compact ? AOMSize.boardTimeCompact : AOMSize.boardTime, alignment: .leading)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Capsule().fill(kindColor.opacity(past ? 0.35 : 1))

@@ -377,9 +377,9 @@ struct ModernWindowSnappingView: View {
                                                   hasZones: appState.effectiveSnapZones.contains { $0.isEnabled && $0.isValid },
                                                   monitoring: appState.snapMonitoring)
         return AOMPageHeader(manualTiling ? "One-Time Placement" : "Automatic Placement",
+                             subtitle: manualTiling ? "Moves the front window once" : "Windows snap into place as you drag or swipe them",
                              status: manualTiling ? nil : status,
-                             help: "Snap Zones sets up automatic placement. Tile Window moves the front window once and includes window pinning.",
-                             active: manualTiling || (appState.globalEnabled && (drag || trackpadSnapOn))) {
+                             help: "Snap Zones sets up automatic placement. Tile Window moves the front window once and includes window pinning.") {
             AOMSegmented("Window placement", selection: $manualTiling) {
                 Text("Snap Zones").tag(false)
                 Text("Tile Window").tag(true)
@@ -437,7 +437,7 @@ struct ModernWindowSnappingView: View {
             Group {
                 AOMToggleRow("Haptic feedback", indent: true, isOn: $trackpadSnapHaptic)
                 AOMSettingRow("Swipe sensitivity", indent: true, help: Self.sensitivityHelp) {
-                    Picker("Swipe sensitivity", selection: sensitivitySelection) {
+                    AOMPopUp("Swipe sensitivity", selection: sensitivitySelection) {
                         ForEach(Self.sensitivityPresets, id: \.value) { preset in
                             Text(preset.title).tag(preset.value)
                         }
@@ -448,11 +448,10 @@ struct ModernWindowSnappingView: View {
                                 .tag(trackpadSnapSensitivity)
                         }
                     }
-                    .pickerStyle(.menu)
                 }
                 .help(Self.sensitivityHelp)
                 AOMSettingRow("Multi-motion pause", indent: true) {
-                    Picker("Multi-motion pause", selection: motionPauseSelection) {
+                    AOMPopUp("Multi-motion pause", selection: motionPauseSelection) {
                         ForEach(Self.motionPausePresets, id: \.value) { preset in
                             Text(preset.title).tag(preset.value)
                         }
@@ -462,15 +461,13 @@ struct ModernWindowSnappingView: View {
                             Text("Custom (\(String(format: "%.2f", motionPause)) s)").tag(motionPause)
                         }
                     }
-                    .pickerStyle(.menu)
                 }
                 .help(Self.motionPauseHelp)
                 AOMSettingRow("Swipe down on a free window", indent: true, help: "A swipe down on a window that is not snapped, at any length. A snapped window keeps moving between cells, and a maximized or bottom-edge one goes back to its size from before the snap.") {
-                    Picker("Swipe down on a free window", selection: $trackpadSnapDownAction) {
+                    AOMPopUp("Swipe down on a free window", selection: $trackpadSnapDownAction) {
                         Text("Minimize (Swish)").tag(SwishSnap.DownAction.minimize.rawValue)
                         Text("Center").tag(SwishSnap.DownAction.center.rawValue)
                     }
-                    .pickerStyle(.menu)
                 }
                 .help("Choose what a swipe down does to a window that isn't snapped")
             }
@@ -480,7 +477,7 @@ struct ModernWindowSnappingView: View {
             // Dock gesture, so it is not indented under Swipe on title bars and
             // stays available while that is off.
             AOMSettingRow("Hold still to cancel", help: Self.holdCancelHelp) {
-                Picker("Hold still to cancel", selection: holdCancelSelection) {
+                AOMPopUp("Hold still to cancel", selection: holdCancelSelection) {
                     ForEach(Self.holdCancelPresets, id: \.value) { preset in
                         Text(preset.title).tag(preset.value)
                     }
@@ -490,7 +487,6 @@ struct ModernWindowSnappingView: View {
                         Text("Custom (\(String(format: "%.1f", holdCancelSeconds)) s)").tag(holdCancelSeconds)
                     }
                 }
-                .pickerStyle(.menu)
             }
             .help(Self.holdCancelHelp)
         }
@@ -507,12 +503,11 @@ struct ModernWindowSnappingView: View {
         AOMSection("Gestures", help: gesturesHelp) {
             Group {
                 AOMSettingRow("Double tap", help: "Double tap two fingers on a title bar: put a window AOM snapped back where it was, or center it. With ⌥ Option it hides the app, with ⇧ Shift every other app.") {
-                    Picker("Double tap", selection: $trackpadSnapDoubleTap) {
+                    AOMPopUp("Double tap", selection: $trackpadSnapDoubleTap) {
                         Text("Unsnap or Center").tag(SwishSnap.DoubleTap.restoreOrCenter.rawValue)
                         Text("Center").tag(SwishSnap.DoubleTap.center.rawValue)
                         Text("Off").tag(SwishSnap.DoubleTap.off.rawValue)
                     }
-                    .pickerStyle(.menu)
                 }
                 .help("Choose what a two-finger double tap on a title bar does")
                 AOMSettingRow("Pinch gestures", help: "Pinch in on a title bar to close the window, twice to quit the app (it may ask to save). Pinch out to enter or leave full screen; with two displays, pinch out twice or hold ⌘ for full screen on the other display.") {
@@ -548,12 +543,11 @@ struct ModernWindowSnappingView: View {
         AOMSection("Grid & Layout", help: gridHelp) {
             Group {
                 AOMSettingRow("Grid", help: "2 × 2: halves and quarters only, never a third. 3 × 2: a longer swipe or a swipe toward an edge reaches thirds and two thirds, and a third swiped down takes its lower half. 3 × 3: a third swiped down becomes its bottom ninth; swipe a ninth toward an edge it touches to grow it to two-ninths, then toward its other edge to four-ninths. A swipe up maximizes; left or right then up in one touch takes that top quarter.") {
-                    Picker("Grid", selection: trackpadSnapGrid) {
+                    AOMPopUp("Grid", selection: trackpadSnapGrid) {
                         Text("2 × 2 · halves, quarters, no thirds").tag(SwishSnap.Grid.twoByTwo.rawValue)
                         Text("3 × 2 · thirds, sixths").tag(SwishSnap.Grid.threeByTwo.rawValue)
                         Text("3 × 3 · ninths").tag(SwishSnap.Grid.threeByThree.rawValue)
                     }
-                    .pickerStyle(.menu)
                 }
                 .help("Choose the grid a swipe snaps windows to")
                 AOMSettingRow("Almost maximize") {
@@ -613,7 +607,7 @@ struct ModernWindowSnappingView: View {
         let footer = trackpadSnapOn && !hotkeysOn ? "Choose a key set to use the center key." : nil
         return AOMSection("Keyboard", help: Self.hotkeysHelp, footer: footer) {
             AOMSettingRow("Keyboard shortcuts") {
-                Picker("Keyboard shortcuts", selection: $trackpadSnapHotkeys) {
+                AOMPopUp("Keyboard shortcuts", selection: $trackpadSnapHotkeys) {
                     Text("Off").tag(SwishSnap.HotkeyScheme.off.rawValue)
                     Text("⌃⌥ Arrows").tag(SwishSnap.HotkeyScheme.arrows.rawValue)
                     Text("⌃⌥ WASD").tag(SwishSnap.HotkeyScheme.wasd.rawValue)
@@ -621,18 +615,16 @@ struct ModernWindowSnappingView: View {
                     Text("⌃⌥ HJKL").tag(SwishSnap.HotkeyScheme.hjkl.rawValue)
                     Text("⌃⌥ ,AOE").tag(SwishSnap.HotkeyScheme.dvorak.rawValue)
                 }
-                .pickerStyle(.menu)
             }
             .help("⌃⌥ and a key swipes the front window that way")
             .dependentSetting(on: trackpadSnapOn)
             AOMSettingRow("Center key", indent: true) {
-                Picker("Center key", selection: $hotkeyCenter) {
+                AOMPopUp("Center key", selection: $hotkeyCenter) {
                     Text("⌃⌥ Esc").tag(SwishSnap.HotkeyCenterKey.escape.rawValue)
                     Text("⌃⌥ ⌫ Delete").tag(SwishSnap.HotkeyCenterKey.backspace.rawValue)
                     Text("⌃⌥ ↩ Return").tag(SwishSnap.HotkeyCenterKey.return.rawValue)
                     Text("Off").tag(SwishSnap.HotkeyCenterKey.off.rawValue)
                 }
-                .pickerStyle(.menu)
             }
             .help(Self.centerKeyHelp)
             // Both parents off dims it once.
@@ -700,12 +692,11 @@ struct ModernWindowSnappingView: View {
                         .help(Self.tooltipHelp)
                         .dependentSetting(on: trackpadSnapPreview, within: trackpadSnapOn)
                     AOMSettingRow("Preview animation") {
-                        Picker("Preview animation", selection: $trackpadSnapAnimation) {
+                        AOMPopUp("Preview animation", selection: $trackpadSnapAnimation) {
                             Text("Fast").tag(SwishSnap.AnimationSpeed.fast.rawValue)
                             Text("Normal").tag(SwishSnap.AnimationSpeed.normal.rawValue)
                             Text("Off").tag(SwishSnap.AnimationSpeed.off.rawValue)
                         }
-                        .pickerStyle(.menu)
                     }
                     .help("How fast the preview moves; Off shows it at once")
                     AOMSettingRow("Bring window forward") {
@@ -724,7 +715,7 @@ struct ModernWindowSnappingView: View {
                     .help("Move the neighbouring snapped window along a shared edge")
                     AOMSettingRow("Re-snap after display changes", detail: "After the external display timeout", help: "When a display is connected, disconnected or rearranged, windows still where AOM snapped them take their place again on the display they end up on. AOM first waits the external display timeout (1.5 s by default) for the displays to settle.") {
                         HStack(spacing: AOMSpace.x2) {
-                            Picker("External display timeout", selection: resnapDelaySelection) {
+                            AOMPopUp("External display timeout", selection: resnapDelaySelection) {
                                 ForEach(Self.resnapDelayPresets, id: \.value) { preset in
                                     Text(preset.title).tag(preset.value)
                                 }
@@ -734,7 +725,6 @@ struct ModernWindowSnappingView: View {
                                         .tag(resnapDelay)
                                 }
                             }
-                            .pickerStyle(.menu)
                             .disabled(!trackpadSnapResnap)
                             .help("Wait for displays to settle before re-snapping windows")
                             Toggle("Re-snap after display changes", isOn: $trackpadSnapResnap)

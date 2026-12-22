@@ -199,7 +199,7 @@ struct PanelCalendarSettingsView: View {
                 }
             }
             if zones.count < PanelCalendar.maximumClocks {
-                Picker("Add a city", selection: $adding) {
+                AOMPopUp("Add a city", selection: $adding) {
                     Text("Choose…").tag("")
                     ForEach(Self.suggestions.filter { !zones.contains($0) }, id: \.self) { Text(PanelCalendar.city($0)).tag($0) }
                     Divider()

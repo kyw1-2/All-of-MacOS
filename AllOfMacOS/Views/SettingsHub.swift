@@ -258,7 +258,7 @@ struct HubChoicePicker<Value: Hashable>: View {
             if HubChoiceStyle.segmented(options.map(\.label)) {
                 AOMSegmented(title, selection: $selection) { choices }
             } else {
-                Picker(title, selection: $selection) { choices }.labelsHidden().pickerStyle(.menu)
+                AOMPopUp(title, selection: $selection) { choices }.labelsHidden()
             }
         }
         .fixedSize()
@@ -474,7 +474,7 @@ struct LauncherThemeRow: View {
     var body: some View {
         HubRowShell(icon: "paintpalette", tint: .indigo, title: "Launcher theme", subtitle: look.theme.schemeLabel) {
             HStack(spacing: AOMSpace.x2) {
-                Picker("", selection: Binding(get: { look.theme.id },
+                AOMPopUp("", selection: Binding(get: { look.theme.id },
                                               set: { look.setTheme(AOMLauncherTheme.named($0)) })) {
                     ForEach(AOMLauncherTheme.all) { theme in
                         Label { Text(theme.name) } icon: { Image(nsImage: AOMLauncherThemeSwatch.image(theme, side: 14)) }
@@ -482,7 +482,6 @@ struct LauncherThemeRow: View {
                     }
                 }
                 .labelsHidden()
-                .pickerStyle(.menu)
                 .fixedSize()
                 .accessibilityLabel("Launcher theme")
                 Button("Try in Launcher") { AOMLauncherController.shared.show(route: .themes) }
@@ -1335,6 +1334,8 @@ struct SettingsHubView: View {
             .font(AOMFont.body)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .aomPageGround(isSearching ? .graphite : category.identity.tint)
+            // Translucent window is the main window's; Settings stays solid.
+            .background { AOMColor.canvas.ignoresSafeArea() }
             .navigationTitle(isSearching ? "Search Results" : category.title)
             .toolbar {
                 // 9.0 (second pass): Back and Forward sit beside the title and

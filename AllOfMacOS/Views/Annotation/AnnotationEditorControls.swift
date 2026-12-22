@@ -268,7 +268,7 @@ struct AnnotationResizeDialog: View {
                     .accessibilityValue(keepAspect ? "On" : "Off")
                 TextField("Height", value: heightEntry, format: .number)
                     .accessibilityLabel("Resize height")
-                Picker("Units", selection: $usePercent) {
+                AOMPopUp("Units", selection: $usePercent, fills: true) {
                     Text("Pixels (px)").tag(false)
                     Text("Percent (%)").tag(true)
                 }

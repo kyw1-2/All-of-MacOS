@@ -110,8 +110,6 @@ struct AOMPageHeader<Trailing: View>: View {
     var subtitle: String?
     var status: AOMStatus?
     var help: String?
-    /// Off modules show the badge without its hue.
-    var active = true
     @ViewBuilder var trailing: Trailing
     var headlineID: AOMHeaderContentID? = nil
     var subtitleID: AOMHeaderContentID? = nil
@@ -123,13 +121,12 @@ struct AOMPageHeader<Trailing: View>: View {
     @Environment(\.aomPageTab) private var pageTab
 
     init(_ title: String, subtitle: String? = nil,
-         status: AOMStatus? = nil, help: String? = nil, active: Bool = true, identity: Bool = true,
+         status: AOMStatus? = nil, help: String? = nil, identity: Bool = true,
          @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
         self.title = title
         self.subtitle = subtitle
         self.status = status
         self.help = help
-        self.active = active
         self.identity = identity
         self.trailing = trailing()
     }
@@ -141,13 +138,13 @@ struct AOMPageHeader<Trailing: View>: View {
         if identity, let pageTab {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: AOMSpace.x4) {
-                    AOMIconTile(identity: pageTab.identity, size: AOMIcon.headerTile, active: active)
+                    AOMIconTile(identity: pageTab.identity, size: AOMIcon.headerTile)
                     toolText.frame(minWidth: 220, idealWidth: 320, maxWidth: .infinity, alignment: .leading)
                     trailingControls
                 }
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
                     HStack(alignment: .center, spacing: AOMSpace.x4) {
-                        AOMIconTile(identity: pageTab.identity, size: AOMIcon.headerTile, active: active)
+                        AOMIconTile(identity: pageTab.identity, size: AOMIcon.headerTile)
                         toolText.frame(maxWidth: .infinity, alignment: .leading)
                     }
                     trailingControls

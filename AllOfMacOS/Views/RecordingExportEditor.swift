@@ -298,10 +298,10 @@ struct RecordingExportEditor: View {
             // 7.22 (DeepSeek 7.21 report §4.3): Screen Studio's remove silences.
             AOMSettingRow("Pauses", help: "Finds the quiet stretches in the sound and cuts them out of the sequence, keeping a little around speech. The movie itself is not changed; Undo Cuts brings the sequence back.") {
                 HStack(spacing: AOMSpace.x2) {
-                    Picker("Cut", selection: $silenceStrength) {
+                    AOMPopUp("Cut", selection: $silenceStrength) {
                         Text("Long Pauses").tag(0); Text("Pauses").tag(1); Text("Every Gap").tag(2)
                     }
-                    .labelsHidden().pickerStyle(.menu).fixedSize()
+                    .labelsHidden().fixedSize()
                     Button(cuttingSilences ? "Listening…" : "Cut Silences") { cutSilences() }
                         .disabled(cuttingSilences || isExporting || muteAudio || !validRange)
                     Button("Undo Cuts") {
@@ -546,8 +546,7 @@ struct RecordingExportEditor: View {
                 sliderRow("Cursor size", value: $cursorSize, in: 0.5...2, step: 0.1, label: String(format: "%.1f×", cursorSize))
             }
             AOMSettingRow("Cursor") {
-                Picker("Cursor", selection: $cursorStyle) { ForEach(AOMStudioCursorStyle.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }
-                    .pickerStyle(.menu)
+                AOMPopUp("Cursor", selection: $cursorStyle) { ForEach(AOMStudioCursorStyle.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }
             }
             AOMToggleRow("Click ripples", isOn: $showRipples)
         }
@@ -576,8 +575,7 @@ struct RecordingExportEditor: View {
     private var clickAndHighlightControls: some View {
         AOMSection("Clicks & Highlight") {
             AOMSettingRow("Click style") {
-                AOMPicker("Click style", selection: $clickStyle.shape, AOMClickRingStyle.allCases) { Text($0.displayName).tag($0) }
-                .pickerStyle(.menu)
+                AOMPopUp("Click style", selection: $clickStyle.shape, AOMClickRingStyle.allCases) { Text($0.displayName).tag($0) }
             }
             AOMSettingRow("Click colors", detail: "Left and right clicks") {
                 HStack(spacing: AOMSpace.x3) {
@@ -657,20 +655,17 @@ struct RecordingExportEditor: View {
         AOMSection("Output",
                    footer: "Shortcut and camera layers require a new AOM recording; older videos retain their baked overlays.") {
             AOMSettingRow("Aspect") {
-                Picker("Aspect", selection: $outputAspect) { ForEach(AOMStudioAspect.allCases, id: \.self) { Text($0.displayName).tag($0) } }
-                    .pickerStyle(.menu)
+                AOMPopUp("Aspect", selection: $outputAspect) { ForEach(AOMStudioAspect.allCases, id: \.self) { Text($0.displayName).tag($0) } }
             }
             AOMSettingRow("Resolution") {
-                Picker("Resolution", selection: $outputResolution) { ForEach(AOMStudioResolution.allCases, id: \.self) { Text($0.displayName).tag($0) } }
-                    .pickerStyle(.menu)
+                AOMPopUp("Resolution", selection: $outputResolution) { ForEach(AOMStudioResolution.allCases, id: \.self) { Text($0.displayName).tag($0) } }
             }
             AOMSettingRow("MP4 quality") {
-                Picker("MP4 Quality", selection: $quality) {
+                AOMPopUp("MP4 Quality", selection: $quality) {
                     ForEach(RecordingExportService.StudioQuality.allCases) { preset in
                         Text(preset.displayName).tag(preset)
                     }
                 }
-                .pickerStyle(.menu)
             }
             AOMToggleRow("Mute Audio", isOn: $muteAudio)
         }
@@ -710,7 +705,7 @@ struct RecordingExportEditor: View {
                 }
                 Group {
                     AOMSettingRow("GIF frame rate", indent: true) {
-                        Picker("GIF FPS", selection: $fps) {
+                        AOMPopUp("GIF FPS", selection: $fps) {
                             Text("5").tag(5)
                             Text("8").tag(8)
                             Text("10").tag(10)
@@ -718,11 +713,9 @@ struct RecordingExportEditor: View {
                             Text("20").tag(20)
                             Text("30").tag(30)
                         }
-                        .pickerStyle(.menu)
                     }
                     AOMSettingRow("GIF size", indent: true, help: "Longest edge of the GIF frames") {
-                        AOMPicker("Size", selection: $gifSize, CaptureSettings.recordingGIFSizeChoices, id: \.self) { Text("\($0) px").tag($0) }
-                        .pickerStyle(.menu)
+                        AOMPopUp("Size", selection: $gifSize, CaptureSettings.recordingGIFSizeChoices, id: \.self) { Text("\($0) px").tag($0) }
                         .help("Longest edge of the GIF frames")
                     }
                     AOMSettingRow("Loop", indent: true) {
@@ -742,10 +735,9 @@ struct RecordingExportEditor: View {
     private var backgroundControls: some View {
         AOMSection("Background") {
             AOMSettingRow("Background") {
-                Picker("Background", selection: Binding(get: { background.kind }, set: { selectBackground($0) })) {
+                AOMPopUp("Background", selection: Binding(get: { background.kind }, set: { selectBackground($0) })) {
                     ForEach(AOMVideoBackgroundKind.allCases) { Text($0.displayName).tag($0) }
                 }
-                .pickerStyle(.menu)
             }
             switch background.kind {
             case .solid:
@@ -754,8 +746,7 @@ struct RecordingExportEditor: View {
                 }
             case .gradient:
                 AOMSettingRow("Gradient", indent: true) {
-                    AOMPicker("Gradient", selection: $background.gradient, AOMGradientPreset.allCases) { Text($0.displayName).tag($0) }
-                    .pickerStyle(.menu)
+                    AOMPopUp("Gradient", selection: $background.gradient, AOMGradientPreset.allCases) { Text($0.displayName).tag($0) }
                 }
             case .image:
                 AOMSettingRow("Picture", detail: pictureDetail,

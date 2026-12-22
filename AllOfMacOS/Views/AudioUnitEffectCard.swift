@@ -91,11 +91,10 @@ struct AudioUnitEffectCard: View {
     /// The effect picker (capped at a tile's width; effect names can be long) and Edit….
     private var controls: some View {
         HStack(spacing: AOMSpace.x2) {
-            Picker("Effect", selection: Binding(get: { selection }, set: chooseEffect)) {
+            AOMPopUp("Effect", selection: Binding(get: { selection }, set: chooseEffect), fills: true) {
                 Text("None").tag("")
                 ForEach(effects, id: \.key) { effect in Text(effect.name).tag(effect.key) }
             }
-            .pickerStyle(.menu)
             .frame(maxWidth: AOMSize.tileMin)
             .accessibilityLabel("Audio Unit effect for every output")
             Button("Edit…") { AudioUnitEffectEditor.shared.show() }

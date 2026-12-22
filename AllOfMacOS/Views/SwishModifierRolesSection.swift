@@ -97,7 +97,7 @@ struct SwishModifierRolesSection: View {
     private func rolePicker(_ role: Role, roles: Roles) -> some View {
         let current = roles[role]
         return AOMSettingRow(role.title, detail: Self.detail(role)) {
-            Picker("\(role.title) modifier", selection: Binding(get: { current.rawValue },
+            AOMPopUp("\(role.title) modifier", selection: Binding(get: { current.rawValue },
                                                                set: { choose(Keys(rawValue: $0), for: role) })) {
                 Text("None").tag(0)
                 ForEach(Self.choices) { choice in
@@ -112,7 +112,6 @@ struct SwishModifierRolesSection: View {
                     Text(current.symbols).tag(current.rawValue)
                 }
             }
-            .pickerStyle(.menu)
             .id("\(role.rawValue)-\(refusals)")
         }
         .help(Self.help(role))

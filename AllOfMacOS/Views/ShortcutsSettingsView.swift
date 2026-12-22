@@ -462,7 +462,7 @@ struct LauncherShortcutSection: View {
                       symbol: "magnifyingglass", showsDivider: false) {
             HStack(spacing: AOMSpace.x2) {
                 if value.modified { ShortcutChangedMark(defaultKey: value.defaultKey) }
-                Picker("", selection: Binding(get: { review.saved }, set: select)) {
+                AOMPopUp("", selection: Binding(get: { review.saved }, set: select), fills: true) {
                     ForEach(AOMLauncherShortcut.allCases) { key in
                         let other = Self.otherAction(for: key, capture: capture, clipboard: clipboard)
                         Text(other.map { "\(key.displayString) · \($0)" } ?? key.displayString).tag(key)
@@ -512,7 +512,7 @@ struct QuickEntryShortcutSettings: View {
         AOMSettingRow("Quick Entry", detail: "\(value.status) · \(hint)", symbol: "square.and.pencil") {
             HStack(spacing: AOMSpace.x2) {
                 if value.modified { ShortcutChangedMark(defaultKey: value.defaultKey) }
-                AOMPicker("", selection: Binding(get: { saved }, set: select), QuickEntryShortcut.allCases) { Text($0.displayString).tag($0) }
+                AOMPopUp("", selection: Binding(get: { saved }, set: select), fills: true, QuickEntryShortcut.allCases) { Text($0.displayString).tag($0) }
                 .labelsHidden()
                 .frame(width: 140)
                 .accessibilityLabel("Quick Entry shortcut")

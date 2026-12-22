@@ -829,8 +829,8 @@ struct RemoteFilesView: View {
                 }
             }
             HStack {
-                Picker("Direction", selection: $model.direction) { ForEach(FileSyncPlanner.Direction.allCases) { Text($0.title).tag($0) } }
-                Picker("Conflicts", selection: $model.policy) { ForEach(FileSyncPlanner.ConflictPolicy.allCases) { Text($0.title).tag($0) } }
+                AOMPopUp("Direction", selection: $model.direction) { ForEach(FileSyncPlanner.Direction.allCases) { Text($0.title).tag($0) } }
+                AOMPopUp("Conflicts", selection: $model.policy) { ForEach(FileSyncPlanner.ConflictPolicy.allCases) { Text($0.title).tag($0) } }
                     .disabled(model.direction != .twoWay)
             }
             HStack {

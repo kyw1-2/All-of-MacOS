@@ -387,9 +387,9 @@ struct PasteRecipeAppRules: View {
                         HStack {
                             Text(rule.appName)
                             Spacer()
-                            Picker("Recipe for \(rule.appName)", selection: Binding(
+                            AOMPopUp("Recipe for \(rule.appName)", selection: Binding(
                                 get: { rule.recipeID },
-                                set: { store.setRule(bundleID: rule.bundleID, appName: rule.appName, recipeID: $0) })) {
+                                set: { store.setRule(bundleID: rule.bundleID, appName: rule.appName, recipeID: $0) }), fills: true) {
                                 ForEach(store.all) { recipe in
                                     Text(recipe.name).tag(recipe.id)
                                 }

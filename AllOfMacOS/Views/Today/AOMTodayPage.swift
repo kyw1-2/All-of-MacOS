@@ -45,7 +45,7 @@ struct AOMTodaySection<Alerts: View, Actions: View, Ideas: View>: View {
         .onAppear {
             source.refresh(now: clock, force: true)
             readyCount = DormantFeature.all().count
-            if PresetManager.isUIPreview { MenuBarWeather.shared.loadTodaySample(now: clock) }
+            if PresetManager.isUIPreview { MenuBarWeather.shared.loadSample(now: clock) }
         }
         // Pages stay alive behind the selected one: the clock, the weather and
         // the calendar are read only while Today is on screen.

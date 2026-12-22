@@ -127,7 +127,7 @@ struct BluetoothBatteriesView: View {
             Divider()
             Toggle("Show the battery when a device connects", isOn: $hud)
             Toggle("Warn when a connected device drops to 20 %", isOn: $low)
-            Picker("Keep the microphone on", selection: $pinned) {
+            AOMPopUp("Keep the microphone on", selection: $pinned) {
                 Text("Off (macOS decides)").tag("")
                 ForEach(AudioOutputService.inputDevices(), id: \.uid) { device in Text(device.name).tag(device.uid) }
             }

@@ -84,14 +84,12 @@ struct BackupSheet: View {
                     if set.lastRun == nil { confirmingFirst = set } else { model.run(set.id) }
                 }
                 .disabled(model.running != nil || BackupPlanner.problem(source: set.source, destination: set.destination) != nil)
-                Menu {
+                AOMIconMenu(label: "More for \(set.name)") {
                     Button("Edit…") { editing = set }
                     Button("Show Destination") { NSWorkspace.shared.open(URL(fileURLWithPath: set.destination)) }
                     Divider()
                     Button("Remove", role: .destructive) { model.sets.removeAll { $0.id == set.id } }
-                } label: { Image(systemName: "ellipsis") }
-                .menuStyle(.borderlessButton).fixedSize()
-                .accessibilityLabel("More for \(set.name)")
+                }
             }
         }
         .aomContentCard(radius: AOMRadius.card, padding: AOMSpace.x3)

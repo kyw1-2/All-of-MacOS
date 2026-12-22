@@ -319,8 +319,10 @@ private struct AOMSkyDay: View {
             }
             HStack(spacing: 0) {
                 ForEach(AOMDayRibbon.columns, id: \.self) { hour in
+                    // Never a width of its own: a fixed one kept the page as
+                    // wide as it was first drawn, past a narrow window's edge.
                     column(hour, shown: step >= AOMSize.skyColumn || hour % 2 == 0 || hour == nowColumn)
-                        .frame(width: step)
+                        .frame(minWidth: 0, maxWidth: .infinity)
                 }
             }
         }

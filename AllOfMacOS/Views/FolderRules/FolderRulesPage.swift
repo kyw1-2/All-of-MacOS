@@ -105,8 +105,7 @@ struct FolderRulesPage: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 if FolderRulesPageSamples.enabled {
-                    AOMPageHeader("\(model.config.rules.count) Sample Rules",
-                                  subtitle: "Read-only examples. No folders are watched.", identity: false)
+                    AOMPageHeader("Folder Rules", subtitle: "\(model.config.rules.count) sample rules to look at. No folders are watched.")
                 } else {
                     FolderRulesHeader(engine: engine)
                     FolderRulesNotices(model: model, engine: engine)
@@ -229,8 +228,7 @@ struct FolderRulesHeader: View {
         AOMPageHeader("Folder Rules", subtitle: moduleOn ? engine.statusDetail : "Folder watching is off",
                       status: moduleOn ? (status ?? AOMStatus(on ? "On" : "Off", tone: on ? .success : .neutral))
                                        : AOMStatus("Module Off", tone: .neutral),
-                      help: "Folder Rules watches the folders on the left. Each new or changed item goes to the first rule that matches it, and that rule's actions run in order. Moves, renames and the Trash can be undone from the activity.",
-                      active: on) {
+                      help: "Folder Rules watches the folders on the left. Each new or changed item goes to the first rule that matches it, and that rule's actions run in order. Moves, renames and the Trash can be undone from the activity.") {
             Button("Run All", systemImage: "play") { engine.runNow() }
                 .disabled(!canRun)
                 .help(runHelp)
@@ -298,7 +296,7 @@ struct FolderRulesNotices: View {
         if !engine.cloudSkipped.isEmpty || !engine.cloudDownloading.isEmpty {
             AOMNotice(.info, FolderRulesRunner.cloudSummary(skipped: engine.cloudSkipped.count, downloading: engine.cloudDownloading.count),
                       detail: engine.config.cloudFiles.explanation + " " + Self.names(engine.cloudSkipped + engine.cloudDownloading)) {
-                Picker("Cloud-only files", selection: Binding(get: { engine.config.cloudFiles }, set: { engine.setCloudPolicy($0) })) {
+                AOMPopUp("Cloud-only files", selection: Binding(get: { engine.config.cloudFiles }, set: { engine.setCloudPolicy($0) })) {
                     ForEach(FolderRuleCloudPolicy.allCases) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()

@@ -123,13 +123,12 @@ struct MouseNavigationSettingsRow: View {
         var body: some View {
             AOMSettingRow(browser.name, detail: pausedInApp ? "Paused for this app, even in the background." : nil,
                           indent: true) {
-                Picker("Back and Forward in \(browser.name)", selection: $mode) {
+                AOMPopUp("Back and Forward in \(browser.name)", selection: $mode) {
                     Text("Native click").tag(MouseNavigationAssist.BrowserMode.native)
                     Text("Send ⌘[ / ⌘]")
                         .accessibilityLabel("Send Command Left Bracket and Command Right Bracket")
                         .tag(MouseNavigationAssist.BrowserMode.shortcuts)
                 }
-                .pickerStyle(.menu)
                 .accessibilityLabel("Back and Forward in \(browser.name)")
                 .help("If clicks do nothing but ⌘[ and ⌘] work, choose Send.")
             }

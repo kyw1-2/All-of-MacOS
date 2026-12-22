@@ -1,12 +1,13 @@
+import AOMCore
 import SwiftUI
 
-/// The file tools people reach for, one line each. 9.0: every one has its own
-/// icon tile and says what it does under its name, which used to be a tooltip
-/// only. The complete menu stays in the header.
+/// The four file tools people look for by name, as tiles under the shelf. The
+/// page header's Tools menu has every one of them.
 struct FilesToolDirectory: View {
     @ObservedObject var model: FileToolsModel
 
-    private static let rows: [(tool: FileToolsModel.Tool, symbol: String, tint: AOMTint, title: String, summary: String)] = [
+    private typealias Entry = (tool: FileToolsModel.Tool, symbol: String, tint: AOMTint, title: String, summary: String)
+    private static let tools: [Entry] = [
         (.fileCompare, "rectangle.split.2x1.fill", .indigo, "Compare", "Two files, folders or PDFs side by side"),
         (.archives, "archivebox.fill", .amber, "Archives", "7z, RAR, tar and protected ZIP"),
         (.convertMedia, "photo.fill.on.rectangle.fill", .purple, "Convert Media", "Videos, sounds and images to other formats"),
@@ -14,36 +15,35 @@ struct FilesToolDirectory: View {
     ]
 
     var body: some View {
-        AOMSection("Tools", help: "Every file tool is also in the Tools menu in the page header.") {
-            ForEach(Self.rows, id: \.tool) { row in
-                Button { model.run(row.tool) } label: {
-                    HStack(spacing: AOMSpace.x3) {
-                        AOMIconTile(row.symbol, tint: row.tint, size: AOMIcon.launcherTile)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(row.title).aomText(AOMFont.body.weight(.medium), AOMColor.text)
-                            Text(row.summary).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
-                            .font(AOMFont.caption.weight(.semibold))
-                            .foregroundStyle(AOMColor.textTertiary)
-                            .accessibilityHidden(true)
-                    }
-                    .padding(.horizontal, AOMSpace.rowInset)
-                    .padding(.vertical, AOMSpace.x2)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .aomCalmHover(radius: AOMRadius.control)
-                .help(row.summary)
-                .accessibilityLabel("Open \(row.title)")
-                .accessibilityHint(row.summary)
-                .overlay(alignment: .top) {
-                    if row.tool != Self.rows.first?.tool {
-                        AOMRowDivider(inset: AOMSpace.rowInset + AOMIcon.launcherTile + AOMSpace.x3)
-                    }
-                }
+        // Four in a row, or two by two.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x3) { ForEach(Self.tools, id: \.tool) { tile($0) } }
+            Grid(horizontalSpacing: AOMSpace.x3, verticalSpacing: AOMSpace.x3) {
+                GridRow { ForEach(Self.tools.prefix(2), id: \.tool) { tile($0) } }
+                GridRow { ForEach(Self.tools.dropFirst(2), id: \.tool) { tile($0) } }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("File tools")
+    }
+
+    private func tile(_ entry: Entry) -> some View {
+        Button { model.run(entry.tool) } label: {
+            HStack(spacing: AOMSpace.x3) {
+                AOMIconTile(entry.symbol, tint: entry.tint, size: AOMIcon.actionTile)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text).lineLimit(1)
+                    Text(entry.summary).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(2).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(AOMSpace.x3)
+            .frame(minWidth: AOMFeatureSize.fileTool, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.tile))
+        .help(entry.summary)
+        .accessibilityLabel("Open \(entry.title)")
+        .accessibilityHint(entry.summary)
     }
 }

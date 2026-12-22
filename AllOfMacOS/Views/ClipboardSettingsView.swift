@@ -119,8 +119,7 @@ struct ClipboardSettingsView: View {
     private var header: some View {
         AOMPageHeader(!store.settings.enabled ? "Clipboard history is off"
                       : (store.paused ? "Clipboard history is paused" : "Clipboard history is on"),
-                      subtitle: "Text, links, images, files and pinboards, encrypted on this Mac",
-                      active: store.settings.enabled && !store.paused) {
+                      subtitle: "Text, links, images, files and pinboards, encrypted on this Mac") {
             // The Clipboard page's toolbar names the same panel "Open Shelf".
             Button("Open Shelf") { ClipboardPanelController.shared.show() }
         }
@@ -140,7 +139,7 @@ struct ClipboardSettingsView: View {
             Group {
                 AOMSettingRow("Keep unpinned items",
                               help: "Pinboards are exempt from age, item count and storage limits. Pinned items stay until you delete them. Removing an item from its last pinboard returns it to history; if it is older than your history limit it is deleted, and Undo Delete brings it back.") {
-                    Picker("Keep unpinned items", selection: Binding(
+                    AOMPopUp("Keep unpinned items", selection: Binding(
                         get: { store.settings.retentionDays },
                         set: { value in
                             // A shorter limit that deletes items asks first.
@@ -150,7 +149,6 @@ struct ClipboardSettingsView: View {
                         Text("1 Day").tag(1); Text("1 Week").tag(7); Text("1 Month").tag(30); Text("3 Months").tag(90)
                         Text("1 Year").tag(365); Text("Forever").tag(0)
                     }
-                    .pickerStyle(.menu)
                 }
                 AOMSettingRow("Maximum history") {
                     HStack(spacing: AOMSpace.x2) {
@@ -169,7 +167,7 @@ struct ClipboardSettingsView: View {
                     }
                 }
                 AOMSettingRow("Unpinned history storage") {
-                    Picker("Unpinned history storage", selection: Binding(
+                    AOMPopUp("Unpinned history storage", selection: Binding(
                         get: { store.settings.maxBytes },
                         set: { value in
                             if store.itemsRemoved(byMaxBytes: value) > 0 { pendingBytes = value }
@@ -180,7 +178,6 @@ struct ClipboardSettingsView: View {
                         Text("500 MB").tag(500 * 1_024 * 1_024)
                         Text("1 GB").tag(1_024 * 1_024 * 1_024)
                     }
-                    .pickerStyle(.menu)
                 }
             }
         }
@@ -215,17 +212,15 @@ struct ClipboardSettingsView: View {
                 }
             }
             AOMSettingRow("Quick Paste modifier (1–9)") {
-                Picker("Quick Paste modifier (1–9)", selection: $preferences.quickModifier) {
+                AOMPopUp("Quick Paste modifier (1–9)", selection: $preferences.quickModifier) {
                     ForEach(ClipboardPreferences.Modifier.allCases.filter { $0 != .shift }) { Text($0.symbol).tag($0) }
                 }
-                .pickerStyle(.menu)
             }
             AOMSettingRow("Plain Text modifier",
                           help: "Hold the Plain Text modifier while pasting to remove text formatting. Images and files keep their original clipboard representation.") {
-                Picker("Plain Text modifier", selection: $preferences.plainModifier) {
+                AOMPopUp("Plain Text modifier", selection: $preferences.plainModifier) {
                     ForEach(ClipboardPreferences.Modifier.allCases.filter { $0 != .command && $0 != preferences.quickModifier }) { Text($0.symbol).tag($0) }
                 }
-                .pickerStyle(.menu)
             }
             AOMToggleRow("Compact clipboard shelf", isOn: $preferences.compact)
         }
@@ -297,13 +292,12 @@ struct ClipboardSettingsView: View {
                          isOn: $preferences.concealSecrets)
             AOMSettingRow("Delete unpinned secrets after",
                           help: "Items that look like a credential leave history sooner than other items. Pinned items are kept. Deleted items can be restored with Undo Delete until you quit. Any item can also be set to expire, or to be deleted after one paste, from its Expire menu.") {
-                Picker("Delete unpinned secrets after", selection: Binding(
+                AOMPopUp("Delete unpinned secrets after", selection: Binding(
                     get: { store.settings.secretLifetimeHours },
                     set: { store.settings.secretLifetimeHours = $0 })) {
                     Text("1 Hour").tag(1); Text("8 Hours").tag(8); Text("1 Day").tag(24)
                     Text("1 Week").tag(24 * 7); Text("With other history").tag(0)
                 }
-                .pickerStyle(.menu)
             }
             AOMToggleRow("Show clipboard windows in screen sharing and recording",
                          help: "When disabled, AOM requests macOS window capture exclusion. Some capture apps may ignore this policy; test with your sharing app before displaying sensitive clips.",

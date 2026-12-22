@@ -1234,7 +1234,7 @@ struct FilesShelfView: View {
             AOMIconButton("eye", label: "Quick Look (Space)") { controller.quickLook() }
                 .disabled(empty)
             Spacer(minLength: 0)
-            Menu {
+            AOMIconMenu(label: "More actions") {
                 Button("Compress Media & PDFs") {
                     Task { _ = await ShareUpload.compressFiles(urls) }
                 }.disabled(urls.isEmpty)
@@ -1278,16 +1278,8 @@ struct FilesShelfView: View {
                     controller.clearUnpinned(all)
                 }
                     .disabled(all.isEmpty)
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .aomText(AOMFont.body.weight(.medium), AOMColor.textSecondary)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
             .disabled(empty)
-            .help("More actions")
-            .accessibilityLabel("More actions")
         }
         .padding(.horizontal, AOMSpace.x2)
         .frame(height: 52)

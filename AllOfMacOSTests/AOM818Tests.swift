@@ -148,6 +148,23 @@ final class AOM818Tests: XCTestCase {
         XCTAssertEqual(FocusWeek.pruned(rounds, now: t0.addingTimeInterval(90 * 86_400)).count, 0)
     }
 
+    func testTheWeeksBarsPutEachRoundInItsDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))
+        let today = calendar.startOfDay(for: t0), now = today.addingTimeInterval(15 * 3600)
+        let rounds = [
+            FocusNote(ended: today.addingTimeInterval(-7 * 86_400 + 60), minutes: 90, text: ""),
+            FocusNote(ended: today.addingTimeInterval(-60), minutes: 50, text: ""),
+            FocusNote(ended: today, minutes: 25, text: ""),
+            FocusNote(ended: now, minutes: 25, text: ""),
+            FocusNote(ended: now.addingTimeInterval(60), minutes: 25, text: "still to come"),
+        ]
+        let days = FocusWeek.days(rounds, now: now, calendar: calendar)
+        XCTAssertEqual(days.map(\.minutes), [0, 0, 0, 0, 0, 50, 50], "eight days ago is not in the week")
+        XCTAssertEqual(days.map(\.rounds), [0, 0, 0, 0, 0, 1, 2])
+        XCTAssertEqual(days.last?.start, today)
+    }
+
     // MARK: Type Text from the Keychain (U05)
 
     func testBackupsLoseEveryCopyOfTheSecretAndNothingElse() throws {

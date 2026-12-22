@@ -62,7 +62,7 @@ struct AOMSystemStatsSettings: View {
     @ViewBuilder private var rows: some View {
         AOMSettingRow("Menu bar reading", detail: explanation, symbol: "gauge.with.dots.needle.50percent",
                       help: "Updates every two seconds while the icon is visible. Running sessions stay beside the reading.") {
-            Picker("Menu bar reading", selection: selection) {
+            AOMPopUp("Menu bar reading", selection: selection) {
                 Text("Off").tag(Pin.none)
                 ForEach(Pin.allCases.filter(\.isStat)) { pin in
                     Text(pin.title).tag(pin)

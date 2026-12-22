@@ -87,10 +87,8 @@ struct MenuBarScanDetails: View {
                             Text(name).lineLimit(2).frame(maxWidth: 174, alignment: .leading)
                             Image(systemName: "arrow.up.forward").font(AOMFont.caption).accessibilityHidden(true)
                         }
-                        .frame(minHeight: AOMIcon.hitArea)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(AOMSoftButtonStyle())
                     .controlSize(.small)
                     .help(detail)
                     .accessibilityLabel("Select \(name), \(detail)")
@@ -110,7 +108,7 @@ struct MenuBarScanDetails: View {
                 .fixedSize(horizontal: false, vertical: true)
             let displays = review.screens.filter { !$0.mirrored }
             if displays.count > 1 {
-                Picker("Readings on", selection: $selectedDisplay) {
+                AOMPopUp("Readings on", selection: $selectedDisplay) {
                     Text("All Displays").tag(Optional<UInt32>.none)
                     ForEach(displays) { screen in
                         let n = shown.filter { review.positions[$0.id]?.screen?.id == screen.id }.count

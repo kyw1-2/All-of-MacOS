@@ -32,7 +32,6 @@ struct FocusAddAppMenu: View {
         } label: {
             Label(title, systemImage: "plus")
         }
-        .menuStyle(.button)
         .fixedSize()
         .help("Adds an open app, or one you choose in Applications")
     }

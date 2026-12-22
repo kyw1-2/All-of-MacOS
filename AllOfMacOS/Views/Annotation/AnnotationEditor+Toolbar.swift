@@ -333,7 +333,7 @@ extension AnnotationEditorView {
                            label: "\(Int(style.thickness)) pt")
         }
         if kind == .arrow {
-            AOMPicker("Arrow style", selection: $style.arrowStyle, ArrowStyle.allCases) { Text($0.displayName).tag($0) }
+            AOMPopUp("Arrow style", selection: $style.arrowStyle, fills: true, ArrowStyle.allCases) { Text($0.displayName).tag($0) }
             .labelsHidden().frame(width: AOMFeatureSize.barPicker)
             .help("Arrow style")
             .onChange(of: style.arrowStyle) { _, _ in applyStyleToSelection() }
@@ -432,10 +432,10 @@ extension AnnotationEditorView {
 
     @ViewBuilder
     private var counterToolProperties: some View {
-        Picker("Counter Style", selection: Binding(
+        AOMPopUp("Counter Style", selection: Binding(
             get: { style.counterStyle ?? .numbers },
             set: { style.counterStyle = $0; applyStyleToSelection() }
-        )) {
+        ), fills: true) {
             ForEach(CounterStyle.allCases) { Text($0.displayName).tag($0) }
         }
         .labelsHidden().frame(width: AOMFeatureSize.barPicker)
@@ -469,12 +469,12 @@ extension AnnotationEditorView {
                 .accessibilityLabel("Irreversible redaction")
         }
         if kind == .secureBlur {
-            AOMPicker("Block size", selection: $style.pixelBlockSize, [16, 24, 32, 48], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
+            AOMPopUp("Block size", selection: $style.pixelBlockSize, fills: true, [16, 24, 32, 48], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
             .labelsHidden().frame(width: AOMFeatureSize.barPickerNarrow).help("Secure blur block size (larger hides more)")
             .onChange(of: style.pixelBlockSize) { _, _ in applyStyleToSelection() }
         }
         if kind == .pixelate {
-            AOMPicker("Pixel size", selection: $style.pixelBlockSize, [8, 16, 32], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
+            AOMPopUp("Pixel size", selection: $style.pixelBlockSize, fills: true, [8, 16, 32], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
             .labelsHidden().frame(width: AOMFeatureSize.barPickerNarrow).help("Pixel block size")
             .onChange(of: style.pixelBlockSize) { _, _ in applyStyleToSelection() }
         } else if kind == .blur {
@@ -490,12 +490,11 @@ extension AnnotationEditorView {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
             AOMCardGroup("Font") {
                 AOMSettingRow("Weight", showsDivider: false) {
-                    Picker("Weight", selection: Binding(
+                    AOMPopUp("Weight", selection: Binding(
                         get: { style.resolvedFontWeight },
                         set: { style.fontWeight = $0; style.bold = $0.isBold; applyStyleToSelection() })) {
                         ForEach(AnnotationFontWeight.allCases) { Text($0.displayName).tag($0) }
                     }
-                    .pickerStyle(.menu)
                     .help("Font weight")
                 }
                 AOMSettingRow("Bold") {
@@ -524,12 +523,11 @@ extension AnnotationEditorView {
             }
             AOMCardGroup("Background & effects", footer: "More Tool Options sets the text, box and outline colors and the outline width.") {
                 AOMSettingRow("Background", showsDivider: false) {
-                    Picker("Background", selection: Binding(
+                    AOMPopUp("Background", selection: Binding(
                         get: { style.resolvedTextBackground },
                         set: { style.textBackground = $0 == .none ? nil : $0; applyStyleToSelection() })) {
                         ForEach(AnnotationTextBackground.allCases) { Label($0.displayName, systemImage: $0.symbol).tag($0) }
                     }
-                    .pickerStyle(.menu)
                     .help("Put a box or speech bubble behind the text")
                     .accessibilityLabel("Text background")
                 }
@@ -799,7 +797,7 @@ extension AnnotationEditorView {
         HStack(spacing: AOMSpace.x3) {
             Color.clear.frame(width: AOMFeatureSize.trafficLightsInset, height: AOMFeatureSize.barControlHeight)
             capsuleButton("crop", help: "Exit Crop", active: true) { cropMode = false }
-            Picker("Aspect Ratio", selection: Binding<AnnotationCropPreset>(
+            AOMPopUp("Aspect Ratio", selection: Binding<AnnotationCropPreset>(
                 get: {
                     // A fixed ratio wins over "Original" when both match.
                     let size = CGSize(width: document.croppedImage.width, height: document.croppedImage.height)
@@ -814,7 +812,7 @@ extension AnnotationEditorView {
                     // The largest selection of that ratio, centred (3.3.3).
                     guard cropAspect > 0 else { return }
                     cropRect = boundedCrop(AnnotationCropPreset.centredRect(ratio: cropAspect, in: bounds))
-                })) {
+                }), fills: true) {
                 ForEach(AnnotationCropPreset.allCases) { Text($0.title).tag($0) }
             }.labelsHidden().frame(width: AOMFeatureSize.barPicker + AOMSpace.x6)
                 .help("Aspect ratio of the crop")

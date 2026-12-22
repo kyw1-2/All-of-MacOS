@@ -503,11 +503,11 @@ struct AddTriggerSheet: View {
             } else {
                 HStack(spacing: AOMSpace.x2) {
                     Text("At")
-                    Picker("", selection: $scheduleHour) {
+                    AOMPopUp("", selection: $scheduleHour, fills: true) {
                         ForEach(0..<24, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
                     }.labelsHidden().frame(width: AOMEditorSize.numberField)
                     Text(":")
-                    Picker("", selection: $scheduleMinute) {
+                    AOMPopUp("", selection: $scheduleMinute, fills: true) {
                         ForEach(0..<60, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
                     }.labelsHidden().frame(width: AOMEditorSize.numberField)
                 }
@@ -540,8 +540,7 @@ struct AddTriggerSheet: View {
             AOMSettingRow("Event", help: BTTInputTriggerKinds.kind(for: systemEventKind) != nil
                           ? "Stage 1 fires on the click, stage 2 on the deep press, once per press. Stage 2 needs Force Click and haptic feedback turned on in Trackpad settings."
                           : nil) {
-                AOMPicker("Event", selection: $systemEventKind, Self.systemEvents, id: \.0) { event in Text(event.1).tag(event.0) }
-                .pickerStyle(.menu)
+                AOMPopUp("Event", selection: $systemEventKind, Self.systemEvents, id: \.0) { event in Text(event.1).tag(event.0) }
             }
             if ["wifiOn", "wifiOff", "usbOn", "usbOff", "btOn", "btOff", "midi", "gamepad"].contains(systemEventKind) {
                 AOMSettingRow("Device or SSID",
@@ -580,7 +579,7 @@ struct AddTriggerSheet: View {
                 AOMSettingRow("Where", detail: screenTextArea.rect.map { "Region \(Int($0.width))×\(Int($0.height)) at \(Int($0.minX)), \(Int($0.minY))" },
                               help: "A smaller area is read faster and can't match text elsewhere on the screen.") {
                     HStack(spacing: AOMSpace.x2) {
-                        Picker("Where", selection: Binding(get: { screenTextAreaChoice }, set: { choice in
+                        AOMPopUp("Where", selection: Binding(get: { screenTextAreaChoice }, set: { choice in
                             switch choice {
                             case 0: screenTextArea = .display
                             case 1: screenTextArea = .frontWindow
@@ -589,7 +588,7 @@ struct AddTriggerSheet: View {
                         })) {
                             Text("Whole screen").tag(0); Text("Front window").tag(1); Text("Region").tag(2)
                         }
-                        .labelsHidden().pickerStyle(.menu).fixedSize()
+                        .labelsHidden().fixedSize()
                         if case .region = screenTextArea { Button("Pick Again…") { pickScreenTextRegion() } }
                     }
                 }
@@ -630,10 +629,9 @@ struct AddTriggerSheet: View {
             if systemEventKind == "gamepad" {
                 AOMSettingRow("Control",
                               help: "Uses macOS GameController extended and micro gamepads (including supported Siri Remotes); triggers and stick directions cross a 50% threshold.") {
-                    Picker("Control", selection: $gamepadControl) {
+                    AOMPopUp("Control", selection: $gamepadControl) {
                         ForEach(["a", "b", "x", "y", "leftShoulder", "rightShoulder", "leftTrigger", "rightTrigger", "up", "down", "left", "right", "menu", "options", "leftThumbstick", "rightThumbstick", "leftStickUp", "leftStickDown", "leftStickLeft", "leftStickRight", "rightStickUp", "rightStickDown", "rightStickLeft", "rightStickRight"], id: \.self) { Text($0).tag($0) }
                     }
-                    .pickerStyle(.menu)
                 }
                 AOMToggleRow("On press (off = release)", isOn: $eventPressed)
             }
@@ -1077,7 +1075,7 @@ struct MouseTriggerEditor: View {
             .labelsHidden()
             if !draft.kind.isScroll {
                 HStack {
-                    Picker("Button", selection: $draft.button) {
+                    AOMPopUp("Button", selection: $draft.button) {
                         ForEach(MouseTriggerSpec.pickerButtons, id: \.self) {
                             Text(MouseTriggerSpec.buttonName($0)).tag($0)
                         }

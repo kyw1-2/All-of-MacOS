@@ -387,13 +387,12 @@ struct ClipboardStudioView: View {
             boardTabs
                 .frame(minWidth: showScope ? 156 : 250, maxWidth: .infinity, alignment: .leading)
             if showScope, let board = search.board {
-                Picker("Search in", selection: Binding(get: { !search.searchesAllLists(in: store) }, set: { only in
+                AOMPopUp("Search in", selection: Binding(get: { !search.searchesAllLists(in: store) }, set: { only in
                     search.setBoardOnly(only, expecting: board, in: store)
                 })) {
                     Text("All Lists").tag(false)
                     Text("This Pinboard").tag(true)
                 }
-                .pickerStyle(.menu)
                 .labelsHidden()
                 .fixedSize()
                 .accessibilityLabel("Search scope")
@@ -1327,7 +1326,8 @@ struct ClipboardStudioView: View {
     private func readingSurface(_ entry: ClipboardEntry, hidden: Bool) -> some View {
         let media = entry.kind == .image || entry.kind == .color
         let well = media || entry.kind == .file || hidden
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
+        // Prose has no well round it, so no corners to clip its first letter.
+        let shape = RoundedRectangle(cornerRadius: well ? AOMRadius.card : 0, style: .continuous)
         return ClipboardStudioCard.Preview(entry: entry, large: true, onOpenLink: {
             openLink(liveEntry(expecting: entry.id))
         }, onImageSummary: { size in
@@ -1483,27 +1483,17 @@ struct ClipboardStudioView: View {
                     Label(entry.pinboardIDs.isEmpty ? "Pin" : "Pinned",
                           systemImage: entry.pinboardIDs.isEmpty ? "pin" : "pin.fill")
                 }
-                .menuStyle(.button)
-                .buttonStyle(AOMSoftButtonStyle())
+                .menuStyle(.aomSoft)
                 .fixedSize()
                 .disabled(unavailable)
                 .help("Choose pinboards for this item")
                 .accessibilityLabel("Pinboards for this item")
                 .accessibilityValue(pinboardNames(entry) ?? "Not pinned")
             }
-            Menu {
+            AOMIconMenu(label: "More actions", help: "More actions for this item") {
                 entryMenu(entry, fromRow: target.selected != entry.id)
-            } label: {
-                Image(systemName: "ellipsis.circle")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .tint(AOMColor.textSecondary)
-            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
             .disabled(unavailable)
-            .help("More actions for this item")
-            .accessibilityLabel("More actions")
         }
     }
 

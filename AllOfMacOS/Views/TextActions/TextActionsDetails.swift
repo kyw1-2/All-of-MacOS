@@ -91,8 +91,7 @@ struct TextActionsBarDetail: View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
             AOMPageHeader("Selection Bar", subtitle: "Actions over the text you select in any app",
                           status: AOMStatus(settings.isOn ? "On" : "Off", tone: settings.isOn ? .success : .neutral),
-                          help: "Select text in any app and a bar appears above it: copy, search, translate, look up, calculate and more. It never takes the keyboard, and it stays out of password fields and the apps you exclude.",
-                          active: settings.isOn) {
+                          help: "Select text in any app and a bar appears above it: copy, search, translate, look up, calculate and more. It never takes the keyboard, and it stays out of password fields and the apps you exclude.") {
                 Toggle("Text Actions", isOn: $settings.isOn)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -260,7 +259,7 @@ struct TextActionDetail: View {
 
     var body: some View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
-            AOMPageHeader(id.title, subtitle: id.detail, active: settings.isOn && settings.isOn(id), identity: false) {
+            AOMPageHeader(id.title, subtitle: id.detail, identity: false) {
                 Toggle(id.title, isOn: isOn)
                     .disabled(!settings.isOn)
                     .labelsHidden()
@@ -284,8 +283,7 @@ struct TextActionDetail: View {
         case .search:
             AOMSection("Search With") {
                 AOMSettingRow("Search engine") {
-                    AOMPicker("Search engine", selection: $settings.searchEngine, TextSearchEngine.allCases) { Text($0.title).tag($0) }
-                    .pickerStyle(.menu)
+                    AOMPopUp("Search engine", selection: $settings.searchEngine, TextSearchEngine.allCases) { Text($0.title).tag($0) }
                 }
                 if settings.searchEngine == .custom {
                     AOMSettingRow("Address", detail: customDetail) {
@@ -298,20 +296,17 @@ struct TextActionDetail: View {
         case .translate:
             AOMSection("Translate With", footer: "With Detect Language, text already in the target language goes to English (or from English to the other language you use).") {
                 AOMSettingRow("Translator") {
-                    AOMPicker("Translator", selection: $settings.translator, TextTranslator.allCases) { Text($0.title).tag($0) }
-                    .pickerStyle(.menu)
+                    AOMPopUp("Translator", selection: $settings.translator, TextTranslator.allCases) { Text($0.title).tag($0) }
                 }
                 AOMSettingRow("From") {
-                    Picker("From", selection: $settings.translateFrom) {
+                    AOMPopUp("From", selection: $settings.translateFrom) {
                         Text(TextTranslateLanguage.automatic.name).tag(TextTranslateLanguage.automatic.code)
                         Divider()
                         ForEach(TextTranslateLanguage.all) { Text($0.name).tag($0.code) }
                     }
-                    .pickerStyle(.menu)
                 }
                 AOMSettingRow("To") {
-                    AOMPicker("To", selection: $settings.translateTo, TextTranslateLanguage.all) { Text($0.name).tag($0.code) }
-                    .pickerStyle(.menu)
+                    AOMPopUp("To", selection: $settings.translateTo, TextTranslateLanguage.all) { Text($0.name).tag($0.code) }
                 }
             }
         case .pinToClipboard:
@@ -380,12 +375,11 @@ private struct TextActionPinboardPicker: View {
     @State private var boards = ClipboardStore.shared.boards
 
     var body: some View {
-        Picker("Pinboard", selection: $selection) {
+        AOMPopUp("Pinboard", selection: $selection) {
             Text("Text Actions (made when needed)").tag(UUID?.none)
             if !boards.isEmpty { Divider() }
             ForEach(boards) { board in Text(board.name).tag(Optional(board.id)) }
         }
-        .pickerStyle(.menu)
         .onReceive(ClipboardStore.shared.$boards.removeDuplicates()) { boards = $0 }
     }
 }

@@ -196,7 +196,7 @@ struct ClipboardFilesPreview: View {
                     HStack(spacing: AOMSpace.x3) {
                         Button { selected = max(0, selected - 1) } label: { Image(systemName: "chevron.left") }
                             .disabled(selected == 0).help("Previous File")
-                        Picker("File", selection: $selected) {
+                        AOMPopUp("File", selection: $selected) {
                             ForEach(Array(urls.enumerated()), id: \.offset) { index, item in
                                 Text("\(index + 1). \(item.lastPathComponent)").tag(index)
                             }

@@ -98,12 +98,11 @@ struct DisplayArrangementNavigator: View {
                 .accessibilityLabel("Display arrangement")
             } else {
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                    Picker("Display", selection: Binding(get: { first }, set: choose)) {
+                    AOMPopUp("Display", selection: Binding(get: { first }, set: choose)) {
                         ForEach(screens) { screen in
                             Text(screen.title).tag(screen.id)
                         }
                     }
-                    .pickerStyle(.menu)
                     Text("Select a display to inspect its controls.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }

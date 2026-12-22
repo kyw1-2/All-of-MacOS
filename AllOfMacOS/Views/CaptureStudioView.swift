@@ -564,7 +564,7 @@ struct CaptureStudioView: View {
         let count = history.entries.count
         let unsaved = searchResults.count(.unsaved)
         return AOMPageHeader("Capture", subtitle: count == 0 ? "Pictures, text and recordings of the screen"
-                             : AOMMeta.phrase(["\(count.formatted()) capture\(count == 1 ? "" : "s")", unsaved > 0 ? "\(unsaved.formatted()) not saved" : nil].compactMap { $0 })) {
+                             : ["\(count.formatted()) capture\(count == 1 ? "" : "s")", unsaved > 0 ? "\(unsaved.formatted()) not saved" : nil].compactMap { $0 }.joined(separator: ", ")) {
             selfTimerMenu
             moreMenu
         }
@@ -732,12 +732,11 @@ struct CaptureStudioView: View {
             AOMPicker("Count Down", selection: $selfTimerInterval, SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
             .pickerStyle(.inline)
         } label: {
-            Label("In \(selfTimerInterval) s", systemImage: "timer").monospacedDigit()
+            Label("\(selfTimerInterval) s Timer", systemImage: "timer").monospacedDigit()
         } primaryAction: {
             CaptureCoordinator.shared.captureWithSelfTimer()
         }
-        .menuStyle(.button)
-        .buttonStyle(AOMSoftButtonStyle())
+        .menuStyle(.aomSoft)
         .fixedSize()
         .help("Self-Timer: capture an area after \(selfTimerInterval) seconds")
         .accessibilityLabel("Self-Timer")
@@ -757,8 +756,7 @@ struct CaptureStudioView: View {
         } label: {
             Text("More")
         }
-        .menuStyle(.button)
-        .buttonStyle(AOMSoftButtonStyle())
+        .menuStyle(.aomSoft)
         .fixedSize()
         .accessibilityLabel("More capture tools")
         .help("All-In-One, QR Code, Measure Screen and more")
@@ -870,7 +868,7 @@ struct CaptureStudioView: View {
     /// the context menu and Esc).
     @ViewBuilder
     private func selectionButtons(_ snapshot: CaptureSelectionSnapshot) -> some View {
-        Menu {
+        AOMIconMenu(label: "More Actions", help: "Preview, keep in history, or deselect (Esc)") {
             if snapshot.single != nil {
                 Button("Preview") {
                     if let entry = liveSelection(snapshot)?.first { view(entry) }
@@ -885,13 +883,7 @@ struct CaptureStudioView: View {
             Button("Deselect All") {
                 if liveSelection(snapshot) != nil { clearSelection(); galleryFocused = true }
             }
-        } label: {
-            Label("More Actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Preview, keep in history, or deselect (Esc)")
         Button(role: .destructive) {
             guard let current = liveSelection(snapshot) else { return }
             if current.count == 1, let entry = current.first { requestRemoval(entry) }
@@ -2055,7 +2047,7 @@ private struct CaptureCard: View {
                 .lineLimit(1)
                 .frame(minWidth: 72, alignment: .trailing)
                 .fixedSize()
-            actionsMenu(tint: ink)
+            actionsMenu
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x2)
@@ -2178,24 +2170,15 @@ private struct CaptureCard: View {
                 .help(metadataLine)
             }
             Spacer(minLength: AOMSpace.x1)
-            actionsMenu(tint: AOMColor.textGuide)
+            actionsMenu
         }
         .padding(.leading, AOMSpace.x3)
         .padding(.trailing, AOMSpace.x1)
         .padding(.vertical, AOMSpace.x2)
     }
 
-    private func actionsMenu(tint: Color) -> some View {
-        Menu {
-            menuItems
-        } label: {
-            Label("Actions", systemImage: "ellipsis").labelStyle(.iconOnly)
-        }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-        .tint(tint)
-        .help("Actions")
-        .accessibilityLabel("Actions for \(entry.displayName)")
+    private var actionsMenu: some View {
+        AOMIconMenu(label: "Actions for \(entry.displayName)", help: "Actions") { menuItems }
     }
 
     /// The name above may already give the kind. Keep the age intact
@@ -2525,14 +2508,7 @@ private struct CaptureStage: View {
                 .aomPrimaryButton()
                 .disabled(!mediaAvailable)
                 .help("Open it in the editor (Return)")
-            Menu { menu } label: {
-                Image(systemName: "ellipsis")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("More")
-            .accessibilityLabel("More actions")
+            AOMIconMenu(label: "More actions", help: "More") { menu }
         }
         .padding(.horizontal, AOMSpace.x3)
         .padding(.vertical, AOMSpace.x2)
