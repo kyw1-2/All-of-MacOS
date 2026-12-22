@@ -11,20 +11,28 @@ final class WorkspaceCustomizationTests: XCTestCase {
         try body(defaults)
     }
 
-    func testFormerRecentSwitchAndSectionVisibilityResolveToOneChoice() throws {
-        for legacyOn in [true, false] {
-            for hidden in [true, false] {
-                try withSettings { defaults in
-                    defaults.set(legacyOn, forKey: AOMWorkspaceLayout.legacyRecentKey)
-                    let key = AOMWorkspaceLayout.Part.recent.rawValue
-                    defaults.set(hidden ? [key] : [], forKey: AOMWorkspaceLayout.hiddenKey)
-                    let layout = AOMWorkspaceLayout(defaults: defaults)
-                    XCTAssertEqual(layout.shows(.recent), legacyOn && !hidden)
-                    layout.setHidden(key, layout.shows(.recent))
-                    XCTAssertNil(defaults.object(forKey: AOMWorkspaceLayout.legacyRecentKey))
-                    XCTAssertEqual(AOMWorkspaceLayout(defaults: defaults).shows(.recent), !legacyOn || hidden)
-                }
-            }
+    /// 9.0-p: Today opens on its two lists for everyone; a card stays on once
+    /// it is turned on, and what someone hid among the actions and the
+    /// suggestions of the former page stays hidden.
+    func testCardsAreFoldedUntilTheyAreTurnedOn() throws {
+        try withSettings { defaults in
+            let action = WorkspaceQuickActionKind.copyText.layoutID
+            defaults.set([action, "suggest.tiling", "thisMac"], forKey: AOMWorkspaceLayout.formerHiddenKey)
+            let layout = AOMWorkspaceLayout(defaults: defaults)
+            XCTAssertTrue(layout.isFolded)
+            XCTAssertTrue(AOMWorkspaceLayout.Part.allCases.allSatisfy { !layout.shows($0) })
+            XCTAssertFalse(layout.visibleQuickActions.contains(.copyText))
+            XCTAssertTrue(layout.hasHiddenSuggestions)
+            layout.setHidden(AOMWorkspaceLayout.Part.recent.rawValue, false)
+            XCTAssertNil(defaults.object(forKey: AOMWorkspaceLayout.formerHiddenKey))
+            let next = AOMWorkspaceLayout(defaults: defaults)
+            XCTAssertTrue(next.shows(.recent))
+            XCTAssertFalse(next.shows(.day))
+            XCTAssertFalse(next.isFolded)
+            XCTAssertTrue(next.hasHiddenSuggestions)
+            next.reset()
+            XCTAssertNil(defaults.object(forKey: AOMWorkspaceLayout.hiddenKey))
+            XCTAssertTrue(AOMWorkspaceLayout(defaults: defaults).isDefault)
         }
     }
 
@@ -80,15 +88,15 @@ final class WorkspaceCustomizationTests: XCTestCase {
             let layout = AOMWorkspaceLayout(defaults: defaults)
             layout.setHidden("suggest.tiling", true)
             layout.setHidden("suggest.automation", true)
-            layout.setHidden(AOMWorkspaceLayout.Part.focus.rawValue, true)
+            layout.setHidden(AOMWorkspaceLayout.Part.focus.rawValue, false)
             layout.move(.recordScreen, before: .captureArea)
             let order = layout.order
             XCTAssertTrue(layout.hasHiddenSuggestions)
             layout.restoreSuggestions()
             let next = AOMWorkspaceLayout(defaults: defaults)
             XCTAssertFalse(next.hasHiddenSuggestions)
-            XCTAssertFalse(next.shows(.focus))
-            XCTAssertTrue(next.shows(.next))
+            XCTAssertTrue(next.shows(.focus))
+            XCTAssertFalse(next.shows(.day))
             XCTAssertEqual(next.order, order)
             XCTAssertFalse(next.isDefault)
             next.reset()

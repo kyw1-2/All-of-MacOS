@@ -1,10 +1,9 @@
 import Foundation
 
-// 9.0 (redesign spec, "Today"; Flighty's one line per flight, Things 3's
-// Today): what comes next as a departure board — a time, what, where or
-// how, and its state in a word — and the day as one ribbon of blocks from
-// 06 to 24. Pure: the menu bar's Now page shows three rows and the Today
-// home shows six, from the same rows.
+// What comes next as a departure board (Flighty's one line per flight, N014):
+// a time, what, where or how, and its state in a word; and the day as one
+// ribbon of blocks from 06 to 24. Pure: the menu bar's Now page and Today
+// show the same rows.
 
 /// One line of the board.
 public struct AOMBoardItem: Identifiable, Equatable {
@@ -89,17 +88,18 @@ public struct AOMDayEvent: Equatable {
 }
 
 public enum AOMTodayBoard {
-    /// Rows the Today page shows before "Show All"; the Now page shows three.
-    public static let todayLimit = 6
+    /// Things to come: under what is on now on Today, and in all on the menu
+    /// bar's Now page.
+    public static let nextLimit = 3
     public static let panelLimit = 3
 
     /// - Parameters:
     ///   - events: today's and tomorrow's events.
     ///   - deadlines: pinned D-days (title, day), shown as due on their day.
-    ///   - focus: the next Focus round, when one is planned or running.
+    ///   - focus: the Focus round that runs, or waits for its Start.
     ///   - agents: coding agents waiting for you (id, name, detail).
     public static func rows(events: [AOMDayEvent], deadlines: [(id: String, title: String, day: Date)] = [],
-                            focus: (start: Date, title: String, detail: String, running: Bool)? = nil,
+                            focus: (start: Date, title: String, detail: String, status: AOMBoardItem.Status)? = nil,
                             agents: [(id: String, name: String, detail: String)] = [],
                             now: Date, calendar: Calendar = .current) -> [AOMBoardItem] {
         var rows: [AOMBoardItem] = []
@@ -115,7 +115,7 @@ public enum AOMTodayBoard {
         }
         if let focus {
             rows.append(AOMBoardItem(id: "focus", kind: .focus, date: focus.start, title: focus.title,
-                                     detail: focus.detail, status: focus.running ? .now : .planned))
+                                     detail: focus.detail, status: focus.status))
         }
         for deadline in deadlines {
             let day = calendar.startOfDay(for: deadline.day)
@@ -152,6 +152,22 @@ public enum AOMTodayBoard {
         guard minutes > 0 else { return nil }
         if minutes < 60 { return "in \(minutes) min" }
         return minutes % 60 == 0 ? "in \(minutes / 60) h" : "in \(minutes / 60) h \(minutes % 60) min"
+    }
+
+    /// "in 35 min" for a thing to come, "D-19" for a day to come, and the
+    /// status' own word for the rest: what a line ends with.
+    public static func ending(of item: AOMBoardItem, now: Date, calendar: Calendar = .current) -> String {
+        guard item.status == .planned else { return item.status.word }
+        return countdown(to: item, now: now, calendar: calendar) ?? (item.allDay && !item.detail.isEmpty ? item.detail : item.status.word)
+    }
+
+    /// Today's first list (9.0-p, N014): what is on now, then the next three.
+    /// What waits for the person is a list of its own, and what has passed
+    /// shows only on request.
+    public static func nowAndNext(_ rows: [AOMBoardItem], limit: Int = nextLimit) -> (rows: [AOMBoardItem], more: Int) {
+        let mine = rows.filter { $0.status != .waiting }
+        let shown = mine.filter { $0.status == .now } + mine.filter { $0.status == .due || $0.status == .planned }.prefix(limit)
+        return (shown, mine.count - shown.count)
     }
 
     /// The rows a page shows and whether "Show All" has more.

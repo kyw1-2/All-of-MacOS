@@ -146,7 +146,7 @@ final class AOM90MenuBarTests: XCTestCase {
                      AOMDayEvent(id: "class", title: "English class", start: at(10), end: at(11.5)),
                      AOMDayEvent(id: "call", title: "Call", start: at(21.5), end: at(22.25))],
             deadlines: [(id: "v", title: "Final video", day: at(0, day: 19))],
-            focus: (start: at(23), title: "Focus round 3 of 4", detail: "25 min", running: false),
+            focus: (start: at(23), title: "Focus round 3 of 4", detail: "25 min", status: .planned),
             agents: [(id: "1", name: "Codex task", detail: "Waiting · Terminal 2")],
             now: now, calendar: calendar)
         XCTAssertEqual(rows.first?.status, .waiting)
@@ -158,13 +158,11 @@ final class AOM90MenuBarTests: XCTestCase {
         XCTAssertEqual(rows.first { $0.title == "English homework" }?.timeLabel(now: now, calendar: calendar), "22:30")
     }
 
-    /// The Now page shows three; Today six, then "Show All".
+    /// The Now page shows three of what isn't over.
     func testBoardLimits() {
         let rows = (0..<9).map { AOMBoardItem(id: "\($0)", kind: .event, date: at(10 + Double($0)), title: "\($0)", status: .planned) }
         XCTAssertEqual(AOMTodayBoard.shown(rows, limit: AOMTodayBoard.panelLimit).rows.count, 3)
-        let today = AOMTodayBoard.shown(rows, limit: AOMTodayBoard.todayLimit)
-        XCTAssertEqual(today.rows.count, 6)
-        XCTAssertEqual(today.more, 3)
+        XCTAssertEqual(AOMTodayBoard.shown(rows, limit: AOMTodayBoard.panelLimit).more, 6)
     }
 
     // MARK: Ribbon

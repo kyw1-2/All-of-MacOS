@@ -2,9 +2,10 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-// 9.0 (second pass): the cells under Today's sky. Each says one thing and has
-// one action (the bento rule): a Focus clock, how the Mac is doing, what was
-// captured and copied last, what needs you, and ways to start something.
+// The cards a person turns on in Customize Today: a Focus clock, how the Mac
+// is doing, what was captured and copied last, and ways to start something.
+// Each says one thing and has one action. And the lines the two lists above
+// them share.
 
 /// The Focus clock: the ring and one button. While a round runs it counts
 /// down once a second, only while the page is on screen.
@@ -67,7 +68,7 @@ struct AOMTodayFocusCard: View {
     private func start(_ title: String, _ run: @escaping () -> Void) -> some View {
         Button(title, action: run)
             .aomPrimaryButton()
-            .accentColor(AOMTint.color(AOMTint.skyBlock(.focus)))
+            .accentColor(AOMTint.color(AOMTint.dayBlock(.focus)))
     }
 
     private func ring(_ share: Double, value: String, unit: String?, isBreak: Bool) -> some View {
@@ -165,41 +166,79 @@ struct AOMMeterRings: View {
 }
 
 /// The last captures as pictures and the last copies as lines: click one to
-/// open the capture or copy the text again.
+/// open the capture or copy the text again. It reads the two stores itself, so
+/// a page without this card doesn't listen to them.
 struct AOMTodayRecentCard: View {
-    let captures: [WorkspaceCaptureSummary.Item]
-    let clips: [WorkspaceClipboardSummary.Item]
-    let picture: (WorkspaceCaptureSummary.Item) -> NSImage?
-    let openCapture: (WorkspaceCaptureSummary.Item) -> Void
-    let copyClip: (WorkspaceClipboardSummary.Item) -> Void
     let openPage: (AOMMainTab) -> Void
+    let say: (String, AOMTone) -> Void
+    @StateObject private var clips = WorkspaceValueProjection(clipboard: ClipboardStore.shared)
+    @StateObject private var captures = WorkspaceValueProjection(captures: CaptureHistory.shared)
+    @State private var copyGate = WorkspaceCopyGate()
+    /// Read in actions, not observed.
+    @Environment(\.aomPageActivity) private var pageActivity
 
     static let captureLimit = 4
     static let clipLimit = 3
+    /// How far back a click still finds what its line showed.
+    static let reach = 5
 
     var body: some View {
-        AOMBentoCard("Recent", trailing: {
-            HStack(spacing: AOMSpace.x2) {
-                if !captures.isEmpty { Button("Captures") { openPage(.capture) } }
-                if !clips.isEmpty { Button("Clipboard") { openPage(.clipboard) } }
-            }
-            .controlSize(.small)
-        }) {
-            if !captures.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: AOMSpace.x3) {
-                        ForEach(captures.prefix(Self.captureLimit), id: \.id) { capture in captureButton(capture) }
+        let captures = captures.value.head, clips = clips.value.head
+        if !captures.isEmpty || !clips.isEmpty {
+            AOMBentoCard("Recent", trailing: {
+                HStack(spacing: AOMSpace.x2) {
+                    if !captures.isEmpty { Button("Captures") { openPage(.capture) } }
+                    if !clips.isEmpty { Button("Clipboard") { openPage(.clipboard) } }
+                }
+                .controlSize(.small)
+            }) {
+                if !captures.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: AOMSpace.x3) {
+                            ForEach(captures.prefix(Self.captureLimit), id: \.id) { capture in captureButton(capture) }
+                        }
+                    }
+                    .scrollIndicators(.never)
+                }
+                if !clips.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(clips.prefix(Self.clipLimit).enumerated()), id: \.element.id) { index, clip in
+                            if index > 0 { AOMDivider().padding(.leading, AOMSpace.x2) }
+                            clipRow(clip)
+                        }
                     }
                 }
-                .scrollIndicators(.never)
             }
-            if !clips.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(Array(clips.prefix(Self.clipLimit).enumerated()), id: \.element.id) { index, clip in
-                        if index > 0 { AOMDivider().padding(.leading, AOMSpace.x2) }
-                        clipRow(clip)
-                    }
+        }
+    }
+
+    private func picture(_ capture: WorkspaceCaptureSummary.Item) -> NSImage? {
+        capture.resolve(in: CaptureHistory.shared.entries, limit: Self.reach)?.thumbnail
+    }
+
+    private func openCapture(_ entry: WorkspaceCaptureSummary.Item) {
+        guard !PresetManager.isUIPreview, pageActivity.isActive else { return }
+        guard let live = entry.resolve(in: CaptureHistory.shared.entries, limit: Self.reach) else {
+            say("This capture changed. Choose it again.", .warning)
+            return
+        }
+        CaptureItemActions.edit(live)
+    }
+
+    private func copyClip(_ entry: WorkspaceClipboardSummary.Item) {
+        let store = ClipboardStore.shared
+        guard !PresetManager.isUIPreview, let current = copyGate.begin(on: pageActivity) else { return }
+        Task {
+            do {
+                let title = try await entry.intent.write(to: store) {
+                    guard current() else { return nil }
+                    return entry.candidate(in: store.visibleEntries(), limit: Self.reach)
                 }
+                if current() { say("Copied “\(title)”", .success) }
+            } catch is CancellationError {
+                if !Task.isCancelled, current() { say("This copy changed or expired.", .warning) }
+            } catch {
+                if current() { say("Could not copy: \(error.localizedDescription)", .danger) }
             }
         }
     }
@@ -248,25 +287,24 @@ struct AOMTodayRecentCard: View {
 
 // MARK: - Something to know, and what to do about it
 
-/// One line of a Today card: something to fix, a session that runs, or an
-/// idea, each with the one button that deals with it.
+/// Something that waits, runs or could be tried, with the one button that
+/// deals with it.
 struct AOMTodayNote: Identifiable {
-    enum Kind { case fixNow, session, suggestion }
-
     let id: String
-    var kind: Kind = .fixNow
     let symbol: String
     let tint: AOMTint
     let title: String
     let detail: String
     let button: String
+    /// The page's one filled button: AOM can't work without it.
+    var prominent = false
     let run: () -> Void
+    /// Hides it for good; nil where it can't be dismissed.
+    var dismiss: (() -> Void)?
 }
 
 struct AOMTodayNoteRow: View {
     let note: AOMTodayNote
-    /// Hides a suggestion; nil where a line can't be dismissed.
-    var dismiss: (() -> Void)?
 
     var body: some View {
         HStack(spacing: AOMSpace.x3) {
@@ -277,25 +315,86 @@ struct AOMTodayNoteRow: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(note.button, action: note.run)
-                .buttonStyle(AOMSoftButtonStyle())
-                .accessibilityLabel("\(note.button): \(note.title)")
-            if let dismiss { AOMIconButton("xmark", label: "Hide “\(note.title)”", action: dismiss) }
+            Group {
+                if note.prominent {
+                    Button(note.button, action: note.run).aomPrimaryButton()
+                } else {
+                    Button(note.button, action: note.run).buttonStyle(AOMSoftButtonStyle())
+                }
+            }
+            .fixedSize()
+            .accessibilityLabel("\(note.button): \(note.title)")
+            if let dismiss = note.dismiss { AOMIconButton("xmark", label: "Hide “\(note.title)”", action: dismiss) }
         }
         .frame(minHeight: AOMSize.rowDouble)
         .accessibilityElement(children: .contain)
     }
 }
 
-// MARK: - Quick actions
+/// How many built-in features are still off, and the way to them.
+struct AOMTodayReadyCard: View {
+    let openPage: () -> Void
+    @State private var count = 0
 
-/// How Up Next, Focus and This Mac share the width.
-enum AOMTodayCards {
-    /// Pure: all three side by side, Up Next over the other two, or one column.
-    static func columns(width: CGFloat) -> Int {
-        width >= AOMSize.todayThreeColumns ? 3 : width >= AOMSize.todayTwoColumns ? 2 : 1
+    var body: some View {
+        Group {
+            if count > 0 {
+                Button(action: openPage) {
+                    HStack(spacing: AOMSpace.x3) {
+                        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                            Text("\(count) features are ready to turn on").aomText(AOMFont.headline, AOMColor.text)
+                            Text("Nothing turns on until you choose it").aomText(AOMFont.callout, AOMColor.textGuide)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(AOMFont.callout.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, AOMSpace.x5)
+                    .padding(.vertical, AOMSpace.x3)
+                }
+                .buttonStyle(AOMCardButtonStyle())
+            }
+        }
+        .onAppear { count = DormantFeature.all().count }
     }
 }
+
+// MARK: - What runs now
+
+/// A session among what is on now, with the way to end it.
+struct AOMTodayLiveLine: View {
+    let note: AOMTodayNote
+
+    var body: some View {
+        AOMBoardLine(time: AOMBoardItem.Status.now.word, color: note.tint.tile, title: note.title, detail: note.detail) {
+            Button(note.button, action: note.run).controlSize(.small).accessibilityLabel("\(note.button): \(note.title)")
+        }
+        .help(note.detail)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The recording: how long it is, Pause and Stop. Only this line redraws each
+/// second (7.53).
+struct AOMTodayRecordingLine: View {
+    let stop: () -> Void
+    @ObservedObject private var recording = ScreenRecordingService.shared
+
+    var body: some View {
+        let paused = recording.isPaused
+        AOMBoardLine(time: AOMFormatters.clock(recording.elapsedSeconds), color: AOMColor.recording,
+                     title: paused ? "Recording paused" : "Recording the screen") {
+            HStack(spacing: AOMSpace.x2) {
+                Button(paused ? "Resume" : "Pause") { recording.togglePause() }
+                Button("Stop", action: stop).aomPrimaryButton().tint(AOMColor.recording)
+            }
+            .controlSize(.small)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Recording, \(FocusDurationFormat.spoken(TimeInterval(recording.elapsedSeconds)))")
+    }
+}
+
+// MARK: - Quick actions
 
 /// How many quick actions sit side by side, and how many before Show All.
 enum AOMTodayActionGrid {

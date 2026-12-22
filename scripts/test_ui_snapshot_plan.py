@@ -283,13 +283,13 @@ class SnapshotPlanTests(unittest.TestCase):
                     PLAN.check_fixture(out, key, "light")
 
             key = "workspace-customize"
-            def sheet(title="Today", height=22, recent=True):
-                marker = dict(size=[180, 22], visible=[180, height], appearance="light", cards=5, recent=recent)
+            def sheet(title="Today", height=22, recent=False):
+                marker = dict(size=[180, 22], visible=[180, height], appearance="light", cards=7, recent=recent)
                 sample(key, "", [480, 420], sections={"workspace.customize": marker},
                        sheetParent={"title": title, "frame": [1320, 860]})
             sheet()
             PLAN.check_fixture(out, key, "light")
-            for change in (dict(title="Activity"), dict(height=3), dict(recent=False)):
+            for change in (dict(title="Activity"), dict(height=3), dict(recent=True)):
                 sheet(**change)
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, key, "light")

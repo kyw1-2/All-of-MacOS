@@ -1,6 +1,6 @@
 import Foundation
 
-/// 9.0 (second pass): the sky on Today's first card. It follows the clock as
+/// The sky behind Today's first line. It follows the clock as
 /// Weather's backgrounds do, and as Tide Guide's palette follows the day
 /// (Apple Design Award 2026, Visuals and Graphics): night, dawn, day, golden
 /// hour, dusk. With a forecast the day is as long as it really is and cloud
@@ -10,7 +10,7 @@ public struct AOMDaySky: Equatable, Sendable {
     public enum Phase: String, CaseIterable, Sendable { case night, dawn, day, golden, dusk }
 
     public let phase: Phase
-    /// Behind the greeting, and behind the day's ribbon.
+    /// High up, where the words are, and at the horizon.
     public let top: AOMRGB
     public let bottom: AOMRGB
     public let isSun: Bool
@@ -29,8 +29,7 @@ public struct AOMDaySky: Equatable, Sendable {
     }
 
     /// The colours at a few hours; the ones between are mixed. White reaches
-    /// 4.5:1 on every `top`, where the greeting is; the ribbon at the bottom
-    /// has a dark well of its own.
+    /// 4.5:1 on every `top`, where the words are.
     private static let stops: [Stop] = [
         Stop(hour: 0, top: 0x0B1330, bottom: 0x27336E, phase: .night),
         Stop(hour: 5, top: 0x121C46, bottom: 0x42437F, phase: .night),
@@ -74,8 +73,8 @@ public struct AOMDaySky: Equatable, Sendable {
         return AOMRGB(toward(color.r, grey * 0.90), toward(color.g, grey * 0.97), toward(color.b, grey * 1.18))
     }
 
-    /// What the card shows at `share` of the way down: the top's colour holds
-    /// behind the greeting and the weather, then opens toward the bottom's.
+    /// The sky at `share` of the way down: the top's colour holds behind the
+    /// words, then opens toward the horizon's.
     public func color(at share: Double) -> AOMRGB {
         let mixed = min(1, max(0, share <= 0.42 ? share / 0.42 * 0.26 : 0.26 + (share - 0.42) / 0.58 * 0.74))
         func part(_ a: Double, _ b: Double) -> Double { a + (b - a) * mixed }
@@ -83,15 +82,15 @@ public struct AOMDaySky: Equatable, Sendable {
     }
 
     /// 9.0-n (N001, N419): the sky as it is drawn, under a black veil that is
-    /// deepest across the middle, where the weather and the next thing stand.
-    /// White type keeps 5:1 down to seven tenths of the card; below that is
-    /// the day's bar, in a well of its own.
+    /// deepest across the middle. White type keeps 4.5:1 down to seven tenths
+    /// of it, and a card shows no more than that.
     public func ground(at share: Double) -> AOMRGB {
         let color = color(at: share), light = 1 - Self.veil(at: share)
         return AOMRGB(color.r * light, color.g * light, color.b * light)
     }
 
-    /// As far down as white type reads with nothing behind it.
+    /// As far down as white type reads with nothing behind it: how much of the
+    /// sky a card shows.
     public static let wordsReach = 0.7
 
     /// Where `ground` bends: the stops of its gradient.
@@ -111,16 +110,6 @@ public struct AOMDaySky: Equatable, Sendable {
         func shade() -> AOMRGB { AOMRGB(top.r * depth, top.g * depth, top.b * depth) }
         while depth > 0.1, AOMColorMath.contrast(AOMRGB(1, 1, 1), shade()) < 7 { depth -= 0.02 }
         return shade()
-    }
-
-    /// The black behind the day's bar, deeper by day: 4.5:1 for white type on
-    /// it, and on the light column that marks the hour it is.
-    public var wellOpacity: Double {
-        switch phase {
-        case .night: return 0.34
-        case .dawn, .golden, .dusk: return 0.36
-        case .day: return 0.38
-        }
     }
 
     private static func mix(_ a: UInt32, _ b: UInt32, _ share: Double) -> AOMRGB {

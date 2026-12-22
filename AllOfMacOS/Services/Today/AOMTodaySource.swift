@@ -52,14 +52,15 @@ final class AOMTodaySource: ObservableObject {
 
     func board(now: Date = Date()) -> [AOMBoardItem] {
         let focus = FocusSession.shared
-        var focusRow: (start: Date, title: String, detail: String, running: Bool)?
+        var focusRow: (start: Date, title: String, detail: String, status: AOMBoardItem.Status)?
         if let run = focus.run {
             focusRow = (run.phaseStart, run.phase.isBreak ? run.phase.title : "Focus round \(run.round) of \(run.plan.rounds)",
-                        "\(run.plan.focusMinutes) min · \(run.isPaused(at: now) ? "paused" : "can pause")", !focus.awaitsNextRound)
+                        "\(run.plan.focusMinutes) min · \(run.isPaused(at: now) ? "paused" : "can pause")", focus.awaitsNextRound ? .waiting : .now)
         }
-        let agents = AgentAlerts.shared.board.lines.filter { $0.signal.state == .waiting }
+        var agents = AgentAlerts.shared.board.lines.filter { $0.signal.state == .waiting }
             .map { (id: $0.id, name: $0.signal.agentName, detail: [$0.signal.state.words, $0.place].filter { !$0.isEmpty }
                 .joined(separator: AOMMeta.separator)) }
+        if PresetManager.isUIPreview { agents = [(id: "sample", name: "Codex", detail: "Approval · Terminal 2")] }
         let pins = PresetManager.isUIPreview ? Self.samplePins(now: now) : MenuBarDDays.pins
         return AOMTodayBoard.rows(events: events, deadlines: pins.map { (id: $0.id.uuidString, title: $0.name, day: $0.day) },
                                   focus: focusRow, agents: agents, now: now)
@@ -76,7 +77,7 @@ final class AOMTodaySource: ObservableObject {
         return AOMDayRibbon.blocks(events: events, focus: focusBlocks, day: now)
     }
 
-    /// Where "now" sits on the ribbon, 09–24.
+    /// Where "now" sits on the ribbon, 06–24.
     func nowHour(_ now: Date = Date()) -> Double { AOMDayRibbon.hour(now, day: now) }
 
     // MARK: Preview samples (UI previews only; never the person's data)

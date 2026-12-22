@@ -171,17 +171,19 @@ enum AOMSize {
     static let menuPanelWidth: CGFloat = 360
     static let tileUnit: CGFloat = 76
     static let tileWide: CGFloat = 160
-    /// Today: the sky card's next thing, its readings' rings, and the recent
-    /// captures' pictures.
-    static let skyNext: CGFloat = 236
-    /// The day's bar: a lane of blocks, a column of weather, the least width
-    /// of one, and the light behind the hour it is.
-    static let skyLane: CGFloat = 24
-    static let skyColumn: CGFloat = 30
-    static let skyNow: CGFloat = 3
-    /// Three cards side by side under the sky from here, two from the other.
-    static let todayThreeColumns: CGFloat = 900
-    static let todayTwoColumns: CGFloat = 560
+    /// Today's first line on its sky (9.0-p).
+    static let skyBand: CGFloat = 120
+    /// Today's two lists stand side by side from this width, the one of what
+    /// waits as wide as this at most.
+    static let todayTwoColumns: CGFloat = 760
+    static let todayWaiting: CGFloat = 380
+    /// Its Focus clock and This Mac, once turned on, from this one.
+    static let todayPair: CGFloat = 560
+    /// The day: a lane of blocks, the least width of an hour's column, and
+    /// the line at now.
+    static let dayLane: CGFloat = 24
+    static let dayColumn: CGFloat = 30
+    static let dayNow: CGFloat = 3
     static let ringSmall: CGFloat = 52
     static let ringCard: CGFloat = 108
     static let ringToday: CGFloat = 132
@@ -191,13 +193,14 @@ enum AOMSize {
     static let focusWeek = CGSize(width: 212, height: 96)
     static let focusWeekBar: CGFloat = 18
     static let recentThumb = CGSize(width: 148, height: 92)
-    /// The board: a row, its time column (the panel's is narrower) and the
-    /// coloured rule that names a row's kind.
-    static let boardRow: CGFloat = 52
+    /// The board: a line, its time column (the panel's is narrower) and the
+    /// coloured rule that names a line's kind.
+    static let boardRow: CGFloat = 40
+    static let boardRowCompact: CGFloat = 32
     static let boardTime: CGFloat = 66
     static let boardTimeCompact: CGFloat = 52
     static let boardRule: CGFloat = 2
-    static let boardKindRule = CGSize(width: 4, height: 30)
+    static let boardKindRule = CGSize(width: 4, height: 18)
     /// The panel's mini ribbon.
     static let ribbonMini: CGFloat = 28
     /// The context dot on AOM's menu bar mark (4 pt) and its inset.
@@ -275,7 +278,7 @@ enum AOMFont {
     static let boardValue = Font.system(.title2, design: .rounded).weight(.semibold).monospacedDigit()
     /// The island's compact figures (42:10, 37).
     static let islandCompact = Font.system(.body, design: .rounded).weight(.semibold).monospacedDigit()
-    /// Recap's big numbers and a ring's value.
+    /// Recap's big numbers, a ring's value, and Today's temperature and time.
     static let recapNumber = Font.system(size: AOMDisplaySize.number, weight: .bold, design: .rounded).monospacedDigit()
     /// The Focus ring's clock.
     static let ringClock = Font.system(size: AOMDisplaySize.clock, weight: .semibold, design: .rounded).monospacedDigit()
@@ -285,8 +288,6 @@ enum AOMFont {
     static let toolTitle = Font.largeTitle.weight(.bold)
     /// A card's title: Title 2 (17) bold.
     static let cardTitle = Font.title2.weight(.bold)
-    /// 9.0: the temperature on Today's sky.
-    static let temperature = Font.system(size: AOMDisplaySize.temperature, weight: .semibold, design: .rounded)
     /// Title 3 (15) medium: onboarding steps, editor and sheet titles.
     static let title = Font.title3.weight(.medium)
     /// Title 2 (17) bold: page and discovery headings.
@@ -367,9 +368,7 @@ enum AOMDisplaySize {
     static let number: CGFloat = 42
     /// 9.0: Today's greeting and a hero card's title.
     static let greeting: CGFloat = 32
-    /// 9.0: the temperature on Today's sky, and its symbol.
-    static let temperature: CGFloat = 56
-    static let weatherGlyph: CGFloat = 44
+    /// The weather's symbol over an hour.
     static let hourGlyph: CGFloat = 17
     /// 9.0: the time left inside the Focus ring.
     static let clock: CGFloat = 52
@@ -641,8 +640,8 @@ struct AOMTint: Equatable, Hashable {
     /// The week's poster (Recap), 4.5:1 under its white type.
     static let poster: UInt32 = 0xB02F5E
 
-    /// 9.0: a block of the day on Today's sky, 4.5:1 under its white name.
-    static func skyBlock(_ kind: AOMRibbonBlock.Kind) -> UInt32 {
+    /// A block of the day, 4.5:1 under its white name.
+    static func dayBlock(_ kind: AOMRibbonBlock.Kind) -> UInt32 {
         switch kind {
         case .classwork: 0x2A6FDE
         case .focus: 0x6A5FEC

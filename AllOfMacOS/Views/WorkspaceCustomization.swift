@@ -2,13 +2,13 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-// Customize Today: which cards and quick actions Today shows, and the order of
-// the quick actions. Control Center's Edit Controls and CARROT's layout editor
-// let people choose and arrange; every change here is undoable. The sky and
-// what needs attention can't be hidden.
+// Customize Today: which cards stand under Today's two lists, and the order of
+// the quick actions. All of them are off until a person turns one on (9.0-p;
+// N023, N025). Control Center's Edit Controls and CARROT's layout editor let
+// people choose and arrange; every change here is undoable.
 
 /// The built-in quick actions, in their default order: the six people start
-/// most make Today's first row.
+/// most make the first row.
 enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
     case captureArea, recordScreen, copyText, clipboardHistory, windowSwitcher, dropShelf
     case captureWindow, measureScreen, muteMicrophone
@@ -81,50 +81,40 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
     }
 }
 
-/// What Today shows, saved as what is hidden, so a card a later version adds
-/// appears.
+/// What Today shows under its two lists, saved as what is hidden.
 @MainActor
 final class AOMWorkspaceLayout: ObservableObject {
     static let shared = AOMWorkspaceLayout()
-    static let hiddenKey = "AOMWorkspaceHidden"
+    static let hiddenKey = "AOMTodayHidden"
+    /// Until 9.0.0, when every card showed unless it was hidden.
+    static let formerHiddenKey = "AOMWorkspaceHidden"
     static let quickActionsKey = "AOMWorkspaceQuickActions"
-    static let legacyRecentKey = "AOMWorkspaceShowRecent"
 
-    /// The cards that can be hidden.
+    /// The cards a person can turn on, in the order Today shows them.
     enum Part: String, CaseIterable, Identifiable {
-        case next, focus, thisMac, quickActions, recent
+        case day, quickActions, focus, thisMac, recent, suggestions, ready
 
-        var title: String {
+        var title: String { words.title }
+        var detail: String { words.detail }
+        var symbol: String { words.symbol }
+
+        private var words: (title: String, detail: String, symbol: String) {
             switch self {
-            case .next: return "Up Next"
-            case .focus: return "Focus"
-            case .thisMac: return "This Mac"
-            case .quickActions: return "Quick Actions"
-            case .recent: return "Recent"
-            }
-        }
-        var detail: String {
-            switch self {
-            case .next: return "Events, D-days and Focus rounds to come"
-            case .focus: return "The Focus clock with Start"
-            case .thisMac: return "Processor, memory, disk and battery"
-            case .quickActions: return "Your pinned automations and the actions below"
-            case .recent: return "The last captures and copies"
-            }
-        }
-        var symbol: String {
-            switch self {
-            case .next: return "calendar"
-            case .focus: return "timer"
-            case .thisMac: return "gauge.with.dots.needle.33percent"
-            case .quickActions: return "bolt.fill"
-            case .recent: return "clock.fill"
+            case .day: return ("The Day", "Every hour's weather under what is planned", "calendar.day.timeline.left")
+            case .quickActions: return ("Quick Actions", "Your pinned automations and the actions below", "bolt")
+            case .focus: return ("Focus", "The Focus clock with Start", "timer")
+            case .thisMac: return ("This Mac", "Processor, memory, disk and battery", "gauge.with.dots.needle.33percent")
+            case .recent: return ("Recent", "The last captures and copies", "clock")
+            case .suggestions: return ("Suggestions", "Things to try, one button each", "lightbulb")
+            case .ready: return ("Ready to Turn On", "How many built-in features are still off", "switch.2")
             }
         }
     }
 
     struct State: Equatable {
-        var hidden: Set<String> = []
+        /// Every card is folded until it is turned on.
+        static let folded = Set(Part.allCases.map(\.rawValue))
+        var hidden = State.folded
         var order = WorkspaceQuickActionKind.allCases
     }
 
@@ -137,13 +127,10 @@ final class AOMWorkspaceLayout: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        var hidden = Set(defaults.stringArray(forKey: Self.hiddenKey) ?? [])
-        // Either of the two former switches could hide Recent. Honor both
-        // until the user edits their layout, then persist just one choice.
-        if defaults.object(forKey: Self.legacyRecentKey) as? Bool == false {
-            hidden.insert(Part.recent.rawValue)
-        }
-        state = State(hidden: hidden,
+        // The page starts folded for everyone; a quick action or a suggestion
+        // someone hid on the former one stays hidden.
+        let former = (defaults.stringArray(forKey: Self.formerHiddenKey) ?? []).filter { $0.hasPrefix("qa.") || $0.hasPrefix("suggest.") }
+        state = State(hidden: defaults.stringArray(forKey: Self.hiddenKey).map(Set.init) ?? State.folded.union(former),
                       order: Self.normalized(defaults.stringArray(forKey: Self.quickActionsKey) ?? []))
     }
 
@@ -159,6 +146,8 @@ final class AOMWorkspaceLayout: ObservableObject {
     }
 
     var isDefault: Bool { state == State() }
+    /// None of the cards is turned on.
+    var isFolded: Bool { hidden.isSuperset(of: State.folded) }
 
     func shows(_ part: Part) -> Bool { !hidden.contains(part.rawValue) }
     func shows(_ kind: WorkspaceQuickActionKind) -> Bool { !hidden.contains(kind.layoutID) }
@@ -236,11 +225,10 @@ final class AOMWorkspaceLayout: ObservableObject {
         let old = state
         revision = UUID()
         state = next
-        let migrate = defaults.object(forKey: Self.legacyRecentKey) != nil
-        if migrate || old.hidden != next.hidden {
-            if next.hidden.isEmpty { defaults.removeObject(forKey: Self.hiddenKey) }
+        if old.hidden != next.hidden {
+            if next.hidden == State.folded { defaults.removeObject(forKey: Self.hiddenKey) }
             else { defaults.set(next.hidden.sorted(), forKey: Self.hiddenKey) }
-            if migrate { defaults.removeObject(forKey: Self.legacyRecentKey) }
+            defaults.removeObject(forKey: Self.formerHiddenKey)
         }
         if old.order != next.order {
             if next.order == WorkspaceQuickActionKind.allCases { defaults.removeObject(forKey: Self.quickActionsKey) }
@@ -249,6 +237,11 @@ final class AOMWorkspaceLayout: ObservableObject {
     }
 
     func reset() { restore(State()) }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    /// A preview's own layout, never written to the preferences.
+    func preview(_ next: State) { state = next }
+#endif
 
     /// Applies a change as one undoable step named `name` ("Hide Tile").
     func change(_ name: String, undoManager: UndoManager?, _ body: (AOMWorkspaceLayout) -> Void) {
@@ -278,7 +271,7 @@ struct WorkspaceCustomizeSheet: View {
                 AOMTitleMark(AOMMainTab.home.identity.symbol)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Customize Today").aomText(AOMFont.title, AOMColor.text).accessibilityAddTraits(.isHeader)
-                    Text("What needs your attention always shows").aomText(AOMFont.callout, AOMColor.textGuide)
+                    Text("Cards to add under what is next and what waits for you").aomText(AOMFont.callout, AOMColor.textGuide)
                 }
                 Spacer(minLength: 0)
             }
@@ -314,7 +307,7 @@ struct WorkspaceCustomizeSheet: View {
                     layout.change("Reset Today", undoManager: undoManager) { $0.reset() }
                 }
                 .disabled(layout.isDefault)
-                .help("Restore the original cards, suggestions and quick action order")
+                .help("Fold every card and restore the suggestions and the quick actions' order")
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction).aomPrimaryButton()

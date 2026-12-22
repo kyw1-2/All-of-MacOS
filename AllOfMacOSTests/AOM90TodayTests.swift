@@ -5,23 +5,53 @@ import XCTest
 /// 9.0-e: the Today home (redesign spec, "Today" acceptance criteria).
 @MainActor
 final class AOM90TodayTests: XCTestCase {
-    /// Up Next, Focus and This Mac stand side by side in the wide window and
-    /// fold to two and one as it narrows.
-    func testCardsFoldWithTheWidth() {
-        let page = AOMSize.windowMinWidth - AOMSize.sidebarIdeal - 2 * AOMSpace.pageMargin
-        XCTAssertEqual(AOMTodayCards.columns(width: 1_320 - AOMSize.sidebarIdeal - 2 * AOMSpace.pageMargin), 3)
-        XCTAssertEqual(AOMTodayCards.columns(width: page), 2)
-        XCTAssertEqual(AOMTodayCards.columns(width: 420), 1)
-        XCTAssertEqual(AOMSize.boardRow, 52)
-        XCTAssertEqual(AOMTodayBoard.todayLimit, 6)
+    /// 9.0-p: a band of 120 pt over two lists, side by side in the wide window
+    /// and one under the other in the smallest.
+    func testTheTwoListsFoldWithTheWidth() {
+        let margins = AOMSize.sidebarIdeal + 2 * AOMSpace.pageMargin
+        XCTAssertEqual(AOMSize.skyBand, 120)
+        XCTAssertTrue(AOMTodayLayout.listsSideBySide(width: 1_320 - margins))
+        XCTAssertFalse(AOMTodayLayout.listsSideBySide(width: AOMSize.windowMinWidth - margins))
+        XCTAssertTrue(AOMTodayLayout.cardsSideBySide(width: AOMSize.windowMinWidth - margins))
+        XCTAssertFalse(AOMTodayLayout.cardsSideBySide(width: 420))
+    }
+
+    /// Everything on now, then three things to come; what waits has a list of
+    /// its own, and the rest is one click away.
+    func testNowAndNextIsWhatIsOnAndThree() {
+        func row(_ id: String, _ status: AOMBoardItem.Status) -> AOMBoardItem {
+            AOMBoardItem(id: id, kind: .event, date: Date(timeIntervalSince1970: 0), title: id, status: status)
+        }
+        let rows = [row("agent", .waiting), row("call", .now), row("focus", .now), row("due", .due)]
+            + (1...4).map { row("next \($0)", .planned) } + [row("past", .past)]
+        let shown = AOMTodayBoard.nowAndNext(rows)
+        XCTAssertEqual(shown.rows.map(\.id), ["call", "focus", "due", "next 1", "next 2"])
+        XCTAssertEqual(shown.more, 3, "two more to come and one past; the agent isn't among them")
+        XCTAssertEqual(AOMTodayBoard.nowAndNext([]).rows, [])
+    }
+
+    /// A line ends with how far off it is, or its state in a word; never blank.
+    func testEveryLineEndsInWords() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func item(_ status: AOMBoardItem.Status, minutes: Double = 35, allDay: Bool = false, detail: String = "Room 204") -> AOMBoardItem {
+            AOMBoardItem(id: "a", kind: .event, date: now.addingTimeInterval(minutes * 60), title: "A", detail: detail, status: status, allDay: allDay)
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(AOMTodayBoard.ending(of: item(.planned), now: now, calendar: calendar), "in 35 min")
+        XCTAssertEqual(AOMTodayBoard.ending(of: item(.planned, allDay: true, detail: "D-19"), now: now, calendar: calendar), "D-19")
+        XCTAssertEqual(AOMTodayBoard.ending(of: item(.now), now: now, calendar: calendar), "Now")
+        XCTAssertEqual(AOMTodayBoard.ending(of: item(.past, minutes: -90), now: now, calendar: calendar), "Past")
+        for status in AOMBoardItem.Status.allCases {
+            XCTAssertFalse(AOMTodayBoard.ending(of: item(status, minutes: 0, detail: ""), now: now, calendar: calendar).isEmpty)
+        }
     }
 
     // MARK: Sky
 
     /// White type reads on the sky at every hour, clear or covered, on short
-    /// winter days and long summer ones: 4.5:1 behind the greeting, the
-    /// weather and the next thing, and along the whole day's bar, on the light
-    /// column of the hour it is and on what has passed (N001, N419).
+    /// winter days and long summer ones: 4.5:1 as far down as a card shows
+    /// (N001, N419).
     func testWhiteReadsOnTheSkyAtEveryHour() {
         let white = AOMRGB(1, 1, 1)
         func under(_ ground: AOMRGB, _ ink: Double, _ share: Double) -> AOMRGB {
@@ -33,24 +63,17 @@ final class AOM90TodayTests: XCTestCase {
                 for step in 0...96 {
                     let hour = Double(step) / 4
                     let sky = AOMDaySky.at(hour: hour, daylight: daylight, cover: cover)
-                    XCTAssertGreaterThanOrEqual(sky.wellOpacity, 0.34)
                     XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, sky.plain), 7, "plain at \(hour), cover \(cover)")
                     for share in stride(from: 0, through: AOMDaySky.wordsReach, by: 0.1) {
                         // The light high up in the middle is at most a tenth.
                         let ground = under(sky.ground(at: share), 1, share < 0.4 ? 0.10 : 0)
                         XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, ground), 4.5, "words at \(hour), \(share) down, cover \(cover)")
                     }
-                    for share in [0.5, 0.75, 1] {
-                        let well = under(sky.ground(at: share), 0, sky.wellOpacity)
-                        for light in [0, AOMSkyCard.pastLight, AOMSkyCard.nowLight] {
-                            XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, under(well, 1, light)), 4.5, "bar at \(hour), cover \(cover)")
-                        }
-                    }
                 }
             }
         }
         for kind in [AOMRibbonBlock.Kind.classwork, .event, .focus, .recording, .automation] {
-            let value = AOMTint.skyBlock(kind)
+            let value = AOMTint.dayBlock(kind)
             let fill = AOMRGB(Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
             XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, fill), 4.5, kind.rawValue)
         }
@@ -157,9 +180,9 @@ final class AOM90TodayTests: XCTestCase {
     }
 
     func testDegreesUseATrueMinusSign() {
-        XCTAssertEqual(AOMSkyCard.degrees(-2.4), "\u{2212}2°")
-        XCTAssertEqual(AOMSkyCard.degrees(-0.3), "0°")
-        XCTAssertEqual(AOMSkyCard.degrees(21.6), "22°")
+        XCTAssertEqual(AOMSkyNow.degrees(-2.4), "\u{2212}2°")
+        XCTAssertEqual(AOMSkyNow.degrees(-0.3), "0°")
+        XCTAssertEqual(AOMSkyNow.degrees(21.6), "22°")
     }
 
     func testGreetingUsesARealNameOnly() {
@@ -210,12 +233,11 @@ final class AOM90TodayTests: XCTestCase {
     }
 
     func testStatusIsAlwaysAWord() {
-        XCTAssertEqual(WorkspaceHeroState.running(on: 11).line, "11 modules on")
-        XCTAssertEqual(WorkspaceHeroState.running(on: 1).line, "1 module on")
-        XCTAssertEqual(WorkspaceHeroState.paused(detail: nil).line, "Paused")
-        XCTAssertEqual(WorkspaceHeroState.blocked(.accessibility, count: 2).line, "Needs access")
-        XCTAssertTrue(WorkspaceHeroState.running(on: 0).isRunning)
+        XCTAssertEqual(WorkspaceHeroState.paused(detail: nil).sentence, "AOM is paused")
+        XCTAssertEqual(WorkspaceHeroState.blocked(.accessibility, count: 2).sentence, "AOM needs 2 permissions")
+        XCTAssertTrue(WorkspaceHeroState.blocked(.accessibility, count: 2).detail.hasSuffix("Then 1 more."))
         XCTAssertTrue(WorkspaceHeroState.blocked(.accessibility, count: 1).isBlocked)
+        XCTAssertFalse(WorkspaceHeroState.running.isBlocked)
         for status in AOMBoardItem.Status.allCases { XCTAssertFalse(status.word.isEmpty) }
     }
 

@@ -1,101 +1,79 @@
 import AOMCore
 import SwiftUI
 
-/// 9.0: Today opens on the sky at this hour — the greeting and the date, the
-/// weather, what comes next, and the day along the bottom: what is planned
-/// over the weather it happens in. The sky is as dark and as cloudy as the one
-/// outside. The one hero of the page; everything under it is a plain card.
-struct AOMSkyCard: View {
+/// Today's first line: who it greets, the weather and the time, on the sky at
+/// this hour, as dark and as cloudy as the one outside (9.0-p; N014, N023). It
+/// was a third of the window, with the day's bar and the next thing in it: the
+/// day is a card of its own now (Customize Today), and what comes next is the
+/// first list under this.
+struct AOMSkyBand: View {
     let now: Date
     let greeting: String
-    /// "4 modules on", "Paused": the engine in words.
-    let status: String
-    let isRunning: Bool
-    let blocks: [AOMRibbonBlock]
-    let nowHour: Double
-    let next: AOMBoardItem?
-    let open: (AOMBoardItem) -> Void
     @ObservedObject private var weather = MenuBarWeather.shared
     @State private var showsForecast = false
 
     var body: some View {
-        let moment = AOMSkyNow(weather, at: now, hour: nowHour)
-        VStack(alignment: .leading, spacing: AOMSpace.x5) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: AOMSpace.x6) {
-                    words
-                    Spacer(minLength: 0)
-                    conditions(moment, compact: false).padding(.top, AOMSpace.x1)
-                    Spacer(minLength: 0)
-                    if let next { nextButton(next) }
-                }
-                HStack(alignment: .top, spacing: AOMSpace.x4) {
-                    VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                        words
-                        conditions(moment, compact: true)
-                    }
-                    Spacer(minLength: 0)
-                    if let next { nextButton(next) }
-                }
-            }
-            AOMSkyDay(blocks: blocks, nowHour: nowHour, hours: moment.hours, reading: moment.reading, well: moment.sky.wellOpacity)
+        let moment = AOMSkyNow(weather, at: now, hour: AOMDayRibbon.hour(now, day: now))
+        ViewThatFits(in: .horizontal) {
+            line(moment, words: true)
+            line(moment, words: false)
         }
         .foregroundStyle(.white)
-        .padding(AOMSpace.x6)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(.horizontal, AOMSpace.x6)
+        .frame(maxWidth: .infinity)
+        .frame(height: AOMSize.skyBand)
         .background { AOMSkyBackdrop(sky: moment.sky) }
         .clipShape(RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
         .aomCardShadow()
         .accessibilityElement(children: .contain)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("today.sky", ["phase": moment.sky.phase.rawValue, "next": next != nil, "blocks": blocks.count,
-                                         "weather": moment.reading != nil, "hours": moment.hours.count])
+        .aomPreviewSection("today.sky", ["phase": moment.sky.phase.rawValue, "weather": moment.reading != nil])
 #endif
     }
 
-    static func color(_ rgb: AOMRGB) -> Color { Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b) }
+    /// The greeting, the weather and the time; a narrow window drops what the
+    /// weather says in words.
+    private func line(_ moment: AOMSkyNow, words: Bool) -> some View {
+        HStack(spacing: AOMSpace.x5) {
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(greeting).font(AOMFont.greeting).lineLimit(1).minimumScaleFactor(0.7)
+                Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(AOMFont.section).lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            conditions(moment, words: words)
+            Spacer(minLength: 0)
+            clock(moment)
+        }
+    }
 
-    /// Behind a button or a state on the sky: darker than the sky, never
-    /// lighter, so the white on it gains.
-    static let plate = Color.black.opacity(0.22)
-    /// White over the day's well: the column of the hour it is, and what has
-    /// passed. AOM90TodayTests keeps the words on both at 4.5:1.
-    static let nowLight = 0.16
-    static let pastLight = 0.14
-
-    // MARK: Greeting
-
-    private var words: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-            Text(greeting).font(AOMFont.greeting).lineLimit(1)
-            Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(AOMFont.section)
-            Label(status, systemImage: isRunning ? "checkmark.circle.fill" : "pause.circle.fill")
-                .font(AOMFont.callout.weight(.medium))
-                .padding(.horizontal, AOMSpace.x3)
-                .frame(height: AOMFeatureSize.chip)
-                .background(Self.plate, in: Capsule())
-                .padding(.top, AOMSpace.x2)
+    /// The time, and when the sun rises or sets next.
+    private func clock(_ moment: AOMSkyNow) -> some View {
+        VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
+            Text(AOMDayRibbonView.clock(AOMDayRibbon.hour(now, day: now))).font(AOMFont.recapNumber)
+            if let sun = moment.nextSun { Text(sun).font(AOMFont.callout.weight(.medium).monospacedDigit()) }
         }
         .fixedSize()
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: Weather
 
-    @ViewBuilder private func conditions(_ moment: AOMSkyNow, compact: Bool) -> some View {
+    @ViewBuilder private func conditions(_ moment: AOMSkyNow, words: Bool) -> some View {
         if let reading = moment.reading {
             Button { showsForecast.toggle() } label: {
-                HStack(spacing: compact ? AOMSpace.x2 : AOMSpace.x3) {
-                    WeatherGlyph(code: reading.code, isDay: reading.isDay, size: compact ? AOMDisplaySize.glyph : AOMDisplaySize.weatherGlyph)
+                HStack(spacing: AOMSpace.x3) {
+                    WeatherGlyph(code: reading.code, isDay: reading.isDay, size: AOMDisplaySize.glyph)
                         .environment(\.colorScheme, .dark)
-                    Text(Self.degrees(reading.temperature)).font(compact ? AOMFont.greeting : AOMFont.temperature)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(MenuBarWeather.describe(code: reading.code)).font(AOMFont.section)
-                        Text(Self.range(reading))
-                        if !compact, let outlook = WeatherTimeline.outlook(moment.hours, now: nowHour, code: reading.code) { Text(outlook) }
+                    Text(AOMSkyNow.degrees(reading.temperature)).font(AOMFont.recapNumber)
+                    if words {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(MenuBarWeather.describe(code: reading.code)).font(AOMFont.section)
+                            Text(WeatherTimeline.outlook(moment.hours, now: moment.hour, code: reading.code) ?? AOMSkyNow.range(reading))
+                                .font(AOMFont.callout.weight(.medium).monospacedDigit())
+                        }
                     }
-                    .font(AOMFont.callout.weight(.medium).monospacedDigit())
                 }
                 .fixedSize()
                 .contentShape(Rectangle())
@@ -104,34 +82,63 @@ struct AOMSkyCard: View {
             .aomPopover(isPresented: $showsForecast, arrowEdge: .bottom) {
                 WeatherMenuCard(city: weather.city, reading: weather.current, problem: weather.problem)
             }
-            .help("Show the forecast for \(weather.city?.name ?? "your city") (Open-Meteo)")
+            .help("\(AOMSkyNow.range(reading)). Show the forecast for \(weather.city?.name ?? "your city") (Open-Meteo)")
             .accessibilityElement(children: .combine)
             .accessibilityHint("Shows the week")
-        } else {
-            HStack(spacing: AOMSpace.x3) {
-                Image(systemName: moment.sky.isSun ? "sun.max.fill" : "moon.stars.fill")
-                    .font(.system(size: compact ? AOMDisplaySize.glyph : AOMDisplaySize.weatherGlyph))
-                    .symbolRenderingMode(.multicolor)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                    if let city = weather.city {
-                        Text(weather.problem == nil ? "Reading the weather for \(city.name)" : "No weather for \(city.name)").font(AOMFont.section)
-                        if let problem = weather.problem { Text(problem.message).font(AOMFont.callout).lineLimit(2) }
-                    } else {
-                        Button { MenuBarWeather.openCityPicker() } label: {
-                            Text("Add Your Weather…").font(AOMFont.headline)
-                                .padding(.horizontal, AOMSpace.x4)
-                                .frame(height: AOMSpace.x8)
-                                .background(Self.plate, in: Capsule())
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(LauncherChipPressStyle())
-                        .help("Choose a city. Only its name and place are sent, to Open-Meteo.")
-                    }
-                }
+        } else if let city = weather.city {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(weather.problem == nil ? "Reading the weather for \(city.name)" : "No weather for \(city.name)").font(AOMFont.section)
+                if let problem = weather.problem { Text(problem.message).font(AOMFont.callout).lineLimit(1) }
             }
             .fixedSize()
+        } else {
+            Button { MenuBarWeather.openCityPicker() } label: {
+                Label("Add Your Weather…", systemImage: moment.sky.isSun ? "sun.max" : "moon.stars")
+                    .font(AOMFont.headline)
+                    .padding(.horizontal, AOMSpace.x3)
+                    .frame(height: AOMSpace.x8)
+                    // Darker than the sky, never lighter, so the white on it gains.
+                    .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(LauncherChipPressStyle())
+            .help("Choose a city. Only its name and place are sent, to Open-Meteo.")
+            .fixedSize()
         }
+    }
+}
+
+/// The weather and the sky at one moment, for Today and the menu bar's panel.
+struct AOMSkyNow {
+    let hour: Double
+    let reading: WeatherReading?
+    /// Today's hours on this Mac's clock.
+    let hours: [Int: WeatherHour]
+    let sky: AOMDaySky
+    /// Sunrise and sunset, where the city is on this Mac's clock.
+    private(set) var sun: ClosedRange<Double>?
+
+    @MainActor init(_ weather: MenuBarWeather, at now: Date, hour: Double) {
+        let zone = weather.city.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
+        self.hour = hour
+        reading = weather.current
+        hours = WeatherTimeline.hours(weather.current?.timeline ?? [], zone: zone, day: now)
+        guard let reading else { sky = .at(hour: hour); return }
+        let cover = WeatherTimeline.cover(reading.code)
+        if zone.secondsFromGMT(for: now) == TimeZone.current.secondsFromGMT(for: now),
+           let rise = WeatherTimeline.hour(of: reading.sunrise), let set = WeatherTimeline.hour(of: reading.sunset), rise < set {
+            sun = rise...set
+            sky = .at(hour: hour, daylight: rise...set, cover: cover)
+        } else {
+            sky = .at(hour: hour, cover: cover)
+        }
+    }
+
+    /// "Sunrise 07:43" before it, "Sunset 17:17" until it.
+    var nextSun: String? {
+        guard let sun else { return nil }
+        if hour < sun.lowerBound { return "Sunrise \(AOMDayRibbonView.clock(sun.lowerBound))" }
+        return hour < sun.upperBound ? "Sunset \(AOMDayRibbonView.clock(sun.upperBound))" : nil
     }
 
     /// "H 5°  L −6°  Feels −5°".
@@ -143,56 +150,6 @@ struct AOMSkyCard: View {
     static func degrees(_ value: Double) -> String {
         let whole = Int(value.rounded())
         return (whole < 0 ? "\u{2212}" : "") + "\(abs(whole))°"
-    }
-
-    // MARK: Next
-
-    private func nextButton(_ item: AOMBoardItem) -> some View {
-        Button { open(item) } label: {
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                HStack {
-                    Text(item.status == .now ? "Now" : item.status == .waiting ? "Waiting for you" : "Next")
-                    Spacer(minLength: AOMSpace.x2)
-                    if let wait = AOMTodayBoard.countdown(to: item, now: now) { Text(wait) }
-                }
-                .font(AOMFont.callout.weight(.semibold))
-                Text(item.timeLabel(now: now)).font(AOMFont.focusNumber)
-                Text(item.title).font(AOMFont.headline.weight(.semibold)).lineLimit(1)
-                if !item.detail.isEmpty { Text(item.detail).font(AOMFont.callout).lineLimit(1) }
-            }
-            .padding(AOMSpace.x4)
-            .frame(width: AOMSize.skyNext, alignment: .leading)
-            .background(Self.plate, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(.white.opacity(0.20), lineWidth: 0.5)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(LauncherChipPressStyle())
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The weather and the sky at one moment, for Today and the menu bar's panel.
-struct AOMSkyNow {
-    let reading: WeatherReading?
-    /// Today's hours on this Mac's clock.
-    let hours: [Int: WeatherHour]
-    let sky: AOMDaySky
-
-    @MainActor init(_ weather: MenuBarWeather, at now: Date, hour: Double) {
-        let zone = weather.city.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
-        reading = weather.current
-        hours = WeatherTimeline.hours(weather.current?.timeline ?? [], zone: zone, day: now)
-        guard let reading else { sky = .at(hour: hour); return }
-        let cover = WeatherTimeline.cover(reading.code)
-        // The real sunrise and sunset, where the city is on this Mac's clock.
-        if zone.secondsFromGMT(for: now) == TimeZone.current.secondsFromGMT(for: now),
-           let rise = WeatherTimeline.hour(of: reading.sunrise), let set = WeatherTimeline.hour(of: reading.sunset), rise < set {
-            sky = .at(hour: hour, daylight: rise...set, cover: cover)
-        } else {
-            sky = .at(hour: hour, cover: cover)
-        }
     }
 }
 
@@ -212,10 +169,10 @@ struct AOMSkyTile: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
                     HStack(spacing: AOMSpace.x3) {
                         WeatherGlyph(code: reading.code, isDay: reading.isDay, size: AOMDisplaySize.glyph)
-                        Text(AOMSkyCard.degrees(reading.temperature)).font(AOMFont.greeting)
+                        Text(AOMSkyNow.degrees(reading.temperature)).font(AOMFont.greeting)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(MenuBarWeather.describe(code: reading.code)).font(AOMFont.headline.weight(.semibold))
-                            Text(WeatherTimeline.outlook(moment.hours, now: nowHour, code: reading.code) ?? AOMSkyCard.range(reading))
+                            Text(WeatherTimeline.outlook(moment.hours, now: nowHour, code: reading.code) ?? AOMSkyNow.range(reading))
                                 .font(AOMFont.callout.monospacedDigit())
                         }
                         Spacer(minLength: 0)
@@ -229,7 +186,7 @@ struct AOMSkyTile: View {
                                     WeatherGlyph(code: index == 0 ? reading.code : hour.code, isDay: index == 0 ? reading.isDay : hour.isDay,
                                                  size: AOMDisplaySize.hourGlyph)
                                         .frame(height: AOMSpace.x5)
-                                    Text(AOMSkyCard.degrees(index == 0 ? reading.temperature : hour.temperature)).font(AOMFont.metric)
+                                    Text(AOMSkyNow.degrees(index == 0 ? reading.temperature : hour.temperature)).font(AOMFont.metric)
                                 }
                                 .frame(maxWidth: .infinity)
                             }
@@ -239,7 +196,7 @@ struct AOMSkyTile: View {
                 .environment(\.colorScheme, .dark)
                 .foregroundStyle(.white)
                 .padding(AOMSpace.x3)
-                .background { AOMSkyBackdrop(sky: moment.sky, reach: AOMDaySky.wordsReach) }
+                .background { AOMSkyBackdrop(sky: moment.sky) }
                 .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                 .contentShape(Rectangle())
             }
@@ -250,22 +207,23 @@ struct AOMSkyTile: View {
     }
 }
 
-/// The gradient, a little light high up and the stars; a plain card with
-/// Increase Contrast. Redrawn once in half a minute at most.
+/// The sky as far down as white type reads on it, a little light high up and
+/// the stars; one plain colour with Increase Contrast. Redrawn once in half a
+/// minute at most.
 private struct AOMSkyBackdrop: View {
     let sky: AOMDaySky
-    /// How far down the sky the card reaches: 1 where a well holds what is at
-    /// the bottom, less where words stand on the sky all the way down.
-    var reach = 1.0
     @Environment(\.aomContrast) private var contrast
+
+    private static let stops = AOMDaySky.bends.filter { $0 < AOMDaySky.wordsReach } + [AOMDaySky.wordsReach]
+
+    private func color(_ rgb: AOMRGB) -> Color { Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b) }
 
     var body: some View {
         if contrast == .increased {
-            AOMSkyCard.color(sky.plain)
+            color(sky.plain)
         } else {
-            LinearGradient(stops: (AOMDaySky.bends.filter { $0 < reach } + [reach]).map {
-                               .init(color: AOMSkyCard.color(sky.ground(at: $0)), location: $0 / reach)
-                           }, startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: Self.stops.map { .init(color: color(sky.ground(at: $0)), location: $0 / AOMDaySky.wordsReach) },
+                           startPoint: .top, endPoint: .bottom)
                 .overlay {
                     RadialGradient(colors: [.white.opacity(sky.isSun ? 0.10 : 0.07), .clear], center: UnitPoint(x: 0.5, y: 0),
                                    startRadius: 0, endRadius: 420)
@@ -280,132 +238,9 @@ private struct AOMSkyBackdrop: View {
     private var stars: some View {
         Canvas { context, size in
             for star in AOMDaySky.stars {
-                let spot = CGRect(x: star.x * size.width, y: star.y * AOMSpace.x6, width: star.size, height: star.size)
+                let spot = CGRect(x: star.x * size.width, y: star.y * AOMSpace.x5, width: star.size, height: star.size)
                 context.fill(Path(ellipseIn: spot), with: .color(.white.opacity(0.75 * sky.starlight)))
             }
         }
-    }
-}
-
-/// The day from 06 to 24, a column for each hour: its weather at the foot and
-/// what is planned above it, each block as long as it lasts with its name
-/// inside or beside it. The hour it is stands on a light column; what has
-/// passed is struck through and grey, in the same white ink (N001, N419).
-private struct AOMSkyDay: View {
-    let blocks: [AOMRibbonBlock]
-    let nowHour: Double
-    let hours: [Int: WeatherHour]
-    let reading: WeatherReading?
-    let well: Double
-    @State private var width: CGFloat = 960
-
-    private var showsWeather: Bool { !hours.isEmpty }
-    private var today: Bool { AOMDayRibbon.hours.contains(nowHour) }
-    private var nowColumn: Int? { today ? Int(nowHour.rounded()) : nil }
-
-    /// The width of a block's name in the font it is drawn in.
-    private static func nameWidth(_ name: String) -> Double {
-        let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .semibold)
-        return Double((name as NSString).size(withAttributes: [.font: font]).width.rounded(.up)) + 1
-    }
-
-    var body: some View {
-        let placed = AOMDayRibbon.place(blocks, width: Double(width), labelWidth: Self.nameWidth)
-        let lanes = (placed.map(\.lane).max() ?? -1) + 1
-        let step = width / CGFloat(AOMDayRibbon.columns.count)
-        VStack(spacing: AOMSpace.x2) {
-            if lanes > 0 {
-                ZStack(alignment: .topLeading) {
-                    Color.clear
-                    ForEach(placed) { block($0) }
-                    if today {
-                        Capsule().fill(.white)
-                            .frame(width: AOMSize.skyNow)
-                            .shadow(color: .black.opacity(0.35), radius: 2)
-                            .offset(x: CGFloat(AOMDayRibbon.x(nowHour, width: Double(width))) - AOMSize.skyNow / 2)
-                            .accessibilityLabel("Now, \(AOMDayRibbonView.clock(nowHour))")
-                    }
-                }
-                .frame(height: CGFloat(lanes) * (AOMSize.skyLane + AOMSpace.x1) - AOMSpace.x1)
-            }
-            HStack(spacing: 0) {
-                ForEach(AOMDayRibbon.columns, id: \.self) { hour in
-                    // Never a width of its own: a fixed one kept the page as
-                    // wide as it was first drawn, past a narrow window's edge.
-                    column(hour, shown: step >= AOMSize.skyColumn || hour % 2 == 0 || hour == nowColumn)
-                        .frame(minWidth: 0, maxWidth: .infinity)
-                }
-            }
-        }
-        .padding(.vertical, AOMSpace.x3)
-        .background(alignment: .topLeading) {
-            if let nowColumn {
-                RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                    .fill(.white.opacity(AOMSkyCard.nowLight))
-                    .frame(width: max(step, AOMSize.skyColumn) + AOMSpace.x1)
-                    .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
-                    .offset(x: CGFloat(AOMDayRibbon.x(Double(nowColumn), width: Double(width))) - (max(step, AOMSize.skyColumn) + AOMSpace.x1) / 2)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .background(.black.opacity(well), in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { if abs($0 - width) > 0.5 { width = $0 } }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Today from 06 to 24")
-    }
-
-    private func column(_ hour: Int, shown: Bool) -> some View {
-        let isNow = hour == nowColumn
-        let row = hours[hour]
-        let code = isNow ? reading?.code ?? row?.code : row?.code
-        let temperature = isNow ? reading?.temperature ?? row?.temperature : row?.temperature
-        return VStack(spacing: AOMSpace.x1) {
-            if showsWeather {
-                Group {
-                    if shown, let code { WeatherGlyph(code: code, isDay: isNow ? reading?.isDay ?? true : row?.isDay ?? true, size: AOMDisplaySize.hourGlyph) }
-                }
-                .environment(\.colorScheme, .dark)
-                .frame(height: AOMSpace.x5)
-                Text(shown ? temperature.map(AOMSkyCard.degrees) ?? " " : " ").font(AOMFont.metric)
-            }
-            Text(shown ? (isNow ? "Now" : String(format: "%02d", hour % 24)) : " ")
-                .font(isNow ? AOMFont.callout.weight(.semibold) : AOMFont.callout.monospacedDigit())
-                .strikethrough(shown && !isNow && Double(hour) < nowHour)
-        }
-        .lineLimit(1)
-        .fixedSize()
-        .help(tip(hour, row))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tip(hour, row))
-        .accessibilityHidden(!shown)
-    }
-
-    private func tip(_ hour: Int, _ row: WeatherHour?) -> String {
-        let clock = String(format: "%02d:00", hour % 24)
-        guard let row else { return clock }
-        let rain = row.rain.map { $0 >= 20 ? ", \($0)% chance of rain" : "" } ?? ""
-        return "\(clock), \(MenuBarWeather.describe(code: row.code).lowercased()), \(AOMSkyCard.degrees(row.temperature))\(rain)"
-    }
-
-    private func block(_ item: AOMDayRibbon.Placed) -> some View {
-        let past = item.block.end <= nowHour
-        let words = "\(item.block.title), \(AOMDayRibbonView.clock(item.block.start)) to \(AOMDayRibbonView.clock(item.block.end))\(past ? ", over" : "")"
-        let y = CGFloat(item.lane) * (AOMSize.skyLane + AOMSpace.x1)
-        return ZStack(alignment: .topLeading) {
-            Capsule().fill(past ? .white.opacity(AOMSkyCard.pastLight) : AOMTint.color(AOMTint.skyBlock(item.block.kind)))
-                .frame(width: CGFloat(item.width), height: AOMSize.skyLane)
-                .offset(x: CGFloat(item.x), y: y)
-            if let labelX = item.labelX {
-                Text(item.block.title)
-                    .font(AOMFont.callout.weight(.semibold))
-                    .strikethrough(past)
-                    .fixedSize()
-                    .frame(height: AOMSize.skyLane)
-                    .offset(x: CGFloat(labelX), y: y)
-            }
-        }
-        .help(words)
-        .accessibilityElement()
-        .accessibilityLabel(words)
     }
 }

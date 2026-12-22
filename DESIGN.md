@@ -50,7 +50,8 @@ macOS 27. Nothing here invents a style; it picks the parts of theirs that suit a
    agent waiting, the volume you just set, a capture — is one black island that grows from the notch (a floating
    capsule on a screen without one). Its expanded form keeps the compact form's layout and only grows it. Separate
    HUD windows are a Settings choice, off by default.
-7. **State first, tools second.** Today and the menu bar panel show what comes next before any list of tools.
+7. **State first, tools second.** Today answers two questions — what is now and next, what waits for me — and nothing
+   else until a person adds a card (9.0-p; N014, N023, N025). The menu bar panel shows what comes next before any tool.
 
 **Theme.** Three numbers make every surface: the base hue (0–359, 286 and nearly grey by default), the person's
 accent swatch and contrast (0–100), turned into OKLCH roles by `AOMThemeEngine` (canvas, sidebarWash, group,
@@ -65,11 +66,15 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
 - *Sidebar*: the system's own list and glass (`List(.sidebar)`) with an icon tile per page and a soft plate in the
   page's colour behind the selected one (`aomSoftSelection`, `aomRowPlate`), its title semibold, five groups — Now, Make, Arrange, Run, Machine — and a full-width Search field on top.
   One footer row holds the "AOM is on" switch, the context, More and Settings; nothing critical sits there alone.
-- *Today* opens on the sky outside (`AOMDaySky`: the hour, the city's real sunrise and sunset, its cloud) with the
-  greeting, the weather, what comes next and the day from 06 to 24: a column an hour with its weather at the foot,
-  what is planned above it as capsules as long as they last, a name beside a block too short for it, a light column
-  at now. Then quick actions, then Up Next, Focus and This Mac side by side, then what was made last. The weather is
-  the menu bar weather's city; with none chosen the card offers one button and asks the network for nothing.
+- *Today* is one band and two lists. The band (`AOMSkyBand`, 120 pt) is the sky outside (`AOMDaySky`: the hour, the
+  city's real sunrise and sunset, its cloud) with the greeting and date, the weather, and the time with the next
+  sunrise or sunset. Under it *Now and Next*: what is on (a recording and Keep Awake with their Stop, an event, a Focus
+  round) and the next three things, each one line — time, name and place, how far off (`AOMBoardRow`) — beside
+  *Waiting for You*: what stops AOM with its one filled button, a coding agent or a Focus break that waits, then what
+  to fix; a new Mac's setup is these lines too. The day hour by hour with its weather, quick actions, Focus, This Mac,
+  Recent, suggestions and what is ready to turn on are cards in Customize Today, all folded at first. Reading order,
+  Tab order and screen order are one. The weather is the menu bar weather's city; with none chosen the band offers one
+  button and asks the network for nothing.
 - *Recap* opens on the rose poster: one sentence, three large figures each against your own last week in words,
   seven day columns, Save as Image with no app names or window titles; then the week as a grid of dots, hour by
   day, whose dot narrows the log. Under seven days it says "first week" and compares nothing. Never against other
@@ -269,7 +274,7 @@ Pages share the rules, not a template. `AOMMainTab.archetype` names each page's 
 
 | Archetype | Pages | Structure |
 |---|---|---|
-| Today | Today | 9.0: the sky card (greeting, weather, what comes next, the day), quick actions as tiles, Up Next, Focus and This Mac in one row from 900 pt (Up Next over the other two from 560, one column below), recent things with their pictures |
+| Today | Today | 9.0-p: a 120 pt band (greeting, weather, time), then Now and Next beside Waiting for You from 760 pt and over it below; every other card is folded in Customize Today |
 | Hub (8.18) | Workspace | on Now a greeting and the date with today's line in words first (8.15: the Today screens of Things, Cadence and OneMacTools), then the launcher field (Raycast, Linear) with the status beside it — its menu holds Pause, All Tools and Insights — then what needs you and what runs, then three quick actions of one width in the user's order (one accent and one keycap style) with the rest as rows, then recent work beside today's counts (repeated runs are one line with a count and their times); from 900 pt Today and This Mac stack instead of sharing a switch, and each figure carries seven thin bars for its week — today in the label colour, earlier days in the guide ink; the full charts are Insights' — and the status shows a thin ring for the share of modules ready beside the count in words; Now lists no tool grids unless View › Show Tool Groups is on — View All Tools opens All Tools |
 | Board | Clipboard, Recap | 9.0: Recap is the poster, the heatmap, the folded log and Ready to Turn On (see the 9.0 section); content first: Clipboard is a list with the item beside it (Notes, Mail; 7.66) — the source app's icon, the title over the kind and the source, the time at the end — and a saved Gallery choice keeps the board of cards, whose header is one neutral line with the app's icon at 16 pt. Activity opens on its chart with the period and its total beside it (the busiest bar a line under the total) and the event log under it, listing the same span; picking an hour (or ←/→ on the chart) narrows both, Esc returns; no failure filter, since a run's failure isn't recorded; totals fold away |
 | Studio | Capture, Menu Bar | 9.0: six tiles, one per way to capture, each with its icon, name and keys (icons over names in a narrow window), the timer and More in the header; the gallery's pictures fit on a light well, and a selection pins Copy (filled), Save As… and Annotate at the bottom. The studio: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted, so the page header counts nothing while all is well — over three short lanes (picture and name side by side at every width), the selected icon's moves and settings under them; on the map ⌥← and ⌥→ move the icon into the section beside it; the other panes sit behind a Settings menu (Bartender, Ice) |
@@ -308,7 +313,7 @@ Review keeps these. Until 7.58 tests read the sources to hold them; those checks
 checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar panel's placement (`AOM756Tests`).
 
 - tool pages start with their header; no page draws a band, rail or stations; Audio opens on its master line (a card),
-  then its channels; Today on the sky card, with recent work before the tools; Capture's stage fits without
+  then its channels; Today on its band and two lists; Capture's stage fits without
   upscaling and pans within the capture;
 - no secondary sentences below 12 pt and no text below 11 pt; fixed sizes that equal a text style use the style;
 - no emoji as icons; menus mark the current choice with the system checkmark (`Toggle`), not "✓" in the title;

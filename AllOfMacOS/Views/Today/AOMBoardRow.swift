@@ -1,21 +1,52 @@
 import AOMCore
 import SwiftUI
 
-/// 9.0 (redesign spec, Today › "다음" board; Flighty's one line per flight):
-/// one line for one thing — the time, a rule in its kind's colour (Calendar's
-/// own way of telling events apart), what, and where or how. A word at the
-/// end says it is going on, waiting or due; a planned row needs none, so the
-/// list is no longer a column of "Planned". A past row steps back.
+/// One line for one thing, as an airport board gives a flight (9.0-p; N014):
+/// the time, a rule in its kind's colour, the name with where or how after it,
+/// and a word or a button at the end. Nothing wraps; a long place gives way
+/// to the name.
+struct AOMBoardLine<End: View>: View {
+    let time: String
+    let color: Color
+    let title: String
+    var detail = ""
+    var past = false
+    /// The menu bar's Now page.
+    var compact = false
+    @ViewBuilder let end: End
+
+    var body: some View {
+        HStack(spacing: compact ? AOMSpace.x2 : AOMSpace.x3) {
+            Text(time)
+                .aomText(compact ? AOMFont.metric : AOMFont.boardValue, past ? AOMColor.textGuide : AOMColor.text)
+                .minimumScaleFactor(0.8)
+                .frame(width: compact ? AOMSize.boardTimeCompact : AOMSize.boardTime, alignment: .leading)
+            Capsule().fill(color.opacity(past ? 0.35 : 1))
+                .frame(width: AOMSize.boardKindRule.width, height: AOMSize.boardKindRule.height)
+                .accessibilityHidden(true)
+            HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                Text(title)
+                    .aomText(compact ? AOMFont.body.weight(.medium) : AOMFont.headline.weight(.semibold), past ? AOMColor.textGuide : AOMColor.text)
+                    .layoutPriority(1)
+                if !detail.isEmpty { Text(detail).aomText(AOMFont.callout, AOMColor.textGuide) }
+            }
+            Spacer(minLength: AOMSpace.x2)
+            end
+        }
+        .lineLimit(1)
+        .padding(.horizontal, AOMSpace.x2)
+        .frame(minHeight: compact ? AOMSize.boardRowCompact : AOMSize.boardRow)
+        .contentShape(Rectangle())
+    }
+}
+
+/// A line of what is on, next or past; a click opens it where it lives.
 struct AOMBoardRow: View {
     let item: AOMBoardItem
     var now = Date()
-    /// The menu bar's Now page: one line, smaller time.
+    /// The menu bar's Now page: smaller, with where or how in the tip.
     var compact = false
     var open: (() -> Void)?
-
-    @State private var hovering = false
-
-    private var past: Bool { item.status == .past }
 
     private var kindColor: Color {
         switch item.kind {
@@ -28,48 +59,29 @@ struct AOMBoardRow: View {
     }
 
     var body: some View {
+        let ending = AOMTodayBoard.ending(of: item, now: now)
+        // How far off a day is ends its line; it is said once.
+        let detail = item.detail == ending ? "" : item.detail
         Button { open?() } label: {
-            HStack(alignment: .center, spacing: compact ? AOMSpace.x2 : AOMSpace.x3) {
-                Text(item.timeLabel(now: now))
-                    .font(compact ? AOMFont.metric : AOMFont.boardValue)
-                    .foregroundStyle(past ? AOMColor.textGuide : AOMColor.text)
-                    .frame(width: compact ? AOMSize.boardTimeCompact : AOMSize.boardTime, alignment: .leading)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Capsule().fill(kindColor.opacity(past ? 0.35 : 1))
-                    .frame(width: AOMSize.boardKindRule.width, height: AOMSize.boardKindRule.height)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title)
-                        .font(compact ? AOMFont.body.weight(.medium) : AOMFont.headline.weight(.semibold))
-                        .foregroundStyle(past ? AOMColor.textGuide : AOMColor.text)
-                        .lineLimit(1)
-                    if !item.detail.isEmpty {
-                        Text(item.detail)
-                            .font(AOMFont.caption)
-                            .foregroundStyle(AOMColor.textGuide)
-                            .lineLimit(1)
-                    }
+            AOMBoardLine(time: item.timeLabel(now: now), color: kindColor, title: item.title, detail: compact ? "" : detail,
+                         past: item.status == .past, compact: compact) {
+                switch item.status {
+                case .now, .waiting, .due: AOMBoardStatus(status: item.status)
+                case .planned, .past: Text(ending).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).fixedSize()
                 }
-                Spacer(minLength: AOMSpace.x2)
-                if item.status != .planned { AOMBoardStatus(status: item.status) }
             }
-            .padding(.trailing, AOMSpace.x2)
-            .frame(minHeight: compact ? AOMSize.rowDetail : AOMSize.boardRow)
-            .background(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                .fill(hovering ? AOMColor.rowHover : Color.clear))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(LauncherChipPressStyle())
+        .buttonStyle(AOMRowButtonStyle())
         .disabled(open == nil)
-        .onHover { hovering = $0 && open != nil }
+        .help(detail)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.timeLabel(now: now)), \(item.title)\(item.detail.isEmpty ? "" : ", \(item.detail)"), \(item.status.word)")
+        .accessibilityLabel([item.timeLabel(now: now), item.title, detail, ending].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityAddTraits(.aomIf(open != nil, .isButton))
     }
 }
 
 /// The status word in a soft pill: Now and Waiting in the accent's and
-/// green's ink, Due in orange, Planned and Past grey.
+/// green's ink, Due in orange.
 struct AOMBoardStatus: View {
     let status: AOMBoardItem.Status
     @Environment(\.aomContrast) private var contrast

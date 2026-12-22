@@ -20,16 +20,6 @@ final class WorkspaceValueProjection<Value: Equatable>: ObservableObject {
     }
 }
 
-extension WorkspaceValueProjection where Value == Bool {
-    /// Whether per-app sound is on; the mixer publishes far more often than that.
-    convenience init(audio: AppAudioMixerService) {
-        // objectWillChange precedes storage; read after its main-queue turn.
-        self.init(initial: audio.soundEnabled, publisher: audio.objectWillChange.receive(on: DispatchQueue.main)) { _ in
-            audio.soundEnabled
-        }
-    }
-}
-
 // MARK: - 7.53: the stores Workspace shows, read once per change
 
 /// What Today shows from the clipboard history: its first items. The page
