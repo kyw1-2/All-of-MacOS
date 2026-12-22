@@ -31,7 +31,9 @@ extension NSScreen {
 /// fields, and is captured with Return or by choosing a mode (A F W S T O R).
 @MainActor
 final class SelectionOverlayController {
-    private(set) static var activeController: SelectionOverlayController?
+    private(set) static var activeController: SelectionOverlayController? {
+        didSet { KeyTap.set(.selection, takesKeys: activeController != nil) }
+    }
     static var isActive: Bool { activeController != nil }
     static func cancelActive() {
         activeController?.finish(nil)

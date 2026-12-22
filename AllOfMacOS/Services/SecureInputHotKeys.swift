@@ -91,11 +91,15 @@ final class SecureInputHotKeys {
     private let shortcuts: () -> Set<KeyboardShortcut>
     private let handle: (KeyboardShortcut, Bool) -> Void
     private let cancel: () -> Void
+    /// Says when the first hot key is registered and when the last one goes.
+    private let registered: (Bool) -> Void
     private var timer: Timer?
     private var activation: NSObjectProtocol?
     private var handler: EventHandlerRef?
     static let pollInterval: TimeInterval = 0.5
-    private var registrations: [UInt32: Registration] = [:]
+    private var registrations: [UInt32: Registration] = [:] {
+        didSet { if registrations.isEmpty != oldValue.isEmpty { registered(!registrations.isEmpty) } }
+    }
     private var requested = Set<KeyboardShortcut>()
     private var held = Set<UInt32>()
     private var frontPID: pid_t?
@@ -143,10 +147,12 @@ final class SecureInputHotKeys {
 
     init(shortcuts: @escaping () -> Set<KeyboardShortcut>,
          handle: @escaping (KeyboardShortcut, Bool) -> Void,
-         cancel: @escaping () -> Void) {
+         cancel: @escaping () -> Void,
+         registered: @escaping (Bool) -> Void = { _ in }) {
         self.shortcuts = shortcuts
         self.handle = handle
         self.cancel = cancel
+        self.registered = registered
         var types = [EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
                      EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))]
         let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, context in

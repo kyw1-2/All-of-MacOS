@@ -92,11 +92,15 @@ final class KeySequenceDetector {
 }
 
 class KeyboardMonitor: ObservableObject {
-    private static var shortcutRecordingCount = 0
+    private static var shortcutRecordingCount = 0 { didSet { recordsAnyShortcut.value = isRecordingShortcut } }
     static var isRecordingShortcut: Bool { shortcutRecordingCount > 0 }
+    /// For the key tap's thread: while a shortcut is recorded no key is AOM's.
+    static let recordsAnyShortcut = AOMLocked(false)
     static func beginShortcutRecording() { shortcutRecordingCount += 1; activeMonitor?.releaseKeys() }
     static func endShortcutRecording() { shortcutRecordingCount = max(0, shortcutRecordingCount - 1) }
-    @Published var isMonitoring = false
+    @Published var isMonitoring = false {
+        didSet { Self.recordsAnyShortcut.value = isMonitoring || Self.isRecordingShortcut }
+    }
     private var localKeyMonitor: Any?
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -258,8 +262,10 @@ class KeyboardMonitor: ObservableObject {
     var onFire: ((Trigger) -> Void)?
     private var registrationGeneration = UUID()
     private var globalMonitors: [Any] = []
-    /// 9.1: the triggers' tap, on a thread of its own (survey 04-1).
+    /// 9.1: the triggers' tap, on a thread of its own (survey 04-1), and what
+    /// that thread knows of the bindings (9.2).
     private var keyTap: KeyTap?
+    private let chords = KeyChordBook()
     /// Internal for the registration integration test (@testable).
     var registeredTriggers: [Trigger] = [] {
         didSet {
@@ -337,14 +343,14 @@ class KeyboardMonitor: ObservableObject {
             guard let self else { return }
             if isDown && ActionExecutor.activeTextTypingSessions > 0 { return }
             _ = self.handleInput(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers, isDown: isDown)
-        }, cancel: { [weak self] in self?.releaseKeys() })
-        let builtins = MainActor.assumeIsolated {
-            CaptureShortcutAction.allCases.compactMap { CaptureShortcuts.shared.shortcut(for: $0) }
-                + TextCaptureShortcutAction.allCases.compactMap { TextCaptureShortcuts.shared.shortcut(for: $0) }
-                + ClipboardShortcuts.Command.allCases.compactMap { ClipboardShortcuts.shared.shortcut(for: $0) }
-        }
-        keyTap = KeyTap(plan: Self.tapPlan(for: registeredTriggers, builtins: builtins), ignoring: SyntheticInput.selfTag,
+        }, cancel: { [weak self] in self?.releaseKeys() },
+           registered: { [chords] any in chords.write { $0.secureInput = any } })
+        let (builtins, asks) = MainActor.assumeIsolated { Self.ownShortcuts() }
+        let page = Self.page(for: registeredTriggers, groups: groups, builtins: builtins, asks: asks)
+        chords.write { $0 = page }
+        keyTap = KeyTap(plan: Self.tapPlan(for: registeredTriggers, page: page), ignoring: SyntheticInput.selfTag,
                         followsTyping: { TypingAutoFix.isEnabledForTap },
+                        judge: { [chords] key in chords.judge(key) },
                         answer: { [weak self] key in self?.takes(key) ?? false },
                         lost: { [weak self] in self?.tapWasDisabled() })
         if keyTap == nil {
@@ -361,17 +367,36 @@ class KeyboardMonitor: ObservableObject {
         }
     }
 
-    /// 9.1: what the tap has to ask about these triggers and AOM's own
-    /// shortcuts; ordinary typing goes past it without the main thread.
-    static func tapPlan(for triggers: [Trigger], builtins: [KeyboardShortcut] = []) -> KeyTapPlan {
-        var plan = KeyTapPlan()
-        func add(_ shortcut: KeyboardShortcut) {
-            if shortcut.modifiers.isDisjoint(with: [.command, .control, .option]) { plan.plainKeys.insert(shortcut.keyCode) }
+    /// AOM's own shortcuts, and those of them only main can answer for:
+    /// Pause Recording is a shortcut only while a recording runs, and the
+    /// title-bar snap's ⌃⌥ keys ask about the window in front.
+    @MainActor private static func ownShortcuts() -> (builtins: [KeyboardShortcut], asks: [KeyboardShortcut]) {
+        let capture = CaptureShortcutAction.allCases.filter { $0 != .pauseRecording }.compactMap { CaptureShortcuts.shared.shortcut(for: $0) }
+        let text = TextCaptureShortcutAction.allCases.compactMap { TextCaptureShortcuts.shared.shortcut(for: $0) }
+        let clipboard = ClipboardShortcuts.Command.allCases.compactMap { ClipboardShortcuts.shared.shortcut(for: $0) }
+        let pause = CaptureShortcuts.shared.shortcut(for: .pauseRecording)
+        return (capture + text + clipboard, [pause].compactMap { $0 } + (TitleBarWindowSnap.hotkeysWanted() ? SwishSnap.possibleHotkeys : []))
+    }
+
+    /// What the tap's thread may read of these bindings.
+    static func page(for triggers: [Trigger], groups: [ActivationGroup] = [], builtins: [KeyboardShortcut] = [],
+                     asks: [KeyboardShortcut] = []) -> KeyChordBook.Page {
+        var page = KeyChordBook.Page()
+        page.groups = groups
+        page.builtins = Set(builtins.map(KeyTapChord.init))
+        page.asks = Set(asks.map(KeyTapChord.init))
+        for trigger in triggers {
+            if case .keyboardShortcut(let shortcut) = trigger.input { page.triggers[KeyTapChord(shortcut), default: []].append(trigger) }
         }
-        builtins.forEach(add)
+        return page
+    }
+
+    /// 9.1: what of these bindings the tap has to look at; ordinary typing,
+    /// and since 9.2 a chord nothing is bound to, goes past it untouched.
+    static func tapPlan(for triggers: [Trigger], page: KeyChordBook.Page) -> KeyTapPlan {
+        var plan = KeyTapPlan(bound: page.bound)
         for trigger in triggers {
             switch trigger.input {
-            case .keyboardShortcut(let shortcut): add(shortcut)
             case .keySequence: plan.followsSequences = true
             case .typedString(let spec): if let last = spec.abbreviation.lowercased().last { plan.abbreviationEnds.insert(last) }
             default: break
@@ -380,6 +405,10 @@ class KeyboardMonitor: ObservableObject {
         return plan
     }
 
+    /// A shortcut AOM was too busy for this long is dropped: run by then, it
+    /// would only surprise.
+    static let latestAnswer: TimeInterval = 3
+
     /// Whether AOM takes a key the tap asked, or only told, about.
     private func takes(_ key: KeyTapKey) -> Bool {
         guard !isMonitoring, !Self.isRecordingShortcut else { return false }
@@ -387,10 +416,14 @@ class KeyboardMonitor: ObservableObject {
             handleSequenceModifierEvent(keyCode: key.keyCode, flags: key.flags, at: key.time)
             return false
         }
+        if key.standing == .taken, key.kind == .down, !key.isRepeat, ProcessInfo.processInfo.systemUptime - key.time > Self.latestAnswer {
+            GestureLog.shared.logFromAnyThread("Keyboard: a shortcut waited over \(Int(Self.latestAnswer)) s for AOM and was dropped", level: .error)
+            return true
+        }
         let modifiers = NSEvent.ModifierFlags(rawValue: UInt(key.flags.rawValue))
         if secureHotKeys?.owns(keyCode: key.keyCode, flags: modifiers) == true { return false }
         return handleInput(keyCode: key.keyCode, modifiers: modifiers, isDown: key.kind == .down, isRepeat: key.isRepeat,
-                           text: key.text, at: key.time)
+                           text: key.text, at: key.time, standing: key.standing, app: key.app)
     }
 
     private static let modifierOnlyKeys: Set<UInt16> = [54, 55, 56, 58, 59, 60, 61, 62, 63]
@@ -475,24 +508,27 @@ class KeyboardMonitor: ObservableObject {
         }
     }
 
-    /// `time` is when the key was pressed, if the tap says.
+    /// `time` is when the key was pressed, if the tap says. A key that was
+    /// only `told` is already with its app: it is looked at (sequences,
+    /// typing, a copy) and never acted on, whatever changed meanwhile. A
+    /// `taken` one keeps the app it was judged for.
     @discardableResult
     func handleInput(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, isDown: Bool, isRepeat: Bool = false, text: String? = nil,
-                     at time: TimeInterval? = nil) -> Bool {
+                     at time: TimeInterval? = nil, standing: KeyTapKey.Standing = .asked, app: String? = nil) -> Bool {
         let interval = AOMPerformance.begin("Keyboard.handleInput")
         defer { AOMPerformance.end("Keyboard.handleInput", interval) }
         guard !Self.isRecordingShortcut, !isMonitoring else { return false }
 
         // Mission Control hotkeys (W/⇧W/M/H) only while MC is open — the Dock
         // owns focus then, so this global tap is the only place they exist.
-        if isDown, MainActor.assumeIsolated({
+        if isDown, standing != .told, MainActor.assumeIsolated({
             MissionControlOverlayService.shared.isMissionControlActive &&
             MissionControlHotKeyHandler.shared.handleGlobalKey(keyCode: keyCode, modifiers: modifiers)
         }) { return true }
 
         // While the window switcher is up it owns the keyboard: the bound
         // shortcut (⌃Tab re-pressed) cycles instead of re-opening.
-        if isDown, MainActor.assumeIsolated({ WindowSwitcherController.shared.handleSwitcherKey(
+        if isDown, standing != .told, MainActor.assumeIsolated({ WindowSwitcherController.shared.handleSwitcherKey(
             keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat) }) { return true }
 
         // Text expansion runs before everything else: it only ever sees plain
@@ -518,7 +554,7 @@ class KeyboardMonitor: ObservableObject {
            processTypedString(text: text, modifiers: modifiers) { return true }
 
         // ESC (keyCode 53) dismisses active overlays immediately, even when another app is focused
-        if keyCode == 53 && isDown {
+        if keyCode == 53, isDown, standing != .told {
             let handledOverlay = MainActor.assumeIsolated { () -> Bool in
                 if SelectionOverlayController.isActive {
                     SelectionOverlayController.cancelActive()
@@ -560,6 +596,7 @@ class KeyboardMonitor: ObservableObject {
             }
             return true
         }
+        guard standing != .told else { return false }
         if let stale = pressed[keyCode] {
             // Native autorepeat of a swallowed press must not create more macros.
             if isRepeat { return true }
@@ -583,11 +620,14 @@ class KeyboardMonitor: ObservableObject {
         // A paused/suppressed keyboard never swallows keys or runs user
         // bindings; AOM's own built-in shortcuts below are unaffected.
         let suppressed = !TriggerSuppression.shared.allows(kind: .keyboard)
-        let matches = suppressed ? [] : matchingShortcuts(shortcut,
-            frontBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        let front = app ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let matches = suppressed ? [] : matchingShortcuts(shortcut, frontBundleID: front)
         if matches.isEmpty {
             // Explicit user bindings win; consume the entire physical key pair
             // for built-ins too, even when their panel changes focus on key down.
+            // As the shortcut has them: macOS marks F5 with fn, and a capture
+            // or clipboard shortcut on a function key never matched (9.2).
+            let modifiers = shortcut.modifiers
             let handled = builtinHandler?(keyCode, modifiers) ?? (systemMonitoringEnabled && MainActor.assumeIsolated {
                 ClipboardShortcuts.shared.handleKeyEvent(keyCode: keyCode, modifiers: modifiers) ||
                     CaptureShortcuts.shared.handleKeyEvent(keyCode: keyCode, modifiers: modifiers) ||
@@ -600,7 +640,7 @@ class KeyboardMonitor: ObservableObject {
             if handled { pressed[keyCode] = [] }
             return handled
         }
-        let pressApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        let pressApp = front ?? ""
         pressApps[keyCode] = pressApp
         let pressedAt = time ?? clock()
         pressTimes[keyCode] = pressedAt

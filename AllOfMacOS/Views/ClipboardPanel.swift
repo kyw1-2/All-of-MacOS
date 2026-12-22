@@ -19,6 +19,17 @@ private final class ClipboardHistoryPanel: NSPanel {
         }
         return super.makeFirstResponder(responder)
     }
+
+    // The key tap holds Esc back only while the shelf shows (9.2).
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        KeyTap.set(.clipboardPanel, takesKeys: true)
+        super.makeKeyAndOrderFront(sender)
+    }
+
+    override func orderOut(_ sender: Any?) {
+        super.orderOut(sender)
+        KeyTap.set(.clipboardPanel, takesKeys: false)
+    }
 }
 
 /// Key-capable but otherwise inert root view of the shelf.

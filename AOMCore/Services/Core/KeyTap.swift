@@ -5,7 +5,19 @@ import os
 /// One key event of another app, as the tap saw it.
 public struct KeyTapKey: Sendable {
     public enum Kind: Sendable { case down, up, modifiers }
+    /// Where the key is by the time main hears of it.
+    public enum Standing: Sendable {
+        /// Held back: main says who gets it.
+        case asked
+        /// It went on to its app. Main may look at it and never act on it.
+        case told
+        /// AOM's: no app got it.
+        case taken
+    }
     public var kind: Kind
+    public var standing = Standing.asked
+    /// For a taken key, the app in front when it was judged.
+    public var app: String?
     public var keyCode: UInt16
     public var flags: CGEventFlags
     public var isRepeat: Bool
@@ -21,59 +33,95 @@ public struct KeyTapKey: Sendable {
     }
 }
 
+/// A key with the modifiers that count, as a trigger names it.
+public struct KeyTapChord: Hashable, Sendable {
+    public var keyCode: UInt16
+    /// ⌘, ⌥, ⌃, ⇧ and fn, in the bits events and AppKit share.
+    public var modifiers: UInt64
+
+    /// F1 to F20: macOS marks them with fn whether or not fn is held.
+    private static let functionKeys: Set<UInt16> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,
+                                                    105, 107, 113, 106, 64, 79, 80, 90]
+    private static let counted: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift, .maskSecondaryFn]
+
+    public init(keyCode: UInt16, modifiers: UInt64) {
+        var flags = CGEventFlags(rawValue: modifiers).intersection(Self.counted)
+        if Self.functionKeys.contains(keyCode) { flags.remove(.maskSecondaryFn) }
+        self.keyCode = keyCode
+        self.modifiers = flags.rawValue
+    }
+
+    public init(_ key: KeyTapKey) { self.init(keyCode: key.keyCode, modifiers: key.flags.rawValue) }
+}
+
+/// Whose a bound chord is, said on the tap's thread.
+public enum KeyTapVerdict: Equatable, Sendable {
+    /// AOM's, with the app in front it was judged for.
+    case mine(app: String?)
+    /// The app's: AOM is paused, or the chord belongs to another app's binding.
+    case theirs
+    /// Only the main thread can say.
+    case ask
+}
+
 /// 9.1 (survey 04-1): which keys AOM has to see before they go on, told apart
 /// without the main thread.
 ///
-/// Typing goes on at once. What can be AOM's is asked: a chord with ⌘, ⌃ or ⌥,
-/// an fn chord or a function key, Esc, a key something is bound to on its own,
-/// the last letter of an abbreviation, and every key while something on screen
-/// takes them.
+/// Typing goes on at once, and since 9.2 so does a chord nothing is bound to
+/// (⌘A, ⌃→): only bound ones are judged, on the tap's own thread. Main is
+/// asked about the last letter of an abbreviation and about every key while
+/// something on screen takes them.
 public struct KeyTapPlan: Equatable, Sendable {
     public enum Route: Equatable, Sendable {
         /// Nothing in AOM looks at it.
         case pass
         /// It goes on, and AOM hears of it in order.
         case tell
+        /// Something is bound to it, or it is Esc.
+        case judge
         /// It may be AOM's: the main thread says.
         case ask
     }
 
-    /// Keys something is bound to without ⌘, ⌃ or ⌥.
-    public var plainKeys: Set<UInt16>
+    /// Every key and chord something in AOM is bound to, in any app.
+    public var bound: Set<KeyTapChord>
     /// A key sequence is watched: every press and release is told.
     public var followsSequences: Bool
     /// The last letters, in lower case, of the abbreviations that expand.
     public var abbreviationEnds: Set<Character>
 
-    public init(plainKeys: Set<UInt16> = [], followsSequences: Bool = false, abbreviationEnds: Set<Character> = []) {
-        self.plainKeys = plainKeys
+    public init(bound: Set<KeyTapChord> = [], followsSequences: Bool = false, abbreviationEnds: Set<Character> = []) {
+        self.bound = bound
         self.followsSequences = followsSequences
         self.abbreviationEnds = abbreviationEnds
     }
 
-    private static let escape: UInt16 = 53
-    /// F1 to F20.
-    private static let functionKeys: Set<UInt16> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,
-                                                    105, 107, 113, 106, 64, 79, 80, 90]
-    /// Arrows, Home, End, Page Up, Page Down, Forward Delete and Help carry the
-    /// fn flag without fn being held.
-    private static let navigationKeys: Set<UInt16> = [123, 124, 125, 126, 115, 119, 116, 121, 117, 114]
+    public static let escape: UInt16 = 53
     private static let chord: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate]
+    /// ⌘C and ⌘X: the clipboard history looks at the pasteboard right after.
+    private static let copies: Set<UInt16> = [8, 7]
 
     public func route(_ key: KeyTapKey, followsTyping: Bool = false, takesEveryKey: Bool = false) -> Route {
         guard key.kind == .down else { return followsSequences ? .tell : .pass }
-        if takesEveryKey || key.keyCode == Self.escape || !key.flags.isDisjoint(with: Self.chord)
-            || plainKeys.contains(key.keyCode) || Self.functionKeys.contains(key.keyCode)
-            || (key.flags.contains(.maskSecondaryFn) && !Self.navigationKeys.contains(key.keyCode)) { return .ask }
-        if let last = key.text?.lowercased().last, abbreviationEnds.contains(last) { return .ask }
-        return followsSequences || followsTyping || !abbreviationEnds.isEmpty ? .tell : .pass
+        if takesEveryKey { return .ask }
+        // The repeat of a press that went on goes on too.
+        if !key.isRepeat, key.keyCode == Self.escape || bound.contains(KeyTapChord(key)) { return .judge }
+        return unbound(key, followsTyping: followsTyping)
+    }
+
+    /// The way of a key that no binding wants.
+    public func unbound(_ key: KeyTapKey, followsTyping: Bool = false) -> Route {
+        let isChord = !key.flags.isDisjoint(with: Self.chord)
+        if !isChord, let last = key.text?.lowercased().last, abbreviationEnds.contains(last) { return .ask }
+        let copies = Self.copies.contains(key.keyCode) && key.flags.intersection(Self.chord) == .maskCommand
+        return followsSequences || followsTyping || !abbreviationEnds.isEmpty || copies ? .tell : .pass
     }
 }
 
 /// The plan with what the tap has to remember: the keys whose press AOM took.
 struct KeyTapFilter {
     enum Step: Equatable {
-        case pass, tell, ask
+        case pass, tell, judge, ask
         /// The rest of a press AOM took: main hears of it, no app does.
         case keep
     }
@@ -95,6 +143,7 @@ struct KeyTapFilter {
         switch plan.route(key, followsTyping: followsTyping, takesEveryKey: takesEveryKey) {
         case .pass: return .pass
         case .tell: return .tell
+        case .judge: return .judge
         case .ask: return .ask
         }
     }
@@ -104,8 +153,10 @@ struct KeyTapFilter {
     }
 }
 
-/// A question to the main thread that a key waits for. One that main hasn't
-/// begun in time is dropped: the key went on, so nothing may act on it later.
+/// A question to the main thread that a key waits for. It ends one of two
+/// ways: main hadn't begun in time, so the key goes on and main never acts on
+/// it; or main had, so the key is main's and goes nowhere else (9.2). Until
+/// then a key main was slow over went on after 1.2 s while main acted on it.
 final class KeyTapQuestion: @unchecked Sendable {
     private enum State { case waiting, begun, dropped }
     private let lock = NSLock()
@@ -126,15 +177,17 @@ final class KeyTapQuestion: @unchecked Sendable {
         done.signal()
     }
 
-    /// On the tap's thread: the answer, or false when none came.
+    /// On the tap's thread: whether AOM takes the key.
     func wait(_ patience: TimeInterval) -> Bool {
         if done.wait(timeout: .now() + patience) == .timedOut {
             lock.lock()
             let begun = state == .begun
             if !begun { state = .dropped }
             lock.unlock()
-            // Being answered this moment: that answer counts.
-            guard begun, done.wait(timeout: .now() + patience) == .success else { return false }
+            guard begun else { return false }
+            // Being answered this moment. A key that isn't AOM's is told apart
+            // in microseconds, so an answer that takes this long is an action.
+            if done.wait(timeout: .now() + patience) == .timedOut { return true }
         }
         lock.lock(); defer { lock.unlock() }
         return mine
@@ -146,11 +199,22 @@ final class KeyTapQuestion: @unchecked Sendable {
 /// whatever AOM was doing there.
 public final class KeyTap: @unchecked Sendable {
     /// Something on screen that takes keys typed in other apps while it shows.
-    public enum Taker: Hashable, Sendable { case missionControl, windowSwitcher }
+    public enum Taker: Hashable, Sendable {
+        /// These answer to every key.
+        case missionControl, windowSwitcher
+        /// These close with Esc.
+        case selection, clipboardPanel
+    }
     private static let takers = OSAllocatedUnfairLock<Set<Taker>>(initialState: [])
 
     public static func set(_ taker: Taker, takesKeys: Bool) {
         takers.withLock { if takesKeys { $0.insert(taker) } else { $0.remove(taker) } }
+    }
+
+    /// Something shows that Esc closes. Any thread.
+    public static var escapeCloses: Bool { takers.withLock { $0.contains(.selection) || $0.contains(.clipboardPanel) } }
+    private static var everyKeyIsTaken: Bool {
+        takers.withLock { $0.contains(.missionControl) || $0.contains(.windowSwitcher) }
     }
 
     /// How long a key that may be AOM's waits for a busy main thread.
@@ -158,6 +222,7 @@ public final class KeyTap: @unchecked Sendable {
 
     private let ignoredTag: Int64
     private let followsTyping: () -> Bool
+    private let judge: (KeyTapKey) -> KeyTapVerdict
     private let answer: (KeyTapKey) -> Bool
     private let lost: () -> Void
     /// The tap's thread only.
@@ -167,13 +232,16 @@ public final class KeyTap: @unchecked Sendable {
     private var source: CFRunLoopSource?
 
     /// nil when macOS refuses the tap (no Accessibility or Input Monitoring).
-    /// `answer` and `lost` run on the main thread: whether AOM takes a key, and
-    /// that the tap was off for a while.
+    /// `judge` runs on the tap's thread and may read only what is behind a lock.
+    /// `answer` and `lost` run on the main thread: whether AOM takes a key it
+    /// is asked about, and that the tap was off for a while.
     public init?(plan: KeyTapPlan, ignoring tag: Int64, followsTyping: @escaping () -> Bool,
+                 judge: @escaping (KeyTapKey) -> KeyTapVerdict,
                  answer: @escaping (KeyTapKey) -> Bool, lost: @escaping () -> Void) {
         filter = KeyTapFilter(plan: plan)
         ignoredTag = tag
         self.followsTyping = followsTyping
+        self.judge = judge
         self.answer = answer
         self.lost = lost
         let mask = [CGEventType.keyDown, .keyUp, .flagsChanged].reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
@@ -218,22 +286,44 @@ public final class KeyTap: @unchecked Sendable {
         guard event.getIntegerValueField(.eventSourceUserData) != ignoredTag else { return .passUnretained(event) }
         let typing = followsTyping()
         let key = Self.key(type, event, withText: typing || !filter.plan.abbreviationEnds.isEmpty)
-        switch filter.step(key, followsTyping: typing, takesEveryKey: Self.takers.withLock { !$0.isEmpty }) {
-        case .pass:
-            return .passUnretained(event)
-        case .tell:
-            onMain { [answer] in _ = answer(key) }
-            return .passUnretained(event)
-        case .keep:
-            onMain { [answer] in _ = answer(key) }
-            return nil
-        case .ask:
-            let question = KeyTapQuestion()
-            onMain { [answer] in if question.begin() { question.finish(answer(key)) } }
-            let mine = question.wait(Self.patience)
-            filter.answered(key, mine: mine)
-            return mine ? nil : .passUnretained(event)
+        let mine: Bool
+        switch filter.step(key, followsTyping: typing, takesEveryKey: Self.everyKeyIsTaken) {
+        case .pass: mine = false
+        case .tell: mine = false; tell(key, .told)
+        case .keep: mine = true; tell(key, .taken)
+        case .ask: mine = ask(key)
+        case .judge:
+            switch judge(key) {
+            case .mine(let app):
+                mine = true
+                filter.answered(key, mine: true)
+                tell(key, .taken, app: app)
+            case .ask: mine = ask(key)
+            case .theirs:
+                switch filter.plan.unbound(key, followsTyping: typing) {
+                case .tell: mine = false; tell(key, .told)
+                case .ask: mine = ask(key)
+                case .pass, .judge: mine = false
+                }
+            }
         }
+        return mine ? nil : .passUnretained(event)
+    }
+
+    private func tell(_ key: KeyTapKey, _ standing: KeyTapKey.Standing, app: String? = nil) {
+        var key = key
+        key.standing = standing
+        key.app = app
+        onMain { [answer] in _ = answer(key) }
+    }
+
+    /// Holds the key until main answers, 0.6 s at most.
+    private func ask(_ key: KeyTapKey) -> Bool {
+        let question = KeyTapQuestion()
+        onMain { [answer] in if question.begin() { question.finish(answer(key)) } }
+        let mine = question.wait(Self.patience)
+        filter.answered(key, mine: mine)
+        return mine
     }
 
     private static func key(_ type: CGEventType, _ event: CGEvent, withText: Bool) -> KeyTapKey {

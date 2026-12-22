@@ -268,13 +268,24 @@ final class AOM91InputCostTests: XCTestCase {
         XCTAssertEqual(plan.route(KeyTapKey(kind: .modifiers, keyCode: 55, flags: .maskCommand)), .pass)
     }
 
-    func testWhatCanBeAOMsIsAsked() {
-        let plan = KeyTapPlan(plainKeys: [10])
-        // ⌥Space, ⌃⌥→, ⌘C, fn+E, F5, Esc, and a key bound on its own.
-        for key in [down(49, .maskAlternate), down(124, [.maskControl, .maskAlternate, .maskSecondaryFn]), down(8, .maskCommand),
-                    down(14, .maskSecondaryFn), down(96), down(53), down(10)] {
-            XCTAssertEqual(plan.route(key), .ask, "\(key.keyCode)")
+    /// 9.2: a bound chord is judged on the tap's thread; one nothing is bound
+    /// to goes on, and only a copy is told of.
+    func testOnlyWhatIsBoundIsJudged() {
+        let plan = KeyTapPlan(bound: [KeyTapChord(keyCode: 49, modifiers: CGEventFlags.maskAlternate.rawValue),
+                                      KeyTapChord(keyCode: 96, modifiers: 0), KeyTapChord(keyCode: 10, modifiers: 0)])
+        // ⌥Space, F5 (macOS marks it with fn), a key bound on its own, and Esc.
+        for key in [down(49, .maskAlternate), down(96, .maskSecondaryFn), down(10), down(53)] {
+            XCTAssertEqual(plan.route(key), .judge, "\(key.keyCode)")
         }
+        // ⌥⇧Space, ⌃→, ⌘A, fn+E, F6: nothing in AOM wants them.
+        for key in [down(49, [.maskAlternate, .maskShift]), down(124, [.maskControl, .maskSecondaryFn]), down(0, .maskCommand),
+                    down(14, .maskSecondaryFn), down(97, .maskSecondaryFn)] {
+            XCTAssertEqual(plan.route(key), .pass, "\(key.keyCode)")
+        }
+        XCTAssertEqual(plan.route(down(8, .maskCommand)), .tell, "⌘C: the clipboard history looks right after")
+        XCTAssertEqual(plan.route(down(7, [.maskCommand, .maskShift])), .tell)
+        XCTAssertEqual(plan.route(down(8, [.maskCommand, .maskAlternate])), .pass)
+        XCTAssertEqual(plan.route(down(49, .maskAlternate, isRepeat: true)), .pass, "the repeat of a press that went on")
         // Mission Control's W and the window switcher's arrows.
         XCTAssertEqual(KeyTapPlan().route(down(13), takesEveryKey: true), .ask)
     }
@@ -291,9 +302,9 @@ final class AOM91InputCostTests: XCTestCase {
     }
 
     func testTheRestOfATakenPressReachesNoApp() {
-        var filter = KeyTapFilter(plan: KeyTapPlan())
         let space = down(49, .maskAlternate)
-        XCTAssertEqual(filter.step(space), .ask)
+        var filter = KeyTapFilter(plan: KeyTapPlan(bound: [KeyTapChord(space)]))
+        XCTAssertEqual(filter.step(space), .judge)
         filter.answered(space, mine: true)
         XCTAssertEqual(filter.step(down(49, isRepeat: true)), .keep)
         // ⌥ was let go first: the up is still AOM's.
@@ -325,20 +336,121 @@ final class AOM91InputCostTests: XCTestCase {
         // Begun in time and finished a little late: the answer counts.
         let slow = KeyTapQuestion()
         XCTAssertTrue(slow.begin())
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { slow.finish(true) }
-        XCTAssertTrue(slow.wait(0.03 + 0.5))
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { slow.finish(false) }
+        XCTAssertFalse(slow.wait(0.5))
+    }
+
+    /// 9.2: main began and is still at it: it is acting on the key, so the
+    /// app must not get it as well.
+    func testAKeyMainIsActingOnGoesToNoApp() {
+        let stuck = KeyTapQuestion()
+        XCTAssertTrue(stuck.begin())
+        XCTAssertTrue(stuck.wait(0.01))
+    }
+
+    private func trigger(_ name: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags, app: String? = nil,
+                         group: UUID? = nil) -> Trigger {
+        var trigger = Trigger(name: name, input: .keyboardShortcut(KeyboardShortcut(keyCode: code, modifiers: modifiers)))
+        trigger.appBundleID = app
+        trigger.activationGroupID = group
+        return trigger
     }
 
     func testThePlanFollowsTheTriggers() {
-        let triggers = [
-            Trigger(name: "Chord", input: .keyboardShortcut(KeyboardShortcut(keyCode: 49, modifiers: .option))),
-            Trigger(name: "Alone", input: .keyboardShortcut(KeyboardShortcut(keyCode: 123, modifiers: .function))),
-            Trigger(name: "Snippet", input: .typedString(TypedStringSpec(abbreviation: ";aDDr", replacement: "address")))
-        ]
-        let plan = KeyboardMonitor.tapPlan(for: triggers, builtins: [KeyboardShortcut(keyCode: 105, modifiers: [])])
-        XCTAssertEqual(plan, KeyTapPlan(plainKeys: [123, 105], abbreviationEnds: ["r"]))
+        let triggers = [trigger("Chord", 49, .option), trigger("Alone", 123, .function),
+                        Trigger(name: "Snippet", input: .typedString(TypedStringSpec(abbreviation: ";aDDr", replacement: "address")))]
+        let f13 = KeyboardShortcut(keyCode: 105, modifiers: .function), pause = KeyboardShortcut(keyCode: 35, modifiers: [.command, .option])
+        let page = KeyboardMonitor.page(for: triggers, builtins: [f13], asks: [pause])
+        let plan = KeyboardMonitor.tapPlan(for: triggers, page: page)
+        XCTAssertEqual(plan.bound, Set([KeyboardShortcut(keyCode: 49, modifiers: .option), KeyboardShortcut(keyCode: 123, modifiers: .function),
+                                        f13, pause].map(KeyTapChord.init)))
+        XCTAssertEqual(plan.abbreviationEnds, ["r"])
         let sequence = Trigger(name: "Sequence", input: .keySequence([KeySequenceStroke(keyCode: 0, modifiers: 0)]))
-        XCTAssertTrue(KeyboardMonitor.tapPlan(for: [sequence]).followsSequences)
+        XCTAssertTrue(KeyboardMonitor.tapPlan(for: [sequence], page: KeyboardMonitor.page(for: [sequence])).followsSequences)
+    }
+
+    // MARK: Whose a chord is
+
+    /// A book whose moment the test decides.
+    private func book(_ page: KeyChordBook.Page, front: String? = "com.apple.Safari", isOn: Bool = true, allowed: Bool = true,
+                      recording: Bool = false, escape: Bool = false) -> KeyChordBook {
+        let book = KeyChordBook(now: .init(recordsShortcut: { recording }, isOn: { isOn }, allowsTriggers: { allowed },
+                                           front: { front }, escapeCloses: { escape }))
+        book.write { $0 = page }
+        return book
+    }
+
+    func testABoundChordIsAOMsWithoutTheMainThread() {
+        let page = KeyboardMonitor.page(for: [trigger("Everywhere", 49, .option), trigger("Safari", 17, .command, app: "com.apple.Safari")],
+                                        builtins: [KeyboardShortcut(keyCode: 9, modifiers: [.command, .shift])])
+        XCTAssertEqual(book(page).judge(down(49, .maskAlternate)), .mine(app: "com.apple.Safari"))
+        XCTAssertEqual(book(page).judge(down(17, .maskCommand)), .mine(app: "com.apple.Safari"))
+        XCTAssertEqual(book(page, front: "com.apple.Terminal").judge(down(17, .maskCommand)), .theirs, "bound in Safari only")
+        XCTAssertEqual(book(page).judge(down(9, [.maskCommand, .maskShift])), .mine(app: "com.apple.Safari"))
+        XCTAssertEqual(book(page, isOn: false).judge(down(9, [.maskCommand, .maskShift])), .theirs, "AOM is off")
+        XCTAssertEqual(book(page, recording: true).judge(down(49, .maskAlternate)), .theirs, "a shortcut is being recorded")
+        // A paused keyboard runs none of the person's bindings; AOM's own stay.
+        XCTAssertEqual(book(page, allowed: false).judge(down(49, .maskAlternate)), .theirs)
+        XCTAssertEqual(book(page, allowed: false).judge(down(9, [.maskCommand, .maskShift])), .mine(app: "com.apple.Safari"))
+    }
+
+    func testMainIsAskedOnlyWhatOnlyMainKnows() {
+        var group = ActivationGroup(name: "At my desk")
+        group.appliesToAllApps = true
+        let grouped = [trigger("Grouped", 49, .option, group: group.id)]
+        XCTAssertEqual(book(KeyboardMonitor.page(for: grouped, groups: [group])).judge(down(49, .maskAlternate)),
+                       .mine(app: "com.apple.Safari"), "a plain group is only a list of apps")
+        group.conditions = ActivationConditions(minimumDisplayCount: 2)
+        XCTAssertEqual(book(KeyboardMonitor.page(for: grouped, groups: [group])).judge(down(49, .maskAlternate)), .ask, "its condition counts displays")
+
+        let pause = KeyboardShortcut(keyCode: 35, modifiers: [.command, .option])
+        XCTAssertEqual(book(KeyboardMonitor.page(for: [], asks: [pause])).judge(down(35, [.maskCommand, .maskAlternate])), .ask)
+        var secure = KeyboardMonitor.page(for: [trigger("Everywhere", 49, .option)])
+        secure.secureInput = true
+        XCTAssertEqual(book(secure).judge(down(49, .maskAlternate)), .ask, "a hot key may stand in for it")
+    }
+
+    func testEscGoesOnUnlessSomethingClosesWithIt() {
+        let page = KeyboardMonitor.page(for: [])
+        XCTAssertEqual(book(page).judge(down(53)), .theirs)
+        XCTAssertEqual(book(page, escape: true).judge(down(53)), .ask)
+        XCTAssertFalse(KeyTap.escapeCloses)
+        KeyTap.set(.clipboardPanel, takesKeys: true)
+        XCTAssertTrue(KeyTap.escapeCloses)
+        KeyTap.set(.clipboardPanel, takesKeys: false)
+    }
+
+    func testEverySnapHotkeyIsAsked() {
+        let possible = Set(SwishSnap.possibleHotkeys.map(KeyTapChord.init))
+        for scheme in SwishSnap.HotkeyScheme.allCases {
+            guard let keys = scheme.keyCodes else { continue }
+            for code in [keys.left, keys.right, keys.up, keys.down] {
+                XCTAssertTrue(possible.contains(KeyTapChord(down(code, [.maskControl, .maskAlternate]))))
+                XCTAssertTrue(possible.contains(KeyTapChord(down(code, [.maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn]))))
+            }
+        }
+        XCTAssertFalse(possible.contains(KeyTapChord(down(0, .maskCommand))))
+    }
+
+    /// A key that went on is looked at and never acted on, whatever a change
+    /// of app or binding would make of it by then.
+    func testAKeyAnAppGotRunsNothing() {
+        let monitor = KeyboardMonitor(systemMonitoringEnabled: false, builtinHandler: { _, _ in XCTFail("told only"); return true })
+        var fired = 0
+        monitor.onFire = { _ in fired += 1 }
+        monitor.registeredTriggers = [trigger("Everywhere", 49, .option)]
+        XCTAssertFalse(monitor.handleInput(keyCode: 49, modifiers: .option, isDown: true, standing: .told))
+        XCTAssertFalse(monitor.handleInput(keyCode: 49, modifiers: .option, isDown: false, standing: .told))
+        XCTAssertEqual(fired, 0)
+        XCTAssertTrue(monitor.handleInput(keyCode: 49, modifiers: .option, isDown: true, standing: .taken, app: "com.apple.Safari"))
+        XCTAssertEqual(fired, 1)
+    }
+
+    func testABuiltInShortcutOnAFunctionKeyMatches() {
+        var seen: [NSEvent.ModifierFlags] = []
+        let monitor = KeyboardMonitor(systemMonitoringEnabled: false, builtinHandler: { _, modifiers in seen.append(modifiers); return true })
+        XCTAssertTrue(monitor.handleInput(keyCode: 96, modifiers: [.function, .shift], isDown: true))
+        XCTAssertEqual(seen, [.shift], "macOS marks F5 with fn; the shortcut is ⇧F5")
     }
 
     // MARK: Drags after a snap
@@ -406,9 +518,13 @@ final class AOM91InputCostTests: XCTestCase {
     }
 
     func testKeysPassABusyMainThread() throws {
-        var asked: [UInt16] = []
-        guard let tap = KeyTap(plan: KeyTapPlan(), ignoring: SyntheticInput.selfTag, followsTyping: { false },
-                               answer: { key in if key.kind == .down { asked.append(key.keyCode) }; return true }, lost: {}) else {
+        var heard: [KeyTapKey] = []
+        let letter: UInt16 = 0, bound: UInt16 = 105, free: UInt16 = 107, asked: UInt16 = 113 // a, ⌘F13, ⌘F14, ⌘F15
+        let command = CGEventFlags.maskCommand.rawValue
+        let plan = KeyTapPlan(bound: [KeyTapChord(keyCode: bound, modifiers: command), KeyTapChord(keyCode: asked, modifiers: command)])
+        guard let tap = KeyTap(plan: plan, ignoring: SyntheticInput.selfTag, followsTyping: { false },
+                               judge: { $0.keyCode == bound ? .mine(app: "test") : .ask },
+                               answer: { key in if key.kind == .down { heard.append(key) }; return true }, lost: {}) else {
             throw XCTSkip("macOS gives the tests no keyboard tap here")
         }
         defer { tap.invalidate() }
@@ -416,26 +532,33 @@ final class AOM91InputCostTests: XCTestCase {
         guard watcher.start() else { throw XCTSkip("no listening tap here") }
         defer { watcher.stop() }
         Thread.sleep(forTimeInterval: 0.2)
-        let letter: UInt16 = 0, chord: UInt16 = 105 // a, and ⌘F13, which nothing uses
 
-        // Main is busy: a letter comes out at once.
-        var posted = press(letter)
-        Thread.sleep(forTimeInterval: 0.5)
-        guard let typed = watcher.times(of: letter).first else { throw XCTSkip("the tests can't press keys here") }
-        XCTAssertLessThan(typed - posted, 0.25)
+        // Main is busy: a letter and a chord nothing is bound to come out at once.
+        for (code, flags) in [(letter, CGEventFlags()), (free, .maskCommand)] {
+            let posted = press(code, flags)
+            Thread.sleep(forTimeInterval: 0.5)
+            guard let typed = watcher.times(of: code).first else { throw XCTSkip("the tests can't press keys here") }
+            XCTAssertLessThan(typed - posted, 0.25)
+        }
 
-        // A chord waits for main, but not for ever, and nothing acts on it later.
-        posted = press(chord, .maskCommand)
+        // A bound chord is AOM's at once: no app gets it, and main runs it
+        // once, when it is free.
+        _ = press(bound, .maskCommand)
+        // One only main can answer for waits, but not for ever, and nothing
+        // acts on it later.
+        let posted = press(asked, .maskCommand)
         Thread.sleep(forTimeInterval: 1.2)
-        let late = try XCTUnwrap(watcher.times(of: chord).first, "the chord went on without an answer")
+        let late = try XCTUnwrap(watcher.times(of: asked).first, "the chord went on without an answer")
         XCTAssertGreaterThan(late - posted, 0.4)
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        XCTAssertEqual(asked, [])
+        XCTAssertEqual(heard.map(\.keyCode), [bound])
+        XCTAssertEqual(heard.first?.app, "test")
+        XCTAssertEqual(watcher.times(of: bound).count, 0)
 
-        // Main is free: the chord is AOM's, and no app sees it.
-        _ = press(chord, .maskCommand)
+        // Main is free: the question is answered, and no app sees the chord.
+        _ = press(asked, .maskCommand)
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-        XCTAssertEqual(asked, [chord])
-        XCTAssertEqual(watcher.times(of: chord).count, 1)
+        XCTAssertEqual(heard.map(\.keyCode), [bound, asked])
+        XCTAssertEqual(watcher.times(of: asked).count, 1)
     }
 }

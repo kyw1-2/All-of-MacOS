@@ -242,9 +242,10 @@ final class TitleBarWindowSnap {
     }
 
     /// The hotkeys are wanted: the snap is on and a key set is chosen.
-    static func hotkeysWanted(_ defaults: UserDefaults = .standard) -> Bool {
-        (defaults.object(forKey: enabledKey) as? Bool ?? false) && hotkeyScheme(defaults) != .off
-    }
+    /// The snap is on at all. Any thread.
+    static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: enabledKey) as? Bool ?? false }
+
+    static func hotkeysWanted(_ defaults: UserDefaults = .standard) -> Bool { isOn(defaults) && hotkeyScheme(defaults) != .off }
 
     static func dragUnsnapOn(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: dragUnsnapKey) as? Bool ?? true

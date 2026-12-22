@@ -601,6 +601,20 @@ extension SwishSnap {
     /// The hotkeys' modifiers: ⌃⌥ (Control-Option), nothing else.
     static let hotkeyModifiers: NSEvent.ModifierFlags = [.control, .option]
 
+    /// Every chord any layout, center key or role could make a hotkey: what
+    /// the key tap asks the main thread about while the hotkeys are on. The
+    /// arrows come with fn from the keyboard.
+    static var possibleHotkeys: [KeyboardShortcut] {
+        let directions = HotkeyScheme.allCases.compactMap(\.keyCodes).flatMap { [$0.left, $0.right, $0.up, $0.down] }
+        let codes = Set(directions).union(HotkeyCenterKey.allCases.flatMap { Array($0.keyCodes) })
+        let extras: [NSEvent.ModifierFlags] = [[], .shift, .command, [.shift, .command]]
+        return codes.flatMap { code in
+            extras.flatMap { extra in
+                [[], NSEvent.ModifierFlags.function].map { KeyboardShortcut(keyCode: code, modifiers: hotkeyModifiers.union(extra).union($0)) }
+            }
+        }
+    }
+
     // MARK: Preview animation (Swish "tooltipAnimationTime")
 
     enum AnimationSpeed: String, CaseIterable {
