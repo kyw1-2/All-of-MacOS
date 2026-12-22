@@ -191,10 +191,11 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
 2. *Two surfaces, no more.* **Groups** (settings rows, lists, a form) are white cards (`aomCardBackground`,
    `AOMColor.group`), radius `AOMRadius.card` (18), a short shadow in Light and none in Dark. **Objects** (a clip, a
    capture, a tile, a device) are the same card one step up (`AOMColor.object`); its fill changes under the pointer.
-   Wells and chips inside a card use `sunken`. A group never holds a card that holds a group.
+   Fields, chips and pictures inside a card use `sunken`. A part of a card is set apart by a line or by space, never
+   by another card (F14: Focus's week stood in one until 9.1). A group never holds a card that holds a group.
 3. *Rhythm varies.* A page has one dominant region (a board, a gallery, a mixer, an editor) and secondary groups
-   that are visibly lighter. Three cards in a row are for three things people compare or start side by side (Today's
-   Up Next, Focus and This Mac), never decoration.
+   that are visibly lighter. Three cards in a row are for three things people compare or start side by side, never
+   decoration.
 4. *Color means one thing.* A tool's colour says where you are: its tile and the plate of a selected row. The accent is the primary action and a control that is on; green, amber and red are states, always
    with words. No colour bands or rails.
 5. *Selection is a highlight, focus is the keyboard's.* A selected object gets a 2 pt accent ring just outside its edge

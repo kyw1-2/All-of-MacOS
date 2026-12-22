@@ -132,6 +132,8 @@ struct FocusSessionSection: View {
             HStack(alignment: .center, spacing: AOMSpace.x6) {
                 clockAndChoices
                 Spacer(minLength: 0)
+                // A line sets the week apart; a card in the card did (F14).
+                Divider().frame(height: AOMSize.focusRing)
                 FocusWeekChart(days: FocusWeek.days(notes.rounds, now: Date()))
             }
             HStack(spacing: 0) {
@@ -187,8 +189,7 @@ struct FocusWeekChart: View {
             }
         }
         .frame(width: AOMSize.focusWeek.width, alignment: .leading)
-        .padding(AOMSpace.x5)
-        .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        .padding(.trailing, AOMSpace.x2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Focus in the last seven days")
     }

@@ -204,10 +204,10 @@ struct AddTriggerSheet: View {
                     .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
                     .frame(minHeight: 46)
                     .background(selected ? AOMColor.surface : Color.clear,
-                                in: RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous))
+                                in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                     .overlay {
                         if selected {
-                            RoundedRectangle(cornerRadius: AOMRadius.well + 2, style: .continuous)
+                            RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                                 .strokeBorder(AOMColor.hairline, lineWidth: 0.5)
                         }
                     }
