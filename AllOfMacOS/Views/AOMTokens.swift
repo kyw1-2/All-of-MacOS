@@ -594,7 +594,7 @@ enum AOMTone: Equatable {
         case .warning: return AOMColor.warningText
         case .danger, .recording: return AOMColor.dangerText
         case .info: return AOMColor.accent
-        case .neutral: return AOMColor.textSecondary
+        case .neutral: return AOMColor.textGuide
         }
     }
 
