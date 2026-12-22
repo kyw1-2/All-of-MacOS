@@ -239,6 +239,7 @@ third pass undoes something the second one did, the third wins.
 | 9.0-q panel tiles | N001, N004, N013, N064, N065, N128, P417 | Tiles are one solid colour in rows of 88 pt; only the key takes the accent. Names have two lines, every size says its state in words. A Volume tile for whoever adds it, with Mute beside the slider and the knob and figure always there; the mixer's knobs show while they can't be moved. Rings are one colour until something is wrong. |
 | 9.0-r launcher rows | N006, N012, N284, P586, P609 | A coloured tile only on a page or a Settings pane; apps, files and captures keep their picture, everything else is a grey outline symbol. A chosen row ends with a checkmark symbol and its word. |
 | 9.0-s marks | N002, N006, N012 | No ✓, ✗, ⚠, •, ❚❚ typed into a string: symbols with words, "REC paused 04m" in the menu bar, the steps of a linked automation as a list with the risky ones first. The lint keeps it. |
+| 9.0-t honest states | Ghidra report `AOM-40-Ghidra-REA-20261214.md` (AlDente, Audio Hijack, Homerow, TextSniper) | Behaviour only, no code: asked-for and in-force values side by side for the charge limit and a display's brightness; what a recording is missing beside Record, before an area is drawn; one way for a window to come up over another app and to give the keys back; an empty text result leaves the clipboard alone. |
 
 | Id | Source | What it says | How checked |
 | --- | --- | --- | --- |
