@@ -204,7 +204,7 @@ struct AOMNowPage: View {
         switch item.kind {
         case .agent: actions.close(); AgentAlerts.shared.open(String(item.id.dropFirst("agent.".count)))
         case .focus: open(.focus)
-        case .event, .dday, .automation: open(.home)
+        case .classwork, .event, .dday, .automation: open(.home)
         }
     }
 }

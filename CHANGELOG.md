@@ -1,5 +1,9 @@
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 
+**Today**
+
+- A class, an event, a Focus round, a recording, an automation, a D-day and a waiting agent have one color each, on the board, in The Day and in the panel's day alike. A class was orange in one and blue in the next, an automation amber or grey.
+
 **Menu bar panel**
 
 - The last three copies are back on the Now page: click one to paste it into the app in front, ⌥-click to only copy it. 9.0's new panel had left them out without saying so. When the clipboard history can't be saved, its place says why, with Retry or Settings beside it; Retry on the Save Copies tile works again too.

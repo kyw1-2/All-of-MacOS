@@ -25,8 +25,8 @@ public struct AOMBoardItem: Identifiable, Equatable {
         var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
     }
 
-    public enum Kind: String {
-        case event, focus, dday, agent, automation
+    public enum Kind: String, CaseIterable {
+        case classwork, event, focus, dday, agent, automation
     }
 
     public var id: String
@@ -85,6 +85,13 @@ public struct AOMDayEvent: Equatable {
         self.place = place
         self.allDay = allDay
     }
+
+    /// A class, guessed from its title and place: the board and the day say
+    /// the same of it.
+    public var isClass: Bool {
+        let lowered = (title + " " + place).lowercased()
+        return ["class", "lecture", "seminar", "수업", "강의"].contains { lowered.contains($0) }
+    }
 }
 
 public enum AOMTodayBoard {
@@ -110,7 +117,7 @@ public enum AOMTodayBoard {
         let horizon = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
         for event in events where !event.allDay && event.end > calendar.startOfDay(for: now) && event.start < horizon {
             let status: AOMBoardItem.Status = event.end <= now ? .past : event.start <= now ? .now : .planned
-            rows.append(AOMBoardItem(id: "event." + event.id, kind: .event, date: event.start, title: event.title,
+            rows.append(AOMBoardItem(id: "event." + event.id, kind: event.isClass ? .classwork : .event, date: event.start, title: event.title,
                                      detail: event.place, status: status))
         }
         if let focus {
@@ -179,7 +186,7 @@ public enum AOMTodayBoard {
 // MARK: - Day ribbon
 
 public struct AOMRibbonBlock: Identifiable, Equatable {
-    public enum Kind: String {
+    public enum Kind: String, CaseIterable {
         case classwork, event, focus, recording, automation
     }
 
@@ -304,14 +311,12 @@ public enum AOMDayRibbon {
         return placed
     }
 
-    /// Blocks for today's events, guessing a class from its calendar or title.
+    /// Blocks for today's events and Focus rounds.
     public static func blocks(events: [AOMDayEvent], focus: [(start: Date, end: Date)] = [],
                               day: Date, calendar: Calendar = .current) -> [AOMRibbonBlock] {
         var list: [AOMRibbonBlock] = []
         for event in events where !event.allDay && calendar.isDate(event.start, inSameDayAs: day) {
-            let lowered = (event.title + " " + event.place).lowercased()
-            let isClass = ["class", "lecture", "seminar", "수업", "강의"].contains { lowered.contains($0) }
-            list.append(AOMRibbonBlock(id: "event." + event.id, kind: isClass ? .classwork : .event, title: event.title,
+            list.append(AOMRibbonBlock(id: "event." + event.id, kind: event.isClass ? .classwork : .event, title: event.title,
                                        start: hour(event.start, day: day, calendar: calendar),
                                        end: hour(event.end, day: day, calendar: calendar)))
         }

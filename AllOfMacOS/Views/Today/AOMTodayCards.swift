@@ -68,7 +68,7 @@ struct AOMTodayFocusCard: View {
     private func start(_ title: String, _ run: @escaping () -> Void) -> some View {
         Button(title, action: run)
             .aomPrimaryButton()
-            .accentColor(AOMTint.color(AOMTint.dayBlock(.focus)))
+            .accentColor(AOMTint.Day.focus.color)
     }
 
     private func ring(_ share: Double, value: String, unit: String?, isBreak: Bool) -> some View {
@@ -381,7 +381,7 @@ struct AOMTodayRecordingLine: View {
 
     var body: some View {
         let paused = recording.isPaused
-        AOMBoardLine(time: AOMFormatters.clock(recording.elapsedSeconds), color: AOMColor.recording,
+        AOMBoardLine(time: AOMFormatters.clock(recording.elapsedSeconds), color: AOMTint.Day.recording.color,
                      title: paused ? "Recording paused" : "Recording the screen") {
             HStack(spacing: AOMSpace.x2) {
                 Button(paused ? "Resume" : "Pause") { recording.togglePause() }

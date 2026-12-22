@@ -642,15 +642,49 @@ struct AOMTint: Equatable, Hashable {
     /// The week's poster (Recap), 4.5:1 under its white type.
     static let poster: UInt32 = 0xB02F5E
 
-    /// A block of the day, 4.5:1 under its white name.
-    static func dayBlock(_ kind: AOMRibbonBlock.Kind) -> UInt32 {
-        switch kind {
-        case .classwork: 0x2A6FDE
-        case .focus: 0x6A5FEC
-        case .event: 0xC8501A
-        case .recording: 0xD0342C
-        case .automation: 0x5E6470
+    /// A day's things, one colour a kind wherever one is drawn: a line of the
+    /// board, a block of The Day, the panel's ribbon, what waits for you (9.2;
+    /// an automation was amber on one, grey on the next). 4.5:1 under a
+    /// block's white name and 3:1 on a dark card; the name is always beside it.
+    enum Day: CaseIterable {
+        case classwork, event, focus, recording, automation, deadline, agent
+
+        init(_ kind: AOMRibbonBlock.Kind) {
+            switch kind {
+            case .classwork: self = .classwork
+            case .event: self = .event
+            case .focus: self = .focus
+            case .recording: self = .recording
+            case .automation: self = .automation
+            }
         }
+
+        init(_ kind: AOMBoardItem.Kind) {
+            switch kind {
+            case .classwork: self = .classwork
+            case .event: self = .event
+            case .focus: self = .focus
+            case .dday: self = .deadline
+            case .agent: self = .agent
+            case .automation: self = .automation
+            }
+        }
+
+        var rgb: UInt32 {
+            switch self {
+            case .classwork: 0x2A6FDE
+            case .event: 0xC8501A
+            case .focus: 0x6A5FEC
+            case .recording: 0xD5372F
+            case .automation: 0x6C7381
+            case .deadline: 0xD43169
+            case .agent: 0x1E8449
+            }
+        }
+
+        var color: Color { AOMTint.color(rgb) }
+        /// For an icon tile.
+        var tint: AOMTint { AOMTint(rgb, rgb) }
     }
 
     /// The desktop in Window Tiling's display map: a plain slate, no wallpaper of anyone's.

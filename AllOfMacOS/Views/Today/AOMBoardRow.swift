@@ -48,22 +48,12 @@ struct AOMBoardRow: View {
     var compact = false
     var open: (() -> Void)?
 
-    private var kindColor: Color {
-        switch item.kind {
-        case .event: AOMTint.orange.bottomColor
-        case .focus: AOMTint.indigo.bottomColor
-        case .dday: AOMTint.rose.bottomColor
-        case .agent: AOMTint.green.bottomColor
-        case .automation: AOMTint.amber.bottomColor
-        }
-    }
-
     var body: some View {
         let ending = AOMTodayBoard.ending(of: item, now: now)
         // How far off a day is ends its line; it is said once.
         let detail = item.detail == ending ? "" : item.detail
         Button { open?() } label: {
-            AOMBoardLine(time: item.timeLabel(now: now), color: kindColor, title: item.title, detail: compact ? "" : detail,
+            AOMBoardLine(time: item.timeLabel(now: now), color: AOMTint.Day(item.kind).color, title: item.title, detail: compact ? "" : detail,
                          past: item.status == .past, compact: compact) {
                 switch item.status {
                 case .now, .waiting, .due: AOMBoardStatus(status: item.status)

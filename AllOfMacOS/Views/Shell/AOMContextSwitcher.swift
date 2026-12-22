@@ -60,7 +60,7 @@ struct AOMContextSwitcher: View {
             .foregroundStyle(contrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
             .frame(width: AOMSize.contextDisc, height: AOMSize.contextDisc)
             .background {
-                if contrast != .increased { Circle().fill(AOMDayRibbonView.color(kind == .classwork ? .classwork : kind == .build ? .focus : .event)) }
+                if contrast != .increased { Circle().fill(kind.day.color) }
             }
             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
             .contentShape(Circle())
@@ -86,6 +86,15 @@ struct AOMContextSwitcher: View {
 }
 
 extension AOMContextKind {
+    /// The disc's colour, which a white symbol reads on.
+    var day: AOMTint.Day {
+        switch self {
+        case .classwork: .classwork
+        case .build: .focus
+        case .everyday: .event
+        }
+    }
+
     /// What the context looks like without its colour.
     var symbol: String {
         switch self {

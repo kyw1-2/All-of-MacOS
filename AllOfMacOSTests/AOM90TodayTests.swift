@@ -72,11 +72,30 @@ final class AOM90TodayTests: XCTestCase {
                 }
             }
         }
-        for kind in [AOMRibbonBlock.Kind.classwork, .event, .focus, .recording, .automation] {
-            let value = AOMTint.dayBlock(kind)
+        let darkCard = AOMTheme.standard.rgb(.group, dark: true)
+        for kind in AOMTint.Day.allCases {
+            let value = kind.rgb
             let fill = AOMRGB(Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
-            XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, fill), 4.5, kind.rawValue)
+            XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, fill), 4.5, "\(kind)")
+            XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(fill, darkCard), 3, "\(kind) on a dark card")
         }
+    }
+
+    /// 9.2: one thing is one colour on the board, in The Day and in the
+    /// panel's ribbon. A class was orange on the first and blue on the others.
+    func testAKindIsOneColourEverywhere() {
+        XCTAssertEqual(Set(AOMTint.Day.allCases.map(\.rgb)).count, AOMTint.Day.allCases.count, "no two kinds look alike")
+        let now = Date(timeIntervalSince1970: 1_766_400_000)
+        let lecture = AOMDayEvent(id: "a", title: "English class", start: now.addingTimeInterval(600), end: now.addingTimeInterval(1_200))
+        let call = AOMDayEvent(id: "b", title: "Team call", start: now.addingTimeInterval(600), end: now.addingTimeInterval(1_200))
+        for (event, kind) in [(lecture, AOMTint.Day.classwork), (call, .event)] {
+            let row = AOMTodayBoard.rows(events: [event], now: now).first
+            let block = AOMDayRibbon.blocks(events: [event], day: now).first
+            XCTAssertEqual(row.map { AOMTint.Day($0.kind) }, kind)
+            XCTAssertEqual(block.map { AOMTint.Day($0.kind) }, kind)
+        }
+        XCTAssertEqual(AOMTint.Day(AOMBoardItem.Kind.automation), AOMTint.Day(AOMRibbonBlock.Kind.automation))
+        XCTAssertEqual(AOMTint.Day(AOMBoardItem.Kind.focus), AOMTint.Day(AOMRibbonBlock.Kind.focus))
     }
 
     func testSkyFollowsTheDay() {

@@ -79,7 +79,8 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
   to fix; a new Mac's setup is these lines too. *The Day* follows, every hour's weather under what is planned, so the
   page is neither empty nor a dashboard. Quick actions, Focus, This Mac, Recent, suggestions and what is ready to turn
   on are cards in Customize Today, folded at first. Reading order, Tab order and screen order are one. The weather is the menu bar weather's city; with none chosen the band offers one
-  button and asks the network for nothing.
+  button and asks the network for nothing. A kind of thing has one colour wherever it is drawn (`AOMTint.Day`: class,
+  event, Focus, recording, automation, D-day, agent), and its name is always beside it.
 - *Recap* opens on the rose poster: one sentence, three large figures each against your own last week in words,
   seven day columns, Save as Image with no app names or window titles; then the week as a grid of dots, hour by
   day, whose dot narrows the log. Under seven days it says "first week" and compares nothing. Never against other

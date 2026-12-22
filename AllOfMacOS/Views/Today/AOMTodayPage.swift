@@ -106,7 +106,7 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
         case .agent: AgentAlerts.shared.open(String(item.id.dropFirst("agent.".count)))
         case .focus: openPage(.focus)
         case .dday: openPage(.menuBar)
-        case .event:
+        case .classwork, .event:
             if let event = MeetingAlerts.shared.upcoming, "event." + event.id == item.id { MeetingAlerts.open(event) }
         case .automation: openPage(.insights)
         }
@@ -118,10 +118,10 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
     private func waiting(_ rows: [AOMBoardItem]) -> some View {
         let asking = rows.filter { $0.status == .waiting }.map { item in
             item.kind == .focus
-                ? AOMTodayNote(id: item.id, symbol: "timer", tint: .indigo, title: "The break is over", detail: item.title, button: "Start") {
+                ? AOMTodayNote(id: item.id, symbol: "timer", tint: AOMTint.Day.focus.tint, title: "The break is over", detail: item.title, button: "Start") {
                     FocusSession.shared.startNextRound()
                 }
-                : AOMTodayNote(id: item.id, symbol: "terminal.fill", tint: .green, title: item.title, detail: item.detail, button: "Open") { open(item) }
+                : AOMTodayNote(id: item.id, symbol: "terminal.fill", tint: AOMTint.Day.agent.tint, title: item.title, detail: item.detail, button: "Open") { open(item) }
         }
         let notes = [blocker].compactMap { $0 } + asking + fixes
         return AOMBentoCard("Waiting for You", detail: notes.count > 1 ? "\(notes.count)" : nil, trailing: {

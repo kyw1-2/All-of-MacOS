@@ -19,7 +19,7 @@ struct AOMDayRibbonView: View {
                     let x = width * AOMDayRibbon.position(block.start)
                     let w = max(AOMSpace.x1, width * (AOMDayRibbon.position(block.end) - AOMDayRibbon.position(block.start)))
                     Capsule()
-                        .fill(Self.color(block.kind).opacity(block.end <= nowHour ? 0.4 : 1))
+                        .fill(AOMTint.Day(block.kind).color.opacity(block.end <= nowHour ? 0.4 : 1))
                         .frame(width: w, height: laneHeight - 2)
                         .offset(x: x, y: AOMSpace.x1 + CGFloat(block.lane) * laneHeight)
                         .accessibilityElement()
@@ -36,18 +36,6 @@ struct AOMDayRibbonView: View {
         .frame(height: AOMSize.ribbonMini)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Today from 06 to 24")
-    }
-
-    /// The colour of a kind: classes blue, focus indigo, events orange,
-    /// recordings red, automations grey. Always beside the block's name.
-    static func color(_ kind: AOMRibbonBlock.Kind) -> Color {
-        switch kind {
-        case .classwork: return AOMTint.blue.bottomColor
-        case .focus: return AOMTint.indigo.bottomColor
-        case .event: return AOMTint.orange.bottomColor
-        case .recording: return AOMColor.recording
-        case .automation: return AOMColor.paused
-        }
     }
 
     static func clock(_ hour: Double) -> String {
