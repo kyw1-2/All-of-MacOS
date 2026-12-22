@@ -38,6 +38,8 @@ LAUNCHER_STATES = ("launcher-results", "launcher-detail", "launcher-actions")
 LAUNCHER_PROBES = ("launcher-inactive",)
 DESIGN_LAUNCHER_STATES = ("launcher-actions-filter", "launcher-actions-hotkey", "launcher-actions-alias")
 HUD_PROBE = ("feedback-hud", "feedback-hud-textedit")
+# 9.0: a capture and the launcher over another app with the main window closed.
+OVERLAY_PROBE = ("overlay-raise",)
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"
 
 # Tab IDs are AOMMainTab.allCases, not the user's reordered sidebar. Extras
@@ -332,7 +334,7 @@ FIXTURES = {
         dict(profileMatched=True, displayCount=2, zoneCount=2, status="Not listening", sideBySide=True),
         "--aom-preview-tiling-profile", layout=True),
 }
-NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + LAUNCHER_PROBES + SETUP_STATES + MENU_STATES + tuple(FIXTURES) + DESIGN_LAUNCHER_STATES + HUD_PROBE
+NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + LAUNCHER_PROBES + SETUP_STATES + MENU_STATES + tuple(FIXTURES) + DESIGN_LAUNCHER_STATES + HUD_PROBE + OVERLAY_PROBE
 DESIGN_EXTRAS = ("sidebar-workspace", "sidebar-last", "clipboard-ages", "audio-effects-saved",
                  "audio-effects-applied", "launcher-actions", "menu-editor-draft") + DESIGN_LAUNCHER_STATES
 

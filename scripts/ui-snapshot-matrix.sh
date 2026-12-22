@@ -310,6 +310,26 @@ sys.exit(1)
 PY_LAUNCHER
 }
 
+# 9.0: the main window, closed, never shows for a capture, the launcher or an
+# overlay's activation, the app in front stays there for the first two, and the
+# window opens when it is asked for.
+check_overlay_raise() {
+  python3 -I - "$OUT" "$1" <<'PY_RAISE' || echo "$1: the main window jumped up, or the overlay did not behave" >> "$OUT/failures.txt"
+import json, pathlib, sys
+for path in sorted(pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")):
+    facts = json.loads(path.read_text()).get("layout", {}).get("Overlay Raise")
+    if not facts:
+        continue
+    print(sys.argv[2], json.dumps(facts, ensure_ascii=False, sort_keys=True))
+    ok = facts.get("end") == "done" and facts.get("jumps") == [] and facts.get("frontTaken") == [] and facts.get("looks", 0) > 200
+    ok = ok and all(facts.get(key) is True for key in ("closedAndVeiled", "captureHasTheKeys", "escEndsTheCapture",
+                                                       "launcher 1 open", "launcher 2 open", "opensOnPurpose"))
+    sys.exit(0 if ok else 1)
+print(sys.argv[2], "no record")
+sys.exit(1)
+PY_RAISE
+}
+
 # 7.53: the launcher opened over another app. Characters typed before the
 # field existed reach it in order, Return and Tab typed then are dropped, AOM
 # never comes to the front or shows another window, and Esc closes it. The
@@ -432,6 +452,10 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     # 7.53.4: the probe goes on to Kill Process, so the picture waits for it.
     SNAPSHOT_DELAY=22 MIN_WINDOWS=1 shot "launcher-inactive-${mode}" --aom-preview-launcher-inactive
     if [ "$LIST_ONLY" != 1 ]; then check_launcher_inactive "launcher-inactive-${mode}"; fi
+  fi
+  if [ "$EXTRAS" != all ] && wants overlay-raise; then
+    SNAPSHOT_DELAY=15 shot "overlay-raise-${mode}" --aom-preview-overlay-raise
+    if [ "$LIST_ONLY" != 1 ]; then check_overlay_raise "overlay-raise-${mode}"; fi
   fi
   if [ "$EXTRAS" != all ]; then
     for state in launcher-results launcher-detail launcher-actions launcher-actions-filter launcher-actions-hotkey launcher-actions-alias; do

@@ -431,8 +431,18 @@ private final class SelectionWindow: NSPanel {
         let view = SelectionView(state: state, screen: hostScreen, backdrop: backdrop,
                                  showsBackdrop: showsBackdrop,
                                  onCommit: { [weak self] rect in self?.onCommit?(rect) },
-                                 onCancel: { [weak self] in self?.onCancel?() })
+                                 onCancel: { [weak self] in self?.onCancel?() },
+                                 onPointer: { [weak self] in self?.takeKeysUnderPointer() })
         contentView = FirstMouseHostingView(rootView: view)
+    }
+
+    /// 9.0: while another app is in front macOS draws only the cursor that
+    /// AOM's key window asks for (seen on macOS 27 with two overlays side by
+    /// side: a crosshair over the key one, an arrow over the other). So the
+    /// display under the pointer has the keys, unless a size is being typed.
+    private func takeKeysUnderPointer() {
+        guard !isKeyWindow, !(NSApp.keyWindow?.firstResponder is NSText) else { return }
+        makeKey()
     }
 
     /// The overlay appears over another app without activating AOM. The very
@@ -645,6 +655,7 @@ private struct SelectionView: View {
     let showsBackdrop: Bool
     let onCommit: (CGRect) -> Void
     let onCancel: () -> Void
+    let onPointer: () -> Void
 
     /// Tracks the pointer for the crosshair, magnifier, and window detection.
     @State private var pointer: CGPoint = .zero
@@ -741,6 +752,7 @@ private struct SelectionView: View {
                 case .active(let point):
                     pointer = point
                     pointerInside = true
+                    onPointer()
                     if state.activeDisplayID != screen.displayID, state.pendingRect == nil {
                         state.activeDisplayID = screen.displayID
                     }

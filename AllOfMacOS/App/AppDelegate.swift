@@ -456,6 +456,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 AOMLauncherPreviewReplay.shared.startIfRequested()
                 AOMLauncherPreviewReplay.shared.startInactiveIfRequested()
                 AOMLauncherPreviewReplay.shared.startHiddenToggleIfRequested()
+                AOMOverlayPreviewReplay.shared.startIfRequested()
             }
             let visits = appState.map(AOMPreviewVisit.runIfRequested) ?? 0
             AOMPreviewSnapshot.scheduleIfRequested(after: visits)
