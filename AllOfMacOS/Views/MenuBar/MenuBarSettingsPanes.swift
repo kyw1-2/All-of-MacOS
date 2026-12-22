@@ -605,7 +605,7 @@ struct MenuBarAOMMenuPane: View {
         IslandSettingsSection()
     }
 
-    /// Same ordered command IDs and one-row rule as the live popover.
+    /// Same ordered command IDs and rule as the live panel's Tools page.
     /// No command closures are attached to this settings preview.
     private var panelPreview: some View {
         let index = AOMMenuCommandCatalog.index(editing: true)
@@ -629,29 +629,26 @@ struct MenuBarAOMMenuPane: View {
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1),
                                          count: plan.columns), spacing: AOMSpace.x1) {
-                    ForEach(plan.ids.prefix(plan.visibleCount), id: \.self) { id in
+                    ForEach(plan.ids, id: \.self) { id in
                         if let command = index[id] {
                             AOMPanelCommandKey(title: AOMMenuBarPanel.shortTitle(command), symbol: command.symbol)
                                 .help(AOMMenuBarPanel.actionDescription(command))
                                 .accessibilityLabel(AOMMenuBarPanel.actionDescription(command))
-                        } else if id == AOMPanelPreviewPlan.awake {
-                            AOMPanelCommandKey(title: "Awake 1 h", symbol: "cup.and.saucer")
                         }
                     }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Quick actions preview")
             }
-            let extra = plan.searchOnlyCount
-            Text(extra > 0 ? "\(extra) more by search · Drop Shelf has its own row" : "Drop Shelf has its own row")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                .fixedSize(horizontal: false, vertical: true)
+            if let note = plan.note {
+                Text(note).aomText(AOMFont.caption, AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
+            }
         }
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         .onAppear {
             if PresetManager.isUIPreview {
                 AOMPreviewLayoutReport.note("Menu Bar Customization", [
-                    "columns": plan.columns, "slots": plan.ids.count, "visible": plan.visibleCount
+                    "columns": plan.columns, "slots": plan.ids.count, "tiles": plan.tiled
                 ])
             }
         }

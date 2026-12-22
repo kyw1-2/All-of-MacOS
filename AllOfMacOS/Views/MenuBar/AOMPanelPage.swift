@@ -13,20 +13,28 @@ struct AOMPanelPagesView: View {
     @ObservedObject var model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
     @State var page: AOMPanelPage
-    /// The person's own quick commands, shown on Tools.
+    /// The person's own quick commands, shown on Tools, and how many a row.
     let quickActions: [AOMPanelQuickAction]
+    let quickColumns: Int
     /// Live sessions (recording, Keep Awake, muted mic) with their Stop.
     let sessions: [AOMPanelSession]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+        AOMPanelColumn(limit: heightLimit) {
             pages
-            ForEach(sessions) { session in AOMPanelSessionRow(session: session) }
-            switch page {
-            case .now: AOMNowPage(actions: actions)
-            case .system: AOMSystemPage(actions: actions)
-            case .tools: AOMToolsPage(model: model, actions: actions, quickActions: quickActions)
+            ScrollView {
+                VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                    ForEach(sessions) { session in AOMPanelSessionRow(session: session) }
+                    switch page {
+                    case .now: AOMNowPage(model: model, actions: actions)
+                    case .system: AOMSystemPage(actions: actions)
+                    case .tools:
+                        AOMToolsPage(model: model, actions: actions, quickActions: quickActions, quickColumns: quickColumns,
+                                     sessionIDs: Set(sessions.map(\.id)))
+                    }
+                }
             }
+            .scrollBounceBehavior(.basedOnSize)
             footer
         }
         .padding(AOMSpace.x3)
@@ -35,6 +43,11 @@ struct AOMPanelPagesView: View {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("menu.page", ["page": page.rawValue])
 #endif
+    }
+
+    /// The room under the icon on its display, less the panel's own margins.
+    private var heightLimit: CGFloat {
+        PresetManager.isUIPreview ? .infinity : AOMStatusPanelController.shared.heightLimit - AOMSpace.x3 * 2
     }
 
     private var pages: some View {
@@ -102,6 +115,7 @@ private struct AOMPanelSessionRow: View {
 // MARK: - Now
 
 struct AOMNowPage: View {
+    let model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
     @ObservedObject private var source = AOMTodaySource.shared
     @ObservedObject private var weather = MenuBarWeather.shared
@@ -148,6 +162,7 @@ struct AOMNowPage: View {
                 start("doc.on.clipboard", "Clipboard", after: AOMMenuBarPanelStyle.panelDelay) { ClipboardPanelController.shared.toggle() }
                 start("timer", "Timer", after: AOMMenuBarPanelStyle.panelDelay) { actions.openLauncher("timer ") }
             }
+            AOMPanelClipsCard(model: model, actions: actions)
             if showsMonth {
                 PanelCalendarCard { open(.home) }
             }
@@ -245,6 +260,8 @@ struct AOMToolsPage: View {
     @ObservedObject var model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
     let quickActions: [AOMPanelQuickAction]
+    let quickColumns: Int
+    let sessionIDs: Set<String>
     @State private var layout = AOMTileLayout.load()
     @State private var editing = false
     @Environment(\.aomTilesEditing) private var startsEditing
@@ -256,9 +273,10 @@ struct AOMToolsPage: View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             grid
             if editing { gallery }
-            let more = quickActions.filter { !layout.covers(command: $0.id) }
+            let shown = Set(AOMPanelCommands.shown(quickActions.map(\.id), tiles: layout, sessionIDs: sessionIDs))
+            let more = quickActions.filter { shown.contains($0.id) }
             if !more.isEmpty, !editing {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2, alignment: .top), count: 4),
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2, alignment: .top), count: quickColumns),
                           spacing: AOMSpace.x2) {
                     ForEach(more) { action in
                         Button(action: action.onRun) { AOMPanelCommandKey(title: action.title, symbol: action.symbol) }
@@ -355,8 +373,13 @@ struct AOMToolsPage: View {
             let now = AOMPanelClipboardState.current(model, clipboard)
             return AOMTileState(title: "Save Copies", subtitle: now.detail, symbol: "doc.on.clipboard.fill",
                                 isOn: now.isSaving, needsStep: now.control == .settings || now.control == .retry,
-                                run: { now.control == .toggle ? model.setClipboardSaving(!now.isSaving)
-                                    : AOMModuleSwitches.openSettings(.clipboard) })
+                                run: {
+                                    switch now.control {
+                                    case .toggle: model.setClipboardSaving(!now.isSaving)
+                                    case .retry: Task { await ClipboardStore.shared.retrySavingNow() }
+                                    case .settings, .waiting, .pausedWithAOM: AOMModuleSwitches.openSettings(.clipboard)
+                                    }
+                                })
         case "captureArea":
             return AOMTileState(title: "Area", subtitle: "Capture", symbol: "viewfinder", isOn: nil,
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureArea() } })

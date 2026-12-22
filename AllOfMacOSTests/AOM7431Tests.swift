@@ -20,8 +20,6 @@ final class AOM7431Tests: XCTestCase {
         XCTAssertEqual(AOMPanelCommands.columns(4), 4)
         XCTAssertEqual(AOMPanelCommands.columns(9), 5)
         XCTAssertEqual(AOMPanelCommands.columns(1), 3)
-        XCTAssertEqual(AOMPanelCommands.visible(count: 3, columns: 4), 3)
-        XCTAssertEqual(AOMPanelCommands.visible(count: 11, columns: 4), 4, "the rest are a search away")
     }
 
 }

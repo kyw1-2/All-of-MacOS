@@ -50,32 +50,33 @@ final class AOMMenuInteractionTests: XCTestCase {
         XCTAssertEqual(Draft.regroup(child.id, into: nil, in: out), out)
     }
 
-    func testPreviewTracksTheRealGridAndDoesNotCountTheShelfTwice() {
-        let ids = ["a", "b", "qa.dropShelf", "c", "d", "e", "f", "g", "h"]
-        let idle = AOMPanelPreviewPlan(ids: ids, columns: 4, running: false)
-        XCTAssertEqual(idle.visibleCount, 4)
-        XCTAssertEqual(idle.location(of: "qa.dropShelf"), "Shelf row")
-        XCTAssertEqual(idle.location(of: "d"), "Shown")
-        XCTAssertEqual(idle.location(of: "e"), "Search only")
-        let running = AOMPanelPreviewPlan(ids: ids, columns: 4, running: true)
-        XCTAssertEqual(running.ids.count, 8)
-        XCTAssertEqual(running.location(of: "absent"), "Unavailable")
-        XCTAssertEqual(AOMPanelPreviewPlan(ids: [], columns: 1, running: true).columns, 3)
+    /// 9.2: the Tools page draws every command, so the preview does too. One
+    /// a tile on the page already is takes no second place.
+    func testPreviewDrawsWhatTheToolsPageDraws() {
+        let tiles = AOMTileLayout(tiles: [AOMTileSpec(id: "shelf", size: .unit), AOMTileSpec(id: "captureArea", size: .wide)])
+        let ids = ["a", "qa.captureArea", "b", "qa.dropShelf", "c", "d", "e"]
+        let plan = AOMPanelPreviewPlan(ids: ids, columns: 4, running: false, tiles: tiles)
+        XCTAssertEqual(plan.ids, ["a", "b", "c", "d", "e"])
+        XCTAssertEqual(plan.ids, AOMPanelCommands.shown(ids, tiles: tiles, sessionIDs: []), "the live page asks the same function")
+        XCTAssertEqual(plan.tiled, 2)
+        XCTAssertEqual(plan.location(of: "qa.dropShelf"), "A tile")
+        XCTAssertEqual(plan.location(of: "e"), "Shown", "no command is hidden behind a search the panel no longer has")
+        XCTAssertEqual(plan.location(of: "absent"), "Unavailable")
+        XCTAssertNil(AOMPanelPreviewPlan(ids: ["a"], columns: 3, running: false, tiles: tiles).note)
+        XCTAssertEqual(AOMPanelPreviewPlan(ids: [], columns: 1, running: true, tiles: tiles).columns, 3)
     }
 
-    func testPanelPreviewModelsDedicatedSessionAndNeverCountsAnIdleShortcutAsOverflow() {
+    func testARunningSessionTakesItsCommandsPlace() {
+        let none = AOMTileLayout(tiles: [])
         let commands = ["a", "focus.awake", "qa.dropShelf", "scene:awake", "b"]
-        let idle = AOMPanelPreviewPlan(ids: commands, columns: 4, running: false)
-        XCTAssertEqual(idle.visibleCount, 4)
-        XCTAssertEqual(idle.searchOnlyCount, 0)
+        let idle = AOMPanelPreviewPlan(ids: commands, columns: 4, running: false, tiles: none)
+        XCTAssertEqual(idle.ids, commands)
         XCTAssertEqual(idle.location(of: "focus.awake"), "Shown")
-        let active = AOMPanelPreviewPlan(ids: commands + ["c", "d"], columns: 3, running: true)
-        XCTAssertEqual(active.ids, ["a", "scene:awake", "b", "c", "d"])
-        XCTAssertEqual(active.searchOnlyCount, 2)
+        let active = AOMPanelPreviewPlan(ids: commands, columns: 3, running: true, tiles: none)
+        XCTAssertEqual(active.ids, ["a", "qa.dropShelf", "scene:awake", "b"])
         XCTAssertEqual(active.location(of: "focus.awake"), "Session row")
         XCTAssertEqual(active.location(of: "scene:awake"), "Shown")
-        XCTAssertEqual(active.location(of: "qa.dropShelf"), "Shelf row")
-        XCTAssertEqual(active.location(of: "c"), "Search only")
+        XCTAssertEqual(AOMPanelCommands.shown(["qa.recordScreen", "qa.muteMicrophone", "x"], tiles: none, sessionIDs: ["rec", "mic"]), ["x"])
     }
 
     func testCommandLibraryKeepsFirstIdentityAndGroupOrderWithoutRunningActions() {

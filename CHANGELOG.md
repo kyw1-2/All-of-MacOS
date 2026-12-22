@@ -1,3 +1,16 @@
+## [9.2.0] - unreleased — What the reviews of 9.1 found
+
+**Menu bar panel**
+
+- The last three copies are back on the Now page: click one to paste it into the app in front, ⌥-click to only copy it. 9.0's new panel had left them out without saying so. When the clipboard history can't be saved, its place says why, with Retry or Settings beside it; Retry on the Save Copies tile works again too.
+- "Actions per row" in Edit Panel is followed again, its preview draws what the Tools page draws, and a command that already runs with a row of its own is not offered twice.
+- A page taller than the screen scrolls between the page bar and the footer; its foot was cut off.
+- The panel has no search of its own since 9.0. What you type in its field opens the launcher, which finds everything the panel's search did.
+
+**Lighter**
+
+- The island never asks where the pointer is. macOS says when the pointer comes to it; while only a coding agent is at work it isn't followed at all, and a click opens the island.
+
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
 **The look**
@@ -59,7 +72,7 @@
 **Launcher, panel and island**
 
 - Launcher: a larger search line with scopes (All ⌘0, Tools ⌘1, Clips ⌘2, Captures ⌘3, Files ⌘4, Actions ⌘5, and Apps), Quick Keys (⌘K › Set Quick Key… puts a command first when you type its key), and a compact form that is only the search line until you type or press ↓. Running a row by number moves from ⌘1–⌘9 to ⌃1–⌃9; if macOS's "Switch to Desktop" shortcuts use those, they win.
-- Menu bar panel, rebuilt like Control Center: Now (a quick-entry field, the weather and the next hours, the next three things, the day, four ways to start), System (Mac Health and four rings) and Tools (tiles in three sizes that you resize, reorder, remove and add). System and Tools can have menu bar icons of their own.
+- Menu bar panel, rebuilt like Control Center: Now (a quick-entry field, the weather and the next hours, the next three things, the day, four ways to start), System (Mac Health and four rings) and Tools (tiles in three sizes that you resize, reorder, remove and add). System and Tools can have menu bar icons of their own. The 8.x panel's own search is gone: the field on Now hands what you type to the launcher.
 - One island: the Live Strip and the volume, brightness, snap and capture HUDs are one black island growing from the notch, or a capsule on a display without one. It shows the most urgent thing, a second one beside it, a value you just changed for 1.6 s, and opens on hover. It stays out of screenshots. Settings › Menu Bar › Separate HUD windows brings the old ones back.
 - Contexts: Class, Build and Everyday, guessed from your calendar, the front app and the active scene, or chosen by you.
 

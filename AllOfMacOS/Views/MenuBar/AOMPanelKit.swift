@@ -30,21 +30,58 @@ struct AOMPanelSession: Identifiable {
     var live: ((Date) -> String)?
 }
 
-/// Pure: how the person's commands fill the panel, which the menu editor's
-/// preview draws too.
+/// Pure: how the person's commands fill the Tools page, which the menu
+/// editor's preview draws too.
 enum AOMPanelCommands {
+    /// "Actions per row" in Edit Panel.
     static func columns(_ perRow: Int) -> Int { min(5, max(3, perRow)) }
-    static func visible(count: Int, columns: Int) -> Int { min(max(0, count), columns) }
 
-    /// A command the panel already shows as a session row isn't drawn twice.
+    /// Every command in the person's order, less those a tile on the page
+    /// already is and those that run now with a row of their own.
+    static func shown(_ ids: [String], tiles: AOMTileLayout, sessionIDs: Set<String>) -> [String] {
+        ids.filter { !tiles.covers(command: $0) && !hasSessionRow($0, sessionIDs: sessionIDs) }
+    }
+
     /// IDs, not titles, tell the real control from a similarly named one.
-    static func hasDedicatedRow(_ id: String, sessionIDs: Set<String>, hasShelfRow: Bool) -> Bool {
+    static func hasSessionRow(_ id: String, sessionIDs: Set<String>) -> Bool {
         switch id {
-        case "qa.dropShelf": return hasShelfRow
-        case "qa.recordScreen": return sessionIDs.contains("rec")
-        case "qa.muteMicrophone": return sessionIDs.contains("mic")
-        case "focus.awake": return sessionIDs.contains("awake")
-        default: return false
+        case "qa.recordScreen": sessionIDs.contains("rec")
+        case "qa.muteMicrophone": sessionIDs.contains("mic")
+        case "focus.awake": sessionIDs.contains("awake")
+        default: false
+        }
+    }
+}
+
+/// The panel's page bar, its page and its footer. A page taller than the
+/// screen leaves room for scrolls between the other two (7.25.1's promise,
+/// lost with 9.0's new panel: a long page was cut at its foot).
+struct AOMPanelColumn: Layout {
+    var limit: CGFloat = .infinity
+    var spacing: CGFloat = AOMSpace.x3
+
+    /// What the page gets of its own height.
+    static func pageHeight(_ ideal: CGFloat, others: CGFloat, limit: CGFloat) -> CGFloat {
+        min(ideal, max(0, limit - others))
+    }
+
+    private func measure(_ subviews: Subviews, width: CGFloat?) -> [CGFloat] {
+        var heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        guard heights.count == 3 else { return heights }
+        heights[1] = Self.pageHeight(heights[1], others: heights[0] + heights[2] + spacing * 2, limit: limit)
+        return heights
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let heights = measure(subviews, width: proposal.width)
+        return CGSize(width: proposal.width ?? 0, height: heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (view, height) in zip(subviews, measure(subviews, width: bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height))
+            y += height + spacing
         }
     }
 }

@@ -652,9 +652,9 @@ struct AOMMenuEditorView: View {
         .contentShape(Rectangle())
     }
 
-    /// An interactive draft of exactly the panel's one row, not another
-    /// menu. The start disappears when a session takes its place. The shelf
-    /// already has a row; it never takes a place.
+    /// An interactive draft of the keys under the Tools page's tiles, not
+    /// another menu. A command a tile already is, or that runs now with a row
+    /// of its own, takes no place.
     private func panelPreview(_ plan: AOMPanelPreviewPlan) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             AOMSegmented("Preview state", selection: $previewRunning) {
@@ -667,30 +667,16 @@ struct AOMMenuEditorView: View {
                     Label("Keep Awake · In session", systemImage: "cup.and.saucer")
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
-                HStack {
-                    Label("Sound", systemImage: "speaker.wave.2")
-                    Spacer()
-                    Label("Drop Shelf", systemImage: "tray.fill")
-                }
-                .font(AOMFont.callout)
-                Divider()
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1),
                                          count: plan.columns), spacing: AOMSpace.x1) {
-                    ForEach(plan.ids.prefix(plan.visibleCount), id: \.self) { id in
-                        if let command = index[id] {
-                            panelDraftCard(command)
-                        } else if id == AOMPanelPreviewPlan.awake {
-                            previewCell("Awake 1 h", symbol: "cup.and.saucer")
-                        }
+                    ForEach(plan.ids, id: \.self) { id in
+                        if let command = index[id] { panelDraftCard(command) }
                     }
                 }
             }
             .padding(AOMSpace.x2)
             .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-            if plan.searchOnlyCount > 0 {
-                Text(plan.searchOnlyCount == 1 ? "1 more action in Search" : "\(plan.searchOnlyCount) more actions in Search")
-                    .aomText(AOMFont.caption, AOMColor.textGuide)
-            }
+            if let note = plan.note { Text(note).aomText(AOMFont.caption, AOMColor.textGuide) }
             Divider().padding(.vertical, AOMSpace.x1)
             if let id = panelSelection, let command = index[id] {
                 panelDraftControls(command)
@@ -923,36 +909,34 @@ private struct AOMMenuTitleField: View {
     }
 }
 
-/// Predict the idle or Keep Awake row using the live panel's rules.
+/// What the Tools page draws for this order, by the live panel's own rule.
 /// No commands, permission requests or side effects.
 @MainActor
 struct AOMPanelPreviewPlan {
-    static let awake = "start.awake"
     let columns: Int
+    /// The commands drawn as round keys, in order.
     let ids: [String]
-    let visibleCount: Int
-    let searchOnlyCount: Int
-    private let running: Bool
-    private let positions: [String: Int]
+    /// How many of the chosen commands a tile on the page already is.
+    let tiled: Int
+    private let tiles: AOMTileLayout
+    private let sessions: Set<String>
 
-    init(ids: [String], columns: Int, running: Bool) {
-        self.running = running
+    init(ids: [String], columns: Int, running: Bool, tiles: AOMTileLayout = .load()) {
         self.columns = AOMPanelCommands.columns(columns)
-        let sessions: Set<String> = running ? ["awake"] : []
-        let pinned = ids.filter {
-            !AOMPanelCommands.hasDedicatedRow($0, sessionIDs: sessions, hasShelfRow: true)
-        }
-        // The person's own order first; the idle start only fills a spare slot.
-        self.ids = pinned + (running ? [] : [Self.awake])
-        visibleCount = AOMPanelCommands.visible(count: self.ids.count, columns: self.columns)
-        searchOnlyCount = max(0, pinned.count - visibleCount)
-        positions = Dictionary(self.ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        self.tiles = tiles
+        sessions = running ? ["awake"] : []
+        self.ids = AOMPanelCommands.shown(ids, tiles: tiles, sessionIDs: sessions)
+        tiled = ids.filter { tiles.covers(command: $0) }.count
     }
 
     func location(of id: String) -> String {
-        if id == "qa.dropShelf" { return "Shelf row" }
-        if id == "focus.awake" && running { return "Session row" }
-        guard let index = positions[id] else { return "Unavailable" }
-        return index < visibleCount ? "Shown" : "Search only"
+        if tiles.covers(command: id) { return "A tile" }
+        if AOMPanelCommands.hasSessionRow(id, sessionIDs: sessions) { return "Session row" }
+        return ids.contains(id) ? "Shown" : "Unavailable"
+    }
+
+    /// Why the count under the preview may be smaller than the list.
+    var note: String? {
+        tiled == 0 ? nil : tiled == 1 ? "1 more is a tile on the page already" : "\(tiled) more are tiles on the page already"
     }
 }

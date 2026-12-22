@@ -171,6 +171,7 @@ struct AOMMenuBarPanel: View {
                     closeThen(after: AOMMenuBarPanelStyle.captureDelay) { command.run() }
                 }
             },
+            quickColumns: AOMPanelCommands.columns(menuStore.layout.effectivePanelColumns),
             sessions: liveSessions)
         .aomButtonDefaults()
         #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -301,6 +302,9 @@ struct AOMPanelClipboardState: Equatable {
     let isSaving: Bool
     let control: Control
     let detail: String
+    /// The history is on and can't be saved: locked or unreadable. Off,
+    /// paused or still opening is no problem.
+    let hasProblem: Bool
 
     /// What the tile shows now: saving, paused, locked or unreadable.
     @MainActor static func current(_ model: AOMMenuBarPanelModel, _ clipboard: ClipboardStore) -> AOMPanelClipboardState {
@@ -318,6 +322,7 @@ struct AOMPanelClipboardState: Equatable {
 
     init(status: ClipboardSavingStatus, enabled: Bool, loading: Bool, expiring: Int, saved: Int = 0) {
         isSaving = enabled && status.isSaving && !loading
+        hasProblem = enabled && (status == .unreadable || (status == .locked && !loading))
         if !enabled {
             control = .settings
             detail = "History off"
