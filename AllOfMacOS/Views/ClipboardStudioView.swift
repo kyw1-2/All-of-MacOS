@@ -1307,7 +1307,8 @@ struct ClipboardStudioView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .aomPaneCard([.vertical, .trailing])
+        // The divider alone parts it from the details, as from the list.
+        .aomPaneCard(beside ? .vertical : [.vertical, .trailing])
         .background {
             if wantsSummary {
                 Color.clear.aomVisibleTask(id: entry.contentVersion) {
