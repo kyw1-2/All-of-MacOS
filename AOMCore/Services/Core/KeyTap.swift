@@ -180,7 +180,8 @@ public final class KeyTap: @unchecked Sendable {
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                            eventsOfInterest: mask, callback: { _, type, event, context in
             guard let context else { return .passUnretained(event) }
-            return Unmanaged<KeyTap>.fromOpaque(context).takeUnretainedValue().receive(type, event)
+            // The thread never ends, so neither would its own pool.
+            return autoreleasepool { Unmanaged<KeyTap>.fromOpaque(context).takeUnretainedValue().receive(type, event) }
         }, userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return nil }
         guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else {
             CFMachPortInvalidate(port)
