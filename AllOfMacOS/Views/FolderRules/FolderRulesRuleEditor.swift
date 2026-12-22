@@ -51,21 +51,26 @@ struct FolderRulesRuleEditor: View {
                 // 7.67 (redesign P1): the rule reads first — what it looks
                 // for and what it does, in two lines — with the items it
                 // matches right under it; editing is a button, not a tab.
-                ruleTitle(rule)
-                    .onChange(of: rule.id, initial: true) { _, id in
-                        if !rule.problems.isEmpty { model.editingNewRule = id }
+                VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+                    ruleTitle(rule)
+                        .onChange(of: rule.id, initial: true) { _, id in
+                            if !rule.problems.isEmpty { model.editingNewRule = id }
+                        }
+                    if editing(rule) {
+                        AOMSettingRow("Name", showsDivider: false) {
+                            TextField("Rule name", text: model.binding(\.name, fallback: rule.name))
+                                .textFieldStyle(.aom)
+                                .accessibilityLabel("Rule name")
+                        }
+                        .aomCard(padding: 0)
+                    } else {
+                        FolderRuleSentence(rule: rule)
                     }
+                }
                 if editing(rule) {
-                    AOMSettingRow("Name", showsDivider: false) {
-                        TextField("Rule name", text: model.binding(\.name, fallback: rule.name))
-                            .textFieldStyle(.aom)
-                            .accessibilityLabel("Rule name")
-                    }
                     conditions(rule)
                     actions(rule)
                     options(rule)
-                } else {
-                    FolderRuleSentence(rule: rule)
                 }
                 if model.turnOnPreview == nil {
                     FolderRulesResultTable(model: model, engine: engine, rule: rule)

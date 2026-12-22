@@ -206,6 +206,9 @@ enum AOMSize {
     static let contextDisc: CGFloat = 20
     /// Today's quick actions: the least width of one.
     static let todayChip: CGFloat = 150
+    /// A place in All Tools: two lines of what it is for, and all twelve in
+    /// the smallest window.
+    static let directoryRow: CGFloat = 70
     /// The narrowest System Tools health card that also shows the four meters.
     static let healthMeters: CGFloat = 300
     /// A Recap column, however few days share the width.

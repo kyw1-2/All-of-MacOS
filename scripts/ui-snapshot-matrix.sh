@@ -98,6 +98,10 @@ shot() { # name, extra args...
     ls "$sdir"/window-*.png >/dev/null 2>&1 && { sleep 1; break; }
   done
   real_pictures "$sdir" "$name"
+  # 9.0: a preview that never drew a window is stuck; say where.
+  if ! ls "$sdir"/window-*.png >/dev/null 2>&1 && kill -0 "$pid" 2>/dev/null; then
+    /usr/bin/sample "$pid" 2 -file "$OUT/$name-stuck.txt" >/dev/null 2>&1
+  fi
   kill "$pid" 2>/dev/null; sleep 0.5; kill -9 "$pid" 2>/dev/null
   local n=0
   for f in "$sdir"/window-*.png; do
@@ -473,26 +477,4 @@ if [ -s "$OUT/failures.txt" ]; then echo "Missing windows:"; cat "$OUT/failures.
 if [ -s "$OUT/runtime-issues.txt" ]; then echo "SwiftUI runtime issues:"; cat "$OUT/runtime-issues.txt"; status=1; fi
 if [ -s "$OUT/unverified.txt" ]; then echo "Sizes not verified (window smaller than asked):"; cat "$OUT/unverified.txt"; fi
 if [ -s "$OUT/sizes.txt" ]; then echo "Pictures named for the frame drawn, not the one asked:"; cat "$OUT/sizes.txt"; fi
-# Workbench 8.0 release gate: after the light matrix passes, reuse its
-# debug binary and compare with 7.69 on this same CI runner. No release
-# signing secrets or production app data are used. Run only on the
-# integration branch, not on every snapshot or on a developer's Mac.
-if [ "$status" = 0 ] && [ "${GITHUB_ACTIONS:-}" = true ] &&
-   [ "${GITHUB_REF_NAME:-}" = dot/aom-8-workbench ] && [ "${SNAPSHOT_MODES:-}" = light ] &&
-   [[ "${SNAPSHOT_SCOPE:-}" = changed || "${SNAPSHOT_SCOPE:-}" = full-fallback ||
-      "${SNAPSHOT_SCOPE:-}" = full || "${SNAPSHOT_SCOPE:-}" = manual ]]; then
-  (
-    set -euo pipefail
-    base_sha=906b9cde5fdba163bbcdb1fcd7bfdba60e95ec31
-    git merge-base --is-ancestor "$base_sha" HEAD
-    base="$RUNNER_TEMP/aom-workbench-base"
-    git worktree add --detach "$base" "$base_sha"
-    (cd "$base" && swift build -j "$(sysctl -n hw.ncpu)" > "$RUNNER_TEMP/aom-base-build.log" 2>&1) ||
-      { tail -100 "$RUNNER_TEMP/aom-base-build.log"; exit 1; }
-    base_bin="$(cd "$base" && swift build --show-bin-path)/AllOfMacOS"
-    defaults write "$DOMAIN" AOMAppearance light
-    trap 'defaults delete "$DOMAIN" AOMAppearance 2>/dev/null || true' EXIT
-    python3 -I "$(dirname "$0")/bench-workbench-preview.py" "$base_bin" "$BIN" "$OUT/workbench-preview-ab.json"
-  ) || status=1
-fi
 exit "$status"

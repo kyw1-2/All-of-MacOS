@@ -232,8 +232,8 @@ struct AOMDirectoryGrid<Rows: View>: View {
     @ViewBuilder let rows: Rows
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: AOMSpace.x3)],
-                  alignment: .leading, spacing: AOMSpace.x3) { rows }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: AOMSpace.x2)],
+                  alignment: .leading, spacing: AOMSpace.x2) { rows }
     }
 }
 
@@ -273,8 +273,8 @@ struct AOMDirectoryRow: View {
                 if let keys { Text(keys).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide) }
             }
             .padding(.horizontal, AOMSpace.x4)
-            .padding(.vertical, AOMSpace.x3)
-            .frame(maxWidth: .infinity, minHeight: AOMSize.tileUnit, alignment: .leading)
+            .padding(.vertical, AOMSpace.x2)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.directoryRow, alignment: .leading)
         }
         .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.tile))
         .help(detail)

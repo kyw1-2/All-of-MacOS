@@ -217,7 +217,6 @@ struct AOMPageHeader<Trailing: View>: View {
         }
         .frame(minHeight: AOMSize.rowDetail)
         .padding(.horizontal, AOMSpace.rowInset)
-        .foregroundStyle(active ? AOMColor.text : AOMColor.textSecondary)
         .accessibilityElement(children: .contain)
     }
 }
