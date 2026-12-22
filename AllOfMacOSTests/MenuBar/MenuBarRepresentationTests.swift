@@ -180,18 +180,27 @@ final class AOM78Tests: XCTestCase {
     /// the blur's own pass-through (7.37: a test helper; no app code needs it).
     private func passThrough(blur: CGFloat, page: CGFloat) -> CGFloat { blur * (1 - page) }
 
-    func testWIN01MoreColourThanSevenSevenWithoutGhostText() {
-        // Codex's measured 7.7 numbers (8/255 margin, 2/255 card in light mode)
-        // fit a blur passing ~10 %. 7.9 keeps that heavy blur at every level
-        // (a lighter one let the text of windows behind show through) and
-        // lets more of its colour through with lighter tints. 9.0: thicker
-        // ones, for a bright page and cards that stand above a dark one.
+    /// The page is a page first: 9.0 made its tint thicker than 7.9's, so that
+    /// Light stays bright and Dark keeps the cards above it. What is left of
+    /// the desktop has a floor of its own at every level, in steps of 255 on a
+    /// desktop that swings by 199 behind a blur that passes a tenth (Codex's
+    /// measurements of 7.7, which let 8 through at its one level).
+    func testWIN01EveryLevelLetsTheDesktopThroughAndNoTextWithIt() {
         let swing: CGFloat = 199, blur: CGFloat = 0.106
-        let old = AOMTranslucency.Level.subtle, level = AOMTranslucency.Level.balanced, clear = AOMTranslucency.Level.clear
-        let oldMargin = passThrough(blur: blur, page: old.page.light) * swing
-        XCTAssertGreaterThan(passThrough(blur: blur, page: level.page.light) * swing, oldMargin * 1.35)
-        XCTAssertGreaterThan(passThrough(blur: blur, page: clear.page.light) * swing, oldMargin * 2.5)
-        for each in AOMTranslucency.Level.allCases { XCTAssertEqual(each.material, .underWindowBackground) }
+        func light(_ level: AOMTranslucency.Level) -> CGFloat { passThrough(blur: blur, page: level.page.light) * swing }
+        XCTAssertGreaterThanOrEqual(light(.subtle), 3)
+        XCTAssertGreaterThanOrEqual(light(.balanced), 6)
+        XCTAssertGreaterThanOrEqual(light(.clear), 10)
+        for (thicker, thinner) in [(AOMTranslucency.Level.subtle, AOMTranslucency.Level.balanced), (.balanced, .clear)] {
+            XCTAssertGreaterThan(light(thinner), light(thicker) * 1.35, "one level is told from the next")
+            XCTAssertGreaterThan(thicker.page.dark, thinner.page.dark)
+        }
+        for each in AOMTranslucency.Level.allCases {
+            XCTAssertGreaterThanOrEqual(each.page.light, 0.5, "at least half of what shows is the page")
+            XCTAssertGreaterThanOrEqual(each.page.dark, 0.87, "the cards stand above it over a bright desktop too")
+            // A lighter blur let the text of the windows behind show through.
+            XCTAssertEqual(each.material, .underWindowBackground)
+        }
         XCTAssertEqual(AOMTranslucency.pageAlpha(enabled: true, reduceTransparency: true, increaseContrast: false, dark: false, level: .clear), 1,
                        "Reduce Transparency stays solid at every level")
     }
