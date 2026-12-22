@@ -63,7 +63,8 @@ accent swatch and contrast (0–100), turned into OKLCH roles by `AOMThemeEngine
 object, overlay, text, textGuide) for Light and Dark. Text keeps 4.5:1 at every hue and contrast
 (`AOM90ThemeTests`). Settings › Appearance shows both appearances as live thumbnails.
 
-**Contexts.** Class, Build and Everyday are chosen automatically (calendar, front app, scene) or by hand. A
+**Contexts.** Class, Build and Everyday are chosen automatically (a class within ten minutes, a developer tool in
+front) or by hand. A
 context's colour appears in two places: the island's rim and the dot beside Now in the menu bar; the sidebar's
 footer has its glyph. Increase Contrast turns the colour off, and the context is always named in words as well.
 
@@ -410,8 +411,8 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   holds as "up to", and nothing leaves it without a confirming alert that moves items to the Trash.
 - since 8.18, as 9.0 has it: one live surface. What is running (an agent waiting, a recording, a class within ten
   minutes, a Focus round, a Paste Runbook) shows in the island, most urgent first; it hangs from the notch with its
-  top exactly the notch's width, so the menu bar beside it stays clickable, opens on hover below the notch only, is
-  never in screenshots, and is gone when nothing runs; a value change (volume, brightness, a snap, a capture) shows
+  top exactly the notch's width, so the menu bar beside it stays clickable, opens from the notch itself (or the pill)
+  when the pointer comes to it or on a click, is never in screenshots, and is gone when nothing runs; a value change (volume, brightness, a snap, a capture) shows
   in it for 1.6 s instead of its own HUD window. Values beside AOM's icon are tokens separated by " | "
   that fold lowest priority first, and the tooltip names what was folded. A Focus session states its protection
   in words ("Can pause" or "Until it ends"); a reflection after a round is one optional line with Skip, kept on

@@ -66,7 +66,7 @@
 **Notes**
 
 - Seven steps, each with the sources it rests on, are listed in docs/AOM-9.0-UI-References.md, and DESIGN.md has the rules. scripts/test_quiet_native.py keeps gradients, glows, sparkles, odd corners and typed marks from coming back.
-- Checked with the test suite and with pictures of every page in Light and Dark, with Increase Contrast and with Reduce Transparency. The keyboard tap was tested on a running macOS 27 with AOM's main thread busy: letters came out at once, and a shortcut waited 0.6 seconds and then went on. The trackpad stream and the capture overlay were not tried by hand before this release.
+- Checked with the test suite and with pictures of every page in Light and Dark, and of the main window with Increase Contrast and with Reduce Transparency. (Corrected in 9.2: the preview passed those two settings to the main window only, so the menu bar panel, the launcher and the tool windows were pictured with them after this release.) The keyboard tap was tested on a running macOS 27 with AOM's main thread busy: letters came out at once, and a shortcut waited 0.6 seconds and then went on. The trackpad stream and the capture overlay were not tried by hand before this release.
 
 ## [9.0.0] - 2026-12-22 — A new look, Today, Recap, one island, a panel like Control Center, and six small utilities
 
@@ -93,7 +93,7 @@
 - Launcher: a larger search line with scopes (All ⌘0, Tools ⌘1, Clips ⌘2, Captures ⌘3, Files ⌘4, Actions ⌘5, and Apps), Quick Keys (⌘K › Set Quick Key… puts a command first when you type its key), and a compact form that is only the search line until you type or press ↓. Running a row by number moves from ⌘1–⌘9 to ⌃1–⌃9; if macOS's "Switch to Desktop" shortcuts use those, they win.
 - Menu bar panel, rebuilt like Control Center: Now (a quick-entry field, the weather and the next hours, the next three things, the day, four ways to start), System (Mac Health and four rings) and Tools (tiles in three sizes that you resize, reorder, remove and add). System and Tools can have menu bar icons of their own. The 8.x panel's own search is gone: the field on Now hands what you type to the launcher.
 - One island: the Live Strip and the volume, brightness, snap and capture HUDs are one black island growing from the notch, or a capsule on a display without one. It shows the most urgent thing, a second one beside it, a value you just changed for 1.6 s, and opens on hover. It stays out of screenshots. Settings › Menu Bar › Separate HUD windows brings the old ones back.
-- Contexts: Class, Build and Everyday, guessed from your calendar, the front app and the active scene, or chosen by you.
+- Contexts: Class, Build and Everyday, guessed from your calendar and the front app, or chosen by you.
 
 **New**
 
