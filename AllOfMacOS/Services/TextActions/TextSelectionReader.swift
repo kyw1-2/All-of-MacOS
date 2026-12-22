@@ -5,8 +5,9 @@ import ApplicationServices
 /// A focused element in another app, kept to act on its selection later.
 /// AXUIElement is a CF object, and Accessibility calls on it may come from
 /// any thread.
-final class TextSelectionElement: @unchecked Sendable, Equatable {
+final class TextSelectionElement: @unchecked Sendable, Hashable {
     static func == (lhs: TextSelectionElement, rhs: TextSelectionElement) -> Bool { lhs.isSame(as: rhs) }
+    func hash(into hasher: inout Hasher) { hasher.combine(CFHash(element)) }
     let element: AXUIElement
     init(_ element: AXUIElement) { self.element = element }
 
@@ -56,6 +57,42 @@ final class TextSelectionAnchorBox: @unchecked Sendable {
     var pid: pid_t = 0
     var anchor: TextSelectionAnchor?
     var focusedAnchor: TextSelectionAnchor?
+}
+
+/// 9.1 (survey 06-1): what one look at an app has learnt about its elements.
+/// Each question is answered on that app's main thread, and the walk up from
+/// the pointer passes most of what the walk up from the focused element did,
+/// so an element is asked once a look. One that didn't answer is asked again.
+final class TextSelectionMemo<Node: Hashable> {
+    /// What an element is and what holds it; never its text.
+    typealias Context = (attributes: TextSelectionAttributes, parent: Node?)
+    private let readContext: (Node) -> Context
+    private let readSelection: (Node, TextSelectionAttributes) -> (attributes: TextSelectionAttributes, answered: Bool)
+    private var contexts: [Node: Context] = [:]
+    private var selections: [Node: TextSelectionAttributes] = [:]
+
+    init(context: @escaping (Node) -> Context,
+         selection: @escaping (Node, TextSelectionAttributes) -> (attributes: TextSelectionAttributes, answered: Bool)) {
+        readContext = context
+        readSelection = selection
+    }
+
+    func metadata(_ node: Node) -> TextSelectionAttributes { context(node).attributes }
+    func parent(_ node: Node) -> Node? { context(node).parent }
+
+    private func context(_ node: Node) -> Context {
+        if let known = contexts[node] { return known }
+        let found = readContext(node)
+        if found.attributes.role != nil { contexts[node] = found }
+        return found
+    }
+
+    func selection(_ node: Node, _ attributes: TextSelectionAttributes) -> TextSelectionAttributes {
+        if let known = selections[node] { return known }
+        let found = readSelection(node, attributes)
+        if found.answered { selections[node] = found.attributes }
+        return found.attributes
+    }
 }
 
 /// Accessibility reads of another app's focused element. Every call runs on
@@ -144,54 +181,76 @@ enum TextSelectionReader {
         return result
     }
 
-    private static func selectedTextInAncestors(of start: AXUIElement, timeout: Float) -> Read {
+    private static func selectedTextInAncestors(of start: AXUIElement, timeout: Float,
+                                                memo: TextSelectionMemo<TextSelectionElement>) -> Read {
         let deadline = ProcessInfo.processInfo.systemUptime + (timeout == anchorTimeout ? 0.35 : 0.8)
-        let result = probe(start: TextSelectionElement(start), metadata: {
-            readMetadata(of: $0.element, timeout: timeout)
-        }, selection: { readAttributes(of: $0.element, metadata: $1) }, parent: {
-            element($0.element, kAXParentAttribute).map(TextSelectionElement.init)
-        }, expired: { ProcessInfo.processInfo.systemUptime >= deadline })
+        let result = probe(start: TextSelectionElement(start), metadata: memo.metadata, selection: memo.selection,
+                           parent: memo.parent, expired: { ProcessInfo.processInfo.systemUptime >= deadline })
         return (result.attributes, result.node)
     }
 
-    private static func readMetadata(of node: AXUIElement, timeout: Float) -> TextSelectionAttributes {
+    /// Everything the walk asks of an element before its text, in one
+    /// question: seven used to cross to the other app and back.
+    private static let contextNames = [kAXRoleAttribute, kAXSubroleAttribute, kAXParentAttribute, "AXDOMClassList",
+                                       "AXDOMIdentifier", kAXIdentifierAttribute, "AXHTMLTag"] as CFArray
+
+    private static func readContext(of node: AXUIElement, timeout: Float) -> TextSelectionMemo<TextSelectionElement>.Context {
         AXUIElementSetMessagingTimeout(node, timeout)
         var attributes = TextSelectionAttributes()
-        attributes.role = string(node, kAXRoleAttribute)
-        attributes.subrole = string(node, kAXSubroleAttribute)
-        guard attributes.role != nil else {
+        var answers: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(node, contextNames, [], &answers) == .success,
+              let values = answers as? [AnyObject], values.count == 7, let role = values[0] as? String else {
             attributes.isBlocked = true
-            return attributes
+            return (attributes, nil)
         }
-        if TextActionsGate.isPasswordField(role: attributes.role, subrole: attributes.subrole) {
+        attributes.role = role
+        attributes.subrole = values[1] as? String
+        let parent = CFGetTypeID(values[2]) == AXUIElementGetTypeID() ? TextSelectionElement(values[2] as! AXUIElement) : nil
+        if TextActionsGate.isPasswordField(role: role, subrole: attributes.subrole) {
             attributes.isBlocked = true
-            return attributes
-        }
-        var classesValue: CFTypeRef?
-        let classes: [String] = AXUIElementCopyAttributeValue(node, "AXDOMClassList" as CFString, &classesValue) == .success
-            ? (classesValue as? [String] ?? []) : []
-        if TextActionsGate.isMediaSurface(role: attributes.role,
-            identifier: string(node, "AXDOMIdentifier") ?? string(node, kAXIdentifierAttribute),
-            htmlTag: string(node, "AXHTMLTag"), domClasses: classes) {
+        } else if TextActionsGate.isMediaSurface(role: role, identifier: values[4] as? String ?? values[5] as? String,
+                                                 htmlTag: values[6] as? String, domClasses: values[3] as? [String] ?? []) {
             attributes.role = "AXVideo"
             attributes.isBlocked = true
         }
-        return attributes
+        return (attributes, parent)
+    }
+
+    /// What one look at an app found.
+    private struct Look {
+        /// The focused element's selection.
+        var focused: Read?
+        /// The one to act on: the pointer's, or the focused element's.
+        var target: Read?
     }
 
     static func readAttributes(pid: pid_t, pointer: CGPoint? = nil, primaryHeight: CGFloat = 0,
                                timeout: Float = readTimeout, dragAnchor: TextSelectionAnchor? = nil) -> Read? {
+        look(at: pid, pointer: pointer, primaryHeight: primaryHeight, timeout: timeout, dragAnchor: dragAnchor).target
+    }
+
+    private static func look(at pid: pid_t, pointer: CGPoint?, primaryHeight: CGFloat, timeout: Float,
+                             dragAnchor: TextSelectionAnchor?) -> Look {
         dispatchPrecondition(condition: .notOnQueue(.main))
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, timeout)
+        let memo = TextSelectionMemo<TextSelectionElement>(context: { readContext(of: $0.element, timeout: timeout) },
+                                                           selection: { readSelection(of: $0.element, metadata: $1) })
         let focused = element(app, kAXFocusedUIElementAttribute)
         // Includes the focused node itself, including Chromium media metadata.
         let initial = focused.map { node -> Read in
-            var result = selectedTextInAncestors(of: node, timeout: timeout)
+            var result = selectedTextInAncestors(of: node, timeout: timeout, memo: memo)
             // Focus alone never proves that a click landed on this text.
             result.attributes.isTextTarget = false
             return result
         }
+        return Look(focused: initial, target: target(in: app, focused: initial, pointer: pointer, primaryHeight: primaryHeight,
+                                                     timeout: timeout, dragAnchor: dragAnchor, memo: memo))
+    }
+
+    private static func target(in app: AXUIElement, focused initial: Read?, pointer: CGPoint?, primaryHeight: CGFloat,
+                               timeout: Float, dragAnchor: TextSelectionAnchor?,
+                               memo: TextSelectionMemo<TextSelectionElement>) -> Read? {
         if let initial, TextActionsGate.isPasswordField(role: initial.attributes.role, subrole: initial.attributes.subrole) ||
             TextActionsGate.mediaRoles.contains(initial.attributes.role ?? "") { return initial }
 
@@ -199,7 +258,7 @@ enum TextSelectionReader {
             var underPointer: AXUIElement?
             if AXUIElementCopyElementAtPosition(app, Float(pointer.x), Float(primaryHeight - pointer.y),
                                                 &underPointer) == .success, let underPointer {
-                let hit = selectedTextInAncestors(of: underPointer, timeout: timeout)
+                let hit = selectedTextInAncestors(of: underPointer, timeout: timeout, memo: memo)
                 // A verified selecting drag may finish just over an adjacent
                 // image/list. Passwords, media and incomplete walks still win.
                 if TextActionsGate.isBlocked(hit.attributes) {
@@ -220,18 +279,21 @@ enum TextSelectionReader {
         return initial
     }
 
-    /// The focused element's role, its selection and where it is. A password
-    /// field stops the read after its role: not even its selection length is asked.
-    private static func readAttributes(of focused: AXUIElement, metadata: TextSelectionAttributes) -> TextSelectionAttributes {
+    /// An element's selection and where it is. A password field never gets
+    /// here: not even its selection length is asked.
+    private static func readSelection(of focused: AXUIElement,
+                                      metadata: TextSelectionAttributes) -> (attributes: TextSelectionAttributes, answered: Bool) {
         var attributes = metadata
 
         var value: CFTypeRef?
+        var answered = true
         switch AXUIElementCopyAttributeValue(focused, kAXSelectedTextAttribute as CFString, &value) {
         case .success: attributes.selectedText = (value as? String) ?? ""
         case .noValue: attributes.selectedText = ""
-        default: attributes.selectedText = nil
+        case .attributeUnsupported: attributes.selectedText = nil
+        default: (attributes.selectedText, answered) = (nil, false)
         }
-        guard let text = attributes.selectedText, !text.isEmpty else { return attributes }
+        guard let text = attributes.selectedText, !text.isEmpty else { return (attributes, answered) }
 
         var settable: DarwinBoolean = false
         if AXUIElementIsAttributeSettable(focused, kAXSelectedTextAttribute as CFString, &settable) == .success {
@@ -256,12 +318,24 @@ enum TextSelectionReader {
                 attributes.bounds = rect(parameterized: focused, "AXBoundsForTextMarkerRange", markers)
             }
         }
-        return attributes
+        return (attributes, true)
     }
 
-    /// Use the same pointer/ancestor resolution for both ends of the gesture.
-    static func readAnchor(pid: pid_t, pointer: CGPoint? = nil, primaryHeight: CGFloat = 0) -> TextSelectionAnchor? {
-        guard let read = readAttributes(pid: pid, pointer: pointer, primaryHeight: primaryHeight, timeout: anchorTimeout) else { return nil }
+    /// The focused element's snapshot.
+    static func readAnchor(pid: pid_t) -> TextSelectionAnchor? {
+        anchor(from: readAttributes(pid: pid, timeout: anchorTimeout))
+    }
+
+    /// Both snapshots of a mouse down, from one look: what the pointer is on,
+    /// found as at the gesture's other end, and the focused element.
+    static func readAnchors(pid: pid_t, pointer: CGPoint,
+                            primaryHeight: CGFloat) -> (target: TextSelectionAnchor?, focused: TextSelectionAnchor?) {
+        let found = look(at: pid, pointer: pointer, primaryHeight: primaryHeight, timeout: anchorTimeout, dragAnchor: nil)
+        return (anchor(from: found.target), anchor(from: found.focused))
+    }
+
+    private static func anchor(from read: Read?) -> TextSelectionAnchor? {
+        guard let read else { return nil }
         // A timed-out/cyclic first snapshot supplies no baseline. It must not
         // veto a later, fully verified text hit, unlike an actual secure target.
         if read.attributes.isBlocked && read.attributes.role == nil { return nil }

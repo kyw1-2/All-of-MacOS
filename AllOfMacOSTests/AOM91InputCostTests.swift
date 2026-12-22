@@ -171,4 +171,84 @@ final class AOM91InputCostTests: XCTestCase {
         XCTAssertEqual(TrackpadMonitor.monitoredEvents(for: [.threeFingerSwipeUp], rawStream: false),
                        clicks.union([.scrollWheel, .magnify, .rotate]))
     }
+
+    // MARK: Text Actions' look at a click
+
+    /// An app's elements by name, and how often each was asked.
+    private final class App {
+        var parents: [String: String] = [:]
+        var roles: [String: String] = [:]
+        var texts: [String: String] = [:]
+        /// Elements that don't answer the first time.
+        var slow: Set<String> = []
+        private(set) var asked: [String] = []
+        private(set) var askedForText: [String] = []
+
+        func memo() -> TextSelectionMemo<String> {
+            TextSelectionMemo(context: { [self] node in
+                asked.append(node)
+                var attributes = TextSelectionAttributes()
+                attributes.role = roles[node]
+                if slow.remove(node) != nil { attributes.role = nil }
+                attributes.isBlocked = attributes.role == nil
+                if roles[node] == "AXSecureTextField" { attributes.subrole = kAXSecureTextFieldSubrole as String }
+                return (attributes, parents[node])
+            }, selection: { [self] node, attributes in
+                askedForText.append(node)
+                var attributes = attributes
+                attributes.selectedText = texts[node]
+                return (attributes, true)
+            })
+        }
+
+        func look(from node: String, _ memo: TextSelectionMemo<String>) -> (attributes: TextSelectionAttributes, node: String) {
+            TextSelectionReader.probe(start: node, metadata: memo.metadata, selection: memo.selection, parent: memo.parent)
+        }
+    }
+
+    private func editor() -> App {
+        let app = App()
+        app.parents = ["text": "scroll", "scroll": "split", "split": "window", "label": "header", "header": "split"]
+        app.roles = ["text": "AXTextArea", "scroll": "AXScrollArea", "split": "AXSplitGroup", "window": "AXWindow",
+                     "label": "AXStaticText", "header": "AXGroup"]
+        app.texts = ["text": "picked"]
+        return app
+    }
+
+    func testAClickOnTheFocusedTextAsksEveryElementOnce() {
+        let app = editor()
+        let memo = app.memo()
+        let focused = app.look(from: "text", memo), pointed = app.look(from: "text", memo)
+        XCTAssertEqual(app.asked, ["text", "scroll", "split", "window"])
+        XCTAssertEqual(app.askedForText, ["text"])
+        XCTAssertEqual(focused.attributes.selectedText, "picked")
+        XCTAssertEqual(pointed.attributes, focused.attributes)
+    }
+
+    func testAClickElsewhereAsksOnlyWhatIsNew() {
+        let app = editor()
+        let memo = app.memo()
+        _ = app.look(from: "text", memo)
+        let pointed = app.look(from: "label", memo)
+        XCTAssertEqual(app.asked, ["text", "scroll", "split", "window", "label", "header"])
+        XCTAssertEqual(pointed.attributes.role, "AXStaticText")
+        XCTAssertTrue(pointed.attributes.isVerifiedContext)
+    }
+
+    func testAnElementThatDidNotAnswerIsAskedAgain() {
+        let app = editor()
+        app.slow = ["scroll"]
+        let memo = app.memo()
+        XCTAssertTrue(app.look(from: "text", memo).attributes.isBlocked)
+        XCTAssertFalse(app.look(from: "text", memo).attributes.isBlocked)
+        XCTAssertEqual(app.asked, ["text", "scroll", "scroll", "split", "window"])
+    }
+
+    func testAPasswordFieldIsNeverAskedForItsText() {
+        let app = editor()
+        app.roles["text"] = "AXSecureTextField"
+        XCTAssertTrue(app.look(from: "text", app.memo()).attributes.isBlocked)
+        XCTAssertEqual(app.askedForText, [])
+        XCTAssertEqual(app.asked, ["text"])
+    }
 }

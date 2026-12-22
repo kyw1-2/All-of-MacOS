@@ -209,8 +209,7 @@ final class TextActionsController {
         let primaryHeight = NSScreen.screens.first?.frame.maxY ?? 0
         TextSelectionReader.queue.async {
             box.pid = pid
-            box.anchor = TextSelectionReader.readAnchor(pid: pid, pointer: point, primaryHeight: primaryHeight)
-            box.focusedAnchor = TextSelectionReader.readAnchor(pid: pid)
+            (box.anchor, box.focusedAnchor) = TextSelectionReader.readAnchors(pid: pid, pointer: point, primaryHeight: primaryHeight)
             // A stale focused selection must not turn a scrollbar/image drag
             // into a selecting drag merely because its end hit text.
             box.focusedAnchor?.isTextTarget = box.anchor?.isTextTarget == true
