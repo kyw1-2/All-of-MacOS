@@ -18,7 +18,7 @@ struct AOMMenuShelfView: View {
                     .help("Close shelf")
             }
             TextField("Search app or menu bar item", text: $controller.query)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             Toggle("Open the Bar when the pointer rests at the top center", isOn: $controller.hoverEnabled)
                 .font(AOMFont.caption)
                 .toggleStyle(.switch)

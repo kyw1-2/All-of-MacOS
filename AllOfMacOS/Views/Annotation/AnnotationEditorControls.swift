@@ -274,7 +274,7 @@ struct AnnotationResizeDialog: View {
                 }
                 .labelsHidden().frame(width: 100)
             }
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.aom)
 
             Toggle("Preserve aspect ratio", isOn: $keepAspect)
                 .onChange(of: keepAspect) { _, enabled in

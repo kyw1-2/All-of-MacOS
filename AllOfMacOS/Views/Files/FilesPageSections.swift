@@ -212,8 +212,7 @@ struct FilesShelfSection: View {
         AOMToggleRow("Shake while dragging opens the shelf", detail: "Shake the pointer left and right during a file drag",
                      symbol: "hand.draw", isOn: $settings.shakeOpensShelf)
         AOMSettingRow("Shake sensitivity", detail: sensitivityDetail, indent: true) {
-            AOMPicker("Shake sensitivity", selection: $settings.sensitivity, FilesShakeSensitivity.allCases) { Text($0.title).tag($0) }
-            .aomSegmented()
+            AOMSegmented("Shake sensitivity", selection: $settings.sensitivity, fills: true, FilesShakeSensitivity.allCases) { Text($0.title).tag($0) }
             .frame(width: 210)
         }
         .disabled(!settings.shakeOpensShelf)
@@ -560,11 +559,11 @@ struct FilesRecentSection: View {
         let shown = source
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             HStack(spacing: AOMSpace.x2) {
-                Picker("Recent files", selection: $scope) {
+                AOMSegmented("Recent files", selection: $scope) {
                     Text("Downloads").tag(FilesRecentScope.downloads)
                     Text("Screenshots").tag(FilesRecentScope.screenshots)
                 }
-                .aomSegmented().labelsHidden().fixedSize()
+                .labelsHidden().fixedSize()
                 .help("Choose a recent folder. Space previews a file; Return opens it.")
                 .accessibilityIdentifier("FilesRecentScope")
                 Spacer(minLength: 0)

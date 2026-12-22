@@ -130,7 +130,7 @@ private struct AOMIconButtonBody: View {
             .foregroundStyle(destructive ? AOMColor.dangerText : (lit ? AOMColor.text : AOMColor.textSecondary))
             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
             .background(configuration.isPressed ? Color.primary.opacity(0.14) : (lit ? AOMColor.rowHover : .clear),
-                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                        in: Circle())
             .contentShape(Rectangle())
             .opacity(isEnabled ? 1 : 0.4)
             .aomPressDip(configuration.isPressed)

@@ -289,8 +289,7 @@ struct AOMMenuEditorView: View {
         let plan = target == .panel ? previewPlan : nil
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             HStack(spacing: AOMSpace.x3) {
-                AOMPicker("Edit", selection: $target, Target.allCases) { Text($0.title).tag($0) }
-                    .aomSegmented()
+                AOMSegmented("Edit", selection: $target, Target.allCases) { Text($0.title).tag($0) }
                     .labelsHidden()
                     .fixedSize()
                 if store.layout.revision != baseRevision, baseRevision >= 0 {
@@ -339,7 +338,7 @@ struct AOMMenuEditorView: View {
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             columnTitle("Commands")
             TextField("Find a command", text: $search)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
                 .focused($field, equals: .search)
                 .onSubmit { field = nil }
                 .onExitCommand { search = "" }
@@ -525,11 +524,11 @@ struct AOMMenuEditorView: View {
             }))
             HStack {
                 Text("Actions per row").aomText(AOMFont.callout, AOMColor.textGuide)
-                Picker("Actions per row", selection: Binding(get: { AOMPanelCommands.columns(draft.effectivePanelColumns) },
+                AOMSegmented("Actions per row", selection: Binding(get: { AOMPanelCommands.columns(draft.effectivePanelColumns) },
                                                       set: { draft.panelPerRow = $0 })) {
                     ForEach(3...4, id: \.self) { Text("\($0)").tag($0) }
                 }
-                .aomSegmented().labelsHidden().fixedSize().disabled(followsWorkspace)
+                .labelsHidden().fixedSize().disabled(followsWorkspace)
             }
             ScrollViewReader { proxy in
                 ScrollView {
@@ -660,11 +659,11 @@ struct AOMMenuEditorView: View {
     /// already has a row; it never takes a place.
     private func panelPreview(_ plan: AOMPanelPreviewPlan) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            Picker("Preview state", selection: $previewRunning) {
+            AOMSegmented("Preview state", selection: $previewRunning) {
                 Text("Idle").tag(false)
                 Text("Keep Awake").tag(true)
             }
-            .labelsHidden().aomSegmented()
+            .labelsHidden()
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 if previewRunning {
                     Label("Keep Awake · In session", systemImage: "cup.and.saucer")
@@ -915,7 +914,7 @@ private struct AOMMenuTitleField: View {
             input = value
             rename(value)
         }))
-        .textFieldStyle(.roundedBorder)
+        .textFieldStyle(.aom)
         .focused(field, equals: .title)
         .accessibilityLabel("Menu item name")
         .onSubmit { input = nil; field.wrappedValue = nil }

@@ -1244,7 +1244,7 @@ private struct AllInOneToolbar: View {
                 .accessibilityLabel("Selection height in pixels")
                 .help("Height in pixels")
         }
-        .textFieldStyle(.roundedBorder)
+        .textFieldStyle(.aomCompact)
         .font(.system(.body).monospacedDigit())
         .multilineTextAlignment(.center)
         .frame(width: 136)
@@ -1331,7 +1331,7 @@ private struct SelectionRatioList: View {
                         .disabled(customRatio == nil)
                         .help("Lock the selection to this custom ratio")
                 }
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aomCompact)
                 .font(.system(.callout).monospacedDigit())
                 .frame(width: 168)
                 .padding(.horizontal, 6).padding(.vertical, 4)

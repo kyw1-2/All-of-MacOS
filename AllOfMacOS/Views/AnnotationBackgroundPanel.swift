@@ -156,7 +156,7 @@ struct AnnotationBackgroundPanel: View {
             Text({ if case .add = mode { return "Add New Preset" } else { return "Rename Preset" } }())
                 .font(AOMFont.headline)
             TextField("Preset name", text: $presetName)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
                 .frame(width: 260)
                 .accessibilityLabel("Preset name")
             HStack {

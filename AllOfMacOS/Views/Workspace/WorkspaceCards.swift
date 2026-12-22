@@ -157,6 +157,14 @@ struct WorkspaceRecordingClock: View {
 }
 
 enum WorkspaceGreeting {
+    /// The first name of an account's full name; nil when it is an account's
+    /// short name instead ("kim-yong", "user1") or too long for a heading.
+    static func name(_ full: String) -> String? {
+        guard let first = full.split(separator: " ").first.map(String.init), first.count <= 12,
+              first.allSatisfy(\.isLetter), first.first.map({ $0.isUppercase || !$0.isASCII }) == true else { return nil }
+        return first
+    }
+
     static func greeting(at date: Date, calendar: Calendar = .current) -> String {
         switch calendar.component(.hour, from: date) {
         case 5..<12: return "Good morning"

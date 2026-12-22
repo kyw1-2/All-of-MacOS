@@ -161,7 +161,7 @@ struct CheatSheetView: View {
             }
             Spacer(minLength: AOMSpace.x3)
             TextField("Search", text: $query)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
                 .controlSize(.large)
                 .frame(width: AOMSize.themeSlider)
                 .focused($searching)

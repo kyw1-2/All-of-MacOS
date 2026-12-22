@@ -402,7 +402,7 @@ struct CaptureSettingsView: View {
         AOMSettingRow(title, indent: true) {
             HStack(spacing: AOMSpace.x2) {
                 TextField("Shortcut name", text: name)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .frame(width: AOMRowControlMetrics.fieldWidth)
                     .accessibilityLabel(title)
                 // Regular size, like the field beside it and every other row control.
@@ -532,7 +532,7 @@ struct CaptureSettingsView: View {
                 AOMSettingRow("File name",
                               help: "Leave blank to use the current Screenshot timestamp format. Tokens: {prefix} {date} {time} {datetime} {kind} {window} {width} {height} {year} {month} {day} {hour} {minute} {second} {millisecond} {weekday} {timezone} {unix}") {
                     TextField("Name template", text: $filenameTemplate)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.aom)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                         .accessibilityLabel("Capture filename template")
                 }

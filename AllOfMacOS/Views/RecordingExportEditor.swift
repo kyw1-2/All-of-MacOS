@@ -612,9 +612,9 @@ struct RecordingExportEditor: View {
                 sliderRow("Size", value: $keyScale, in: 0.5...2, label: String(format: "%.1f×", keyScale))
                 sliderRow("Vertical position", value: $keyY, in: 0...1, label: Self.percent(keyY))
                 AOMSettingRow("Badge style") {
-                    Picker("Badge style", selection: $keyStyle) {
+                    AOMSegmented("Badge style", selection: $keyStyle) {
                         ForEach(AOMKeystrokeStyle.allCases) { Text($0.displayName).tag($0) }
-                    }.aomSegmented()
+                    }
                 }
             }
             .disabled(!showKeys)

@@ -43,34 +43,58 @@ struct FocusRing: View {
 struct AOMBentoCard<Trailing: View, Content: View>: View {
     let title: String
     var detail: String?
-    /// Takes the height its neighbour in the row has.
-    var fillsHeight = false
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
 
-    init(_ title: String, detail: String? = nil, fillsHeight: Bool = false,
+    init(_ title: String, detail: String? = nil,
          @ViewBuilder trailing: () -> Trailing = { EmptyView() }, @ViewBuilder content: () -> Content) {
         self.title = title
         self.detail = detail
-        self.fillsHeight = fillsHeight
         self.trailing = trailing()
         self.content = content()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-                Text(title).aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
+            HStack(spacing: AOMSpace.x2) {
+                Text(title).aomText(AOMFont.cardTitle, AOMColor.text).lineLimit(1).accessibilityAddTraits(.isHeader)
                 if let detail { Text(detail).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1) }
                 Spacer(minLength: 0)
                 trailing
             }
+            .frame(minHeight: AOMIcon.hitArea)
             content
         }
-        .padding(AOMSpace.x4)
-        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
+        .padding(AOMSpace.x5)
+        // Cards that share a row share its height.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .aomCardBackground()
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// The way from a card to its page: a chevron on a soft disc, as the App
+/// Store's and Health's cards have.
+struct AOMCardOpenButton: View {
+    let label: String
+    let action: () -> Void
+
+    init(_ label: String, action: @escaping () -> Void) {
+        self.label = label
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.right")
+                .aomText(AOMFont.callout.weight(.bold), AOMColor.textGuide)
+                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                .background(AOMColor.sunken, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(LauncherChipPressStyle())
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
 
@@ -128,9 +152,8 @@ struct AOMChoiceChips<Value: Hashable>: View {
                         .foregroundStyle(chosen ? AOMColor.onAccent(AOMColor.accent) : AOMColor.text)
                         .padding(.horizontal, AOMSpace.x3)
                         .frame(minWidth: AOMSpace.x10, minHeight: AOMSize.rowStandard)
-                        .background(chosen ? AOMColor.accent : AOMColor.sunken,
-                                    in: RoundedRectangle(cornerRadius: AOMRadius.dropZone, style: .continuous))
-                        .contentShape(Rectangle())
+                        .background(chosen ? AOMColor.accent : AOMColor.sunken, in: Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(LauncherChipPressStyle())
                 .accessibilityLabel("\(title) \(label(value))")

@@ -8,9 +8,9 @@ import UniformTypeIdentifiers
 // an older macOS next to flat cards. 6.0 draws two buttons of its own, the
 // way Linear, Raycast and Things do:
 //
-// - `AOMSoftButtonStyle` — the default for every page button: a quiet fill
-//   one step above the surface, no outline, no shadow; it deepens under the
-//   pointer and when pressed.
+// - `AOMSoftButtonStyle` — the default for every page button: a capsule with
+//   a quiet fill, no outline, no shadow; it deepens under the pointer and
+//   when pressed.
 // - `AOMPrimaryButtonStyle` — a page's one main action: the accent fill
 //   with white text. Call sites write `.aomPrimaryButton()` (7.65: one
 //   spelling; 63 wrote the style out).
@@ -20,17 +20,16 @@ import UniformTypeIdentifiers
 // Increase Contrast adds a solid edge.
 
 enum AOMButtonMetrics {
-    /// 8.4 (design-8.4 R1): a step taller each, on the published floors —
-    /// mini 20 (HIG's macOS minimum control), small 24 (WCAG 2.5.8), regular
-    /// 28 (HIG's macOS default), large 36, extra large 44 (HIG Buttons' hit
-    /// region). Large and extra large are capsules, as on macOS 26.
+    /// On the published floors: mini 22 (HIG's macOS minimum is 20), small 26
+    /// (WCAG 2.5.8: 24), regular 30 (HIG's macOS default is 28), large 36,
+    /// extra large 44 (HIG Buttons' hit region).
     static func height(_ size: ControlSize) -> CGFloat {
         switch size {
-        case .mini: return 20
-        case .small: return 24
+        case .mini: return 22
+        case .small: return 26
         case .large: return 36
         case .extraLarge: return 44
-        default: return 28
+        default: return 30
         }
     }
 
@@ -46,22 +45,16 @@ enum AOMButtonMetrics {
 
     static func horizontalPadding(_ size: ControlSize) -> CGFloat {
         switch size {
-        case .mini: return 7
-        case .small: return 10
-        case .large: return 16
-        case .extraLarge: return 20
-        default: return 12
+        case .mini: return 9
+        case .small: return 11
+        case .large: return 18
+        case .extraLarge: return 22
+        default: return 14
         }
     }
 
-    static func radius(_ size: ControlSize) -> CGFloat {
-        switch size {
-        case .mini: return 5
-        case .small: return 7
-        case .large, .extraLarge: return height(size) / 2
-        default: return 8
-        }
-    }
+    /// 9.0: every button is a capsule (large ones were since 8.4).
+    static func radius(_ size: ControlSize) -> CGFloat { height(size) / 2 }
 }
 
 /// The default page button.
@@ -100,9 +93,9 @@ private struct AOMButtonBody: View {
             return configuration.isPressed ? base.opacity(0.8) : (hovering ? base.opacity(0.92) : base)
         }
         let dark = scheme == .dark
-        let rest = dark ? 0.10 : 0.055
-        let hover = dark ? 0.15 : 0.085
-        let press = dark ? 0.20 : 0.12
+        let rest = dark ? 0.12 : 0.065
+        let hover = dark ? 0.17 : 0.10
+        let press = dark ? 0.22 : 0.14
         return Color.primary.opacity(configuration.isPressed ? press : (hovering ? hover : rest))
     }
 
@@ -135,8 +128,9 @@ private struct AOMButtonBody: View {
 }
 
 extension View {
-    /// The page default: buttons without a style of their own become soft.
-    func aomButtonDefaults() -> some View { buttonStyle(AOMSoftButtonStyle()) }
+    /// The page default: buttons without a style of their own become soft, and
+    /// the system's pop-ups and buttons are capsules like them.
+    func aomButtonDefaults() -> some View { buttonStyle(AOMSoftButtonStyle()).buttonBorderShape(.capsule) }
 
     /// 8.4 (HIG Buttons: "Always include a press state for a custom button"):
     /// a button or tile dips while pressed and springs back. Rows and cards

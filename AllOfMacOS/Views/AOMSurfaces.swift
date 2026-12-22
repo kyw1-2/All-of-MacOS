@@ -82,6 +82,8 @@ struct AOMCardSurface: ViewModifier {
                 .environment(\.aomInSectionCard, true)
                 .coordinateSpace(name: AOMSectionCardSpace.space)
                 .padding(padding ?? 0)
+                // Rows stay clear of the round corners.
+                .padding(.vertical, padding == 0 && radius >= AOMRadius.object ? AOMSpace.x1 : 0)
                 .aomClipped(to: shape, Self.clipsContent(padding: padding, radius: radius))
                 .background { AOMCardFill(shape: shape, hovering: hovering) }
                 .overlay {
@@ -117,8 +119,8 @@ struct AOMCardFill<S: InsettableShape>: View {
                 }
         } else {
             shape.fill(color)
-                .shadow(color: AOMColor.cardShadow.opacity(0.05), radius: 1, y: 0.5)
-                .shadow(color: AOMColor.cardShadow.opacity(hovering ? 0.09 : 0.045), radius: hovering ? 12 : 8, y: hovering ? 5 : 3)
+                .shadow(color: AOMColor.cardShadow.opacity(0.04), radius: 1, y: 0.5)
+                .shadow(color: AOMColor.cardShadow.opacity(hovering ? 0.10 : 0.055), radius: hovering ? 18 : 14, y: hovering ? 7 : 5)
         }
     }
 }
@@ -136,9 +138,9 @@ extension View {
         if clips { clipShape(shape) } else { self }
     }
 
-    /// The content layer's only card style: radius 10, `surface` fill, no
-    /// outline (1 pt with Increase Contrast or Show Borders), no shadow, 12 pt
-    /// padding for free content (pass 0 when the card holds rows).
+    /// The content layer's only card style: radius 24, the group fill, a soft
+    /// shadow in Light, no outline (1 pt with Increase Contrast or Show
+    /// Borders), 16 pt padding for free content (pass 0 when it holds rows).
     func aomCard(radius: CGFloat = AOMRadius.card, padding: CGFloat? = AOMSpace.cardPadding, hovering: Bool = false) -> some View {
         modifier(AOMCardSurface(radius: radius, padding: padding, hovering: hovering))
     }
@@ -407,28 +409,46 @@ struct AOMWorkspaceBackground: View {
 /// in Settings changes an open window at once (the shared dynamic colour was
 /// resolved once and kept). Opaque with Reduce Transparency or Increase
 /// Contrast; the user's own setting returns when those are turned off.
+///
+/// 9.0: over it, the page's own light: its tool's colour from the top edge,
+/// fading out behind the first cards, so each page has a colour of its own.
 struct AOMPageTint: View {
+    /// Another colour than the page's (Today follows the sky's).
+    var tint: AOMTint?
     @AppStorage(AOMTranslucency.defaultsKey) private var translucent = AOMTranslucency.defaultOn
     @AppStorage(AOMTranslucency.levelKey) private var levelName = AOMTranslucency.Level.balanced.rawValue
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.aomReduceTransparency) private var reduceTransparency
     @Environment(\.aomContrast) private var contrast
+    @Environment(\.aomPageTab) private var pageTab
+
+    var body: some View {
+        ground
+            .overlay(alignment: .top) {
+                if contrast != .increased, let tint = tint ?? pageTab?.identity.tint {
+                    tint.wash(dark: colorScheme == .dark).frame(height: AOMTint.washHeight)
+                }
+            }
+            .clipped()
+            .ignoresSafeArea(edges: .top)
+            .accessibilityHidden(true)
+    }
 
     @ViewBuilder
-    var body: some View {
+    private var ground: some View {
         if #available(macOS 26.0, *) {
             // Content never introduces a second Liquid Glass layer.
             if translucent && !reduceTransparency && contrast != .increased {
-                Rectangle().fill(.regularMaterial).accessibilityHidden(true)
+                Rectangle().fill(.regularMaterial)
             } else {
-                AOMColor.canvas.accessibilityHidden(true)
+                AOMColor.canvas
             }
         } else {
             let dark = colorScheme == .dark
             let alpha = AOMTranslucency.pageAlpha(enabled: translucent, reduceTransparency: reduceTransparency,
                                                   increaseContrast: contrast == .increased, dark: dark,
                                                   level: AOMTranslucency.Level(rawValue: levelName) ?? .balanced)
-            AOMColor.canvas.opacity(Double(alpha)).accessibilityHidden(true)
+            AOMColor.canvas.opacity(Double(alpha))
         }
     }
 }

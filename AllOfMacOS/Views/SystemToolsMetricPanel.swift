@@ -44,8 +44,7 @@ struct SystemMetricPanel: View {
                 }
                 .frame(width: 184)
             } else {
-                AOMPicker("Metric", selection: $metricRaw, Metric.allCases) { Text($0.title).tag($0.rawValue) }
-                .aomSegmented()
+                AOMSegmented("Metric", selection: $metricRaw, Metric.allCases) { Text($0.title).tag($0.rawValue) }
                 .labelsHidden()
             }
             VStack(alignment: .leading, spacing: AOMSpace.x3) {

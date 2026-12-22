@@ -36,8 +36,8 @@ struct ParityActionForm: View {
         case .clearClipboard:
             note("Nothing to configure.")
         case .chooseMenuItem:
-            TextField("Menu path, e.g. File > Export > PDF…", text: string(\.menuPath, default: "")).textFieldStyle(.roundedBorder)
-            TextField("App bundle ID (empty = frontmost app)", text: string(\.targetApplicationBundleID, default: "")).textFieldStyle(.roundedBorder)
+            TextField("Menu path, e.g. File > Export > PDF…", text: string(\.menuPath, default: "")).textFieldStyle(.aom)
+            TextField("App bundle ID (empty = frontmost app)", text: string(\.targetApplicationBundleID, default: "")).textFieldStyle(.aom)
             note("Separate levels with >. Titles ignore case and a trailing …; * and ? match any title. Needs Accessibility permission.")
         case .showContextMenu:
             note("Uses the element's own Show Menu action, or a secondary click when it has none.")
@@ -46,8 +46,8 @@ struct ParityActionForm: View {
         case .quitAppUnderCursor, .hideAppUnderCursor:
             note("Acts on the app that owns the window under the pointer; the Dock, menu bar and panels are skipped.")
         case .activateWindowByTitle:
-            TextField("Window title contains", text: string(\.windowTitleQuery, default: "")).textFieldStyle(.roundedBorder)
-            TextField("App bundle ID (optional)", text: string(\.targetApplicationBundleID, default: "")).textFieldStyle(.roundedBorder)
+            TextField("Window title contains", text: string(\.windowTitleQuery, default: "")).textFieldStyle(.aom)
+            TextField("App bundle ID (optional)", text: string(\.targetApplicationBundleID, default: "")).textFieldStyle(.aom)
             note("Case-insensitive. Use * and ? to match the whole title instead. Windows on other Spaces are not listed by macOS.")
         case .minimizeAppWindows:
             note("Minimizes every standard window of the frontmost app.")
@@ -108,13 +108,13 @@ struct ParityActionForm: View {
             variableField(default: "color")
             note("Copies the color as #RRGGBB. Escape cancels and fails the step.")
         case .hapticFeedback:
-            Picker("Pattern", selection: string(\.hapticPattern, default: "generic")) {
+            AOMSegmented("Pattern", selection: string(\.hapticPattern, default: "generic")) {
                 Text("Generic").tag("generic"); Text("Alignment").tag("alignment"); Text("Level Change").tag("levelChange")
-            }.aomSegmented()
+            }
             note("Felt only on a Force Touch trackpad while a finger rests on it.")
         case .postDistributedNotification:
-            TextField("Notification name", text: string(\.notificationName, default: "")).textFieldStyle(.roundedBorder)
-            TextField("Object text (optional)", text: string(\.text, default: "")).textFieldStyle(.roundedBorder)
+            TextField("Notification name", text: string(\.notificationName, default: "")).textFieldStyle(.aom)
+            TextField("Object text (optional)", text: string(\.text, default: "")).textFieldStyle(.aom)
             note("Other apps observe it with DistributedNotificationCenter; nothing else is sent.")
         case .restartRecording:
             note("Discards the take and records the same area with the same options. The recording bar has the same button.")
@@ -124,7 +124,7 @@ struct ParityActionForm: View {
         case .convertKeyboardLayout:
             note("With nothing selected, the word before the caret is used. “dkssud” becomes “안녕” and back, then the input source switches to the one you meant. Needs Accessibility permission.")
         case .toggleDoNotDisturb:
-            TextField("Shortcut name (empty = “Toggle Focus”)", text: string(\.shortcutName, default: "")).textFieldStyle(.roundedBorder)
+            TextField("Shortcut name (empty = “Toggle Focus”)", text: string(\.shortcutName, default: "")).textFieldStyle(.aom)
             note("macOS has no public Focus switch, so create a Shortcut with one “Set Focus” action and enter its name.")
         default:
             EmptyView()
@@ -149,7 +149,7 @@ struct ParityActionForm: View {
     @ViewBuilder
     private var searchForm: some View {
         TextField("Search URL — {query} is replaced", text: string(\.url, default: TextActionSupport.defaultSearchURL))
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.aom)
         Menu("Search Engine") {
             ForEach(TextActionSupport.searchPresets, id: \.name) { preset in
                 Button(preset.name) { save { $0.parameters.url = preset.url } }
@@ -176,7 +176,7 @@ struct ParityActionForm: View {
     @ViewBuilder
     private var screenTextForm: some View {
         let p = action.parameters
-        TextField("Text to find (empty = read all text)", text: string(\.text, default: "")).textFieldStyle(.roundedBorder)
+        TextField("Text to find (empty = read all text)", text: string(\.text, default: "")).textFieldStyle(.aom)
         variableField(default: "screenText")
         if !(p.text ?? "").isEmpty {
             Toggle("Click the first match", isOn: Binding(get: { p.imageMatchClick ?? false },
@@ -209,14 +209,14 @@ struct ParityActionForm: View {
     private var oscForm: some View {
         let p = action.parameters
         HStack {
-            TextField("Host", text: string(\.oscHost, default: "127.0.0.1")).textFieldStyle(.roundedBorder)
+            TextField("Host", text: string(\.oscHost, default: "127.0.0.1")).textFieldStyle(.aom)
             TextField("Port", value: Binding(get: { p.oscPort ?? 8000 },
                                              set: { value in save { $0.parameters.oscPort = min(65_535, max(1, value)) } }),
                       format: .number.grouping(.never))
-                .textFieldStyle(.roundedBorder).frame(width: AOMEditorSize.numberField)
+                .textFieldStyle(.aom).frame(width: AOMEditorSize.numberField)
         }
-        TextField("Address, e.g. /scene/1/go", text: string(\.oscAddress, default: "/aom")).textFieldStyle(.roundedBorder)
-        TextField("Arguments, e.g. 1 0.5 \"two words\" true", text: string(\.text, default: "")).textFieldStyle(.roundedBorder)
+        TextField("Address, e.g. /scene/1/go", text: string(\.oscAddress, default: "/aom")).textFieldStyle(.aom)
+        TextField("Arguments, e.g. 1 0.5 \"two words\" true", text: string(\.text, default: "")).textFieldStyle(.aom)
         note("Integers, decimals, true/false and \"quoted text\" become i, f, T/F and s arguments. Sent once over UDP.")
     }
 
@@ -241,7 +241,7 @@ struct ParityActionForm: View {
     @ViewBuilder
     private var bluetoothForm: some View {
         HStack {
-            TextField("Device name or address", text: string(\.bluetoothDevice, default: "")).textFieldStyle(.roundedBorder)
+            TextField("Device name or address", text: string(\.bluetoothDevice, default: "")).textFieldStyle(.aom)
             Menu("Paired") {
                 ForEach(bluetoothNames, id: \.self) { name in Button(name) { save { $0.parameters.bluetoothDevice = name } } }
             }.fixedSize().disabled(bluetoothNames.isEmpty)
@@ -261,14 +261,14 @@ struct ParityActionForm: View {
 
     private func variableField(default value: String) -> some View {
         TextField("Save to variable", text: string(\.variableName, default: value))
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.aom)
             .onAppear { loadLists() }
     }
 
     private func modePicker(on: String, off: String) -> some View {
-        Picker("Mode", selection: string(\.switchMode, default: "toggle")) {
+        AOMSegmented("Mode", selection: string(\.switchMode, default: "toggle")) {
             Text("Toggle").tag("toggle"); Text(on).tag("on"); Text(off).tag("off")
-        }.aomSegmented()
+        }
         .onAppear { loadLists() }
     }
 

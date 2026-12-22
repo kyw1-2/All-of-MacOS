@@ -147,9 +147,8 @@ struct TextActionsPreviewPane: View {
             }
             VStack(spacing: AOMSpace.x3) {
                 ViewThatFits(in: .horizontal) {
-                    AOMPicker("Sample text", selection: $sample, TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
+                    AOMSegmented("Sample text", selection: $sample, TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
                         .labelsHidden()
-                        .aomSegmented()
                         .controlSize(.regular)
                     AOMPicker("Sample text", selection: $sample, TextActionsPreviewSample.allCases) { Text($0.title).tag($0) }
                         .pickerStyle(.menu)

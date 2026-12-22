@@ -72,8 +72,8 @@ struct PasteRecipeStudio: View {
             HStack {
                 Text("Paste Recipes").font(AOMFont.title)
                 Spacer()
-                Picker("Show", selection: $pane) { ForEach(Pane.allCases) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+                AOMSegmented("Show", selection: $pane, fills: true) { ForEach(Pane.allCases) { Text($0.rawValue).tag($0) } }
+                    .labelsHidden().frame(width: 200)
             }
             if let error = store.lastError {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(AOMColor.warningText).font(AOMFont.callout)
@@ -155,10 +155,10 @@ struct PasteRecipeStudio: View {
         return HStack(alignment: .top, spacing: AOMSpace.x3) {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 HStack {
-                    TextField("Name", text: recipe.name).textFieldStyle(.roundedBorder).disabled(builtIn)
+                    TextField("Name", text: recipe.name).textFieldStyle(.aom).disabled(builtIn)
                     Toggle("On", isOn: recipe.isEnabled).toggleStyle(.switch).controlSize(.small).disabled(builtIn)
                 }
-                TextField("Note (optional)", text: recipe.note).textFieldStyle(.roundedBorder).disabled(builtIn)
+                TextField("Note (optional)", text: recipe.note).textFieldStyle(.aom).disabled(builtIn)
                 if builtIn {
                     Text("Built-in recipes can't be changed. Duplicate one to add steps to it.")
                         .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
@@ -213,7 +213,7 @@ struct PasteRecipeStudio: View {
                         .toggleStyle(.checkbox)
                         .help("Treat Find as a regular expression; $1 in Replace inserts a group")
                 }
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
                 .disabled(locked)
             }
             if case .failed(let reason)? = status(for: step) {
@@ -243,7 +243,7 @@ struct PasteRecipeStudio: View {
         }
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Text("Add a Step").font(AOMFont.headline)
-            TextField("Search steps", text: $librarySearch).textFieldStyle(.roundedBorder)
+            TextField("Search steps", text: $librarySearch).textFieldStyle(.aom)
             List {
                 ForEach(steps) { operation in
                     Button {

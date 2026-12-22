@@ -56,11 +56,11 @@ struct MenuBarItemAliasEditor: View {
                 }
             }
             LabeledContent("Name") {
-                TextField(item.baseName, text: $name).textFieldStyle(.roundedBorder).frame(width: 200)
+                TextField(item.baseName, text: $name).textFieldStyle(.aom).frame(width: 200)
             }
             LabeledContent("Group") {
                 HStack(spacing: 4) {
-                    TextField("None", text: $group).textFieldStyle(.roundedBorder).frame(width: 150)
+                    TextField("None", text: $group).textFieldStyle(.aom).frame(width: 150)
                     if !aliases.groups.isEmpty {
                         Menu {
                             ForEach(aliases.groups, id: \.self) { name in Button(name) { group = name } }

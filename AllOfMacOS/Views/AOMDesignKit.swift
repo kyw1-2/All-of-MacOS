@@ -104,7 +104,8 @@ extension View {
     /// Use for floating functional information, never a page or a card.
     func aomChrome(radius: CGFloat = AOMRadius.panel, interactive: Bool = false,
                    role: AOMFloatingRole = .panel, inWindow: Bool = true) -> some View {
-        modifier(AOMChromeSurface(radius: radius, interactive: interactive, role: role, inWindow: inWindow))
+        buttonBorderShape(.capsule)
+            .modifier(AOMChromeSurface(radius: radius, interactive: interactive, role: role, inWindow: inWindow))
     }
 
     /// Primary action (6.0): the accent-filled AOM button. Use for the one
@@ -123,11 +124,15 @@ extension View {
         if #available(macOS 27.0, *), AOMMotion.usesSystemGlassPress(onMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion) {
             if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
         } else if prominent {
-            buttonStyle(.borderedProminent)
+            buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
         } else {
-            buttonStyle(.bordered)
+            buttonStyle(.bordered).buttonBorderShape(.capsule)
         }
     }
+
+    /// A segmented picker in a toolbar: the system's own, which macOS 26 and
+    /// later draw as glass. On a page it is an `AOMSegmented`.
+    func aomToolbarSegments() -> some View { pickerStyle(.segmented).tint(nil).accentColor(nil) }
 
     /// The one top-edge treatment for every page: the automatic scroll edge
     /// effect under the toolbar (macOS 26+).
@@ -150,7 +155,8 @@ extension View {
     /// Floating chrome (panels, HUDs, bars) in the shared AOM material.
     func aomFloatingSurface(_ role: AOMFloatingRole = .panel, radius: CGFloat = AOMRadius.panel,
                             inWindow: Bool = false, systemGlass: Bool = false) -> some View {
-        modifier(AOMFloatingSurface(role: role, radius: radius, inWindow: inWindow, systemGlass: systemGlass))
+        buttonBorderShape(.capsule)
+            .modifier(AOMFloatingSurface(role: role, radius: radius, inWindow: inWindow, systemGlass: systemGlass))
     }
 }
 
@@ -350,7 +356,7 @@ private struct AOMScopeChip<ID: Hashable>: View {
     // 6.0: Linear's view tabs — the selected item on a raised plate with a
     // hairline, the rest plain words; no accent gradient, no shadow.
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+        let shape = Capsule()
         Button(action: action) {
             // 7.46 (Paste, CleanShot): text-only capsules. A glyph appears only
             // when the chip has become one (compact), and a coloured dot when
@@ -370,7 +376,7 @@ private struct AOMScopeChip<ID: Hashable>: View {
                 }
             }
             .aomText(AOMFont.caption.weight(selected ? .semibold : .medium), selected || hovering ? AOMColor.text : AOMColor.textGuide)
-            .padding(.horizontal, AOMSpace.x2)
+            .padding(.horizontal, AOMSpace.x3)
             .frame(height: AOMFeatureSize.chip)
             .background {
                 if selected {
@@ -394,21 +400,6 @@ private struct AOMScopeChip<ID: Hashable>: View {
         .aomAnimation(.hover, value: selected)
         .accessibilityLabel(item.count.map { "\(item.title), \($0)" } ?? item.title)
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
-    }
-}
-
-// MARK: - 7.21 segmented controls
-
-extension View {
-    /// 7.21 (design refs: WWDC25 "Get to know the new design system" and
-    /// "Build an AppKit app with the new design", HIG Segmented controls):
-    /// a segmented picker shows its selection with the system's neutral
-    /// raised thumb. The window-wide `.tint` turned every selected segment
-    /// into a solid accent slab, which competed with the one prominent action
-    /// on each page and read as a second, louder primary button. The app
-    /// root sets both `.accentColor` and `.tint`, so both are cleared here.
-    func aomSegmented() -> some View {
-        pickerStyle(.segmented).tint(nil).accentColor(nil)
     }
 }
 

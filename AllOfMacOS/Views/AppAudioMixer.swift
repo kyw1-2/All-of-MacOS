@@ -1029,7 +1029,7 @@ private struct AppAudioMixerView: View {
                 Text("Applications").font(AOMFont.headline).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x2)
                 TextField("Filter", text: $filter)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .controlSize(.small)
                     .frame(maxWidth: 160)
                     .focused($filterFocused)

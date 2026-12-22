@@ -135,10 +135,9 @@ struct QuickEntryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x2) {
-                Picker("Save to", selection: $controller.destination) {
+                AOMSegmented("Save to", selection: $controller.destination) {
                     ForEach(QuickEntryStore.Destination.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                 }
-                .aomSegmented()
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()

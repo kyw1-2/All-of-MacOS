@@ -812,7 +812,7 @@ extension QuickCommandPalette {
                         inlineActionEditor?.alias = value
                         inlineActionEditor?.error = nil
                     }))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .focused($isAliasFieldFocused)
                     .accessibilityLabel(editor.kind == .quickKey ? "Quick Key" : "Search alias")
                     .onAppear { isAliasFieldFocused = true }

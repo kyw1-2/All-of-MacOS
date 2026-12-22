@@ -171,17 +171,18 @@ final class AOM90MenuBarTests: XCTestCase {
 
     func testRibbonClipsAndStacksOverlaps() {
         let blocks = AOMDayRibbon.blocks(
-            events: [AOMDayEvent(id: "a", title: "English class", start: at(8), end: at(10)),
+            events: [AOMDayEvent(id: "a", title: "English class", start: at(5), end: at(10)),
                      AOMDayEvent(id: "b", title: "Team call", start: at(9.5), end: at(10.5)),
                      AOMDayEvent(id: "c", title: "Late", start: at(23.5), end: at(25))],
             focus: [(start: at(13), end: at(14))], day: at(12), calendar: calendar)
         let a = blocks.first { $0.id == "event.a" }
         XCTAssertEqual(a?.kind, .classwork)
-        XCTAssertEqual(a?.start, 9)
+        XCTAssertEqual(a?.start, 6)
         XCTAssertEqual(blocks.first { $0.id == "event.b" }?.lane, 1)
         XCTAssertEqual(blocks.first { $0.id == "focus.0" }?.lane, 0)
         XCTAssertTrue(blocks.allSatisfy { $0.lane < AOMDayRibbon.laneLimit })
-        XCTAssertEqual(AOMDayRibbon.position(9), 0)
+        XCTAssertEqual(AOMDayRibbon.position(6), 0)
+        XCTAssertEqual(AOMDayRibbon.position(2), 0)
         XCTAssertEqual(AOMDayRibbon.position(24), 1)
         XCTAssertEqual(AOMDayRibbon.position(30), 1)
     }

@@ -65,7 +65,7 @@ struct SmartPinboardRulesSheet: View {
         AOMSection(rule.wrappedValue.name.isEmpty ? "Rule" : rule.wrappedValue.name) {
             HStack(spacing: AOMSpace.x2) {
                 TextField("Rule Name", text: rule.name)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                 Picker("Match", selection: rule.matchAll) {
                     Text("All Conditions").tag(true)
                     Text("Any Condition").tag(false)
@@ -123,12 +123,12 @@ struct SmartPinboardRulesSheet: View {
                 .labelsHidden()
             case .minLength, .maxLength:
                 TextField("Characters", text: condition.value)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .frame(width: 110)
                 Spacer(minLength: 0)
             default:
                 TextField(Self.placeholder(condition.wrappedValue.field), text: condition.value)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
             }
             if condition.wrappedValue.field == .pattern {
                 Toggle("Ignore Case", isOn: condition.option).fixedSize()

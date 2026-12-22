@@ -57,12 +57,11 @@ struct ScreenRulerSection: View {
                 }
             }
             AOMSettingRow("Units", detail: "Space switches them while measuring") {
-                Picker("Units", selection: $unitRaw) {
+                AOMSegmented("Units", selection: $unitRaw) {
                     ForEach(ScreenRulerUnit.allCases) { unit in
                         Text(unit.title).tag(unit.rawValue)
                     }
                 }
-                .aomSegmented()
             }
             AOMToggleRow("Show pixels with points", detail: "On Retina displays, as 120 pt · 240 px", isOn: $showsBothUnits)
             AOMSettingRow("Copy format", detail: copyFormat == .css ? "⌘C copies CSS sizes, in points"

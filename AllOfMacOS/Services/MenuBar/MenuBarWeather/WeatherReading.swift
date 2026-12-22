@@ -7,8 +7,8 @@ struct WeatherReading: Codable, Equatable {
     var temperature: Double
     /// Nil when the provider left it out: the actual temperature stands in.
     var feelsLike: Double?
-    let code: Int
-    let isDay: Bool
+    var code: Int
+    var isDay: Bool
     var low: Double?
     var high: Double?
     var rainChance: Int?
@@ -27,6 +27,8 @@ struct WeatherReading: Codable, Equatable {
     var sunset: String? = nil
     var hours: [WeatherHour]? = nil
     var days: [WeatherDay]? = nil
+    /// 9.0: every hour the reading came with, those already past included.
+    var timeline: [WeatherHour]? = nil
 }
 
 extension WeatherReading {
@@ -46,7 +48,9 @@ extension WeatherReading {
         out.high = high.map(degrees)
         out.nextHours = nextHours?.map(degrees)
         out.windSpeed = windSpeed.map(speed)
-        out.hours = hours?.map { hour in var hour = hour; hour.temperature = degrees(hour.temperature); return hour }
+        func converted(_ hour: WeatherHour) -> WeatherHour { var hour = hour; hour.temperature = degrees(hour.temperature); return hour }
+        out.hours = hours?.map(converted)
+        out.timeline = timeline?.map(converted)
         out.days = days?.map { day in var day = day; day.high = degrees(day.high); day.low = degrees(day.low); return day }
         out.unit = target
         return out

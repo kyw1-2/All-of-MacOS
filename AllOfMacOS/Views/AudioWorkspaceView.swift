@@ -371,11 +371,10 @@ struct AudioWorkspaceView: View {
 
     private func deskBar(count: Int) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            Picker("Audio controls", selection: $devicesShown) {
+            AOMSegmented("Audio controls", selection: $devicesShown) {
                 Text("Mixer").tag(false)
                 Text("Devices & Effects").tag(true)
             }
-            .aomSegmented()
             .labelsHidden()
             .fixedSize()
             .help("Switch between app volumes and your audio devices without losing either search")
@@ -386,11 +385,10 @@ struct AudioWorkspaceView: View {
                         .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                         .lineLimit(1)
                 }
-                Picker("Mixer layout", selection: channelSelection) {
+                AOMSegmented("Mixer layout", selection: channelSelection) {
                     Label("Rows", systemImage: "list.bullet").tag(false)
                     Label("Channels", systemImage: "slider.vertical.3").tag(true)
                 }
-                .aomSegmented()
                 .labelStyle(.iconOnly)
                 .labelsHidden()
                 .fixedSize()
@@ -1323,11 +1321,7 @@ struct AudioMasterLine: View {
                 .disabled(PresetManager.isUIPreview)
         } label: {
             HStack(spacing: AOMSpace.x2) {
-                Image(systemName: AudioOutputSymbol.symbol(for: current?.name ?? ""))
-                    .font(AOMFont.title)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .frame(width: AOMIcon.identityCard)
+                AOMIconTile(AudioOutputSymbol.symbol(for: current?.name ?? ""), tint: .fuchsia, size: AOMIcon.actionTile)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: AOMSpace.x1) {
                         Text(title)

@@ -17,7 +17,7 @@ struct WeatherCityPicker: View {
             Text("Choose the city for the menu bar weather").font(AOMFont.section)
             HStack {
                 TextField("City name, e.g. Seoul or 부산", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .focused($focused)
                     .onSubmit(search)
                 Button("Search", action: search).disabled(query.trimmingCharacters(in: .whitespaces).count < 2 || searching)

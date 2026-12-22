@@ -3,7 +3,7 @@ import Foundation
 // 9.0 (redesign spec, "Today"; Flighty's one line per flight, Things 3's
 // Today): what comes next as a departure board — a time, what, where or
 // how, and its state in a word — and the day as one ribbon of blocks from
-// 09 to 24. Pure: the menu bar's Now page shows three rows and the Today
+// 06 to 24. Pure: the menu bar's Now page shows three rows and the Today
 // home shows six, from the same rows.
 
 /// One line of the board.
@@ -187,9 +187,8 @@ public struct AOMRibbonBlock: Identifiable, Equatable {
 }
 
 public enum AOMDayRibbon {
-    /// 09 to 24 (the spec's axis).
-    public static let hours: ClosedRange<Double> = 9...24
-    public static let ticks: [Int] = [9, 12, 15, 18, 21, 24]
+    /// 06 to 24: with the weather in it the day starts when people get up.
+    public static let hours: ClosedRange<Double> = 6...24
     /// Two lines at most; a third overlap shares the second.
     public static let laneLimit = 2
 
@@ -230,6 +229,63 @@ public enum AOMDayRibbon {
     /// 0…1 along the axis.
     public static func position(_ hour: Double) -> Double {
         (min(hours.upperBound, max(hours.lowerBound, hour)) - hours.lowerBound) / (hours.upperBound - hours.lowerBound)
+    }
+
+    // MARK: Today's bar
+
+    /// One column per hour, each centred on its hour.
+    public static let columns: [Int] = Array(6...24)
+    public static func step(width: Double) -> Double { width / Double(columns.count) }
+    /// Where an hour sits on a bar `width` wide: in the middle of its column.
+    public static func x(_ hour: Double, width: Double) -> Double {
+        (min(hours.upperBound, max(hours.lowerBound, hour)) - hours.lowerBound + 0.5) * step(width: width)
+    }
+
+    /// A block on the bar: its capsule, and its name inside it or beside it.
+    public struct Placed: Identifiable, Equatable {
+        public var id: String { block.id }
+        public let block: AOMRibbonBlock
+        public let lane: Int
+        public let x: Double
+        public let width: Double
+        /// Where the name starts; nil when there is no room for it.
+        public let labelX: Double?
+        public let labelInside: Bool
+    }
+
+    /// Room at both ends of a name inside its capsule, and beside one.
+    public static let labelPadding = 10.0
+    public static let labelGap = 6.0
+
+    /// Blocks on as few lanes as they and their names need, two at most: a
+    /// short event keeps its real length and its name stands beside it.
+    public static func place(_ blocks: [AOMRibbonBlock], width: Double, labelWidth: (String) -> Double) -> [Placed] {
+        guard width > 0 else { return [] }
+        var taken: [[ClosedRange<Double>]] = []
+        func free(_ span: ClosedRange<Double>) -> Int? {
+            if let lane = taken.firstIndex(where: { !$0.contains { $0.overlaps(span) } }) { return lane }
+            return taken.count < laneLimit ? taken.count : nil
+        }
+        var placed: [Placed] = []
+        for block in blocks.sorted(by: { ($0.start, $0.id) < ($1.start, $1.id) }) {
+            let x = Self.x(block.start, width: width)
+            let w = max(14, Self.x(block.end, width: width) - x)
+            let label = labelWidth(block.title)
+            let inside = label + 2 * labelPadding <= w
+            var labelX: Double? = inside ? x + labelPadding : nil
+            var span = x...(x + w)
+            if !inside {
+                if x + w + labelGap + label <= width { labelX = x + w + labelGap; span = x...(x + w + labelGap + label) }
+                else if x - labelGap - label >= 0 { labelX = x - labelGap - label; span = (x - labelGap - label)...(x + w) }
+            }
+            var lane = free(span)
+            if lane == nil, !inside { labelX = nil; span = x...(x + w); lane = free(span) }
+            let chosen = lane ?? laneLimit - 1
+            while taken.count <= chosen { taken.append([]) }
+            taken[chosen].append((span.lowerBound - 2)...(span.upperBound + 2))
+            placed.append(Placed(block: block, lane: chosen, x: x, width: w, labelX: labelX, labelInside: inside))
+        }
+        return placed
     }
 
     /// Blocks for today's events, guessing a class from its calendar or title.

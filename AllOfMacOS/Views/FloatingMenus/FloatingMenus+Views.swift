@@ -192,7 +192,7 @@ struct FloatingMenuEditor: View {
                 }
                 AOMSection("Menu") {
                     AOMSettingRow("Name") {
-                        TextField("Menu name", text: $draft.name).textFieldStyle(.roundedBorder)
+                        TextField("Menu name", text: $draft.name).textFieldStyle(.aom)
                             .frame(maxWidth: AOMRowControlMetrics.fieldWidth)
                     }
                     AOMSettingRow("Columns") {
@@ -274,7 +274,7 @@ struct FloatingMenuEditor: View {
             }
         }
         AOMSettingRow("Title", indent: true) {
-            TextField("Item title", text: item.title).textFieldStyle(.roundedBorder).frame(maxWidth: AOMRowControlMetrics.fieldWidth)
+            TextField("Item title", text: item.title).textFieldStyle(.aom).frame(maxWidth: AOMRowControlMetrics.fieldWidth)
         }
         if value.kind == "button" {
             AOMSettingRow("Symbol", indent: true, help: "An SF Symbols name, for example bolt, star or keyboard") {
@@ -282,7 +282,7 @@ struct FloatingMenuEditor: View {
                     Image(systemName: NSImage(systemSymbolName: value.symbol, accessibilityDescription: nil) == nil ? "questionmark.square.dashed" : value.symbol)
                         .font(AOMFont.body).foregroundStyle(AOMColor.textSecondary)
                         .help(NSImage(systemSymbolName: value.symbol, accessibilityDescription: nil) == nil ? "No symbol has this name" : value.symbol)
-                    TextField("SF Symbol", text: item.symbol).textFieldStyle(.roundedBorder).frame(width: AOMRowControlMetrics.fieldWidth * 0.6)
+                    TextField("SF Symbol", text: item.symbol).textFieldStyle(.aom).frame(width: AOMRowControlMetrics.fieldWidth * 0.6)
                 }
             }
             ForEach(value.actions) { action in
@@ -315,7 +315,7 @@ struct FloatingMenuEditor: View {
             }
         } else if value.kind == "variable" {
             AOMSettingRow("Variable", indent: true) {
-                TextField("Variable name", text: item.variableName).textFieldStyle(.roundedBorder).frame(maxWidth: AOMRowControlMetrics.fieldWidth)
+                TextField("Variable name", text: item.variableName).textFieldStyle(.aom).frame(maxWidth: AOMRowControlMetrics.fieldWidth)
             }
         } else if value.kind == "slider" {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {

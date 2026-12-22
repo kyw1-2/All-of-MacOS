@@ -1642,7 +1642,7 @@ struct ClipboardStudioView: View {
                 Label("List", systemImage: "list.bullet").tag(false)
                 Label("Gallery", systemImage: "square.grid.2x2").tag(true)
             }
-            .aomSegmented().labelsHidden().fixedSize()
+            .aomToolbarSegments().labelStyle(.iconOnly).labelsHidden().fixedSize()
             .help("Show a list with the item beside it, or cards")
             .accessibilityIdentifier("ClipboardLibraryLayout")
         }
@@ -1795,7 +1795,7 @@ struct ClipboardStudioView: View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
             Text("New Pinboard").font(AOMFont.pageStatus).foregroundStyle(AOMColor.text)
             TextField("Name (e.g. Snippets, Colors, Work)", text: $newBoardName)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 Text("Color").font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMColor.textGuide)
                 HStack(spacing: AOMSpace.x3) {

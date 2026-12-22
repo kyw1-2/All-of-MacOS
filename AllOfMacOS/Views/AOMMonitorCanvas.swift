@@ -394,10 +394,9 @@ struct AOMMonitorCanvas: View {
     }
 
     private var starterPicker: some View {
-        Picker("Zone set", selection: Binding(get: { shownStarter }, set: { chosenStarter = $0; draftLayout = nil })) {
+        AOMSegmented("Zone set", selection: Binding(get: { shownStarter }, set: { chosenStarter = $0; draftLayout = nil })) {
             ForEach(starters) { Text($0.shortName).tag($0) }
         }
-        .aomSegmented()
         .labelsHidden()
         .fixedSize()
         .help("Preview a set of zones on the display; nothing changes until you use it")

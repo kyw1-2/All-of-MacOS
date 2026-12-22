@@ -399,6 +399,7 @@ struct AOMSidebar: View, Equatable {
         // effect views"): no background of AOM's own. The flat wash of the
         // first pass hid the glass macOS draws here.
         .listStyle(.sidebar)
+        .aomSoftSelection()
         .modifier(AOMSidebarRailLabels(rail: rail))
         .environment(\.defaultMinListRowHeight, AOMSize.sidebarRow)
         .aomSidebarBar(edge: .top) {
@@ -630,6 +631,7 @@ struct AOMSidebar: View, Equatable {
         }
 #endif
         .tag(tab)
+        .aomRowPlate(selected == tab, tint: tab.identity.tint)
         .help("\(tab.title) · \(hint)")
         .accessibilityHint(Text(hint))
         .contextMenu { rowMenu(tab, pinned: pinned) }
@@ -893,6 +895,7 @@ struct AOMAccentRoot<Content: View>: View {
         content()
             .accentColor(appState.accentColorChoice.color)
             .tint(appState.accentColorChoice.color)
+            .buttonBorderShape(.capsule)
     }
 }
 
@@ -1025,10 +1028,10 @@ private struct AOMSidebarLauncher: View {
                 Spacer(minLength: 0)
                 Text(keys).font(AOMFont.callout).foregroundStyle(.tertiary).lineLimit(1).accessibilityHidden(true)
             }
-            .padding(.horizontal, AOMSpace.x2)
-            .frame(height: AOMSize.rowSingle)
-            .background(Color.primary.opacity(hovering ? 0.10 : 0.06), in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-            .contentShape(Rectangle())
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(height: AOMSpace.x8)
+            .background(Color.primary.opacity(hovering ? 0.10 : 0.06), in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(LauncherChipPressStyle())
         .onHover { hovering = $0 }

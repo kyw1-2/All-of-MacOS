@@ -194,10 +194,10 @@ struct StatisticsView: View {
         .aomPageToolbar {
             ToolbarItemGroup(placement: .automatic) {
                 AOMPicker("Show", selection: $mode, Mode.allCases) { Text($0.rawValue).tag($0) }
-                .aomSegmented()
+                .aomToolbarSegments()
                 .help("Gesture statistics, or the time spent in each app")
                 AOMPicker("Period", selection: $period, Period.allCases) { Text($0.rawValue).tag($0) }
-                .aomSegmented()
+                .aomToolbarSegments()
                 .help("The period every figure on this page covers")
                 // 7.38 (review): Reset Statistics is under Totals; in the
                 // toolbar it sent the toolbar into its overflow menu at
@@ -669,11 +669,10 @@ struct StatisticsView: View {
                         .accessibilityLabel("Filter events by input or automation name")
                         .aomCoachAnchor("activity.filter")
                         .help("Find an input or automation in this period (⌘F)")
-                    Picker("Event type", selection: $runsOnly) {
+                    AOMSegmented("Event type", selection: $runsOnly) {
                         Text("Runs").tag(true)
                         Text("All Events").tag(false)
                     }
-                    .aomSegmented()
                     .labelsHidden()
                     .fixedSize()
                     .controlSize(.regular)

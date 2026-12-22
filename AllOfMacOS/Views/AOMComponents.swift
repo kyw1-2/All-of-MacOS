@@ -4,15 +4,14 @@ import SwiftUI
 
 // AOM components: one implementation per job (ux-refs-3.3.3 §b.5, e.1–e.7).
 //
-//   AOMPage            standard page scroll: canvas, 20 pt margins, 860 pt centred column, 18 pt between sections
-//   AOMPageHeader      one line: status sentence · context · status pill · trailing controls
+//   AOMPage            standard page scroll: the page's wash, 28 pt margins, a centred column, 32 pt between sections
+//   AOMPageHeader      icon tile · name and state · one sentence · trailing controls
 //   AOMSection         section title above an opaque card, optional ⓘ and footer under the card
 //   AOMSettingRow      label · optional secondary line · trailing control · optional ⓘ popover
 //   AOMToggleRow       AOMSettingRow with a switch
 //   AOMInfoButton      the ⓘ popover (≤ 3 sentences) that replaces caption walls
 //   AOMStatusPill      glyph or dot + a few words in a semantic tone
-//   AOMModuleBadge     module mark (neutral squircle, monochrome glyph)
-//   AOMModuleTile      Workspace module tile: squircle, name, status line, one control, live count
+//   AOMModuleBadge     a module's icon tile
 //   AOMNotice          inline warning/error banner with one verb button
 //   AOMEmptyState      ContentUnavailableView wrapper (AOMDesignSystem.swift)
 //   aomDestructive()   the destructive button style (role + red label, never prominent)
@@ -136,41 +135,25 @@ struct AOMPageHeader<Trailing: View>: View {
     }
 
     var body: some View {
-        // 7.14: a page's own header is its mark and status sentence;
-        // sub-headers stay compact. 7.15 (50refs §1): when the controls and
-        // the sentence don't fit side by side (a narrow window, a long
-        // translated string), the controls move under the sentence instead
-        // of squeezing it.
-        if identity, let pageTab, !pageTab.headerShowsMark {
-            // 7.23: no mark beside the sentence on tool pages.
-            // 7.39 (Oracle §5.3.1): one large title per window — Workspace's.
-            // A tool page starts with its state at Title 2, its controls beside.
+        // 9.0: the tool's icon, its name, its state and one sentence, as a
+        // pane in System Settings opens. When the controls don't fit beside
+        // them (a narrow window, a long name) they move underneath.
+        if identity, let pageTab {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: AOMSpace.x3) {
-                    toolText.frame(minWidth: 200, idealWidth: 300, maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .center, spacing: AOMSpace.x4) {
+                    AOMIconTile(identity: pageTab.identity, size: AOMIcon.headerTile, active: active)
+                    toolText.frame(minWidth: 220, idealWidth: 320, maxWidth: .infinity, alignment: .leading)
                     trailingControls
                 }
-                .frame(minHeight: AOMSize.rowDetail)
-                .padding(.horizontal, AOMSpace.rowInset)
-                VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    toolText.frame(maxWidth: .infinity, alignment: .leading)
-                    trailingControls
-                }
-                .padding(.horizontal, AOMSpace.rowInset)
-            }
-        } else if identity, let pageTab {
-            ViewThatFits(in: .horizontal) {
-                AOMHeroBand(identity: pageTab.identity, active: active) {
-                    headerText.frame(minWidth: 200, idealWidth: 300, maxWidth: .infinity, alignment: .leading)
-                    trailingControls
-                }
-                VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    AOMHeroBand(identity: pageTab.identity, active: active) {
-                        headerText.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                    HStack(alignment: .center, spacing: AOMSpace.x4) {
+                        AOMIconTile(identity: pageTab.identity, size: AOMIcon.headerTile, active: active)
+                        toolText.frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    trailingControls.padding(.leading, AOMSpace.rowInset + AOMIcon.actionTile + AOMSpace.x3)
+                    trailingControls
                 }
             }
+            .accessibilityElement(children: .contain)
         } else {
             compact
         }
@@ -195,34 +178,20 @@ struct AOMPageHeader<Trailing: View>: View {
         AOMHeaderDedup.visible(subtitle, id: subtitleID, alreadyShown: toolbarIDs + [headlineID, shownStatus?.semanticID].compactMap { $0 })
     }
 
-    // 7.41 (UI/UX review, contrast): the sentence under a page's state says
-    // what to do next ("Read Icons Again checks…", "Allow Accessibility…"),
-    // so it is guide text: textSecondary measured 3.82:1 on the light canvas.
-    private var headerText: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            // 7.30 (design spec v2, hierarchy): the page's one large element.
-            // 7.34: set bold at Large Title size (DESIGN.md, type).
-            headline(font: AOMFont.pageDisplay)
+    /// The sentence under the name says what the tool does or what to do next,
+    /// so it is guide text (4.5:1); the longer explanation sits behind ⓘ.
+    private var toolText: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            headline(font: AOMFont.toolTitle)
             if let subtitle = shownSubtitle, !subtitle.isEmpty {
-                Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                Text(subtitle).font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
+                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    /// 7.46: the tool variant is one line — the page's name, its state as a
-    /// pill, and the explanation behind ⓘ. Nothing sits under the title.
-    private var toolText: some View {
-        headline(font: AOMFont.pageTitle, info: explanation)
-    }
-
-    /// The subtitle and the help, read together behind the ⓘ button.
-    private var explanation: String? {
-        let parts = [shownSubtitle, help].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
-    }
-
-    private func headline(font: Font, info: String? = nil) -> some View {
+    private func headline(font: Font) -> some View {
         HStack(spacing: AOMSpace.x2) {
             if let headline = shownHeadline {
                 Text(headline).font(font).foregroundStyle(AOMColor.text)
@@ -230,7 +199,7 @@ struct AOMPageHeader<Trailing: View>: View {
                     .accessibilityAddTraits(.isHeader)
             }
             if let status = shownStatus { AOMStatusPill(status.text, tone: status.tone, symbol: status.symbol) }
-            if let text = info ?? help { AOMInfoButton(text, topic: title) }
+            if let help { AOMInfoButton(help, topic: title) }
         }
     }
 
@@ -452,7 +421,7 @@ struct AOMSettingRow<Control: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: AOMSpace.rowInset) {
+        HStack(alignment: .center, spacing: AOMSpace.rowGap) {
             label.modifier(AOMLabelTap(action: onLabelTap))
             Spacer(minLength: AOMSpace.x2)
             control
@@ -474,7 +443,7 @@ struct AOMSettingRow<Control: View>: View {
     }
 
     private var label: some View {
-        HStack(alignment: .center, spacing: AOMSpace.rowInset) {
+        HStack(alignment: .center, spacing: AOMSpace.rowGap) {
             if let symbol {
                 // 5.0: a System Settings row icon in the page's hue.
                 AOMRowIcon(symbol: symbol)
@@ -955,7 +924,7 @@ struct AOMNotice<Actions: View>: View {
         }
         // 8 pt above and below a regular button (8.4), the row inset at the sides.
         .padding(.horizontal, AOMSpace.rowInset)
-        .padding(.vertical, AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x3)
         .background(AOMColor.surface, in: shape)
         .overlay {
             shape.strokeBorder(semantic.color.opacity(contrast == .increased ? 0.85 : 0.35),
@@ -1009,33 +978,5 @@ extension View {
     /// The content pane background (the canvas), edge to edge.
     func aomPane() -> some View {
         background(AOMColor.canvas)
-    }
-}
-
-
-// MARK: - Tool card (6.1)
-
-// MARK: - Hero band (7.14)
-
-/// The tool's icon tile beside a status sentence; grey while the tool is off.
-struct AOMHeroBand<Content: View>: View {
-    let identity: AOMIdentity
-    var active = true
-    @ViewBuilder var content: Content
-
-    init(identity: AOMIdentity, active: Bool = true, @ViewBuilder content: () -> Content) {
-        self.identity = identity
-        self.active = active
-        self.content = content()
-    }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: AOMSpace.x3) {
-            AOMIconTile(identity: identity, size: AOMIcon.actionTile, active: active)
-            content
-        }
-        .frame(minHeight: AOMSize.rowDetail)
-        .padding(.horizontal, AOMSpace.rowInset)
-        .accessibilityElement(children: .contain)
     }
 }

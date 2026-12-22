@@ -246,6 +246,30 @@ enum HubChoiceStyle {
     }
 }
 
+/// Segments for a few short choices, a menu that sizes to its content for the
+/// rest: a fixed width cuts long or localized labels.
+struct HubChoicePicker<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [(label: String, value: Value)]
+
+    var body: some View {
+        Group {
+            if HubChoiceStyle.segmented(options.map(\.label)) {
+                AOMSegmented(title, selection: $selection) { choices }
+            } else {
+                Picker(title, selection: $selection) { choices }.labelsHidden().pickerStyle(.menu)
+            }
+        }
+        .fixedSize()
+        .accessibilityLabel(title)
+    }
+
+    private var choices: some View {
+        ForEach(Array(options.enumerated()), id: \.offset) { _, option in Text(option.label).tag(option.value) }
+    }
+}
+
 struct HubToggleRow: View {
     let icon: String
     let tint: Color
@@ -279,20 +303,8 @@ struct HubChoiceRow: View {
 
     var body: some View {
         HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle) {
-            let picker = Picker("", selection: aomSettingString(key, fallback)) {
-                ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-                    Text(option.label).tag(option.value)
-                }
-            }
-            .labelsHidden()
-            .accessibilityLabel(title)
-            if HubChoiceStyle.segmented(options.map(\.label)) {
-                picker.aomSegmented().fixedSize()
-            } else {
-                // Menus size to their content: a fixed width truncates long or
-                // localized labels ("Microphone + System Audio").
-                picker.pickerStyle(.menu).frame(minWidth: width, alignment: .trailing).fixedSize()
-            }
+            HubChoicePicker(title: title, selection: aomSettingString(key, fallback), options: options)
+                .frame(minWidth: width, alignment: .trailing)
         }
     }
 }
@@ -328,18 +340,7 @@ private struct HUDFeedbackChoiceRow: View {
             NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
         })
         HubRowShell(icon: symbol, tint: .teal, title: title, subtitle: detail) {
-            let picker = Picker(title, selection: selection) {
-                ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-                    Text(option.label).tag(option.value)
-                }
-            }
-            .labelsHidden()
-            .accessibilityLabel(title)
-            if HubChoiceStyle.segmented(options.map(\.label)) {
-                picker.aomSegmented().fixedSize()
-            } else {
-                picker.pickerStyle(.menu).fixedSize()
-            }
+            HubChoicePicker(title: title, selection: selection, options: options)
         }
     }
 }
@@ -385,18 +386,8 @@ struct HubIntChoiceRow: View {
 
     var body: some View {
         HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle) {
-            let picker = Picker("", selection: aomSettingInt(key, fallback)) {
-                ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-                    Text(option.label).tag(option.value)
-                }
-            }
-            .labelsHidden()
-            .accessibilityLabel(title)
-            if HubChoiceStyle.segmented(options.map(\.label)) {
-                picker.aomSegmented().fixedSize()
-            } else {
-                picker.pickerStyle(.menu).frame(minWidth: width, alignment: .trailing).fixedSize()
-            }
+            HubChoicePicker(title: title, selection: aomSettingInt(key, fallback), options: options)
+                .frame(minWidth: width, alignment: .trailing)
         }
     }
 }
@@ -1303,6 +1294,7 @@ struct SettingsHubView: View {
                         .frame(minHeight: AOMSize.rowSingle)
                         .contentShape(Rectangle())
                         .tag(cat)
+                        .aomRowPlate(category == cat && !isSearching, tint: cat.identity.tint)
                     }
                 } header: {
                     if let header = group.header {
@@ -1313,6 +1305,7 @@ struct SettingsHubView: View {
             }
         }
         .listStyle(.sidebar)
+        .aomSoftSelection()
         // Row size and text follow the system sidebar size (design-336 b.10).
         // 9.0-g: a fixed 200 pt sidebar, as in System Settings.
         .navigationSplitViewColumnWidth(min: AOMSize.settingsSidebar, ideal: AOMSize.settingsSidebar, max: AOMSize.settingsSidebar)
@@ -1341,7 +1334,7 @@ struct SettingsHubView: View {
             // shell's content default itself: Body text, regular controls.
             .font(AOMFont.body)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(AOMColor.canvas)
+            .background(AOMPageTint(tint: isSearching ? .graphite : category.identity.tint))
             .navigationTitle(isSearching ? "Search Results" : category.title)
             .toolbar {
                 // 9.0 (second pass): Back and Forward sit beside the title and

@@ -55,14 +55,14 @@ struct AudioBoostPresetPicker: View {
             switch style {
             case .segmented:
                 HStack(spacing: AOMSpace.x2) {
-                    picker
-                        .aomSegmented()
+                    AOMSegmented("Boost preset", selection: selection) { choices }
                         .fixedSize()
+                        .accessibilityLabel(accessibilityName)
                     AOMInfoButton("\(preset.name): \(preset.summary)", topic: "Magic Boost presets")
                 }
             case .menu:
                 Menu {
-                    picker.pickerStyle(.inline)
+                    Picker("Boost preset", selection: selection) { choices }.labelsHidden().pickerStyle(.inline)
                 } label: {
                     Text(preset.name)
                 }
@@ -80,14 +80,8 @@ struct AudioBoostPresetPicker: View {
         .help("Magic Boost preset: \(preset.name). \(preset.summary)")
     }
 
-    private var picker: some View {
-        Picker("Boost preset", selection: selection) {
-            ForEach(AudioBoostPreset.all) { preset in
-                Text(preset.name).tag(preset.id)
-            }
-        }
-        .labelsHidden()
-        .accessibilityLabel(accessibilityName)
+    private var choices: some View {
+        ForEach(AudioBoostPreset.all) { preset in Text(preset.name).tag(preset.id) }
     }
 }
 

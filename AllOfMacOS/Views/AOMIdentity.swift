@@ -119,6 +119,23 @@ extension TriggerCategory {
     }
 }
 
+extension TextActionID {
+    /// By what it does with the words: edit, look up, compute, say, keep.
+    var tint: AOMTint {
+        switch self {
+        case .copy, .cut, .paste: .blue
+        case .search, .openLink, .newEmail: .sky
+        case .githubSearch, .askChatGPT: .ink
+        case .lookUp, .translate: .teal
+        case .calculate, .count: .amber
+        case .speak: .fuchsia
+        case .pinToClipboard: .orange
+        case .changeCase, .markdown: .indigo
+        case .formatJSON, .urlCoding, .base64: .purple
+        }
+    }
+}
+
 extension AOMTone {
     /// The tile of a notice or a HUD in this tone.
     var tint: AOMTint {
@@ -154,8 +171,9 @@ struct AOMIconTile: View {
         self.init(identity: AOMIdentity(symbol: symbol, color: tint.bottomColor, tint: tint), size: size, active: active)
     }
 
-    /// The corner macOS gives a rounded-square icon of `size`.
-    static func radius(_ size: CGFloat) -> CGFloat { size * 0.24 }
+    /// The corner of a rounded-square icon of `size`: rounder than an app
+    /// icon's, as Control Center and the widgets draw theirs.
+    static func radius(_ size: CGFloat) -> CGFloat { size * 0.30 }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Self.radius(size), style: .continuous)
@@ -167,7 +185,9 @@ struct AOMIconTile: View {
             .frame(width: size, height: size)
             .background {
                 shape.fill(active ? identity.fill : AnyShapeStyle(AOMTint.graphite.tile.opacity(0.7)))
-                    .shadow(color: .black.opacity(0.18), radius: max(0.5, size * 0.035), y: max(0.5, size * 0.03))
+                    // The tile's own colour glows under it, once it is big enough to show.
+                    .shadow(color: size < AOMIcon.launcherTile || !active ? .black.opacity(0.16) : (identity.tint?.bottomColor ?? identity.color).opacity(0.34),
+                            radius: max(0.5, size * 0.11), y: max(0.5, size * 0.06))
             }
             .overlay {
                 if contrast == .increased {

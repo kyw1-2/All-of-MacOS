@@ -123,7 +123,7 @@ struct FilesTagsEditor: View {
             .accessibilityLabel("Tags")
             HStack {
                 TextField("Add tag", text: $input)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .onSubmit { addTyped() }
                     .disabled(working)
                 Button("Add") { addTyped() }.disabled(input.trimmingCharacters(in: .whitespaces).isEmpty || working)

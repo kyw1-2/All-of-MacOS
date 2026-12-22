@@ -122,12 +122,11 @@ struct AddTriggerSheet: View {
                     case .trackpad:
                         trackpadPicker
                     case .keyboard:
-                        Picker("Keyboard input", selection: $keyboardMode) {
+                        AOMSegmented("Keyboard input", selection: $keyboardMode) {
                             Text("Shortcut").tag("shortcut")
                             Text("Key Sequence").tag("sequence")
                             Text("Typed String").tag("typed")
                         }
-                        .aomSegmented()
                         .labelsHidden()
                         if keyboardMode == "sequence" { sequenceRecorder }
                         else if keyboardMode == "typed" { typedStringFields }
@@ -150,7 +149,7 @@ struct AddTriggerSheet: View {
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
                         Text("Name").font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
                         TextField("Optional — titled by its input otherwise", text: $triggerName)
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(.aom)
                             .help("Unnamed automations are titled by their input")
                     }
                 }
@@ -329,7 +328,7 @@ struct AddTriggerSheet: View {
             Text("Gesture")
                 .aomText(AOMFont.headline, AOMColor.text)
             TextField("Search gestures", text: $gestureSearch)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             // A real list: arrow keys and type-to-select move the selection,
             // Return or a double-click adds (b.4).
             ScrollViewReader { proxy in
@@ -456,11 +455,11 @@ struct AddTriggerSheet: View {
 
     private var otherTriggerPicker: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            Picker("Type", selection: $otherTriggerMode) {
+            AOMSegmented("Type", selection: $otherTriggerMode) {
                 Text("Named Trigger").tag("named")
                 Text("Scheduled").tag("scheduled")
                 Text("System Event").tag("event")
-            }.aomSegmented()
+            }
 
             switch otherTriggerMode {
             case "scheduled": scheduledField
@@ -475,11 +474,11 @@ struct AddTriggerSheet: View {
     private var scheduledField: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x2) {
-                Picker("Schedule", selection: $scheduleKind) {
+                AOMSegmented("Schedule", selection: $scheduleKind) {
                     Text("Daily").tag("daily")
                     Text("Weekly").tag("weekly")
                     Text("Interval").tag("interval")
-                }.aomSegmented()
+                }
                 AOMInfoButton("Runs while AOM is open. Missed times are not replayed on launch.", topic: "schedules")
             }
 
@@ -487,7 +486,7 @@ struct AddTriggerSheet: View {
                 HStack(spacing: AOMSpace.x2) {
                     Text("Every")
                     TextField("30", value: $intervalMinutes, format: .number)
-                        .textFieldStyle(.roundedBorder).frame(width: AOMEditorSize.numberField)
+                        .textFieldStyle(.aom).frame(width: AOMEditorSize.numberField)
                     Text("minutes")
                 }
                 Toggle("Restrict to a time and weekday window", isOn: $restrictInterval)
@@ -548,7 +547,7 @@ struct AddTriggerSheet: View {
                 AOMSettingRow("Device or SSID",
                               help: "USB, Bluetooth and MIDI match a substring; Wi-Fi matches the full SSID. Use regex:pattern for a regular expression. SSID names require Location permission.") {
                     TextField("Empty = any", text: $eventFilter)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.aom)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                         .accessibilityLabel("Device name / SSID filter (empty = any)")
                 }
@@ -556,7 +555,7 @@ struct AddTriggerSheet: View {
             if systemEventKind == "file" {
                 AOMSettingRow("Path", help: "Watches this file or immediate folder changes, including atomic replacement and later creation.") {
                     TextField("Absolute file or folder path", text: $eventFilter)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.aom)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
                 HStack {
@@ -571,7 +570,7 @@ struct AddTriggerSheet: View {
             if systemEventKind == "screenText" {
                 AOMSettingRow("Text", help: "Read on this Mac with on-device text recognition on the display under the pointer, only while the screen changes. Fires once when the text appears, again after it has gone. Needs Screen Recording permission.") {
                     TextField("Text to look for", text: $eventFilter)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.aom)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
                 AOMSettingRow("Check every") {
@@ -603,7 +602,7 @@ struct AddTriggerSheet: View {
             if systemEventKind == "variable" {
                 AOMSettingRow("Variable") {
                     TextField("Variable name (empty = any)", text: $eventFilter)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.aom)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
             }
@@ -640,13 +639,13 @@ struct AddTriggerSheet: View {
             }
             if systemEventKind == "power" {
                 AOMSettingRow("When") {
-                    Picker("When", selection: $powerOnAC) { Text("Power connected").tag(true); Text("Battery").tag(false) }.aomSegmented()
+                    AOMSegmented("When", selection: $powerOnAC) { Text("Power connected").tag(true); Text("Battery").tag(false) }
                 }
             }
             if ["appLaunch", "appQuit", "appActive", "appInactive"].contains(systemEventKind) {
                 AOMSettingRow("Application") {
                     TextField("Application bundle ID", text: $systemEventAppID)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.aom)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
                 HStack {
@@ -665,7 +664,7 @@ struct AddTriggerSheet: View {
     private func hidRow(_ title: String, _ value: Binding<Int>, help: String? = nil) -> some View {
         AOMSettingRow(title, help: help) {
             TextField(title, value: value, format: .number)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
                 .frame(width: AOMEditorSize.numberField)
                 .multilineTextAlignment(.trailing)
         }
@@ -755,10 +754,10 @@ struct AddTriggerSheet: View {
     private var typedStringFields: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             TextField("Abbreviation, e.g. ;email", text: $typedAbbreviation)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             TextField("Replacement text (empty = run the trigger's actions)", text: $typedReplacement, axis: .vertical)
                 .lineLimit(1...6)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             HStack(spacing: AOMSpace.x2) {
                 Toggle("Placeholders", isOn: $typedPlaceholders)
                     .help("Placeholders: {clipboard}, {date}, {time}, {cursor}, {arg:…}, {choice:…}")
@@ -844,7 +843,7 @@ struct AddTriggerSheet: View {
             Text("Name")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             TextField("Enter trigger name", text: $namedTriggerName)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             AOMEditorNote("aom://trigger?name=… links ask before they run it (Run Once, Always Allow, Don't Run); Forget Link Permissions in the launcher resets the answers.")
         }
     }
@@ -1068,15 +1067,13 @@ struct MouseTriggerEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            AOMPicker("Mouse gesture", selection: $draft.family, MouseInputDraft.Family.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            .aomSegmented()
+            AOMSegmented("Mouse gesture", selection: $draft.family, MouseInputDraft.Family.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             .labelsHidden()
-            Picker("Gesture", selection: $draft.kind) {
+            AOMSegmented("Gesture", selection: $draft.kind) {
                 ForEach(draft.family.kinds) { kind in
                     Text(kind.rawValue).tag(kind)
                 }
             }
-            .aomSegmented()
             .labelsHidden()
             if !draft.kind.isScroll {
                 HStack {

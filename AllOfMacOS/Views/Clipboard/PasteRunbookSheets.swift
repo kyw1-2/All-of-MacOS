@@ -76,9 +76,9 @@ struct PasteRunbookEditor: View {
                     AOMSection("Runbook") {
                         VStack(alignment: .leading, spacing: AOMSpace.x2) {
                             TextField("Name", text: $draft.name)
-                                .textFieldStyle(.roundedBorder)
+                                .textFieldStyle(.aom)
                             TextField("Note (optional)", text: $draft.note)
-                                .textFieldStyle(.roundedBorder)
+                                .textFieldStyle(.aom)
                         }
                         .padding(AOMSpace.rowInset)
                     }
@@ -123,10 +123,10 @@ struct PasteRunbookEditor: View {
                 .padding(.top, AOMSpace.x1)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 TextField("Step name", text: binding(step.id, \.label))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .accessibilityLabel("Name of step \(index + 1)")
                 TextField("Hint (optional)", text: binding(step.id, \.hint))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .accessibilityLabel("Hint for step \(index + 1)")
                 Label(step.isText ? "Pastes text" : "Pastes a picture or files from history",
                       systemImage: step.isText ? "doc.text" : "photo")

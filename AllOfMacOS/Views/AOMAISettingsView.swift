@@ -113,9 +113,8 @@ struct AOMAISettingsView: View {
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                     Spacer()
-                    AOMPicker("Effort", selection: $effort, AOMAIConfig.Effort.allCases) { Text($0.title).tag($0) }
+                    AOMSegmented("Effort", selection: $effort, AOMAIConfig.Effort.allCases) { Text($0.title).tag($0) }
                     .labelsHidden()
-                    .aomSegmented()
                     .fixedSize()
                     .onChange(of: effort) { _, value in AOMAIConfig.effort = value }
                 }
@@ -189,7 +188,7 @@ private struct AOMAIProviderSettingsRow: View {
             if provider.needsKey || provider == .localProxy {
                 HStack {
                     SecureField(provider.needsKey ? "API key" : "API key (optional)", text: $key)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.aom)
                         .onSubmit(saveKey)
                     Button("Save", action: saveKey).disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
                     if AOMAIKeychain.hasKey(for: provider) {
@@ -202,7 +201,7 @@ private struct AOMAIProviderSettingsRow: View {
             }
             HStack {
                 TextField("Address", text: $baseURL)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .font(AOMFont.callout.monospaced())
                     .onSubmit { AOMAIConfig.setBaseURL(baseURL, for: provider) }
                 Button("Use") { AOMAIConfig.setBaseURL(baseURL, for: provider); message = "Address saved" }

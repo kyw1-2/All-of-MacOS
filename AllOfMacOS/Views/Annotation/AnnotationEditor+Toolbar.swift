@@ -343,14 +343,14 @@ extension AnnotationEditorView {
                            label: "\(Int(style.cornerRadius)) pt")
         }
         if kind == .spotlight {
-            Picker("Shape", selection: Binding(
+            AOMSegmented("Shape", selection: Binding(
                 get: { style.spotlightShape ?? .rectangle },
                 set: { style.spotlightShape = $0; applyStyleToSelection() }
             )) {
                 Label("Rectangle", systemImage: "rectangle").tag(SpotlightShape.rectangle)
                 Label("Ellipse", systemImage: "circle").tag(SpotlightShape.ellipse)
             }
-            .aomSegmented().labelsHidden().frame(width: AOMFeatureSize.barPickerWide)
+            .labelStyle(.titleOnly).labelsHidden().fixedSize()
             .help("Spotlight shape")
 
             propertySlider("Dim Opacity", value: Binding(
@@ -385,7 +385,7 @@ extension AnnotationEditorView {
                     var updated = object; updated.text = newValue; document.update(fittedText(updated))
                 }), axis: .vertical)
             .lineLimit(1)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.aom)
             .focused($textFieldFocused)
             .frame(width: 200)
             .help("Text (⌥↩ starts a new line; More Tool Options shows every line)")
@@ -395,12 +395,12 @@ extension AnnotationEditorView {
 
     @ViewBuilder
     private var eraserToolProperties: some View {
-        Picker("Eraser mode", selection: Binding(
+        AOMSegmented("Eraser mode", selection: Binding(
             get: { eraserMode },
             set: { eraserMode = $0; AnnotationSettings.setEraserMode($0) })) {
             ForEach(AnnotationEraserMode.allCases) { Text($0.title).tag($0).help($0.help) }
         }
-        .aomSegmented().labelsHidden().fixedSize()
+        .labelsHidden().fixedSize()
         .help(eraserMode.help).accessibilityLabel("Eraser mode")
         propertySlider("Size", value: Binding(get: { eraserSize },
                                               set: { eraserSize = $0; AnnotationSettings.setEraserSize($0) }),
@@ -452,7 +452,7 @@ extension AnnotationEditorView {
     @ViewBuilder
     private var redactionToolProperties: some View {
         let kind = inspectedKind
-        Picker("Redaction style", selection: Binding(
+        AOMSegmented("Redaction style", selection: Binding(
             get: { AnnotationRedactionStyle(kind: kind) ?? .pixelate },
             set: { selectRedaction($0) })) {
             ForEach(AnnotationRedactionStyle.allCases) { redaction in
@@ -460,7 +460,7 @@ extension AnnotationEditorView {
                     .help(redaction.help).tag(redaction)
             }
         }
-        .aomSegmented().labelsHidden().fixedSize()
+        .labelsHidden().fixedSize()
         .help((AnnotationRedactionStyle(kind: kind) ?? .pixelate).help)
         .accessibilityLabel("Redaction style")
         if kind.isSecureRedaction {
@@ -512,14 +512,13 @@ extension AnnotationEditorView {
             }
             AOMCardGroup("Paragraph") {
                 AOMSettingRow("Alignment", showsDivider: false) {
-                    Picker("Alignment", selection: Binding(
+                    AOMSegmented("Alignment", selection: Binding(
                         get: { style.resolvedTextAlignment },
                         set: { style.textAlignment = $0 == .left ? nil : $0; applyStyleToSelection() })) {
                         ForEach(AnnotationTextAlignment.allCases) { alignment in
                             Image(systemName: alignment.symbol).tag(alignment).help("Align \(alignment.displayName)")
                         }
                     }
-                    .aomSegmented()
                     .help("Text alignment").accessibilityLabel("Text alignment")
                 }
             }
@@ -858,7 +857,7 @@ extension AnnotationEditorView {
                 }
                 cropRect = boundedCrop(rect)
             }), format: .number.precision(.fractionLength(0)))
-            .textFieldStyle(.roundedBorder).frame(width: AOMFeatureSize.barPickerNarrow - AOMSpace.x5).accessibilityLabel(label)
+            .textFieldStyle(.aomCompact).frame(width: AOMFeatureSize.barPickerNarrow - AOMSpace.x5).accessibilityLabel(label)
     }
 
     func boundedCrop(_ rect: CGRect) -> CGRect {

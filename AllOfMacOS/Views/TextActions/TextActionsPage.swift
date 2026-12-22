@@ -113,8 +113,7 @@ struct TextActionsPage: View {
             Section("Actions") {
                 ForEach(settings.actions) { action in
                     AOMListRow(action.id.title, dimmed: !action.isOn) {
-                        Image(systemName: action.id.symbol)
-                            .font(AOMFont.body.weight(.medium))
+                        AOMIconTile(action.id.symbol, tint: action.id.tint, active: action.isOn)
                     } trailing: {
                         Toggle(action.id.title, isOn: switchBinding(action.id))
                             .disabled(!settings.isOn)
@@ -188,12 +187,12 @@ struct TextActionsPage: View {
             List(selection: listSelection(actions: false)) {
                 Section("Bar and Apps") {
                     AOMListRow("Selection Bar", detail: settings.isOn ? "On" : "Off") {
-                        Image(systemName: "character.cursor.ibeam")
+                        AOMIconTile("character.cursor.ibeam", tint: .teal, active: settings.isOn)
                     }
                     .tag(TextActionsPageItem.bar)
                     AOMListRow("Excluded Apps", detail: settings.excludedApps.isEmpty ? "None"
                                                          : TextActionsExcludedAppsDetail.count(settings.excludedApps.count)) {
-                        Image(systemName: "hand.raised")
+                        AOMIconTile("hand.raised.fill", tint: .red)
                     }
                     .tag(TextActionsPageItem.excludedApps)
                     ClickHintsListRow()

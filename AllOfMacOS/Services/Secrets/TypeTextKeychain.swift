@@ -109,7 +109,7 @@ struct TypeTextKeychainEditor: View {
             AOMSettingRow("Keychain item", detail: exists ? "Stored in the login Keychain" : "Not in the Keychain yet: Store Value…",
                           symbol: exists ? "key.fill" : "key") {
                 TextField("Name", text: $name)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .frame(width: AOMRowControlMetrics.fieldWidth)
                     .onSubmit(rename)
             }
@@ -157,9 +157,9 @@ struct TypeTextKeychainEditor: View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             Text("Store in the Keychain").font(AOMFont.section)
             TextField("Name", text: $name)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             SecureField("Value", text: $value)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             Text("Only the name is saved in the preset.")
                 .aomText(AOMFont.caption, AOMColor.textGuide)
             HStack {

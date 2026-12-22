@@ -114,12 +114,12 @@ struct MenuBarGeneralPane: View {
             AOMSettingRow("Menu bar item spacing", detail: spacingMessage ?? "Tighter spacing fits more beside the notch", symbol: "arrow.left.and.right") {
                 HStack(spacing: 6) {
                     if spacingBusy { ProgressView().controlSize(.small) }
-                    Picker("Spacing", selection: Binding(get: { spacing }, set: { changeSpacing($0) })) {
+                    AOMSegmented("Spacing", selection: Binding(get: { spacing }, set: { changeSpacing($0) })) {
                         ForEach(SystemToolsModel.MenuBarSpacing.allCases, id: \.self) { choice in
                             Text(choice.title.components(separatedBy: " — ").first ?? choice.title).tag(choice)
                         }
                     }
-                    .aomSegmented().labelsHidden().fixedSize()
+                    .labelsHidden().fixedSize()
                     .disabled(spacingBusy)
                 }
             }
@@ -480,11 +480,10 @@ struct MenuBarWeatherPane: View {
                         Spacer(minLength: 4)
                         Button(weather.city == nil ? "Choose…" : "Change…") { MenuBarWeather.openCityPicker() }.controlSize(.small)
                     }
-                    Picker("Units", selection: $weather.unit) {
+                    AOMSegmented("Units", selection: $weather.unit) {
                         Text("°C").tag(MenuBarWeather.Unit.celsius)
                         Text("°F").tag(MenuBarWeather.Unit.fahrenheit)
                     }
-                    .aomSegmented()
                     HStack {
                         Button("Refresh") { weather.refresh(force: true) }
                             .controlSize(.small)
@@ -615,11 +614,10 @@ struct MenuBarAOMMenuPane: View {
         let plan = AOMPanelPreviewPlan(ids: ids.filter { index[$0] != nil },
                                        columns: menuStore.layout.effectivePanelColumns, running: running)
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            Picker("Preview", selection: $running) {
+            AOMSegmented("Preview", selection: $running) {
                 Text("Idle").tag(false)
                 Text("Keep Awake").tag(true)
             }
-            .aomSegmented()
             .controlSize(.small)
             if running {
                 Label("Keep Awake has its own session row", systemImage: "cup.and.saucer")

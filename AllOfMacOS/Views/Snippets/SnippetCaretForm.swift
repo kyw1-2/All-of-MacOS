@@ -240,7 +240,7 @@ struct SnippetCaretFormView: View {
         switch field.kind {
         case .text:
             TextField(field.name, text: binding(field.name))
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
                 .focused($focused, equals: field.name)
                 .onAppear { if first { focused = field.name } }
         case .choice(let options, _):

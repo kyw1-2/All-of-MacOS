@@ -584,11 +584,10 @@ struct ProcessReviewSheet: View {
                 Text(review.title).font(AOMFont.title)
                 Spacer()
                 if let sort = review.sort {
-                    Picker("Sort", selection: Binding(get: { sort }, set: onSort)) {
+                    AOMSegmented("Sort", selection: Binding(get: { sort }, set: onSort), fills: true) {
                         Text("CPU").tag(ProcessTools.Order.cpu)
                         Text("Memory").tag(ProcessTools.Order.memory)
                     }
-                    .aomSegmented()
                     .labelsHidden()
                     .frame(width: 160)
                 }

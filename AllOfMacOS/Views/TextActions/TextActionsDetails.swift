@@ -196,11 +196,10 @@ struct TextActionsBarDetail: View {
     }
 
     private var placement: some View {
-        Picker("Position", selection: $settings.position) {
+        AOMSegmented("Position", selection: $settings.position) {
             Text("Above").tag(TextActionBarPosition.above)
             Text("Below").tag(TextActionBarPosition.below)
         }
-        .aomSegmented()
         .fixedSize()
         .accessibilityLabel("Position relative to selection")
     }
@@ -291,7 +290,7 @@ struct TextActionDetail: View {
                 if settings.searchEngine == .custom {
                     AOMSettingRow("Address", detail: customDetail) {
                         TextField("Address", text: $settings.customSearchURL, prompt: Text("https://example.com/?q={query}"))
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(.aom)
                             .frame(width: AOMRowControlMetrics.fieldWidth)
                     }
                 }
@@ -330,7 +329,7 @@ struct TextActionDetail: View {
                 AOMSettingRow("Custom AI instruction", detail: "Use {text} where the selection should appear. Without it, text is appended.") {
                     TextField("e.g. Explain in Korean: {text}", text: $settings.customChatGPTPrompt, axis: .vertical)
                         .lineLimit(2...4)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.aom)
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
             }

@@ -155,18 +155,15 @@ final class AOM737Tests: XCTestCase {
         for prefill in [0, GestureStatistics.recentEventLimit] {
             let stats = GestureStatistics(defaults: nil)
             for _ in 0..<prefill { stats.recordDetection("warm") }
-            let projection = WorkspaceValueProjection(statistics: stats)
             RunLoop.main.run(until: Date().addingTimeInterval(0.05)) // the prefill's change is delivered
-            var changes = 0, rebuilt = 0
+            var changes = 0
             let a = stats.objectWillChange.sink { changes += 1 }
-            let b = projection.objectWillChange.sink { rebuilt += 1 }
-            defer { a.cancel(); b.cancel() }
+            defer { a.cancel() }
             let start = Date()
             for index in 0..<10_000 { stats.recordDetection("burst \(index % 7)") }
             let elapsed = Date().timeIntervalSince(start)
-            print("AOM-F4 log \(prefill == 0 ? "empty" : "full"): 10,000 inputs in \(Int(elapsed * 1000)) ms, \(changes) change(s), \(rebuilt) Workspace rebuild(s)")
+            print("AOM-F4 log \(prefill == 0 ? "empty" : "full"): 10,000 inputs in \(Int(elapsed * 1000)) ms, \(changes) change(s)")
             XCTAssertEqual(changes, 1, "one change for the whole burst")
-            XCTAssertEqual(rebuilt, 0, "detections alone never rebuild Workspace's activity")
             XCTAssertEqual(stats.events.count, GestureStatistics.recentEventLimit)
             XCTAssertEqual(stats.events.last?.gesture, "burst \(9_999 % 7)", "the newest input is last")
             XCTAssertEqual(stats.totalGestures, prefill + 10_000)

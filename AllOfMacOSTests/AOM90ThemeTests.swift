@@ -127,17 +127,40 @@ final class AOM90ThemeTests: XCTestCase {
         XCTAssertLessThan(Self.rgb(hover).r, Self.rgb(AOMThemePalette.resolved(.group, dark: false, increased: false)).r)
     }
 
-    /// Page margins and section gaps grow; cards round to 16, panels to 22.
+    /// Page margins and section gaps grow; every button and field is a
+    /// capsule and a card is rounder than anything inside it.
     func testNineOhSpacingAndRadii() {
         XCTAssertEqual(AOMSpace.pageMargin, 28)
         XCTAssertEqual(AOMSpace.sectionGap, 32)
-        XCTAssertEqual(AOMRadius.panel, 22)
-        XCTAssertEqual(AOMRadius.tile, 16)
-        XCTAssertEqual(AOMRadius.card, 16)
-        XCTAssertEqual(AOMRadius.object, 16)
-        XCTAssertEqual(AOMRadius.islandExpanded, 28)
+        for size in [ControlSize.mini, .small, .regular, .large, .extraLarge] {
+            XCTAssertEqual(AOMButtonMetrics.radius(size), AOMButtonMetrics.height(size) / 2)
+        }
+        let steps = [AOMRadius.keycap, AOMRadius.control, AOMRadius.well, AOMRadius.dropZone, AOMRadius.object, AOMRadius.card, AOMRadius.hero]
+        XCTAssertEqual(steps, steps.sorted())
+        XCTAssertGreaterThanOrEqual(AOMRadius.card, 20)
+        XCTAssertGreaterThanOrEqual(AOMSpace.rowInset, 16, "nothing in a row reaches into a card's round corner")
+        XCTAssertEqual(AOMRadius.concentric(AOMRadius.card, inset: 4), AOMRadius.card - 4)
         XCTAssertEqual(AOMSize.windowMinWidth, 980)
         XCTAssertEqual(AOMMotion.islandTransientSeconds, 1.6)
+    }
+
+    /// Guide text keeps 4.5:1 on every page's own light, where the header
+    /// starts under the toolbar, in Light and Dark.
+    func testTextReadsOnEveryPagesWash() {
+        AOMThemePalette.use(.standard)
+        // The toolbar and the page's top margin are above the first words.
+        let down = Double((52 + AOMSpace.pageTop) / AOMTint.washHeight)
+        for dark in [false, true] {
+            let ground = Self.rgb(AOMThemePalette.resolved(.canvas, dark: dark, increased: false))
+            let ink = Self.rgb(AOMThemePalette.resolved(.textGuide, dark: dark, increased: false))
+            let alpha = AOMTint.washAlpha(dark: dark) * (1 - down)
+            for tint in AOMMainTab.allCases.compactMap(\.identity.tint) + AOMDaySky.Phase.allCases.map(AOMTint.daylight) {
+                let light = dark ? tint.bottom : tint.top
+                func mixed(_ base: Double, _ shift: UInt32) -> Double { base + (Double(light >> shift & 0xFF) / 255 - base) * alpha }
+                let page = AOMRGB(mixed(ground.r, 16), mixed(ground.g, 8), mixed(ground.b, 0))
+                XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(ink, page), 4.5, "\(String(light, radix: 16)) dark: \(dark)")
+            }
+        }
     }
 
     /// Every tool has its own tile, and a tile's light comes from above.

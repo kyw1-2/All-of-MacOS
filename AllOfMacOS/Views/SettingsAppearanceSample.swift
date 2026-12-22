@@ -95,12 +95,11 @@ struct AppearanceSampleRow: View {
     }
 
     private var picker: some View {
-        Picker(Self.title, selection: Binding(get: { Choice(rawValue: appearance) ?? .system },
+        AOMSegmented(Self.title, selection: Binding(get: { Choice(rawValue: appearance) ?? .system },
                                               set: { choose($0) })) {
             ForEach(Choice.allCases) { choice in Text(choice.title).tag(choice) }
         }
         .labelsHidden()
-        .aomSegmented()
         .fixedSize()
         .accessibilityLabel(Self.title)
     }

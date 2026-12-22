@@ -181,10 +181,10 @@ private struct ScrollSessionView: View {
                     .accessibilityLabel("Cancel scrolling capture")
             }
             HStack {
-                Picker("Direction", selection: $session.direction) {
+                AOMSegmented("Direction", selection: $session.direction) {
                     Text("Vertical").tag(ScrollingCaptureService.Direction.vertical)
                     Text("Horizontal").tag(ScrollingCaptureService.Direction.horizontal)
-                }.aomSegmented().disabled(!session.canChangeDirection)
+                }.disabled(!session.canChangeDirection)
             }
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.black.opacity(0.12))

@@ -243,7 +243,7 @@ struct TriggerConfigView: View {
             ConfigSection("Named trigger", systemImage: "arrow.triangle.branch",
                           help: "Other automations run this one with the Run Named Trigger action, by this exact name.") {
                 TextField("Callable name", text: Binding(get: { currentName }, set: { value in update { $0.input = .namedTrigger(value) } }))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
             }
         }
 
@@ -501,7 +501,7 @@ struct ActionConfigView: View {
             AOMEditorGroup("Named trigger to run",
                            help: "Create reusable macros in Other Triggers. This step waits until the called macro finishes; recursive calls fail safely.") {
                 TextField("Exact callable name", text: stringParameter(\.namedTriggerName))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                 Menu("Choose Named Trigger") {
                     ForEach(appState.currentPreset.triggers.filter { if case .namedTrigger = $0.input { return true }; return false }) { named in
                         if case .namedTrigger(let name) = named.input {
@@ -515,12 +515,12 @@ struct ActionConfigView: View {
             AOMEditorGroup("Window layout",
                            help: "Use the same name to save and restore. Only identifiable open windows on connected displays are restored.") {
                 TextField("Saved layout name", text: stringParameter(\.windowLayoutName))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
             }
         case .showHUD:
             AOMEditorGroup("HUD message") {
                 TextField("Message", text: stringParameter(\.hudText))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
             }
         case .showCheatSheet:
             AOMEditorGroup("Cheat sheet") {
@@ -534,9 +534,9 @@ struct ActionConfigView: View {
             AOMEditorGroup("Set workflow variable",
                            help: "Variable values are shared across triggers and persist across restarts. 128 variables maximum; values up to 512 characters.") {
                 TextField("Name (letters, numbers, underscore)", text: stringParameter(\.variableName))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                 TextField("String value", text: stringParameter(\.variableValue))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                 AOMEditorNote("Do not store passwords.", tone: .warning)
             }
         case .ifElse:
@@ -586,7 +586,7 @@ struct ActionConfigView: View {
         case .openURL:
             AOMEditorGroup("URL", help: "{{var:name}} inserts a workflow variable, for example a script's output.") {
                 TextField("https://…", text: $url)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .onChange(of: url) { _, newValue in
                         saveAction { $0.parameters.url = newValue }
                     }
@@ -626,7 +626,7 @@ struct ActionConfigView: View {
             }
             if (action.parameters.conditionKind ?? "variable") == "variable" {
                 TextField("Variable name", text: stringParameter(\.variableName))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
             }
             Picker("Comparison", selection: Binding(get: { action.parameters.conditionOperator ?? "equals" }, set: { op in
                 saveAction { $0.parameters.conditionOperator = op }
@@ -636,7 +636,7 @@ struct ActionConfigView: View {
                 }
             }
             TextField("Compare to", text: stringParameter(\.conditionValue))
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             let thenCount = action.parameters.children?.count ?? 0
             let elseCount = action.parameters.elseChildren?.count ?? 0
             AOMEditorNote("Then: \(thenCount) step\(thenCount == 1 ? "" : "s") · Else: \(elseCount) step\(elseCount == 1 ? "" : "s")")
@@ -734,14 +734,14 @@ struct ActionConfigView: View {
                 .aomRowInset()
             AOMSettingRow("Output variable", detail: "Optional, up to 55 characters") {
                 TextField("Output variable (optional, up to 55 characters)", text: stringParameter(\.scriptResultVariable))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .frame(width: AOMRowControlMetrics.fieldWidth)
             }
             AOMSettingRow("Execution timeout", detail: "Seconds") {
                 TextField("30", value: Binding(get: { action.parameters.scriptTimeoutSeconds ?? 30 }, set: { value in
                     saveAction { $0.parameters.scriptTimeoutSeconds = min(120, max(0.1, value)) }
                 }), format: .number)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .frame(width: AOMEditorSize.numberField)
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel("Execution timeout in seconds")
@@ -771,7 +771,7 @@ struct ActionConfigView: View {
         AOMEditorGroup("Application") {
             HStack(spacing: AOMSpace.x2) {
                 TextField("Application name or bundle ID", text: $applicationName)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .onChange(of: applicationName) { _, newValue in
                         saveAction {
                             if $0.parameters.applicationName != newValue { $0.parameters.applicationPath = nil }
@@ -822,7 +822,7 @@ struct ActionConfigView: View {
         }
         AOMEditorGroup("Target app", help: "A named app must already be running. Delivery uses its process ID; app support for background shortcuts varies.") {
             TextField("Target app bundle ID (empty = focused app)", text: stringParameter(\.targetApplicationBundleID))
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
         }
     }
 
@@ -834,9 +834,9 @@ struct ActionConfigView: View {
                        detail: (action.parameters.label ?? "").isEmpty ? "Optional" : (action.parameters.label ?? ""),
                        isExpanded: $showsLabel) {
             TextField("Name shown in the list", text: stringParameter(\.label))
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             TextField("Note", text: stringParameter(\.notes), axis: .vertical).lineLimit(2...4)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
         }
     }
 
@@ -953,7 +953,7 @@ struct ActionConfigView: View {
     private func conditionField(_ title: String, prompt: String, key: WritableKeyPath<ActionParameters, String?>) -> some View {
         AOMSettingRow(title) {
             TextField(prompt, text: stringParameter(key))
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
                 .frame(width: AOMRowControlMetrics.fieldWidth)
                 .accessibilityLabel(title)
         }
@@ -966,7 +966,7 @@ struct ActionConfigView: View {
                     TextField("Value", value: Binding(get: { action.parameters[keyPath: key] ?? range.lowerBound }, set: { value in
                         saveAction { $0.parameters[keyPath: key] = min(range.upperBound, max(range.lowerBound, value)) }
                     }), format: .number)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.aom)
                         .frame(width: AOMEditorSize.numberField)
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel("\(title) value")
@@ -988,7 +988,7 @@ struct ActionConfigView: View {
             TextField("0", value: Binding(get: { action.parameters[keyPath: key] ?? defaultValue }, set: { value in
                 saveAction { $0.parameters[keyPath: key] = min(60000, max(0, value)) }
             }), format: .number)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
                 .frame(width: AOMEditorSize.numberField)
                 .multilineTextAlignment(.trailing)
                 .accessibilityLabel(title)
@@ -1050,7 +1050,7 @@ struct SoundOutputConfig: View {
                        help: "For AirPlay, enter the exact room name. Sound settings opens briefly to connect and closes after confirmation.") {
             TextField("Device or AirPlay room name (e.g. Bedroom)", text: Binding(
                 get: { name }, set: { name = $0; save($0, nil) }))
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             HStack(spacing: AOMSpace.x2) {
                 Menu("Choose Connected Device") {
                     ForEach(devices.filter { $0.name != "AirPlay" }) { device in
@@ -1091,7 +1091,7 @@ struct ScreenTextTriggerRows: View {
     var body: some View {
         AOMSettingRow("Text") {
             TextField("Text to look for", text: $text)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
                 .frame(width: AOMRowControlMetrics.fieldWidth)
                 .onSubmit { save(text, interval, area) }
         }

@@ -66,7 +66,7 @@ struct TwoFactorView: View {
         VStack(spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
                 TextField("Find an account", text: $filter)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .onSubmit { if let top = shown.first { copy(top) } }
                 Button { adding = true } label: { Label("Add", systemImage: "plus") }
                     .popover(isPresented: $adding, arrowEdge: .bottom) { addForm }
@@ -111,8 +111,8 @@ struct TwoFactorView: View {
                 .aomPrimaryButton().controlSize(.large).disabled(scanning)
                 .help("Reads the QR codes on the screen under the pointer")
             Text("Or paste a link").aomText(AOMFont.callout, AOMColor.textGuide)
-            TextField("otpauth:// link or secret", text: $link).textFieldStyle(.roundedBorder)
-            TextField("Name", text: $name).textFieldStyle(.roundedBorder)
+            TextField("otpauth:// link or secret", text: $link).textFieldStyle(.aom)
+            TextField("Name", text: $name).textFieldStyle(.aom)
             Button("Add") { add() }.disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .padding(AOMSpace.x4)

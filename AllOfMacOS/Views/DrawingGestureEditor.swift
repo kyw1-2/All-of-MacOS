@@ -186,7 +186,7 @@ struct DrawingPatternComposer: View {
                     .disabled(samples.isEmpty)
             }
             TextField("Drawing name", text: $name)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             HStack {
                 Text("Required recognition certainty")
                     .font(AOMFont.caption)

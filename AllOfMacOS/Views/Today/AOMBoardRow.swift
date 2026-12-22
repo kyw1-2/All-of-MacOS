@@ -41,7 +41,7 @@ struct AOMBoardRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title)
-                        .font(compact ? AOMFont.body : AOMFont.headline)
+                        .font(compact ? AOMFont.body.weight(.medium) : AOMFont.headline.weight(.semibold))
                         .foregroundStyle(past ? AOMColor.textGuide : AOMColor.text)
                         .lineLimit(1)
                     if !item.detail.isEmpty {

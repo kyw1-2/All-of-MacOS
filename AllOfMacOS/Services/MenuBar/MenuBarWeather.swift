@@ -41,6 +41,8 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     static let displayKey = "AOMWeather.display"
     static let unitKey = "AOMWeather.unit"
     static let maxAge: TimeInterval = 30 * 60
+    /// Now and the next twelve hours, in the menu's card.
+    nonisolated static let hoursAhead = 13
     static let recentKey = "AOMWeather.recent.v1"
 
     /// The last three cities chosen, newest first (Gemini 7.6 idea).
@@ -80,6 +82,7 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     /// Bumped when the city or unit changes: an older reply is dropped.
     private var generation = 0
     private var waitUntil: Date?
+    private var triedAt: Date?
 
     override init() {
         let defaults = UserDefaults.standard
@@ -235,6 +238,19 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         }
     }
 
+    /// 9.0: Today keeps the reading fresh while it is on screen, with the menu
+    /// bar module on or off: at most one try in five minutes, and one at once
+    /// for a reading saved before it had the whole day. Nothing is asked
+    /// before a city is chosen.
+    func refreshForToday(now: Date = Date()) {
+        guard city != nil, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        if let triedAt, now.timeIntervalSince(triedAt) < 300 { return }
+        let whole = reading?.timeline != nil
+        if whole, Self.isFresh(reading, city: city, unit: unit, now: now) { return }
+        triedAt = now
+        refresh(force: !whole)
+    }
+
     // MARK: Pure parts
 
     /// Seconds or an HTTP date; at least a minute, at most a day.
@@ -267,8 +283,15 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         let daily = object["daily"] as? [String: Any]
         func first(_ key: String) -> Double? { ((daily?[key] as? [Any])?.first as? NSNumber)?.doubleValue }
         let hourly = object["hourly"] as? [String: Any]
-        let hours = (hourly?["temperature_2m"] as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue }
-        let rain = (hourly?["precipitation_probability"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue }
+        // 9.0: the answer starts yesterday; what comes next starts at the hour
+        // the reading was taken in ("2026-12-22T14:15" → "2026-12-22T14").
+        let hourTimes = (hourly?["time"] as? [Any])?.compactMap { $0 as? String } ?? []
+        let from = (current["time"] as? String).flatMap { now in hourTimes.firstIndex { $0.prefix(13) >= now.prefix(13) } } ?? 0
+        func upcoming(_ key: String) -> [Double]? {
+            (hourly?[key] as? [Any]).map { Array($0.dropFirst(from).prefix(Self.hoursAhead)).compactMap { ($0 as? NSNumber)?.doubleValue } }
+        }
+        let hours = upcoming("temperature_2m")
+        let rain = upcoming("precipitation_probability")?.map { Int($0) }
         var reading = WeatherReading(cityID: city.id, temperature: temperature,
                               feelsLike: (current["apparent_temperature"] as? NSNumber)?.doubleValue,
                               code: (current["weather_code"] as? NSNumber)?.intValue ?? 0,
@@ -296,7 +319,9 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
                                code: codes.indices.contains(index) ? Int(codes[index] ?? 0) : 0,
                                isDay: days.indices.contains(index) ? (days[index] ?? 1) == 1 : true)
         }
-        reading.hours = hourRows.isEmpty ? nil : hourRows
+        let ahead = Array(hourRows.dropFirst(from).prefix(Self.hoursAhead))
+        reading.hours = ahead.isEmpty ? nil : ahead
+        reading.timeline = hourRows.isEmpty ? nil : hourRows
         let dates = strings(daily, "time"), highs = numbers(daily, "temperature_2m_max"), lows = numbers(daily, "temperature_2m_min")
         let dayCodes = numbers(daily, "weather_code"), dayRain = numbers(daily, "precipitation_probability_max")
         let dayRows: [WeatherDay] = dates.indices.compactMap { index in
@@ -406,6 +431,9 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     // MARK: Item and menu
 
     private func updateItem() {
+        // 9.0: Today reads the weather too; with the module off nothing of it
+        // belongs in the menu bar.
+        guard running else { return }
         if Self.showsInAOMIcon {
             let text = city == nil ? nil : Self.line(current, fields: fields).text
             let next = text.map { AOMStatusItemWidth.stable($0, key: "weather") }
@@ -510,6 +538,17 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
                         rain: [0, 0, 10, 20, 40, 60, 40, 20, 10, 0, 0, 0, 0][index], code: [0, 1, 2, 3, 61, 61, 3, 2, 1, 0, 0, 0, 0][index],
                         isDay: index < 2)
         }
+        // Today's bar: a whole day on this Mac's clock, whatever the date.
+        let zone = TimeZone(identifier: seoul.timezone) ?? .current
+        let start = Calendar.current.startOfDay(for: Date())
+        let stamp = AOMFormatters.date("yyyy-MM-dd'T'HH:mm", timeZone: zone)
+        let warmth: [Double] = [-4, -4, -5, -5, -6, -6, -6, -6, -5, -3, -1, 1, 3, 4, 5, 5, 4, 2, 1, 0, -1, -2, -3, -4, -5]
+        let timeline = warmth.indices.map { hour in
+            WeatherHour(time: stamp.string(from: start.addingTimeInterval(Double(hour) * 3600)), temperature: warmth[hour],
+                        rain: (14...16).contains(hour) ? 60 : 0,
+                        code: (14...16).contains(hour) ? 61 : [12, 13, 18, 19].contains(hour) ? 2 : hour == 17 ? 3 : 0,
+                        isDay: (8..<18).contains(hour))
+        }
         let days = [("2026-11-22", 0, 9.1, -1.2, 10), ("2026-11-23", 61, 7.4, 0.8, 70), ("2026-11-24", 3, 5.0, -2.5, 20),
                     ("2026-11-25", 71, 1.2, -6.1, 60), ("2026-11-26", 1, 3.3, -4.8, 0), ("2026-11-27", 2, 6.0, -1.0, 10),
                     ("2026-11-28", 0, 8.2, 0.4, 0)].map { WeatherDay(date: $0.0, code: $0.1, high: $0.2, low: $0.3, rain: $0.4) }
@@ -524,8 +563,24 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         sample.sunset = "2026-11-22T17:16"
         sample.hours = hours
         sample.days = days
+        sample.timeline = timeline
         reading = sample
         problem = nil
+    }
+
+    /// Today's previews: the same city, with "now" taken from the sampled day.
+    func loadTodaySample(now: Date = Date()) {
+        loadSample()
+        guard var sample = reading, let city, let rows = sample.timeline,
+              let row = WeatherTimeline.hours(rows, zone: TimeZone(identifier: city.timezone) ?? .current, day: now)[Calendar.current.component(.hour, from: now)]
+        else { return }
+        sample.temperature = row.temperature
+        sample.feelsLike = row.temperature - 3
+        sample.code = row.code
+        sample.isDay = row.isDay
+        sample.high = rows.map(\.temperature).max()
+        sample.low = rows.map(\.temperature).min()
+        reading = sample
     }
 
     @objc private func pickUnit(_ sender: NSMenuItem) { unit = Unit(rawValue: sender.representedObject as? String ?? "") ?? unit }

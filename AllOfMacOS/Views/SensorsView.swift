@@ -131,7 +131,7 @@ private struct FanCurveEditor: View {
                     TextField("RPM", value: $curve.points[index].rpm, format: .number.grouping(.never))
                     Text("RPM")
                 }
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
             }
             HStack {
                 Button("Reset Values") { curve = .standard }

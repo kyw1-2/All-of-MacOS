@@ -16,8 +16,8 @@ import SwiftUI
 // MARK: - Feature sizes
 
 enum AOMFeatureSize {
-    /// Filter and scope chips: one small control plus its 1 pt edge, 22 pt.
-    static let chip: CGFloat = 22
+    /// Filter and scope chips: one small button high.
+    static let chip: CGFloat = 26
     /// Pinboard and filter dots inside chips.
     static let chipDot: CGFloat = 8
     /// App icons inside chips.
@@ -222,7 +222,7 @@ struct AOMFilterChip: View {
             }
             .font(AOMFont.callout.weight(selected ? .semibold : .medium))
             .foregroundStyle(selected ? onAccentText : (hovering ? AOMColor.text : AOMColor.textSecondary))
-            .padding(.horizontal, AOMSpace.x2)
+            .padding(.horizontal, AOMSpace.x3)
             .frame(maxWidth: expands ? .infinity : nil)
             .frame(height: AOMFeatureSize.chip)
             .background {

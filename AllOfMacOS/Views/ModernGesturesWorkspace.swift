@@ -460,12 +460,11 @@ struct ModernGesturesWorkspace: View {
                 .help("Filter the list without changing where an automation applies. Now: " + scopeTitle)
                 inputFilter(page.scoped)
                 Spacer(minLength: 0)
-                Picker("Layout", selection: $viewMode) {
+                AOMSegmented("Layout", selection: $viewMode) {
                     Label("List", systemImage: "list.bullet").tag(ViewMode.list)
                     Label("Table", systemImage: "tablecells").tag(ViewMode.table)
                 }
                 .labelStyle(.iconOnly)
-                .aomSegmented()
                 .labelsHidden()
                 .fixedSize()
                 .accessibilityLabel("Automation layout")
@@ -1194,7 +1193,7 @@ struct ModernGesturesWorkspace: View {
                     TextField("Name", text: Binding(get: { memory.name.wrappedValue ?? "" },
                                                     set: { memory.name.wrappedValue = $0 }),
                               prompt: Text(trigger.input.displayName))
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.aom)
                         .font(AOMFont.pageTitle)
                         .focused($nameFieldFocused)
                         .task(id: visible) {
@@ -1305,10 +1304,8 @@ struct ModernGesturesWorkspace: View {
         let peers = inputs.others(trigger)
         return VStack(alignment: .leading, spacing: AOMSpace.x3) {
             HStack(spacing: AOMSpace.x2) {
-                Image(systemName: AOMTriggerGlyph.symbol(name: trigger.input.displayName, category: trigger.input.category))
-                    .font(AOMFont.pageTitle)
-                    .frame(width: AOMIcon.hitArea)
-                    .accessibilityHidden(true)
+                AOMIconTile(AOMTriggerGlyph.symbol(name: trigger.input.displayName, category: trigger.input.category),
+                            tint: trigger.input.category.tint, size: AOMIcon.actionTile, active: trigger.isEnabled)
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
                     Text("When").font(AOMFont.callout.weight(.semibold))
                         .foregroundStyle(AOMColor.textGuide)
@@ -1398,11 +1395,10 @@ struct ModernGesturesWorkspace: View {
                             help: "Steps run from top to bottom. Select a step to edit it.") {
                 // 7.0: the same steps as a WHEN → IF → DO recipe (Shortcuts, Hazel).
                 if !rows.isEmpty {
-                    Picker("View", selection: $showsRecipe) {
+                    AOMSegmented("View", selection: $showsRecipe) {
                         Text("Steps").tag(false)
                         Text("Recipe").tag(true)
                     }
-                    .aomSegmented()
                     .labelsHidden()
                     .fixedSize()
                     .help("Recipe: when, if and then on one spine, with branches and the last run")

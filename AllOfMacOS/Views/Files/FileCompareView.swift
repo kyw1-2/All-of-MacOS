@@ -483,11 +483,10 @@ struct FileCompareView: View {
 
     private var imageCard: some View {
         AOMSection("Pictures", padding: AOMSpace.cardPadding, fillsHeight: true, accessory: {
-            Picker("View", selection: $showDifference) {
+            AOMSegmented("View", selection: $showDifference) {
                 Text("Blend").tag(false)
                 Text("Difference").tag(true)
             }
-            .aomSegmented()
             .labelsHidden()
             .fixedSize()
         }, content: {

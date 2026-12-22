@@ -1,7 +1,7 @@
 import AOMCore
 import SwiftUI
 
-/// 9.0: the day from 09 to 24 as one short band of coloured blocks with a
+/// 9.0: the day from 06 to 24 as one short band of coloured blocks with a
 /// line at now — the menu bar's Now page. Today draws the full one on its
 /// sky (`AOMSkyCard`); both read `AOMDayRibbon`.
 struct AOMDayRibbonView: View {
@@ -35,7 +35,7 @@ struct AOMDayRibbonView: View {
         }
         .frame(height: AOMSize.ribbonMini)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Today from 09 to 24")
+        .accessibilityLabel("Today from 06 to 24")
     }
 
     /// The colour of a kind: classes blue, focus indigo, events orange,

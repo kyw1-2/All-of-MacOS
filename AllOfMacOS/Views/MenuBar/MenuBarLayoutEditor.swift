@@ -471,7 +471,7 @@ struct MenuBarLayoutEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Save Preset").font(AOMFont.title)
             Text("Keeps which section every app is in.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-            TextField("Preset name (e.g. Work, Presenting)", text: $presetName).textFieldStyle(.roundedBorder).frame(width: 300)
+            TextField("Preset name (e.g. Work, Presenting)", text: $presetName).textFieldStyle(.aom).frame(width: 300)
             HStack {
                 Spacer()
                 Button("Cancel") { naming = false }.keyboardShortcut(.cancelAction)
@@ -1021,7 +1021,7 @@ struct MenuBarItemSettingsList: View {
 
     private func itemRow(_ entry: MenuBarLayoutItem) -> some View {
         let artwork = model.artwork
-        return HStack(spacing: AOMSpace.rowInset) {
+        return HStack(spacing: AOMSpace.rowGap) {
             ZStack {
                 RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).fill(artwork.background)
                 artwork.picture(entry, height: 16)

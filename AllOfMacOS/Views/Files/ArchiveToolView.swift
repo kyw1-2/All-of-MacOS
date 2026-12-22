@@ -145,11 +145,10 @@ struct ArchiveToolView: View {
                             ? "Files keep the archive's download mark, so Gatekeeper still checks them. Entries that would land outside the folder, and links, are left out and named."
                             : "ZIP can carry an AES-256 password; 7z and tar.xz have none here. The archive is readable by you alone when it has a password.",
                         helpTopic: "Archives", showsStatus: model.busy || model.message != nil) {
-            Picker("Mode", selection: $tab) {
+            AOMSegmented("Mode", selection: $tab) {
                 Text("Open").tag(0)
                 Text("Create").tag(1)
             }
-            .aomSegmented()
             .labelsHidden()
             .fixedSize()
             if tab == 0 { openBar } else { createBar }
@@ -206,7 +205,7 @@ struct ArchiveToolView: View {
             if model.needsPassword || !model.password.isEmpty {
                 AOMNotice(.info, "This archive is protected") {
                     SecureField("Password", text: $model.password)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.aom)
                         .frame(width: 200)
                         .onSubmit { model.load() }
                     Button("Unlock") { model.load() }
@@ -289,7 +288,7 @@ struct ArchiveToolView: View {
             HStack(spacing: AOMSpace.x2) {
                 Text("Password").font(AOMFont.body).foregroundStyle(AOMColor.textSecondary)
                 SecureField(model.format.supportsPassword ? "Optional" : "Not for \(model.format.title)", text: $model.newPassword)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .frame(maxWidth: 260)
                     .disabled(!model.format.supportsPassword)
                 Spacer(minLength: 0)

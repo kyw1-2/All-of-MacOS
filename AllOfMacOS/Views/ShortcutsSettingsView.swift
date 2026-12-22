@@ -582,8 +582,7 @@ private struct LauncherDensityChoices: View {
                     .accessibilityAddTraits(.aomSelected(active, base: .isButton))
                 }
             }
-            AOMPicker("Row size", selection: $density, AOMLauncherDensity.allCases) { Text($0.title).tag($0) }
-            .aomSegmented()
+            AOMSegmented("Row size", selection: $density, AOMLauncherDensity.allCases) { Text($0.title).tag($0) }
         }
         .padding(AOMSpace.x2)
         .accessibilityElement(children: .contain)

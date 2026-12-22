@@ -20,7 +20,9 @@ struct WeatherProvider {
             parts.queryItems = [.init(name: "latitude", value: String(city.latitude)), .init(name: "longitude", value: String(city.longitude)),
                                 .init(name: "current", value: "temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,wind_speed_10m,wind_direction_10m,uv_index"),
                                 .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"),
-                                .init(name: "hourly", value: "temperature_2m,precipitation_probability,weather_code,is_day"), .init(name: "forecast_hours", value: "13"),
+                                .init(name: "hourly", value: "temperature_2m,precipitation_probability,weather_code,is_day"),
+                                // 9.0: the hours behind too, so Today's bar has the whole day.
+                                .init(name: "past_hours", value: "24"), .init(name: "forecast_hours", value: "36"),
                                 .init(name: "forecast_days", value: "7"), .init(name: "timezone", value: city.timezone),
                                 .init(name: "temperature_unit", value: unit == .fahrenheit ? "fahrenheit" : "celsius"),
                                 .init(name: "wind_speed_unit", value: unit == .fahrenheit ? "mph" : "kmh")]

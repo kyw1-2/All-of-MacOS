@@ -21,7 +21,7 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let hosting = NSHostingController(rootView: content().background(AOMColor.canvas))
+        let hosting = NSHostingController(rootView: content().buttonBorderShape(.capsule).background(AOMColor.canvas))
         if bridgesToolbar { hosting.sceneBridgingOptions = [.toolbars] }
         let window = NSWindow(contentViewController: hosting)
         window.title = title

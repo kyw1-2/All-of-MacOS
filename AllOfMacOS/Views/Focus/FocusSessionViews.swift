@@ -207,7 +207,7 @@ struct FocusNoteCard: View {
             Text("What did you get done?")
                 .aomText(AOMFont.callout, AOMColor.textSecondary)
             TextField("One line", text: $text)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.aom)
                 .focused($focused)
                 .onSubmit { done(text) }
             HStack(spacing: AOMSpace.x2) {

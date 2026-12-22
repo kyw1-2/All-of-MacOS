@@ -128,6 +128,7 @@ private struct AOMPanelSessionRow: View {
 struct AOMNowPage: View {
     let actions: AOMMenuBarPanelActions
     @ObservedObject private var source = AOMTodaySource.shared
+    @ObservedObject private var weather = MenuBarWeather.shared
     @State private var entry = ""
     @FocusState private var entryFocused: Bool
     @AppStorage(PanelCalendar.enabledKey) private var showsMonth = false
@@ -151,7 +152,8 @@ struct AOMNowPage: View {
             }
             .padding(.horizontal, AOMSpace.x3)
             .frame(height: AOMMenuBarPanelStyle.fieldHeight)
-            .aomPanelTile()
+            .aomPanelTile(radius: AOMMenuBarPanelStyle.fieldHeight / 2)
+            AOMSkyTile(now: now, nowHour: source.nowHour(now)) { open(.home) }
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 if board.rows.isEmpty {
                     Text("Nothing planned today").aomText(AOMFont.body, AOMColor.textGuide)
@@ -176,8 +178,10 @@ struct AOMNowPage: View {
         }
         .onAppear {
             source.refresh()
+            if PresetManager.isUIPreview { weather.loadTodaySample() } else { weather.refreshForToday() }
             DispatchQueue.main.async { entryFocused = true }
         }
+        .onChange(of: weather.current == nil) { _, _ in DispatchQueue.main.async { actions.resized() } }
     }
 
     /// A way to start something: the tool's icon over its whole name.

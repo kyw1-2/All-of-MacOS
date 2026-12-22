@@ -14,11 +14,10 @@ struct LinkedItemsView: View {
                         detail: showAll ? nil : (links.related.isEmpty ? nil : "\(links.related.count) linked"),
                         help: "Link Current Item marks what's in front; run it on a second item to link the two both ways. Files are found again after a move. Copy Link gives an aom://link address that opens this list from a note.",
                         helpTopic: "Linked Items", showsStatus: false) {
-            Picker("Show", selection: $showAll) {
+            AOMSegmented("Show", selection: $showAll) {
                 Text("This Item").tag(false)
                 Text("All Links").tag(true)
             }
-            .aomSegmented()
             .labelsHidden()
             .fixedSize()
             Spacer(minLength: AOMSpace.x2)

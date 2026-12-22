@@ -130,7 +130,8 @@ private struct AOMPanelPressBody: View {
 
 extension View {
     /// A module of the panel: the light fill in the tile's corner.
-    func aomPanelTile(_ fill: AnyShapeStyle = AnyShapeStyle(AOMMenuBarPanelStyle.groupFill)) -> some View {
-        background(fill, in: RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.tileRadius, style: .continuous))
+    func aomPanelTile(_ fill: AnyShapeStyle = AnyShapeStyle(AOMMenuBarPanelStyle.groupFill),
+                      radius: CGFloat = AOMMenuBarPanelStyle.tileRadius) -> some View {
+        background(fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }

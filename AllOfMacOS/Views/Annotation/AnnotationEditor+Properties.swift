@@ -19,8 +19,7 @@ extension AnnotationEditorView {
             }
                 if inspectedKind == .arrow {
                     section("Arrow Style") {
-                        AOMPicker("", selection: $style.arrowStyle, ArrowStyle.allCases) { Text($0.displayName).tag($0) }
-                        .aomSegmented()
+                        AOMSegmented("", selection: $style.arrowStyle, ArrowStyle.allCases) { Text($0.displayName).tag($0) }
                         .labelsHidden()
                         .onChange(of: style.arrowStyle) { _, _ in applyStyleToSelection() }
                     }
@@ -58,7 +57,7 @@ extension AnnotationEditorView {
                                     var updated = object; updated.text = newValue; document.update(fittedText(updated))
                                 }), axis: .vertical)
                             .lineLimit(2...6)
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(.aom)
                             .help("⌥↩ starts a new line")
                         }
                     }
@@ -68,7 +67,7 @@ extension AnnotationEditorView {
                     section("Next Step") {
                         Stepper(value: $counterValue, in: 1...9999) {
                             TextField("Starting number", value: $counterValue, format: .number)
-                                .textFieldStyle(.roundedBorder)
+                                .textFieldStyle(.aom)
                                 .onChange(of: counterValue) { _, value in counterValue = min(9999, max(1, value)) }
                         }
                         Button("Reset to 1") { counterValue = 1 }
@@ -78,9 +77,9 @@ extension AnnotationEditorView {
                 }
                 if inspectedKind == .pixelate {
                     section("Pixel Size") {
-                        Picker("Pixel block size", selection: $style.pixelBlockSize) {
+                        AOMSegmented("Pixel block size", selection: $style.pixelBlockSize) {
                             ForEach([8, 16, 32], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
-                        }.aomSegmented()
+                        }
                             .onChange(of: style.pixelBlockSize) { _, _ in applyStyleToSelection() }
                     }
                 }

@@ -106,7 +106,7 @@ struct AOMTimersSection: View {
                     Button("\(minutes) min") { start(minutes) }.controlSize(.large)
                 }
                 Spacer(minLength: 0)
-                TextField("Name", text: $label).textFieldStyle(.roundedBorder).frame(width: AOMSpace.x12 * 3)
+                TextField("Name", text: $label).textFieldStyle(.aom).frame(width: AOMSpace.x12 * 3)
             }
             .padding(AOMSpace.x3)
             ForEach(timers) { timer in AOMTimerRow(timer: timer) }

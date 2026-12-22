@@ -184,12 +184,12 @@ struct StorageMapView: View {
             AOMPicker("Color", selection: $model.coloring, StorageColoring.allCases) { Text($0.title).tag($0) }
             .labelsHidden().pickerStyle(.menu).fixedSize()
             .help("Color the map by folder, by kind of file, or by when files last changed")
-            Picker("View", selection: $model.showsRings) {
+            AOMSegmented("View", selection: $model.showsRings) {
                 // 7.40: labels, not bare symbols, so VoiceOver reads "Map" and "Rings".
                 Label("Map", systemImage: "square.grid.2x2").labelStyle(.iconOnly).help("Map").tag(false)
                 Label("Rings", systemImage: "circle.circle").labelStyle(.iconOnly).help("Rings").tag(true)
             }
-            .labelsHidden().aomSegmented().fixedSize()
+            .labelsHidden().fixedSize()
             .accessibilityLabel("Map or rings")
             Text(SystemStatus.size(current.size)).font(AOMFont.headline).monospacedDigit()
             Button("Show in Finder") {

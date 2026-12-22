@@ -283,9 +283,7 @@ struct ModernWindowSnappingView: View {
             }
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 HStack(spacing: AOMSpace.x2) {
-                    Image(systemName: appState.displayIDs.count > 1 ? "display.2" : "display")
-                        .aomText(AOMFont.title, AOMColor.textGuide)
-                        .accessibilityHidden(true)
+                    AOMIconTile(appState.displayIDs.count > 1 ? "display.2" : "display", tint: .blue, size: AOMIcon.launcherTile)
                     Text(profile.name)
                         .font(AOMFont.section)
                         .fixedSize(horizontal: false, vertical: true)
@@ -383,11 +381,10 @@ struct ModernWindowSnappingView: View {
                              status: manualTiling ? nil : status,
                              help: "Snap Zones sets up automatic placement. Tile Window moves the front window once and includes window pinning.",
                              active: manualTiling || (appState.globalEnabled && (drag || trackpadSnapOn))) {
-            Picker("Window placement", selection: $manualTiling) {
+            AOMSegmented("Window placement", selection: $manualTiling) {
                 Text("Snap Zones").tag(false)
                 Text("Tile Window").tag(true)
             }
-            .aomSegmented()
             .labelsHidden()
             .fixedSize()
             .help("Set up automatic snapping or place the front window once")

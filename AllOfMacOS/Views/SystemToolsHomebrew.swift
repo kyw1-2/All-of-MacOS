@@ -413,12 +413,11 @@ struct HomebrewSheet: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                    Picker("List", selection: Binding(get: { model.tab }, set: { tab in
+                    AOMSegmented("List", selection: Binding(get: { model.tab }, set: { tab in
                         model.prepare(tab, refresh: true)
                     })) {
                         ForEach(HomebrewModel.Tab.allCases) { tab in Text(tabTitle(tab)).tag(tab) }
                     }
-                    .aomSegmented()
                     .labelsHidden()
                     .onChange(of: model.tab) { _, tab in
                         if tab == .search { searchFocused = true }
@@ -552,7 +551,7 @@ struct HomebrewSheet: View {
             }
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 TextField("Filter installed packages", text: $installedFilter)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                 List(shown) { item in
                     AOMListRow(item.name, detail: [item.version, item.summary].filter { !$0.isEmpty }.aomMetaLine(),
                                dimmed: !item.onRequest) {
@@ -610,7 +609,7 @@ struct HomebrewSheet: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x2) {
                 TextField("Formula or cask name", text: $model.searchText)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.aom)
                     .focused($searchFocused)
                     .onSubmit { model.search() }
                 Button("Search") { model.search() }

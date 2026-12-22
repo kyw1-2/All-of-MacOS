@@ -480,7 +480,7 @@ struct ClickHintsListRow: View {
     var body: some View {
         AOMListRow("Click Hints", detail: ClickHintsModule.shortcutAction.flatMap { shortcuts.shortcut(for: $0)?.displayString }
             ?? "Click with the keyboard") {
-            Image(systemName: ClickHintsModule.symbol)
+            AOMIconTile(ClickHintsModule.symbol, tint: .blue)
         }
     }
 }

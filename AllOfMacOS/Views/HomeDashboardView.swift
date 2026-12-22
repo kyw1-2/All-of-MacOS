@@ -114,7 +114,7 @@ struct AOMHomeView: View {
         .scrollIndicators(.automatic)
         .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
         .aomScrollEdge()
-        .background(AOMPageTint())
+        .background(AOMPageTint(tint: .daylight(AOMSkyNow(.shared, at: Date(), hour: AOMTodaySource.shared.nowHour()).sky.phase)))
         .aomPageToolbar {
             // 7.21 (HIG Segmented controls: "use a segmented control to switch
             // views in a toolbar"): where Finder keeps its own.
@@ -123,7 +123,7 @@ struct AOMHomeView: View {
                     Text("Today").tag(true)
                     Text("All Tools").tag(false)
                 }
-                .aomSegmented().labelsHidden().frame(width: AOMSize.workspaceModeWidth)
+                .aomToolbarSegments().labelsHidden().frame(width: AOMSize.workspaceModeWidth)
                 .help("Today: what comes next. All Tools: every page and utility.")
             }
             ToolbarItem(placement: .primaryAction) {

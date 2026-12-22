@@ -346,11 +346,10 @@ struct CaptureStudioView: View {
                     .disabled(index + 1 == entries.count)
                 }
                 Spacer(minLength: 0)
-                Picker("Zoom", selection: $stageActualSize) {
+                AOMSegmented("Zoom", selection: $stageActualSize) {
                     Text("Fit").tag(false)
                     Text("100%").tag(true)
                 }
-                .aomSegmented()
                 .labelsHidden()
                 .fixedSize()
                 .help("Fit (−) the capture, or show it at actual size (=)")
@@ -814,13 +813,12 @@ struct CaptureStudioView: View {
     }
 
     private func layoutPicker(compact: Bool) -> some View {
-        Picker("Capture layout", selection: $density) {
+        AOMSegmented("Capture layout", selection: $density) {
             Text(compact ? "S" : "Small").accessibilityLabel("Small thumbnails").tag(0)
             Text(compact ? "M" : "Medium").accessibilityLabel("Medium thumbnails").tag(1)
             Text(compact ? "L" : "Large").accessibilityLabel("Large thumbnails").tag(2)
             Text("List").tag(3)
         }
-        .aomSegmented()
         .labelsHidden()
         .controlSize(.regular)
         .fixedSize()

@@ -3,8 +3,9 @@ import Foundation
 /// 9.0 (second pass): the sky on Today's first card. It follows the clock as
 /// Weather's backgrounds do, and as Tide Guide's palette follows the day
 /// (Apple Design Award 2026, Visuals and Graphics): night, dawn, day, golden
-/// hour, dusk. Pure, so the colours and their contrast with white type are
-/// tested rather than eyeballed.
+/// hour, dusk. With a forecast the day is as long as it really is and cloud
+/// takes the colour out of it. Pure, so the colours and their contrast with
+/// white type are tested rather than eyeballed.
 public struct AOMDaySky: Equatable, Sendable {
     public enum Phase: String, CaseIterable, Sendable { case night, dawn, day, golden, dusk }
 
@@ -12,12 +13,12 @@ public struct AOMDaySky: Equatable, Sendable {
     /// Behind the greeting, and behind the day's ribbon.
     public let top: AOMRGB
     public let bottom: AOMRGB
-    /// Where the sun or moon stands: 0…1 across the card and up it.
-    public let x: Double
-    public let y: Double
     public let isSun: Bool
+    /// 0 for a clear sky, 1 for a covered one.
+    public let cover: Double
 
-    /// Sunrise and sunset as the card draws them, in hours.
+    /// Sunrise and sunset where no forecast says otherwise, in hours. The
+    /// colours below are for a day of this length.
     public static let daylight: ClosedRange<Double> = 6...19
 
     private struct Stop {
@@ -42,24 +43,52 @@ public struct AOMDaySky: Equatable, Sendable {
         Stop(hour: 24, top: 0x0B1330, bottom: 0x27336E, phase: .night),
     ]
 
-    public static func at(hour raw: Double) -> AOMDaySky {
-        let hour = min(24, max(0, raw.isFinite ? raw : 12))
+    public static func at(hour raw: Double, daylight sun: ClosedRange<Double> = daylight, cover: Double = 0) -> AOMDaySky {
+        let clock = min(24, max(0, raw.isFinite ? raw : 12))
+        let hour = canonical(clock, daylight: sun)
         let next = stops.firstIndex { $0.hour >= hour } ?? stops.count - 1
         let to = stops[next], from = stops[max(0, next - 1)]
         let share = to.hour > from.hour ? (hour - from.hour) / (to.hour - from.hour) : 0
-        let isSun = daylight.contains(hour)
-        // One arc by day and one by night, each rising and setting.
-        let length = daylight.upperBound - daylight.lowerBound
-        let along = isSun ? (hour - daylight.lowerBound) / length
-            : ((hour > daylight.upperBound ? hour - daylight.upperBound : hour + 24 - daylight.upperBound) / (24 - length))
+        let covered = min(1, max(0, cover.isFinite ? cover : 0))
         return AOMDaySky(phase: share < 0.5 ? from.phase : to.phase,
-                         top: mix(from.top, to.top, share), bottom: mix(from.bottom, to.bottom, share),
-                         x: 0.06 + 0.88 * along, y: sin(along * .pi), isSun: isSun)
+                         top: clouded(mix(from.top, to.top, share), covered), bottom: clouded(mix(from.bottom, to.bottom, share), covered),
+                         isSun: sun.contains(clock), cover: covered)
     }
 
-    public static func at(_ date: Date, calendar: Calendar = .current) -> AOMDaySky {
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return at(hour: Double(parts.hour ?? 12) + Double(parts.minute ?? 0) / 60)
+    /// The hour of the drawn day (6 to 19) that a real day's hour stands for,
+    /// so dusk falls at sunset in December as in June.
+    static func canonical(_ hour: Double, daylight sun: ClosedRange<Double>) -> Double {
+        guard sun.lowerBound > 0, sun.upperBound < 24, sun.upperBound - sun.lowerBound >= 1 else { return hour }
+        if hour <= sun.lowerBound { return hour / sun.lowerBound * daylight.lowerBound }
+        if hour >= sun.upperBound { return 24 - (24 - hour) / (24 - sun.upperBound) * (24 - daylight.upperBound) }
+        return daylight.lowerBound + (hour - sun.lowerBound) / (sun.upperBound - sun.lowerBound) * (daylight.upperBound - daylight.lowerBound)
+    }
+
+    /// Cloud drains the colour toward a slate as bright as it was, never
+    /// brighter, so white type reads as well as on a clear sky.
+    private static func clouded(_ color: AOMRGB, _ cover: Double) -> AOMRGB {
+        guard cover > 0 else { return color }
+        let grey = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
+        let share = 0.72 * cover
+        func toward(_ value: Double, _ target: Double) -> Double { value + (min(1, target) - value) * share }
+        return AOMRGB(toward(color.r, grey * 0.90), toward(color.g, grey * 0.97), toward(color.b, grey * 1.18))
+    }
+
+    /// What the card shows at `share` of the way down: the top's colour holds
+    /// behind the greeting and the weather, then opens toward the bottom's.
+    public func color(at share: Double) -> AOMRGB {
+        let mixed = min(1, max(0, share <= 0.42 ? share / 0.42 * 0.26 : 0.26 + (share - 0.42) / 0.58 * 0.74))
+        func part(_ a: Double, _ b: Double) -> Double { a + (b - a) * mixed }
+        return AOMRGB(part(top.r, bottom.r), part(top.g, bottom.g), part(top.b, bottom.b))
+    }
+
+    /// The black behind the day's bar and the next thing, deeper by day.
+    public var wellOpacity: Double {
+        switch phase {
+        case .night: return 0.24
+        case .dawn, .golden, .dusk: return 0.36
+        case .day: return 0.38
+        }
     }
 
     private static func mix(_ a: UInt32, _ b: UInt32, _ share: Double) -> AOMRGB {
@@ -79,12 +108,14 @@ public struct AOMDaySky: Equatable, Sendable {
         return (0..<56).map { _ in (next(), next() * 0.72, 0.6 + next() * 1.2) }
     }()
 
-    /// How strongly the stars show: none by day, all of them deep at night.
+    /// How strongly the stars show: none by day or behind cloud, all of them
+    /// deep at night.
     public var starlight: Double {
+        let clear = max(0, 1 - cover * 1.2)
         switch phase {
-        case .night: return 1
-        case .dusk: return 0.45
-        case .dawn: return 0.25
+        case .night: return clear
+        case .dusk: return 0.45 * clear
+        case .dawn: return 0.25 * clear
         case .day, .golden: return 0
         }
     }

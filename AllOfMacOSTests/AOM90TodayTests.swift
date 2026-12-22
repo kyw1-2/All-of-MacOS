@@ -1,31 +1,48 @@
-import AOMCore
+@testable import AOMCore
 @testable import AllOfMacOS
 import XCTest
 
 /// 9.0-e: the Today home (redesign spec, "Today" acceptance criteria).
 @MainActor
 final class AOM90TodayTests: XCTestCase {
-    /// At the minimum window the page has one column; the wide one puts
-    /// Focus and This Mac beside the board, which keeps room for its rows.
-    func testColumnsLeaveTheBoardRoom() {
-        let widest = AOMSize.contentMaxWidth - AOMSize.todaySide - AOMSpace.x4
-        XCTAssertGreaterThan(widest, AOMSize.todaySide)
-        XCTAssertGreaterThan(AOMSize.todayTwoColumns - AOMSize.todaySide - AOMSpace.x4, 440)
+    /// Up Next, Focus and This Mac stand side by side in the wide window and
+    /// fold to two and one as it narrows.
+    func testCardsFoldWithTheWidth() {
+        let page = AOMSize.windowMinWidth - AOMSize.sidebarIdeal - 2 * AOMSpace.pageMargin
+        XCTAssertEqual(AOMTodayCards.columns(width: 1_320 - AOMSize.sidebarIdeal - 2 * AOMSpace.pageMargin), 3)
+        XCTAssertEqual(AOMTodayCards.columns(width: page), 2)
+        XCTAssertEqual(AOMTodayCards.columns(width: 420), 1)
         XCTAssertEqual(AOMSize.boardRow, 52)
         XCTAssertEqual(AOMTodayBoard.todayLimit, 6)
     }
 
-    /// White type reads on the sky at every hour: 4.5:1 where the greeting
-    /// is and, over its dark well, where the ribbon's hours are.
+    // MARK: Sky
+
+    /// White type reads on the sky at every hour, clear or covered, on short
+    /// winter days and long summer ones: 4.5:1 behind the greeting and the
+    /// weather and, on its well, along the whole day's bar.
     func testWhiteReadsOnTheSkyAtEveryHour() {
         let white = AOMRGB(1, 1, 1)
-        for step in 0...96 {
-            let hour = Double(step) / 4
-            let sky = AOMDaySky.at(hour: hour)
-            XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, sky.top), 4.5, "greeting at \(hour)")
-            let well = AOMRGB(sky.bottom.r * 0.68, sky.bottom.g * 0.68, sky.bottom.b * 0.68)
-            XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, well), 4.5, "ribbon at \(hour)")
-            XCTAssertTrue((0...1).contains(sky.x) && (0...1).contains(sky.y), "the sun or moon stays on the card at \(hour)")
+        for daylight in [AOMDaySky.daylight, 7.7...17.3, 5.2...19.9] {
+            for cover in [0, 0.35, 1] {
+                for step in 0...96 {
+                    let hour = Double(step) / 4
+                    let sky = AOMDaySky.at(hour: hour, daylight: daylight, cover: cover)
+                    for share in [0.05, 0.25, 0.42] {
+                        XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, sky.color(at: share)), 4.5, "words at \(hour), cover \(cover)")
+                    }
+                    for share in [0.5, 0.95] {
+                        let ground = sky.color(at: share), light = 1 - sky.wellOpacity
+                        let well = AOMRGB(ground.r * light, ground.g * light, ground.b * light)
+                        XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, well), 4.5, "bar at \(hour), cover \(cover)")
+                    }
+                }
+            }
+        }
+        for kind in [AOMRibbonBlock.Kind.classwork, .event, .focus, .recording, .automation] {
+            let value = AOMTint.skyBlock(kind)
+            let fill = AOMRGB(Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
+            XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, fill), 4.5, kind.rawValue)
         }
     }
 
@@ -39,8 +56,108 @@ final class AOM90TodayTests: XCTestCase {
         XCTAssertFalse(AOMDaySky.at(hour: 23).isSun)
         XCTAssertEqual(AOMDaySky.at(hour: 12).starlight, 0)
         XCTAssertEqual(AOMDaySky.at(hour: 1).starlight, 1)
+        XCTAssertEqual(AOMDaySky.at(hour: 1, cover: 1).starlight, 0, "no stars through cloud")
         XCTAssertEqual(AOMDaySky.at(hour: .nan).phase, .day, "a broken clock reads as noon")
         XCTAssertEqual(AOMDaySky.stars.count, 56)
+    }
+
+    /// Dusk falls at the day's own sunset, and the clock never runs backwards.
+    func testSkyUsesTheRealSunriseAndSunset() {
+        let winter = 7.72...17.28
+        XCTAssertFalse(AOMDaySky.at(hour: 18, daylight: winter).isSun)
+        XCTAssertTrue(AOMDaySky.at(hour: 18).isSun)
+        XCTAssertEqual(AOMDaySky.canonical(17.28, daylight: winter), 19, accuracy: 0.001)
+        XCTAssertEqual(AOMDaySky.canonical(7.72, daylight: winter), 6, accuracy: 0.001)
+        XCTAssertEqual(AOMDaySky.canonical(24, daylight: winter), 24, accuracy: 0.001)
+        let hours = stride(from: 0.0, through: 24, by: 0.5).map { AOMDaySky.canonical($0, daylight: winter) }
+        XCTAssertEqual(hours, hours.sorted())
+        XCTAssertEqual(AOMDaySky.canonical(5, daylight: 0...24), 5, "a day without a sunset keeps the clock")
+    }
+
+    // MARK: The day's bar
+
+    /// A short event keeps its length and its name stands beside it; at the
+    /// end of the day the name moves to the other side, and nothing overlaps.
+    func testBarPlacesNamesWithoutOverlaps() {
+        func block(_ id: String, _ start: Double, _ end: Double) -> AOMRibbonBlock {
+            AOMRibbonBlock(id: id, kind: .event, title: id, start: start, end: end)
+        }
+        let width = 950.0 // 50 a column
+        let placed = AOMDayRibbon.place([block("long", 10, 13), block("short", 14, 14.5), block("late", 23.5, 24)], width: width) { _ in 60 }
+        XCTAssertEqual(AOMDayRibbon.x(6, width: width), 25)
+        XCTAssertEqual(AOMDayRibbon.x(24, width: width), 925)
+        XCTAssertEqual(placed.map(\.labelInside), [true, false, false])
+        XCTAssertEqual(placed[1].labelX, placed[1].x + placed[1].width + AOMDayRibbon.labelGap)
+        XCTAssertEqual(placed[2].labelX, placed[2].x - AOMDayRibbon.labelGap - 60, "no room after midnight")
+        XCTAssertEqual(placed.map(\.lane), [0, 0, 0])
+        let crowded = AOMDayRibbon.place([block("a", 10, 11), block("b", 10.2, 11), block("c", 10.4, 11)], width: width) { _ in 60 }
+        XCTAssertEqual(Set(crowded.map(\.lane)), [0, 1])
+        XCTAssertTrue(crowded.allSatisfy { $0.lane < AOMDayRibbon.laneLimit })
+        XCTAssertNil(crowded[2].labelX, "a third at once has no room for its name")
+        XCTAssertTrue(AOMDayRibbon.place([block("a", 10, 11)], width: 0) { _ in 60 }.isEmpty)
+    }
+
+    // MARK: Weather
+
+    private var seoul: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        return calendar
+    }
+
+    private func hour(_ time: String, code: Int = 0, _ temperature: Double = 1) -> WeatherHour {
+        WeatherHour(time: time, temperature: temperature, code: code, isDay: true)
+    }
+
+    func testTimelineLandsOnThisMacsClock() {
+        let day = seoul.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 9))!
+        let rows = [hour("2026-12-21T23:00", 9), hour("2026-12-22T00:00", 1), hour("2026-12-22T14:00", 5), hour("2026-12-23T00:00", 2), hour("broken")]
+        let here = WeatherTimeline.hours(rows, zone: seoul.timeZone, day: day, calendar: seoul)
+        XCTAssertEqual(here.keys.sorted(), [0, 14, 24], "yesterday is not today, and midnight closes the day")
+        XCTAssertEqual(here[14]?.temperature, 5)
+        let there = WeatherTimeline.hours([hour("2026-12-22T05:00", 7)], zone: TimeZone(identifier: "UTC")!, day: day, calendar: seoul)
+        XCTAssertEqual(there[14]?.temperature, 7, "05:00 in UTC is 14:00 here")
+        XCTAssertEqual(WeatherTimeline.hour(of: "2026-12-22T07:45"), 7.75)
+        XCTAssertNil(WeatherTimeline.hour(of: nil))
+    }
+
+    func testOutlookSaysTheOneThingThatMatters() {
+        let rain = [14: hour("", code: 61), 15: hour("", code: 61), 16: hour("", code: 3), 17: hour("", code: 0)]
+        XCTAssertEqual(WeatherTimeline.outlook(rain, now: 10, code: 0), "Rain at 14:00")
+        XCTAssertEqual(WeatherTimeline.outlook(rain, now: 14.2, code: 61), "Rain until 16:00")
+        XCTAssertEqual(WeatherTimeline.outlook([20: hour("", code: 73)], now: 19, code: 71), "Snow all day")
+        XCTAssertEqual(WeatherTimeline.outlook([12: hour("", code: 0)], now: 9, code: 1), "Dry today")
+        XCTAssertEqual(WeatherTimeline.outlook([22: hour("", code: 0)], now: 21, code: 1), "Dry tonight")
+        XCTAssertNil(WeatherTimeline.outlook([:], now: 9, code: 0))
+        XCTAssertGreaterThan(WeatherTimeline.cover(61), WeatherTimeline.cover(2))
+    }
+
+    /// The answer starts yesterday; the menu's card still starts now.
+    func testForecastKeepsTheWholeDayAndStartsTheCardNow() throws {
+        let times = (0..<30).map { String(format: "\"2026-12-22T%02d:00\"", $0 % 24) }.prefix(24).joined(separator: ",")
+        let warmth = (0..<24).map { "\($0)" }.joined(separator: ",")
+        let json = "{\"current\":{\"time\":\"2026-12-22T14:15\",\"temperature_2m\":14,\"weather_code\":0,\"is_day\":1},"
+            + "\"hourly\":{\"time\":[\(times)],\"temperature_2m\":[\(warmth)]}}"
+        let city = WeatherCity(id: 1, name: "Seoul", timezone: "Asia/Seoul", latitude: 37.5, longitude: 127)
+        let reading = try MenuBarWeather.parseForecast(Data(json.utf8), city: city, unit: .celsius, now: Date())
+        XCTAssertEqual(reading.timeline?.count, 24)
+        XCTAssertEqual(reading.hours?.first?.time, "2026-12-22T14:00")
+        XCTAssertEqual(reading.nextHours?.first, 14)
+        XCTAssertEqual(reading.converted(to: .fahrenheit).timeline?.first?.temperature, 32)
+    }
+
+    func testDegreesUseATrueMinusSign() {
+        XCTAssertEqual(AOMSkyCard.degrees(-2.4), "\u{2212}2°")
+        XCTAssertEqual(AOMSkyCard.degrees(-0.3), "0°")
+        XCTAssertEqual(AOMSkyCard.degrees(21.6), "22°")
+    }
+
+    func testGreetingUsesARealNameOnly() {
+        XCTAssertEqual(WorkspaceGreeting.name("Mina Park"), "Mina")
+        XCTAssertEqual(WorkspaceGreeting.name("민아"), "민아")
+        XCTAssertNil(WorkspaceGreeting.name("mina-park"))
+        XCTAssertNil(WorkspaceGreeting.name("user1"))
+        XCTAssertNil(WorkspaceGreeting.name(""))
     }
 
     /// "in 5 min", "in 2 h 20 min"; nothing for a date, a running or a past row.
