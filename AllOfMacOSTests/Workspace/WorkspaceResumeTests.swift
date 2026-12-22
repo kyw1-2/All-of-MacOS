@@ -16,7 +16,7 @@ final class WorkspaceResumeTests: XCTestCase {
         let hero = WorkspaceHeroState.automationsPaused(displayed)
         XCTAssertEqual(hero.sentence, "Automations are paused")
         XCTAssertNotEqual(hero.sentence, WorkspaceHeroState.paused(detail: nil).sentence)
-        XCTAssertFalse(hero.isRunning)
+        XCTAssertNotEqual(hero, .running)
         XCTAssertTrue(service.resumeGlobalPause(matching: displayed))
         XCTAssertFalse(service.isPaused)
         XCTAssertTrue(service.isPaused(forApp: "local.example.one"))
