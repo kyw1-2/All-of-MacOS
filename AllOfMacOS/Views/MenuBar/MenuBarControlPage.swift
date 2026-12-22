@@ -147,7 +147,7 @@ struct MenuBarControlPage: View {
     }
 
     var body: some View {
-        AOMPage(spacing: AOMSpace.x2) {
+        AOMPage(spacing: AOMSpace.x4) {
             pageHeader
             moveFailure
             HStack(spacing: AOMSpace.x2) {

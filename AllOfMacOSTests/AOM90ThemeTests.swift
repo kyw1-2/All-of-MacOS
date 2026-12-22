@@ -1,6 +1,7 @@
 import AOMCore
 @testable import AllOfMacOS
 import AppKit
+import SwiftUI
 import XCTest
 
 /// 9.0-a: the theme engine and the tokens built on it (redesign spec,

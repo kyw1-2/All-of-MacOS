@@ -26,7 +26,6 @@ struct MenuBarLayoutEditor: View {
 
     @ObservedObject private var model = MenuBarLayoutModel.shared
     @ObservedObject private var modules = AOMModuleSwitches.shared
-    @Environment(\.controlActiveState) private var windowState
     @State private var targeted: MenuBarSection?
     @State private var hovered: String?
     /// The hovered icon's app: on macOS 27 its other icons move with it.
@@ -65,7 +64,7 @@ struct MenuBarLayoutEditor: View {
     var body: some View {
         // Keep each configured lane within the minimum viewport even with
         // the selected-item row open. Button and icon hit areas are unchanged.
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
             if let applied { presetRow(applied).disabled(model.mirrorReadOnly) }
             if !AXIsProcessTrusted() && !model.isSample {
                 permissionNotice
@@ -85,8 +84,8 @@ struct MenuBarLayoutEditor: View {
                     }
                     mapActions
                 }
-                .padding(AOMSpace.x3)
-                .aomObjectCard()
+                .padding(AOMSpace.x4)
+                .aomCardBackground()
                 // Don't make someone scroll past a page of unrelated
                 // icons to move the one they found with Search.
                 selectedItemPanel(lanes, artwork: artwork)
@@ -97,7 +96,7 @@ struct MenuBarLayoutEditor: View {
                         strip(section, items: lanes[section] ?? [], labels: labels, artwork: artwork)
                     }
                 }
-                .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+                .aomCardBackground()
                 .background(GeometryReader { geometry in
                     Color.clear.onChange(of: geometry.size.width >= Self.wideBoardWidth, initial: true) { _, wide in
                         wideBoard = wide
@@ -612,7 +611,7 @@ struct MenuBarLayoutEditor: View {
             }
             .padding(.horizontal, AOMSpace.x3)
             .padding(.vertical, AOMSpace.x1)
-            .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+            .aomCardBackground()
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Selected icon")
             #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -706,8 +705,7 @@ struct MenuBarLayoutEditor: View {
         let lit = hovered == entry.id
         let sibling = !lit && MenuBarNativeHiding.isAvailable && hoveredApp == entry.item.ownerBundleID
         let selected = selectedID == entry.id
-        let active = windowState != .inactive
-        let fill = selected ? AOMColor.selectionFill(active: active) : (lit || sibling ? AOMColor.groupHover : Color.clear)
+        let fill = lit || sibling ? AOMColor.groupHover : Color.clear
         let reading = model.positionReview?.positions[entry.id].map { "\nLast read: \($0.label)" } ?? ""
         let helpText: String = "\(entry.item.displayName) — \(entry.item.layoutOwnerName)" + reading
             + (entry.lockedReason.map { "\n\($0)" } ?? "\nDrag to another section")
@@ -738,15 +736,15 @@ struct MenuBarLayoutEditor: View {
             // The indexed accessibility name already includes the scan result.
             if obstruction {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .aomText(AOMFont.caption.weight(.medium), selected ? AOMColor.selectionInk(active: active) : AOMColor.warningText)
+                    .aomText(AOMFont.caption.weight(.medium), AOMColor.warningText)
                     .fixedSize()
                     .accessibilityHidden(true)
             }
         }
-            .foregroundStyle(selected ? AOMColor.selectionInk(active: active) : AOMColor.text)
+            .foregroundStyle(AOMColor.text)
             .padding(AOMSpace.x1)
             .frame(minHeight: AOMSize.rowStandard)
-            .background(fill, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+            .background { if selected { AOMRowPlate(selected: true, tint: .blue) } else { RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(fill) } }
             .aomTapTarget(isSelected: selected) { cursorID = entry.id; selectedID = entry.id }
             .accessibilityLabel(entry.item.displayName)
             .onHover { inside in

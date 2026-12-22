@@ -374,11 +374,11 @@ enum AOMDisplaySize {
 /// Health and Weather; what sits inside is concentric.
 enum AOMRadius {
     /// Keycaps, tiny chips.
-    static let keycap: CGFloat = 5
+    static let keycap: CGFloat = 6
     /// Thumbnails and wells inside cards; minimum concentric radius.
-    static let control: CGFloat = 9
+    static let control: CGFloat = 10
     /// Layout diagrams and previews inside panes, a list row's selection.
-    static let well: CGFloat = 12
+    static let well: CGFloat = 14
     /// Panes (groups of rows), section groups.
     static let card: CGFloat = 24
     /// The menu bar panel, large HUDs, floating panels.

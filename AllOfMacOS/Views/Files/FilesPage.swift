@@ -144,10 +144,10 @@ struct FilesPage: View {
                     }
                     diskImageSection
                 }
-                .padding(.top, AOMSpace.x2)
             } label: {
-                Text("Open and Save, Exclusions and Disk Images").font(AOMFont.section).foregroundStyle(AOMColor.text)
+                Text("More Options")
             }
+            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Open and Save dialogs, exclusions and disk images"))
             FilesActivitySection(log: FilesActivityLog.shared)
         }
     }
@@ -171,17 +171,18 @@ struct FilesPage: View {
                 }
                 if arrangement.showsInspectorBeside, let inspectorURL {
                     AOMResizeDivider(width: $inspectorWidth, range: Self.inspectorRange,
-                                     displayed: width, maximum: available - inspectorReserved)
+                                     displayed: width, maximum: available - inspectorReserved, line: false)
                     inspector(inspectorURL)
-                        .frame(width: width)
                         .frame(maxHeight: .infinity)
+                        .aomPaneCard([.vertical, .trailing])
+                        .frame(width: width)
                 }
             }
             if !arrangement.showsInspectorBeside, let inspectorURL {
-                AOMDivider()
-                inspector(inspectorURL).frame(height: 180)
+                inspector(inspectorURL).frame(height: 180).aomPaneCard([.horizontal, .bottom])
             }
         }
+        .aomPageGround()
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
             available = width
             updateArrangement()

@@ -46,7 +46,7 @@ struct FolderRulesInspector: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(AOMRowButtonStyle())
-            .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+            .aomCardBackground()
             .aomDropTarget(testTargeted, radius: AOMRadius.card)
             .accessibilityLabel(model.testFile == nil ? "Choose a file to test" : "Choose another file to test")
             .accessibilityValue(model.testFile?.lastPathComponent ?? "")

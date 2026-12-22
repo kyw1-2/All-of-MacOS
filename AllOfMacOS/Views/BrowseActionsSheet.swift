@@ -131,12 +131,15 @@ struct BrowseActionsSheet: View {
         List(selection: Binding<Section?>(get: { section }, set: { if let value = $0 { section = value } })) {
             Label { Text("Favorites & Recent") } icon: { AOMIconTile("star.fill", tint: .amber, size: AOMIcon.listBadge) }
                 .tag(Section.quick)
+                .aomRowPlate(section == .quick, tint: .amber)
             ForEach(ActionCategory.allCases) { category in
                 Label { Text(category.rawValue) } icon: { AOMIconTile(category.iconName, tint: category.tint, size: AOMIcon.listBadge) }
                     .tag(Section.category(category))
+                    .aomRowPlate(section == .category(category), tint: category.tint)
             }
         }
         .listStyle(.sidebar)
+        .aomSoftSelection()
         .frame(width: AOMEditorSize.actionPickerSidebar)
     }
 
@@ -163,6 +166,8 @@ struct BrowseActionsSheet: View {
                         }
                         .padding(.vertical, 2)
                             .tag(type)
+                            .listRowSeparator(.hidden)
+                            .aomRowPlate(selection == type)
                             .contextMenu {
                                 Button(store.isFavorite(type) ? "Remove from Favorites" : "Add to Favorites") {
                                     store.toggleFavorite(type)
@@ -171,6 +176,7 @@ struct BrowseActionsSheet: View {
                     }
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: false))
+                .aomSoftSelection()
                 .contextMenu(forSelectionType: ActionType.self) { _ in
                     EmptyView()
                 } primaryAction: { types in

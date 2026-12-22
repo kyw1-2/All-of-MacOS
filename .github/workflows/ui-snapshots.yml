@@ -121,6 +121,18 @@ jobs:
             spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
       - name: Build debug binary
         run: swift build -j "$(sysctl -n hw.ncpu)"
+      # 9.0: the runner reduces transparency and motion, and macOS then draws
+      # older, squarer controls that a Mac with its default settings never
+      # shows. Best effort: where the image refuses, the pictures stay as they
+      # were, and each receipt's `accessibility.system` says which it was.
+      - name: Use a Mac's default transparency and motion
+        continue-on-error: true
+        run: |
+          for key in reduceTransparency reduceMotion; do
+            defaults write com.apple.universalaccess "$key" -bool false || sudo defaults write com.apple.universalaccess "$key" -bool false || true
+            defaults read com.apple.universalaccess "$key" || true
+          done
+          killall cfprefsd || true
       - name: Render preview matrix
         # 7.29 security review (C3): the inputs are passed in the environment;
         # written into the script text, a quote in one ran as shell.

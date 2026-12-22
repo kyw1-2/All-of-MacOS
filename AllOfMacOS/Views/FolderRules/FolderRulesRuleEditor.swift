@@ -1320,7 +1320,7 @@ struct FolderRuleConditionsReport: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(AOMSpace.x3)
-        .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        .aomCardBackground()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Conditions for \(item.info.name)")
     }

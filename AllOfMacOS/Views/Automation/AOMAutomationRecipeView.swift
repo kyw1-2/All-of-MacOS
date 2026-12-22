@@ -41,7 +41,7 @@ struct AOMAutomationRecipeCanvas: View {
 
     var body: some View {
         if scrolls {
-            ScrollView { spine.padding(AOMSpace.pageMargin) }.background(AOMPageTint())
+            ScrollView { spine.padding(AOMSpace.pageMargin) }.aomPageGround()
         } else {
             spine
         }

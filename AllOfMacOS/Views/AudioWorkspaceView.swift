@@ -116,14 +116,15 @@ struct AudioWorkspaceView: View {
                 }
             }
             if inspecting, let selected {
-                AOMDivider(axis: .vertical)
                 audioInspector(selected)
-                    .frame(width: AOMSize.inspectorIdeal)
                     .frame(maxHeight: .infinity)
+                    .aomPaneCard([.vertical, .trailing])
+                    .frame(width: AOMSize.inspectorIdeal)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Inspector")
             }
         }
+        .aomPageGround()
         .background {
             GeometryReader { proxy in
                 Color.clear
@@ -1921,7 +1922,6 @@ private struct DisclosureButton: View {
 // MARK: - Application row
 
 struct ApplicationAudioRow: View {
-    @Environment(\.controlActiveState) private var activeState
     @EnvironmentObject private var updates: AudioMixerSurface
     private var service: AppAudioMixerService { updates.service }
     @EnvironmentObject private var outputs: AudioWorkspaceOutputs
@@ -1961,9 +1961,7 @@ struct ApplicationAudioRow: View {
                 .contentShape(Rectangle())
                 .background {
                     if inspectorShown && isSelected {
-                        RoundedRectangle(cornerRadius: AOMRadius.dropZone, style: .continuous)
-                            .fill(AOMColor.selectionFill(active: activeState != .inactive)
-                                .opacity(activeState != .inactive ? 0.12 : 0.7))
+                        AOMRowPlate(selected: true, inset: AOMSpace.x1)
                     }
                 }
                 .aomCalmHover(radius: AOMRadius.dropZone)

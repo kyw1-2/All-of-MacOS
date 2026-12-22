@@ -31,7 +31,6 @@ struct ActionCardView: View {
     var onMoveOut: () -> Void = {}
     var isInspected = false
     var total: Int
-    @Environment(\.controlActiveState) private var activeState
 
     private var optionsVisible: Bool { isExpanded || isInspected }
 
@@ -43,11 +42,7 @@ struct ActionCardView: View {
             }
         }
         .background {
-            if isInspected {
-                let active = activeState != .inactive
-                RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                    .fill(AOMColor.selectionFill(active: active).opacity(active ? 0.16 : 0.7))
-            }
+            if isInspected { AOMRowPlate(selected: true) }
         }
         .accessibilityAddTraits(.aomSelected(isInspected))
         // 7.67 (redesign P1): one list of steps, no box inside a box. A step

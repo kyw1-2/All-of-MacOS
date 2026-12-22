@@ -174,7 +174,7 @@ struct AddTriggerSheet: View {
             }
             .padding(.horizontal, AOMSpace.x5)
             .padding(.vertical, AOMSpace.x3)
-            .background(AOMPageTint())
+            .aomPageGround()
         }
         .frame(width: (category == .drawings ? AOMEditorSize.drawingSheet : AOMEditorSize.triggerSheet) + 200)
     }
@@ -222,7 +222,7 @@ struct AddTriggerSheet: View {
         .padding(AOMSpace.x3)
         .frame(width: 200)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(AOMPageTint())
+        .aomPageGround()
     }
 
     static func railSymbol(_ category: TriggerCategory) -> String {

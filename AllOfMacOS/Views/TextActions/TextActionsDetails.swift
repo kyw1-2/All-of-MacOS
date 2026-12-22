@@ -113,18 +113,18 @@ struct TextActionsBarDetail: View {
             // timing, the Copy fallback and the shortcut fold into More
             // Options (with the bar off, the triggers too).
             if settings.isOn { triggers }
-            AOMDisclosureRows("More Options",
-                              detail: settings.isOn ? "Timing, apps that hide their selection, shortcut"
-                                                    : "When the bar shows, timing, shortcut",
-                              isExpanded: $showsMore) {
+            DisclosureGroup(isExpanded: $showsMore) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     if !settings.isOn { triggers }
                     timing
                     copyFallback
                     shortcut
                 }
-                .padding(.top, AOMSpace.x2)
+            } label: {
+                Text("More Options")
             }
+            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: settings.isOn ? "Timing, apps that hide their selection, shortcut"
+                                                                               : "When the bar shows, timing, shortcut"))
         }
     }
 

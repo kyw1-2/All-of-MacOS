@@ -157,10 +157,10 @@ struct ModernWindowSnappingView: View {
                             advancedSection
                             readinessSection
                         }
-                        .padding(.top, AOMSpace.x2)
                     } label: {
-                        Text("Gestures, Keys and Advanced").font(AOMFont.section).foregroundStyle(AOMColor.text)
+                        Text("More Options")
                     }
+                    .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Title bar gestures, keys, the grid, the Dock and advanced"))
                 }
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.pageTop)
@@ -178,7 +178,7 @@ struct ModernWindowSnappingView: View {
             .onChange(of: geometry.size.width) { _, width in updateWide(width) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AOMPageTint())
+        .aomPageGround()
         .aomToast(toast)
         .aomPageFocusedSceneValue(\.pageSnapUndo, snapUndoCommand)
         .sheet(item: $zoneEdit) { target in
@@ -302,9 +302,9 @@ struct ModernWindowSnappingView: View {
                     .accessibilityLabel("Save or manage display profiles")
                     .aomCoachAnchor("tiling.profiles")
             }
-            .padding(AOMSpace.x3)
+            .padding(AOMSpace.x4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+            .aomCardBackground()
         }
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         .onAppear {
@@ -346,11 +346,10 @@ struct ModernWindowSnappingView: View {
                         }
                         .font(AOMFont.callout)
                         .padding(.horizontal, AOMSpace.x3)
-                        .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
-                        .background(current ? AOMColor.accent.opacity(0.14) : AOMColor.surface,
-                                    in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                            .strokeBorder(current ? AOMColor.accent : AOMColor.hairline, lineWidth: current ? 1.5 : 0.5))
+                        .frame(height: AOMButtonMetrics.height(.large))
+                        .background(current ? AOMColor.accent.opacity(0.16) : AOMColor.surface, in: Capsule())
+                        .overlay { if current { Capsule().strokeBorder(AOMColor.accent, lineWidth: 1.5) } }
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(collection.rawValue), \(collection.layouts.count) zones")

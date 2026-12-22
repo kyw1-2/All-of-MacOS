@@ -307,12 +307,11 @@ struct StatisticsView: View {
                             configurationSection
                         }
                     }
-                    .padding(.top, AOMSpace.x2)
                 }
             } label: {
-                Text("Run Chart, Totals and Most-Used Inputs")
-                    .aomText(AOMFont.section, AOMColor.text)
+                Text("More Numbers")
             }
+            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Run chart, totals and most-used inputs"))
             // 8.18 (§5): what AOM has that is still off. The 8.18 week card
             // is the poster now.
             ReadyToTurnOnSection()

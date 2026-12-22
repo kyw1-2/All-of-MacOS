@@ -63,6 +63,25 @@ extension View {
     }
 }
 
+/// 9.0: a page's list as a card of its own over the page's light, clear of the
+/// window's edges, where a full-height column with a hairline beside it used
+/// to cut the page in two (macOS 26 floats its sidebars the same way).
+private struct AOMPaneCard: ViewModifier {
+    let edges: Edge.Set
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
+        content
+            .clipShape(shape)
+            .background { AOMCardFill(shape: shape) }
+            .padding(edges, AOMSpace.x3)
+    }
+}
+
+extension View {
+    func aomPaneCard(_ edges: Edge.Set = [.leading, .vertical]) -> some View { modifier(AOMPaneCard(edges: edges)) }
+}
+
 private struct AOMHoverHighlight: ViewModifier {
     let radius: CGFloat
     let enabled: Bool
@@ -218,6 +237,8 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
     typealias NarrowInspector = AOMListDetailNarrowInspector
 
     @Binding var listWidth: Double
+    /// The list card's distance from the page's leading edge.
+    var listInset: CGFloat
     var showsInspector: Binding<Bool>?
     var narrowInspector: NarrowInspector
     var onArrangementChange: ((AOMWorkbenchArrangement) -> Void)?
@@ -225,7 +246,6 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
     @ViewBuilder var detail: Detail
     @ViewBuilder var inspector: InspectorContent
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.aomPageTab) private var pageTab
     @State private var arrangement: AOMWorkbenchArrangement = .listDetail
     @State private var didMeasure = false
@@ -240,13 +260,14 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
         Double(AOMSize.inspectorWidth.lowerBound)...Double(AOMSize.inspectorWidth.upperBound)
     }
 
-    init(listWidth: Binding<Double>, showsInspector: Binding<Bool>? = nil,
+    init(listWidth: Binding<Double>, listInset: CGFloat = AOMSpace.x3, showsInspector: Binding<Bool>? = nil,
          narrowInspector: AOMListDetailNarrowInspector = .overlay,
          onArrangementChange: ((AOMWorkbenchArrangement) -> Void)? = nil,
          @ViewBuilder list: () -> ListContent,
          @ViewBuilder detail: () -> Detail,
          @ViewBuilder inspector: () -> InspectorContent = { EmptyView() }) {
         self._listWidth = listWidth
+        self.listInset = listInset
         self.showsInspector = showsInspector
         self.narrowInspector = narrowInspector
         self.onArrangementChange = onArrangementChange
@@ -315,7 +336,6 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
                     }
                 }
         }
-        .background(AOMPageTint())
     }
 
     private func panes(available: CGFloat, divider: CGFloat, listShown: CGFloat, resolved: AOMWorkbenchArrangement,
@@ -343,9 +363,9 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
                 drillIn.openDetail()
                 return .handled
             }
+            .aomPaneCard(compact ? .all : .vertical)
+            .padding(.leading, compact ? 0 : listInset)
             .frame(width: compact ? available : listShown)
-            // 9.0: a list is paper beside the page's grey, as in Mail and Notes.
-            .background(scheme == .dark ? Color.clear : AOMColor.object)
             .frame(width: listVisible ? (compact ? available : listShown) : 0)
             .opacity(listVisible ? 1 : 0)
             .disabled(!listVisible)
@@ -354,7 +374,7 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
 
             if !compact {
                 AOMResizeDivider(width: $listWidth, range: AOMSize.moduleListRange, paneEdge: .leading,
-                                 displayed: listShown, maximum: available - AOMSize.detailMinimum - divider)
+                                 displayed: listShown, maximum: available - AOMSize.detailMinimum - divider, line: false)
             }
 
             VStack(spacing: 0) {
@@ -403,7 +423,7 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
 
             if showBeside {
                 AOMResizeDivider(width: inspectorWidth, range: Self.inspectorRange, paneEdge: .trailing,
-                                 displayed: inspectorShown, maximum: inspectorRoom)
+                                 displayed: inspectorShown, maximum: inspectorRoom, line: false)
                 inspector
                     .frame(width: inspectorShown)
                     .frame(maxHeight: .infinity)
@@ -513,7 +533,6 @@ struct AOMInspector<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .controlSize(.small)
-        .background(AOMPageTint())
     }
 }
 

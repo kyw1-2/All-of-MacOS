@@ -26,9 +26,11 @@ struct FreeUpSpaceSheet: View {
                 List(selection: Binding(get: { model.cleanupScan }, set: { model.selectCleanup($0 ?? model.cleanupScan) })) {
                     ForEach(SystemToolsModel.CleanupScan.allCases) { scan in
                         Label(scan.title, systemImage: scan.symbol).tag(scan)
+                            .aomRowPlate(model.cleanupScan == scan)
                     }
                 }
                 .listStyle(.sidebar)
+                .aomSoftSelection()
                 .frame(width: 170)
                 Group {
                     if let map = model.storageMap, model.cleanupScan == .folderSizes {

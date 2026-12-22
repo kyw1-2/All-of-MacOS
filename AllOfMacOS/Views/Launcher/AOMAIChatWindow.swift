@@ -63,6 +63,7 @@ struct AOMAIChatWindowView: View {
                                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         }
                         .tag(record.id)
+                        .aomRowPlate(chat.chatID == record.id, tint: .indigo)
                         .contextMenu {
                             Button("Delete Chat", role: .destructive) { history.delete(record.id) }
                         }
@@ -70,6 +71,7 @@ struct AOMAIChatWindowView: View {
                 }
             }
             .listStyle(.sidebar)
+            .aomSoftSelection()
             .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
             .toolbar {
                 ToolbarItem {

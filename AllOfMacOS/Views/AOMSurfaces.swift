@@ -219,6 +219,8 @@ struct AOMResizeDivider: View {
     var paneEdge: HorizontalEdge = .trailing
     var displayed: CGFloat? = nil
     var maximum: CGFloat? = nil
+    /// Beside a card the line is only a handle that shows under the pointer.
+    var line = true
     @State private var dragStart: Double?
     @State private var hovering = false
 
@@ -230,8 +232,15 @@ struct AOMResizeDivider: View {
     }
 
     var body: some View {
-        AOMDivider(axis: .vertical)
-            .padding(.horizontal, Self.horizontalPadding)
+        Group {
+            if line {
+                AOMDivider(axis: .vertical).padding(.horizontal, Self.horizontalPadding)
+            } else {
+                Capsule().fill(hovering ? AOMColor.textTertiary : .clear)
+                    .frame(width: AOMSpace.x1, height: AOMSpace.x10)
+                    .frame(maxHeight: .infinity)
+            }
+        }
             .frame(width: Self.layoutWidth(displayScale: scale))
             .contentShape(Rectangle())
             .onHover { inside in
@@ -404,6 +413,25 @@ struct AOMWorkspaceBackground: View {
     }
 }
 
+private struct AOMPageTintedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var aomPageTinted: Bool {
+        get { self[AOMPageTintedKey.self] }
+        set { self[AOMPageTintedKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// The page's ground, drawn once however many panes and pages sit inside
+    /// it: a second wash in a pane would show as a step beside its neighbour.
+    func aomPageGround(_ tint: AOMTint? = nil) -> some View {
+        environment(\.aomPageTinted, true).background(AOMPageTint(tint: tint))
+    }
+}
+
 /// 7.8 (Codex WIN-01): the page's canvas tint over the window's blur, as a
 /// view that re-reads Translucent window and its level — so switching either
 /// in Settings changes an open window at once (the shared dynamic colour was
@@ -412,7 +440,7 @@ struct AOMWorkspaceBackground: View {
 ///
 /// 9.0: over it, the page's own light: its tool's colour from the top edge,
 /// fading out behind the first cards, so each page has a colour of its own.
-struct AOMPageTint: View {
+private struct AOMPageTint: View {
     /// Another colour than the page's (Today follows the sky's).
     var tint: AOMTint?
     @AppStorage(AOMTranslucency.defaultsKey) private var translucent = AOMTranslucency.defaultOn
@@ -421,17 +449,20 @@ struct AOMPageTint: View {
     @Environment(\.aomReduceTransparency) private var reduceTransparency
     @Environment(\.aomContrast) private var contrast
     @Environment(\.aomPageTab) private var pageTab
+    @Environment(\.aomPageTinted) private var tinted
 
     var body: some View {
-        ground
-            .overlay(alignment: .top) {
-                if contrast != .increased, let tint = tint ?? pageTab?.identity.tint {
-                    tint.wash(dark: colorScheme == .dark).frame(height: AOMTint.washHeight)
+        if !tinted {
+            ground
+                .overlay(alignment: .top) {
+                    if contrast != .increased, let tint = tint ?? pageTab?.identity.tint {
+                        tint.wash(dark: colorScheme == .dark).frame(height: AOMTint.washHeight)
+                    }
                 }
-            }
-            .clipped()
-            .ignoresSafeArea(edges: .top)
-            .accessibilityHidden(true)
+                .clipped()
+                .ignoresSafeArea(edges: .top)
+                .accessibilityHidden(true)
+        }
     }
 
     @ViewBuilder

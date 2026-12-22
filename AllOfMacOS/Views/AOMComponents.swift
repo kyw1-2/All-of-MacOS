@@ -68,7 +68,7 @@ struct AOMPage<Content: View>: View {
         .scrollIndicators(.automatic)
         .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
         .aomScrollEdge()
-        .background(AOMPageTint())
+        .aomPageGround()
     }
 }
 

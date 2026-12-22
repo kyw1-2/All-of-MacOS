@@ -30,7 +30,6 @@ struct SystemMetricPanel: View {
     let scanning: Bool
     let inspect: (Metric) -> Void
     @State private var wide = false
-    @Environment(\.controlActiveState) private var active
 
     var body: some View {
         let points = metric == .cpu ? SystemCPUChart.points(monitor.snapshot.cpuSamples,
@@ -98,7 +97,7 @@ struct SystemMetricPanel: View {
     /// graph even without color, and readings stay visible when switching.
     private func metricButton(_ choice: Metric) -> some View {
         let chosen = metric == choice
-        let ink = chosen ? AOMColor.selectionInk(active: active != .inactive) : AOMColor.text
+        let ink = AOMColor.text
         return Button { metricRaw = choice.rawValue } label: {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack {
@@ -119,8 +118,7 @@ struct SystemMetricPanel: View {
             }
             .padding(.horizontal, AOMSpace.x3)
             .padding(.vertical, AOMSpace.x2)
-            .background(chosen ? AOMColor.selectionFill(active: active != .inactive) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+            .background { AOMRowPlate(selected: chosen) }
             .contentShape(Rectangle())
         }
         .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.well))

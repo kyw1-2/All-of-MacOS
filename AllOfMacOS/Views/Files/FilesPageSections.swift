@@ -11,8 +11,6 @@ import UniformTypeIdentifiers
 /// Move Down reorder (context menu and VoiceOver actions).
 struct FilesFavoriteRow: View {
     /// 7.42 (U-07): the selection greys out while the window is in the background.
-    @Environment(\.controlActiveState) private var activeState
-    private var windowActive: Bool { activeState == .key || activeState == .active }
     let path: String
     /// The folder's name and whether it exists, read by the page.
     let info: FilesPathInfo
@@ -85,7 +83,7 @@ struct FilesFavoriteRow: View {
                             Image(nsImage: icon).resizable().interpolation(.high).scaledToFit()
                         } else {
                             Image(systemName: "questionmark.folder").font(AOMFont.title)
-                                .foregroundStyle(selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.warningText)
+                                .foregroundStyle(AOMColor.warningText)
                         }
                     }
                     .frame(width: AOMIcon.row, height: AOMIcon.row)
@@ -97,8 +95,8 @@ struct FilesFavoriteRow: View {
                     Spacer(minLength: 0)
                 }
                 .padding(AOMSpace.x1)
-                .foregroundStyle(selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.text)
-                .background(selected ? AOMColor.selectionFill(active: windowActive) : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                .foregroundStyle(AOMColor.text)
+                .background { AOMRowPlate(selected: selected) }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -772,8 +770,6 @@ struct FilesRecentList: View {
 /// The file name and arrival time lead. Size and the one-click preview stay
 /// aligned, outside the draggable region. Never dispatch a file by row index.
 struct FilesRecentRow: View {
-    @Environment(\.controlActiveState) private var activeState
-    private var windowActive: Bool { activeState == .key || activeState == .active }
     let file: FilesRecentFile
     let source: FilesRecentSource
     let selected: Bool
@@ -832,12 +828,7 @@ struct FilesRecentRow: View {
 
     private func interactiveRow(_ name: String, detail: String, size: String?) -> some View {
         rowContent(name, detail: detail, size: size)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(AOMColor.selectionFill(active: windowActive))
-                        .padding(.leading, AOMSpace.x1)
-                }
-            }
+            .background { AOMRowPlate(selected: selected, inset: AOMSpace.x1) }
             .aomHoverHighlight(radius: AOMRadius.well, enabled: !selected)
             .contentShape(Rectangle())
             .background { FilesFileDragSource(urls: { [file.url] }) }
@@ -849,8 +840,7 @@ struct FilesRecentRow: View {
     }
 
     private func rowContent(_ name: String, detail: String, size: String?) -> some View {
-        let ink = selected ? AOMColor.selectionInk(active: windowActive) : AOMColor.text
-        let secondary = selected ? AOMColor.selectionInkSecondary(active: windowActive) : AOMColor.textGuide
+        let ink = AOMColor.text, secondary = AOMColor.textGuide
         return HStack(spacing: AOMSpace.x2) {
             if FilesPageSamples.enabled {
                 Image(systemName: file.url.pathExtension == "png" ? "photo" : "doc.text")

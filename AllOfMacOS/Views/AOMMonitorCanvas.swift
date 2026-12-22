@@ -95,6 +95,9 @@ struct AOMMonitorCanvas: View {
     @State private var draftLayout: CustomSnapZone.Layout?
     @Environment(\.colorSchemeContrast) private var contrast
     static let canvasHeight: CGFloat = 180
+    /// A display as a Mac's: round glass in a dark edge.
+    private static let glass: CGFloat = AOMRadius.well
+    private static let bezel: CGFloat = AOMSpace.x1
 
     static func readScreens() -> [AOMMonitorInfo] {
         NSScreen.screens.enumerated().compactMap { index, screen in
@@ -147,7 +150,7 @@ struct AOMMonitorCanvas: View {
         }
         return AOMSection("Displays", detail: offersStarter ? "Preview only" : nil,
                           help: "Choose a display and preview a zone. The dashed area is where you drop the window. The fill shows where it will land.",
-                          padding: AOMSpace.x3) {
+                          padding: AOMSpace.cardPadding) {
             if offersStarter {
                 draftPicker(current: draft == nil ? nil : draftLayout)
             } else if !enabled.isEmpty, selected != nil {
@@ -163,7 +166,7 @@ struct AOMMonitorCanvas: View {
         } content: {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 GeometryReader { proxy in
-                    let placed = AOMMonitorCanvasGeometry.layout(monitors, in: proxy.size, padding: AOMSpace.x2)
+                    let placed = AOMMonitorCanvasGeometry.layout(monitors, in: proxy.size, padding: AOMSpace.x3)
                     ZStack(alignment: .topLeading) {
                         if placed.count == monitors.count {
                             ForEach(Array(zip(monitors, placed)), id: \.0.id) { monitor, placement in
@@ -299,12 +302,25 @@ struct AOMMonitorCanvas: View {
                         .help(zone.name)
                 }
             }
-            RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                .strokeBorder(isSelected ? AOMColor.accent : AOMColor.hairline, lineWidth: isSelected ? 2 : 1)
-                .allowsHitTesting(false)
         }
         .frame(width: place.frame.width, height: place.frame.height, alignment: .topLeading)
-        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Self.glass, style: .continuous))
+        // The display's own edge, then the ring of the chosen one of several.
+        .overlay {
+            RoundedRectangle(cornerRadius: Self.glass + Self.bezel, style: .continuous)
+                .strokeBorder(AOMTint.ink.bottomColor, lineWidth: Self.bezel)
+                .padding(-Self.bezel)
+                .opacity(isSelected ? 1 : 0.6)
+                .allowsHitTesting(false)
+        }
+        .overlay {
+            if isSelected, monitors.count > 1 || contrast == .increased {
+                RoundedRectangle(cornerRadius: Self.glass + Self.bezel + AOMSpace.x1, style: .continuous)
+                    .strokeBorder(AOMColor.accent, lineWidth: 2)
+                    .padding(-(Self.bezel + AOMSpace.x1))
+                    .allowsHitTesting(false)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture { select(monitor.id) }
         .focusable(monitors.count > 1 || !isSelected)

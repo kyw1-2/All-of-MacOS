@@ -99,6 +99,8 @@ struct FloatingMenuEditor: View {
                         }
                         .padding(.vertical, AOMSpace.x0_5)
                         .tag(menu.id)
+                        .listRowSeparator(.hidden)
+                        .aomRowPlate(selectedMenuID == menu.id)
                         .contextMenu {
                             Button("Show Menu") { FloatingMenuController.shared.show(menu.id.uuidString) }
                             Button("Duplicate") { duplicate(menu) }
@@ -109,6 +111,7 @@ struct FloatingMenuEditor: View {
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: false))
                 .scrollContentBackground(.hidden)
+                .aomSoftSelection()
                 .environment(\.defaultMinListRowHeight, AOMSize.listRowDouble)
                 .overlay {
                     if store.menus.isEmpty {

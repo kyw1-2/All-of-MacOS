@@ -176,7 +176,7 @@ struct SystemToggleTile: View {
             SystemToolFavoriteButton(title: info.title, selected: isFavorite, action: toggleFavorite)
                 .padding(.trailing, AOMSpace.x1)
         }
-        .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        .aomCardBackground()
         .accessibilityElement(children: .contain)
     }
 

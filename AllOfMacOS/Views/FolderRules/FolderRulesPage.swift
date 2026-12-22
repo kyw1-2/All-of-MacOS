@@ -114,12 +114,10 @@ struct FolderRulesPage: View {
             }
             .padding(.horizontal, AOMSpace.pageMargin)
             .padding(.top, AOMSpace.pageTop)
-            .padding(.bottom, AOMSpace.x3)
-            AOMDivider()
             columns
                 .onKeyPress(.escape) { escape() }
         }
-        .background(AOMPageTint())
+        .aomPageGround()
     }
 
     /// b.2's list + detail + inspector as plain columns. Below this page
@@ -149,21 +147,24 @@ struct FolderRulesPage: View {
                                       panes: ["list": true, "detail": true, "inspector": isInspectorShown])
         return HStack(spacing: 0) {
             FolderRulesListColumn(model: model, engine: engine)
-                .frame(width: clampedListWidth)
                 .frame(maxHeight: .infinity)
+                .aomPaneCard(.vertical)
+                .padding(.leading, AOMSpace.pageMargin)
+                .frame(width: clampedListWidth)
             AOMResizeDivider(width: $listWidth, range: AOMSize.moduleListRange, paneEdge: .leading,
                              displayed: clampedListWidth,
-                             maximum: pageWidth > 0 ? pageWidth - AOMSize.detailMinimum - AOMWorkbenchPolicy.dividerAllowance : nil)
+                             maximum: pageWidth > 0 ? pageWidth - AOMSize.detailMinimum - AOMWorkbenchPolicy.dividerAllowance : nil, line: false)
             FolderRulesDetail(model: model, engine: engine, inspectorOpen: inspectorOpen, toggleInspector: toggleInspector)
                 .disabled(FolderRulesPageSamples.enabled)
                 .frame(minWidth: AOMSize.detailMinimum, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if isInspectorShown {
                 HStack(spacing: 0) {
                     AOMResizeDivider(width: $inspectorWidth, range: Self.inspectorRange, paneEdge: .trailing,
-                                     displayed: shownInspectorWidth, maximum: inspectorRoom)
+                                     displayed: shownInspectorWidth, maximum: inspectorRoom, line: false)
                     FolderRulesInspector(model: model, engine: engine)
-                        .frame(width: shownInspectorWidth)
                         .frame(maxHeight: .infinity)
+                        .aomPaneCard([.vertical, .trailing])
+                        .frame(width: shownInspectorWidth)
                         .disabled(FolderRulesPageSamples.enabled)
                 }
                 .transition(.aomSlide(.trailing))
@@ -376,9 +377,13 @@ struct FolderRulesListColumn: View {
                     let rules = model.rules(in: folder.id)
                     folderRow(folder, rules: rules)
                         .tag(FolderRulesPageModel.Selection.folder(folder.id))
+                        .listRowSeparator(.hidden)
+                        .aomRowPlate(model.selection == .folder(folder.id))
                     ForEach(Array(rules.enumerated()), id: \.element.id) { index, rule in
                         ruleRow(rule, position: index + 1)
                             .tag(FolderRulesPageModel.Selection.rule(rule.id))
+                            .listRowSeparator(.hidden)
+                            .aomRowPlate(model.selection == .rule(rule.id))
                     }
                 }
                 Section("History") {
@@ -386,10 +391,13 @@ struct FolderRulesListColumn: View {
                         Image(systemName: "clock.arrow.circlepath")
                     }
                     .tag(FolderRulesPageModel.Selection.activity)
+                    .listRowSeparator(.hidden)
+                    .aomRowPlate(model.selection == .activity)
                 }
             }
             .listStyle(.inset(alternatesRowBackgrounds: false))
             .scrollContentBackground(.hidden)
+            .aomSoftSelection()
             .accessibilityLabel("Folders and rules in priority order")
             .onKeyPress(keys: [.upArrow, .downArrow]) { key in
                 guard key.modifiers == .option, let rule = model.selectedRule,

@@ -337,6 +337,27 @@ struct ClipboardStudioView: View {
         "\(saving.status.tileStatus). \(subtitle).\n\nWhen history is on, copies are encrypted on this Mac so you can search and paste them again. Pinboards keep items past the history limit. Open the shelf with \(ClipboardShortcuts.shared.shortcut(for: .history)?.displayString ?? "its shortcut") to paste without leaving your app."
     }
 
+    /// What the page is and what it holds, the switch that saves, the shelf.
+    private var pageHeader: some View {
+        AOMPageHeader("Clipboard", subtitle: subtitle, help: headerHelp) {
+            historyControl
+            Button { ClipboardPanelController.shared.show() } label: {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AOMSpace.x2) {
+                        Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled")
+                        if let shortcut = ClipboardShortcuts.shared.shortcut(for: .history) {
+                            AOMShortcutKeys(shortcut: shortcut)
+                        }
+                    }.fixedSize()
+                    Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled").fixedSize()
+                }
+            }
+            .accessibilityLabel("Open Shelf")
+            .aomCoachAnchor("clipboard.openShelf")
+            .help("Browse and paste recent copies without leaving your app")
+        }
+    }
+
     /// A query and its scope belong together. The field stays mounted when
     /// type labels collapse to a picker, including during IME composition.
     private func header(count: Int?) -> some View {
@@ -384,46 +405,20 @@ struct ClipboardStudioView: View {
                 ])
 #endif
             }
-            AOMDivider(axis: .vertical).frame(height: AOMIcon.row)
-            HStack(spacing: AOMSpace.x2) {
-                historyControl
-                AOMInfoButton(headerHelp, topic: "Clipboard History")
-            }
-            .fixedSize()
-            AOMDivider(axis: .vertical).frame(height: AOMIcon.row)
-            Button {
-                ClipboardPanelController.shared.show()
-            } label: {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: AOMSpace.x2) {
-                        Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled")
-                        if let shortcut = ClipboardShortcuts.shared.shortcut(for: .history) {
-                            AOMShortcutKeys(shortcut: shortcut)
-                        }
-                    }.fixedSize()
-                    Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled").fixedSize()
-                    Image(systemName: "rectangle.bottomthird.inset.filled")
-                }
-            }
-            .buttonStyle(AOMSoftButtonStyle())
-            .accessibilityLabel("Open Shelf")
-            .aomCoachAnchor("clipboard.openShelf")
-            .help("Browse and paste recent copies without leaving your app")
         }
         .padding(.horizontal, AOMSpace.pageMargin)
-        .padding(.bottom, AOMSpace.x2)
     }
 
     // 7.38: the page's column is a method of its own; as one chain the body
     // took 0.23 s to type-check.
     private func pageColumn(_ snapshot: ClipboardResultSnapshot?, state: ClipboardEmptyContent) -> some View {
         VStack(spacing: 0) {
-            header(count: snapshot?.entries.count)
-                .padding(.horizontal, AOMSpace.pageMargin)
-                .padding(.top, AOMSpace.pageTop)
-                .padding(.bottom, AOMSpace.x2)
-            boardBar
-            AOMDivider()
+            VStack(spacing: AOMSpace.x3) {
+                pageHeader.padding(.horizontal, AOMSpace.pageMargin)
+                header(count: snapshot?.entries.count).padding(.horizontal, AOMSpace.pageMargin)
+                boardBar
+            }
+            .padding(.top, AOMSpace.pageTop)
             // Copies made while storage is blocked are listed but not saved:
             // the library says so above the list, with the way to fix it.
             if state == .keychainUnavailable && !store.entries.isEmpty {
@@ -484,7 +479,7 @@ struct ClipboardStudioView: View {
 
     private func clipboardPage(_ snapshot: ClipboardResultSnapshot?, state: ClipboardEmptyContent) -> some View {
         let base = pageColumn(snapshot, state: state)
-        .aomPane()
+        .aomPageGround()
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
             toolbarContent
@@ -797,10 +792,8 @@ struct ClipboardStudioView: View {
                         galleryHints(entries)
                             .padding(.horizontal, AOMSpace.pageMargin)
                             .frame(minHeight: AOMSize.actionBarHeight)
-                            .overlay(alignment: .top) { AOMDivider() }
                     }
                 }
-                .background(AOMPageTint())
                 .focusable()
                 .focusEffectDisabled()
                 .focused($galleryFocused)
@@ -861,13 +854,14 @@ struct ClipboardStudioView: View {
         let terms = ClipboardCardTitle.highlightTerms(search.query)
         // AOMListDetail draws plain columns and protects the detail's
         // minimum width by temporarily narrowing the list.
-        return AOMListDetail(listWidth: $listWidth, showsInspector: $showsInspector, narrowInspector: .inDetail,
+        return AOMListDetail(listWidth: $listWidth, listInset: AOMSpace.pageMargin,
+                             showsInspector: $showsInspector, narrowInspector: .inDetail,
                              onArrangementChange: { inspectorBeside = $0.showsInspectorBeside }) {
             clipboardListColumn(entries, sections: sections, terms: terms, previewID: previewID)
         } detail: {
             clipboardListDetail(preview, concealed: concealed)
         } inspector: {
-            if showsInspector && inspectorBeside { inspector(preview, hidden: concealed) }
+            if showsInspector && inspectorBeside { inspector(preview, hidden: concealed).aomPaneCard([.vertical, .trailing]) }
         }
         .aomListDetailSelection(target.selected)
     }
@@ -922,6 +916,7 @@ struct ClipboardStudioView: View {
             .task { if let id = target.selected { proxy.scrollTo(id, anchor: .center) } }
             // Plain rows with hairlines; no striped fills below the history.
             .listStyle(.inset(alternatesRowBackgrounds: false))
+            .aomSoftSelection()
             .focused($listFocused)
             .scrollContentBackground(.hidden)
             // Two-line rows (title over source and time), as Mail.
@@ -1003,7 +998,8 @@ struct ClipboardStudioView: View {
     /// `showsPin`: not in the Pinned section, whose title already says it.
     private func presentedRow(_ entry: ClipboardEntry, matching terms: [String], previewID: UUID?, showsPin: Bool = true) -> some View {
         libraryRow(entry, matching: terms, showsPin: showsPin)
-            .listRowBackground(target.selected == nil && previewID == entry.id ? AOMColor.track : Color.clear)
+            .listRowSeparator(.hidden)
+            .aomRowPlate(target.selected.map { $0 == entry.id } ?? (previewID == entry.id))
     }
 
     private func filterFromCollection(_ press: KeyPress, focused: Bool) -> KeyPress.Result {
@@ -1271,9 +1267,9 @@ struct ClipboardStudioView: View {
             kind: entry.kind, concealed: hidden, detailsVisible: detailsVisible, immediateCount: immediate)
         return VStack(spacing: 0) {
             detailHeader(entry, hidden: hidden)
-                .padding(.horizontal, AOMSpace.x4)
-                .padding(.vertical, AOMSpace.x3)
-            AOMDivider()
+                .padding(.horizontal, AOMSpace.x5)
+                .padding(.vertical, AOMSpace.x4)
+            AOMDivider().padding(.horizontal, AOMSpace.x5)
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.x4) {
                     readingSurface(entry, hidden: hidden)
@@ -1302,14 +1298,13 @@ struct ClipboardStudioView: View {
                         }
                     }
                 }
-                .padding(AOMSpace.pageMargin)
+                .padding(AOMSpace.x5)
                 .frame(maxWidth: AOMSize.readableWidth, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .aomScrollEdge()
         }
-        .background(AOMPageTint())
+        .aomPaneCard([.vertical, .trailing])
         .background {
             if wantsSummary {
                 Color.clear.aomVisibleTask(id: entry.contentVersion) {
@@ -1341,12 +1336,11 @@ struct ClipboardStudioView: View {
         }, concealed: hidden)
         .frame(maxWidth: .infinity, minHeight: media ? AOMSize.tileMin : AOMSize.textPreviewMinHeight,
                alignment: well ? .center : .topLeading)
-        // Prose is on paper of its own; its first letter ran into the corner
-        // of a clip with no margin.
-        .padding(media ? 0 : AOMSpace.x4)
+        // Prose reads straight off the card; a picture, a file or a hidden
+        // item sits in a well.
+        .padding(media || !well ? 0 : AOMSpace.x4)
         .background { if well { shape.fill(AOMColor.sunken) } }
         .clipShape(shape)
-        .modifier(AOMPaper(shown: !well))
         .onDrag { liveEntry(expecting: entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
     }
 
@@ -1416,12 +1410,12 @@ struct ClipboardStudioView: View {
         return HStack(alignment: .center, spacing: AOMSpace.x3) {
             Group {
                 if let icon = AppMetadataCache.shared.icon(for: entry.sourceBundleID) {
-                    Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit)
+                    Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                 } else {
-                    AOMModuleBadge(symbol: entry.kind.symbol, size: AOMIcon.tileBadge)
+                    AOMModuleBadge(symbol: entry.kind.symbol, size: AOMIcon.actionTile)
                 }
             }
-            .frame(width: AOMIcon.tileBadge, height: AOMIcon.tileBadge)
+            .frame(width: AOMIcon.actionTile, height: AOMIcon.actionTile)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 if renamingID == entry.id {
@@ -1443,7 +1437,7 @@ struct ClipboardStudioView: View {
                     Button { beginRename(entry) } label: {
                         HStack(spacing: AOMSpace.x1) {
                             Text(title)
-                                .aomText(AOMFont.section, AOMColor.text)
+                                .aomText(AOMFont.cardTitle, AOMColor.text)
                                 .lineLimit(2)
                                 .truncationMode(entry.kind == .link || entry.kind == .file ? .middle : .tail)
                                 .multilineTextAlignment(.leading)
@@ -2555,13 +2549,5 @@ struct ClipboardLockNotice: View {
                 .controlSize(compact ? .small : .regular)
                 .help("Ask macOS for access to the key that unlocks clipboard history")
         }
-    }
-}
-
-/// A white card behind prose, none behind a picture that has its own well.
-private struct AOMPaper: ViewModifier {
-    let shown: Bool
-    func body(content: Content) -> some View {
-        if shown { content.aomCardBackground() } else { content }
     }
 }

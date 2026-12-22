@@ -1334,7 +1334,7 @@ struct SettingsHubView: View {
             // shell's content default itself: Body text, regular controls.
             .font(AOMFont.body)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(AOMPageTint(tint: isSearching ? .graphite : category.identity.tint))
+            .aomPageGround(isSearching ? .graphite : category.identity.tint)
             .navigationTitle(isSearching ? "Search Results" : category.title)
             .toolbar {
                 // 9.0 (second pass): Back and Forward sit beside the title and

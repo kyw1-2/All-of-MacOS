@@ -55,6 +55,7 @@ struct TextActionsPage: View {
             EmptyView()
         }
         .aomListDetailSelection(selection)
+        .aomPageGround()
         .aomPage("Text Actions")
         .aomPageToolbar {
             ToolbarItem(placement: .automatic) {
@@ -152,6 +153,8 @@ struct TextActionsPage: View {
                     }
                     .tag(TextActionsPageItem.action(action.id))
                     .id(TextActionsPageItem.action(action.id))
+                    .listRowSeparator(.hidden)
+                    .aomRowPlate(selection == .action(action.id))
                     .contextMenu {
                         Button(action.isOn ? "Turn Off" : "Turn On") { setAction(action.id, isOn: !action.isOn) }.disabled(!settings.isOn)
                         Button("Move Up") { move(action.id, by: -1) }.disabled(!canMove(action.id, by: -1))
@@ -167,6 +170,8 @@ struct TextActionsPage: View {
             return .handled
         }
         .listStyle(.inset(alternatesRowBackgrounds: false))
+        .scrollContentBackground(.hidden)
+        .aomSoftSelection()
         .accessibilityLabel("Text Actions")
     }
 
@@ -190,19 +195,27 @@ struct TextActionsPage: View {
                         AOMIconTile("character.cursor.ibeam", tint: .teal, active: settings.isOn)
                     }
                     .tag(TextActionsPageItem.bar)
+                    .listRowSeparator(.hidden)
+                    .aomRowPlate(selection == .bar)
                     AOMListRow("Excluded Apps", detail: settings.excludedApps.isEmpty ? "None"
                                                          : TextActionsExcludedAppsDetail.count(settings.excludedApps.count)) {
                         AOMIconTile("hand.raised.fill", tint: .red)
                     }
                     .tag(TextActionsPageItem.excludedApps)
+                    .listRowSeparator(.hidden)
+                    .aomRowPlate(selection == .excludedApps)
                     ClickHintsListRow()
                         .tag(TextActionsPageItem.clickHints)
+                        .listRowSeparator(.hidden)
+                        .aomRowPlate(selection == .clickHints)
                         #if DEBUG || AOM_INTERNAL_PREVIEWS
                         .aomPreviewSection("textActions.clickHints", [:])
                         #endif
                 }
             }
             .listStyle(.inset(alternatesRowBackgrounds: false))
+            .scrollContentBackground(.hidden)
+            .aomSoftSelection()
             // Three two-line rows, including Click Hints' shortcut. Native
             // section chrome and the list's insets also need room.
             .frame(height: 3 * (AOMSize.rowDetail + 2 * AOMSpace.rowPadding) + AOMSpace.x12)

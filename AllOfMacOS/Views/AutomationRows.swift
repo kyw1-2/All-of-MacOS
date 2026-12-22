@@ -145,8 +145,6 @@ struct AutomationListRow: View, Equatable {
     var lastRun: Date?
     var scope: String?
     let setEnabled: (Bool) -> Void
-    @State private var hovering = false
-    @Environment(\.controlActiveState) private var activeState
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.trigger == rhs.trigger && lhs.isSelected == rhs.isSelected
@@ -178,13 +176,6 @@ struct AutomationListRow: View, Equatable {
         return parts.filter { !$0.isEmpty }.aomMetaLine()
     }
 
-    private var active: Bool { activeState != .inactive }
-    private var ink: Color {
-        isSelected ? AOMColor.selectionInk(active: active) : (trigger.isEnabled ? AOMColor.text : AOMColor.textGuide)
-    }
-    private var secondary: Color {
-        isSelected ? AOMColor.selectionInkSecondary(active: active) : AOMColor.textGuide
-    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
@@ -198,7 +189,7 @@ struct AutomationListRow: View, Equatable {
                             .accessibilityLabel("Pinned")
                     }
                     if !trigger.aomHasCustomName, case .keyboardShortcut(let shortcut) = trigger.input {
-                        AOMShortcutKeys(shortcut: shortcut, onSelection: isSelected && active)
+                        AOMShortcutKeys(shortcut: shortcut)
                     } else {
                         Text(trigger.aomListTitle)
                             .font(AOMFont.body.weight(isSelected || isPreviewed ? .semibold : .medium))
@@ -212,11 +203,11 @@ struct AutomationListRow: View, Equatable {
                             .accessibilityLabel("Shared input")
                     }
                 }
-                .foregroundStyle(ink)
+                .foregroundStyle(enabled ? AOMColor.text : AOMColor.textGuide)
                 flow
                 if let flowMeta {
                     Text(flowMeta)
-                        .aomText(AOMFont.caption, secondary)
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
                         .lineLimit(1)
                 }
             }
@@ -232,14 +223,13 @@ struct AutomationListRow: View, Equatable {
         .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
         .background {
             if isSelected {
-                shape.fill(AOMColor.selectionFill(active: active))
+                AOMRowPlate(selected: true)
             } else if isPreviewed {
                 // 8.9 (R-13): no hover fill on list rows; a previewed row keeps it.
                 shape.fill(AOMColor.rowHover)
             }
         }
         .contentShape(shape)
-        .onHover { hovering = $0 }
         .help(detail)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(trigger.aomListTitle)
@@ -251,7 +241,7 @@ struct AutomationListRow: View, Equatable {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
             if trigger.aomHasCustomName {
                 if case .keyboardShortcut(let shortcut) = trigger.input {
-                    AOMShortcutKeys(shortcut: shortcut, onSelection: isSelected && active)
+                    AOMShortcutKeys(shortcut: shortcut)
                 } else if let input = trigger.aomFlowInput {
                     Text(input).lineLimit(2).truncationMode(.middle)
                 }
@@ -262,7 +252,7 @@ struct AutomationListRow: View, Equatable {
                 .lineLimit(2)
                 .truncationMode(.middle)
         }
-        .aomText(AOMFont.callout, secondary)
+        .aomText(AOMFont.callout, AOMColor.textGuide)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

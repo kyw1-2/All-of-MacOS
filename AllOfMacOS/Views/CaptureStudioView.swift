@@ -159,10 +159,10 @@ struct CaptureStudioView: View {
                 }
 #endif
             if inspectorShown {
-                AOMDivider(axis: .vertical)
                 captureInspector
-                    .frame(width: AOMSize.inspectorIdeal)
                     .frame(maxHeight: .infinity)
+                    .aomPaneCard([.vertical, .trailing])
+                    .frame(width: AOMSize.inspectorIdeal)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Inspector")
             }
@@ -192,6 +192,7 @@ struct CaptureStudioView: View {
                 if !filteredEntries.isEmpty { galleryFocused = true }
             }
         }
+        .aomPageGround()
         .aomVisibleTask(id: stageKey) { await loadStage() }
         .aomVisibleTask(id: fileKey) { await readInspectorSize() }
         .aomPage("Capture")
@@ -293,7 +294,6 @@ struct CaptureStudioView: View {
         .padding(.top, AOMSpace.pageTop)
         .padding(.bottom, AOMSpace.x3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AOMPageTint())
         // 7.46: the page takes the keys without a ring around the whole stage;
         // the selected capture shows where they go.
         .focusable()
@@ -509,11 +509,12 @@ struct CaptureStudioView: View {
     private func libraryPage(_ frame: CaptureGallerySearch.Library, focus: CaptureLibraryFocus?,
                              chosen: Set<UUID>) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                pageHeader
                 if recordingService.isRecording {
                     activeRecordingBanner
                 }
-                captureToolbar
+                captureTiles
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Capture tools")
                     .aomCoachAnchor("capture.tools")
@@ -524,8 +525,7 @@ struct CaptureStudioView: View {
             }
             .padding(.horizontal, AOMSpace.pageMargin)
             .padding(.top, AOMSpace.pageTop)
-            .padding(.bottom, AOMSpace.x2)
-            AOMDivider()
+            .padding(.bottom, AOMSpace.x1)
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     if history.unavailableCount > 0, history.lastIndexWrite?.error != nil {
@@ -548,15 +548,26 @@ struct CaptureStudioView: View {
             .scrollIndicators(.automatic)
             .aomScrollEdge()
             if let snapshot = frame.selection(chosen) {
-                AOMDivider()
                 selectionStrip(snapshot)
+                    .padding(.horizontal, AOMSpace.x4)
+                    .padding(.vertical, AOMSpace.x3)
+                    .aomCardBackground()
                     .padding(.horizontal, AOMSpace.pageMargin)
-                    .padding(.vertical, AOMSpace.x2)
-                    .background(AOMColor.group)
+                    .padding(.bottom, AOMSpace.x3)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AOMPageTint())
+    }
+
+    /// What the page holds, the timer and the rarer tools.
+    private var pageHeader: some View {
+        let count = history.entries.count
+        let unsaved = searchResults.count(.unsaved)
+        return AOMPageHeader("Capture", subtitle: count == 0 ? "Pictures, text and recordings of the screen"
+                             : AOMMeta.phrase(["\(count.formatted()) capture\(count == 1 ? "" : "s")", unsaved > 0 ? "\(unsaved.formatted()) not saved" : nil].compactMap { $0 })) {
+            selfTimerMenu
+            moreMenu
+        }
     }
 
     // MARK: - Toolbar (the page's views and settings; the modes are in the bar)
@@ -618,12 +629,22 @@ struct CaptureStudioView: View {
         let id: String
         let title: String
         let symbol: String
-        /// The glyph's own colour (Record Screen's red); the label's otherwise.
-        var tint: Color?
         var shortcut: String?
         var help: String?
         var disabled = false
         let action: () -> Void
+
+        /// One word under the icon where six tiles share a narrow row.
+        var short: String {
+            switch id {
+            case "area": "Area"
+            case "fullScreen": "Full"
+            case "scrolling": "Scroll"
+            case "text": "Text"
+            case "record": "Record"
+            default: title
+            }
+        }
     }
 
     /// Every capture mode, in CleanShot's order, then Measure.
@@ -653,7 +674,7 @@ struct CaptureStudioView: View {
                 CaptureCoordinator.shared.captureText()
             },
             Tool(id: "record", title: recordingService.isRecording ? "Recording" : "Record Screen", symbol: "record.circle",
-                 tint: AOMColor.recording, shortcut: shortcut(.recordScreen), disabled: recordingService.isRecording) {
+                 shortcut: shortcut(.recordScreen), disabled: recordingService.isRecording) {
                 recordingService.promptAndStartRecording()
             },
             Tool(id: "qr", title: "QR Code", symbol: "qrcode.viewfinder") {
@@ -666,86 +687,66 @@ struct CaptureStudioView: View {
         ]
     }
 
-    /// Text capture isn't buried on a roomy screen. At smaller widths
-    /// secondary modes go back into More before primary labels disappear.
-    static let toolbarIDs: Set<String> = ["area", "window", "fullScreen"]
-    private static let extendedIDs = toolbarIDs.union(["scrolling", "text"])
+    /// The modes with a tile of their own, in order; the rest are under More.
+    static let tileIDs = ["area", "window", "fullScreen", "scrolling", "text", "record"]
 
-    private var captureToolbar: some View {
-        let all = tools
+    /// Every way to capture as a tile that names itself and its keys: beside
+    /// its icon where six fit a row, under it in a narrow window.
+    private var captureTiles: some View {
+        let shown = Self.tileIDs.compactMap { id in tools.first { $0.id == id } }
         return ViewThatFits(in: .horizontal) {
-            captureToolbar(all, visible: Self.extendedIDs, titled: true)
-            captureToolbar(all, visible: Self.toolbarIDs, titled: true)
-            captureToolbar(all, visible: Self.toolbarIDs, titled: false)
-        }
-        .controlSize(.regular)
-    }
-
-    private func captureToolbar(_ all: [Tool], visible: Set<String>, titled: Bool) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            ForEach(all.filter { visible.contains($0.id) }) { tool in
-                toolbarButton(tool, titled: titled || tool.id == "area")
-            }
-            selfTimerMenu(titled: titled)
-            moreMenu(all, visible: visible, titled: titled)
-            Spacer(minLength: AOMSpace.x2)
-            if !recordingService.isRecording, let record = all.first(where: { $0.id == "record" }) {
-                AOMDivider(axis: .vertical).frame(height: AOMIcon.row)
-                toolbarButton(record, titled: titled)
-            }
+            HStack(spacing: AOMSpace.x3) { ForEach(shown) { tile($0, stacked: false) } }
+            HStack(spacing: AOMSpace.x2) { ForEach(shown) { tile($0, stacked: true) } }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func toolbarButton(_ tool: Tool, titled: Bool) -> some View {
-        Group {
-            if tool.id == "area" {
-                Button(action: tool.action) { toolbarLabel(tool, titled: titled) }.aomPrimaryButton()
-            } else {
-                Button(action: tool.action) { toolbarLabel(tool, titled: titled) }.buttonStyle(AOMSoftButtonStyle())
+    private func tile(_ tool: Tool, stacked: Bool) -> some View {
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: AOMSpace.x2)) : AnyLayout(HStackLayout(spacing: AOMSpace.x2 + AOMSpace.x0_5))
+        return Button(action: tool.action) {
+            layout {
+                AOMIconTile(tool.symbol, tint: tool.id == "record" ? .red : AOMModule.capture.tint,
+                            size: stacked ? AOMIcon.launcherTile : AOMIcon.actionTile, active: !tool.disabled)
+                VStack(alignment: stacked ? .center : .leading, spacing: 0) {
+                    Text(stacked ? tool.short : tool.title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
+                    if !stacked { Text(tool.shortcut ?? "Click to start").aomText(AOMFont.callout, AOMColor.textGuide) }
+                }
+                .lineLimit(1)
+                .fixedSize()
+                if !stacked { Spacer(minLength: 0) }
             }
+            .padding(.horizontal, stacked ? AOMSpace.x2 : AOMSpace.x3)
+            .padding(.vertical, AOMSpace.x3)
+            .frame(minWidth: stacked ? 88 : 142, maxWidth: .infinity)
         }
-        .fixedSize()
+        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.tile))
         .disabled(tool.disabled)
         .help(tool.help ?? (tool.shortcut.map { "\(tool.title) (\($0))" } ?? tool.title))
         .accessibilityLabel(tool.title)
     }
 
-    private func toolbarLabel(_ tool: Tool, titled: Bool) -> some View {
-        HStack(spacing: AOMSpace.x1) {
-            if let tint = tool.tint, !tool.disabled {
-                Image(systemName: tool.symbol).foregroundStyle(tint)
-            } else {
-                Image(systemName: tool.symbol)
-            }
-            if titled { Text(tool.title) }
-        }
-    }
-
-    /// 7.48: the Self-Timer at the bar's end — a click counts down and captures
-    /// an area, the arrow sets how long (Capture Settings' interval).
-    private func selfTimerMenu(titled: Bool) -> some View {
+    /// 7.48: the Self-Timer — a click counts down and captures an area, the
+    /// arrow sets how long (Capture Settings' interval).
+    private var selfTimerMenu: some View {
         Menu {
             AOMPicker("Count Down", selection: $selfTimerInterval, SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
             .pickerStyle(.inline)
         } label: {
-            HStack(spacing: AOMSpace.x1) {
-                Image(systemName: "timer")
-                if titled { Text("\(selfTimerInterval)s").monospacedDigit() }
-            }
+            Label("In \(selfTimerInterval) s", systemImage: "timer").monospacedDigit()
         } primaryAction: {
             CaptureCoordinator.shared.captureWithSelfTimer()
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(AOMSoftButtonStyle())
         .fixedSize()
         .help("Self-Timer: capture an area after \(selfTimerInterval) seconds")
         .accessibilityLabel("Self-Timer")
         .accessibilityValue("\(selfTimerInterval) seconds")
     }
 
-    private func moreMenu(_ all: [Tool], visible: Set<String>, titled: Bool) -> some View {
+    private var moreMenu: some View {
         Menu {
-            ForEach(all.filter { !visible.contains($0.id) && $0.id != "record" }) { tool in
+            ForEach(tools.filter { !Self.tileIDs.contains($0.id) }) { tool in
                 Button { tool.action() } label: { Label(tool.title + (tool.shortcut.map { "  \($0)" } ?? ""), systemImage: tool.symbol) }
             }
             Divider()
@@ -754,18 +755,13 @@ struct CaptureStudioView: View {
             Toggle("Add Copied Text to Clipboard", isOn: Binding(get: { textCapture.additiveClipboard },
                                                                  set: { textCapture.additiveClipboard = $0 }))
         } label: {
-            if titled {
-                Label("More", systemImage: "ellipsis.circle")
-            } else {
-                Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
-            }
+            Text("More")
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(AOMSoftButtonStyle())
         .fixedSize()
-        .tint(AOMColor.textGuide)
         .accessibilityLabel("More capture tools")
-        .help(visible.contains("text") ? "All-In-One, QR Code, Measure Screen and more"
-              : "All-In-One, Scrolling, Text, QR Code, Measure Screen and more")
+        .help("All-In-One, QR Code, Measure Screen and more")
     }
 
     /// One click per size or List, even at the minimum. Abbreviate the
@@ -1955,7 +1951,6 @@ enum CaptureLibraryFocus: Equatable {
 private struct CaptureCard: View {
     let entry: CaptureHistoryEntry
     let asRow: Bool
-    @Environment(\.controlActiveState) private var activeState
     @State private var isHovered = false
     let isSelected: Bool
     let isFocused: Bool
@@ -2037,9 +2032,7 @@ private struct CaptureCard: View {
     // A long or portrait capture must remain identifiable in List too.
     // Saving a file and keeping it past the history limits are independent.
     @ViewBuilder private var listRow: some View {
-        let active = isFocused && (activeState == .active || activeState == .key)
-        let ink = isSelected ? AOMColor.selectionInk(active: active) : AOMColor.text
-        let guide = isSelected && active ? AOMColor.selectionInkSecondary(active: true) : AOMColor.textGuide
+        let ink = AOMColor.text, guide = AOMColor.textGuide
         let kind = entry.displayName == entry.kind.displayName ? nil : entry.kind.displayName
         let secondary = [kind, pixelSizeText, storageLabel].compactMap { $0 }.aomMetaLine()
         let row = HStack(spacing: AOMSpace.x3) {
@@ -2066,13 +2059,8 @@ private struct CaptureCard: View {
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x2)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-            // 8.9 (R-13): list rows show only the selection fill.
-            if isSelected {
-                shape.fill(AOMColor.selectionFill(active: active))
-            }
-        }
+        // 8.9 (R-13): list rows show only the selection fill.
+        .background { AOMRowPlate(selected: isSelected, inset: AOMSpace.x1) }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         if isSelected && AOMPreviewSection.enabled {
             row.aomPreviewSection("capture.list", [
@@ -2110,7 +2098,8 @@ private struct CaptureCard: View {
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
-                .padding(AOMSpace.x1)
+                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .padding(AOMSpace.x2)
         }
         .aspectRatio(CaptureGalleryMetrics.thumbnailAspect, contentMode: .fit)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.object, topTrailingRadius: AOMRadius.object,
@@ -2547,7 +2536,7 @@ private struct CaptureStage: View {
         }
         .padding(.horizontal, AOMSpace.x3)
         .padding(.vertical, AOMSpace.x2)
-        .background(AOMColor.group, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        .aomCardBackground()
     }
 
     private var missingNotice: some View {

@@ -72,7 +72,6 @@ struct SystemToolsProjection {
 struct SystemToolsView: View {
     @StateObject private var model = SystemToolsModel()
     @StateObject private var readings = SystemToolsReadings()
-    @Environment(\.controlActiveState) private var activeState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var keepAwake = KeepAwakeService.shared
     @ObservedObject private var sleepTimer = SleepTimerService.shared
@@ -123,6 +122,7 @@ struct SystemToolsView: View {
                                                    selected: selectedGroup, term: term)
             // A result reports the previous action, never replaces navigation.
             AOMPageHeader(searching ? "Search Results" : "This Mac",
+                          subtitle: searching ? nil : "How it is doing, quick switches and \(SystemToolCatalog.available.count) tools",
                           status: searching ? AOMStatus(projection.count == 1 ? "1 tool" : "\(projection.count) tools", tone: .neutral) : nil,
                           help: "Search all categories. Star a tool to keep it at the top.") {
                 Button { AOMSetupRoute.stats.open() } label: {
@@ -327,19 +327,17 @@ struct SystemToolsView: View {
 
     private func categoryRow(_ group: SystemToolGroup?, title: String, symbol: String) -> some View {
         let selected = !searching && selectedGroup == group
-        let active = activeState != .inactive
         return Button { selectedGroup = group; query = "" } label: {
             HStack(spacing: AOMSpace.x2) {
                 AOMIconTile(symbol, tint: group?.tint ?? .graphite, size: AOMIcon.identityRow)
                 Text(title)
                     .font(AOMFont.body.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? AOMColor.selectionInk(active: active) : AOMColor.text)
+                    .foregroundStyle(AOMColor.text)
                     .lineLimit(1)
             }
                 .padding(.horizontal, AOMSpace.x2)
                 .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
-                .background(selected ? AOMColor.selectionFill(active: active) : Color.clear,
-                            in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                .background { AOMRowPlate(selected: selected, tint: group?.tint) }
                 .contentShape(Rectangle())
         }
         .buttonStyle(AOMRowButtonStyle())
