@@ -166,9 +166,12 @@ final class AOM727Tests: XCTestCase {
     func testLinkSummaryMarksScripts() {
         var script = TriggerAction(actionType: .runShellScript)
         script.parameters.label = "Clean up"
-        let summary = AOMLinkConsent.actionSummary([script])
-        XCTAssertTrue(summary.contains("⚠︎ Clean up"))
-        XCTAssertTrue(summary.contains("cannot be undone"))
+        let steps = AOMLinkConsent.steps([script, TriggerAction(actionType: .lockScreen)])
+        XCTAssertEqual(steps.map(\.risky), [true, false])
+        XCTAssertEqual(steps.first?.name, "Clean up")
+        XCTAssertTrue(AOMLinkConsent.summary(steps).contains("cannot be undone"))
+        XCTAssertFalse(AOMLinkConsent.summary([steps[1]]).contains("cannot be undone"))
+        XCTAssertEqual(AOMLinkConsent.summary([]), "It has no enabled steps.")
     }
 
     // MARK: Network counters

@@ -31,7 +31,7 @@ enum AOMMenuBarStatus {
         var text: String {
             switch self {
             case .recording(let minutes, let paused):
-                return (paused ? "REC ❚❚ " : "REC ") + String(format: "%02dm", minutes)
+                return (paused ? "REC paused " : "REC ") + String(format: "%02dm", minutes)
             case .micMuted: return "Mic Off"
             case .triggersPaused: return "Paused"
             case .meeting(let minutes): return MenuBarMeetingCountdown.token(minutes)

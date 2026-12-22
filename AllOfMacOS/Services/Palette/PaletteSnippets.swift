@@ -63,15 +63,23 @@ enum PaletteSnippets {
                                                                                          syntax: placeholders ? SnippetTemplate.currentSyntax : nil)))
     }
 
+    /// What a snippet would insert now, or what is wrong with it and where.
+    struct Preview: Equatable {
+        var text = ""
+        var problem: String?
+        /// One or the other, on one line.
+        var line: String { (problem ?? text).replacingOccurrences(of: "\n", with: " ⏎ ") }
+    }
+
     /// 7.3: the snippet test — what it would insert now, or what is wrong
     /// with the template and where.
-    static func preview(_ snippet: Snippet, arguments: [String: String] = [:]) -> String {
+    static func preview(_ snippet: Snippet, arguments: [String: String] = [:]) -> Preview {
         preview(text: snippet.text, syntax: snippet.syntax, arguments: arguments)
     }
 
     /// Missing fields show as ‹name›, the clipboard as [clipboard], the
     /// cursor as ▏; choices and sections not answered yet show their defaults.
-    static func preview(text: String, syntax: Int?, arguments: [String: String] = [:], now: Date = Date()) -> String {
+    static func preview(text: String, syntax: Int?, arguments: [String: String] = [:], now: Date = Date()) -> Preview {
         var filled = arguments
         if syntax == SnippetTemplate.currentSyntax, case .success(let tokens) = SnippetTemplate.parse(text) {
             for name in SnippetTemplate.argumentNames(tokens) where (filled[name] ?? "").isEmpty { filled[name] = "‹\(name)›" }
@@ -81,9 +89,9 @@ enum PaletteSnippets {
         case .success(let render):
             var shown = render.text
             if let after = render.charactersAfterCursor { shown.insert("▏", at: shown.index(shown.endIndex, offsetBy: -after)) }
-            return shown
+            return Preview(text: shown)
         case .failure(let error):
-            return "⚠︎ \(error.message) (at character \(error.offset + 1))"
+            return Preview(problem: "\(error.message) (at character \(error.offset + 1))")
         }
     }
 }

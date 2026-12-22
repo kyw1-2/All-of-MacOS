@@ -38,7 +38,7 @@ final class AOM7422Tests: XCTestCase {
         XCTAssertEqual(AOMMenuBarStatus.title(live: .recording(minutes: 4, paused: false), pinned: "3°"), " REC 04m | 3°")
         XCTAssertEqual(AOMMenuBarStatus.title(live: nil, pinned: "3°"), " 3°")
         XCTAssertEqual(AOMMenuBarStatus.title(live: .meeting(minutes: 18), pinned: nil), " 18m")
-        XCTAssertEqual(AOMMenuBarStatus.Live.recording(minutes: 4, paused: true).text, "REC ❚❚ 04m", "paused is a mark and a word")
+        XCTAssertEqual(AOMMenuBarStatus.Live.recording(minutes: 4, paused: true).text, "REC paused 04m", "a word, which VoiceOver reads too")
     }
 
     // MARK: Decision 1 — the panel's order

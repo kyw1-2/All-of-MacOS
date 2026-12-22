@@ -1220,7 +1220,7 @@ struct FolderRulesResultTable: View {
         }
         .buttonStyle(AOMSoftButtonStyle())
         .controlSize(.small)
-        .help(open ? "Hide the conditions for \(item.info.name)" : "Show each condition's ✓ or ✗ for \(item.info.name)")
+        .help(open ? "Hide the conditions for \(item.info.name)" : "Show which conditions \(item.info.name) meets")
         .accessibilityLabel(open ? "Hide conditions for \(item.info.name)" : "Check conditions for \(item.info.name)")
     }
 

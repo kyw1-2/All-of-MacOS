@@ -2245,7 +2245,7 @@ struct AudioAppRouteMenu: View {
         .accessibilityValue(!service.soundEnabled ? "Mixing off. Saved output: \(route.label)" :
                             (hidden ? "Hidden. \(route.detail)" : route.detail))
         .help(!service.soundEnabled ? "Saved output: \(route.label). Mixing is off." :
-              "\(route.detail) • Changes only \(app.name), not System Output.")
+              "\(route.detail). Changes only \(app.name), not System Output.")
     }
 
     private var picker: some View {

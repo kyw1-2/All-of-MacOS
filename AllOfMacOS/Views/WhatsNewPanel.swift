@@ -119,7 +119,7 @@ enum WhatsNew {
              detail: "Warm the screen to 4500 K or 2700 K, or only from 20:00 to 07:00, from the menu bar panel or the display menu. Display Presets save each screen's resolution and brightness and bring them back.",
              note: "New"),
         Item(version: "8.11.0", symbol: "checklist", title: "Why a Folder Rule Matched",
-             detail: "In a rule's test results, Check Conditions shows each condition with ✓ or ✗ and the file's own value. The launcher now reports a finished command in its footer.",
+             detail: "In a rule's test results, Check Conditions shows which conditions are met and the file's own value. The launcher now reports a finished command in its footer.",
              note: "New"),
         // 8.10.0
         Item(version: "8.10.0", symbol: "power", title: "Cleaner Quit",

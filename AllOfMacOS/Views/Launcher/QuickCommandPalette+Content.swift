@@ -10,7 +10,7 @@ extension QuickCommandPalette {
     func snippetRow(_ snippet: PaletteSnippets.Snippet, group: String?, section: Section = .snippets) -> PaletteItem {
         // 7.3: a snippet with placeholders shows what it would insert now
         // (the snippet test), or what is wrong with it.
-        let preview = (snippet.usesPlaceholders ? PaletteSnippets.preview(snippet) : snippet.text).replacingOccurrences(of: "\n", with: " ⏎ ")
+        let preview = snippet.usesPlaceholders ? PaletteSnippets.preview(snippet) : .init(text: snippet.text)
         let fields = snippet.fields
         let primary = !fields.isEmpty
             ? PaletteAction(title: "Fill In…", symbol: "keyboard", effect: .stay) {
@@ -21,7 +21,8 @@ extension QuickCommandPalette {
                 if snippet.usesPlaceholders { insertSnippet(snippet, arguments: [:], erase: 0, targetPID: nil) }
                 else { insertIntoFrontApp(snippet.text, announce: snippet.abbreviation) }
             }
-        var row = screenRow("snippet.\(snippet.id.uuidString)", snippet.name, preview, icon: "text.badge.plus", group: group,
+        var row = screenRow("snippet.\(snippet.id.uuidString)", snippet.name, preview.line,
+                            icon: preview.problem == nil ? "text.badge.plus" : "exclamationmark.triangle", group: group,
                             section: section,
                             primary: primary,
                             secondaries: [
@@ -53,7 +54,7 @@ extension QuickCommandPalette {
             var after = request
             after.answer(value)
             let isLast = after.isComplete
-            let preview = PaletteSnippets.preview(snippet, arguments: after.values).replacingOccurrences(of: "\n", with: " ⏎ ")
+            let preview = PaletteSnippets.preview(snippet, arguments: after.values).line
             let action = isLast
                 ? PaletteAction(title: "Insert", symbol: "keyboard") {
                     _ = PaletteSnippetForm.shared.submit(value)

@@ -8,7 +8,10 @@
 - Rounded is for figures (N003, P426): a view sets no rounded type of its own
   except with steady digits.
 - Capsules are the filled button's (P410, N023): no view gives a bordered
-  button that shape, and fields, pop-ups and segments are the system's."""
+  button that shape, and fields, pop-ups and segments are the system's.
+- A mark is a symbol (9.0-s; N006, N002): no check, cross, warning, pause or
+  dot typed into a string. VoiceOver reads a character by its Unicode name and
+  the text's weight and colour never fit it."""
 import glob
 import os
 import re
@@ -20,13 +23,26 @@ TOKENS = "AllOfMacOS/Views/AOMTokens.swift"
 # The shape of the one filled button, on systems before Liquid Glass.
 CAPSULE_BUTTON = "AllOfMacOS/Views/AOMDesignKit.swift"
 # Click Hints' halo is part of a hint style a person picks.
+# Where the character is the content: what a person types, copies or searches
+# for, a password's dots, and a list pasted into a preview.
+MARKS = re.compile("[\u2713\u2714\u2717\u2715\u2716\u26a0\u275a\u2022\u25cf\u25cb\u2611\u2705\u274c]")
+MARK_FILES = {
+    "AllOfMacOS/Services/Palette/PaletteEmoji.swift", "AOMCore/Services/Palette/PaletteSymbols.swift",
+    "AOMCore/Services/Palette/AOMCalculatorParser.swift", "AOMCore/Services/TextCaptureLayout.swift",
+    "AOMCore/Services/Clipboard/ClipboardRecipes.swift", "AllOfMacOS/Services/AI/AOMAI.swift",
+    "AllOfMacOS/Views/Clipboard/ClipboardConcealedContent.swift", "AllOfMacOS/Views/Clipboard/PasteRecipeStudio.swift",
+    "AllOfMacOS/Views/Automation/AOMWorkbenchPreviewData.swift", "AllOfMacOS/Views/Launcher/AOMLauncherAI.swift",
+    "AOMCore/Services/Clipboard/PasteRecipes.swift", "AOMCore/Services/ClipboardSecretScanner.swift",
+    "AOMCore/Services/SystemTools/HomebrewCommands.swift",
+}
 SHADOW_INKS = r"\s*(?:Color)?\.black|\s*AOMColor\.cardShadow|\s*AOMFeatureColor\.(?:onMediaShadow|pinShadow)|\s*style\.halo|\s*interaction\.hasShadow"
 
 
 def sources():
-    for path in sorted(glob.glob(os.path.join(ROOT, "AllOfMacOS", "**", "*.swift"), recursive=True)):
-        with open(path, encoding="utf-8") as handle:
-            yield os.path.relpath(path, ROOT), handle.read()
+    for folder in ("AllOfMacOS", "AOMCore"):
+        for path in sorted(glob.glob(os.path.join(ROOT, folder, "**", "*.swift"), recursive=True)):
+            with open(path, encoding="utf-8") as handle:
+                yield os.path.relpath(path, ROOT), handle.read()
 
 
 def problems(name, source):
@@ -37,12 +53,19 @@ def problems(name, source):
         found.append(f"{name}:{source.count(chr(10), 0, match.start()) + 1}: {why}")
 
     for match in re.finditer(r"\b(?:cornerRadius|topLeadingRadius|topTrailingRadius|bottomLeadingRadius|bottomTrailingRadius|xRadius|yRadius)\s*[:=]\s*(\d+(?:\.\d+)?)", source):
-        if float(match.group(1)) > 4:
+        # AOMCore can't see the app's tokens, so a view there writes the step.
+        if float(match.group(1)) > 4 and not (name.startswith("AOMCore/") and float(match.group(1)) in CORNERS.values()):
             note(match, f"a corner of {match.group(1)}: use AOMRadius")
     for match in re.finditer(r"\.shadow\(\s*color:(?!" + SHADOW_INKS + ")", source):
         note(match, "a shadow with a colour is a glow")
     for match in re.finditer(r'"[a-z0-9.]*sparkle[a-z0-9.]*"', source):
         note(match, f"{match.group(0)} says nothing: use a symbol of what it is")
+    if name not in MARK_FILES:
+        for number, line in enumerate(source.split("\n"), 1):
+            if MARKS.search(line) and not line.lstrip().startswith("//"):
+                for text in re.findall(r'"((?:\\.|[^"\\])*)"', line):
+                    if MARKS.search(text):
+                        found.append(f"{name}:{number}: a character for a mark in {text[:40]!r}: use an SF Symbol and a word")
     if name != TOKENS:
         for match in re.finditer(r"design:\s*\.rounded", source):
             if "monospacedDigit" not in source[match.start():match.start() + 160]:
@@ -74,6 +97,7 @@ class QuietNative(unittest.TestCase):
             "a sparkle": 'Image(systemName: "wand.and.sparkles")',
             "a rounded title": ".font(.system(.title, design: .rounded))",
             "a capsule button": ".buttonBorderShape(.capsule)",
+            "a typed check": 'accessory: "\u2713 Current"',
         }
         for name, line in bad.items():
             self.assertNotEqual(problems("View.swift", line), [], name)

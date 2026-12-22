@@ -173,10 +173,18 @@ struct AOMMarkdownView: View {
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(ordered ? "\(index + 1)." : "•")
-                            .font(.system(size: fontSize, weight: ordered ? .medium : .bold).monospacedDigit())
-                            .foregroundStyle(AOMCraftColor.inkSecondary)
-                            .frame(minWidth: ordered ? 18 : 10, alignment: .trailing)
+                        Group {
+                            if ordered {
+                                Text("\(index + 1).").font(.system(size: fontSize, weight: .medium).monospacedDigit())
+                            } else {
+                                // Half an x-height above the line, as a bullet stands.
+                                Image(systemName: "circle.fill").font(.system(size: fontSize * 0.32))
+                                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + fontSize * 0.27 }
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .foregroundStyle(AOMCraftColor.inkSecondary)
+                        .frame(minWidth: ordered ? 18 : 10, alignment: .trailing)
                         Text(AOMMarkdown.inline(item))
                             .aomText(.system(size: fontSize), AOMCraftColor.ink)
                             .lineSpacing(2.5)

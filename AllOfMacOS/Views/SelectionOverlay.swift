@@ -843,8 +843,6 @@ private struct SelectionView: View {
                     .aomText(.system(.callout, weight: .bold), .white)
 
                 if !target.title.isEmpty {
-                    Text("•")
-                        .foregroundStyle(.white.opacity(0.5))
                     Text(target.title)
                         .font(.system(.callout, weight: .medium))
                         .lineLimit(1)

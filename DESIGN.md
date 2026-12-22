@@ -38,7 +38,11 @@ macOS 27. Nothing here invents a style; it picks the parts of theirs that suit a
    (`AOMIconTile`, corner 0.24 of its side), in the sidebar (22 pt, 16 in a short window), in Settings, on a launcher
    result and at the front of a list (28). A tool keeps one tint everywhere, no two look alike, and the white symbol is
    3:1 on each (`AOM90ThemeTests`). A page's header, a sheet's title, an empty page and a HUD have the symbol plain
-   (`AOMTitleMark`), and so has a button: the sidebar has already said which tool this is.
+   (`AOMTitleMark`), and so has a button: the sidebar has already said which tool this is. In the launcher only a page
+   or a Settings pane has a tile (9.0-r; P586, N012): apps, files and captures show their own picture, and a clip, an
+   action or an answer its outline symbol in grey.
+   *A mark is a symbol* (9.0-s; N006, N002): never a character typed into a string (✓, ✗, ⚠, •, ❚❚). A chosen row ends
+   with a checkmark symbol and the word ("Current", "Added", "In Use"); VoiceOver reads the word.
 3. **One hero a page.** One region may be larger or stronger than the rest — Today's sky, Recap's poster in one flat
    colour — and everything round it stays white. It carries information, not only colour.
 4. **Round shapes for amounts.** A share of something is a ring in one colour (`AOMRing`), a figure is SF Rounded with
@@ -94,7 +98,7 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
   and Mute is a button beside the slider, never under its knob (the Volume tile, offered in Edit Controls; the mixer).
   A reading's ring is one quiet blue while it is fine, orange or red with a warning glyph when it isn't.
 - *Launcher*: a large search line, scopes as words (All · Tools · Clips · Captures · Files · Actions, ⌘0–⌘5),
-  results with an icon tile, Quick Keys, ⌃1–⌃9 for a numbered row, an action bar, and a compact form that shows
+  results with an app's or file's own icon, a tool's tile or a grey symbol, Quick Keys, ⌃1–⌃9 for a numbered row, an action bar, and a compact form that shows
   only the search line until you type or press ↓. It also answers: a sum, a unit, "timer 10m", "qr …", "password 20".
 - *Settings*: System Settings' layout, 780 × 560 (minimum 680 × 480) with a 200 pt sidebar — General, Appearance,
   Shortcuts, Contexts; Modules with each tool under it; Privacy, AI, Advanced, About. A module's page opens on its

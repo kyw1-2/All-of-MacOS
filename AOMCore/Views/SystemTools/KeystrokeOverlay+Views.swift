@@ -9,7 +9,7 @@ public struct KeystrokeOverlayView: View {
         HStack(spacing: 8) {
             ForEach(model.entries) { entry in
                 Text(entry.text)
-                    .font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                    .font(.largeTitle.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
                     .padding(.horizontal, entry.isChip ? 10 : 2)
@@ -21,7 +21,7 @@ public struct KeystrokeOverlayView: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.black.opacity(0.72)))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.black.opacity(0.72)))
         .fixedSize()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Keys pressed")

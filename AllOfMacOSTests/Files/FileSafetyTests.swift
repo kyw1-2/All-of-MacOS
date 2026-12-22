@@ -302,7 +302,7 @@ final class AOM73Tests: XCTestCase {
         XCTAssertFalse(old.usesPlaceholders)
         let new = TypedStringSpec(abbreviation: ";d", replacement: "{date}", syntax: SnippetTemplate.currentSyntax)
         XCTAssertTrue(try JSONDecoder().decode(TypedStringSpec.self, from: JSONEncoder().encode(new)).usesPlaceholders)
-        XCTAssertEqual(PaletteSnippets.preview(text: "Dear {arg:name}{cursor},", syntax: 2), "Dear ‹name›▏,")
+        XCTAssertEqual(PaletteSnippets.preview(text: "Dear {arg:name}{cursor},", syntax: 2).text, "Dear ‹name›▏,")
     }
 
     @MainActor

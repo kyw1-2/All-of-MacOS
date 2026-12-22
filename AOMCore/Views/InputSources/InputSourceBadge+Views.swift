@@ -8,7 +8,7 @@ public struct InputSourceBadgeView: View {
 
     public var body: some View {
         Text(glyph)
-            .font(.system(.title3, design: .rounded).weight(.bold))
+            .font(.title3.weight(.bold))
             .foregroundStyle(.white)
             .padding(.horizontal, 9)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

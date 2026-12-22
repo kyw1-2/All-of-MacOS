@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import Foundation
+import SwiftUI
 
 enum AOMAutomationLink: Equatable {
     case trigger(String), showMenu(String), editMenus, hideMenus
@@ -83,8 +84,14 @@ enum AOMLinkConsent {
         let alert = NSAlert()
         alert.messageText = "A link asks to run “\(trigger.name)”"
         // 7.27: what it would do, with scripts and destructive steps called out.
+        let steps = Self.steps(trigger.actions)
         alert.informativeText = "aom:// links can come from other apps and web pages. Run it only if you opened this link yourself. Always Allow is remembered for this automation; Forget Link Permissions in the launcher undoes it.\n\n"
-            + actionSummary(trigger.actions)
+            + summary(steps)
+        if !steps.isEmpty {
+            let list = NSHostingView(rootView: AOMLinkedSteps(steps: steps))
+            list.frame.size = list.fittingSize
+            alert.accessoryView = list
+        }
         // Return means Don't Run: a link that steals focus while you type can't run anything (Gemini 7.6).
         alert.addButton(withTitle: "Don't Run")
         alert.addButton(withTitle: "Run Once").keyEquivalent = ""
@@ -96,21 +103,25 @@ enum AOMLinkConsent {
         }
     }
 
-    /// The steps a linked automation runs, the risky ones marked (pure).
-    static func actionSummary(_ actions: [TriggerAction], limit: Int = 8) -> String {
-        var lines: [String] = []
-        var risky = false
-        func walk(_ list: [TriggerAction]) {
-            for action in list where action.isEnabled {
-                let warn = riskyTypes.contains(action.actionType)
-                risky = risky || warn
-                if lines.count < limit { lines.append((warn ? "⚠︎ " : "• ") + action.displayName) }
-                walk(action.parameters.children ?? []); walk(action.parameters.elseChildren ?? [])
-            }
+    /// One step of a linked automation; a risky one runs a script or cannot
+    /// be undone.
+    struct Step: Equatable {
+        let name: String
+        let risky: Bool
+    }
+
+    /// Pure: every step it runs, nested ones too, in order.
+    static func steps(_ actions: [TriggerAction]) -> [Step] {
+        actions.filter(\.isEnabled).flatMap { action in
+            [Step(name: action.displayName, risky: riskyTypes.contains(action.actionType))]
+                + steps(action.parameters.children ?? []) + steps(action.parameters.elseChildren ?? [])
         }
-        walk(actions)
-        if lines.isEmpty { return "It has no enabled steps." }
-        return (risky ? "It runs a script or a step that cannot be undone:\n" : "Steps:\n") + lines.joined(separator: "\n")
+    }
+
+    /// Pure: the sentence over the list of steps.
+    static func summary(_ steps: [Step]) -> String {
+        if steps.isEmpty { return "It has no enabled steps." }
+        return steps.contains(where: \.risky) ? "It runs a script or a step that cannot be undone:" : "Steps:"
     }
 
     static let riskyTypes: Set<ActionType> = [.runShellScript, .runAppleScript, .runJavaScript, .emptyTrash, .forceQuitApplication]
@@ -127,5 +138,27 @@ enum AOMLinkConsent {
         allowed = []
         GestureHUD.shared.show(title: "Link Permissions Forgotten",
                                detail: count == 0 ? "No automation was allowed from links." : "\(count) automation\(count == 1 ? "" : "s") will ask again when a link runs \(count == 1 ? "it" : "them").")
+    }
+}
+
+/// The steps under the question, the risky ones with a warning and first.
+private struct AOMLinkedSteps: View {
+    let steps: [AOMLinkConsent.Step]
+    private static let limit = 8
+
+    var body: some View {
+        let ordered = steps.filter(\.risky) + steps.filter { !$0.risky }
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            ForEach(Array(ordered.prefix(Self.limit).enumerated()), id: \.offset) { _, step in
+                Label(step.name, systemImage: step.risky ? "exclamationmark.triangle.fill" : "arrow.turn.down.right")
+                    .foregroundStyle(step.risky ? AOMColor.warningText : AOMColor.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .accessibilityLabel(step.risky ? "Careful: \(step.name)" : step.name)
+            }
+            if ordered.count > Self.limit { Text("And \(ordered.count - Self.limit) more").foregroundStyle(AOMColor.textGuide) }
+        }
+        .font(AOMFont.callout)
+        .frame(width: 260, alignment: .leading)
     }
 }

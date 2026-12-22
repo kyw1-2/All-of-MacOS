@@ -587,7 +587,7 @@ final class QuickAccessOverlayController {
             fileSize = "Not saved yet"
         }
         GestureHUD.shared.show(title: entry.displayName,
-            detail: "\(entry.pixelWidth) × \(entry.pixelHeight) px • \(fileSize)")
+            detail: ["\(entry.pixelWidth) × \(entry.pixelHeight) px", fileSize].aomMetaLine())
     }
 
     private func printCapture() {

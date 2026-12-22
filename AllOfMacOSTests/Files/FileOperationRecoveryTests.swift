@@ -349,7 +349,7 @@ final class AOM75Tests: XCTestCase {
         XCTAssertEqual(try SnippetTemplate.render(text: "{choice:x|a|b}", syntax: nil).get().text, "{choice:x|a|b}")
         // A repeated choice is one question.
         XCTAssertEqual(SnippetTemplate.fields(try SnippetTemplate.parse("{choice:x|a|b} {choice:x|a|b}").get()).count, 1)
-        XCTAssertEqual(PaletteSnippets.preview(text: "{choice:Way|Post|*Visit} {arg:who}", syntax: 2), "Visit ‹who›")
+        XCTAssertEqual(PaletteSnippets.preview(text: "{choice:Way|Post|*Visit} {arg:who}", syntax: 2).text, "Visit ‹who›")
     }
 
     func testF02FieldsInsideASectionLeftOutAreSkipped() throws {

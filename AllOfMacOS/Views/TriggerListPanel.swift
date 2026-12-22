@@ -793,15 +793,14 @@ struct AddTriggerSheet: View {
             // 7.3: the snippet test — the same renderer as the expansion, nothing typed anywhere.
             if typedPlaceholders, !typedReplacement.isEmpty {
                 let preview = PaletteSnippets.preview(text: typedReplacement, syntax: SnippetTemplate.currentSyntax)
-                let failed = preview.hasPrefix("⚠︎")
                 Group {
-                    if failed {
-                        Label(String(preview.dropFirst()).trimmingCharacters(in: .whitespaces), systemImage: "exclamationmark.triangle")
+                    if let problem = preview.problem {
+                        Label(problem, systemImage: "exclamationmark.triangle")
                     } else {
-                        Text("Types: " + preview)
+                        Text("Types: " + preview.text)
                     }
                 }
-                    .aomText(AOMFont.caption, failed ? AOMColor.dangerText : AOMColor.textGuide)
+                    .aomText(AOMFont.caption, preview.problem != nil ? AOMColor.dangerText : AOMColor.textGuide)
                     .lineLimit(4)
                     .textSelection(.enabled)
             }
