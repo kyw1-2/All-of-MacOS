@@ -753,11 +753,14 @@ final class ClipboardIntelligence {
             let batch = rest.prefix(Self.batch).filter { cachedClass($0) == nil }
             rest = rest.dropFirst(Self.batch)
             guard !batch.isEmpty else { continue }
+            let before = batch.map { classCache[$0.id]?.digest }
             let verdicts = await Task.detached(priority: .utility) {
                 batch.map { (id: $0.id, digest: Self.verdictKey($0), value: classify($0)) }
             }.value
-            // A verdict the main thread made meanwhile is never replaced.
-            for verdict in verdicts where classCache[verdict.id] == nil {
+            // A verdict the main thread made meanwhile is never replaced; one
+            // of an older version of the item is (9.2: it stayed, and the item
+            // never got one).
+            for (verdict, old) in zip(verdicts, before) where classCache[verdict.id]?.digest == old {
                 classCache[verdict.id] = (verdict.digest, verdict.value)
             }
         }
@@ -808,16 +811,26 @@ final class ClipboardIntelligence {
     private var modelAttempted = Set<UUID>()
 
     /// 7.27: verdicts of deleted or expired items are dropped once the
-    /// caches pass their bound (they grew for as long as AOM ran).
-    static let cacheLimit = 2_000
+    /// caches pass their bound (they grew for as long as AOM ran). 9.2: the
+    /// bound is what the history holds and some room. At 2,000 for any
+    /// history, a longer one emptied the cache over and over, and every item
+    /// was read, decrypted and scanned again.
+    nonisolated static func cacheLimit(entries: Int) -> Int { max(2_000, entries + 500) }
+
     private func pruneCachesIfNeeded() {
-        guard classCache.count > Self.cacheLimit || modelAttempted.count > Self.cacheLimit else { return }
-        let live = Set(ClipboardStore.shared.entries.map(\.id))
+        let entries = ClipboardStore.shared.entries
+        let limit = Self.cacheLimit(entries: entries.count)
+        guard classCache.count > limit || modelAttempted.count > limit else { return }
+        prune(keeping: Set(entries.map(\.id)))
+    }
+
+    func prune(keeping live: Set<UUID>) {
         classCache = classCache.filter { live.contains($0.key) }
         modelAttempted.formIntersection(live)
-        if classCache.count > Self.cacheLimit { classCache.removeAll() }
-        if modelAttempted.count > Self.cacheLimit { modelAttempted.removeAll() }
     }
+
+    /// How many verdicts are kept (tests).
+    var verdictCount: Int { classCache.count }
     private static let suggestionQueue = DispatchQueue(label: "com.kyw.allofmacos.clipboard-suggestions", qos: .userInitiated)
 
     /// Whether the optional screen look may run for a context the
