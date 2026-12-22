@@ -34,7 +34,7 @@
 **Notes**
 
 - Seven steps, each with the sources it rests on, are listed in docs/AOM-9.0-UI-References.md, and DESIGN.md has the rules. scripts/test_quiet_native.py keeps gradients, glows, sparkles, odd corners and typed marks from coming back.
-- Checked with the test suite and with pictures of every page in Light and Dark, with Increase Contrast and with Reduce Transparency. The keyboard tap, the trackpad stream and the capture overlay were not tried by hand on a real Mac before this release. If a shortcut misbehaves, turning AOM off in the sidebar stops the tap at once.
+- Checked with the test suite and with pictures of every page in Light and Dark, with Increase Contrast and with Reduce Transparency. The keyboard tap was tested on a running macOS 27 with AOM's main thread busy: letters came out at once, and a shortcut waited 0.6 seconds and then went on. The trackpad stream and the capture overlay were not tried by hand before this release.
 
 ## [9.0.0] - 2026-12-22 — A new look, Today, Recap, one island, a panel like Control Center, and six small utilities
 
