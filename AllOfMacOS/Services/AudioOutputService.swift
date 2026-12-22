@@ -261,7 +261,7 @@ final class AudioOutputService {
         guard #available(macOS 14.2, *), configuredGain(target.uid) != 1,
               supportsSoftwareVolume(target.id), target.isCurrent else { return }
         UserDefaults.standard.removeObject(forKey: "AOMAudioDeviceGain_\(target.uid)")
-        AppAudioEngine.shared.syncActiveProcesses()
+        AppAudioEngine.shared.setDeviceGain(1, uid: target.uid)
     }
 
     /// For the audio control gather queue: the device
@@ -464,7 +464,7 @@ final class AudioOutputService {
                 return
             }
             UserDefaults.standard.set(Double(level), forKey: "AOMAudioDeviceGain_\(target.uid)")
-            AppAudioEngine.shared.syncActiveProcesses()
+            AppAudioEngine.shared.setDeviceGain(level, uid: target.uid)
             NotificationCenter.default.post(name: Self.didSetQuietLevel, object: nil)
             done(true, "Software output volume: \(Int((level * 100).rounded()))%")
             return

@@ -302,12 +302,28 @@ extension AppAudioEngine {
 
     func setRoute(uid: String?, bundleID: String) {
         UserDefaults.standard.set(uid, forKey: AOMDefaultsKey.audioRoute(bundleID))
-        for app in runningAudioApps() where app.bundleID == bundleID && app.pid > 0 {
-            airPlayRecovery.cancel(pid: app.pid)
-            retryAfter.removeValue(forKey: app.pid)
-            failedProcessIDs.removeValue(forKey: app.pid)
+        for pid in pids(of: bundleID) {
+            airPlayRecovery.cancel(pid: pid)
+            retryAfter.removeValue(forKey: pid)
+            failedProcessIDs.removeValue(forKey: pid)
         }
-        syncActiveProcesses()
+        scheduleSync()
+    }
+
+    /// The running copies of an app in the last identity list.
+    private func pids(of bundleID: String) -> [pid_t] {
+        appIdentitySnapshot.compactMap { $0.bundleID == bundleID && $0.pid > 0 ? $0.pid : nil }
+    }
+
+    /// AOM's own volume for an output without one (9.2): the sessions that
+    /// play to it take the step at once, and the next sync, off the main
+    /// thread, adds an app that needs a session only now. Each step used to
+    /// read the whole process table on the main thread.
+    func setDeviceGain(_ gain: Float, uid: String) {
+        for session in sessions.values where session.outputUID == uid && !session.isAirPlay {
+            session.box.takeUnretainedValue().deviceGain = gain
+        }
+        scheduleSync()
     }
 
     func setMagicBoost(_ enabled: Bool, bundleID: String) {
@@ -326,8 +342,25 @@ extension AppAudioEngine {
         for session in sessions.values where session.bundleID == bundleID {
             session.box.takeUnretainedValue().balance = stored
         }
-        scheduleSync()
+        if lacksSession(bundleID) { syncOnceSettled() }
         return true
+    }
+
+    /// The app's stored Volume Overdrive, in its live sessions.
+    func refreshOverdrive(bundleID: String) {
+        let stored = AppAudioPreferences.overdrive(bundleID: bundleID)
+        for session in sessions.values where session.bundleID == bundleID {
+            session.box.takeUnretainedValue().overdrive = stored
+        }
+        if lacksSession(bundleID) { syncOnceSettled() }
+    }
+
+    /// Whether a running copy of the app has no session yet, so a change of
+    /// its settings needs a sync to make one. 9.2: one that has them all took
+    /// the change already; a slider asked for a full sweep with every step.
+    private func lacksSession(_ bundleID: String) -> Bool {
+        let running = pids(of: bundleID)
+        return running.isEmpty || running.contains { sessions[$0] == nil }
     }
 
     /// 8.10 (analysis report P0-2): every process tap the system holds, or
@@ -386,13 +419,16 @@ extension AppAudioEngine {
     func refreshGainAndMute(bundleID: String) {
         let gain = Self.storedGain(bundleID: bundleID)
         let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID))
+        var changesKind = false
         for session in sessions.values where session.bundleID == bundleID {
+            changesKind = changesKind || session.muted != muted
             session.gain = gain
             session.muted = muted
             session.box.takeUnretainedValue().gain = gain
             session.box.takeUnretainedValue().muted = muted
         }
-        scheduleSync()
+        // Mute moves a session to its tap alone and back.
+        if changesKind || lacksSession(bundleID) { scheduleSync() }
     }
 
     /// Starts (or retunes) the tap session for a pid.

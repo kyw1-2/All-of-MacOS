@@ -468,7 +468,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     func setOverdrive(_ value: Float, bundleID: String) {
         guard !PresetManager.isUIPreview, #available(macOS 14.2, *), AppAudioPreferences.setOverdrive(value, bundleID: bundleID) else { return }
         objectWillChange.send()
-        AppAudioEngine.shared.updateEffects()
+        AppAudioEngine.shared.refreshOverdrive(bundleID: bundleID)
         requestReload()
     }
 

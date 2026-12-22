@@ -197,6 +197,7 @@ final class AppAudioEngine {
     private var lastSyncAt: TimeInterval = 0
     private var syncing = false
     private var syncScheduled = false
+    private var settling: DispatchWorkItem?
     var failedProcessIDs: [pid_t: [AudioObjectID]] = [:]
     private var outputTopology: [String: AudioDeviceID] = [:]
     private var processListeners: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
@@ -394,6 +395,19 @@ final class AppAudioEngine {
     func requestSync() { scheduleSync() }
 
     func scheduleSync() { scheduleGather(announce: true) }
+
+    /// 9.2: one sync a quarter second after the last of several changes. The
+    /// sessions took each at once; the sync only finds apps that need one now.
+    /// A slider asked for a sweep of every process with every step.
+    func syncOnceSettled() {
+        settling?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.settling = nil
+            self?.scheduleSync()
+        }
+        settling = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
 
     /// Coalesces requests for 80 ms, then gathers off main. `announce: false`
     /// is a refresh the mixer asked for: it notifies only when its result
@@ -1181,7 +1195,7 @@ final class AppAudioEngine {
             mixer.overdrive = AppAudioPreferences.overdrive(bundleID: session.bundleID)
             mixer.balance = AppAudioPreferences.balance(bundleID: session.bundleID)
         }
-        scheduleSync()
+        syncOnceSettled()
     }
 
     /// 3.3.3 (S06): a named Magic Boost preset for an app, or for the output
