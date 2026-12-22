@@ -38,9 +38,14 @@ public class LiveTouchState: ObservableObject {
     private let maxTrailPoints: Int = 40
     private var fadeTimer: Timer?
 
-    // Visualization is deliberately separate from recognition: every hardware
-    // frame reaches the recognizer, only the display is coalesced to 30 Hz.
-    public var visualizerCount = 0
+    // Visualization is deliberately separate from recognition: the recognizer
+    // gets its frames as they come, only the display is coalesced to 30 Hz.
+    public var visualizerCount = 0 {
+        didSet { if (visualizerCount > 0) != (oldValue > 0) { onVisibleChange?() } }
+    }
+    /// 9.1: the first display opened or the last one closed. The trackpad's
+    /// stream follows a single finger only while something shows it.
+    public var onVisibleChange: (() -> Void)?
     private var pendingFrame: (points: [TouchPoint], pressed: Bool)?
     private var displayWork: DispatchWorkItem?
     private var lastDisplayTime: TimeInterval = -.infinity

@@ -6,6 +6,27 @@ import AppKit
 /// probing memory beyond the callback buffer. Never probe past a known record.
 public enum TouchFrameDecoder {
     public static let stride = 96
+    /// The pressure a finger reports while it holds the pad down.
+    public static let pressPressure: Float = 0.7
+
+    /// How many fingers a frame has on the pad, and whether one presses it,
+    /// without building anything: it is read for every frame there is. Nil for
+    /// a frame `decode` would refuse for its size or its states.
+    public static func touch(_ bytes: UnsafeRawBufferPointer, count: Int) -> (fingers: Int, pressed: Bool)? {
+        guard (0...32).contains(count), bytes.count >= count * stride else { return nil }
+        var fingers = 0
+        var pressed = false
+        for i in 0..<count {
+            let offset = i * stride
+            let state = bytes.loadUnaligned(fromByteOffset: offset + 20, as: Int32.self)
+            guard (0...7).contains(state) else { return nil }
+            guard state == 3 || state == 4 else { continue }
+            fingers += 1
+            if bytes.loadUnaligned(fromByteOffset: offset + 64, as: Float.self) >= pressPressure { pressed = true }
+        }
+        return (fingers, pressed)
+    }
+
     public struct Frame {
         public var contacts: [TouchPoint]
         public var rawCount: Int
@@ -39,6 +60,79 @@ public enum TouchFrameDecoder {
             points.append(TouchPoint(id: id, x: x, y: y, size: max(0, min(major / 20, 1)), pressure: pressure))
         }
         return Frame(contacts: points, rawCount: count, states: states)
+    }
+}
+
+/// 9.1: which of a trackpad's frames are worth a trip to the main queue.
+///
+/// A finger that moves the pointer sends about a hundred frames a second, and
+/// only a one-finger trigger or the touch display looks at them. While neither
+/// does, a touch hands on the frame it lands in, every change (another finger,
+/// a press, the lift) and, just before a change, the last frame held back, so
+/// where the finger got to is known. A touch that has had two fingers is
+/// followed to its end, and so is every frame while something follows one.
+public struct TouchFrameRelay {
+    /// `touch` is nil for a frame the decoder refused.
+    public struct Delivery {
+        public let touch: TouchFrameDecoder.Frame?
+        public let time: Double
+    }
+
+    /// Whether something looks at where a single finger goes.
+    public var followsOneFinger = true
+    private var pads: [UInt: Pad] = [:]
+
+    public init() {}
+
+    /// Forgets every touch: the next frame of each pad goes on.
+    public mutating func reset() { pads.removeAll() }
+
+    /// What to hand on for this frame, in order. Both are nil for a frame
+    /// that tells nobody anything new.
+    public mutating func take(pad: UInt, bytes: UnsafeRawBufferPointer, count: Int,
+                              time: Double) -> (before: Delivery?, now: Delivery?) {
+        pads[pad, default: Pad()].take(bytes, count: count, time: time, followsOneFinger: followsOneFinger)
+    }
+
+    private struct Pad {
+        /// The fingers on the pad and whether they pressed it, one frame ago.
+        private var last: (fingers: Int, pressed: Bool)?
+        /// The most fingers at once since the pad was empty.
+        private var most = 0
+        /// The bytes of the frame held back; empty when none is.
+        private var held: [UInt8] = []
+        private var heldTime = 0.0
+
+        mutating func take(_ bytes: UnsafeRawBufferPointer, count: Int, time: Double,
+                           followsOneFinger: Bool) -> (before: Delivery?, now: Delivery?) {
+            guard let touch = TouchFrameDecoder.touch(bytes, count: count) else {
+                return (nil, Delivery(touch: nil, time: time))
+            }
+            let before = last
+            last = touch
+            most = touch.fingers == 0 ? 0 : max(most, touch.fingers)
+            if let before, before == touch {
+                // A pad keeps sending empty frames after the lift.
+                if touch.fingers == 0 { return (nil, nil) }
+                if most == 1, !touch.pressed, !followsOneFinger {
+                    // Kept as bytes, in the room the last one took.
+                    held.removeAll(keepingCapacity: true)
+                    held.append(contentsOf: UnsafeRawBufferPointer(rebasing: bytes.prefix(count * TouchFrameDecoder.stride)))
+                    heldTime = time
+                    return (nil, nil)
+                }
+            }
+            defer { held.removeAll(keepingCapacity: true) }
+            return (heldBack(), Delivery(touch: TouchFrameDecoder.decode(bytes, count: count), time: time))
+        }
+
+        private func heldBack() -> Delivery? {
+            guard !held.isEmpty else { return nil }
+            return held.withUnsafeBytes { bytes in
+                TouchFrameDecoder.decode(bytes, count: bytes.count / TouchFrameDecoder.stride)
+                    .map { Delivery(touch: $0, time: heldTime) }
+            }
+        }
     }
 }
 
@@ -93,10 +187,15 @@ public final class MultitouchSource {
     private var generation: UInt64 = 0
     /// Device IDs looked up once at start; read on the HID thread.
     private var idsByDevice: [UInt: UInt64] = [:]
-    /// Devices whose last frame passed on had no contacts. Further empty
-    /// frames (the trackpad keeps sending them) stop on the HID thread.
-    private var idleDevices = Set<UInt>()
+    /// Which frames go on to main; used on the HID thread, under `lock`.
+    private var relay = TouchFrameRelay()
     private let lock = NSLock()
+    /// Whether something looks at where a single finger goes. Off, a finger
+    /// that only moves the pointer stays on the HID thread.
+    public var followsOneFinger: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return relay.followsOneFinger }
+        set { lock.lock(); relay.followsOneFinger = newValue; lock.unlock() }
+    }
     public var onFrame: ((UInt64, TouchFrameDecoder.Frame, Double) -> Void)?
     public private(set) var error: String?
     public private(set) var rejectedFrames = 0
@@ -134,7 +233,7 @@ public final class MultitouchSource {
             let device = Device(mutating: ref)
             ids[UInt(bitPattern: device)] = MultitouchSymbols.identifier(device)
         }
-        lock.lock(); idsByDevice = ids; idleDevices.removeAll(); lock.unlock()
+        lock.lock(); idsByDevice = ids; relay.reset(); lock.unlock()
         sourceLock.lock(); activeSource = self; sourceLock.unlock()
         for i in 0..<CFArrayGetCount(list) {
             guard let ref = CFArrayGetValueAtIndex(list, i) else { continue }
@@ -149,7 +248,7 @@ public final class MultitouchSource {
         }
         if devices.isEmpty { error = error ?? "No trackpad found" }
     }
-    public func invalidatePendingFrames() { lock.lock(); generation &+= 1; idleDevices.removeAll(); lock.unlock() }
+    public func invalidatePendingFrames() { lock.lock(); generation &+= 1; relay.reset(); lock.unlock() }
     public func stop() {
         sourceLock.lock()
         if activeSource === self { activeSource = nil }
@@ -160,28 +259,25 @@ public final class MultitouchSource {
             _ = MultitouchSymbols.stop?(device)
         }
         devices.removeAll(); deviceList = nil
-        lock.lock(); generation &+= 1; idsByDevice.removeAll(); idleDevices.removeAll(); lock.unlock()
+        lock.lock(); generation &+= 1; idsByDevice.removeAll(); relay.reset(); lock.unlock()
     }
     fileprivate func receive(device: Device?, raw: UnsafeMutableRawPointer?, count: Int, timestamp: Double) {
         guard let device, (0...32).contains(count), timestamp.isFinite, count == 0 || raw != nil else { return }
         let key = UInt(bitPattern: device)
+        let bytes = UnsafeRawBufferPointer(start: raw, count: count * TouchFrameDecoder.stride)
         lock.lock()
-        // Only the first frame of an idle run (the lift) goes on to main.
-        if count == 0 {
-            guard idleDevices.insert(key).inserted else { lock.unlock(); return }
-        } else {
-            idleDevices.remove(key)
-        }
+        let (before, now) = relay.take(pad: key, bytes: bytes, count: count, time: timestamp)
         let current = generation
         let id = idsByDevice[key] ?? UInt64(key)
         lock.unlock()
-        let decoded = TouchFrameDecoder.decode(UnsafeRawBufferPointer(start: raw, count: count * TouchFrameDecoder.stride), count: count)
+        guard let now else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.lock.lock(); let valid = self.generation == current; self.lock.unlock()
             guard valid else { return }
-            guard let decoded else { self.rejectedFrames += 1; return }
-            self.onFrame?(id, decoded, timestamp)
+            if let before, let touch = before.touch { self.onFrame?(id, touch, before.time) }
+            guard let touch = now.touch else { self.rejectedFrames += 1; return }
+            self.onFrame?(id, touch, now.time)
         }
     }
     deinit { stop() }

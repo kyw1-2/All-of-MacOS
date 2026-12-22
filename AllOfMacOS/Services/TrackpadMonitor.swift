@@ -61,6 +61,8 @@ class TrackpadMonitor {
     private let frameLock = NSLock()
     private var registrationGeneration = UUID()
     private var monitors: [Any] = []
+    /// The events `monitors` ask for.
+    private var monitoredMask: NSEvent.EventTypeMask = []
     private var registeredTriggers: [Binding] = [] { didSet { applicableCache = nil } }
     /// Scroll Up/Down triggers that drive a continuous value instead of firing.
     private var valueBindings: [UUID: ContinuousValueBinding] = [:]
@@ -86,7 +88,8 @@ class TrackpadMonitor {
     /// its condition flipped.
     private struct ApplicableKey: Equatable { let front: String?; let modifiers: UInt; let automation: Bool; let conditionsSecond: Int }
     private var hasConditionalGroups = false
-    private var applicableCache: (key: ApplicableKey, value: [ApplicableEntry])?
+    /// 9.1: `gestures` beside it, which a frame built as a new Set each time.
+    private var applicableCache: (key: ApplicableKey, value: [ApplicableEntry], gestures: Set<TrackpadGesture>)?
     // Click suppression via CGEventTap
     private var clickSuppressEventTap: CFMachPort?
     private var clickSuppressRunLoopSource: CFRunLoopSource?
@@ -136,7 +139,7 @@ class TrackpadMonitor {
     /// for each CGEvent. Fail open unless a recent raw trackpad frame confirms
     /// physical force, rather than treating a resting finger as a mouse click.
     static func hasPhysicalTrackpadPress(fingers: Int, pressure: Float, frameAge: TimeInterval) -> Bool {
-        fingers > 0 && pressure >= 0.7 && frameAge >= 0 && frameAge <= 0.15
+        fingers > 0 && pressure >= TouchFrameDecoder.pressPressure && frameAge >= 0 && frameAge <= 0.15
     }
 
     // Swipe tracking
@@ -159,8 +162,8 @@ class TrackpadMonitor {
     private var rotation: CGFloat = 0
 
     private var currentFingers = 0
-    private var gestureConsumed = false
     private let doubleTapWindow: TimeInterval = 0.4
+    private var restTimeOfTouch: TimeInterval = 0.12
     private var tipTapMinRestTime: TimeInterval {
         let stored = UserDefaults.standard.double(forKey: "AOMTipTapMinRestTime")
         return stored > 0 ? stored : 0.12
@@ -226,9 +229,10 @@ class TrackpadMonitor {
         // stream used to shut down — every ported gesture went dead.
         let layersNeedHardware = MainActor.assumeIsolated { TrackpadUtilityGestures.shared.anyLayerEnabled }
         if registeredTriggers.isEmpty && !layersNeedHardware { stopHardware(); return }
-        if monitors.isEmpty { setupNSEventMonitors() }
+        updateOneFingerInterest()
         if healthTimer == nil { setupLifecycle() }
         if !source.running { startHardware(reason: "registration") }
+        updateEventMonitors()
         tearDownClickSuppressionTap()
         setupClickSuppressionTap()
     }
@@ -251,10 +255,22 @@ class TrackpadMonitor {
             aomTitleBarSnapFeed?(frame.contacts, timestamp, device)
         }
         source.start()
+        updateEventMonitors()
         lastRecovery = ProcessInfo.processInfo.systemUptime
         recoveries += 1
         GestureLog.shared.logFromAnyThread("Trackpad connected: \(source.deviceIDs.count) device(s), \(reason)" , level: .detect)
         writeDiagnostics()
+    }
+
+    /// 9.1: whether any trigger looks at where a single finger goes.
+    private var watchesOneFinger: Bool { registeredTriggers.contains { $0.gesture.followsOneFinger } }
+
+    /// 9.1: says whether the stream has to follow a single finger: for a
+    /// trigger, the touch display or a diagnostics run. Otherwise the frames
+    /// of a finger that moves the pointer stay on the HID thread.
+    private func updateOneFingerInterest() {
+        let shown = MainActor.assumeIsolated { LiveTouchState.shared.visualizerCount > 0 }
+        source.followsOneFinger = watchesOneFinger || shown || Self.diagnosticsURL != nil
     }
 
     private func setupLifecycle() {
@@ -271,6 +287,9 @@ class TrackpadMonitor {
                 self.suspended = false
                 self.startHardware(reason: "wake/session active")
             })
+        }
+        MainActor.assumeIsolated {
+            LiveTouchState.shared.onVisibleChange = { [weak self] in self?.updateOneFingerInterest() }
         }
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.checkHardwareHealth() }
         // Recovery acts on 5 s and 10 s windows, so a 25 % slack costs
@@ -292,6 +311,7 @@ class TrackpadMonitor {
                 if source.availableDeviceIDs() != Set(source.deviceIDs) { startHardware(reason: "device change") }
             }
         }
+        updateEventMonitors()
         writeDiagnostics()
     }
 
@@ -357,11 +377,13 @@ class TrackpadMonitor {
             // Bucketed to a tenth so a run of real touches shows the spread.
             pressureHistogram.record(framePressure)
         }
-        let enabled = Set(applicableTriggers.map(\.gesture))
-        var session = sessions[deviceID] ?? ContactGestureSession()
         let applicable = applicableTriggers
+        let enabled = applicableGestures
+        var session = sessions[deviceID] ?? ContactGestureSession()
+        // 9.1: a setting is read when the fingers land, not in every frame.
+        if session.points.isEmpty { restTimeOfTouch = tipTapMinRestTime }
         let gestures = session.update(points, timestamp: timestamp, pressed: pressedButtons != 0,
-            enabled: enabled, restTime: tipTapMinRestTime, minVelocity: { [self] in swipeMinVelocity(for: $0) },
+            enabled: enabled, restTime: restTimeOfTouch, minVelocity: { [self] in swipeMinVelocity(for: $0) },
             longTouchDurations: { [self] gesture in
                 let durations = applicable.filter { $0.gesture == gesture }.compactMap { longTouchDurations[$0.id] }
                 return durations.isEmpty ? [0.5] : Array(Set(durations))
@@ -554,8 +576,14 @@ class TrackpadMonitor {
                                 conditionsSecond: hasConditionalGroups ? Int(ProcessInfo.processInfo.systemUptime) : 0)
         if let applicableCache, applicableCache.key == key { return applicableCache.value }
         let value = computeApplicableTriggers(front: front, modifiers: modifiers, automation: automation)
-        applicableCache = (key, value)
+        applicableCache = (key, value, Set(value.map(\.gesture)))
         return value
+    }
+
+    /// The gestures of `applicableTriggers`.
+    private var applicableGestures: Set<TrackpadGesture> {
+        _ = applicableTriggers
+        return applicableCache?.gestures ?? []
     }
 
     private func computeApplicableTriggers(front: String?, modifiers: UInt, automation: Bool) -> [ApplicableEntry] {
@@ -568,45 +596,20 @@ class TrackpadMonitor {
         }
     }
 
-    /// Whether any registered trigger is a circle gesture.
-    private var hasCircleTrigger: Bool {
-        applicableTriggers.contains {
-            $0.gesture == .circleClockwise || $0.gesture == .circleCounterClockwise
-        }
-    }
-
-    /// Whether any registered trigger is the triangle drawing gesture.
-    private var hasTriangleTrigger: Bool {
-        applicableTriggers.contains { $0.gesture == .drawTriangle }
-    }
-
-    /// Whether any registered trigger is an edge-slide gesture.
-    private var hasEdgeSlideTrigger: Bool {
-        applicableTriggers.contains { entry in
-            switch entry.gesture {
-            case .leftEdgeSlideUp, .leftEdgeSlideDown,
-                 .rightEdgeSlideUp, .rightEdgeSlideDown:
-                return true
-            default:
-                return false
-            }
-        }
-    }
-
-    /// Whether any registered trigger is a one-finger edge swipe.
-    private var hasEdgeSwipeTrigger: Bool {
-        applicableTriggers.contains { entry in
-            switch entry.gesture {
-            case .oneFingerSwipeUpOnLeftEdge, .oneFingerSwipeDownOnLeftEdge,
-                 .oneFingerSwipeUpOnRightEdge, .oneFingerSwipeDownOnRightEdge,
-                 .oneFingerSwipeLeftOnTopEdge, .oneFingerSwipeRightOnTopEdge,
-                 .oneFingerSwipeLeftOnBottomEdge, .oneFingerSwipeRightOnBottomEdge:
-                return true
-            default:
-                return false
-            }
-        }
-    }
+    /// Whether a trigger that applies now is a circle, the triangle, an edge
+    /// slide or a one-finger edge swipe. Asked in every one-finger frame.
+    private var hasCircleTrigger: Bool { !applicableGestures.isDisjoint(with: Self.circles) }
+    private var hasTriangleTrigger: Bool { applicableGestures.contains(.drawTriangle) }
+    private var hasEdgeSlideTrigger: Bool { !applicableGestures.isDisjoint(with: Self.edgeSlides) }
+    private var hasEdgeSwipeTrigger: Bool { !applicableGestures.isDisjoint(with: Self.edgeSwipes) }
+    private static let circles: Set<TrackpadGesture> = [.circleClockwise, .circleCounterClockwise]
+    private static let edgeSlides: Set<TrackpadGesture> = [
+        .leftEdgeSlideUp, .leftEdgeSlideDown, .rightEdgeSlideUp, .rightEdgeSlideDown]
+    private static let edgeSwipes: Set<TrackpadGesture> = [
+        .oneFingerSwipeUpOnLeftEdge, .oneFingerSwipeDownOnLeftEdge,
+        .oneFingerSwipeUpOnRightEdge, .oneFingerSwipeDownOnRightEdge,
+        .oneFingerSwipeLeftOnTopEdge, .oneFingerSwipeRightOnTopEdge,
+        .oneFingerSwipeLeftOnBottomEdge, .oneFingerSwipeRightOnBottomEdge]
 
     /// How far a finger must travel along an edge before the swipe fires.
     private let edgeSwipeStep: Float = 0.12
@@ -946,7 +949,9 @@ class TrackpadMonitor {
         guard !positionClickFired else { return }
 
         if let pos = lastSingleFingerPos, currentFingers == 1 {
-            firePositionClickIfAny(pos)
+            // 9.1: with no trigger for it, a single finger's place isn't
+            // followed, and its click is only a click.
+            if watchesOneFinger { firePositionClickIfAny(pos) }
             return
         }
 
@@ -970,7 +975,7 @@ class TrackpadMonitor {
             return
         }
         if let pos = lastSingleFingerPos, currentFingers == 1 {
-            firePositionClickIfAny(pos)
+            if watchesOneFinger { firePositionClickIfAny(pos) } else { pendingPositionClickChecks = 0 }
             return
         }
         if pendingPositionClickChecks > 0 {
@@ -1001,12 +1006,29 @@ class TrackpadMonitor {
 
     // MARK: - NSEvent monitors for scroll/pinch/rotate
 
-    private func setupNSEventMonitors() {
-        let mask: NSEvent.EventTypeMask = [
-            .scrollWheel, .magnify, .rotate,
-            .leftMouseDown, .leftMouseUp, .leftMouseDragged,
-            .rightMouseDown, .rightMouseUp, .rightMouseDragged
-        ]
+    /// 9.1: the events worth asking for. The raw stream tells swipes, pinches
+    /// and turns itself, so scrolling (a hundred events a second) and the
+    /// zoom events are only wanted while it isn't running, or for a Scroll
+    /// trigger; drags only for the press-and-drag triggers. With no trigger at
+    /// all there is nothing to hear.
+    static func monitoredEvents(for gestures: Set<TrackpadGesture>, rawStream: Bool) -> NSEvent.EventTypeMask {
+        guard !gestures.isEmpty else { return [] }
+        var mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp]
+        if !rawStream { mask.formUnion([.scrollWheel, .magnify, .rotate]) }
+        if !gestures.isDisjoint(with: [.scrollUp, .scrollDown]) { mask.insert(.scrollWheel) }
+        if !gestures.isDisjoint(with: [.twoFingerPressDragLeft, .twoFingerPressDragRight]) {
+            mask.formUnion([.leftMouseDragged, .rightMouseDragged])
+        }
+        return mask
+    }
+
+    /// Installs the monitors for what is needed now; no change, no work.
+    private func updateEventMonitors() {
+        let mask = Self.monitoredEvents(for: Set(registeredTriggers.map(\.gesture)), rawStream: source.running)
+        guard mask != monitoredMask else { return }
+        removeEventMonitors()
+        monitoredMask = mask
+        guard !mask.isEmpty else { return }
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
             self?.receiveMonitoredEvent(event)
         }) {
@@ -1018,6 +1040,12 @@ class TrackpadMonitor {
         }) {
             monitors.append(monitor)
         }
+    }
+
+    private func removeEventMonitors() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors.removeAll()
+        monitoredMask = []
     }
 
     /// Global and local scopes are disjoint. Route each event exactly once;
@@ -1046,7 +1074,6 @@ class TrackpadMonitor {
             return
         }
         trackpadIsPressed = true
-        gestureConsumed = true
         sessions[lastContactDevice]?.consume()
         if currentFingers >= 2 {
             pressDragDeltaX = 0
@@ -1180,12 +1207,6 @@ class TrackpadMonitor {
         scrollDeltaX += deltaX
         scrollDeltaY += deltaY
 
-        // Only consume gesture after meaningful scroll movement (preserves taps)
-        let scrollConsumeThreshold: CGFloat = currentFingers >= 4 ? 50 : 25
-        if abs(scrollDeltaX) > scrollConsumeThreshold || abs(scrollDeltaY) > scrollConsumeThreshold {
-            gestureConsumed = true
-        }
-
         if phase.contains(.ended) {
             let duration = now.timeIntervalSince(scrollStartTime ?? now)
             // Decide before clearing the accumulators — the decision needs them.
@@ -1222,7 +1243,6 @@ class TrackpadMonitor {
         if phase.contains(.cancelled) { magnification = 0; return }
         if phase == .began { magnification = 0 }
         magnification += delta
-        if abs(magnification) > 0.02 { gestureConsumed = true }
         if phase.contains(.ended) {
             if magnification > 0.1 { fireGesture(.twoFingerPinchOut) }
             else if magnification < -0.1 { fireGesture(.twoFingerPinchIn) }
@@ -1241,7 +1261,6 @@ class TrackpadMonitor {
         if phase.contains(.cancelled) { rotation = 0; return }
         if phase == .began { rotation = 0 }
         rotation += delta
-        if abs(rotation) > 1 { gestureConsumed = true }
         if phase.contains(.ended) {
             if rotation > 5 { fireGesture(.twoFingerRotateRight) }
             else if rotation < -5 { fireGesture(.twoFingerRotateLeft) }
@@ -1498,7 +1517,7 @@ class TrackpadMonitor {
         frameLock.lock(); registrationGeneration = UUID(); frameLock.unlock()
         pendingTaps.values.forEach { $0.item.cancel() }; pendingTaps.removeAll()
         sessions.removeAll(); activeDevice = nil; rawOwnedUntil = 0
-        currentFingers = 0; lastSingleFingerPos = nil; gestureConsumed = false
+        currentFingers = 0; lastSingleFingerPos = nil
         positionClickGeneration = UUID(); pendingPositionClickChecks = 0; positionClickFired = false
         trackpadIsPressed = false; pressDragActive = false; pressDragDeltaX = 0
         scrollDeltaX = 0; scrollDeltaY = 0; scrollFingerCount = 0; scrollStartTime = nil
@@ -1508,7 +1527,7 @@ class TrackpadMonitor {
     private func stopHardware() {
         source.stop(); source.onFrame = nil
         tearDownClickSuppressionTap()
-        monitors.forEach(NSEvent.removeMonitor); monitors.removeAll()
+        removeEventMonitors()
         healthTimer?.invalidate(); healthTimer = nil
         lifecycleObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         lifecycleObservers.removeAll()

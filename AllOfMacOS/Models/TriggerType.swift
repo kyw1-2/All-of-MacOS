@@ -169,6 +169,33 @@ enum TrackpadGesture: String, CaseIterable, Identifiable, Codable {
 
     var id: String { rawValue }
 
+    /// 9.1: whether telling this gesture takes knowing where one finger is
+    /// while it moves. The raw stream holds those frames back until a trigger
+    /// needs them (`TouchFrameRelay`), so every gesture made with a single
+    /// finger, or beside one that rests, belongs here.
+    var followsOneFinger: Bool {
+        switch self {
+        case .oneFingerTap, .oneFingerDoubleTap, .oneFingerTouchStart, .oneFingerLongTouch,
+             .oneFingerTapTopLeft, .oneFingerTapTopRight, .oneFingerTapTopMiddle,
+             .oneFingerTapBottomLeft, .oneFingerTapBottomRight, .oneFingerTapBottomMiddle,
+             .oneFingerTapLeftSideMiddle, .oneFingerTapRightSideMiddle,
+             .oneFingerSwipeUpOnLeftEdge, .oneFingerSwipeDownOnLeftEdge,
+             .oneFingerSwipeUpOnRightEdge, .oneFingerSwipeDownOnRightEdge,
+             .oneFingerSwipeLeftOnTopEdge, .oneFingerSwipeRightOnTopEdge,
+             .oneFingerSwipeLeftOnBottomEdge, .oneFingerSwipeRightOnBottomEdge,
+             .tipTapLeft, .tipTapRight, .tipTapMiddle,
+             .circleClockwise, .circleCounterClockwise, .drawTriangle,
+             .leftEdgeSlideUp, .leftEdgeSlideDown, .rightEdgeSlideUp, .rightEdgeSlideDown,
+             .cornerClickTopLeft, .cornerClickTopRight, .cornerClickBottomLeft, .cornerClickBottomRight,
+             .middleClickTop, .middleClickBottom, .forceClick,
+             .cornerForceClickTopLeft, .cornerForceClickTopRight,
+             .cornerForceClickBottomLeft, .cornerForceClickBottomRight:
+            return true
+        default:
+            return false
+        }
+    }
+
     /// Finger count for Touch Start / Long Touch gestures.
     var touchHoldFingerCount: Int? {
         switch self {
