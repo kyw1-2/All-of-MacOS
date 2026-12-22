@@ -500,7 +500,7 @@ struct ClipboardStudioView: View {
             previewID = nil
             cancelRename()
         }
-        .sheet(item: $smartRulesBoard) { board in
+        .aomSheet(item: $smartRulesBoard) { board in
             SmartPinboardRulesSheet(board: board, store: store)
         }
         // 8.16 (N06): Save as Runbook… from the Paste Stack, and the runbook list.
@@ -531,7 +531,7 @@ struct ClipboardStudioView: View {
             sources = counts.sources
             boardCountsRevision = revision
         }
-        .sheet(isPresented: $showingSettings) {
+        .aomSheet(isPresented: $showingSettings) {
             ModuleSettingsSheet("Clipboard Settings", done: { showingSettings = false }) {
                 ClipboardSettingsView()
             }
@@ -601,10 +601,10 @@ struct ClipboardStudioView: View {
 
     private func clipboardSheets<Content: View>(_ content: Content) -> some View {
         content
-        .sheet(isPresented: $showingNewBoardSheet) { newBoardSheet }
+        .aomSheet(isPresented: $showingNewBoardSheet) { newBoardSheet }
         .onChange(of: search.board) { _, board in savedBoard = board?.uuidString ?? "" }
         .onChange(of: search.kind) { _, kind in savedKind = kind?.rawValue ?? "" }
-        .sheet(isPresented: $showingNewTextSheet) { newTextSheet }
+        .aomSheet(isPresented: $showingNewTextSheet) { newTextSheet }
         .onAppear(perform: restoreClipboardFilters)
     }
 
@@ -1582,7 +1582,7 @@ struct ClipboardStudioView: View {
                 guard let current = ClipboardLibraryIntent(entry).resolve(liveEntry(addressedTo: entry.id)) else { return NSItemProvider() }
                 return ClipboardStudioDrag.provider(for: current)
             }
-            .popover(isPresented: Binding(
+            .aomPopover(isPresented: Binding(
                 get: { previewID == entry.id && target.selected == entry.id && pageActivity.isActive },
                 set: { if !$0, previewID == entry.id { previewID = nil } }
             )) {

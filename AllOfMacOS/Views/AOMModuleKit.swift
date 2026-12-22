@@ -432,7 +432,7 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
             .disabled(!detailVisible)
             .allowsHitTesting(detailVisible)
             .accessibilityHidden(!detailVisible)
-            .sheet(isPresented: Binding(get: { showSheet && inspectorRequested }, set: { open in
+            .aomSheet(isPresented: Binding(get: { showSheet && inspectorRequested }, set: { open in
                 // Don't turn the inspector preference off when a resize docks it.
                 if !open && showSheet { showsInspector?.wrappedValue = false }
             })) {

@@ -710,7 +710,7 @@ struct RemoteFilesView: View {
             .padding(AOMSpace.x3)
             .frame(minWidth: 520)
         }
-        .sheet(item: $editing) { edit in
+        .aomSheet(item: $editing) { edit in
             RemoteConnectionEditor(connection: edit.original ?? RemoteConnection(name: "New Connection", kind: .webdav, address: "https://"),
                                    original: edit.original) { draft, secret in
                 try save(original: edit.original, draft: draft, secret: secret)
@@ -969,7 +969,7 @@ private struct RemoteConnectionEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel") { clearInput(); cancel() }.keyboardShortcut(.cancelAction)
-                Button("Save", action: submit).keyboardShortcut(.defaultAction)
+                Button("Save", action: submit).aomPrimaryButton().keyboardShortcut(.defaultAction)
                     .disabled(connection.name.isEmpty || (changed && scope.needsSecret && input.wrappedValue.isEmpty))
             }
         }

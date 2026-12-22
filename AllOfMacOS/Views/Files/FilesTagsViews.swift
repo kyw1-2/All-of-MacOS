@@ -213,7 +213,7 @@ struct FilesTagsButton: View {
             .disabled(urls.isEmpty)
             .help("See and change the Finder tags of the selected items")
             .accessibilityLabel("Edit tags of \(urls.count) selected")
-            .popover(isPresented: $showing, arrowEdge: .bottom) {
+            .aomPopover(isPresented: $showing, arrowEdge: .bottom) {
                 FilesTagsEditor(urls: urls, changed: changed)
                     .padding(AOMSpace.x3)
                     .frame(width: 300)

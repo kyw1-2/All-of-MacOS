@@ -100,7 +100,7 @@ struct TypeTextKeychainEditor: View {
 
     var body: some View {
         Group { rows }
-            .sheet(isPresented: $storing) { storeSheet }
+            .aomSheet(isPresented: $storing) { storeSheet }
     }
 
     @ViewBuilder private var rows: some View {
@@ -166,7 +166,7 @@ struct TypeTextKeychainEditor: View {
                 Spacer()
                 Button("Cancel") { storing = false }
                     .keyboardShortcut(.cancelAction)
-                Button("Store") { storeTyped() }
+                Button("Store") { storeTyped() }.aomPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(value.isEmpty || !TypeTextSecrets.isValidName(name))
             }

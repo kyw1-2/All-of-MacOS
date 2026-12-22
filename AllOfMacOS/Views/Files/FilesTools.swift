@@ -576,14 +576,14 @@ struct FilesToolsMenu: View {
             Label("Tools", systemImage: "wand.and.stars")
         }
         .help("Recent screenshots, Two-Pane, and PDF, ZIP, folder comparison, image, video and file information tools")
-        .sheet(item: $model.processReview) { review in
+        .aomSheet(item: $model.processReview) { review in
             ProcessReviewSheet(review: review, onQuit: { model.quitProcess($0) },
                                onSort: { _ in }, onClose: { model.processReview = nil })
         }
-        .sheet(item: $model.pdfComparison) { comparison in
+        .aomSheet(item: $model.pdfComparison) { comparison in
             PDFComparisonSheet(comparison: comparison, onSave: { model.savePDFComparison($0) })
         }
-        .sheet(item: $model.renameFiles) { files in
+        .aomSheet(item: $model.renameFiles) { files in
             BatchRenameSheet(urls: files.urls, onRename: { model.applyRename($0) }, onCancel: { model.renameFiles = nil })
         }
         .aomToast(model.toasts)

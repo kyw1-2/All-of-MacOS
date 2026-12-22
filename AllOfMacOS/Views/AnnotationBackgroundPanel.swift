@@ -59,7 +59,7 @@ struct AnnotationBackgroundPanel: View {
             let found = await Task.detached(priority: .utility) { AnnotationWallpaperLibrary.catalog() }.value
             wallpapers = found
         }
-        .sheet(item: $namingPreset) { mode in namingSheet(mode) }
+        .aomSheet(item: $namingPreset) { mode in namingSheet(mode) }
         .onAppear {
             // An auto-applied preset shows as the current one.
             if selectedPresetID == nil, let auto = store.autoApplyPreset, auto.background == background {

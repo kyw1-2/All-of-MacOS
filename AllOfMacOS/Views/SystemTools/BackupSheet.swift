@@ -37,12 +37,12 @@ struct BackupSheet: View {
                 AOMFootnote("Mirror keeps deleted files for 7 days", detail: "Mirror moves deleted files to .aom-safetynet on the destination for 7 days. Backing up protected folders needs Full Disk Access.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.aomPrimaryButton().keyboardShortcut(.defaultAction)
             }
         }
         .padding(AOMSpace.x5)
         .frame(width: 620)
-        .sheet(item: $editing) { set in
+        .aomSheet(item: $editing) { set in
             BackupSetEditor(set: set) { saved in
                 if let index = model.sets.firstIndex(where: { $0.id == saved.id }) { model.sets[index] = saved } else { model.sets.append(saved) }
                 editing = nil
@@ -121,7 +121,7 @@ private struct BackupSetEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Save") { save(set) }.keyboardShortcut(.defaultAction).disabled(problem != nil || set.name.isEmpty)
+                Button("Save") { save(set) }.aomPrimaryButton().keyboardShortcut(.defaultAction).disabled(problem != nil || set.name.isEmpty)
             }
         }
         .padding(AOMSpace.x5)

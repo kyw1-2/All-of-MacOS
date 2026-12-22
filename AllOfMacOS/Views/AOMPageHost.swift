@@ -316,7 +316,7 @@ private struct AOMPageSheet<Sheet: View>: ViewModifier {
     @ObservedObject var activity: AOMPageActivity
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: Binding(get: { activity.isActive && isPresented.wrappedValue },
+        content.aomSheet(isPresented: Binding(get: { activity.isActive && isPresented.wrappedValue },
                                            set: { isPresented.wrappedValue = $0 }),
                       content: sheet)
     }

@@ -147,7 +147,7 @@ struct AOMHomeView: View {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .onAppear(perform: applyPreviewArguments)
 #endif
-        .sheet(isPresented: $showsCustomize) { WorkspaceCustomizeSheet(layout: layout) }
+        .aomSheet(isPresented: $showsCustomize) { WorkspaceCustomizeSheet(layout: layout) }
         .aomPageLifecycle(onActivate: openRequestedCustomize)
         .onChange(of: layout.customizeRequested) { _, _ in openRequestedCustomize() }
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind {

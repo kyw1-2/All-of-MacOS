@@ -802,7 +802,7 @@ struct AOMMenuEditorView: View {
             Spacer()
             if isDirty { Text("Not applied").font(AOMFont.caption).foregroundStyle(AOMColor.warningText) }
             Button("Cancel") { load(); message = nil }.disabled(!isDirty)
-            Button("Apply") { apply() }
+            Button("Apply") { apply() }.aomPrimaryButton()
                 // Return belongs to Find and Rename while editing text. A click
                 // still explicitly applies the draft even if a field has focus.
                 .keyboardShortcut(field == nil ? SwiftUI.KeyboardShortcut.defaultAction : nil)

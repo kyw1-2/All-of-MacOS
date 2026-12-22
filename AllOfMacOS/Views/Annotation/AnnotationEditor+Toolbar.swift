@@ -199,7 +199,7 @@ extension AnnotationEditorView {
         } label: { Image(systemName: "ellipsis").frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).contentShape(Rectangle()) }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .help("More Options").accessibilityLabel("More Options")
-        .popover(isPresented: $layersPopover) { layers.padding(AOMSpace.x4).frame(width: AOMSize.drawerWidth.lowerBound) }
+        .aomPopover(isPresented: $layersPopover) { layers.padding(AOMSpace.x4).frame(width: AOMSize.drawerWidth.lowerBound) }
     }
 
     // MARK: - Properties bar
@@ -220,7 +220,7 @@ extension AnnotationEditorView {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help("More Tool Options").accessibilityLabel("More Tool Options")
-                .popover(isPresented: $optionsPopover) {
+                .aomPopover(isPresented: $optionsPopover) {
                     toolOptions.padding(AOMSpace.x4).frame(width: AOMFeatureSize.toolPopoverWidth)
                 }
                 if inspectedKind == .draw || inspectedKind == .drawHighlight {
@@ -280,7 +280,7 @@ extension AnnotationEditorView {
             .buttonStyle(.plain)
             .help("More colors, My Colors, hex/RGB and eyedropper")
             .accessibilityLabel("Color picker")
-            .popover(isPresented: $colorPopover, arrowEdge: .bottom) {
+            .aomPopover(isPresented: $colorPopover, arrowEdge: .bottom) {
                 AnnotationColorPickerView(color: style.resolvedColor, opacity: style.opacity,
                                           apply: { color, alpha in
                                               style.customColorHex = String(AnnotationColorLibrary.hex(of: color).prefix(6))
@@ -375,7 +375,7 @@ extension AnnotationEditorView {
         }
         .help("Weight, bold, italic, alignment, background, outline and shadow")
         .accessibilityLabel("Text format")
-        .popover(isPresented: $textFormatPopover, arrowEdge: .bottom) { textFormatOptions }
+        .aomPopover(isPresented: $textFormatPopover, arrowEdge: .bottom) { textFormatOptions }
         if let id = selectedID, let object = document.objects.first(where: { $0.id == id }), object.kind == .text {
             // Vertical axis, so ⌥↩ adds a line (the box grows to fit).
             TextField("Text", text: Binding(

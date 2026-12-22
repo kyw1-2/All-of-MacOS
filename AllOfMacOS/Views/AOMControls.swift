@@ -156,6 +156,24 @@ extension View {
         buttonStyle(AOMSoftButtonStyle()).menuStyle(.aomSoft).buttonBorderShape(.capsule)
     }
 
+    /// A sheet or a popover with the page's buttons and menus. SwiftUI hands
+    /// them the page's data but not its styles, so a plain button in one was
+    /// the system's, tinted with the accent beside AOM's own.
+    func aomSheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
+                                 @ViewBuilder content: @escaping () -> Content) -> some View {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().aomButtonDefaults() }
+    }
+
+    func aomSheet<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
+                                                     @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        sheet(item: item, onDismiss: onDismiss) { content($0).aomButtonDefaults() }
+    }
+
+    func aomPopover<Content: View>(isPresented: Binding<Bool>, arrowEdge: Edge = .top,
+                                   @ViewBuilder content: @escaping () -> Content) -> some View {
+        popover(isPresented: isPresented, arrowEdge: arrowEdge) { content().aomButtonDefaults() }
+    }
+
     /// 8.4 (HIG Buttons: "Always include a press state for a custom button"):
     /// a button or tile dips while pressed and springs back. Rows and cards
     /// don't move; Reduce Motion keeps only the fill change.

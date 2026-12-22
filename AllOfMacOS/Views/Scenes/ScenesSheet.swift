@@ -44,7 +44,7 @@ struct ScenesSheet: View {
             .padding(AOMSpace.x4)
         }
         .frame(width: AOMSize.readableText)
-        .sheet(item: $editing) { scene in
+        .aomSheet(item: $editing) { scene in
             SceneEditor(scene: scene) { saved in
                 store.save(saved)
                 editing = nil
@@ -216,7 +216,7 @@ struct SceneEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { onCancel() }
-                Button("Save") { onSave(scene) }
+                Button("Save") { onSave(scene) }.aomPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(!scene.problems.isEmpty)
             }

@@ -154,7 +154,7 @@ struct ClipboardPanelView: View {
             if let id = state.focusedID, !visible.contains(id) { state.focusedID = nil }
             if let preview = state.preview, !visible.contains(preview.id) { state.preview = nil }
         }
-        .sheet(item: Binding(
+        .aomSheet(item: Binding(
             get: { state.editor?.isTextEditor == false ? state.editor : nil },
             set: { if $0 == nil, state.editor?.isTextEditor == false { state.editor = nil } }
         )) { request in ClipboardEditorSheet(request: request, store: store) }
@@ -434,7 +434,7 @@ struct ClipboardPanelView: View {
                     .buttonStyle(.plain)
                     .help("Filters")
                     .accessibilityLabel("Filters")
-                    .popover(isPresented: $state.filtersExpanded, arrowEdge: .top) { filterPopover }
+                    .aomPopover(isPresented: $state.filtersExpanded, arrowEdge: .top) { filterPopover }
                 }
                 }
                 .padding(.horizontal, state.searchExpanded ? AOMSpace.x2 : 0)

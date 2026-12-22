@@ -181,13 +181,13 @@ struct ModernWindowSnappingView: View {
         .aomPageGround()
         .aomToast(toast)
         .aomPageFocusedSceneValue(\.pageSnapUndo, snapUndoCommand)
-        .sheet(item: $zoneEdit) { target in
+        .aomSheet(item: $zoneEdit) { target in
             CustomSnapZonesEditor(preset: target.preset, profile: target.profile)
                 .environmentObject(appState)
         }
-        .sheet(isPresented: $showingProfiles) { SnapProfilesEditor().environmentObject(appState) }
-        .sheet(isPresented: $showingWindowLayouts) { WindowLayoutsEditor() }
-        .sheet(isPresented: $showingScenes) { ScenesSheet() }
+        .aomSheet(isPresented: $showingProfiles) { SnapProfilesEditor().environmentObject(appState) }
+        .aomSheet(isPresented: $showingWindowLayouts) { WindowLayoutsEditor() }
+        .aomSheet(isPresented: $showingScenes) { ScenesSheet() }
         // 7.3: `--aom-preview-scenes` opens the Scenes sheet in a UI preview.
         .onAppear { if PresetManager.isUIPreview, CommandLine.arguments.contains("--aom-preview-scenes") { showingScenes = true } }
         // Returning to AOM refreshes it too (below), so a quick return to

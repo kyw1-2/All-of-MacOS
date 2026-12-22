@@ -54,7 +54,7 @@ struct HotspotSaverSheet: View {
             .formStyle(.grouped)
             AOMFootnote("Hotspot Saver quits apps instead of blocking them", detail: "macOS lets an app block other apps' traffic only through a network filter signed by Apple, which AOM doesn't have, so Hotspot Saver quits the apps instead. You're told at 80 % and 100 % of the budget.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-            HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
+            HStack { Spacer(); Button("Done") { dismiss() }.aomPrimaryButton().keyboardShortcut(.defaultAction) }
         }
         .padding(AOMSpace.x5)
         .frame(width: 520, height: 560)

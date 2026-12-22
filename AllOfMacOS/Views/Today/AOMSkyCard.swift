@@ -93,7 +93,7 @@ struct AOMSkyCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(LauncherChipPressStyle())
-            .popover(isPresented: $showsForecast, arrowEdge: .bottom) {
+            .aomPopover(isPresented: $showsForecast, arrowEdge: .bottom) {
                 WeatherMenuCard(city: weather.city, reading: weather.current, problem: weather.problem)
             }
             .help("Show the forecast for \(weather.city?.name ?? "your city") (Open-Meteo)")

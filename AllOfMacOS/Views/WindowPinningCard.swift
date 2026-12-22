@@ -37,7 +37,7 @@ struct WindowPinningCard: View {
                 }
             }
         }
-        .sheet(isPresented: $showsOptions) { WindowPinningOptionsView() }
+        .aomSheet(isPresented: $showsOptions) { WindowPinningOptionsView() }
     }
     private var chooseButton: some View {
         Button("Choose Window…") { service.chooseWindow() }

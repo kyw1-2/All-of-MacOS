@@ -202,7 +202,7 @@ private struct ScrollSessionView: View {
                     .foregroundStyle(.secondary)
                     .help("What can break a scrolling capture")
                     .accessibilityLabel("What can break a scrolling capture")
-                    .popover(isPresented: $showsLimits, arrowEdge: .trailing) {
+                    .aomPopover(isPresented: $showsLimits, arrowEdge: .trailing) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("These can break a scrolling capture").font(AOMFont.section)
                             ForEach(Self.limits, id: \.self) { line in

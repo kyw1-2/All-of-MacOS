@@ -107,7 +107,7 @@ struct MenuBarItemAliasEditor: View {
                                     for: key)
                     }
                     done()
-                }
+                }.aomPrimaryButton()
                 .keyboardShortcut(.defaultAction)
             }
         }

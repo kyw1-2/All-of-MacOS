@@ -385,7 +385,7 @@ struct AnnotationEditorView: View {
         .onChange(of: selectedID) { _, new in
             if let new { extraSelection.remove(new) } else { extraSelection.removeAll() }
         }
-        .sheet(item: $placementRequest) { request in
+        .aomSheet(item: $placementRequest) { request in
             AnnotationPlacementChooser(thumbnail: request.image, choose: { placement in
                 placementRequest = nil
                 if let placement { combine(request.image, imageScale: request.scale, placement: placement) }
@@ -413,7 +413,7 @@ struct AnnotationEditorView: View {
         // "Apply Previous Settings" offers the last background used in an editor.
         .onDisappear { AnnotationBackgroundPresetStore.rememberPrevious(document.background) }
         .ignoresSafeArea(.container, edges: .top)
-        .sheet(isPresented: $showingResize) {
+        .aomSheet(isPresented: $showingResize) {
             AnnotationResizeDialog(pixelWidth: document.croppedImage.width,
                                    pixelHeight: document.croppedImage.height) { width, height, flatten in
                 if document.resize(toPixelWidth: width, height: height,
@@ -430,7 +430,7 @@ struct AnnotationEditorView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingSmartHighlight) {
+        .aomSheet(isPresented: $showingSmartHighlight) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Highlight Matching Text").font(AOMFont.headline)
                 AOMFootnote("Finds text on this Mac and highlights it", detail: "Finds text in this screenshot locally with Apple's Vision OCR and adds editable highlights.")

@@ -1196,7 +1196,7 @@ struct SettingsHubView: View {
                     sheet = preview
                 }
             }
-            .sheet(item: $sheet) { sheet in
+            .aomSheet(item: $sheet) { sheet in
                 // Resizable from a sensible minimum, so long lists and editors
                 // (shortcuts, presets) can use a larger Settings window.
                 SettingsSheetHost(sheet: sheet)

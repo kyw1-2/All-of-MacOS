@@ -169,7 +169,7 @@ struct MenuBarControlPage: View {
         .id(tab)
         .aomPage("Menu Bar")
         .aomToast(feedback)
-        .sheet(isPresented: $setup) { MenuBarSetupGuide { setup = false } }
+        .aomSheet(isPresented: $setup) { MenuBarSetupGuide { setup = false } }
         .onReceive(NotificationCenter.default.publisher(for: .aomMenuBarSetup)) { _ in setup = true }
         .onAppear {
             if let raw = MenuBarPreviewFlags.tab {

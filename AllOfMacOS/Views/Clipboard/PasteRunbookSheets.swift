@@ -9,10 +9,10 @@ struct PasteRunbookPageSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $runbooks.pendingDraft) { draft in
+            .aomSheet(item: $runbooks.pendingDraft) { draft in
                 PasteRunbookEditor(draft: draft) { _ in runbooks.pendingDraft = nil }
             }
-            .sheet(isPresented: $runbooks.showsManager) {
+            .aomSheet(isPresented: $runbooks.showsManager) {
                 PasteRunbooksManager()
             }
     }
@@ -203,7 +203,7 @@ struct PasteRunbooksManager: View {
             AOMDivider()
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.aomPrimaryButton().keyboardShortcut(.defaultAction)
             }
             .padding(AOMSpace.x5)
         }

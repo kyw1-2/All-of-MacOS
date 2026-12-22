@@ -149,8 +149,8 @@ struct MenuBarLayoutEditor: View {
             }
             #endif
         }
-        .sheet(isPresented: $naming) { presetSheet }
-        .sheet(isPresented: $showsScenes, onDismiss: reloadPresets) { MenuBarScenesSheet(presets: presets) }
+        .aomSheet(isPresented: $naming) { presetSheet }
+        .aomSheet(isPresented: $showsScenes, onDismiss: reloadPresets) { MenuBarScenesSheet(presets: presets) }
         .confirmationDialog(deleting.map { "Delete the preset “\($0.name)”?" } ?? "",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { preset in
@@ -474,7 +474,7 @@ struct MenuBarLayoutEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel") { naming = false }.keyboardShortcut(.cancelAction)
-                Button("Save") { MenuBarPresets.saveCurrent(as: presetName); naming = false; reloadPresets() }
+                Button("Save") { MenuBarPresets.saveCurrent(as: presetName); naming = false; reloadPresets() }.aomPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(presetName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -754,7 +754,7 @@ struct MenuBarLayoutEditor: View {
             .help(helpText)
             .modifier(DraggableUnlessLocked(id: entry.id, locked: entry.lockedReason != nil || model.busy || model.mirrorReadOnly, preview: { artwork.picture(entry, height: 22) }))
             .contextMenu { MenuBarItemMenu(entry: entry, rename: { renaming = entry.id }) }
-            .popover(isPresented: Binding(get: { renaming == entry.id }, set: { if !$0 { renaming = nil } }), arrowEdge: .bottom) {
+            .aomPopover(isPresented: Binding(get: { renaming == entry.id }, set: { if !$0 { renaming = nil } }), arrowEdge: .bottom) {
                 MenuBarItemAliasEditor(item: entry.item) { renaming = nil }
             }
             .accessibilityElement()
@@ -1035,7 +1035,7 @@ struct MenuBarItemSettingsList: View {
             Button("Rename…") { renaming = entry.id }
                 .controlSize(.small)
                 .disabled(entry.item.stableKey == nil)
-                .popover(isPresented: Binding(get: { renaming == entry.id }, set: { if !$0 { renaming = nil } }), arrowEdge: .leading) {
+                .aomPopover(isPresented: Binding(get: { renaming == entry.id }, set: { if !$0 { renaming = nil } }), arrowEdge: .leading) {
                     MenuBarItemAliasEditor(item: entry.item) { renaming = nil }
                 }
             if entry.item.canOpenIdentifiedMenu && !model.isSample {

@@ -202,7 +202,7 @@ struct CaptureStudioView: View {
             toolbarContent
             AOMToolbarSearchItem(text: $query, prompt: "Search captures", focusRequest: $findRequest)
         }
-        .sheet(isPresented: $showingSettingsSheet) {
+        .aomSheet(isPresented: $showingSettingsSheet) {
             ModuleSettingsSheet("Capture Settings", done: { showingSettingsSheet = false }) {
                 CaptureSettingsView()
             }

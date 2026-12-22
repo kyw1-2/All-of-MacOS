@@ -659,7 +659,7 @@ struct WindowLayoutsEditor: View {
                             previewing = layout.name
                         }
                         .help("What Restore would move now, and what it would skip")
-                        .popover(isPresented: Binding(get: { previewing == layout.name },
+                        .aomPopover(isPresented: Binding(get: { previewing == layout.name },
                                                       set: { if !$0 { previewing = nil } }), arrowEdge: .bottom) {
                             restorePreview()
                         }
@@ -716,7 +716,7 @@ struct WindowLayoutsEditor: View {
                     Button("Restore") {
                         previewing = nil
                         manager.restoreLayout(name: layout.name) { _ in }
-                    }
+                    }.aomPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(plan.moves.isEmpty || manager.layoutBusy)
                 }

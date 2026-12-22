@@ -21,7 +21,7 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let hosting = NSHostingController(rootView: content().buttonBorderShape(.capsule).background(AOMColor.canvas))
+        let hosting = NSHostingController(rootView: content().modifier(AOMToolWindowRoot(hasToolbar: bridgesToolbar)))
         if bridgesToolbar { hosting.sceneBridgingOptions = [.toolbars] }
         let window = NSWindow(contentViewController: hosting)
         window.title = title
@@ -65,6 +65,19 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
         AOMOverlayActivation.activateForOverlay()
         window.makeKeyAndOrderFront(nil)
         return true
+    }
+}
+
+/// A tool window's content on the page's ground with the page's buttons; with
+/// a toolbar in the window its items keep the system's.
+private struct AOMToolWindowRoot: ViewModifier {
+    let hasToolbar: Bool
+
+    func body(content: Content) -> some View {
+        Group {
+            if hasToolbar { content.buttonBorderShape(.capsule) } else { content.aomButtonDefaults() }
+        }
+        .background(AOMColor.canvas)
     }
 }
 

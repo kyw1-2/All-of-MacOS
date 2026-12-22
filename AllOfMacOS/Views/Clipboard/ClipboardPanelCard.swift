@@ -161,7 +161,7 @@ struct ClipboardCardView: View, Equatable {
             guard !Task.isCancelled else { return }
             decoded = preview.map { (snapshot.contentVersion, $0) }
         }
-        .popover(isPresented: Binding(
+        .aomPopover(isPresented: Binding(
             get: { isPreviewing },
             set: { if !$0 && state.preview?.id == entry.id { controller.closePreview() } }
         ), attachmentAnchor: .rect(.bounds), arrowEdge: .top) {

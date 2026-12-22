@@ -31,7 +31,7 @@ struct SensorsView: View {
             AOMRowDivider()
             SensorSettingsView()
         }
-        .sheet(isPresented: $showsCurve) {
+        .aomSheet(isPresented: $showsCurve) {
             FanCurveEditor(hardware: hardware)
         }
     }
@@ -140,7 +140,7 @@ private struct FanCurveEditor: View {
                 Button("Save Curve") {
                     hardware.saveFanCurve(curve)
                     dismiss()
-                }
+                }.aomPrimaryButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(!curve.isValid || hardware.busy)
             }

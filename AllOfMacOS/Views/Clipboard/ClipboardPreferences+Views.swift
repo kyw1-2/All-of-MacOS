@@ -194,7 +194,7 @@ struct ClipboardSearchTokenChip: View {
     var body: some View {
         HStack(spacing: 3) {
             Button(token) { draft = token; editing = true }
-                .popover(isPresented: $editing) {
+                .aomPopover(isPresented: $editing) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Edit Search Filter").font(AOMFont.section)
                         TextField("Filter", text: $draft).textFieldStyle(.aom)

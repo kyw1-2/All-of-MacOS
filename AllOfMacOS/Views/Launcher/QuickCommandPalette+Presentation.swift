@@ -56,8 +56,8 @@ extension QuickCommandPalette {
         let drawn = panel(items: items, selected: selected, actions: actions, size: size, height: height)
         let kept = editing(watching(drawn, selected: selected, actions: actions, height: height), selected: selected)
         return keys(kept, items: items, selected: selected)
-            .sheet(isPresented: $editingQuicklinks) { PaletteQuicklinksEditor(store: quicklinks) }
-            .sheet(isPresented: $editingLinkRouter) { PaletteLinkRouterSheet() }
+            .aomSheet(isPresented: $editingQuicklinks) { PaletteQuicklinksEditor(store: quicklinks) }
+            .aomSheet(isPresented: $editingLinkRouter) { PaletteLinkRouterSheet() }
     }
 
     private func panel(items: [PaletteItem], selected: PaletteItem?, actions: [PaletteAction],

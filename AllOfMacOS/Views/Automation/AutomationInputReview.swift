@@ -82,7 +82,7 @@ struct AutomationShortcutCheck: View {
             HStack {
                 Spacer()
                 Button("Close") { stop(); dismiss() }.keyboardShortcut(.cancelAction)
-                Button(attempt == 0 ? "Check Keys" : "Try Again") { start() }
+                Button(attempt == 0 ? "Check Keys" : "Try Again") { start() }.aomPrimaryButton()
                     .disabled(monitor.isMonitoring || waiting)
                     .keyboardShortcut(.defaultAction)
             }

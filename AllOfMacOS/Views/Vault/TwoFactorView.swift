@@ -69,7 +69,7 @@ struct TwoFactorView: View {
                     .textFieldStyle(.aom)
                     .onSubmit { if let top = shown.first { copy(top) } }
                 Button { adding = true } label: { Label("Add", systemImage: "plus") }
-                    .popover(isPresented: $adding, arrowEdge: .bottom) { addForm }
+                    .aomPopover(isPresented: $adding, arrowEdge: .bottom) { addForm }
                 Button { vault.lock() } label: { Label("Lock", systemImage: "lock.fill") }
             }
             .controlSize(.large)

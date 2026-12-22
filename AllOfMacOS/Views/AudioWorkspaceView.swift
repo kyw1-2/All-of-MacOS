@@ -1594,7 +1594,7 @@ private struct OutputEffectsPanel: View {
             readBalance()
         }
         .onDisappear { gesture.end() }
-        .sheet(isPresented: $showEQ) {
+        .aomSheet(isPresented: $showEQ) {
             EqualizerSheet(title: "Output Equalizer", subtitle: "Applies after each app’s own equalizer",
                            enabled: updates.binding(\.eqEnabled), preset: updates.binding(\.eqPreset),
                            gains: service.eqGains, onBand: { service.setBand($0, gain: $1) },
@@ -2501,7 +2501,7 @@ private struct ApplicationAudioEffects: View {
         .padding(.leading, stacked ? 0 : AOMSpace.rowSymbolInset)
         .padding(.trailing, stacked ? 0 : AOMSpace.rowInset)
         .padding(.bottom, stacked ? 0 : AOMSpace.x3)
-        .sheet(isPresented: $showEQ) {
+        .aomSheet(isPresented: $showEQ) {
             EqualizerSheet(title: "Equalizer", subtitle: app.name,
                            enabled: Binding(get: { service.appEQEnabled(app.bundleID) },
                                             set: { service.setAppEQEnabled($0, bundleID: app.bundleID) }),
@@ -2755,7 +2755,7 @@ struct AudioChannelStrip: View {
                     .disabled(!display.canInspect)
                     .help("Effects for \(app.name)")
                     .accessibilityLabel("Effects for \(app.name)")
-                    .popover(isPresented: $showsEffects) {
+                    .aomPopover(isPresented: $showsEffects) {
                         VStack(alignment: .leading, spacing: AOMSpace.x2) {
                             Text(app.name).font(AOMFont.headline).lineLimit(1)
                             ApplicationAudioEffects(app: app, stacked: true)

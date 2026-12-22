@@ -319,7 +319,7 @@ struct AOMToolbarActions: View {
             .onChange(of: contexts.revision) { _, _ in
                 if showsActions { showsActions = false }
             }
-            .popover(isPresented: $showsActions, arrowEdge: .bottom) {
+            .aomPopover(isPresented: $showsActions, arrowEdge: .bottom) {
                 AOMActionPanel(title: context?.title ?? tab.title,
                                sections: panelSections(tab: tab, context: context),
                                dismiss: { showsActions = false },

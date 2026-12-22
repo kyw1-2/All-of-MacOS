@@ -25,7 +25,7 @@ struct MeetingAlertView: View {
                 }
                 HStack(spacing: 12) {
                     if let join {
-                        Button("Join", action: join).keyboardShortcut(.defaultAction).controlSize(.large)
+                        Button("Join", action: join).aomPrimaryButton().keyboardShortcut(.defaultAction).controlSize(.large)
                     }
                     Button("Remind in 1 Minute", action: snooze).controlSize(.large)
                     Button("Dismiss", action: dismiss).keyboardShortcut(.cancelAction).controlSize(.large)

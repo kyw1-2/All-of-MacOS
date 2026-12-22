@@ -84,7 +84,7 @@ struct ClipboardIntelligenceSettingsView: View {
                 }
             }
         }
-        .sheet(item: $connecting) { request in
+        .aomSheet(item: $connecting) { request in
             ClipboardMCPConnectSheet(request: request) { connecting = nil }
         }
         .confirmationDialog("Disconnect “\(pendingDisconnect?.name ?? "")”?", isPresented: Binding(

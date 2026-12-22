@@ -350,13 +350,13 @@ struct ModernGesturesWorkspace: View {
                 compactShowsEditor = true
             }
         }
-        .sheet(isPresented: $showingGroupsEditor) {
+        .aomSheet(isPresented: $showingGroupsEditor) {
             ActivationGroupsEditor().environmentObject(appState)
         }
         .aomPageSheet(isPresented: $appState.showingAddAction) {
             BrowseActionsSheet(parentID: parentID, toElse: toElse, replaceActionID: replaceActionID)
         }
-        .sheet(isPresented: $showingBrowseActions) {
+        .aomSheet(isPresented: $showingBrowseActions) {
             BrowseActionsSheet()
         }
         .aomToast(toast)
@@ -1397,7 +1397,7 @@ struct ModernGesturesWorkspace: View {
             if case .keyboardShortcut(let shortcut) = trigger.input {
                 Button("Check Keys…") { checkingShortcut = true }
                     .help("Compare the keys without running any steps")
-                    .sheet(isPresented: $checkingShortcut) {
+                    .aomSheet(isPresented: $checkingShortcut) {
                         AutomationShortcutCheck(monitor: appState.keyboardMonitor, expected: shortcut)
                     }
             }
@@ -1406,7 +1406,7 @@ struct ModernGesturesWorkspace: View {
                     guard beginEditing(identity(trigger)) != nil else { return }
                     input.wrappedValue = true
                 }
-                .sheet(isPresented: input) {
+                .aomSheet(isPresented: input) {
                     EditMouseInputSheet(id: identity(trigger), trigger: trigger, draft: mouse)
                 }
             } else {

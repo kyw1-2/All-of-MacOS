@@ -41,7 +41,7 @@ struct PasteRecipePageSheet: ViewModifier {
     @ObservedObject private var store = PasteRecipeStore.shared
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: $store.showsStudio) { PasteRecipeStudio() }
+        content.aomSheet(isPresented: $store.showsStudio) { PasteRecipeStudio() }
     }
 }
 
@@ -86,7 +86,7 @@ struct PasteRecipeStudio: View {
                 Spacer()
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 if pane == .recipes {
-                    Button("Save") { save() }
+                    Button("Save") { save() }.aomPrimaryButton()
                         .keyboardShortcut(.defaultAction)
                         .disabled(!isDirty || draft?.name.trimmingCharacters(in: .whitespaces).isEmpty != false)
                 }

@@ -693,7 +693,7 @@ struct AOMInfoButton: View {
         .aomAnimation(.quick, value: hovering)
         .help(topic.map { "About \($0)" } ?? "More information")
         .accessibilityLabel(topic.map { "About \($0)" } ?? "More information")
-        .popover(isPresented: $shown, arrowEdge: .bottom) {
+        .aomPopover(isPresented: $shown, arrowEdge: .bottom) {
             Text(text)
                 .aomText(AOMFont.callout, AOMColor.text)
                 .multilineTextAlignment(.leading)

@@ -165,7 +165,7 @@ private struct DisplayModeConfirmationView: View {
             }
             Spacer(minLength: 0)
             VStack(spacing: 4) {
-                Button("Keep", action: keep).keyboardShortcut(.defaultAction)
+                Button("Keep", action: keep).aomPrimaryButton().keyboardShortcut(.defaultAction)
                 Button("Revert", action: revert).keyboardShortcut(.cancelAction)
             }
             .controlSize(.small)

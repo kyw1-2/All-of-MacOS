@@ -227,7 +227,7 @@ struct DrawingSamplesConfiguration: View {
                     .frame(maxWidth: .infinity)
             }.aomPrimaryButton()
         }
-        .sheet(isPresented: $showingEditor) {
+        .aomSheet(isPresented: $showingEditor) {
             DrawingEditorSheet(trigger: trigger, save: save)
         }
     }

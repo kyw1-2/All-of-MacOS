@@ -18,7 +18,7 @@ struct LauncherFavoritesRow: View {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .onAppear { if LauncherFavoritesPreview.managing { managing = true } }
 #endif
-        .sheet(isPresented: $managing) {
+        .aomSheet(isPresented: $managing) {
             LauncherFavoritesManager(store: store)
         }
     }

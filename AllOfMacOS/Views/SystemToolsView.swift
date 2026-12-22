@@ -157,30 +157,30 @@ struct SystemToolsView: View {
         .aomPageToolbar {
             AOMToolbarSearchItem(text: $query, prompt: "Search Tools", focusRequest: $findRequest)
         }
-        .sheet(isPresented: $model.showFreeUpSpace) {
+        .aomSheet(isPresented: $model.showFreeUpSpace) {
             FreeUpSpaceSheet(model: model)
         }
-        .sheet(item: $model.cleanupReview) { review in
+        .aomSheet(item: $model.cleanupReview) { review in
             CleanupReviewSheet(review: review, onTrash: { model.trashSelected($0) }, onCancel: { model.cleanupReview = nil })
         }
-        .sheet(item: $model.processReview) { review in
+        .aomSheet(item: $model.processReview) { review in
             ProcessReviewSheet(review: review, onQuit: { model.quitProcess($0) },
                                onSort: { model.resortActivity($0) }, onClose: { model.processReview = nil })
         }
-        .sheet(isPresented: $model.showStartupDisk) {
+        .aomSheet(isPresented: $model.showStartupDisk) {
             StartupDiskSheet(model: model)
         }
-        .sheet(isPresented: $model.showNetworkInfo) {
+        .aomSheet(isPresented: $model.showNetworkInfo) {
             NetworkInfoSheet(model: model)
         }
-        .sheet(isPresented: $homebrew.isPresented, onDismiss: { model.refreshStates() }) {
+        .aomSheet(isPresented: $homebrew.isPresented, onDismiss: { model.refreshStates() }) {
             HomebrewSheet(model: homebrew)
         }
-        .sheet(isPresented: $vpn.isPresented, onDismiss: { model.refreshStates() }) {
+        .aomSheet(isPresented: $vpn.isPresented, onDismiss: { model.refreshStates() }) {
             VPNSheet(model: vpn)
         }
-        .sheet(isPresented: $backups.isPresented) { BackupSheet(model: backups) }
-        .sheet(isPresented: $hotspot.isPresented) { HotspotSaverSheet(model: hotspot) }
+        .aomSheet(isPresented: $backups.isPresented) { BackupSheet(model: backups) }
+        .aomSheet(isPresented: $hotspot.isPresented) { HotspotSaverSheet(model: hotspot) }
         .aomToast(model.toasts)
         // Keep Awake and the keyboard lock also change from menus and timers.
         // A hidden page catches up when it is selected (`model.appear()`).
