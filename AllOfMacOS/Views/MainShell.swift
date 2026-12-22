@@ -339,12 +339,12 @@ struct AOMSidebar: View, Equatable {
     }
 
     @ViewBuilder
-    private func groupSection(_ section: AOMSidebarRoutes.Group, pinned: [AOMMainTab]) -> some View {
+    private func groupSection(_ section: AOMSidebarRoutes.Group, pinned: [AOMMainTab], short: Bool) -> some View {
         if rail {
-            Section { ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned) } }
+            Section { ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned, short: short) } }
         } else {
             Section(isExpanded: expanded(section)) {
-                ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned) }
+                ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned, short: short) }
             } header: { sectionHeader(section.id.title) }
         }
     }
@@ -373,17 +373,17 @@ struct AOMSidebar: View, Equatable {
         // 9.0-d: Now (Today, Recap) first, then Favorites, then Make,
         // Arrange, Run and Machine, each foldable.
         return List(selection: selection) {
-            ForEach(routes.sections.filter { $0.id == .now }) { section in groupSection(section, pinned: pinned) }
+            ForEach(routes.sections.filter { $0.id == .now }) { section in groupSection(section, pinned: pinned, short: short) }
             if !pinned.isEmpty {
                 Section {
-                    ForEach(pinned) { tab in navigationItem(tab, pinned: pinned) }
+                    ForEach(pinned) { tab in navigationItem(tab, pinned: pinned, short: short) }
                         .onMove { source, destination in
                             favoritesRaw = AOMSidebarFavorites.moving(favoritesRaw, expected: pinned,
                                                                      from: source, to: destination)
                         }
                 } header: { if !rail { sectionHeader("Favorites") } }
             }
-            ForEach(routes.sections.filter { $0.id != .now }) { section in groupSection(section, pinned: pinned) }
+            ForEach(routes.sections.filter { $0.id != .now }) { section in groupSection(section, pinned: pinned, short: short) }
         }
         // 9.0 (second pass; HIG Sidebars, WWDC25 310 "remove these visual
         // effect views"): no background of AOM's own. The flat wash of the
@@ -587,7 +587,7 @@ struct AOMSidebar: View, Equatable {
         }
     }
 
-    private func navigationItem(_ tab: AOMMainTab, pinned: [AOMMainTab]) -> some View {
+    private func navigationItem(_ tab: AOMMainTab, pinned: [AOMMainTab], short: Bool) -> some View {
         let shortcut = AOMSidebarRoutes.shortcuts[tab]
         let hint = shortcut.map { "\(tab.subtitle) (\($0))" } ?? tab.subtitle
         return Label {
@@ -597,7 +597,9 @@ struct AOMSidebar: View, Equatable {
         } icon: {
             // The tool's icon tile, as System Settings lists its panes; macOS
             // 27 brought colour back to sidebar icons (N015, N019).
-            AOMSidebarTile(identity: tab.identity)
+            // The smallest window has room for all thirteen pages only with
+            // macOS's small icon: a row is its icon and the list's margins.
+            AOMIconTile(identity: tab.identity, size: short ? AOMIcon.row : AOMIcon.sidebarTile)
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .background {
@@ -613,17 +615,6 @@ struct AOMSidebar: View, Equatable {
         .help("\(tab.title) · \(hint)")
         .accessibilityHint(Text(hint))
         .contextMenu { rowMenu(tab, pinned: pinned) }
-    }
-}
-
-/// A row's tile: macOS's small sidebar icon where the rows are the short
-/// window's, so the row can be as low as they are.
-private struct AOMSidebarTile: View {
-    let identity: AOMIdentity
-    @Environment(\.defaultMinListRowHeight) private var row
-
-    var body: some View {
-        AOMIconTile(identity: identity, size: row < AOMSize.sidebarRow ? AOMIcon.row : AOMIcon.sidebarTile)
     }
 }
 

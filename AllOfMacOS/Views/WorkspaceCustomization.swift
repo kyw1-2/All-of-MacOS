@@ -112,9 +112,10 @@ final class AOMWorkspaceLayout: ObservableObject {
     }
 
     struct State: Equatable {
-        /// Every card is folded until it is turned on.
-        static let folded = Set(Part.allCases.map(\.rawValue))
-        var hidden = State.folded
+        /// The Day shows from the start; every other card is folded until it
+        /// is turned on.
+        static let standard = Set(Part.allCases.map(\.rawValue)).subtracting([Part.day.rawValue])
+        var hidden = State.standard
         var order = WorkspaceQuickActionKind.allCases
     }
 
@@ -127,10 +128,10 @@ final class AOMWorkspaceLayout: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        // The page starts folded for everyone; a quick action or a suggestion
-        // someone hid on the former one stays hidden.
+        // Everyone starts with the same cards; a quick action or a suggestion
+        // someone hid on the former page stays hidden.
         let former = (defaults.stringArray(forKey: Self.formerHiddenKey) ?? []).filter { $0.hasPrefix("qa.") || $0.hasPrefix("suggest.") }
-        state = State(hidden: defaults.stringArray(forKey: Self.hiddenKey).map(Set.init) ?? State.folded.union(former),
+        state = State(hidden: defaults.stringArray(forKey: Self.hiddenKey).map(Set.init) ?? State.standard.union(former),
                       order: Self.normalized(defaults.stringArray(forKey: Self.quickActionsKey) ?? []))
     }
 
@@ -146,8 +147,14 @@ final class AOMWorkspaceLayout: ObservableObject {
     }
 
     var isDefault: Bool { state == State() }
-    /// None of the cards is turned on.
-    var isFolded: Bool { hidden.isSuperset(of: State.folded) }
+    /// The page's last line: what there still is to add.
+    var customizeTitle: String {
+        switch Part.allCases.filter(shows) {
+        case []: return "Add the Day, Quick Actions, Recent and More…"
+        case [.day]: return "Add Quick Actions, Recent and More…"
+        default: return "Customize Today…"
+        }
+    }
 
     func shows(_ part: Part) -> Bool { !hidden.contains(part.rawValue) }
     func shows(_ kind: WorkspaceQuickActionKind) -> Bool { !hidden.contains(kind.layoutID) }
@@ -226,7 +233,7 @@ final class AOMWorkspaceLayout: ObservableObject {
         revision = UUID()
         state = next
         if old.hidden != next.hidden {
-            if next.hidden == State.folded { defaults.removeObject(forKey: Self.hiddenKey) }
+            if next.hidden == State.standard { defaults.removeObject(forKey: Self.hiddenKey) }
             else { defaults.set(next.hidden.sorted(), forKey: Self.hiddenKey) }
             defaults.removeObject(forKey: Self.formerHiddenKey)
         }
@@ -307,7 +314,7 @@ struct WorkspaceCustomizeSheet: View {
                     layout.change("Reset Today", undoManager: undoManager) { $0.reset() }
                 }
                 .disabled(layout.isDefault)
-                .help("Fold every card and restore the suggestions and the quick actions' order")
+                .help("Show the Day alone and restore the suggestions and the quick actions' order")
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction).aomPrimaryButton()

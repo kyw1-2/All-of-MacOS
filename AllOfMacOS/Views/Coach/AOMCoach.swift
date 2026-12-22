@@ -41,7 +41,7 @@ enum AOMCoachCatalog {
         .init(id: "shell.pause", title: "AOM On or Off", page: nil,
               detail: "Stops gestures, shortcuts and snapping until you turn it on again.", keywords: "pause stop switch 일시정지"),
         .init(id: "home.customize", title: "Customize Today", page: .home,
-              detail: "Adds the day, your quick actions, recent items and more under Today's two lists.", keywords: "customize quick actions cards 빠른 꾸미기"),
+              detail: "Adds your quick actions, recent items and more under Today's lists and the day.", keywords: "customize quick actions cards 빠른 꾸미기"),
         .init(id: "clipboard.saveHistory", title: "Save History", page: .clipboard,
               detail: "Turns clipboard history on or off. Pausing keeps what is saved.", keywords: "history pause 기록"),
         .init(id: "clipboard.openShelf", title: "Open Shelf", page: .clipboard,

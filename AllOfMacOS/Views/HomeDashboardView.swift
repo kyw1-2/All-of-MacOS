@@ -218,7 +218,7 @@ struct AOMHomeView: View {
     private func today(_ hero: WorkspaceHeroState) -> some View {
         let running = sessions
         return AOMTodaySection(width: contentWidth, hasLive: stores.value.recording || !running.isEmpty,
-                               blocker: blocker(hero), fixes: fixes(hero), allFolded: layout.isFolded,
+                               blocker: blocker(hero), fixes: fixes(hero), customizeTitle: layout.customizeTitle,
                                openPage: { appState.selectedMainTab = $0 }, customize: { showsCustomize = true }) {
             if stores.value.recording { AOMTodayRecordingLine(stop: stopRecording) }
             ForEach(running) { AOMTodayLiveLine(note: $0) }

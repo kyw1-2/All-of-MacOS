@@ -15,8 +15,8 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
     /// Why AOM isn't doing its work, first among what waits.
     let blocker: AOMTodayNote?
     let fixes: [AOMTodayNote]
-    /// Nothing but the two lists shows: say where the rest is.
-    let allFolded: Bool
+    /// The last line's words: which cards there still are.
+    let customizeTitle: String
     let openPage: (AOMMainTab) -> Void
     let customize: () -> Void
     @ViewBuilder let live: Live
@@ -46,7 +46,7 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
                 waiting(rows)
             }
             folded
-            AOMCardLink(allFolded ? "Add the Day, Quick Actions, Recent and More…" : "Customize Today…", symbol: nil, action: customize)
+            AOMCardLink(customizeTitle, symbol: nil, action: customize)
                 .aomCoachAnchor("home.customize")
         }
         .onAppear {
