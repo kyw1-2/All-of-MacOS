@@ -47,10 +47,32 @@ final class AOM90SettingsTests: XCTestCase {
         XCTAssertEqual(AOMThemeSettingsRow.hueWord(-10), "Rose", "negative hues wrap")
         let defaults = UserDefaults(suiteName: "AOM90SettingsTests.\(UUID().uuidString)")!
         let store = AOMThemeStore(defaults: defaults)
-        store.contrast = 140
-        XCTAssertEqual(store.contrast, 100, "clamped to the slider's range")
+        store.update { $0.contrast = 140 }
+        XCTAssertEqual(store.theme.contrast, 100, "clamped to the slider's range")
         store.reset()
         XCTAssertEqual(store.theme, .standard)
+    }
+
+    /// 9.2: a drag moves the figures and the thumbnails; the windows and the
+    /// saved theme follow once, when the hand lets go.
+    func testADragChangesTheThemeOnce() {
+        let defaults = UserDefaults(suiteName: "AOM90SettingsTests.\(UUID().uuidString)")!
+        let store = AOMThemeStore(defaults: defaults)
+        let before = store.revision
+        for hue in stride(from: 0.0, through: 200, by: 1) { store.choose { $0.baseHue = hue } }
+        XCTAssertEqual(store.shown.baseHue, 200)
+        XCTAssertEqual(store.theme, .standard)
+        XCTAssertEqual(store.revision, before)
+        XCTAssertEqual(AOMTheme.load(defaults), .standard)
+        store.applyDraft()
+        store.applyDraft()
+        XCTAssertEqual(store.theme.baseHue, 200)
+        XCTAssertEqual(store.revision, before + 1)
+        XCTAssertEqual(AOMTheme.load(defaults).baseHue, 200)
+        store.choose { $0.contrast = 80 }
+        store.reset()
+        XCTAssertNil(store.draft, "Reset forgets what the slider was on")
+        XCTAssertEqual(store.shown, .standard)
     }
 
     func testContextsSayWhatTurnsThemOnInWords() {

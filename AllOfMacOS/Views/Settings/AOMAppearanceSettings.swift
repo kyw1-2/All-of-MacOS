@@ -16,39 +16,54 @@ struct AOMThemeSettingsRow: View {
     static let keywords = ["theme", "hue", "contrast", "color", "colour", "palette", "테마", "색상", "바탕", "대비",
                            "light", "dark", "라이트", "다크", "preview", "미리보기"]
 
+    @State private var dragging = false
+
     var body: some View {
+        let theme = store.shown
         VStack(alignment: .leading, spacing: 0) {
-            AOMSettingRow("Surface hue", detail: Self.hueWord(store.baseHue)) {
-                Slider(value: Binding(get: { store.baseHue }, set: { store.baseHue = $0.rounded() }),
-                       in: AOMTheme.hueRange)
+            AOMSettingRow("Surface hue", detail: Self.hueWord(theme.baseHue)) {
+                Slider(value: Binding(get: { theme.baseHue }, set: { hue in store.choose { $0.baseHue = hue.rounded() } }),
+                       in: AOMTheme.hueRange, onEditingChanged: edited)
                     .frame(width: AOMSize.themeSlider)
                     .accessibilityLabel("Surface hue")
-                    .accessibilityValue("\(Int(store.baseHue)) degrees, \(Self.hueWord(store.baseHue))")
+                    .accessibilityValue("\(Int(theme.baseHue)) degrees, \(Self.hueWord(theme.baseHue))")
             }
-            AOMSettingRow("Contrast", detail: "\(Int(store.contrast)) of 100") {
-                Slider(value: Binding(get: { store.contrast }, set: { store.contrast = $0.rounded() }),
-                       in: AOMTheme.contrastRange)
+            AOMSettingRow("Contrast", detail: "\(Int(theme.contrast)) of 100") {
+                Slider(value: Binding(get: { theme.contrast }, set: { contrast in store.choose { $0.contrast = contrast.rounded() } }),
+                       in: AOMTheme.contrastRange, onEditingChanged: edited)
                     .frame(width: AOMSize.themeSlider)
                     .accessibilityLabel("Contrast")
-                    .accessibilityValue("\(Int(store.contrast)) of 100")
+                    .accessibilityValue("\(Int(theme.contrast)) of 100")
             }
             AOMSettingRow("Preview", detail: "Light and Dark with these numbers") {
                 Button("Reset") { store.reset() }
                     .buttonStyle(AOMSoftButtonStyle())
-                    .disabled(store.theme == .standard)
+                    .disabled(theme == .standard)
                     .help("Back to macOS's own greys and the standard contrast")
             }
             HStack(spacing: AOMSpace.x4) {
-                AOMThemeThumbnail(theme: store.theme, dark: false, accent: appState.accentColorChoice.color)
-                AOMThemeThumbnail(theme: store.theme, dark: true, accent: appState.accentColorChoice.color)
+                AOMThemeThumbnail(theme: theme, dark: false, accent: appState.accentColorChoice.color)
+                AOMThemeThumbnail(theme: theme, dark: true, accent: appState.accentColorChoice.color)
             }
             .padding(.horizontal, AOMSpace.rowInset)
             .padding(.bottom, AOMSpace.x3)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-            .aomPreviewSection("settings.theme", ["hue": Int(store.baseHue), "contrast": Int(store.contrast),
+            .aomPreviewSection("settings.theme", ["hue": Int(theme.baseHue), "contrast": Int(theme.contrast),
                                                   "thumbnails": 2])
 #endif
         }
+        // The arrow keys and VoiceOver move a slider without a hand on it.
+        .task(id: store.draft) {
+            guard store.draft != nil, !dragging else { return }
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            if !dragging { store.applyDraft() }
+        }
+        .onDisappear { store.applyDraft() }
+    }
+
+    private func edited(_ editing: Bool) {
+        dragging = editing
+        if !editing { store.applyDraft() }
     }
 
     /// Pure: a word for the hue, so the value is not only a colour.

@@ -75,6 +75,11 @@ final class AOMThemeStore: ObservableObject {
     @Published private(set) var theme: AOMTheme
     /// Bumps with every change, for views that key a redraw on it.
     @Published private(set) var revision = 0
+    /// The theme a slider is on its way to. The sliders' own figures and the
+    /// two thumbnails follow it; every window redraws once, when it is applied
+    /// (9.2: one drag used to save the theme and redraw them hundreds of times).
+    @Published private(set) var draft: AOMTheme?
+    var shown: AOMTheme { draft ?? theme }
 
     private let defaults: UserDefaults
 
@@ -83,19 +88,22 @@ final class AOMThemeStore: ObservableObject {
         theme = AOMTheme.load(defaults)
     }
 
-    var baseHue: Double {
-        get { theme.baseHue }
-        set { update { $0.baseHue = newValue } }
-    }
-
-    var contrast: Double {
-        get { theme.contrast }
-        set { update { $0.contrast = newValue } }
-    }
-
     func reset() { update { $0 = .standard } }
 
+    func choose(_ change: (inout AOMTheme) -> Void) {
+        var next = shown
+        change(&next)
+        next = next.clamped
+        if next != shown { draft = next }
+    }
+
+    func applyDraft() {
+        guard let chosen = draft else { return }
+        update { $0 = chosen }
+    }
+
     func update(_ change: (inout AOMTheme) -> Void) {
+        draft = nil
         var next = theme
         change(&next)
         next = next.clamped
