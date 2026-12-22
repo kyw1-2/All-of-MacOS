@@ -425,7 +425,7 @@ extension TitleBarWindowSnap {
         let wanted = active && !PresetManager.isRunningTests && !PresetManager.isUIPreview
             && !history.entries.isEmpty && (Self.dragUnsnapOn() || Self.resizeAdjacentOn())
         if wanted, mouseMonitor == nil {
-            mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
+            mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { event in
                 // Global monitors call back on the main thread.
                 let type = event.type
                 MainActor.assumeIsolated { TitleBarWindowSnap.shared.mouseEvent(type) }
@@ -434,6 +434,33 @@ extension TitleBarWindowSnap {
             NSEvent.removeMonitor(monitor)
             mouseMonitor = nil
             drag = nil
+            followDrag(false)
+        }
+    }
+
+    /// 9.1 (survey 06-3): one snapped window used to send every drag on the
+    /// Mac here for the rest of the day.
+    @MainActor
+    private func followDrag(_ on: Bool) {
+        if on, dragMonitor == nil {
+            dragMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { event in
+                let type = event.type
+                MainActor.assumeIsolated { TitleBarWindowSnap.shared.mouseEvent(type) }
+            }
+        } else if !on, let monitor = dragMonitor {
+            NSEvent.removeMonitor(monitor)
+            dragMonitor = nil
+        }
+    }
+
+    /// Whether a press at `point` (top-left origin) can take a snapped window
+    /// off its place: it is on the band `unsnapCandidate` accepts, and the
+    /// window has a frame from before to go back to.
+    nonisolated static func pressesSnappedTitleBar(_ point: CGPoint, frames: [(original: CGRect, snapped: CGRect)]) -> Bool {
+        frames.contains { frame in
+            !WindowGeometry.close(frame.original, frame.snapped)
+                && point.x >= frame.snapped.minX && point.x <= frame.snapped.maxX
+                && point.y >= frame.snapped.minY && point.y - frame.snapped.minY <= SwishSnap.toolbarBand
         }
     }
 
@@ -449,10 +476,15 @@ extension TitleBarWindowSnap {
         switch type {
         case .leftMouseDown:
             drag = nil
+            followDrag(false)
             guard mouseAllowedNow, !committing else { return }
             var state = DragState(down: point)
             if Self.resizeAdjacentOn() { state.neighbours = neighbourFrames(near: point) }
+            let unsnaps = Self.dragUnsnapOn() && Self.pressesSnappedTitleBar(
+                point, frames: history.entries.values.filter { $0.place != nil }.map { ($0.original, $0.snapped) })
+            guard unsnaps || state.neighbours.count >= 2 else { return }
             drag = state
+            followDrag(true)
         case .leftMouseDragged:
             guard var state = drag else { return }
             if !state.probed {
@@ -481,6 +513,7 @@ extension TitleBarWindowSnap {
         case .leftMouseUp:
             let state = drag
             drag = nil
+            followDrag(false)
             guard let state, state.probed, state.neighbours.count >= 2, mouseAllowedNow, !committing else { return }
             followResize(from: state.neighbours)
         default:

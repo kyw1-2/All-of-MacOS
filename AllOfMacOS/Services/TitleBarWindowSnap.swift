@@ -421,6 +421,8 @@ final class TitleBarWindowSnap {
     /// The left-button monitor for drag to unsnap and resizing adjacent
     /// windows; it exists only while the history has windows in it.
     @MainActor var mouseMonitor: Any?
+    /// Drags, heard only between a press that can use them and its release.
+    @MainActor var dragMonitor: Any?
     @MainActor var drag: DragState?
     /// The history windows still where they were snapped as the displays
     /// began to change, and the debounced re-snap.

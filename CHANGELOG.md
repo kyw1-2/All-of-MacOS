@@ -26,7 +26,7 @@
 
 - Launch: checking the clipboard history for old secrets took a core for about half a minute on a history of 280 items. A text is read once by its bytes, and most need no further search. The text model loads when a capture starts, not at launch.
 - Typing in other apps no longer passes through AOM's main thread, so a busy AOM can't delay it. Only a key that can be AOM's (a shortcut, a function key, Esc, the last letter of an abbreviation) waits for an answer, 0.6 seconds at most.
-- Moving the pointer with one finger on the trackpad costs AOM nothing unless a one-finger gesture is set, and AOM listens to scrolling, zooming and drags only for triggers that need them.
+- Moving the pointer with one finger on the trackpad costs AOM nothing unless a one-finger gesture is set, and AOM listens to scrolling, zooming and drags only for triggers that need them. After a title-bar snap it hears a drag only when the press was on a snapped window's title bar or a shared edge.
 - Text Actions asks the app in front about each element of a click once instead of three times.
 - The annotation editor draws the picture when it changes, not with every movement of the pointer. While you drag something, only that and what lies over it are drawn.
 - A page that can't be seen (its window closed, minimised or covered) draws nothing, a hidden launcher does no work, and the menu bar's words change with what they show instead of every 20 seconds.

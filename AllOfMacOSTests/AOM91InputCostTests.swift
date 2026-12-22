@@ -341,6 +341,24 @@ final class AOM91InputCostTests: XCTestCase {
         XCTAssertTrue(KeyboardMonitor.tapPlan(for: [sequence]).followsSequences)
     }
 
+    // MARK: Drags after a snap
+
+    /// Only a press on a snapped window's title bar listens to the drag.
+    func testAPressAwayFromASnappedTitleBarHearsNoDrag() {
+        let snapped = CGRect(x: 0, y: 25, width: 800, height: 900)
+        let frames = [(original: CGRect(x: 200, y: 200, width: 600, height: 400), snapped: snapped)]
+        func presses(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            TitleBarWindowSnap.pressesSnappedTitleBar(CGPoint(x: x, y: y), frames: frames)
+        }
+        XCTAssertTrue(presses(400, 25))
+        XCTAssertTrue(presses(400, 25 + SwishSnap.toolbarBand))
+        XCTAssertFalse(presses(400, 26 + SwishSnap.toolbarBand), "text in the window")
+        XCTAssertFalse(presses(801, 30), "beside it")
+        XCTAssertFalse(presses(400, 10), "the menu bar")
+        XCTAssertFalse(TitleBarWindowSnap.pressesSnappedTitleBar(CGPoint(x: 400, y: 30), frames: [(snapped, snapped)]),
+                       "nothing to go back to")
+    }
+
     // MARK: The tap itself, where macOS lets the tests have one
 
     /// Notes when a key comes out behind every other tap.
