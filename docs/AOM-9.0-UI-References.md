@@ -241,6 +241,11 @@ third pass undoes something the second one did, the third wins.
 | 9.0-s marks | N002, N006, N012 | No ✓, ✗, ⚠, •, ❚❚ typed into a string: symbols with words, "REC paused 04m" in the menu bar, the steps of a linked automation as a list with the risky ones first. The lint keeps it. |
 | 9.0-t honest states | Ghidra report `AOM-40-Ghidra-REA-20261214.md` (AlDente, Audio Hijack, Homerow, TextSniper) | Behaviour only, no code: asked-for and in-force values side by side for the charge limit and a display's brightness; what a recording is missing beside Record, before an area is drawn; one way for a window to come up over another app and to give the keys back; an empty text result leaves the clipboard alone. |
 
+**F14, a card in a card** (N012, N022), was looked for on the runner's own pictures: the thirteen pages at 980 × 652 and
+1320 × 860, Settings, the panel, the launcher, the setup guide and the tool windows, Light and Dark. One was found:
+Focus's last seven days stood in a card inside the clock's card; a line sets them apart since 9.1. The pictures in
+cards (the menu bar strip, a display, the two themes in Settings › Appearance) show something drawn, not another card.
+
 | Id | Source | What it says | How checked |
 | --- | --- | --- | --- |
 | N001 | [HIG: Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility.md) | 13 pt by default and 10 at least on the Mac, 4.5:1 for text, colours for Increase Contrast, never colour alone. | Read |

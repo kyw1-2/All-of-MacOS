@@ -29,6 +29,19 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.1.0
+        Item(version: "9.1.0", symbol: "square.on.square", title: "A Quieter Look",
+             detail: "macOS's own fields and pop-ups, four corner sizes, flat colors and plain titles. The gradients and glows are gone. Every page reads better with Increase Contrast.",
+             note: "Changed"),
+        Item(version: "9.1.0", symbol: "sun.horizon.fill", title: "Today Is Two Lists",
+             detail: "Now and Next beside Waiting for You, then the day with every hour's weather. Quick Actions, Focus, This Mac and Recent are cards to turn on in Customize Today.",
+             note: "Changed"),
+        Item(version: "9.1.0", symbol: "checkmark.circle", title: "States as They Are",
+             detail: "Record says what it's missing before you start. A charge limit or brightness macOS didn't take shows both figures. Empty text recognition leaves your last copy alone.",
+             note: "New"),
+        Item(version: "9.1.0", symbol: "bolt.fill", title: "Lighter All Day",
+             detail: "Typing no longer passes through AOM's main thread, moving the pointer costs it nothing, and launching with a long clipboard history takes a fraction of the work.",
+             note: "Improved"),
         // 9.0.0
         Item(version: "9.0.0", symbol: "paintbrush.fill", title: "A New Look",
              detail: "Round white cards on a page lit by its tool's color, the system's glass sidebar, and one icon for each tool wherever it appears. Settings › Appearance has the hue, the highlight color and the contrast.",

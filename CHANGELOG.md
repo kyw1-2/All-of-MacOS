@@ -1,3 +1,41 @@
+## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
+
+**The look**
+
+- Quieter all over. Corners come in four sizes instead of ten; fields, pop-ups and segmented controls are macOS's own; only the main button, chips and a page's search are capsules. The gradients, glows, sparkles and coloured page light of 9.0 are gone, and nothing lifts under the pointer.
+- A tool's coloured tile is flat and appears only where tools are told apart: the sidebar, Settings and the launcher. Page titles are large plain text beside a grey symbol.
+- With Increase Contrast every card has a line around it, quiet text and every state reads at 4.5:1 or more, and Today's sky becomes a plain card.
+- The smallest window uses macOS's small sidebar rows, so all thirteen pages fit over the footer. The last seven days on the Focus page are no longer a card inside a card.
+
+**Today, panel and launcher**
+
+- Today is one band and two lists. The band has the greeting, the weather and the time. Now and Next has a line for each thing: what is running, with its Stop, then the next three with how far off they are. Waiting for You has what stops AOM, a coding agent or a break that waits, and what to fix.
+- The Day follows, every hour's weather under what is planned. Quick Actions, Focus, This Mac, Recent, Suggestions and Ready to Turn On are cards you turn on in Customize Today. If you had them on Today before, turn them on again there; the order of your quick actions is kept.
+- Menu bar panel: tiles are one solid colour and always say their state or value in words, names take two lines, and the slider knobs are always there. Edit Controls has a Volume tile, with Mute beside the slider.
+- Launcher: a coloured tile is a page of AOM's. Apps, files and captures show their own picture, and clips, actions and answers a plain symbol. What is already chosen ends with a checkmark and the word Current, Added or In Use.
+
+**States as they are**
+
+- Charge limit and display brightness show what you asked for beside what is in force while the two differ, and say when macOS refused.
+- Record says what it is missing (microphone, camera, macOS version, disk space) beside its button, before you draw an area, and the button opens the way to settle it.
+- Esc in a capture, the window picker, the clipboard's text editor or the ruler gives the keys back to the app you were in.
+- Recognising text in a picture that has none no longer replaces what you copied last, and says that nothing was copied.
+- A paused recording says "REC paused" in the menu bar. A link that asks to run an automation lists its steps under the question, the ones that can't be undone first. VoiceOver reads these marks as words.
+
+**Lighter**
+
+- Launch: checking the clipboard history for old secrets took a core for about half a minute on a history of 280 items. A text is read once by its bytes, and most need no further search. The text model loads when a capture starts, not at launch.
+- Typing in other apps no longer passes through AOM's main thread, so a busy AOM can't delay it. Only a key that can be AOM's (a shortcut, a function key, Esc, the last letter of an abbreviation) waits for an answer, 0.6 seconds at most.
+- Moving the pointer with one finger on the trackpad costs AOM nothing unless a one-finger gesture is set, and AOM listens to scrolling, zooming and drags only for triggers that need them.
+- Text Actions asks the app in front about each element of a click once instead of three times.
+- The annotation editor draws the picture when it changes, not with every movement of the pointer. While you drag something, only that and what lies over it are drawn.
+- A page that can't be seen (its window closed, minimised or covered) draws nothing, a hidden launcher does no work, and the menu bar's words change with what they show instead of every 20 seconds.
+
+**Notes**
+
+- Seven steps, each with the sources it rests on, are listed in docs/AOM-9.0-UI-References.md, and DESIGN.md has the rules. scripts/test_quiet_native.py keeps gradients, glows, sparkles, odd corners and typed marks from coming back.
+- Checked with the test suite and with pictures of every page in Light and Dark, with Increase Contrast and with Reduce Transparency. The keyboard tap, the trackpad stream and the capture overlay were not tried by hand on a real Mac before this release. If a shortcut misbehaves, turning AOM off in the sidebar stops the tap at once.
+
 ## [9.0.0] - 2026-12-22 — A new look, Today, Recap, one island, a panel like Control Center, and six small utilities
 
 **The look**
