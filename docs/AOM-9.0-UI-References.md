@@ -234,6 +234,7 @@ third pass undoes something the second one did, the third wins.
 | Step | Ids | What changed |
 | --- | --- | --- |
 | 9.0-n contrast | N001, N003, N004, N006, N010, N419 | Every quiet word is in `textGuide` (4.5:1); the system's second and third greys are for symbols, and `scripts/test_text_ink.py` keeps it so. The sky has a veil across its middle, deeper wells and black plates; the past is struck through, not faint; Increase Contrast turns the sky into one plain colour at 7:1. Guide sentences draw the hide arrow as its symbol. Code, weather and provider colours have a Light, a Dark and two high-contrast forms. |
+| 9.0-o quiet native | N003, N004, N008, N012, N015, N016, N017, N019, N021, N022, N023, N024, N025, N026, P410, P426 | Four corners (8, 12, 18, 26) where there were ten. Fields, pop-ups and segments are the system's; a capsule is the filled button, a chip or the page's search. Icon tiles are flat, with a hairline and no glow, and stand only where tools are told apart; headers, sheets, empty pages and HUDs have a plain symbol. Pages are neutral and the toolbar is the system's bar again. Titles are SF Pro, figures SF Rounded. One short shadow, nothing lifts. No sparkles. `scripts/test_quiet_native.py` keeps it so. |
 
 | Id | Source | What it says | How checked |
 | --- | --- | --- | --- |
@@ -241,8 +242,22 @@ third pass undoes something the second one did, the third wins.
 | N003 | [HIG: Typography](https://developer.apple.com/design/human-interface-guidelines/typography.md) | Avoid Ultralight, Thin and Light; few typefaces; Rounded to match rounded UI or for another voice. | Read |
 | N004 | [HIG: Color](https://developer.apple.com/design/human-interface-guidelines/color.md) | One colour, one meaning; a variant for Light, Dark and more contrast; no hard-coded system values. | Read |
 | N006 | [HIG: SF Symbols](https://developer.apple.com/design/human-interface-guidelines/sf-symbols.md) | An idea inside text can be a symbol, which then follows the text's size, weight and settings. | Read |
+| N008 | [HIG: Materials](https://developer.apple.com/design/human-interface-guidelines/materials.md) | No Liquid Glass in the content layer; custom glass only on the few most important controls. | Read |
 | N010 | [WCAG 2.2, 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) | 3:1 for what identifies a control or its state. | Read |
+| N012 | [Goop: AI slop UI, 12 patterns](https://goop.so/blog/ai-slop-ui) | Gradients, glow, blur and shadow, emoji icons, cards in cards, corners by mood, a pill on every row, spacing by eye. | Read |
+| N015 | [Ars Technica: macOS 27](https://arstechnica.com/gadgets/2026/09/macos-27-golden-gate-the-ars-technica-review/) | Window corners less round and all alike, sidebars to the window's edge with coloured icons back. | Excerpt |
+| N016 | [Six Colors: macOS 27](https://sixcolors.com/post/2026/09/macos-27-golden-gate-review-bridging-the-tahoe-gap/) | The floating glass sidebar is gone, the toolbar is a bar again, windows a little squarer. | Excerpt |
+| N017 | [MacStories: macOS 27](https://www.macstories.net/stories/macos-27-the-macstories-review/3/) | One corner radius across windows, darker window shadows. | Excerpt |
+| N019 | [The Verge: macOS 27 beta](https://www.theverge.com/tech/946567/apple-macos-27-golden-gate-dev-beta-hands-on) | The sidebar at the edge with coloured icons is the best of it; the least transparent glass reads best. | Excerpt |
+| N021 | [Ulric: Designing without slop](https://ulric.studio/insights/designing-without-slop) | No gradients, glows, cards that lift under the pointer or icons in coloured tiles; ask whether it could be any product's page. | Excerpt |
+| N022 | [Hüdaverdi Ural: Why AI interfaces look generated](https://hudaverdiural.com/blog/why-ai-interfaces-look-generated/) | Every problem becomes a card; sparkles, status chips and glow. | Excerpt |
+| N023 | [Paralect: 21 signs of AI slop](https://www.paralect.com/blog/signs-of-ai-slop-in-design) | A crowded dashboard of tips, checklists and quick actions; one radius and one shadow on everything. | Excerpt |
+| N024 | [no-code.supply: Is your website AI slop?](https://no-code.supply/blog/is-your-website-ai-slop/) | Purple to blue gradients, sparkle badges, one weight of one typeface. | Excerpt |
+| N025 | [Ralabs: Reviewing AI-made interfaces](https://ralabs.org/blog/ai-design-slop-how-to-review-ai-generated-interfaces/) | An icon on a tile of its own colour, decoration that says nothing, cards in cards; a dashboard picks two numbers. | Excerpt |
+| N026 | [Sam Vllaco: 100 launches measured](https://samvllaco.com/writing/ai-slop-ui-examples/) | 73 % have no spacing scale, 58 % several filled buttons, 43 % more than four radii. | Excerpt |
 | N419 | [WCAG 2.2, 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum) | 4.5:1 for text. | Exa summary |
+| P410 | [WWDC25: Get to know the new design system](https://developer.apple.com/videos/play/wwdc2025/356/) | Three shapes: fixed, capsule and concentric; the capsule is for the action that stands out. | Second pass |
+| P426 | [Things 3 (MacStories)](https://www.macstories.net/reviews/things-3-beauty-and-delight-in-a-task-manager/) | White space and bold type do the work; colour is a splash. | First pass |
 
 ## The first pass
 
