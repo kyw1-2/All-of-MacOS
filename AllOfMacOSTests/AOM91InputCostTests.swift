@@ -251,4 +251,93 @@ final class AOM91InputCostTests: XCTestCase {
         XCTAssertEqual(app.askedForText, [])
         XCTAssertEqual(app.asked, ["text"])
     }
+
+    // MARK: Keys
+
+    private func down(_ code: UInt16, _ flags: CGEventFlags = [], text: String? = nil, isRepeat: Bool = false) -> KeyTapKey {
+        KeyTapKey(kind: .down, keyCode: code, flags: flags, isRepeat: isRepeat, text: text)
+    }
+
+    func testTypingNeverWaitsForTheMainThread() {
+        let plan = KeyTapPlan()
+        // a, Return, Space, Delete, ⇧a, an arrow (macOS marks it with fn).
+        for key in [down(0), down(36), down(49), down(51), down(0, .maskShift), down(123, [.maskSecondaryFn, .maskNumericPad])] {
+            XCTAssertEqual(plan.route(key), .pass)
+        }
+        XCTAssertEqual(plan.route(KeyTapKey(kind: .up, keyCode: 0)), .pass)
+        XCTAssertEqual(plan.route(KeyTapKey(kind: .modifiers, keyCode: 55, flags: .maskCommand)), .pass)
+    }
+
+    func testWhatCanBeAOMsIsAsked() {
+        let plan = KeyTapPlan(plainKeys: [10])
+        // ⌥Space, ⌃⌥→, ⌘C, fn+E, F5, Esc, and a key bound on its own.
+        for key in [down(49, .maskAlternate), down(124, [.maskControl, .maskAlternate, .maskSecondaryFn]), down(8, .maskCommand),
+                    down(14, .maskSecondaryFn), down(96), down(53), down(10)] {
+            XCTAssertEqual(plan.route(key), .ask, "\(key.keyCode)")
+        }
+        // Mission Control's W and the window switcher's arrows.
+        XCTAssertEqual(KeyTapPlan().route(down(13), takesEveryKey: true), .ask)
+    }
+
+    func testOnlyAnAbbreviationsLastLetterIsAsked() {
+        let plan = KeyTapPlan(abbreviationEnds: ["r"])
+        XCTAssertEqual(plan.route(down(0, text: "a")), .tell)
+        XCTAssertEqual(plan.route(down(15, .maskShift, text: "R")), .ask)
+        XCTAssertEqual(KeyTapPlan().route(down(0, text: "a"), followsTyping: true), .tell)
+        let sequences = KeyTapPlan(followsSequences: true)
+        XCTAssertEqual(sequences.route(down(0)), .tell)
+        XCTAssertEqual(sequences.route(KeyTapKey(kind: .up, keyCode: 0)), .tell)
+        XCTAssertEqual(sequences.route(KeyTapKey(kind: .modifiers, keyCode: 55)), .tell)
+    }
+
+    func testTheRestOfATakenPressReachesNoApp() {
+        var filter = KeyTapFilter(plan: KeyTapPlan())
+        let space = down(49, .maskAlternate)
+        XCTAssertEqual(filter.step(space), .ask)
+        filter.answered(space, mine: true)
+        XCTAssertEqual(filter.step(down(49, isRepeat: true)), .keep)
+        // ⌥ was let go first: the up is still AOM's.
+        XCTAssertEqual(filter.step(KeyTapKey(kind: .up, keyCode: 49)), .keep)
+        XCTAssertEqual(filter.step(down(49)), .pass)
+        // Not AOM's: its up goes on.
+        filter.answered(down(8, .maskCommand), mine: false)
+        XCTAssertEqual(filter.step(KeyTapKey(kind: .up, keyCode: 8)), .pass)
+    }
+
+    func testAPressAfterALostReleaseIsAskedAgain() {
+        var filter = KeyTapFilter(plan: KeyTapPlan())
+        filter.answered(down(0, .maskCommand), mine: true)
+        XCTAssertEqual(filter.step(down(0)), .ask, "main still holds the old press")
+        filter.answered(down(0), mine: false)
+        XCTAssertEqual(filter.step(KeyTapKey(kind: .up, keyCode: 0)), .pass)
+    }
+
+    func testAQuestionMainNeverBeganIsDropped() {
+        let late = KeyTapQuestion()
+        XCTAssertFalse(late.wait(0.01))
+        XCTAssertFalse(late.begin(), "the key went on, so nothing acts on it")
+
+        let answered = KeyTapQuestion()
+        XCTAssertTrue(answered.begin())
+        answered.finish(true)
+        XCTAssertTrue(answered.wait(0.01))
+
+        // Begun in time and finished a little late: the answer counts.
+        let slow = KeyTapQuestion()
+        XCTAssertTrue(slow.begin())
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { slow.finish(true) }
+        XCTAssertTrue(slow.wait(0.03 + 0.5))
+    }
+
+    func testThePlanFollowsTheTriggers() {
+        let triggers = [
+            Trigger(name: "Chord", input: .keyboardShortcut(KeyboardShortcut(keyCode: 49, modifiers: .option))),
+            Trigger(name: "Alone", input: .keyboardShortcut(KeyboardShortcut(keyCode: 123, modifiers: .function))),
+            Trigger(name: "Snippet", input: .typedString(TypedStringSpec(abbreviation: ";aDDr", replacement: "address")))
+        ]
+        let plan = KeyboardMonitor.tapPlan(for: triggers, builtins: [KeyboardShortcut(keyCode: 105, modifiers: [])])
+        XCTAssertEqual(plan, KeyTapPlan(plainKeys: [123, 105], abbreviationEnds: ["r"]))
+        let sequence = Trigger(name: "Sequence", input: .keySequence([KeySequenceStroke(keyCode: 0, modifiers: 0)]))
+        XCTAssertTrue(KeyboardMonitor.tapPlan(for: [sequence]).followsSequences)
+    }
 }

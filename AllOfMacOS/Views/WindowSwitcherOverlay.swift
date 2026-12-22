@@ -55,7 +55,9 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     @Published private(set) var note: String?
     @Published private(set) var screenRecordingAllowed = true
 
-    private var panel: NSPanel?
+    private var panel: NSPanel? {
+        didSet { KeyTap.set(.windowSwitcher, takesKeys: panel != nil) }
+    }
     /// 7.37 (C3): this showing's place in AOMOverlayCoordinator.
     private var overlay = AOMOverlayCoordinator.Slot()
     private var monitors: [Any] = []

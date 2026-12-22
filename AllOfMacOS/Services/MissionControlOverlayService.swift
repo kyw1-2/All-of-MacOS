@@ -23,7 +23,9 @@ final class MissionControlOverlayService: ObservableObject {
 
     static let defaultsEnabledKey = "AOMMissionControlButtons"
 
-    @Published private(set) var isMissionControlActive = false
+    @Published private(set) var isMissionControlActive = false {
+        didSet { KeyTap.set(.missionControl, takesKeys: isMissionControlActive) }
+    }
     private var pollTimer: Timer?
     private var tiles: [(panel: NSPanel, thumbnail: MissionControlThumbnail)] = []
     private let probeQueue = DispatchQueue(label: "com.kyw.allofmacos.mission-control-probe", qos: .utility)

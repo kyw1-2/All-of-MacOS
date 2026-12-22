@@ -258,8 +258,8 @@ class KeyboardMonitor: ObservableObject {
     var onFire: ((Trigger) -> Void)?
     private var registrationGeneration = UUID()
     private var globalMonitors: [Any] = []
-    private var triggerEventTap: CFMachPort?
-    private var triggerRunLoopSource: CFRunLoopSource?
+    /// 9.1: the triggers' tap, on a thread of its own (survey 04-1).
+    private var keyTap: KeyTap?
     /// Internal for the registration integration test (@testable).
     var registeredTriggers: [Trigger] = [] {
         didSet {
@@ -338,43 +338,16 @@ class KeyboardMonitor: ObservableObject {
             if isDown && ActionExecutor.activeTextTypingSessions > 0 { return }
             _ = self.handleInput(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers, isDown: isDown)
         }, cancel: { [weak self] in self?.releaseKeys() })
-        let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
-        triggerEventTap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-            eventsOfInterest: mask, callback: { _, type, event, _ in
-                guard let monitor = KeyboardMonitor.activeMonitor else { return Unmanaged.passUnretained(event) }
-                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                    monitor.tapWasDisabled()
-                    if let tap = monitor.triggerEventTap { CGEvent.tapEnable(tap: tap, enable: true) }
-                    return Unmanaged.passUnretained(event)
-                }
-                guard event.getIntegerValueField(.eventSourceUserData) != SyntheticInput.selfTag, !monitor.isMonitoring, !KeyboardMonitor.isRecordingShortcut else { return Unmanaged.passUnretained(event) }
-                if type == .flagsChanged {
-                    monitor.handleSequenceModifierEvent(keyCode: UInt16(event.getIntegerValueField(.keyboardEventKeycode)),
-                        flags: event.flags)
-                    return Unmanaged.passUnretained(event)
-                }
-                let eventCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-                if monitor.secureHotKeys?.owns(keyCode: eventCode, flags: NSEvent.ModifierFlags(rawValue: UInt(event.flags.rawValue))) == true {
-                    return Unmanaged.passUnretained(event)
-                }
-                // Text expansion needs the real character, not a keycode.
-                var text: String?
-                if type == .keyDown {
-                    var chars = [UniChar](repeating: 0, count: 8)
-                    var length = 0
-                    event.keyboardGetUnicodeString(maxStringLength: 8, actualStringLength: &length, unicodeString: &chars)
-                    if length > 0 { text = String(decoding: chars.prefix(length), as: UTF16.self) }
-                }
-                let swallowed = monitor.handleInput(keyCode: UInt16(event.getIntegerValueField(.keyboardEventKeycode)),
-                    modifiers: NSEvent.ModifierFlags(rawValue: UInt(event.flags.rawValue)), isDown: type == .keyDown,
-                    isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0, text: text)
-                return swallowed ? nil : Unmanaged.passUnretained(event)
-            }, userInfo: nil)
-        if let tap = triggerEventTap {
-            triggerRunLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            if let source = triggerRunLoopSource { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
-            CGEvent.tapEnable(tap: tap, enable: true)
-        } else {
+        let builtins = MainActor.assumeIsolated {
+            CaptureShortcutAction.allCases.compactMap { CaptureShortcuts.shared.shortcut(for: $0) }
+                + TextCaptureShortcutAction.allCases.compactMap { TextCaptureShortcuts.shared.shortcut(for: $0) }
+                + ClipboardShortcuts.Command.allCases.compactMap { ClipboardShortcuts.shared.shortcut(for: $0) }
+        }
+        keyTap = KeyTap(plan: Self.tapPlan(for: registeredTriggers, builtins: builtins), ignoring: SyntheticInput.selfTag,
+                        followsTyping: { TypingAutoFix.isEnabledForTap },
+                        answer: { [weak self] key in self?.takes(key) ?? false },
+                        lost: { [weak self] in self?.tapWasDisabled() })
+        if keyTap == nil {
             // Listen-only fallback cannot consume the original shortcut.
             if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged], handler: { [weak self] event in
                 guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != SyntheticInput.selfTag else { return }
@@ -387,14 +360,47 @@ class KeyboardMonitor: ObservableObject {
             GestureLog.shared.logFromAnyThread("Keyboard uses listen-only fallback; check Accessibility permission", level: .error)
         }
     }
+
+    /// 9.1: what the tap has to ask about these triggers and AOM's own
+    /// shortcuts; ordinary typing goes past it without the main thread.
+    static func tapPlan(for triggers: [Trigger], builtins: [KeyboardShortcut] = []) -> KeyTapPlan {
+        var plan = KeyTapPlan()
+        func add(_ shortcut: KeyboardShortcut) {
+            if shortcut.modifiers.isDisjoint(with: [.command, .control, .option]) { plan.plainKeys.insert(shortcut.keyCode) }
+        }
+        builtins.forEach(add)
+        for trigger in triggers {
+            switch trigger.input {
+            case .keyboardShortcut(let shortcut): add(shortcut)
+            case .keySequence: plan.followsSequences = true
+            case .typedString(let spec): if let last = spec.abbreviation.lowercased().last { plan.abbreviationEnds.insert(last) }
+            default: break
+            }
+        }
+        return plan
+    }
+
+    /// Whether AOM takes a key the tap asked, or only told, about.
+    private func takes(_ key: KeyTapKey) -> Bool {
+        guard !isMonitoring, !Self.isRecordingShortcut else { return false }
+        if key.kind == .modifiers {
+            handleSequenceModifierEvent(keyCode: key.keyCode, flags: key.flags, at: key.time)
+            return false
+        }
+        let modifiers = NSEvent.ModifierFlags(rawValue: UInt(key.flags.rawValue))
+        if secureHotKeys?.owns(keyCode: key.keyCode, flags: modifiers) == true { return false }
+        return handleInput(keyCode: key.keyCode, modifiers: modifiers, isDown: key.kind == .down, isRepeat: key.isRepeat,
+                           text: key.text, at: key.time)
+    }
+
     private static let modifierOnlyKeys: Set<UInt16> = [54, 55, 56, 58, 59, 60, 61, 62, 63]
     private static let relevantModifiers: NSEvent.ModifierFlags = [.command, .option, .control, .shift, .function]
 
     /// These events are observed but never swallowed, so normal typing continues.
-    func handleSequenceModifierEvent(keyCode: UInt16, flags: CGEventFlags) {
+    func handleSequenceModifierEvent(keyCode: UInt16, flags: CGEventFlags, at time: TimeInterval? = nil) {
         guard Self.modifierOnlyKeys.contains(keyCode) else { return }
         observeSequence(keyCode: keyCode, modifiers: [], isDown: Self.modifierIsDown(keyCode: keyCode, flags: flags),
-                        isRepeat: false)
+                        isRepeat: false, at: time)
     }
 
     /// Whether the modifier key `keyCode` is down after this flags change.
@@ -435,7 +441,7 @@ class KeyboardMonitor: ObservableObject {
     }
 
     private func observeSequence(keyCode: UInt16, modifiers: NSEvent.ModifierFlags,
-                                 isDown: Bool, isRepeat: Bool) {
+                                 isDown: Bool, isRepeat: Bool, at time: TimeInterval?) {
         if !isDown { sequenceDetector.release(keyCode); return }
         guard !isRepeat, !isMonitoring, !Self.isRecordingShortcut,
               (AutomationGate.isOn),
@@ -444,7 +450,7 @@ class KeyboardMonitor: ObservableObject {
         let flags = Self.modifierOnlyKeys.contains(keyCode) ? UInt(0) :
             KeyboardShortcut(keyCode: keyCode, modifiers: modifiers.intersection(Self.relevantModifiers)).modifiers.rawValue
         let stroke = KeySequenceStroke(keyCode: keyCode, modifiers: flags)
-        guard sequenceDetector.press(stroke, at: ProcessInfo.processInfo.systemUptime, in: front) else { return }
+        guard sequenceDetector.press(stroke, at: time ?? ProcessInfo.processInfo.systemUptime, in: front) else { return }
         let candidates = registeredTriggers.filter { trigger in
             guard case .keySequence(let pattern) = trigger.input,
                   sequenceDetector.matches(pattern, maxGapMs: trigger.sequenceMaxGapMs,
@@ -469,8 +475,10 @@ class KeyboardMonitor: ObservableObject {
         }
     }
 
+    /// `time` is when the key was pressed, if the tap says.
     @discardableResult
-    func handleInput(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, isDown: Bool, isRepeat: Bool = false, text: String? = nil) -> Bool {
+    func handleInput(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, isDown: Bool, isRepeat: Bool = false, text: String? = nil,
+                     at time: TimeInterval? = nil) -> Bool {
         let interval = AOMPerformance.begin("Keyboard.handleInput")
         defer { AOMPerformance.end("Keyboard.handleInput", interval) }
         guard !Self.isRecordingShortcut, !isMonitoring else { return false }
@@ -529,7 +537,7 @@ class KeyboardMonitor: ObservableObject {
             }
         }
 
-        observeSequence(keyCode: keyCode, modifiers: modifiers, isDown: isDown, isRepeat: isRepeat)
+        observeSequence(keyCode: keyCode, modifiers: modifiers, isDown: isDown, isRepeat: isRepeat, at: time)
         if !isDown {
             releasedWhileDown.remove(keyCode)
             guard let bindings = pressed.removeValue(forKey: keyCode) else { return false }
@@ -537,7 +545,8 @@ class KeyboardMonitor: ObservableObject {
             // Invalidate any pending hold timers for this physical press.
             pressSerial[keyCode] = nil
             let pressedAt = pressTimes.removeValue(forKey: keyCode)
-            let heldMs = pressedAt.map { Int(max(0, clock() - $0) * 1000) } ?? 0
+            let releasedAt = time ?? clock()
+            let heldMs = pressedAt.map { Int(max(0, releasedAt - $0) * 1000) } ?? 0
             for trigger in bindings {
                 ActionExecutor.releaseHold(trigger.id)
                 let plan = TriggerKeyHold.plan(phase: trigger.keyboardPhase, minHoldMs: trigger.minHoldMs,
@@ -593,7 +602,7 @@ class KeyboardMonitor: ObservableObject {
         }
         let pressApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         pressApps[keyCode] = pressApp
-        let pressedAt = clock()
+        let pressedAt = time ?? clock()
         pressTimes[keyCode] = pressedAt
         let serial = UUID()
         pressSerial[keyCode] = serial
@@ -814,8 +823,8 @@ class KeyboardMonitor: ObservableObject {
         releaseKeys()
         sequenceDetector.reset()
         for monitor in globalMonitors { NSEvent.removeMonitor(monitor) }; globalMonitors.removeAll()
-        if let tap = triggerEventTap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap); triggerEventTap = nil }
-        if let source = triggerRunLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes); triggerRunLoopSource = nil }
+        keyTap?.invalidate()
+        keyTap = nil
         if KeyboardMonitor.activeMonitor === self { KeyboardMonitor.activeMonitor = nil }
         registeredTriggers.removeAll()
     }
