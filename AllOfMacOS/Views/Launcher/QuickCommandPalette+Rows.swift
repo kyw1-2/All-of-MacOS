@@ -496,7 +496,9 @@ extension QuickCommandPalette {
         } else if let key = item.quickKey {
             AOMCraftKeycap(text: key)
                 .accessibilityLabel("Quick Key \(key)")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
                 .aomPreviewSection("launcher.quickKey", ["key": key, "shared": quickKeys.quickKeys.ids(matching: key).count])
+#endif
         } else if let keys = item.shortcut {
             // Read a chord as one unit. Avoid allocating modifier arrays
             // and drawing a separate plate and border around each key.
