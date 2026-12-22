@@ -44,8 +44,10 @@ struct AOMThemeSettingsRow: View {
             }
             .padding(.horizontal, AOMSpace.rowInset)
             .padding(.bottom, AOMSpace.x3)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
             .aomPreviewSection("settings.theme", ["hue": Int(store.baseHue), "contrast": Int(store.contrast),
                                                   "thumbnails": 2])
+#endif
         }
     }
 
@@ -181,8 +183,10 @@ struct AOMContextSettingsRows: View {
                 .accessibilityLabel("\(kind.title) context, \(current ? "on" : "off")")
             }
         }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("settings.contexts", ["current": store.current.rawValue, "auto": store.state.isAuto,
                                                  "count": AOMContextKind.allCases.count])
+#endif
     }
 }
 

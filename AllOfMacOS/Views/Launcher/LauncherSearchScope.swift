@@ -103,9 +103,11 @@ extension QuickCommandPalette {
         }
         .scrollIndicators(.never)
         .frame(height: AOMSize.launcherChipRow)
-        .aomPreviewSection("launcher.chips", ["scope": searchScope.rawValue, "count": SearchScope.allCases.count])
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Search scope")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("launcher.chips", ["scope": searchScope.rawValue, "count": SearchScope.allCases.count])
+#endif
     }
 }
 
