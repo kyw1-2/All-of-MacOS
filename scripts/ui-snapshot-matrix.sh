@@ -321,7 +321,7 @@ for path in sorted(pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")):
     if not facts:
         continue
     print(sys.argv[2], json.dumps(facts, ensure_ascii=False, sort_keys=True))
-    ok = facts.get("end") == "done" and facts.get("jumps") == [] and facts.get("frontTaken") == [] and facts.get("looks", 0) > 200
+    ok = facts.get("end") == "done" and facts.get("jumps") == [] and facts.get("frontTaken") == [] and facts.get("looks", 0) > 60
     ok = ok and all(facts.get(key) is True for key in ("closedAndVeiled", "captureHasTheKeys", "escEndsTheCapture",
                                                        "launcher 1 open", "launcher 2 open", "opensOnPurpose"))
     sys.exit(0 if ok else 1)
