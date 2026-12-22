@@ -34,6 +34,18 @@
 - QR codes and passwords: type "qr" and some text, or "password 20". A password goes to the clipboard marked as concealed, so it is not kept in clipboard history.
 - Show Cheat Sheet now lists the front app's own menu shortcuts beside AOM's, searchable; a click runs one.
 
+**Easier to read**
+
+- Every caption, time, count and hint now has at least 4.5:1 contrast with what is behind it; about 200 of them were in greys the system keeps for symbols. More with Increase Contrast. No text is set thinner than regular.
+- On Today's sky, white text keeps 4.5:1 at every hour, in clear and cloudy weather: the middle of the card is a little deeper, and hours and events that have passed are struck through instead of going faint. With Increase Contrast the card is one plain color. The menu bar panel's weather does the same.
+- Guide texts show the menu bar's hide arrow as the symbol you will click, whichever icon you chose for it, and call it by one name.
+- In the smallest window all thirteen pages fit the sidebar.
+
+**Fixed**
+
+- AOM's main window no longer jumps up when you capture, open or close the launcher, or close a Quick Access card. Closed with ⌘W it stays closed until you open it from the menu bar or the Dock. A capture now starts without making AOM the front app, so the app you were in stays there. (If the crosshair or the keys ever don't reach the capture overlay, `defaults write com.kyw.allofmacos AOMCaptureActivatesApp -bool true` brings the old way back.)
+- With two displays, the crosshair and the resize cursors show on the display the pointer is on.
+
 **Better**
 
 - 2FA Codes: click anywhere on an account to copy its code; each has its own colour and a ring for the time left. Convert Media: files as rows with a picture and their size, formats to pick with one click, what each copy saved, and a drop anywhere in the window.
@@ -44,6 +56,7 @@
 
 - About 5,300 lines are gone: the old Workspace hub and its caches, the panel's previous layout, the Live Strip's drawing, three older icon styles and code nothing reached. A new automation run or copy no longer makes the home page read the gesture log or count your week again.
 - Mission Control is looked for twice a second only while someone is using the Mac, and less often once its openings are known to be announced. Lists ask for an app's icon once instead of on every redraw. The launcher listens to its 25 sources through one subscription.
+- AOM wakes the Mac less while it idles: the clipboard history and the clipboard image optimizer share one check, Accessibility is checked once a minute and at every change instead of every ten seconds, App Audio looks every 20 seconds while it taps no app, a watched folder that is missing is looked for less and less often, and Folder Rules writes its memory only when it changed. Searching the clipboard no longer scans every item for secrets at each key.
 
 **Notes**
 
