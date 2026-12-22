@@ -196,8 +196,8 @@ final class ScreenCaptureService {
     private func releaseContentWhenStale() {
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 301) { [weak self] in
             guard let self else { return }
-            contentLock.withLock {
-                if let cachedContent, Date().timeIntervalSince(cachedContent.fetchedAt) >= 300 { self.cachedContent = nil }
+            self.contentLock.withLock {
+                if let cached = self.cachedContent, Date().timeIntervalSince(cached.fetchedAt) >= 300 { self.cachedContent = nil }
             }
         }
     }
