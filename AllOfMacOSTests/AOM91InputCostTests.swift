@@ -340,4 +340,84 @@ final class AOM91InputCostTests: XCTestCase {
         let sequence = Trigger(name: "Sequence", input: .keySequence([KeySequenceStroke(keyCode: 0, modifiers: 0)]))
         XCTAssertTrue(KeyboardMonitor.tapPlan(for: [sequence]).followsSequences)
     }
+
+    // MARK: The tap itself, where macOS lets the tests have one
+
+    /// Notes when a key comes out behind every other tap.
+    private final class Watcher: @unchecked Sendable {
+        private let lock = NSLock()
+        private var times: [UInt16: [TimeInterval]] = [:]
+        private var port: CFMachPort?
+
+        func times(of code: UInt16) -> [TimeInterval] { lock.lock(); defer { lock.unlock() }; return times[code] ?? [] }
+
+        func start() -> Bool {
+            let mask: CGEventMask = 1 << CGEventType.keyDown.rawValue
+            port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
+                                     eventsOfInterest: mask, callback: { _, _, event, context in
+                if let context {
+                    let watcher = Unmanaged<Watcher>.fromOpaque(context).takeUnretainedValue()
+                    let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+                    watcher.lock.lock()
+                    watcher.times[code, default: []].append(ProcessInfo.processInfo.systemUptime)
+                    watcher.lock.unlock()
+                }
+                return .passUnretained(event)
+            }, userInfo: Unmanaged.passUnretained(self).toOpaque())
+            guard let port, let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else { return false }
+            let thread = Thread {
+                CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+                CGEvent.tapEnable(tap: port, enable: true)
+                CFRunLoopRun()
+            }
+            thread.start()
+            return true
+        }
+
+        func stop() { if let port { CFMachPortInvalidate(port) } }
+    }
+
+    private func press(_ code: UInt16, _ flags: CGEventFlags = []) -> TimeInterval {
+        let posted = ProcessInfo.processInfo.systemUptime
+        for down in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { continue }
+            event.flags = flags
+            event.post(tap: .cghidEventTap)
+        }
+        return posted
+    }
+
+    func testKeysPassABusyMainThread() throws {
+        var asked: [UInt16] = []
+        guard let tap = KeyTap(plan: KeyTapPlan(), ignoring: SyntheticInput.selfTag, followsTyping: { false },
+                               answer: { key in if key.kind == .down { asked.append(key.keyCode) }; return true }, lost: {}) else {
+            throw XCTSkip("macOS gives the tests no keyboard tap here")
+        }
+        defer { tap.invalidate() }
+        let watcher = Watcher()
+        guard watcher.start() else { throw XCTSkip("no listening tap here") }
+        defer { watcher.stop() }
+        Thread.sleep(forTimeInterval: 0.2)
+        let letter: UInt16 = 0, chord: UInt16 = 105 // a, and ⌘F13, which nothing uses
+
+        // Main is busy: a letter comes out at once.
+        var posted = press(letter)
+        Thread.sleep(forTimeInterval: 0.5)
+        guard let typed = watcher.times(of: letter).first else { throw XCTSkip("the tests can't press keys here") }
+        XCTAssertLessThan(typed - posted, 0.25)
+
+        // A chord waits for main, but not for ever, and nothing acts on it later.
+        posted = press(chord, .maskCommand)
+        Thread.sleep(forTimeInterval: 1.2)
+        let late = try XCTUnwrap(watcher.times(of: chord).first, "the chord went on without an answer")
+        XCTAssertGreaterThan(late - posted, 0.4)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(asked, [])
+
+        // Main is free: the chord is AOM's, and no app sees it.
+        _ = press(chord, .maskCommand)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(asked, [chord])
+        XCTAssertEqual(watcher.times(of: chord).count, 1)
+    }
 }
