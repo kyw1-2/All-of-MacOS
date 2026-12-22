@@ -84,10 +84,13 @@ shot() { # name, extra args...
   local pdir; pdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMPreview-XXXX")"
   local sdir; sdir="$(mktemp -d "${TMPDIR:-/tmp}/AOMSnap-XXXX")"
   local started; started="$(date '+%Y-%m-%d %H:%M:%S')"
+  # 9.1: a redesign step's pictures show each window under one setting.
+  local setting=()
+  if [ -n "${SNAPSHOT_STEP_CASE:-}" ]; then setting=(--aom-preview-accessibility "$SNAPSHOT_STEP_CASE"); fi
   # A value after two flags in a row ("--aom-preview-settings-width 780") is a
   # file to open for AppKit, and an app started to open a file shows no window
   # of its own.
-  "$BIN" -NSTreatUnknownArgumentsAsOpen NO -NSApplicationCrashOnExceptions YES --aom-ui-preview "$pdir" --aom-preview-snapshot "$sdir" --aom-preview-snapshot-delay "${SNAPSHOT_DELAY:-7}" "$@" >/dev/null 2>"$sdir.err" &
+  "$BIN" -NSTreatUnknownArgumentsAsOpen NO -NSApplicationCrashOnExceptions YES --aom-ui-preview "$pdir" --aom-preview-snapshot "$sdir" --aom-preview-snapshot-delay "${SNAPSHOT_DELAY:-7}" "$@" ${setting[@]+"${setting[@]}"} >/dev/null 2>"$sdir.err" &
   local pid=$!
   for _ in $(seq 1 40); do
     sleep 1

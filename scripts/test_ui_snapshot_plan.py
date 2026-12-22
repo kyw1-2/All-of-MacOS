@@ -495,6 +495,22 @@ class SnapshotPlanTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 PLAN.plan(invalid)
 
+    def test_a_redesign_step_shows_only_what_it_changed(self):
+        base = "a" * 40
+        step = PLAN.plan({"SNAPSHOT_COMPARE": base, "SNAPSHOT_ACCESSIBILITY": "contrast",
+                          "SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": "menubarpanel menu-live"})
+        self.assertEqual((step["scope"], step["step"], step["tabs"]), ("design", "yes", "none"))
+        # Two windows, before and after, light and dark, under three settings.
+        self.assertEqual(step["count"], 2 * 2 * 2 * 3)
+        page = PLAN.plan({"SNAPSHOT_COMPARE": base, "SNAPSHOT_TABS": "1", "SNAPSHOT_SIZES": "980x652 1320x860"})
+        self.assertEqual((page["extras"], page["count"]), ("none", 2 * 2 * 2))
+        self.assertNotIn("step", PLAN.plan({"SNAPSHOT_COMPARE": base}))
+        for invalid in [{"SNAPSHOT_COMPARE": base, "SNAPSHOT_TABS": "none"},
+                        {"SNAPSHOT_COMPARE": base, "SNAPSHOT_TABS": "1", "SNAPSHOT_SIZES": "1200x900"},
+                        {"SNAPSHOT_COMPARE": base, "SNAPSHOT_TABS": "1", "SNAPSHOT_EXTRAS": "nothing-like-it"}]:
+            with self.assertRaises(ValueError):
+                PLAN.plan(invalid)
+
     def test_ax_receipt_distinguishes_system_flags_from_app_fixture(self):
         off = dict(zip(PLAN.AX_KEYS, (False, False, False)))
         motion = dict(off, reduceMotion=True)

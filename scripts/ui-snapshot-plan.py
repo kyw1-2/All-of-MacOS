@@ -688,6 +688,20 @@ def plan(env, diff=changed_paths):
         raise ValueError("Accessibility must be none, contrast, individual or combined")
     if compare and not re.fullmatch(r"[0-9a-fA-F]{40}", compare):
         raise ValueError("compare_sha must be a full 40-character commit SHA")
+    if compare and env.get("SNAPSHOT_TABS", "").strip():
+        # 9.1: one step of a redesign: the pages and windows it changed, before
+        # and after, under every setting asked for (ui-snapshot-step.sh).
+        if scope != "full" or env.get("SNAPSHOT_BASE", "").strip():
+            raise ValueError("A step compares two exact revisions; it takes no scope or base")
+        tabs = select(env["SNAPSHOT_TABS"], TABS, ())
+        extras = select(env.get("SNAPSHOT_EXTRAS", "").strip() or "none", NAMED_EXTRAS, ())
+        sizes = env.get("SNAPSHOT_SIZES", "").split() or [SIZES[0]]
+        if any(size not in SIZES for size in sizes) or not (tabs or extras):
+            raise ValueError("A step needs a tab or a window, at " + " or ".join(SIZES))
+        cases = list(ACCESSIBILITY)[: {"none": 1, "contrast": 3, "individual": 4, "combined": 5}[accessibility]]
+        return {"scope": "design", "step": "yes", "tabs": " ".join(tabs) or "none", "sizes": " ".join(sizes),
+                "extras": " ".join(extras) or "none", "modes": json.dumps(["light", "dark"]),
+                "count": 4 * len(cases) * (len(sizes) * len(tabs) + len(extras)), "cases": " ".join(cases), "compare": compare}
     if accessibility != "none" or compare:
         if (scope != "full" or env.get("SNAPSHOT_BASE", "").strip()
                 or env.get("SNAPSHOT_TABS", "").strip()
