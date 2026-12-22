@@ -203,6 +203,9 @@ final class AOM90ThemeTests: XCTestCase {
     func testIconTilesAreDistinctAndTheirSymbolsRead() {
         let tints = AOMMainTab.allCases.compactMap(\.identity.tint)
         XCTAssertEqual(tints.count, AOMMainTab.allCases.count)
+        // The tile of a tool that is off (9.2: it was drawn at 70 %, 2.6:1).
+        let off = AOMTint.graphite.bottom
+        XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(AOMRGB(1, 1, 1), AOMRGB(Double(off >> 16 & 0xFF) / 255, Double(off >> 8 & 0xFF) / 255, Double(off & 0xFF) / 255)), 3)
         func rgb(_ value: UInt32) -> AOMRGB {
             AOMRGB(Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
         }

@@ -183,7 +183,9 @@ struct AOMIconTile: View {
             .symbolRenderingMode(.monochrome)
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(active ? identity.fill : AOMTint.graphite.tile.opacity(0.7), in: shape)
+            // Off is grey, and the white symbol keeps 3:1 on it: seen through at
+            // 70 % the same grey left it 2.6:1 (9.2).
+            .background(active ? identity.fill : AOMTint.graphite.tile, in: shape)
             .overlay {
                 shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : Color.black.opacity(0.12),
                                    lineWidth: contrast == .increased ? 1 : 0.5)
