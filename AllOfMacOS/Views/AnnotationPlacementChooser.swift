@@ -26,7 +26,7 @@ struct AnnotationPlacementChooser: View {
             Text(chooseLayer == nil
                  ? "Choose which side of the current image the new screenshot goes on."
                  : "Choose which side of the current image the new screenshot goes on, or add it as a layer you can move, resize and rotate.")
-                .font(AOMFont.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(.aomGuide)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {

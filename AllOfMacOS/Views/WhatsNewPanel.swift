@@ -574,7 +574,7 @@ private struct WhatsNewView: View {
                 }
             }
             Text("Items marked New default change how something you already use behaves; each one says where to turn it off.")
-                .aomText(AOMFont.callout, AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, AOMSpace.x1)
         }
@@ -592,7 +592,7 @@ private struct WhatsNewView: View {
                     Text("What's New")
                         .aomText(AOMFont.pageStatus, AOMColor.text)
                     Text("All of MacOS \(version)")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
                 Spacer(minLength: AOMSpace.x2)
                 Button(action: close) {

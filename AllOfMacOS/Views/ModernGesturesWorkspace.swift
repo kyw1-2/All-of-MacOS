@@ -667,7 +667,7 @@ struct ModernGesturesWorkspace: View {
                 AOMInspectorSection("Step", showsDivider: false) {
                     Text(rows.isEmpty ? "Add a step to set its options here."
                                       : "Select a step's chevron to set its options here.")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -906,7 +906,7 @@ struct ModernGesturesWorkspace: View {
                 Text(group).font(AOMFont.callout.weight(.semibold))
                 Spacer()
                 Text("\(members.filter(\.isEnabled).count)/\(members.count)")
-                    .font(AOMFont.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .font(AOMFont.caption.monospacedDigit()).foregroundStyle(.aomGuide)
             }
             .padding(.horizontal, AOMSpace.x2).frame(height: 32)
             .contentShape(Rectangle())
@@ -957,7 +957,7 @@ struct ModernGesturesWorkspace: View {
                         .frame(width: 16)
                         .help(trigger.input.category.rawValue)
                         .accessibilityLabel(trigger.input.category.rawValue)
-                    Text(trigger.aomListTitle).foregroundStyle(trigger.isEnabled ? .primary : .secondary)
+                    Text(trigger.aomListTitle).foregroundStyle(.aomInk(quiet: !trigger.isEnabled))
                     if trigger.isFavorite {
                         Image(systemName: "pin.fill").font(AOMFont.badge).foregroundStyle(.secondary).accessibilityLabel("Pinned")
                     }
@@ -968,18 +968,18 @@ struct ModernGesturesWorkspace: View {
             .width(min: 140, ideal: 180)
             // An unnamed automation is titled by its input; don't repeat it.
             TableColumn("Device") { trigger in
-                Text(Self.deviceGroup(for: trigger) ?? "—").foregroundStyle(.secondary)
+                Text(Self.deviceGroup(for: trigger) ?? "—").foregroundStyle(.aomGuide)
             }
             .width(min: 76, ideal: 100)
             TableColumn("Input", value: \.input.displayName) { trigger in
                 Text(trigger.aomHasCustomName
                      ? (trigger.requiredModifiers != nil ? "\(trigger.modifierLabel) \(trigger.input.displayName)" : trigger.input.displayName)
                      : "—")
-                    .foregroundStyle(trigger.aomHasCustomName ? .secondary : .tertiary)
+                    .foregroundStyle(.aomGuide)
             }
             .width(min: 80, ideal: 120)
             TableColumn("Does", value: \.aomActionSummary) { trigger in
-                Text(trigger.aomActionSummary).foregroundStyle(.secondary)
+                Text(trigger.aomActionSummary).foregroundStyle(.aomGuide)
             }
             .width(min: 140, ideal: 220)
         }
@@ -1172,7 +1172,7 @@ struct ModernGesturesWorkspace: View {
             stepsProblem: ActionTree.problem(trigger.actions))
         if status != .ready {
             Label(status.text, systemImage: status.symbol)
-                .aomText(AOMFont.callout, status.tone == .warning ? AOMColor.warningText : AOMColor.textSecondary)
+                .aomText(AOMFont.callout, status.tone == .warning ? AOMColor.warningText : AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Status: \(status.text)")
         }
@@ -1855,7 +1855,7 @@ struct ModernGesturesWorkspace: View {
                     Text("Start with an Input").font(AOMFont.pageTitle)
                         .accessibilityAddTraits(.isHeader)
                     Text("Choose what starts the automation. Add what it should do next.")
-                        .aomText(AOMFont.body, AOMColor.textSecondary)
+                        .aomText(AOMFont.body, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -1901,7 +1901,7 @@ private struct AutomationInputRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text(title).font(AOMFont.headline)
-                    Text(detail).aomText(AOMFont.callout, AOMColor.textSecondary)
+                    Text(detail).aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: AOMSpace.x2)

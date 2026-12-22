@@ -77,7 +77,7 @@ struct TextCaptureSettingsSection: View {
                         .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                         .frame(width: AOMIcon.row, alignment: .trailing)
                     Text(TextCaptureLanguages.displayName(for: code)).font(AOMFont.callout)
-                    Text(code).font(AOMFont.badge).foregroundStyle(AOMColor.textTertiary)
+                    Text(code).font(AOMFont.badge).foregroundStyle(AOMColor.textGuide)
                     Spacer(minLength: AOMSpace.x2)
                     Button { settings.moveLanguage(code, by: -1) } label: { Image(systemName: "chevron.up") }
                         .disabled(index == 0).accessibilityLabel("Move \(code) up")

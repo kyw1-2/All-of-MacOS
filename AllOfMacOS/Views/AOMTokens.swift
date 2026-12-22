@@ -164,6 +164,8 @@ enum AOMSize {
     // 9.0 (redesign spec): the new surfaces' sizes, named once.
     /// The sidebar's rows and the ⌘S icon rail.
     static let sidebarRow: CGFloat = 32
+    /// In the smallest window, where all thirteen pages have to fit.
+    static let sidebarRowShort: CGFloat = 28
     static let sidebarRail: CGFloat = 56
     /// Menu bar panel: 360 wide, tiles 76 (1×1) and 160 (2×1, 2×2).
     static let menuPanelWidth: CGFloat = 360
@@ -422,6 +424,23 @@ extension Text {
     func aomText<S: ShapeStyle>(_ font: Font?, _ style: S) -> Text { self.font(font).foregroundStyle(style) }
 }
 
+/// 9.0-n (N001, N419): quiet words where the system may paint the row behind
+/// them, in a table or a system list: `textGuide`, and on the accent the light
+/// ink the system uses there. `quiet: false` is the plain ink of the same rows.
+struct AOMRowInk: ShapeStyle {
+    var quiet = true
+
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        guard quiet else { return AnyShapeStyle(.primary) }
+        return environment.backgroundProminence == .increased ? AnyShapeStyle(.secondary) : AnyShapeStyle(AOMColor.textGuide)
+    }
+}
+
+extension ShapeStyle where Self == AOMRowInk {
+    static var aomGuide: AOMRowInk { AOMRowInk() }
+    static func aomInk(quiet: Bool) -> AOMRowInk { AOMRowInk(quiet: quiet) }
+}
+
 // MARK: - Colour roles
 
 enum AOMColor {
@@ -432,12 +451,12 @@ enum AOMColor {
     // Text
     /// 9.0: the theme's ink (#1D1D1F / #F5F5F6 at the default theme).
     static let text = AOMThemePalette.color(.text)
+    /// 9.0-n: for symbols (3.9:1 on a white card) and, one step fainter, for
+    /// chevrons, drag handles and rules (about 2:1). Never for words: those
+    /// take `text` or `textGuide` (scripts/test_text_ink.py checks it).
     static let textSecondary = Color(nsColor: .secondaryLabelColor)
     static let textTertiary = Color(nsColor: .tertiaryLabelColor)
-    /// 7.38 (review): words that say how to do something or under which
-    /// condition ("Drag icons here", "Always in the menu bar") — 4.5:1 on a
-    /// well or a card in both appearances. `textTertiary` is about 2:1 there
-    /// and, in light mode, `textSecondary` 3.9:1.
+    /// Every quiet word: captions, times, counts, units, hints.
     /// 9.0: from the theme (#636367 / #A2A2A8), at least 4.5:1 on every ground.
     static let textGuide = AOMThemePalette.color(.textGuide)
 
@@ -977,6 +996,49 @@ enum AOMStatusInk {
                        highContrast: NSColor(srgbRed: 0, green: 0.267, blue: 0.624, alpha: 1))
 }
 
+/// 9.0-n (N004): a colour in its four forms, as numbers a test can read:
+/// Light, Dark, and each with Increase Contrast.
+struct AOMInk {
+    let light, dark, contrastLight, contrastDark: UInt32
+    let color: Color
+
+    init(_ light: UInt32, _ dark: UInt32, _ contrastLight: UInt32, _ contrastDark: UInt32) {
+        (self.light, self.dark, self.contrastLight, self.contrastDark) = (light, dark, contrastLight, contrastDark)
+        color = .aomInk(light, dark, contrastLight, contrastDark)
+    }
+}
+
+/// The inks of code in a preview, 4.5:1 on every ground (N419). A comment
+/// takes `textGuide`.
+enum AOMCodeInk {
+    static let keyword = AOMInk(0xB3124A, 0xFF7A93, 0x8E0A38, 0xFFB9C7)
+    static let string = AOMInk(0x9A4200, 0xFFA94D, 0x6F2F00, 0xFFC98A)
+    static let number = AOMInk(0x7D3AA0, 0xD9A0FF, 0x5A2478, 0xE9C4FF)
+}
+
+/// The weather's colours where a symbol is drawn in one of them, 3:1 on a card
+/// (N010) and 4.5:1 with Increase Contrast.
+enum AOMWeatherInk {
+    static let sun = AOMInk(0xC96A00, 0xFF9F0A, 0x9A4F00, 0xFFB340)
+    static let moon = AOMInk(0x5856D6, 0x8E8CF2, 0x3F3DB3, 0xB4B2FF)
+    static let sunAndCloud = AOMInk(0xB06C14, 0xFFB84D, 0x855009, 0xFFCB7A)
+    static let cloud = AOMInk(0x77777D, 0xA5A5AC, 0x55555B, 0xC4C4CB)
+    static let rain = AOMInk(0x0A74E6, 0x4DA3FF, 0x0058B8, 0x85C0FF)
+    static let snow = AOMInk(0x0B86AD, 0x5AC8F5, 0x00627F, 0x9ADFFF)
+    static let storm = AOMInk(0xA24BD0, 0xC98AF0, 0x7A2BA6, 0xDDB3FA)
+}
+
+/// The tile of each AI provider (not a logo). A white symbol keeps 3:1 on it,
+/// 4.5:1 with Increase Contrast.
+enum AOMProviderInk {
+    static let apple = AOMInk(0x9E5CF2, 0x9E5CF2, 0x7A3BCB, 0x7A3BCB)
+    static let anthropic = AOMInk(0xCB6A49, 0xCB6A49, 0xA04A2C, 0xA04A2C)
+    static let localProxy = AOMInk(0x178F8F, 0x178F8F, 0x0E6E6E, 0x0E6E6E)
+    static let openAI = AOMInk(0x4D525C, 0x666C78, 0x3A3E46, 0x5C616C)
+    static let deepSeek = AOMInk(0x4D6BFF, 0x4D6BFF, 0x2F4BDB, 0x2F4BDB)
+    static let ollama = AOMInk(0x6B707A, 0x747A85, 0x4F545D, 0x646973)
+    static let harness = AOMInk(0x2E5CEB, 0x3D69F0, 0x1F45BD, 0x2A52CF)
+}
 
 /// Whether the main window lets the desktop through (6.5). Read where colors
 /// resolve, so it follows Reduce Transparency and Increase Contrast live.

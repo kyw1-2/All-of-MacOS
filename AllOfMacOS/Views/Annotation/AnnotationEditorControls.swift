@@ -253,7 +253,7 @@ struct AnnotationResizeDialog: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Resize Image").font(AOMFont.headline)
             Text("Original size: \(originalWidth) × \(originalHeight) pixels")
-                .font(AOMFont.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(.aomGuide)
 
             HStack(spacing: 12) {
                 TextField("Width", value: widthEntry, format: .number)
@@ -286,7 +286,7 @@ struct AnnotationResizeDialog: View {
 
             Toggle("Flatten Annotations", isOn: $flattenAnnotations)
             AOMFootnote("Annotations become part of the picture", detail: "This action will flatten all annotations, making them uneditable.")
-                .font(AOMFont.caption).foregroundStyle(.secondary)
+                .font(AOMFont.caption).foregroundStyle(.aomGuide)
 
             if !dimensionsValid {
                 AOMFootnote("1–16,384 px per side, 100 MP at most", detail: "Dimensions must be 1–16,384 pixels and at most 100 million pixels total.")

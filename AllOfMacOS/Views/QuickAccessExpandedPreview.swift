@@ -57,7 +57,7 @@ struct CapturePreviewContent: View {
                     Color.clear.frame(width: AOMFeatureSize.trafficLightsInset, height: AOMFeatureSize.barControlHeight)
                 }
                 Text(entry.displayName).font(AOMFont.callout.weight(.medium))
-                    .foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: AOMSpace.x2)
                 Button { if CapturePreviewActions.edit(entry) { onClose() } } label: {
                     Label(isVideo ? "Edit Recording" : "Annotate", systemImage: isVideo ? "film.stack" : "pencil")
@@ -521,7 +521,7 @@ struct CaptureDragHandle: View {
             Text("Drag Me").font(AOMFont.callout.weight(.medium))
             Image(systemName: "line.3.horizontal").font(AOMFont.badge).foregroundStyle(AOMColor.textTertiary)
         }
-        .foregroundStyle(AOMColor.textSecondary).padding(.horizontal, AOMSpace.x3 + AOMSpace.x0_5)
+        .foregroundStyle(AOMColor.textGuide).padding(.horizontal, AOMSpace.x3 + AOMSpace.x0_5)
         .frame(height: AOMFeatureSize.barControlHeight)
         .background(AOMColor.track, in: Capsule())
         .overlay(Capsule().strokeBorder(AOMColor.hairline, lineWidth: 0.5))

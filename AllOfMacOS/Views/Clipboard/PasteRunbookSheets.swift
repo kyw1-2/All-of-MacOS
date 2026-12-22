@@ -63,7 +63,7 @@ struct PasteRunbookEditor: View {
                     Text(draft.replacing == nil ? "Save as Runbook" : "Edit Runbook")
                         .aomText(AOMFont.title, AOMColor.text)
                     Text("Name each step so the Paste Stack can show what comes next.")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
                 Spacer(minLength: 0)
             }
@@ -116,7 +116,7 @@ struct PasteRunbookEditor: View {
     private func stepRow(_ index: Int, step: PasteRunbook.Step) -> some View {
         HStack(alignment: .top, spacing: AOMSpace.x3) {
             Text("\(index + 1)")
-                .aomText(AOMFont.headline.monospacedDigit(), AOMColor.textSecondary)
+                .aomText(AOMFont.headline.monospacedDigit(), AOMColor.textGuide)
                 .frame(width: AOMIcon.row, alignment: .trailing)
                 .padding(.top, AOMSpace.x1)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
@@ -171,7 +171,7 @@ struct PasteRunbooksManager: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("Runbooks").aomText(AOMFont.title, AOMColor.text)
                     Text("Saved Paste Stacks. Running one loads a copy; the runbook itself never changes.")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
                 Spacer(minLength: 0)
             }
@@ -226,7 +226,7 @@ struct PasteRunbooksManager: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(runbook.name).aomText(AOMFont.headline, AOMColor.text).lineLimit(1)
                 Text(runbook.steps.prefix(4).map(\.label).joined(separator: " → ") + (runbook.steps.count > 4 ? " → …" : ""))
-                    .aomText(AOMFont.callout, AOMColor.textSecondary).lineLimit(1)
+                    .aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
                 if !runbook.note.isEmpty {
                     Text(runbook.note).aomText(AOMFont.caption, AOMColor.textGuide).lineLimit(1)
                 }

@@ -36,7 +36,7 @@ enum AOMModuleSwitch: String, CaseIterable, Identifiable, Codable {
         case .inputSources: return ("Input Sources", "Per-app input sources and the 한/A badge", "keyboard.badge.ellipsis")
         case .screenRuler: return ("Screen Ruler", "Measure on screen", "ruler")
         case .clickHints: return ("Click Hints", "Click by typing letters over buttons", "cursorarrow.click.badge.clock")
-        case .menuBarHider: return ("Menu Bar Hider", "Hides the menu bar icons you put in Hidden; ❮ shows them", "chevron.left.2")
+        case .menuBarHider: return ("Menu Bar Hider", "Hides icons you put in Hidden; the hide arrow shows them", "chevron.left.2")
         case .memoryWatch: return ("Memory Watch", "Alerts on memory pressure or heavy swap, with the apps using most", "memorychip")
         case .meetingAlerts:
             return (

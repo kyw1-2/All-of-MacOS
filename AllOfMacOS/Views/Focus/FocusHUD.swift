@@ -77,7 +77,7 @@ struct FocusHUDView: View {
                 .lineLimit(1)
             if let detail, !detail.isEmpty {
                 Text(detail)
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

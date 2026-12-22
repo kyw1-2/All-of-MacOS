@@ -134,7 +134,7 @@ struct ClipboardStackView: View {
             Text(run.label(for: entry.id) ?? ClipboardSecretDisplay.title(entry))
                 .font(AOMFont.title).foregroundStyle(AOMColor.text).lineLimit(2)
             if let hint = run.hint(for: entry.id) {
-                Text(hint).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(2)
+                Text(hint).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

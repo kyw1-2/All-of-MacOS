@@ -171,7 +171,7 @@ struct FolderCompareView: View {
                 HStack(spacing: AOMSpace.x3) {
                     AOMSegmented("Show", selection: $model.filter, FolderCompareModel.Filter.allCases) { Text($0.title).tag($0) }
                     .fixedSize()
-                    Text(counts(comparison)).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                    Text(counts(comparison)).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                     Spacer()
                 }
                 Table(model.shown) {
@@ -198,9 +198,9 @@ struct FolderCompareView: View {
                             }
                         }
                     }
-                    TableColumn("Left") { item in Text(describe(item.left)).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary) }
+                    TableColumn("Left") { item in Text(describe(item.left)).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide) }
                         .width(min: 110, ideal: 150)
-                    TableColumn("Right") { item in Text(describe(item.right)).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary) }
+                    TableColumn("Right") { item in Text(describe(item.right)).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide) }
                         .width(min: 110, ideal: 150)
                 }
                 // Gemini 7.5 idea (ForkLift): a row that differs opens in the tool that shows how.
@@ -228,7 +228,7 @@ struct FolderCompareView: View {
                 .overlay {
                     if model.shown.isEmpty {
                         Text(comparison.items.isEmpty ? "Both folders are empty" : "Nothing differs: every file is on both sides with the same contents")
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .foregroundStyle(AOMColor.textGuide)
                     }
                 }
                 footer(comparison)
@@ -258,14 +258,14 @@ struct FolderCompareView: View {
                 .fixedSize()
                 .disabled(model.copying)
                 Text(comparison.ignoresCase ? "Names matched without case" : "Names matched with case")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer()
                 if model.copying {
                     ProgressView(value: Double(model.copyProgress), total: Double(max(1, model.pickedItems.count))).frame(width: 140)
                     Button("Stop") { model.cancel() }
                 } else {
                     Text("\(model.pickedItems.count) of \(model.copyable.count) missing picked")
-                        .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     Button("Copy Missing") { model.copy() }
                         .aomPrimaryButton()
                         .disabled(model.pickedItems.isEmpty || model.comparing)

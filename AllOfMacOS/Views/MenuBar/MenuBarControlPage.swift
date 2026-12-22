@@ -312,9 +312,9 @@ enum MenuBarHeadline {
     static func revealHint(hidden: Int, always: Int) -> String {
         switch (hidden, always) {
         case (0, 0): return "In Layout, move an icon to Hidden to keep it out of the way."
-        case (_, 0): return "Click ❮ to reveal \(hidden) hidden icon\(hidden == 1 ? "" : "s")."
-        case (0, _): return "Always Hidden: \(always). Use ⌥-click on ❮ or Show All."
-        default: return "Click ❮ for \(hidden) hidden. ⌥-click or Show All also reveals \(always) always hidden."
+        case (_, 0): return "Click the hide arrow to reveal \(hidden) hidden icon\(hidden == 1 ? "" : "s")."
+        case (0, _): return "Always Hidden: \(always). Use ⌥-click on the hide arrow or Show All."
+        default: return "Click the hide arrow for \(hidden) hidden. ⌥-click or Show All also reveals \(always) always hidden."
         }
     }
 

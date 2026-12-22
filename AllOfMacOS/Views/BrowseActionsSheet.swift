@@ -159,7 +159,7 @@ struct BrowseActionsSheet: View {
                                     .font(AOMFont.body.weight(.medium))
                                     .lineLimit(1)
                                 Text(type.description)
-                                    .aomText(AOMFont.caption, .secondary)
+                                    .aomText(AOMFont.caption, .aomGuide)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                             }
@@ -191,7 +191,7 @@ struct BrowseActionsSheet: View {
     private var footer: some View {
         HStack(spacing: AOMSpace.x3) {
             Text(selection?.description ?? "")
-                .aomText(AOMFont.callout, AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Cancel") { dismiss() }

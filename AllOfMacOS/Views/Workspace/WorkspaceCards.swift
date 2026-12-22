@@ -66,7 +66,7 @@ struct WorkspaceSetupCard: View {
                         .accessibilityHidden(true)
                     Text(expanded || next == nil ? "\(doneCount) of \(steps.count) done · about a minute"
                          : "\(doneCount) of \(steps.count) done · Next: \(next?.title ?? "")")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                         .monospacedDigit()
                         .lineLimit(1)
                 }
@@ -118,12 +118,12 @@ private struct WorkspaceSetupStep: View {
                 .accessibilityHidden(true)
                 // Two lines in narrow windows instead of a truncated title.
                 Text(item.title)
-                    .aomText(AOMFont.headline, item.done ? AOMColor.textSecondary : AOMColor.text)
+                    .aomText(AOMFont.headline, item.done ? AOMColor.textGuide : AOMColor.text)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(item.detail)
-                .aomText(AOMFont.callout, AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

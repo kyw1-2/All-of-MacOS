@@ -254,8 +254,8 @@ final class AOM70LauncherTests: XCTestCase {
     }
 
     func testLauncherInkIsDarkerThanTheSystemTertiaryLabel() {
-        // Launcher text over glass (7.0): the tertiary ink stays readable.
-        let ink = NSColor(AOMCraftColor.inkTertiary)
+        // Launcher text over glass (7.0): the quiet ink stays readable.
+        let ink = NSColor(AOMCraftColor.inkSecondary)
         let resolved = NSAppearance(named: .aqua).map { appearance -> NSColor in
             var color = ink
             appearance.performAsCurrentDrawingAppearance { color = ink.usingColorSpace(.sRGB) ?? ink }

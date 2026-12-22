@@ -155,7 +155,7 @@ struct StorageMapView: View {
                 StorageHiddenSpaceView(model: model)
             } else {
                 VStack(spacing: AOMSpace.x3) {
-                    Text(model.stopped ? "Stopped before the end" : "Nothing measured").foregroundStyle(AOMColor.textSecondary)
+                    Text(model.stopped ? "Stopped before the end" : "Nothing measured").foregroundStyle(AOMColor.textGuide)
                     HStack {
                         Button("Measure Again") { model.start() }
                         Button("Close", action: onClose)
@@ -239,7 +239,7 @@ struct StorageMapView: View {
         }
         .overlay {
             if current.children.isEmpty {
-                Text(current.unreadable ? "This folder couldn't be read" : "Empty folder").foregroundStyle(AOMColor.textSecondary)
+                Text(current.unreadable ? "This folder couldn't be read" : "Empty folder").foregroundStyle(AOMColor.textGuide)
             }
         }
     }
@@ -461,7 +461,7 @@ struct StorageSunburst: View {
                 VStack(spacing: 2) {
                     let shown = segments.first { $0.id == hovered }?.node ?? node
                     Text(shown.name).font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
-                    Text(StorageTreemap.sizeText(shown)).font(AOMFont.callout).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
+                    Text(StorageTreemap.sizeText(shown)).font(AOMFont.callout).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                 }
                 .frame(width: hole * 1.7)
                 .allowsHitTesting(false)

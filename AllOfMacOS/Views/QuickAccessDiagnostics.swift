@@ -156,7 +156,7 @@ private struct QuickAccessDiagnosticsView: View {
                             Text(receivedURL == nil ? "Drop here" : "Received valid file")
                                 .font(AOMFont.callout)
                         }
-                        .foregroundStyle(receivedURL == nil ? AOMColor.textSecondary : AOMColor.successText)
+                        .foregroundStyle(receivedURL == nil ? AOMColor.textGuide : AOMColor.successText)
                     }
                     .overlay {
                         QuickAccessDropReceiver { url in
@@ -178,7 +178,7 @@ private struct QuickAccessDiagnosticsView: View {
                 Spacer(minLength: 0)
             }
             Text(resultDescription)
-                .aomText(.system(.subheadline, design: .monospaced), receivedBytesMatch ? .green : .secondary)
+                .aomText(.system(.subheadline, design: .monospaced), receivedBytesMatch ? AOMColor.successText : AOMColor.textGuide)
 
             Divider()
             Text("Live permission checks").font(AOMFont.caption.weight(.semibold))

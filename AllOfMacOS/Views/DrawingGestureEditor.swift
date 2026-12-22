@@ -72,7 +72,7 @@ struct DrawingStrokePad: View {
                     VStack(spacing: 6) {
                         Image(systemName: "pencil.tip.crop.circle").font(AOMFont.hero.weight(.regular))
                         Text("Draw a single continuous stroke").font(AOMFont.callout)
-                    }.foregroundStyle(.tertiary)
+                    }.foregroundStyle(.aomGuide)
                 }
                 DrawingStrokePreview(sample: current)
                     .opacity(current.isEmpty ? 0 : 1)

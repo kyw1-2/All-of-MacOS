@@ -126,7 +126,7 @@ struct ClipboardSearchBar: View {
     var resultLabel: String?
     var indexing: Bool
     var onMoveToResults: () -> Void
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @State private var hovering = false
 
     static let height: CGFloat = 36

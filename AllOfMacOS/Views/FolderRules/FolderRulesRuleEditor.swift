@@ -455,7 +455,7 @@ private struct FolderPreviewOutcome: View {
             }
             ForEach(Array(FolderRulesPreviewRow.visibleSteps(item).enumerated()), id: \.offset) { _, step in
                 Text(step)
-                    .aomText(compact ? AOMFont.callout : AOMFont.body, compact ? AOMColor.textSecondary : AOMColor.text)
+                    .aomText(compact ? AOMFont.callout : AOMFont.body, compact ? AOMColor.textGuide : AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -637,7 +637,7 @@ struct FolderRuleActionValue: View {
 
     private func summary(_ text: String) -> some View {
         Text(text)
-            .aomText(AOMFont.callout, AOMColor.textSecondary)
+            .aomText(AOMFont.callout, AOMColor.textGuide)
             .lineLimit(2)
     }
 
@@ -678,7 +678,7 @@ struct FolderRuleActionOptions: View {
         case .move, .copy:
             container {
                 HStack(spacing: AOMSpace.x1) {
-                    Text("Subfolders").font(AOMFont.body).foregroundStyle(AOMColor.textSecondary)
+                    Text("Subfolders").font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
                     TextField("Optional, such as {year}-{month}", text: $action.subfolderPattern)
                         .textFieldStyle(.aom)
                         .accessibilityLabel("Subfolders")
@@ -722,7 +722,7 @@ struct FolderRuleActionOptions: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .aomText(AOMFont.callout, AOMColor.textSecondary)
+            .aomText(AOMFont.callout, AOMColor.textGuide)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -740,7 +740,7 @@ struct FolderRulesImageOptionsEditor: View {
                         .textFieldStyle(.aomCompact)
                         .frame(width: 72)
                         .accessibilityLabel("Longest side in pixels")
-                    Text("px").font(AOMFont.body).foregroundStyle(AOMColor.textSecondary)
+                    Text("px").font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
                 }
                 .help("Larger images are scaled down to this; 0 keeps every size")
             }
@@ -778,7 +778,7 @@ struct FolderRulesImageOptionsEditor: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).font(AOMFont.body).foregroundStyle(AOMColor.textSecondary).fixedSize()
+        Text(text).font(AOMFont.body).foregroundStyle(AOMColor.textGuide).fixedSize()
     }
 }
 

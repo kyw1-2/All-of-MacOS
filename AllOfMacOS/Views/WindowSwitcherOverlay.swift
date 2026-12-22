@@ -557,7 +557,7 @@ private struct WindowSwitcherView: View {
                 .focused($searchFocused)
                 .accessibilityLabel("Search windows")
             Text(controller.query.isEmpty ? "\(count) window\(count == 1 ? "" : "s")" : "\(count) of \(controller.items.count)")
-                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textTertiary)
+                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
             if controller.groupsByApp {
                 AOMStatusPill("By App", tone: .neutral, symbol: "square.grid.2x2")
             }
@@ -609,7 +609,7 @@ private struct WindowSwitcherView: View {
                 .aomText(AOMFont.headline, AOMColor.text)
             if !controller.screenRecordingAllowed {
                 Text("Allow Screen Recording for All of MacOS to see window titles and pictures.")
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .multilineTextAlignment(.center)
             }
         }
@@ -656,7 +656,7 @@ private struct WindowSwitcherCard: View {
     let item: WindowSwitcherController.Item
     let isSelected: Bool
     let isHovered: Bool
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)

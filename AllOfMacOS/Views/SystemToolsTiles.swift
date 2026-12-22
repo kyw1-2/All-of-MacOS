@@ -474,17 +474,17 @@ struct CleanupReviewContent: View {
                 }
                 if review.allowsTrash {
                     Text(SystemToolUndoNote.trashRecovery)
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if review.hiddenByIgnoreList > 0 {
                     Label("\(review.hiddenByIgnoreList) item\(review.hiddenByIgnoreList == 1 ? "" : "s") you chose not to see again \(review.hiddenByIgnoreList == 1 ? "isn't" : "aren't") listed",
                           systemImage: "eye.slash")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
                 if let note = review.skippedNote {
                     Label(note, systemImage: "lock")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                         .help(review.skipped.prefix(12).joined(separator: ", ") + (review.skipped.count > 12 ? ", …" : ""))
                 }
             }

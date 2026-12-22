@@ -14,7 +14,7 @@ struct FreeUpSpaceSheet: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("Free Up Space").font(AOMFont.pageStatus)
                     Text("Scans read only; what you check moves to the Trash.").font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .foregroundStyle(AOMColor.textGuide)
                 }
                 Spacer()
                 // 8.11 (UX-12): while a checklist is open, Return does nothing.
@@ -44,10 +44,10 @@ struct FreeUpSpaceSheet: View {
                         VStack(spacing: AOMSpace.x3) {
                             summaryTiles
                             Image(systemName: model.cleanupScan.symbol)
-                                .aomText(AOMFont.pageDisplay.weight(.light), AOMColor.textSecondary)
+                                .aomText(AOMFont.pageDisplay.weight(.regular), AOMColor.textSecondary)
                             Text(model.cleanupScan.title).font(AOMFont.section)
                             Text(model.cleanupScan.help).font(AOMFont.callout)
-                                .foregroundStyle(AOMColor.textSecondary)
+                                .foregroundStyle(AOMColor.textGuide)
                                 .multilineTextAlignment(.center)
                             Button("Start Scan…") { model.startCleanup(model.cleanupScan) }
                             if model.running.contains(.freeUpSpace) {
@@ -56,7 +56,7 @@ struct FreeUpSpaceSheet: View {
                                 // The result stays beside the action that made it:
                                 // "No caches to clear" reads apart from what macOS kept private.
                                 Label(notice.text, systemImage: notice.symbol)
-                                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                                    .aomText(AOMFont.callout, AOMColor.textGuide)
                                     .multilineTextAlignment(.center)
                             }
                             hiddenItemsMenu

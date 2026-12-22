@@ -114,6 +114,57 @@ final class AOM90ThemeTests: XCTestCase {
 
     /// The palette resolves the theme per appearance and uses the
     /// contrast-100 theme for both Increase Contrast forms.
+    /// 9.0-n (N004, N010, N419): a colour of AOM's own has a form for Light,
+    /// for Dark and for each with Increase Contrast. Code keeps 4.5:1 on every
+    /// ground, a weather symbol 3:1 on a card, and so does the white symbol on
+    /// an AI provider's tile; with more contrast each goes a step further.
+    func testFixedColoursReadInEveryAppearance() {
+        func rgb(_ value: UInt32) -> AOMRGB {
+            AOMRGB(Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
+        }
+        func least(_ ink: AOMInk, on roles: [AOMTheme.Role], increased: Bool) -> Double {
+            let theme = increased ? AOMTheme.standard.increased : .standard
+            return [(increased ? ink.contrastLight : ink.light, false), (increased ? ink.contrastDark : ink.dark, true)].flatMap { value, dark in
+                roles.map { AOMColorMath.contrast(rgb(value), theme.rgb($0, dark: dark)) }
+            }.min() ?? 0
+        }
+        for ink in [AOMCodeInk.keyword, AOMCodeInk.string, AOMCodeInk.number] {
+            XCTAssertGreaterThanOrEqual(least(ink, on: [.canvas, .object, .overlay], increased: false), 4.5)
+            XCTAssertGreaterThanOrEqual(least(ink, on: [.canvas, .object, .overlay], increased: true), 6)
+        }
+        for code in [0, 2, 3, 45, 61, 73, 95] {
+            for isDay in [true, false] {
+                let ink = WeatherGlyph.ink(code: code, isDay: isDay)
+                XCTAssertGreaterThanOrEqual(least(ink, on: [.object, .overlay], increased: false), 3, "weather \(code)")
+                XCTAssertGreaterThanOrEqual(least(ink, on: [.object, .overlay], increased: true), 4.5, "weather \(code)")
+            }
+        }
+        for provider in AOMAIProvider.allCases {
+            let white = AOMRGB(1, 1, 1), ink = provider.ink
+            for value in [ink.light, ink.dark] { XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, rgb(value)), 3, provider.rawValue) }
+            for value in [ink.contrastLight, ink.contrastDark] { XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, rgb(value)), 4.5, provider.rawValue) }
+        }
+    }
+
+    /// An app's colour as a mark on a card reads whatever the app's colour is.
+    func testSourceColoursReadAsMarks() {
+        let sources: [NSColor] = [.white, .black, .init(srgbRed: 0.97, green: 0.81, blue: 0.02, alpha: 1),
+                                  .init(srgbRed: 0, green: 0.48, blue: 0.98, alpha: 1), .init(srgbRed: 0.51, green: 0.51, blue: 0.51, alpha: 1),
+                                  .init(srgbRed: 0.32, green: 0.10, blue: 0.32, alpha: 1)]
+        for source in sources {
+            for dark in [false, true] {
+                let ground = ClipboardBannerStyle.luminance(AOMThemePalette.resolved(.object, dark: dark, increased: false)) + 0.05
+                for target in [3, 4.5] {
+                    let mark = ClipboardBannerStyle.luminance(ClipboardBannerStyle.reading(source, dark: dark, target: target)) + 0.05
+                    XCTAssertGreaterThanOrEqual(max(mark, ground) / min(mark, ground), target, "\(source) dark \(dark)")
+                }
+            }
+        }
+        let blue = NSColor(srgbRed: 0, green: 0.48, blue: 0.98, alpha: 1)
+        XCTAssertEqual(ClipboardBannerStyle.luminance(ClipboardBannerStyle.reading(blue, dark: false, target: 3)),
+                       ClipboardBannerStyle.luminance(blue), accuracy: 0.002, "a colour that reads is kept")
+    }
+
     func testPaletteResolvesPerAppearance() {
         AOMThemePalette.use(.standard)
         let canvasLight = AOMThemePalette.resolved(.canvas, dark: false, increased: false)

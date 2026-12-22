@@ -43,6 +43,7 @@ final class AOM90SidebarTests: XCTestCase {
         XCTAssertEqual(AOMSize.sidebarRail, 56)
         XCTAssertEqual(AOMSize.sidebarRow, 32)
         XCTAssertGreaterThan(AOMSize.sidebarRow, AOMIcon.sidebarTile, "a tile fits its row with air around it")
+        XCTAssertGreaterThan(AOMSize.sidebarRowShort, AOMIcon.sidebarTile, "in the smallest window too")
         XCTAssertNotEqual(AOMSidebarDensity.railKey, AOMSidebarDensity.collapsedKey)
         XCTAssertNotEqual(AOMSidebarDensity.railKey, AOMSidebarDensity.key)
     }

@@ -896,7 +896,7 @@ struct AOMLogRow<Trailing: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = entry.detail, !detail.isEmpty {
                     Text(detail)
-                        .aomText(AOMFont.callout, entry.tone == .danger ? AOMColor.dangerText : AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, entry.tone == .danger ? AOMColor.dangerText : AOMColor.textGuide)
                         .lineLimit(2)
                 }
             }
@@ -911,7 +911,7 @@ struct AOMLogRow<Trailing: View>: View {
             }
             AOMPageTimeline(every: 30) { context in
                 Text(AOMRelativeTime.string(entry.date, now: context.date))
-                    .aomText(AOMFont.timestamp, AOMColor.textTertiary)
+                    .aomText(AOMFont.timestamp, AOMColor.textGuide)
                     .lineLimit(1)
                     .help(entry.date.formatted(date: .abbreviated, time: .standard))
             }
@@ -1003,7 +1003,7 @@ struct AOMProgressRow: View {
                 Text(title).font(AOMFont.body).foregroundStyle(AOMColor.text).lineLimit(1)
                 Spacer(minLength: AOMSpace.x2)
                 if let detail {
-                    Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).monospacedDigit().lineLimit(1)
+                    Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).monospacedDigit().lineLimit(1)
                 }
                 if let cancel {
                     Button("Cancel", action: cancel).controlSize(.small)
@@ -1049,7 +1049,7 @@ struct AOMInlineEmpty: View {
                 .frame(width: AOMIcon.row)
                 .accessibilityHidden(true)
             Text(message)
-                .aomText(AOMFont.headline, AOMColor.textSecondary)
+                .aomText(AOMFont.headline, AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: AOMSpace.x2)
             if let actionTitle, let action {
@@ -1091,7 +1091,7 @@ struct AOMHUDContent: View {
                 .lineLimit(1)
             if let detail {
                 Text(detail)
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
             }

@@ -82,7 +82,7 @@ struct FilesInfoInspector: View {
                         .truncationMode(.middle)
                         .accessibilityAddTraits(.isHeader)
                     if let kind = info?.kind, info?.exists == true {
-                        Text(kind).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                        Text(kind).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                             .lineLimit(1)
                     }
                 }

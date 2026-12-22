@@ -156,7 +156,7 @@ struct AOMRowValue: View {
 
     var body: some View {
         Text(text)
-            .aomText(AOMFont.body.monospacedDigit(), AOMColor.textSecondary)
+            .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
             .lineLimit(1)
             .frame(minWidth: AOMRowControlMetrics.valueWidth, alignment: .trailing)
     }
@@ -251,7 +251,7 @@ struct AOMShortcutRecorderField: View {
     let stop: () -> Void
     let clear: () -> Void
     @State private var hovering = false
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: AOMRadius.well + 1, style: .continuous) }
 
@@ -275,11 +275,11 @@ struct AOMShortcutRecorderField: View {
                 AOMShortcutKeys(shortcut: shortcut)
             } else {
                 Text("Click to record a shortcut")
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .foregroundStyle(AOMColor.textGuide)
             }
             Spacer(minLength: AOMSpace.x2)
             Text(recording ? "Esc to stop" : (shortcut == nil ? "Record" : "Change"))
-                .aomText(AOMFont.caption, AOMColor.textTertiary)
+                .aomText(AOMFont.caption, AOMColor.textGuide)
         }
         .padding(.horizontal, AOMSpace.x3)
         .frame(minHeight: 34)

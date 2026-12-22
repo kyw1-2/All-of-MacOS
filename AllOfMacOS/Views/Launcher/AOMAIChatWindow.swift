@@ -129,7 +129,7 @@ struct AOMAIChatWindowView: View {
             } else {
                 Button(action: send) {
                     Image(systemName: "arrow.up.circle.fill").font(AOMFont.hero.weight(.regular))
-                        .foregroundStyle(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AOMCraftColor.inkTertiary : Color.accentColor)
+                        .foregroundStyle(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AOMColor.textSecondary : Color.accentColor)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.return, modifiers: .command)

@@ -76,7 +76,7 @@ class SnapshotPlanTests(unittest.TestCase):
         self.assertEqual(len(rows), 6)
         for mode in ("light", "dark"):
             self.assertIn(f"menu-live-{mode} 2 --aom-preview-menubar-panel --aom-preview-menubar-sample "
-                          "--aom-preview-menu-live --aom-preview-activate", rows)
+                          "--aom-preview-menu-live --aom-preview-journey --aom-preview-activate", rows)
             for state, flag in [("selection", "menu-selection --aom-preview-journey"), ("customize", "menubar-tab aomMenu")]:
                 self.assertIn(f"menu-{state}-{mode} 1 --aom-preview-tab 13 --aom-preview-size 980x652 "
                               f"--aom-preview-menubar-sample --aom-preview-{flag} --aom-preview-activate", rows)

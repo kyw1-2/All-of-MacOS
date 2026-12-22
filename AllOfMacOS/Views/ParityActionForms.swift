@@ -139,7 +139,7 @@ struct ParityActionForm: View {
         }
         if let transform = TextTransform(rawValue: p.textTransform ?? TextTransform.uppercase.rawValue) {
             Text("Example: “\(transform.apply("hello world. second LINE"))”")
-                .font(AOMFont.mono).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.mono).foregroundStyle(AOMColor.textGuide)
         }
         note(action.actionType == .transformSelectedText
              ? "Pastes the result over the selection, then restores your clipboard."

@@ -17,12 +17,12 @@ struct HotspotSaverSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Hotspot Saver").font(AOMFont.title)
                 Text("On an iPhone hotspot or tethering, quit the apps that eat data and watch a daily budget.")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             }
             Form {
                 Toggle("Hotspot Saver", isOn: Binding(get: { enabled }, set: { model.setEnabled($0); enabled = $0 }))
                 LabeledContent("Connection") {
-                    Text(status).foregroundStyle(model.isCostly ? AOMColor.warningText : AOMColor.textSecondary)
+                    Text(status).foregroundStyle(model.isCostly ? AOMColor.warningText : AOMColor.textGuide)
                 }
                 Section("Quit on a hotspot") {
                     ForEach(model.apps, id: \.self) { bundleID in

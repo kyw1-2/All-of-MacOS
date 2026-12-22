@@ -20,10 +20,10 @@ struct ClipboardConcealedContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? AOMSpace.x1 : AOMSpace.x2) {
             Label("Hidden secret", systemImage: "lock.fill")
-                .aomText((compact ? AOMFont.badge : AOMFont.headline), AOMColor.textSecondary)
+                .aomText((compact ? AOMFont.badge : AOMFont.headline), AOMColor.textGuide)
             Text(Self.mask(length: length, compact: compact))
                 .font(compact ? AOMFont.caption : AOMFont.body).monospaced()
-                .foregroundStyle(AOMColor.textTertiary)
+                .foregroundStyle(AOMColor.textGuide)
                 .lineLimit(compact ? 1 : 2)
                 .accessibilityHidden(true)
             if !compact {

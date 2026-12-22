@@ -79,7 +79,7 @@ struct TextActionBarView: View {
             Text(item.title)
                 .font(AOMFont.callout)
                 .monospacedDigit()
-                .foregroundStyle(AOMColor.textSecondary)
+                .foregroundStyle(AOMColor.textGuide)
                 .lineLimit(1)
                 .padding(.horizontal, TextActionBarMetrics.itemPadding)
                 .frame(height: TextActionBarMetrics.height)
@@ -118,7 +118,7 @@ struct TextActionBarView: View {
 /// A hairline between items, as in the iOS edit menu (a stronger line with
 /// Increase Contrast).
 struct TextActionBarSeparator: View {
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     var body: some View {
         Rectangle()
@@ -189,7 +189,7 @@ struct TextActionBarButtonStyle: ButtonStyle {
 private struct TextActionBarButtonBody: View {
     let configuration: ButtonStyle.Configuration
     @State private var hovering = false
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     var body: some View {
         configuration.label

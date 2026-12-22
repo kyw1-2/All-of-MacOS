@@ -17,7 +17,7 @@ struct MenuBarStripView: View {
                         Spacer(minLength: 0)
                         if entries.isEmpty {
                             Text(model.busy ? "Reading the menu bar…" : "Nothing hidden")
-                                .font(AOMFont.callout).foregroundStyle(.secondary)
+                                .font(AOMFont.callout).foregroundStyle(.aomGuide)
                                 .padding(.horizontal, 10)
                         }
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in

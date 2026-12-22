@@ -240,7 +240,7 @@ struct ClipboardStudioView: View {
             searchFocused = true
         } label: {
             Label(on ? "Meaning On" : "Search by Meaning", systemImage: on ? "checkmark.circle.fill" : "sparkle.magnifyingglass")
-                .foregroundStyle(on ? AOMColor.accent : AOMColor.textSecondary)
+                .foregroundStyle(on ? AOMColor.accent : AOMColor.textGuide)
         }
         .help(on ? "Searching by meaning; click to match words" : "Search by meaning")
         .accessibilityLabel("Search by meaning")
@@ -871,7 +871,7 @@ struct ClipboardStudioView: View {
                 detailPane(preview, hidden: concealed)
             } else {
                 Label("Select an item to preview it.", systemImage: "doc.on.clipboard")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     .padding(AOMSpace.pageMargin)
             }
         }
@@ -1111,14 +1111,14 @@ struct ClipboardStudioView: View {
                     // beginning and its end ("developer.apple.com/…/sidebars").
                     .truncationMode(entry.kind == .link || entry.kind == .file ? .middle : .tail)
                 Text(detail)
-                    .aomText(AOMFont.callout, .secondary)
+                    .aomText(AOMFont.callout, .aomGuide)
                     .lineLimit(1)
             }
             .layoutPriority(1)
             Spacer(minLength: AOMSpace.x1)
             VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
                 Text(AOMRelativeTime.string(entry.lastCopiedAt))
-                    .aomText(AOMFont.caption.monospacedDigit(), .secondary)
+                    .aomText(AOMFont.caption.monospacedDigit(), .aomGuide)
                     .lineLimit(1)
                 if showsPin, !entry.pinboardIDs.isEmpty {
                     Image(systemName: "pin.fill").font(AOMFont.caption).foregroundStyle(.secondary)
@@ -1381,7 +1381,7 @@ struct ClipboardStudioView: View {
             } else {
                 AOMInspectorSection("Details", showsDivider: false) {
                     Text("Select an item to see where it came from and what it holds.")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -1391,7 +1391,7 @@ struct ClipboardStudioView: View {
     private func detailRow(_ title: String, _ value: String) -> some View {
         AOMSettingRow(title) {
             Text(value)
-                .aomText(AOMFont.body, AOMColor.textSecondary)
+                .aomText(AOMFont.body, AOMColor.textGuide)
                 .lineLimit(2)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
@@ -1454,7 +1454,7 @@ struct ClipboardStudioView: View {
                 }
                 Text([kind, entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)]
                         .compactMap { $0 }.aomMetaLine())
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .lineLimit(1)
             }
             .layoutPriority(1)
@@ -1761,7 +1761,7 @@ struct ClipboardStudioView: View {
                 .accessibilityLabel("Text")
             HStack {
                 Text("Saved in clipboard history, encrypted on this Mac.")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                 Spacer()
                 Button("Cancel") { showingNewTextSheet = false }
                     .keyboardShortcut(.cancelAction)
@@ -2253,7 +2253,7 @@ private struct ClipboardStudioCard: View, Equatable {
             }
         }
         .buttonStyle(.borderless)
-        .aomText(AOMFont.callout, AOMColor.textSecondary)
+        .aomText(AOMFont.callout, AOMColor.textGuide)
         .padding(.horizontal, AOMSpace.x3)
         .frame(height: compact ? AOMSize.rowStandard : Self.footerHeight)
         .frame(maxWidth: .infinity)

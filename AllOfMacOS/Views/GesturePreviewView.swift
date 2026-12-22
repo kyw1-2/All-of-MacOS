@@ -176,7 +176,7 @@ struct SwipeAnimation: View {
 
             // Arrow trail
             Image(systemName: arrowName)
-                .font(.system(.title2, weight: .light))
+                .font(.system(.title2))
                 .foregroundColor(themeColor.opacity(animating ? 0.6 : 0))
                 .offset(
                     x: animating ? offsetX * 0.4 : 0,
@@ -465,7 +465,7 @@ private struct CircleAnimationContent: View {
     private var directionArrow: some View {
         let name = clockwise ? "arrow.clockwise" : "arrow.counterclockwise"
         return Image(systemName: name)
-            .font(.system(.title3, weight: .light))
+            .font(.system(.title3))
             .foregroundColor(themeColor.opacity(0.3))
     }
 
@@ -582,7 +582,7 @@ struct EdgeDragAnimation: View {
 
             // Arrow indicator
             Image(systemName: direction == .up ? "arrow.up" : "arrow.down")
-                .font(.system(.callout, weight: .light))
+                .font(.system(.callout))
                 .foregroundColor(themeColor.opacity(0.3))
                 .offset(x: edgeX, y: 0)
 

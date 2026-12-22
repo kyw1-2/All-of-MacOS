@@ -123,7 +123,7 @@ private struct FanCurveEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Fan Curve").font(AOMFont.title)
             Text("Enter five increasing temperatures and nondecreasing speeds. The helper bounds each target to that fan’s verified range and restores Auto during high thermal load.")
-                .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             ForEach(curve.points.indices, id: \.self) { index in
                 HStack {
                     TextField("°C", value: $curve.points[index].temperature, format: .number)

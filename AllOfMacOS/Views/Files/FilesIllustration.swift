@@ -4,7 +4,7 @@ import SwiftUI
 /// this instead of driving a real app's dialog to demonstrate the helper.
 struct FilesDialogIllustration: View {
     var active: Bool
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     var body: some View {
         HStack(alignment: .top, spacing: AOMSpace.x2) {

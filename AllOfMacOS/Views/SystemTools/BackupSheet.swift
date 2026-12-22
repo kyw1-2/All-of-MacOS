@@ -14,7 +14,7 @@ struct BackupSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Backups").font(AOMFont.title)
                     Text("Copy a folder to another folder or disk: only what changed, checked afterwards.")
-                        .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                 }
                 Spacer()
                 Button { editing = BackupSet(name: "New Backup", source: "", destination: "") } label: {
@@ -133,7 +133,7 @@ private struct BackupSetEditor: View {
             Text(title)
             Spacer()
             Text(path.wrappedValue.isEmpty ? "Not chosen" : (path.wrappedValue as NSString).abbreviatingWithTildeInPath)
-                .foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
+                .foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
             Button("Choose…") {
                 let panel = AOMFilePicker.open(files: false, folders: true, createsFolders: true)
                 if panel.runModal() == .OK, let url = panel.url { path.wrappedValue = url.path }

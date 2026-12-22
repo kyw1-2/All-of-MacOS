@@ -364,7 +364,7 @@ struct AOMSidebar: View, Equatable {
     /// The system's own sidebar header: a quiet semibold word, no capitals.
     private func sectionHeader(_ title: String) -> some View {
         Text(title).font(AOMFont.caption.weight(.semibold))
-            .foregroundStyle(sidebarContrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+            .foregroundStyle(sidebarContrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(AOMColor.textGuide))
     }
 
     private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
@@ -432,11 +432,11 @@ struct AOMSidebar: View, Equatable {
         .listStyle(.sidebar)
         .aomSoftSelection()
         .modifier(AOMSidebarRailLabels(rail: rail))
-        .environment(\.defaultMinListRowHeight, AOMSize.sidebarRow)
+        .environment(\.defaultMinListRowHeight, short ? AOMSize.sidebarRowShort : AOMSize.sidebarRow)
         // At rest the first group clears the bar over it; touching it, macOS
         // draws the line of a list that is scrolled under. (Inside the bar:
         // set after it, the margin has no effect.)
-        .contentMargins(.top, AOMSpace.x2, for: .scrollContent)
+        .contentMargins(.top, AOMSpace.x1, for: .scrollContent)
         .aomSidebarBar(edge: .top) {
             Group {
                 if rail {
@@ -1043,9 +1043,9 @@ private struct AOMSidebarLauncher: View {
         Button { AOMLauncherController.shared.show() } label: {
             HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text("Search").foregroundStyle(.secondary).lineLimit(1)
+                Text("Search").foregroundStyle(.aomGuide).lineLimit(1)
                 Spacer(minLength: 0)
-                Text(keys).font(AOMFont.callout).foregroundStyle(.tertiary).lineLimit(1).accessibilityHidden(true)
+                Text(keys).font(AOMFont.callout).foregroundStyle(.aomGuide).lineLimit(1).accessibilityHidden(true)
             }
             .padding(.horizontal, AOMSpace.x3)
             .frame(height: AOMSpace.x8)

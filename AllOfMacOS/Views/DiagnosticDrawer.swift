@@ -69,7 +69,7 @@ struct DiagnosticDrawerView: View {
                             .aomText(AOMFont.callout, AOMColor.textSecondary)
                             .accessibilityHidden(true)
                         Text("Live Touch Visualizer")
-                            .aomText(AOMFont.callout.weight(.medium), AOMColor.textSecondary)
+                            .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                         Spacer()
                     }
                     .padding(.horizontal, AOMSpace.rowInset)
@@ -154,7 +154,7 @@ struct DetachedDiagnosticsView: View {
             VStack(spacing: AOMSpace.x1) {
                 HStack {
                     Text("Live Touch Visualizer")
-                        .aomText(AOMFont.callout.weight(.medium), AOMColor.textSecondary)
+                        .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                     Spacer()
                 }
                 .padding(.horizontal, AOMSpace.x2)

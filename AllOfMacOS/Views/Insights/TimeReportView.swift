@@ -75,7 +75,7 @@ struct TimeReportView: View {
                         }
                         Spacer()
                         Text(figure.map { TimeReport.duration($0.seconds) } ?? "—").monospacedDigit()
-                        if let figure, figure.amount > 0 { Text(amountText(figure.amount)).monospacedDigit().foregroundStyle(AOMColor.textSecondary) }
+                        if let figure, figure.amount > 0 { Text(amountText(figure.amount)).monospacedDigit().foregroundStyle(AOMColor.textGuide) }
                         Button { tracker.projects.removeAll { $0.id == project.id } } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless).accessibilityLabel("Remove \(project.name)")
                     }
@@ -173,7 +173,7 @@ struct TimeReportView: View {
             .menuStyle(.borderlessButton).fixedSize()
             Text(TimeReport.duration(row.seconds)).monospacedDigit().frame(minWidth: 80, alignment: .trailing)
             Text((row.seconds / max(total, 1)).formatted(.percent.precision(.fractionLength(0))))
-                .monospacedDigit().foregroundStyle(AOMColor.textSecondary).frame(width: 44, alignment: .trailing)
+                .monospacedDigit().foregroundStyle(AOMColor.textGuide).frame(width: 44, alignment: .trailing)
         }
     }
 

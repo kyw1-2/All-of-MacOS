@@ -23,7 +23,7 @@ native_available=yes
 
 for i in 0 1 2; do
   if kind="$(LC_ALL=C /usr/bin/defaults read-type "$domain" "${keys[i]}" 2>&1)"; then
-    if [[ "$kind" != "Type is boolean" ]]; then native_available=no; break; fi
+    if [[ "$kind" != "Type is boolean" && "$kind" != "Type is integer" ]]; then native_available=no; break; fi
     original[i]="$(/usr/bin/defaults read "$domain" "${keys[i]}")"
     case "${original[i]}" in 0|1) : ;; *) native_available=no; break ;; esac
   elif [[ "$kind" = *"does not exist"* ]]; then
@@ -45,6 +45,7 @@ restore_accessibility() {
     fi
     changed[i]=no
   done
+  killall cfprefsd 2>/dev/null || true
   return "$failed"
 }
 cleanup() {
@@ -70,6 +71,10 @@ try_native() {
     /usr/bin/defaults write "$domain" "${keys[i]}" -bool "$value" >/dev/null 2>&1 || return 1
     changed[i]=yes
   done
+  # 9.0-n: without this a process that starts now still reads the old value,
+  # and the pictures showed AOM's own branches under the system's plain ink.
+  killall cfprefsd 2>/dev/null || true
+  sleep 1
 }
 modes="light dark"
 status=0

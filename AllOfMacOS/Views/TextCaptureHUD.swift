@@ -70,7 +70,7 @@ final class TextCaptureHUDController {
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
                     Text("Recognizing Text").font(AOMFont.body.weight(.medium))
                     if first {
-                        Text("The first scan can take longer.").font(AOMFont.callout).foregroundStyle(.secondary)
+                        Text("The first scan can take longer.").font(AOMFont.callout).foregroundStyle(.aomGuide)
                     }
                 }
             }

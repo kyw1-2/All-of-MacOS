@@ -26,7 +26,7 @@ struct PaletteQuicklinksEditor: View {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Text("Quicklinks").font(AOMFont.title)
                 Text("Type a keyword, a space and a search in ⌘K: “g swift tips” searches Google. {query} marks where the search goes.")
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(AOMSpace.x5)

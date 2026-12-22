@@ -62,7 +62,7 @@ struct LiveTouchView: View {
                                 .foregroundColor(
                                     touchState.isPressed
                                         ? AOMColor.accent
-                                        : .secondary.opacity(0.5)
+                                        : AOMColor.textGuide
                                 )
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)

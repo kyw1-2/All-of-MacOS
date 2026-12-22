@@ -35,7 +35,7 @@ enum MenuBarPrefs {
         set { defaults.set(newValue, forKey: scrollKey) }
     }
 
-    /// Hovering over empty menu bar space (the old "rest on ❮" setting carries over).
+    /// Hovering over empty menu bar space (the old "rest on the hide arrow" setting carries over).
     static var showOnHover: Bool {
         get { defaults.bool(forKey: "AOMMenuBarHider.hoverReveal") }
         set { defaults.set(newValue, forKey: "AOMMenuBarHider.hoverReveal") }
@@ -284,7 +284,7 @@ enum MenuBarHitTest {
     }
 }
 
-/// Bartender's ways to show hidden icons without aiming at ❮, plus the
+/// Bartender's ways to show hidden icons without aiming at the hide arrow, plus the
 /// ⌘-drag and wide-display rules. Global mouse monitors only watch; the
 /// click or scroll still reaches the menu bar. Only the events a setting
 /// needs are watched (pointer moves only while hover is on).
@@ -380,7 +380,7 @@ final class MenuBarTriggers {
             MainActor.assumeIsolated { MenuBarTriggers.shared.receive(event) }
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: wanted) { event in
-            // Clicks on AOM's own menu bar items (❮ has its own action) and
+            // Clicks on AOM's own menu bar items (the hide arrow has its own action) and
             // on the Bar are not menu bar space.
             let own = event.window.map { String(describing: type(of: $0)).contains("StatusBar") || $0 is MenuBarStripPanel } ?? false
             if !own { MainActor.assumeIsolated { MenuBarTriggers.shared.receive(event) } }
@@ -461,7 +461,7 @@ final class MenuBarTriggers {
         DispatchQueue.main.asyncAfter(deadline: .now() + MenuBarPrefs.hoverShowDelay, execute: work)
     }
 
-    /// Shown by resting the pointer (on empty space or on ❮): hidden again
+    /// Shown by resting the pointer (on empty space or on the hide arrow): hidden again
     /// when it leaves the menu bar for the hover-hide delay.
     func revealByHover() {
         revealedByHover = true

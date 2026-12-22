@@ -143,7 +143,7 @@ struct QuickEntryView: View {
                 .fixedSize()
                 Spacer(minLength: 0)
                 Text(controller.saving ? "Saving… · esc Close" : "⌘↩ Save · esc Close")
-                    .aomText(AOMFont.caption, AOMColor.textTertiary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
             }
             TextField(placeholder, text: $controller.text, axis: .vertical)
                 .textFieldStyle(.plain).focusEffectDisabled()
@@ -191,11 +191,11 @@ struct QuickEntryView: View {
             }
         } else if controller.destination != .note, let sentence = controller.sentence {
             Label("\(sentence.title) · \(QuickEntryParser.describe(sentence))", systemImage: controller.destination.symbol)
-                .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                 .lineLimit(1)
         } else if controller.destination == .event, !controller.text.isEmpty {
             Text("Add a day or a time to make it an event")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
     }
 }

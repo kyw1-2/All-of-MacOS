@@ -134,7 +134,7 @@ struct TriggerConfigView: View {
                                     update { $0.input = .keySequence(next) }
                                 })) {
                                     Text("\(index + 1). \(stroke.displayName)")
-                                        .aomText(AOMFont.mono, stroke.isRequired ? AOMColor.text : AOMColor.textSecondary)
+                                        .aomText(AOMFont.mono, stroke.isRequired ? AOMColor.text : AOMColor.textGuide)
                                 }
                                 .toggleStyle(.checkbox)
                         }

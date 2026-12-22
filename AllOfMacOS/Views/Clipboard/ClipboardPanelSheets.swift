@@ -215,7 +215,7 @@ struct ClipboardPreviewSheet: View {
                         .accessibilityLabel("Title")
                 } else {
                     Text(current.title.isEmpty ? current.kind.displayName : current.title)
-                        .aomText(AOMFont.callout.weight(.semibold), current.title.isEmpty ? AOMColor.textSecondary : AOMColor.text)
+                        .aomText(AOMFont.callout.weight(.semibold), current.title.isEmpty ? AOMColor.textGuide : AOMColor.text)
                         .lineLimit(1).truncationMode(.middle)
                         .contentShape(Rectangle())
                         .onTapGesture { beginTitleEdit() }
@@ -270,7 +270,7 @@ struct ClipboardPreviewSheet: View {
                                                     onStatus: { state.status = $0 })
                         }
                         else if currentContent == nil { ProgressView().controlSize(.small) }
-                        else { Label("Preview unavailable", systemImage: "photo").foregroundStyle(AOMColor.textSecondary) }
+                        else { Label("Preview unavailable", systemImage: "photo").foregroundStyle(AOMColor.textGuide) }
                     }.padding(AOMSpace.x3)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(TransparencyGrid())

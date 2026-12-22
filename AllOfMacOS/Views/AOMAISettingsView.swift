@@ -143,7 +143,7 @@ private struct AOMAIProviderSettingsRow: View {
                     HStack(spacing: 6) {
                         Text(provider.title).font(AOMFont.body.weight(.medium))
                         if provider.isAgent {
-                            Text("Agent").font(AOMFont.badge.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+                            Text("Agent").font(AOMFont.badge.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
                                 .padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(AOMCraftColor.well, in: Capsule())
                         }
@@ -213,7 +213,7 @@ private struct AOMAIProviderSettingsRow: View {
             let models = AOMAIConfig.models(for: provider)
             if !models.isEmpty {
                 Text(models.prefix(8).map(\.title).joined(separator: ", ") + (models.count > 8 ? " …" : ""))
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(2)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(2)
             }
         }
         .padding(.leading, 40)

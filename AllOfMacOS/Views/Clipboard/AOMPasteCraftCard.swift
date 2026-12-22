@@ -104,7 +104,7 @@ struct AOMPasteCraftCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 4)
                 Text("\(count) characters")
-                    .aomText(AOMFont.caption, .tertiary)
+                    .aomText(AOMFont.caption, .aomGuide)
                     .monospacedDigit()
             }
             .padding(12)
@@ -113,9 +113,9 @@ struct AOMPasteCraftCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: "globe")
-                        .aomText(AOMFont.callout.weight(.semibold), model.sourceColor)
+                        .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                     Text(host)
-                        .aomText(AOMFont.caption.weight(.semibold), .secondary)
+                        .aomText(AOMFont.caption.weight(.semibold), .aomGuide)
                         .lineLimit(1)
                 }
                 Text(title)
@@ -123,7 +123,7 @@ struct AOMPasteCraftCard: View {
                     .lineLimit(3)
                 Spacer()
                 Text(urlString)
-                    .aomText(AOMFont.caption, .tertiary)
+                    .aomText(AOMFont.caption, .aomGuide)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -180,7 +180,7 @@ struct AOMPasteCraftCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 4)
                 Text(language)
-                    .aomText(AOMFont.badge.weight(.semibold), .secondary)
+                    .aomText(AOMFont.badge.weight(.semibold), .aomGuide)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Color.primary.opacity(0.08), in: Capsule())
@@ -200,7 +200,7 @@ struct AOMPasteCraftCard: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(folderPath)
-                    .aomText(AOMFont.caption, .secondary)
+                    .aomText(AOMFont.caption, .aomGuide)
                     .lineLimit(1)
                     .truncationMode(.head)
                 Spacer()

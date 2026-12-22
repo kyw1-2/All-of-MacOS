@@ -77,7 +77,7 @@ struct AOMLayoutDiagram: View {
     /// Moves to the next display (drawn as an arrow over the region).
     var arrow = false
     var highlighted = false
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     init(layout: CustomSnapZone.Layout, highlighted: Bool = false) {
         region = AOMTilingGeometry.rect(for: layout, in: CGSize(width: 1, height: 1))

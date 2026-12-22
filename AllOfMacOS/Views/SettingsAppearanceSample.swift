@@ -20,8 +20,8 @@ struct AppearanceSampleRow: View {
     @AppStorage("AOMAppearance") private var appearance = "system"
     @AppStorage(AOMTranslucency.defaultsKey) private var translucent = AOMTranslucency.defaultOn
     @AppStorage(AOMTranslucency.levelKey) private var levelRaw = AOMTranslucency.Level.balanced.rawValue
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomReduceTransparency) private var reduceTransparency
+    @Environment(\.aomContrast) private var contrast
 
     enum Choice: String, CaseIterable, Identifiable {
         case system, light, dark
@@ -144,8 +144,8 @@ struct GlassSolidNote: View {
     let setting: Setting
     @AppStorage(AOMTranslucency.defaultsKey) private var translucent = AOMTranslucency.defaultOn
     @AppStorage(AOMTranslucency.levelKey) private var levelRaw = AOMTranslucency.Level.balanced.rawValue
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomReduceTransparency) private var reduceTransparency
+    @Environment(\.aomContrast) private var contrast
 
     var body: some View {
         let saved = setting == .window ? "on" : (AOMTranslucency.Level(rawValue: levelRaw) ?? .balanced).title

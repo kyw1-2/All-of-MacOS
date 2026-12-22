@@ -138,7 +138,7 @@ struct ClipboardDetachedPreview: View {
                 } else {
                     Text(current.title.isEmpty ? current.kind.displayName : current.title)
                         .font(AOMFont.headline).lineLimit(1)
-                        .foregroundStyle(current.title.isEmpty ? .secondary : .primary)
+                        .foregroundStyle(.aomInk(quiet: current.title.isEmpty))
                         .contentShape(Rectangle())
                         .onTapGesture {
                             editedTitle = current.title

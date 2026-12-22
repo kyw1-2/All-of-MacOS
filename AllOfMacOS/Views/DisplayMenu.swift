@@ -872,13 +872,13 @@ struct ResolutionSliderView: View {
 
                     if isDefault {
                         Text("Default")
-                            .aomText(.system(.subheadline, weight: .medium), Color(nsColor: .secondaryLabelColor))
+                            .aomText(.system(.subheadline, weight: .medium), AOMColor.textGuide)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(Color.secondary.opacity(0.14)))
                     } else if let percentage {
                         Text("\(percentage)%")
-                            .aomText(.system(.subheadline, weight: .medium).monospacedDigit(), Color(nsColor: .secondaryLabelColor))
+                            .aomText(.system(.subheadline, weight: .medium).monospacedDigit(), AOMColor.textGuide)
                     }
                 }
                 Spacer()

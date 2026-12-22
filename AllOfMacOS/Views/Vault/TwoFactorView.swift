@@ -38,14 +38,14 @@ struct TwoFactorView: View {
             AOMIconTile("lock.shield.fill", tint: .graphite, size: AOMIcon.paneTile)
             Text("Locked").font(AOMFont.focus).foregroundStyle(AOMColor.text).accessibilityAddTraits(.isHeader)
             Text("\(vault.accounts.count) account\(vault.accounts.count == 1 ? "" : "s") · secrets stay in your keychain")
-                .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             Button("Unlock") { Task { _ = await vault.unlock() } }
                 .aomPrimaryButton()
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
                 .help("Touch ID, an Apple Watch or your login password")
             if let message = vault.message {
-                Text(message).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                Text(message).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             }
             Spacer(minLength: 0)
         }

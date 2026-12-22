@@ -34,7 +34,7 @@ struct AOMMenuShelfView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if controller.visibleItems.isEmpty {
                 Text(controller.message ?? "No items match your search.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.aomGuide)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -47,7 +47,7 @@ struct AOMMenuShelfView: View {
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(item.displayName).lineLimit(1)
                                             Text([item.group, item.detail, item.ownerName].compactMap { $0 }.aomMetaLine()).font(AOMFont.caption)
-                                                .foregroundStyle(.secondary).lineLimit(1)
+                                                .foregroundStyle(.aomGuide).lineLimit(1)
                                         }
                                         Spacer()
                                         Image(systemName: "chevron.right").font(AOMFont.badge)
@@ -71,7 +71,7 @@ struct AOMMenuShelfView: View {
             }
             Divider()
             Text("Other apps’ icons stay where macOS placed them")
-                .font(AOMFont.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(AOMFont.caption).foregroundStyle(.aomGuide).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(width: 550, height: 398)

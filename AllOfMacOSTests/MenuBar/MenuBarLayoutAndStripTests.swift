@@ -106,7 +106,7 @@ final class AOM79Tests: XCTestCase {
         XCTAssertNil(MenuBarLayoutPolicy.dropPoint(section: .alwaysHidden, before: nil, divider: divider, always: nil))
         let toggle = CGRect(x: 1012, y: 4, width: 24, height: 24)
         XCTAssertGreaterThan(try XCTUnwrap(MenuBarLayoutPolicy.dropPoint(section: .shown, before: nil, toggle: toggle, divider: divider, always: nil)).x,
-                             toggle.maxX, "right of ❮, not between it and the divider")
+                             toggle.maxX, "right of the hide arrow, not between it and the divider")
         XCTAssertNotNil(MenuBarLayoutPolicy.dropPoint(section: .shown, before: CGRect(x: 1200, y: 4, width: 28, height: 24), divider: nil, always: nil),
                         "reordering works without the Hider")
         let neighbor = CGRect(x: 1200, y: 4, width: 28, height: 24)

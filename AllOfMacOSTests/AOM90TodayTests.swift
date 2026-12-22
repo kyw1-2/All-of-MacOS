@@ -19,22 +19,32 @@ final class AOM90TodayTests: XCTestCase {
     // MARK: Sky
 
     /// White type reads on the sky at every hour, clear or covered, on short
-    /// winter days and long summer ones: 4.5:1 behind the greeting and the
-    /// weather and, on its well, along the whole day's bar.
+    /// winter days and long summer ones: 4.5:1 behind the greeting, the
+    /// weather and the next thing, and along the whole day's bar, on the light
+    /// column of the hour it is and on what has passed (N001, N419).
     func testWhiteReadsOnTheSkyAtEveryHour() {
         let white = AOMRGB(1, 1, 1)
+        func under(_ ground: AOMRGB, _ ink: Double, _ share: Double) -> AOMRGB {
+            func part(_ value: Double) -> Double { value + (ink - value) * share }
+            return AOMRGB(part(ground.r), part(ground.g), part(ground.b))
+        }
         for daylight in [AOMDaySky.daylight, 7.7...17.3, 5.2...19.9] {
-            for cover in [0, 0.35, 1] {
+            for cover in [0, 0.35, 0.8, 1] {
                 for step in 0...96 {
                     let hour = Double(step) / 4
                     let sky = AOMDaySky.at(hour: hour, daylight: daylight, cover: cover)
-                    for share in [0.05, 0.25, 0.42] {
-                        XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, sky.color(at: share)), 4.5, "words at \(hour), cover \(cover)")
+                    XCTAssertGreaterThanOrEqual(sky.wellOpacity, 0.34)
+                    XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, sky.plain), 7, "plain at \(hour), cover \(cover)")
+                    for share in stride(from: 0, through: AOMDaySky.wordsReach, by: 0.1) {
+                        // The light high up in the middle is at most a tenth.
+                        let ground = under(sky.ground(at: share), 1, share < 0.4 ? 0.10 : 0)
+                        XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, ground), 4.5, "words at \(hour), \(share) down, cover \(cover)")
                     }
-                    for share in [0.5, 0.95] {
-                        let ground = sky.color(at: share), light = 1 - sky.wellOpacity
-                        let well = AOMRGB(ground.r * light, ground.g * light, ground.b * light)
-                        XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, well), 4.5, "bar at \(hour), cover \(cover)")
+                    for share in [0.5, 0.75, 1] {
+                        let well = under(sky.ground(at: share), 0, sky.wellOpacity)
+                        for light in [0, AOMSkyCard.pastLight, AOMSkyCard.nowLight] {
+                            XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, under(well, 1, light)), 4.5, "bar at \(hour), cover \(cover)")
+                        }
                     }
                 }
             }

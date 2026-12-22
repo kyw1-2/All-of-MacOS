@@ -116,7 +116,7 @@ private struct TextActionsAppRow: View {
                     .aomText(AOMFont.body, AOMColor.text)
                     .lineLimit(1)
                 Text(bundleID)
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

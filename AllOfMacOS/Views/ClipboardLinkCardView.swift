@@ -10,7 +10,8 @@ struct ClipboardLinkCardContent: View {
     let entry: ClipboardEntry
     let compact: Bool
     let side: CGFloat
-    let accent: Color
+    /// The source app's colour, as it reads on the card.
+    let mark: Color
     /// The user's title, or the host when the item was never renamed.
     let title: String
     let userTitled: Bool
@@ -31,7 +32,7 @@ struct ClipboardLinkCardContent: View {
         VStack(alignment: .leading, spacing: compact ? AOMSpace.x1 : AOMSpace.x2) {
             ZStack {
                 RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                    .fill(accent.opacity(0.12))
+                    .fill(mark.opacity(0.12))
                 if let image {
                     Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -40,7 +41,7 @@ struct ClipboardLinkCardContent: View {
                     Image(systemName: "safari")
                         .font(compact ? AOMFont.pageStatus.weight(.regular) : AOMFont.title.weight(.regular))
                         .imageScale(compact ? .medium : .large)
-                        .foregroundStyle(accent)
+                        .foregroundStyle(mark)
                 }
             }
             .frame(maxWidth: .infinity).frame(height: compact ? AOMSpace.x10 + AOMSpace.x1 : side * 0.36)

@@ -93,7 +93,7 @@ struct AOMMonitorCanvas: View {
     /// A read-only drawing choice. Applying a set still uses the existing
     /// whole-set confirmation path, never the identity of a preview zone.
     @State private var draftLayout: CustomSnapZone.Layout?
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     static let canvasHeight: CGFloat = 180
     /// A display as a Mac's: round glass in a dark edge.
     private static let glass: CGFloat = AOMRadius.well
@@ -205,7 +205,7 @@ struct AOMMonitorCanvas: View {
                     details(monitor)
                 } else {
                     Text(selectedID == nil ? "No displays available." : Self.disconnectedMessage)
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
             }
         }
@@ -450,7 +450,7 @@ struct AOMMonitorCanvas: View {
             if !offersStarter {
                 VStack(spacing: AOMSpace.x0_5) {
                     Text(zones.isEmpty ? "No zones on this display" : "All zones are off")
-                        .aomText(AOMFont.callout.weight(.medium), AOMColor.textSecondary)
+                        .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                     Text(zones.isEmpty ? "Choose a set below to add them" : "Edit Snap Zones to turn them on")
                         .aomText(AOMFont.caption, AOMColor.textGuide)
                 }

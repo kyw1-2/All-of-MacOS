@@ -67,7 +67,7 @@ struct PaletteShortcutSheetView: View {
                             runnable(item) {
                             HStack(spacing: AOMSpace.x2) {
                                 Text(item.title)
-                                    .aomText(AOMFont.callout, item.isEnabled ? AOMColor.text : AOMColor.textTertiary)
+                                    .aomText(AOMFont.callout, item.isEnabled ? AOMColor.text : AOMColor.textGuide)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                                 Spacer(minLength: AOMSpace.x2)
@@ -89,7 +89,7 @@ struct PaletteShortcutSheetView: View {
             }
             if hiddenCount > 0 {
                 Text("\(hiddenCount) more in menus not shown")
-                    .aomText(AOMFont.caption, AOMColor.textTertiary)
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
             }
         }
         .padding(AOMSpace.x5)

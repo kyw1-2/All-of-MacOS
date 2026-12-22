@@ -95,7 +95,7 @@ struct FloatingMenuEditor: View {
                         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                             Text(menu.name).font(AOMFont.body).lineLimit(1)
                             Text("\(menu.items.count) item\(menu.items.count == 1 ? "" : "s") · \(Self.placementTitle(menu.placement))")
-                                .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                                .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                         }
                         .padding(.vertical, AOMSpace.x0_5)
                         .tag(menu.id)
@@ -201,7 +201,7 @@ struct FloatingMenuEditor: View {
                     AOMSettingRow("Columns") {
                         // The row hides control labels, so the value sits beside the stepper.
                         HStack(spacing: AOMSpace.x2) {
-                            Text(draft.columns.formatted()).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
+                            Text(draft.columns.formatted()).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                             Stepper("Columns", value: $draft.columns, in: 1...6).labelsHidden()
                                 .accessibilityValue(draft.columns.formatted())
                         }
@@ -300,7 +300,7 @@ struct FloatingMenuEditor: View {
                 .padding(.horizontal, AOMSpace.rowInset)
                 if !ActionParameterForm.handles(action.actionType) {
                     Text("This action's other settings are edited in the menu's JSON below.")
-                        .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                        .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                         .padding(.horizontal, AOMSpace.rowInset).padding(.bottom, AOMSpace.x2)
                 }
             }

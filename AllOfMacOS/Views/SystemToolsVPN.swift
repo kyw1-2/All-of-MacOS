@@ -219,7 +219,7 @@ struct VPNSheet: View {
                 AOMModuleBadge(symbol: "lock.shield.fill", size: AOMIcon.headerBadge)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text("VPN").font(AOMFont.pageStatus)
-                    Text(summary).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                    Text(summary).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 }
                 Spacer()
                 Button("VPN Settings…") { model.openVPNSettings() }

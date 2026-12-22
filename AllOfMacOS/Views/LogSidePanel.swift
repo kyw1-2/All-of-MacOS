@@ -93,7 +93,7 @@ private struct LogEntryRow: View {
                 )
 
             Text(Self.timeFormatter.string(from: entry.timestamp))
-                .foregroundStyle(AOMColor.textSecondary)
+                .foregroundStyle(AOMColor.textGuide)
 
             Text(entry.message)
                 .foregroundStyle(colorForLevel(entry.level))
@@ -128,7 +128,7 @@ private struct LogEntryRow: View {
         case .detect:  return AOMColor.accent
         case .fire:    return AOMColor.successText
         case .action:  return AOMColor.text
-        case .noMatch: return AOMColor.textTertiary
+        case .noMatch: return AOMColor.textGuide
         case .error:   return AOMColor.dangerText
         }
     }

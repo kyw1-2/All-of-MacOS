@@ -35,8 +35,8 @@ struct HUDContent: Equatable {
 
 struct HUDFeedbackView: View {
     let content: HUDContent?
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomReduceTransparency) private var reduceTransparency
+    @Environment(\.aomContrast) private var contrast
 
     @ViewBuilder
     var body: some View {

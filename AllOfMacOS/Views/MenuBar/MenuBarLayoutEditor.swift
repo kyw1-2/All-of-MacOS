@@ -281,7 +281,7 @@ struct MenuBarLayoutEditor: View {
     }
 
     static let help = """
-    Drag your menu bar items to the Shown section to keep them in the menu bar. Drag them to the Hidden section to hide them until you click ❮ (or empty menu bar space). Drag them to the Always Hidden section to keep them hidden until you ⌥-click ❮ or choose Show All. Set where new menu bar items go by moving the New Menu Bar Items pill to any section. On macOS 27 hiding works by app, so an app's icons move together, and macOS's own icons (clock, Control Center) stay shown.
+    Drag your menu bar items to the Shown section to keep them in the menu bar. Drag them to the Hidden section to hide them until you click the hide arrow (or empty menu bar space). Drag them to the Always Hidden section to keep them hidden until you ⌥-click the hide arrow or choose Show All. Set where new menu bar items go by moving the New Menu Bar Items pill to any section. On macOS 27 hiding works by app, so an app's icons move together, and macOS's own icons (clock, Control Center) stay shown.
     """
 
     // The map is the only full-width simulation. Keep its editing tools
@@ -301,7 +301,7 @@ struct MenuBarLayoutEditor: View {
             if searching { searchMatches(results, labels: labels) }
             if let status = model.status, !model.busy {
                 HStack(spacing: AOMSpace.x2) {
-                    Text(status).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    Text(guide: status).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                     if let undo = model.lastMove {
                         Button("Undo") { model.undoLastMove() }
@@ -507,7 +507,7 @@ struct MenuBarLayoutEditor: View {
                         .foregroundStyle(AOMColor.textGuide)
                     if !wideBoard && newItems == section { pill }
                 }
-                Text(targeted == section ? targetText : section.caption)
+                Text(guide: targeted == section ? targetText : section.caption)
                     .font(wideBoard ? AOMFont.callout : AOMFont.caption)
                     .foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
@@ -598,7 +598,7 @@ struct MenuBarLayoutEditor: View {
                     selectionActions(entry)
                 }
                 if let reason = entry.lockedReason {
-                    Label(reason, systemImage: "lock")
+                    Label { Text(guide: reason) } icon: { Image(systemName: "lock") }
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: AOMSpace.x2) {
@@ -649,7 +649,7 @@ struct MenuBarLayoutEditor: View {
                     }
                     .aomText(AOMFont.callout, reading.isObstructed ? AOMColor.warningText : AOMColor.textGuide)
                 } else if entry.section == .alwaysHidden && hiderOn {
-                    Text("Reveal with Show All or ⌥-click ❮, not Show Hidden.")
+                    Text(guide: "Reveal with Show All or ⌥-click the hide arrow, not Show Hidden.")
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
                 if MenuBarNativeHiding.isAvailable && !MenuBarSectionStore.systemOwners.contains(entry.item.ownerBundleID) {
@@ -997,7 +997,7 @@ struct MenuBarItemSettingsList: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 if let locked = lead.lockedReason {
-                    Text(locked).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+                    Text(guide: locked).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 } else {
                     AOMPopUp("Visibility for \(app.name)", selection: Binding(get: { lead.section }, set: { section in
                         guard !model.busy, !model.mirrorReadOnly, model.items.contains(lead),
@@ -1029,7 +1029,7 @@ struct MenuBarItemSettingsList: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.item.displayName).font(AOMFont.callout).lineLimit(1)
                 Text("Text search name: " + (AOMMenuBarAliasStore.shared.alias(for: entry.item.stableKey)?.name ?? "—"))
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Rename…") { renaming = entry.id }
@@ -1108,7 +1108,7 @@ struct MenuBarBarPreview: View {
 
 /// 7.34 (docs/AOM-7.33-Redesign-Spec-KO.md §13, Bartender, Ice): the menu
 /// bar as it runs across the screen — the app's menus, then Always Hidden,
-/// AOM's divider, Hidden, the ❮ toggle and Shown — each section bracketed
+/// AOM's divider, Hidden, the hide arrow and Shown — each section bracketed
 /// underneath with its count. Hidden icons are drawn fainter, as they are
 /// out of sight in the real bar. Clicking one selects it for the moves
 /// below; a narrow window scrolls only this bar, from its right end.

@@ -73,7 +73,7 @@ struct ClipboardIntelligenceSettingsView: View {
                               indent: true) {
                     HStack(spacing: AOMSpace.x3) {
                         HStack(spacing: AOMSpace.x2) {
-                            Text("Automation").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                            Text("Automation").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                                 .accessibilityHidden(true)
                             Toggle("Automation", isOn: Binding(get: { tool.automationAccess == true },
                                 set: { mcp.setAutomationAccess($0, for: tool.id) }))

@@ -12,7 +12,7 @@ struct AOMRecapPoster: View {
     /// Drawn for a saved image: no button, nothing from other apps.
     var exporting = false
     var save: (() -> Void)?
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -140,7 +140,7 @@ struct AOMRecapHeatmap: View {
     let heat: AOMRecap.Heat
     let now: Date
     @Binding var chosen: Date?
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {

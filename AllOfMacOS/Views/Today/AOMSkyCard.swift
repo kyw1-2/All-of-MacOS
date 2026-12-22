@@ -27,7 +27,7 @@ struct AOMSkyCard: View {
                     Spacer(minLength: 0)
                     conditions(moment, compact: false).padding(.top, AOMSpace.x1)
                     Spacer(minLength: 0)
-                    if let next { nextButton(next, sky: moment.sky) }
+                    if let next { nextButton(next) }
                 }
                 HStack(alignment: .top, spacing: AOMSpace.x4) {
                     VStack(alignment: .leading, spacing: AOMSpace.x3) {
@@ -35,7 +35,7 @@ struct AOMSkyCard: View {
                         conditions(moment, compact: true)
                     }
                     Spacer(minLength: 0)
-                    if let next { nextButton(next, sky: moment.sky) }
+                    if let next { nextButton(next) }
                 }
             }
             AOMSkyDay(blocks: blocks, nowHour: nowHour, hours: moment.hours, reading: moment.reading, well: moment.sky.wellOpacity)
@@ -55,6 +55,14 @@ struct AOMSkyCard: View {
 
     static func color(_ rgb: AOMRGB) -> Color { Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b) }
 
+    /// Behind a button or a state on the sky: darker than the sky, never
+    /// lighter, so the white on it gains.
+    static let plate = Color.black.opacity(0.22)
+    /// White over the day's well: the column of the hour it is, and what has
+    /// passed. AOM90TodayTests keeps the words on both at 4.5:1.
+    static let nowLight = 0.16
+    static let pastLight = 0.14
+
     // MARK: Greeting
 
     private var words: some View {
@@ -65,7 +73,7 @@ struct AOMSkyCard: View {
                 .font(AOMFont.callout.weight(.medium))
                 .padding(.horizontal, AOMSpace.x3)
                 .frame(height: AOMFeatureSize.chip)
-                .background(.white.opacity(0.16), in: Capsule())
+                .background(Self.plate, in: Capsule())
                 .padding(.top, AOMSpace.x2)
         }
         .fixedSize()
@@ -114,7 +122,7 @@ struct AOMSkyCard: View {
                             Text("Add Your Weather…").font(AOMFont.headline)
                                 .padding(.horizontal, AOMSpace.x4)
                                 .frame(height: AOMSpace.x8)
-                                .background(.white.opacity(0.20), in: Capsule())
+                                .background(Self.plate, in: Capsule())
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(LauncherChipPressStyle())
@@ -139,7 +147,7 @@ struct AOMSkyCard: View {
 
     // MARK: Next
 
-    private func nextButton(_ item: AOMBoardItem, sky: AOMDaySky) -> some View {
+    private func nextButton(_ item: AOMBoardItem) -> some View {
         Button { open(item) } label: {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack {
@@ -154,8 +162,7 @@ struct AOMSkyCard: View {
             }
             .padding(AOMSpace.x4)
             .frame(width: AOMSize.skyNext, alignment: .leading)
-            .background(sky.phase == .day ? Color.black.opacity(0.18) : Color.white.opacity(0.13),
-                        in: RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
+            .background(Self.plate, in: RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: AOMRadius.object, style: .continuous).strokeBorder(.white.opacity(0.20), lineWidth: 0.5)
             }
@@ -232,7 +239,7 @@ struct AOMSkyTile: View {
                 .environment(\.colorScheme, .dark)
                 .foregroundStyle(.white)
                 .padding(AOMSpace.x3)
-                .background { AOMSkyBackdrop(sky: moment.sky) }
+                .background { AOMSkyBackdrop(sky: moment.sky, reach: AOMDaySky.wordsReach) }
                 .clipShape(RoundedRectangle(cornerRadius: AOMRadius.tile, style: .continuous))
                 .contentShape(Rectangle())
             }
@@ -243,18 +250,22 @@ struct AOMSkyTile: View {
     }
 }
 
-/// The gradient, a little light high up and the stars; one plain colour with
+/// The gradient, a little light high up and the stars; a plain card with
 /// Increase Contrast. Redrawn once in half a minute at most.
 private struct AOMSkyBackdrop: View {
     let sky: AOMDaySky
-    @Environment(\.colorSchemeContrast) private var contrast
+    /// How far down the sky the card reaches: 1 where a well holds what is at
+    /// the bottom, less where words stand on the sky all the way down.
+    var reach = 1.0
+    @Environment(\.aomContrast) private var contrast
 
     var body: some View {
         if contrast == .increased {
-            AOMSkyCard.color(sky.top)
+            AOMSkyCard.color(sky.plain)
         } else {
-            LinearGradient(stops: [0, 0.42, 0.7, 1].map { .init(color: AOMSkyCard.color(sky.color(at: $0)), location: $0) },
-                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: (AOMDaySky.bends.filter { $0 < reach } + [reach]).map {
+                               .init(color: AOMSkyCard.color(sky.ground(at: $0)), location: $0 / reach)
+                           }, startPoint: .top, endPoint: .bottom)
                 .overlay {
                     RadialGradient(colors: [.white.opacity(sky.isSun ? 0.10 : 0.07), .clear], center: UnitPoint(x: 0.5, y: 0),
                                    startRadius: 0, endRadius: 420)
@@ -279,7 +290,7 @@ private struct AOMSkyBackdrop: View {
 /// The day from 06 to 24, a column for each hour: its weather at the foot and
 /// what is planned above it, each block as long as it lasts with its name
 /// inside or beside it. The hour it is stands on a light column; what has
-/// passed steps back.
+/// passed is struck through and grey, in the same white ink (N001, N419).
 private struct AOMSkyDay: View {
     let blocks: [AOMRibbonBlock]
     let nowHour: Double
@@ -330,7 +341,7 @@ private struct AOMSkyDay: View {
         .background(alignment: .topLeading) {
             if let nowColumn {
                 RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                    .fill(.white.opacity(0.16))
+                    .fill(.white.opacity(AOMSkyCard.nowLight))
                     .frame(width: max(step, AOMSize.skyColumn) + AOMSpace.x1)
                     .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
                     .offset(x: CGFloat(AOMDayRibbon.x(Double(nowColumn), width: Double(width))) - (max(step, AOMSize.skyColumn) + AOMSpace.x1) / 2)
@@ -359,10 +370,10 @@ private struct AOMSkyDay: View {
             }
             Text(shown ? (isNow ? "Now" : String(format: "%02d", hour % 24)) : " ")
                 .font(isNow ? AOMFont.callout.weight(.semibold) : AOMFont.callout.monospacedDigit())
+                .strikethrough(shown && !isNow && Double(hour) < nowHour)
         }
         .lineLimit(1)
         .fixedSize()
-        .opacity(Double(hour) < nowHour - 0.5 && !isNow ? 0.62 : 1)
         .help(tip(hour, row))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tip(hour, row))
@@ -378,21 +389,21 @@ private struct AOMSkyDay: View {
 
     private func block(_ item: AOMDayRibbon.Placed) -> some View {
         let past = item.block.end <= nowHour
-        let words = "\(item.block.title), \(AOMDayRibbonView.clock(item.block.start)) to \(AOMDayRibbonView.clock(item.block.end))"
+        let words = "\(item.block.title), \(AOMDayRibbonView.clock(item.block.start)) to \(AOMDayRibbonView.clock(item.block.end))\(past ? ", over" : "")"
         let y = CGFloat(item.lane) * (AOMSize.skyLane + AOMSpace.x1)
         return ZStack(alignment: .topLeading) {
-            Capsule().fill(AOMTint.color(AOMTint.skyBlock(item.block.kind)))
+            Capsule().fill(past ? .white.opacity(AOMSkyCard.pastLight) : AOMTint.color(AOMTint.skyBlock(item.block.kind)))
                 .frame(width: CGFloat(item.width), height: AOMSize.skyLane)
                 .offset(x: CGFloat(item.x), y: y)
             if let labelX = item.labelX {
                 Text(item.block.title)
                     .font(AOMFont.callout.weight(.semibold))
+                    .strikethrough(past)
                     .fixedSize()
                     .frame(height: AOMSize.skyLane)
                     .offset(x: CGFloat(labelX), y: y)
             }
         }
-        .opacity(past ? 0.62 : 1)
         .help(words)
         .accessibilityElement()
         .accessibilityLabel(words)

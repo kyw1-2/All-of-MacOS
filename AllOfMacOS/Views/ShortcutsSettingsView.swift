@@ -649,7 +649,7 @@ struct FreeTimesHoursSettings: View {
                 HStack(spacing: 6) {
                     DatePicker("", selection: Self.time($start), displayedComponents: .hourAndMinute)
                         .labelsHidden().accessibilityLabel("Working hours start")
-                    Text("–").foregroundStyle(AOMColor.textSecondary)
+                    Text("–").foregroundStyle(AOMColor.textGuide)
                     DatePicker("", selection: Self.time($end), displayedComponents: .hourAndMinute)
                         .labelsHidden().accessibilityLabel("Working hours end")
                 }

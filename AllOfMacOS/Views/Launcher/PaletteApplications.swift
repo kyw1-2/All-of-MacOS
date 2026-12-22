@@ -298,7 +298,7 @@ struct PaletteRowButton<Label: View>: View {
     let action: () -> Void
     @ViewBuilder let label: () -> Label
     @State private var hovering = false
-    @Environment(\.colorSchemeContrast) var contrast
+    @Environment(\.aomContrast) var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.aomLauncherSelection) var launcherSelection
 

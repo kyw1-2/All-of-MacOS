@@ -249,7 +249,7 @@ struct FilesDialogPanelView: View {
                 Spacer(minLength: AOMSpace.x1)
                 if let shortcut {
                     Text(shortcut)
-                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textTertiary)
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                         .accessibilityHidden(true)
                 }
             }
@@ -283,7 +283,7 @@ struct FilesDialogPanelView: View {
                 Image(systemName: symbol).foregroundStyle(AOMColor.textTertiary).frame(width: AOMIcon.row)
             }
             Text(text)
-                .aomText(AOMFont.callout, AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

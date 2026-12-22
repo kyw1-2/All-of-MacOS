@@ -217,8 +217,8 @@ struct AOMLauncherSurfaceModifier: ViewModifier {
     let radius: CGFloat
     var inWindow = false
     @ObservedObject private var look = AOMLauncherAppearance.shared
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomReduceTransparency) private var reduceTransparency
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.colorScheme) private var hostScheme
 
     init(radius: CGFloat, inWindow: Bool = false) {

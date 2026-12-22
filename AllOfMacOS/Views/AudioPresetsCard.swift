@@ -69,7 +69,7 @@ struct AudioBoostPresetPicker: View {
                 .menuStyle(.button)
                 .buttonStyle(.borderless)
                 // Quiet like the row's other glyphs; the switch beside it shows on/off.
-                .tint(AOMColor.textSecondary)
+                .tint(AOMColor.textGuide)
                 .fixedSize()
                 .frame(width: Self.menuWidth, alignment: .leading)
                 .accessibilityLabel(accessibilityName)
@@ -142,7 +142,7 @@ struct HeadphoneEQCard: View {
             AOMSettingRow("Output", symbol: "headphones") { outputPicker.frame(maxWidth: AOMSize.tileMin) }
             AOMSettingRow("Curve", symbol: "slider.vertical.3") { curvePicker.frame(maxWidth: AOMSize.tileMin) }
             AOMSettingRow("Now", symbol: "speaker.wave.2") {
-                Text(appliedStatus).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                Text(appliedStatus).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             }
             AOMSettingRow("AutoEQ file", symbol: "doc.text",
                           help: "AutoEQ publishes ParametricEQ.txt files for many headphones. AOM fits the file to its 10-band EQ and uses it for the output above.") {

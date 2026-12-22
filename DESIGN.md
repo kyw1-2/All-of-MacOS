@@ -203,6 +203,8 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
 | Ground | 9.0 theme roles at the default theme: `AOMColor.canvas` (#F4F4F7 light, #1C1C1E dark), groups `AOMColor.group` (#FFFFFF / #29292C), objects `AOMColor.object` (#FFFFFF / #2D2D31), overlays (#FFFFFF / #39393D); `sidebarWash` (#EBEBEF / #18181A) only where the system draws no sidebar glass | pages, grouped content and objects |
 | Context | Class, Build, Everyday | the island's rim and the Now dot only; off under Increase Contrast |
 | Island | `AOMColor.island` (black in both appearances), `islandInk` white | the island only |
+| Words | `AOMColor.text` and, for every quiet word, `textGuide` (4.5:1 on every ground); `.aomGuide` in a table or a list the system may paint | captions, times, counts, units, hints |
+| Symbols | `AOMColor.textSecondary` (3.9:1); `textTertiary` (2:1) only for a chevron, a drag handle, a rule | never words |
 | Accent | `AOMColor.accent` (the person's) | primary actions, selection, switches |
 | Status | `AOMColor.success/warning/danger`, text in `successText/warningText/dangerText` | state, always with a glyph or words; small text uses the `*Text` variants (4.5:1) |
 
@@ -353,8 +355,7 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   from, and a question about one is withdrawn when they change; a destructive step with no undo asks (a dialog,
   or a second click in a floating panel); both clipboard searches hide a concealed secret's value alike, and a toast or activity line names it by the lock label; a side
   of PDF Compare never ends blank.
-- since 7.42: caption text that is read uses `AOMColor.textGuide`, never `textSecondary` (4.5:1);
-  the launcher shows the ⌘ number the View menu uses, in sidebar order; a filter that matches nothing is
+- since 7.42: the launcher shows the ⌘ number the View menu uses, in sidebar order; a filter that matches nothing is
   `ContentUnavailableView.search`, and ⌘F reaches a pane's filter; General stays a short pane (window gestures and
   typing have their own); a dialog's button names what runs ("Split",
   "Continue"), not "OK"; the screen says "color" and "and", not "colour" and "&" in page subtitles.
@@ -448,6 +449,19 @@ Retired before 9.0:
   in the sidebar.
 
 ## Accessibility floor
+
+- **Words are 4.5:1 or they are not there** (9.0-n; N001, N419). Two inks, `text` and `textGuide`; the greys under
+  them are for symbols. No weight lighter than regular (N003). `scripts/test_text_ink.py` holds all of it in CI.
+- **Nothing says "past", "off" or "not yet" by going faint.** What has passed is struck through, a row that is off
+  takes `textGuide`, and the word says which it is.
+- **White on the sky** is measured, not judged: a black veil across the card's middle, a well of 34 to 38 % under
+  the day's bar, and black plates, never white ones, under anything pressed (`AOMDaySky.ground`,
+  `AOM90TodayTests`, every quarter of an hour, clear to covered). With Increase Contrast the sky is a card in one
+  colour at 7:1.
+- **A sentence shows the control it names** (N006). `Text(guide:)` draws "the hide arrow" as the symbol the menu bar
+  has; tooltips, notices and VoiceOver keep the words. One name for a control, everywhere.
+- **A colour of AOM's own has four forms** (N004): Light, Dark, and each with Increase Contrast, as numbers a test
+  reads (`AOMInk`). Another app's colour is taken deeper or lighter until it reads (`ClipboardBannerStyle`).
 
 Contrast 4.5:1 for text (`*Text` status colours on small text; `blueText` for blue numbers), Increase Contrast
 variants for custom surfaces — the `*Text` colours darken further so they hold 4.5:1 on that mode's stronger tone

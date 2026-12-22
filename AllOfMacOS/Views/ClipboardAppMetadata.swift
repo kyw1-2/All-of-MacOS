@@ -54,6 +54,18 @@ final class AppMetadataCache {
         return color
     }
 
+    private var markCache = BoundedLRUCache<String, Color>(countLimit: 512)
+
+    /// 9.0-n (N004, N010): the source app's colour as a symbol on a card, in
+    /// Light, Dark and with Increase Contrast.
+    func markColor(for bundleID: String?, name: String?) -> Color {
+        let key = (bundleID ?? name ?? "").lowercased()
+        if let cached = markCache[key] { return cached }
+        let color = ClipboardBannerStyle.mark(NSColor(bannerColor(for: bundleID, name: name)))
+        markCache[key] = color
+        return color
+    }
+
     private var styleCache = BoundedLRUCache<String, ClipboardBannerStyle>(countLimit: 512)
 
     /// 7.48: a card header's colour and ink, for the page and the shelf alike
@@ -166,6 +178,28 @@ struct ClipboardBannerStyle: Equatable {
             return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
         }
         return 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent) + 0.0722 * linear(rgb.blueComponent)
+    }
+
+    /// The colour as a mark on a card: kept where it reads, taken deeper in
+    /// Light and lighter in Dark until it does.
+    static func mark(_ base: NSColor) -> Color {
+        Color.aomDynamic(light: reading(base, dark: false, target: 3), dark: reading(base, dark: true, target: 3),
+                         highContrastLight: reading(base, dark: false, target: 4.5),
+                         highContrastDark: reading(base, dark: true, target: 4.5))
+    }
+
+    /// `target`:1 on the card, and on the card washed with an eighth of the
+    /// colour itself, which is where a link's symbol stands.
+    static func reading(_ base: NSColor, dark: Bool, target: Double) -> NSColor {
+        guard let rgb = base.usingColorSpace(.sRGB) else { return .labelColor }
+        let ground = AOMThemePalette.resolved(.object, dark: dark, increased: false), pole: NSColor = dark ? .white : .black
+        for step in 0...33 {
+            guard let color = rgb.blended(withFraction: CGFloat(step) * 0.03, of: pole),
+                  let wash = ground.blended(withFraction: 0.12, of: color) else { break }
+            let values = (luminance(color) + 0.05, luminance(wash) + 0.05)
+            if max(values.0, values.1) / min(values.0, values.1) >= target { return color }
+        }
+        return pole
     }
 
     static func resolve(_ base: NSColor, dark: Bool, increasedContrast: Bool) -> ClipboardBannerStyle {

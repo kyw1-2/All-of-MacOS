@@ -207,7 +207,7 @@ struct AOMInspectorRow<Value: View>: View {
     var body: some View {
         AOMInspectorRowLayout(labelWidth: Self.labelWidth, readOnly: readOnly) {
             Text(label)
-                .foregroundStyle(AOMColor.textSecondary)
+                .foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) { value }
                 .fixedSize(horizontal: false, vertical: true)

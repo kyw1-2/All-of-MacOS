@@ -78,7 +78,7 @@ struct AOMObjectCard: ViewModifier {
     var radius: CGFloat
     @State private var hovering = false
     @Environment(\.controlActiveState) private var activeState
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {

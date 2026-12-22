@@ -451,7 +451,7 @@ struct FileCompareView: View {
     }
 
     private func columnTitle(_ name: String) -> some View {
-        Text(name).font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary)
+        Text(name).font(AOMFont.badge).foregroundStyle(AOMColor.textGuide)
             .lineLimit(1).truncationMode(.middle)
             .padding(.horizontal, AOMSpace.x2)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -463,11 +463,11 @@ struct FileCompareView: View {
     private func cell(_ text: String?, number: Int?, marker: String, tint: Color?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
             Text(number.map(String.init) ?? "")
-                .foregroundStyle(AOMColor.textTertiary)
+                .foregroundStyle(AOMColor.textGuide)
                 .frame(minWidth: 36, alignment: .trailing)
             Text(marker)
                 .fontWeight(.semibold)
-                .foregroundStyle(tint ?? AOMColor.textTertiary)
+                .foregroundStyle(tint ?? AOMColor.textGuide)
                 .frame(width: 10, alignment: .center)
             Text(text ?? " ")
                 .foregroundStyle(AOMColor.text)
@@ -493,10 +493,10 @@ struct FileCompareView: View {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 if !showDifference {
                     HStack(spacing: AOMSpace.x2) {
-                        Text("Left").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                        Text("Left").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                         Slider(value: $overlay, in: 0...1).frame(maxWidth: 320)
                             .accessibilityLabel("Blend between the left and the right image")
-                        Text("Right").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                        Text("Right").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     }
                 }
                 if let image = model.image, let original = image.scaledFrom {

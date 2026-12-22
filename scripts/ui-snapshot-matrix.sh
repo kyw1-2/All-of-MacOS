@@ -376,7 +376,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
       shot "system-stats-${mode}" --aom-preview-tab 13 --aom-preview-size 980x652 --aom-preview-menubar-tab stats --aom-preview-activate
     fi
     if wants menu-live; then
-      MIN_WINDOWS=2 shot "menu-live-$mode" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-menu-live --aom-preview-activate
+      MIN_WINDOWS=2 shot "menu-live-$mode" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-menu-live --aom-preview-journey --aom-preview-activate
       check_menu "menu-live-$mode"
     fi
     if wants menu-selection; then

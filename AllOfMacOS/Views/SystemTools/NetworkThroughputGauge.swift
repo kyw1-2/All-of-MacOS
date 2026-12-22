@@ -61,7 +61,7 @@ struct AppTrafficList: View {
                 ForEach(traffic.rows) { row in
                     HStack(spacing: AOMSpace.x3) {
                         Text(row.name).font(AOMFont.body).lineLimit(1)
-                        Text("\(row.pid)").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textTertiary)
+                        Text("\(row.pid)").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
                         Spacer()
                         Label(NetworkThroughput.format(row.received), systemImage: "arrow.down")
                             .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.accent)

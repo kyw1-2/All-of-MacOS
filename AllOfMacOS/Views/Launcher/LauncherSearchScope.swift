@@ -120,7 +120,7 @@ struct LauncherScopeChip: View {
     let selection: Color
     let choose: () -> Void
     @State private var hovering = false
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     var body: some View {
         Button(action: choose) {

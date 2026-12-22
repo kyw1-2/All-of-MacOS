@@ -1238,7 +1238,7 @@ private struct AllInOneToolbar: View {
                 .focused($focusedField, equals: .width)
                 .accessibilityLabel("Selection width in pixels")
                 .help("Width in pixels")
-            Text("×").foregroundStyle(.secondary)
+            Text("×").foregroundStyle(.aomGuide)
             TextField("H", text: $heightText)
                 .focused($focusedField, equals: .height)
                 .accessibilityLabel("Selection height in pixels")
@@ -1324,7 +1324,7 @@ private struct SelectionRatioList: View {
                 HStack(spacing: 4) {
                     TextField("W", text: $customWidth)
                         .accessibilityLabel("Custom ratio width")
-                    Text(":").foregroundStyle(.secondary)
+                    Text(":").foregroundStyle(.aomGuide)
                     TextField("H", text: $customHeight)
                         .accessibilityLabel("Custom ratio height")
                     Button("Set") { applyCustom() }

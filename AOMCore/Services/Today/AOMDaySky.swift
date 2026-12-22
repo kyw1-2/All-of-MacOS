@@ -82,10 +82,42 @@ public struct AOMDaySky: Equatable, Sendable {
         return AOMRGB(part(top.r, bottom.r), part(top.g, bottom.g), part(top.b, bottom.b))
     }
 
-    /// The black behind the day's bar and the next thing, deeper by day.
+    /// 9.0-n (N001, N419): the sky as it is drawn, under a black veil that is
+    /// deepest across the middle, where the weather and the next thing stand.
+    /// White type keeps 5:1 down to seven tenths of the card; below that is
+    /// the day's bar, in a well of its own.
+    public func ground(at share: Double) -> AOMRGB {
+        let color = color(at: share), light = 1 - Self.veil(at: share)
+        return AOMRGB(color.r * light, color.g * light, color.b * light)
+    }
+
+    /// As far down as white type reads with nothing behind it.
+    public static let wordsReach = 0.7
+
+    /// Where `ground` bends: the stops of its gradient.
+    public static let bends: [Double] = [0, 0.15, 0.42, 0.75, 1]
+
+    private static func veil(at share: Double) -> Double {
+        let black = [0, 0, 0.20, 0.20, 0.10]
+        let spot = min(1, max(0, share))
+        let next = max(1, bends.firstIndex { $0 >= spot } ?? bends.count - 1)
+        return black[next - 1] + (black[next] - black[next - 1]) * (spot - bends[next - 1]) / (bends[next] - bends[next - 1])
+    }
+
+    /// With Increase Contrast there is no sky, but a card in one colour: the
+    /// top's, as deep as it takes for white type to reach 7:1.
+    public var plain: AOMRGB {
+        var depth = 1.0
+        func shade() -> AOMRGB { AOMRGB(top.r * depth, top.g * depth, top.b * depth) }
+        while depth > 0.1, AOMColorMath.contrast(AOMRGB(1, 1, 1), shade()) < 7 { depth -= 0.02 }
+        return shade()
+    }
+
+    /// The black behind the day's bar, deeper by day: 4.5:1 for white type on
+    /// it, and on the light column that marks the hour it is.
     public var wellOpacity: Double {
         switch phase {
-        case .night: return 0.24
+        case .night: return 0.34
         case .dawn, .golden, .dusk: return 0.36
         case .day: return 0.38
         }

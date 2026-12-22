@@ -1526,7 +1526,7 @@ private struct BalanceEnd: View {
     init(_ side: String) { self.side = side }
     var body: some View {
         Text(side)
-            .aomText(AOMFont.badge.weight(.semibold), AOMColor.textTertiary)
+            .aomText(AOMFont.badge.weight(.semibold), AOMColor.textGuide)
             .accessibilityHidden(true)
     }
 }
@@ -2796,7 +2796,7 @@ private struct AudioChannelFader: View {
     @Environment(\.isEnabled) private var isEnabled
 
     private var fill: Color {
-        muted || !presentation.canEdit || presentation.effectMode != .applied ? AOMColor.textTertiary : AOMColor.accent
+        muted || !presentation.canEdit || presentation.effectMode != .applied ? AOMColor.textSecondary : AOMColor.accent
     }
 
     var body: some View {

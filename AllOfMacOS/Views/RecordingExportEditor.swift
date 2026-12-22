@@ -217,7 +217,7 @@ struct RecordingExportEditor: View {
                         Image(systemName: statusTone.symbol).foregroundStyle(statusTone.color).accessibilityHidden(true)
                     }
                     Text(status)
-                        .aomText(AOMFont.callout, statusTone == .danger ? AOMColor.dangerText : AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, statusTone == .danger ? AOMColor.dangerText : AOMColor.textGuide)
                         .lineLimit(2)
                 }
                 Spacer(minLength: AOMSpace.x2)
@@ -261,7 +261,7 @@ struct RecordingExportEditor: View {
             }
             .accessibilityLabel(title)
             if let label {
-                Text(label).font(AOMFont.body).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
+                Text(label).font(AOMFont.body).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                     .frame(width: AOMFeatureSize.editorRowValue, alignment: .trailing)
             }
         }

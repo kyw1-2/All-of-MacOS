@@ -159,7 +159,7 @@ struct AOMIconTile: View {
     let identity: AOMIdentity
     var size: CGFloat = AOMIcon.sidebarTile
     var active = true
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     init(identity: AOMIdentity, size: CGFloat = AOMIcon.sidebarTile, active: Bool = true) {
         self.identity = identity

@@ -341,7 +341,7 @@ struct ModernWindowSnappingView: View {
                             }
                             Text(collection.rawValue)
                             Text("\(collection.layouts.count)")
-                                .foregroundStyle(AOMColor.textSecondary)
+                                .foregroundStyle(AOMColor.textGuide)
                                 .monospacedDigit()
                         }
                         .font(AOMFont.callout)
@@ -896,7 +896,7 @@ struct ModernWindowSnappingView: View {
                     .shadow(color: .black.opacity(previewLayout == nil ? 0.10 : 0.04), radius: 2, y: 1)
                     .overlay {
                         Image(systemName: layout == .nextDisplay ? "display.2" : "macwindow")
-                            .aomText(AOMFont.title.weight(.light), previewLayout == nil ? AOMColor.textTertiary : Color.accentColor)
+                            .aomText(AOMFont.title.weight(.regular), previewLayout == nil ? AOMColor.textSecondary : Color.accentColor)
                     }
                     .frame(width: max(0, region.width), height: max(0, region.height))
                     .offset(x: inset + region.minX, y: inset + bar + region.minY)

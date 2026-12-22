@@ -24,7 +24,7 @@ enum MenuBarSection: String, CaseIterable, Identifiable, Codable {
     private var aomTitleMetadata: (title: String, caption: String, symbol: String) {
         switch self {
         case .shown: return ("Shown", "Always in the menu bar", "eye")
-        case .hidden: return ("Hidden", "Shown when you click ❮ or open the Bar", "eye.slash")
+        case .hidden: return ("Hidden", "Shown when you click the hide arrow or open the Bar", "eye.slash")
         case .alwaysHidden: return ("Always Hidden", "Only with ⌥-click or Show All", "lock")
         }
     }
@@ -84,7 +84,7 @@ enum MenuBarLayoutPolicy {
         if native {
             // macOS 27 hides by app and always keeps its own items.
             if MenuBarSectionStore.systemOwners.contains(item.ownerBundleID) { return "macOS keeps its own items visible" }
-            if item.pid == ownPID { return "All of MacOS stays visible (its ❮ is the switch)" }
+            if item.pid == ownPID { return "All of MacOS stays visible (the hide arrow is its switch)" }
         }
         switch item.identity?.name {
         case "Clock", "Control Center": return "macOS keeps it at the right end"
@@ -105,7 +105,7 @@ enum MenuBarLayoutPolicy {
     /// Where to let go of the Command-drag (AX coordinates). Before a
     /// neighbour: over its left quarter, so macOS puts the item left of it.
     /// At a lane's end: just past the divider that bounds the lane.
-    /// Gemini 7.9: a Shown drop lands right of ❮ (not between the divider and
+    /// Gemini 7.9: a Shown drop lands right of the hide arrow (not between the divider and
     /// it), and reordering before a neighbour works without the Hider.
     static func dropPoint(section: MenuBarSection, before neighbor: CGRect?, toggle: CGRect? = nil, divider: CGRect?, always: CGRect?) -> CGPoint? {
         if let neighbor { return CGPoint(x: neighbor.minX + max(2, neighbor.width * 0.25), y: neighbor.midY) }
@@ -486,7 +486,7 @@ final class MenuBarLayoutModel: ObservableObject {
                 let native = MenuBarNativeHiding.isAvailable
                 if native, !UserDefaults.standard.bool(forKey: "AOMMenuBarSections.seeded"),
                    let chevron = hiderFrames.toggle, MenuBarSectionStore.all.isEmpty, !MenuBarNativeHiding.shared.isHolding {
-                    // First run on macOS 27: what already sat left of ❮ starts Hidden.
+                    // First run on macOS 27: what already sat left of the hide arrow starts Hidden.
                     let seed = MenuBarSectionStore.seed(items: snapshot.items.filter { $0.pid != own }.compactMap { item in
                         item.frame.map { (item.ownerBundleID, $0.minX) } }, chevronMinX: chevron.minX)
                     for (bundle, section) in seed { MenuBarSectionStore.set(section, for: bundle) }
@@ -706,7 +706,7 @@ final class MenuBarLayoutModel: ObservableObject {
         }
         switch section {
         case .shown: status = "\(name) stays in the menu bar."
-        case .hidden: status = hider.isRunning ? "\(name) assigned to Hidden. Use ❮ or the Bar to reveal it." : "\(name) will hide once Hide icons is on."
+        case .hidden: status = hider.isRunning ? "\(name) assigned to Hidden. Use the hide arrow or the Bar to reveal it." : "\(name) will hide once Hide icons is on."
         case .alwaysHidden: status = hider.isRunning ? "\(name) assigned to Always Hidden. Use ⌥-click or Show All." : "\(name) will hide once Hide icons is on."
         }
     }

@@ -83,7 +83,7 @@ struct AnnotationColorPickerView: View {
                 }
                 if library.myColors.isEmpty {
                     AOMFootnote("+ saves the current color", detail: "Click + to save the current color. Right-click a saved color to update or remove it.")
-                        .font(AOMFont.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(AOMFont.caption).foregroundStyle(.aomGuide).fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -111,7 +111,7 @@ struct AnnotationColorPickerView: View {
                         .strokeBorder(Color.primary.opacity(0.2), lineWidth: 0.5))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Hex").font(AOMFont.caption).foregroundStyle(.secondary)
+                    Text("Hex").font(AOMFont.caption).foregroundStyle(.aomGuide)
                     TextField("RRGGBB", text: $hexText)
                         .textFieldStyle(.aom)
                         .font(.system(.callout).monospaced())
@@ -139,7 +139,7 @@ struct AnnotationColorPickerView: View {
             }
 
             HStack(spacing: 8) {
-                Text("Opacity").foregroundStyle(.secondary)
+                Text("Opacity").foregroundStyle(.aomGuide)
                 Slider(value: Binding(get: { Double(alphaPercent) },
                                       set: { alphaPercent = Int($0.rounded()); commitFields() }),
                        in: 0...100)
@@ -231,7 +231,7 @@ struct AnnotationColorPickerView: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(AOMFont.caption).fontWeight(.semibold).foregroundStyle(.secondary)
+            Text(title).font(AOMFont.caption).fontWeight(.semibold).foregroundStyle(.aomGuide)
             content()
         }
     }
@@ -263,7 +263,7 @@ struct AnnotationColorPickerView: View {
                 .multilineTextAlignment(.center)
                 .frame(width: 52)
                 .accessibilityLabel(title == "A" ? "Alpha percent" : "\(title) component")
-            Text(title + suffix).font(AOMFont.caption).foregroundStyle(.secondary)
+            Text(title + suffix).font(AOMFont.caption).foregroundStyle(.aomGuide)
         }
     }
 }

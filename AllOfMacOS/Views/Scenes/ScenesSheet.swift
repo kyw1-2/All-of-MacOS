@@ -167,7 +167,7 @@ struct SceneEditor: View {
                     HStack {
                         Text("Sound output")
                         Spacer()
-                        Text(scene.audio?.name ?? "Leave as it is").foregroundStyle(AOMColor.textSecondary)
+                        Text(scene.audio?.name ?? "Leave as it is").foregroundStyle(AOMColor.textGuide)
                         Menu("Choose") {
                             Button("Leave as it is") { scene.audio = nil }
                             Divider()
@@ -193,7 +193,7 @@ struct SceneEditor: View {
                 Section("5 · Run by itself") {
                     let triggers = automationRevision >= 0 ? SceneAutomation.triggers(for: scene, in: AppState.current?.currentPreset.triggers ?? []) : []
                     ForEach(triggers) { trigger in
-                        Label(trigger.input.displayName, systemImage: "bolt").foregroundStyle(trigger.isEnabled ? AOMColor.text : AOMColor.textSecondary)
+                        Label(trigger.input.displayName, systemImage: "bolt").foregroundStyle(trigger.isEnabled ? AOMColor.text : AOMColor.textGuide)
                     }
                     Menu("Add a Trigger") {
                         ForEach(SceneAutomation.choices, id: \.title) { choice in

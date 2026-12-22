@@ -130,7 +130,7 @@ struct ClickHintsDetail: View {
             HStack(spacing: AOMSpace.x1) {
                 ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
                     if key == "+" {
-                        Text("+").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                        Text("+").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     } else {
                         AOMKeycap(text: key)
                     }
@@ -188,7 +188,7 @@ struct ClickHintsPreviewStrip: View {
     let alphabet: ClickHintsAlphabet
     let size: ClickHintsSize
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.displayScale) private var displayScale
 
     /// Six of the labels for one more target than the alphabet has letters:
@@ -219,7 +219,7 @@ struct ClickHintsPreviewStrip: View {
     private func row(_ caption: String, labels: [String], typed: Int, visible: [Int], style: ClickHintsPillStyle) -> some View {
         HStack(alignment: .center, spacing: AOMSpace.x3) {
             Text(caption)
-                .aomText(AOMFont.callout, AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
                 .lineLimit(1)
                 .frame(width: AOMSpace.x12 + AOMSpace.x4, alignment: .leading)
             HStack(spacing: AOMSpace.x3) {
@@ -442,7 +442,7 @@ struct ClickHintsAppRow: View {
                     .aomText(AOMFont.body, AOMColor.text)
                     .lineLimit(1)
                 Text(installed ? bundleID : "Not installed · \(bundleID)")
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

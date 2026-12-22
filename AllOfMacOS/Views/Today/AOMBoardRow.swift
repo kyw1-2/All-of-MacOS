@@ -72,7 +72,7 @@ struct AOMBoardRow: View {
 /// green's ink, Due in orange, Planned and Past grey.
 struct AOMBoardStatus: View {
     let status: AOMBoardItem.Status
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     private var tone: AOMTone {
         switch status {

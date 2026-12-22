@@ -181,7 +181,7 @@ struct AOMPageHeader<Trailing: View>: View {
         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
             headline(font: AOMFont.toolTitle)
             if let subtitle = shownSubtitle, !subtitle.isEmpty {
-                Text(subtitle).font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
+                Text(guide: subtitle).font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -209,7 +209,7 @@ struct AOMPageHeader<Trailing: View>: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 headline(font: AOMFont.pageTitle)
                 if let subtitle = shownSubtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    Text(guide: subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
@@ -446,7 +446,7 @@ struct AOMSettingRow<Control: View>: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .center, spacing: AOMSpace.x1) {
-                    Text(title)
+                    Text(guide: title)
                         .aomText(AOMFont.body, AOMColor.text)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -458,7 +458,7 @@ struct AOMSettingRow<Control: View>: View {
                     // instead of losing its end ("…never while the shelf is st…").
                     // 7.41 (contrast): a row's detail is its condition or how
                     // to use it ("Shake the pointer…"): 3.95:1 in light before.
-                    Text(detail)
+                    Text(guide: detail)
                         .aomText(AOMFont.caption, AOMColor.textGuide)
                         .lineLimit(AOMSettingRowText.detailLines)
                         .truncationMode(.tail)
@@ -694,7 +694,7 @@ struct AOMInfoButton: View {
         .help(topic.map { "About \($0)" } ?? "More information")
         .accessibilityLabel(topic.map { "About \($0)" } ?? "More information")
         .aomPopover(isPresented: $shown, arrowEdge: .bottom) {
-            Text(text)
+            Text(guide: text)
                 .aomText(AOMFont.callout, AOMColor.text)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -715,7 +715,7 @@ struct AOMStatusPill: View {
     var symbol: String?
     private var customTint: Color?
     private var filled = false
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     /// `.increased` inside a selected row of an active list: tone colours on
@@ -838,15 +838,15 @@ struct AOMListRow<Leading: View, Trailing: View>: View {
             leading
                 .font(AOMFont.callout)
                 .frame(width: AOMIcon.row)
-                .foregroundStyle(dimmed ? .tertiary : .secondary)
+                .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(title)
-                    .aomText(AOMFont.body, dimmed ? .secondary : .primary)
+                    .aomText(AOMFont.body, .aomInk(quiet: dimmed))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let detail, hasDetail {
                     Text(detail)
-                        .aomText(AOMFont.caption, .secondary)
+                        .aomText(AOMFont.caption, .aomGuide)
                         .lineLimit(detailLines)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: detailLines > 1)
@@ -881,7 +881,7 @@ struct AOMNotice<Actions: View>: View {
     let title: String
     var detail: String?
     @ViewBuilder var actions: Actions
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     init(_ tone: AOMNoticeTone, _ title: String, detail: String? = nil, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
         self.tone = tone
@@ -908,7 +908,7 @@ struct AOMNotice<Actions: View>: View {
                 Text(title).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail {
-                    Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    Text(detail).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -951,7 +951,7 @@ struct AOMRunStatusView: View {
             case .running:
                 HStack(spacing: AOMSpace.x1 + 2) {
                     ProgressView().controlSize(.small)
-                    Text("Running…").foregroundStyle(AOMColor.textSecondary)
+                    Text("Running…").foregroundStyle(AOMColor.textGuide)
                 }
             case .succeeded(let date):
                 Label("Ran \(AOMRelativeTime.string(date, now: context.date).lowercased())", systemImage: "checkmark.circle.fill")

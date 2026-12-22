@@ -45,7 +45,7 @@ struct AOMModuleSwitchesRows: View {
             AOMIconTile(module.symbol, tint: module.tint, active: switches.isOn(module))
             VStack(alignment: .leading, spacing: 2) {
                 Text(module.title).font(AOMFont.body)
-                Text(module.detail + (module.runsInBackground ? "" : " · nothing runs until you use it"))
+                Text(guide: module.detail + (module.runsInBackground ? "" : " · nothing runs until you use it"))
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 #if DEBUG
                 if let counter = switches.counters[module] {

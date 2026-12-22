@@ -261,7 +261,7 @@ struct FocusNoteCard: View {
                 AOMIconButton("xmark", label: "Skip") { done(nil) }
             }
             Text("What did you get done?")
-                .aomText(AOMFont.callout, AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
             TextField("One line", text: $text)
                 .textFieldStyle(.aom)
                 .focused($focused)

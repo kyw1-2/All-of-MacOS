@@ -127,9 +127,9 @@ private struct AOMRecipeStepRows: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     Text(step.title).font(AOMFont.body.weight(.medium))
-                        .foregroundStyle(step.isEnabled ? AOMColor.text : AOMColor.textSecondary)
+                        .foregroundStyle(step.isEnabled ? AOMColor.text : AOMColor.textGuide)
                     if let subtitle = step.subtitle {
-                        Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                        Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     }
                     if case .failed(let reason) = step.runStatus {
                         Text(reason).font(AOMFont.callout).foregroundStyle(AOMColor.dangerText)

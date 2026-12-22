@@ -58,7 +58,7 @@ private struct LauncherFavoritesManager: View {
                                        description: Text("Star an app or command in the launcher."))
             } else {
                 Text("Removing a favorite keeps the app or command.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.aomGuide)
                     .fixedSize(horizontal: false, vertical: true)
                 List(entries) { entry in
                     let reason = entry.reason(listedApps: listedApps, switches: switches)
@@ -66,7 +66,7 @@ private struct LauncherFavoritesManager: View {
                         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                             Text(entry.title).lineLimit(1).truncationMode(.middle)
                             if let folder = entry.folder {
-                                Text(folder).font(.callout).foregroundStyle(.secondary)
+                                Text(folder).font(.callout).foregroundStyle(.aomGuide)
                                     .lineLimit(1).truncationMode(.middle)
                             }
                         }
@@ -75,7 +75,7 @@ private struct LauncherFavoritesManager: View {
                         Spacer(minLength: AOMSpace.x1)
                         if let reason {
                             Text(reason)
-                                .font(.callout).foregroundStyle(.secondary)
+                                .font(.callout).foregroundStyle(.aomGuide)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .layoutPriority(1)
                         }

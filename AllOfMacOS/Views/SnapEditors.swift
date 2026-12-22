@@ -277,7 +277,7 @@ struct CustomSnapZonesEditor: View {
             Text("Pick a position below or a whole set, then set where to drop the window and where it lands.")
                 .font(AOMFont.callout)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(AOMColor.textSecondary)
+                .foregroundStyle(AOMColor.textGuide)
             Button { applyCollection(.complete) } label: {
                 Label("Use \(CustomSnapZone.Collection.complete.rawValue) · \(CustomSnapZone.Collection.complete.layouts.count) zones",
                       systemImage: "checkmark.circle.fill")
@@ -354,7 +354,7 @@ private struct SnapZoneCanvas: View {
                         Circle().fill(.green.opacity(0.65)).frame(width: AOMIcon.dot, height: AOMIcon.dot)
                         Spacer()
                         Text("Preview")
-                            .aomText(AOMFont.badge, AOMColor.textSecondary)
+                            .aomText(AOMFont.badge, AOMColor.textGuide)
                     }
                     .padding(.horizontal, AOMSpace.x3).frame(height: AOMSpace.x6)
                     AOMDivider()
@@ -495,7 +495,7 @@ private struct SnapZoneDetailEditor: View {
                             TextField(title, value: percent(key), format: .number.precision(.fractionLength(0...1)))
                                 .labelsHidden().textFieldStyle(.aomCompact).monospacedDigit()
                                 .multilineTextAlignment(.trailing).frame(width: AOMRowControlMetrics.valueWidth + AOMSpace.x2)
-                            Text("%").foregroundStyle(AOMColor.textSecondary)
+                            Text("%").foregroundStyle(AOMColor.textGuide)
                         }
                     }
                 }.padding(.vertical, AOMSpace.x2)
@@ -691,7 +691,7 @@ struct WindowLayoutsEditor: View {
                 let plan = preview.plan
                 Text("Restore “\(layout.name)”").font(AOMFont.headline)
                 Text("\(plan.moves.count) of \(layout.windows.count) windows move · \(plan.skipped.count) skipped")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                 ScrollView {
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
                         ForEach(plan.moves, id: \.placement) { move in

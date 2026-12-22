@@ -69,7 +69,7 @@ struct LinkedItemsView: View {
             Image(systemName: Self.symbol(item)).frame(width: AOMIcon.row).foregroundStyle(AOMColor.textSecondary)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.title).font(AOMFont.headline).lineLimit(1)
-                Text(Self.detail(item)).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
+                Text(Self.detail(item)).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: AOMSpace.x2)
             Button("Open") { links.open(item) }.controlSize(.small)

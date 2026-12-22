@@ -319,7 +319,7 @@ extension AnnotationEditorView {
         case .move:
             Text(selectedID == nil ? "Select an object to edit it · Arrow keys nudge (⇧ 10 px)"
                                    : "Arrow keys nudge (⇧ 10 px) · ⌫ deletes")
-                .foregroundStyle(AOMColor.textSecondary)
+                .foregroundStyle(AOMColor.textGuide)
         default:
             EmptyView()
         }
@@ -358,7 +358,7 @@ extension AnnotationEditorView {
                 set: { style.spotlightOpacity = Double($0); applyStyleToSelection() }
             ), range: 0.2...0.95, width: AOMFeatureSize.sliderStandard, label: "\(Int((style.spotlightOpacity ?? 0.55) * 100))%")
         } else if kind == .highlighter {
-            Text("Rectangular marker").foregroundStyle(AOMColor.textSecondary)
+            Text("Rectangular marker").foregroundStyle(AOMColor.textGuide)
         }
     }
 
@@ -405,7 +405,7 @@ extension AnnotationEditorView {
         propertySlider("Size", value: Binding(get: { eraserSize },
                                               set: { eraserSize = $0; AnnotationSettings.setEraserSize($0) }),
                        range: AnnotationEraser.radiusRange, width: AOMFeatureSize.sliderStandard, label: "\(Int(eraserSize * 2)) pt")
-        Text("\(eraserMode.help) · ⌘Z restores").foregroundStyle(AOMColor.textSecondary)
+        Text("\(eraserMode.help) · ⌘Z restores").foregroundStyle(AOMColor.textGuide)
     }
 
     @ViewBuilder
@@ -426,7 +426,7 @@ extension AnnotationEditorView {
             }
             .buttonStyle(.plain).help("Send to Back (⇧⌘[)").accessibilityLabel("Send to Back")
             Text("Corners resize (⇧ keeps the ratio) · the round handle rotates (⇧ snaps to 15°)")
-                .foregroundStyle(AOMColor.textSecondary)
+                .foregroundStyle(AOMColor.textGuide)
         }
     }
 
@@ -441,7 +441,7 @@ extension AnnotationEditorView {
         .labelsHidden().frame(width: AOMFeatureSize.barPicker)
         .help("Counter sequence style")
 
-        Text("Next").foregroundStyle(AOMColor.textSecondary)
+        Text("Next").foregroundStyle(AOMColor.textGuide)
         Stepper(value: $counterValue, in: 1...9999) {
             Text((style.counterStyle ?? .numbers).format(counterValue)).monospacedDigit().frame(minWidth: AOMIcon.hitArea)
         }
@@ -550,14 +550,14 @@ extension AnnotationEditorView {
     private func propertySlider(_ title: String, value: Binding<CGFloat>, range: ClosedRange<CGFloat>,
                                 width: CGFloat, label: String) -> some View {
         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-            Text(title).foregroundStyle(AOMColor.textSecondary)
+            Text(title).foregroundStyle(AOMColor.textGuide)
             Slider(value: Binding(get: { Double(value.wrappedValue) },
                                   set: { value.wrappedValue = CGFloat($0); applyStyleToSelection() }),
                    in: Double(range.lowerBound)...Double(range.upperBound))
                 .frame(width: width)
                 .accessibilityLabel(title)
                 .accessibilityValue(label)
-            Text(label).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
+            Text(label).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                 .frame(minWidth: AOMFeatureSize.sliderValue, alignment: .leading)
         }
     }
@@ -820,7 +820,7 @@ extension AnnotationEditorView {
             Image(systemName: "arrow.left.and.right").foregroundStyle(AOMColor.textSecondary)
             cropDimension("Height", width: false)
             Divider().frame(height: AOMSpace.x6)
-            Text("Image size:").foregroundStyle(AOMColor.textSecondary)
+            Text("Image size:").foregroundStyle(AOMColor.textGuide)
             Text("\(document.croppedImage.width) × \(document.croppedImage.height) px")
                 .monospacedDigit()
                 .padding(.horizontal, AOMSpace.x3).frame(height: AOMFeatureSize.barControlHeight)

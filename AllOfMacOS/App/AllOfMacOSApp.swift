@@ -273,7 +273,7 @@ struct BackupSettingsView: View {
                 // What a backup holds, stated where backups are restored
                 // (audit 2026-10-28 F07).
                 Text("Each backup holds your automations, app-specific sets, activation groups and snap layouts, plus the settings of the same moment: gestures and their timing, title-bar snap, key remapping, pausing rules, shortcuts, capture, text capture and recording, clipboard preferences, audio and appearance. Restoring them puts back exactly those settings, including the ones that were still at their defaults. Not included: clipboard history, captures and recordings, the backup and capture folders, the backup options, whether automation is paused, and AI tool or screen-reading access.")
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, AOMSpace.x0_5)

@@ -60,7 +60,7 @@ struct PaletteLinkRouterSettingsView: View {
                             TextField("uos.ac.kr", text: $rule.pattern)
                                 .textFieldStyle(.aom)
                                 .accessibilityLabel("Pattern")
-                            Text("open in").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                            Text("open in").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                             if rule.appBundleID == nil {
                                 browserPicker($rule.browserBundleID)
                                     .onChange(of: rule.browserBundleID) { _, _ in rule.profileID = nil }
@@ -85,7 +85,7 @@ struct PaletteLinkRouterSettingsView: View {
                              symbol: "wand.and.stars", isOn: $settings.removesTracking)
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
                     Text("Parameters")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                     AOMTokenField(tokens: $settings.trackingParameters, placeholder: "Add parameter",
                                   suggestions: ["utm_*", "fbclid", "gclid", "si", "igshid", "mc_cid", "mc_eid", "msclkid", "yclid", "ref_src"],
                                   normalize: { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0.lowercased() })

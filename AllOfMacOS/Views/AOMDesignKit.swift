@@ -217,7 +217,7 @@ struct AOMCardLink: View {
                     Image(systemName: symbol).imageScale(.small)
                 }
             }
-            .aomText(AOMFont.callout.weight(.medium), hovering ? AOMColor.text : AOMColor.textSecondary)
+            .aomText(AOMFont.callout.weight(.medium), hovering ? AOMColor.text : AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.x2)
             .frame(minHeight: AOMIcon.row + AOMSpace.x0_5)
             .background(hovering ? AOMColor.track : .clear, in: Capsule())

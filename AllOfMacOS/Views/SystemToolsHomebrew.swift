@@ -456,7 +456,7 @@ struct HomebrewSheet: View {
                     .font(AOMFont.pageStatus)
                     .lineLimit(1)
                 Text(summary)
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .lineLimit(1)
                     .help(model.brew.map { "brew at \($0.path)" } ?? "")
             }
@@ -531,7 +531,7 @@ struct HomebrewSheet: View {
                     }
                     .listStyle(.inset(alternatesRowBackgrounds: true))
                     HStack {
-                        Text("Upgrade All skips pinned packages.").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                        Text("Upgrade All skips pinned packages.").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                         Spacer()
                         Button("Upgrade All (\(outdated.filter { !$0.pinned }.count))…") { model.requestUpgradeAll() }
                             .aomPrimaryButton()

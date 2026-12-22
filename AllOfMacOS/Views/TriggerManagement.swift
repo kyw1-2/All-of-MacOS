@@ -116,7 +116,7 @@ struct WorkflowVariablesView: View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             AOMEditorNote("Shared by your automations and saved across restarts. Do not store passwords.")
             List(values.keys.sorted(), id: \.self, selection: $selection) { key in
-                HStack { Text(key).font(AOMFont.mono); Spacer(); Text(values[key] ?? "").lineLimit(1).foregroundStyle(.secondary) }
+                HStack { Text(key).font(AOMFont.mono); Spacer(); Text(values[key] ?? "").lineLimit(1).foregroundStyle(.aomGuide) }
                     .tag(key)
             }
             HStack(spacing: AOMSpace.x2) {

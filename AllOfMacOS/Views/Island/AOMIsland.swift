@@ -30,7 +30,7 @@ struct AOMIslandBody: View {
     var activate: (AOMLiveActivity, String) -> Void = { _, _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @State private var rimBoost = 0.0
 
     private var rows: (rows: [AOMLiveActivity], more: Int) { AOMIslandModel.expanded(activities) }

@@ -216,14 +216,14 @@ struct AOMFilterChip: View {
                 if let count {
                     Text("\(count)")
                         .monospacedDigit()
-                        .foregroundStyle(selected ? onAccentText.opacity(0.85) : AOMColor.textSecondary)
+                        .foregroundStyle(selected ? onAccentText.opacity(0.85) : AOMColor.textGuide)
                 }
                 if showsClear && selected {
                     Image(systemName: "xmark").imageScale(.small).accessibilityHidden(true)
                 }
             }
             .font(AOMFont.callout.weight(selected ? .semibold : .medium))
-            .foregroundStyle(selected ? onAccentText : (hovering ? AOMColor.text : AOMColor.textSecondary))
+            .foregroundStyle(selected ? onAccentText : (hovering ? AOMColor.text : AOMColor.textGuide))
             .padding(.horizontal, AOMSpace.x3)
             .frame(maxWidth: expands ? .infinity : nil)
             .frame(height: AOMFeatureSize.chip)
@@ -446,7 +446,6 @@ enum AOMCraftColor {
     static let specularEdge = AOMColor.lighterEdge
     static let ink = AOMColor.text
     static let inkSecondary = AOMColor.textGuide
-    static let inkTertiary = AOMColor.textSecondary
     static let launcherBaseOpaque = AOMColor.canvas
     static let selection = AOMColor.chromeSelection
     static let well = AOMColor.chromeWell

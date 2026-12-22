@@ -252,7 +252,7 @@ struct ZipExtractView: View {
             TableColumn("Name") { entry in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(entry.name).lineLimit(1)
-                        .foregroundStyle(entry.unsupported == nil ? AOMColor.text : AOMColor.textTertiary)
+                        .foregroundStyle(entry.unsupported == nil ? AOMColor.text : AOMColor.textGuide)
                     if let why = entry.unsupported {
                         Text(why).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1)
                     }
@@ -262,11 +262,11 @@ struct ZipExtractView: View {
                 .accessibilityHint(entry.unsupported == nil ? "Picks or unpicks the file" : "")
             }
             TableColumn("Folder in the Archive") { entry in
-                Text(entry.folder.isEmpty ? "—" : entry.folder).lineLimit(1).foregroundStyle(AOMColor.textSecondary)
+                Text(entry.folder.isEmpty ? "—" : entry.folder).lineLimit(1).foregroundStyle(AOMColor.textGuide)
                     .help(entry.path)
             }
             TableColumn("Size") { entry in
-                Text(SystemStatus.size(entry.size)).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
+                Text(SystemStatus.size(entry.size)).monospacedDigit().foregroundStyle(AOMColor.textGuide)
             }
             .width(80)
             TableColumn("") { entry in

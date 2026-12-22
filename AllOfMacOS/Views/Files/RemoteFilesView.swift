@@ -821,7 +821,7 @@ struct RemoteFilesView: View {
             HStack {
                 Text("Sync this folder with").font(AOMFont.headline)
                 Text(model.localFolder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "a local folder")
-                    .foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
                 Button("Choose…") {
                     let panel = NSOpenPanel()
                     panel.canChooseDirectories = true; panel.canChooseFiles = false

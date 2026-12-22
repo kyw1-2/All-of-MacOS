@@ -19,7 +19,7 @@ struct MenuBarScenesSheet: View {
                     Text("Switch Presets Automatically")
                         .aomText(AOMFont.title, AOMColor.text)
                     Text("The first rule that matches applies its preset. When none matches, the default layout returns.")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -94,7 +94,7 @@ struct MenuBarScenesSheet: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 triggerEditor(scene)
                 if monitor.activeSceneID == current.id {
-                    Text("Applied now").aomText(AOMFont.caption, AOMColor.textSecondary)
+                    Text("Applied now").aomText(AOMFont.caption, AOMColor.textGuide)
                 }
             }
             Spacer(minLength: AOMSpace.x2)
@@ -146,7 +146,7 @@ struct MenuBarScenesSheet: View {
                 DatePicker("From", selection: Self.time(start) { scene.wrappedValue.trigger = .schedule(days: days, start: $0, end: end) },
                            displayedComponents: .hourAndMinute)
                     .labelsHidden()
-                Text("to").aomText(AOMFont.body, AOMColor.textSecondary)
+                Text("to").aomText(AOMFont.body, AOMColor.textGuide)
                 DatePicker("To", selection: Self.time(end) { scene.wrappedValue.trigger = .schedule(days: days, start: start, end: $0) },
                            displayedComponents: .hourAndMinute)
                     .labelsHidden()

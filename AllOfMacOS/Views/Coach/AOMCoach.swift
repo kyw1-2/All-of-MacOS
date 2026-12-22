@@ -480,7 +480,7 @@ struct AOMCoachNote: View {
                     .buttonStyle(.plain).help("End (Esc)").accessibilityLabel("End coach")
                 }
                 Text(step.spot.title).aomText(AOMFont.headline, AOMColor.text)
-                Text(step.spot.detail).aomText(AOMFont.callout, AOMColor.textSecondary)
+                Text(step.spot.detail).aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                 if let shortcut = step.spot.shortcut {
                     Text(shortcut).aomText(AOMFont.mono, AOMColor.text)
@@ -490,10 +490,10 @@ struct AOMCoachNote: View {
                 }
                 if step.ring == nil {
                     Label("Not on screen in \(step.spot.place) right now.", systemImage: "eye.slash")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                 } else if !step.available {
                     Label("Unavailable right now", systemImage: "nosign")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
                 HStack(spacing: AOMSpace.x2) {
                     Text(step.count > 1 ? "⌘← ⌘→ · Esc" : "Esc to close").aomText(AOMFont.caption, AOMColor.textGuide)

@@ -54,7 +54,7 @@ struct SmartPinboardRulesSheet: View {
                 Text("Smart Rules for “\(board.name)”")
                     .aomText(AOMFont.title, AOMColor.text)
                 Text("New copies that match are pinned here; secrets never are.")
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
             }
             Spacer(minLength: 0)
         }
@@ -153,7 +153,7 @@ struct SmartPinboardRulesSheet: View {
                 .disabled(draft.allSatisfy { !$0.isEnabled || SmartPinboardEngine.problem(in: $0) != nil })
                 .help("Pin the copies in History that these rules match")
             if let filedNote {
-                Text(filedNote).aomText(AOMFont.callout, AOMColor.textSecondary)
+                Text(filedNote).aomText(AOMFont.callout, AOMColor.textGuide)
             }
             Spacer()
             Button("Cancel") { dismiss() }

@@ -61,9 +61,9 @@ struct ClipboardCardView: View, Equatable {
             && lhs.concealed == rhs.concealed
     }
 
-    var accent: Color { AppMetadataCache.shared.bannerColor(for: entry.sourceBundleID, name: entry.sourceName) }
+    var mark: Color { AppMetadataCache.shared.markColor(for: entry.sourceBundleID, name: entry.sourceName) }
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     private var headerTitle: String { ClipboardCardTitle.header(entry, concealed: concealed) }
     var appIcon: NSImage? {
         AppMetadataCache.shared.icon(for: entry.sourceBundleID)
@@ -340,7 +340,7 @@ struct ClipboardCardView: View, Equatable {
         } else if entry.kind == .link {
             // Offline site tile unless link cards are on (P03); then the
             // page's title, site and image, fetched once per session.
-            ClipboardLinkCardContent(entry: entry, compact: compact, side: side, accent: accent,
+            ClipboardLinkCardContent(entry: entry, compact: compact, side: side, mark: mark,
                                      title: linkTitle, userTitled: isUserTitledLink, fetches: linkCards)
         } else if entry.kind == .color, let hex = entry.text {
             Rectangle().fill(Color(hex: hex) ?? .clear)

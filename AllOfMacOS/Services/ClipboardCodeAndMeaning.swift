@@ -66,10 +66,10 @@ enum ClipboardCodeHighlighter {
         for (kind, run) in tokens(head) {
             var piece = AttributedString(String(run))
             switch kind {
-            case .keyword: piece.foregroundColor = Color(nsColor: .systemPink)
-            case .string: piece.foregroundColor = Color(nsColor: .systemOrange)
-            case .comment: piece.foregroundColor = Color(nsColor: .secondaryLabelColor)
-            case .number: piece.foregroundColor = Color(nsColor: .systemPurple)
+            case .keyword: piece.foregroundColor = AOMCodeInk.keyword.color
+            case .string: piece.foregroundColor = AOMCodeInk.string.color
+            case .comment: piece.foregroundColor = AOMColor.textGuide
+            case .number: piece.foregroundColor = AOMCodeInk.number.color
             case .plain: break
             }
             result += piece

@@ -11,7 +11,7 @@ final class AOM710Tests: XCTestCase {
         let collapsed = MenuBarSectionStore.allowed(running: running, sections: sections, hiding: [.hidden, .alwaysHidden], own: "com.kyw.allofmacos")
         XCTAssertEqual(collapsed, ["com.apple.MenuBarAgent", "com.kyw.allofmacos", "com.raycast.macos"])
         let expanded = MenuBarSectionStore.allowed(running: running, sections: sections, hiding: [.alwaysHidden], own: "com.kyw.allofmacos")
-        XCTAssertTrue(expanded.contains("com.openai.codex"), "Hidden comes back with ❮")
+        XCTAssertTrue(expanded.contains("com.openai.codex"), "Hidden comes back with the hide arrow")
         XCTAssertFalse(expanded.contains("com.google.drivefs"), "Always Hidden needs Show All")
         XCTAssertTrue(MenuBarSectionStore.allowed(running: [], sections: [:], hiding: [.hidden], own: "me").contains("me"),
                       "AOM's own chevron is always allowed")

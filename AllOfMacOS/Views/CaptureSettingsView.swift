@@ -149,7 +149,7 @@ struct CaptureSettingsView: View {
                           help: format == .webp ? "WebP output always uses standard sRGB."
                                                 : "Preserve wide gamut or convert pixels to standard sRGB.") {
                 if format == .webp {
-                    Text("sRGB (WebP)").foregroundStyle(AOMColor.textSecondary)
+                    Text("sRGB (WebP)").foregroundStyle(AOMColor.textGuide)
                 } else {
                     AOMPopUp("Color Profile", selection: $colorProfile, CaptureColorProfile.allCases) { Text($0.title).tag($0.rawValue) }
                 }

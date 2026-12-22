@@ -224,7 +224,7 @@ struct UninstallSentinelCard: View {
                 .aomText(AOMFont.headline, AOMColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             Text(question.detail)
-                .aomText(AOMFont.callout, AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: AOMSpace.x2) {
                 Button("Ignore \(offer.name)") { choose(.ignore) }

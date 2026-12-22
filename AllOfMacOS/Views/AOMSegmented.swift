@@ -56,7 +56,7 @@ private struct AOMSegmentedTrack<Value: Hashable, Options: View>: View {
     @Namespace private var thumb
     @Environment(\.controlSize) private var size
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -128,7 +128,7 @@ private struct AOMFieldBody<Field: View>: View {
     @FocusState private var focused: Bool
     @Environment(\.controlSize) private var size
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {

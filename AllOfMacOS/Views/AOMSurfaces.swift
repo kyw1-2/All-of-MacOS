@@ -339,7 +339,7 @@ struct AOMKeycap: View {
 
     // 7.38: the colours and the border as typed values; as one chain the
     // body took 0.24 s to type-check.
-    private var textColor: Color { onSelection ? Color.white.opacity(0.92) : AOMColor.textSecondary }
+    private var textColor: Color { onSelection ? Color.white.opacity(0.92) : AOMColor.textGuide }
     private var fill: Color { onSelection ? Color.white.opacity(0.18) : AOMColor.sunken }
     private var border: Color {
         onSelection ? Color.white.opacity(0.35)

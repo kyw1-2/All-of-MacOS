@@ -141,7 +141,7 @@ struct AOMLauncherWindowDetail: View {
         } else {
             VStack(spacing: 10) {
                 Image(systemName: layoutID.contains("pin") || layoutID.contains("Pin") ? "pin.circle" : "rectangle.stack")
-                    .aomText(.system(size: AOMDisplaySize.glyph, weight: .light), AOMCraftColor.inkTertiary)
+                    .aomText(.system(size: AOMDisplaySize.glyph), AOMColor.textSecondary)
                 Text(title).font(AOMFont.section).foregroundStyle(AOMCraftColor.ink)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

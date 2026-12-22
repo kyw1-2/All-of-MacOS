@@ -142,7 +142,7 @@ final class AOMMenuInteractionTests: XCTestCase {
     func testRevealHintsRespectTheTwoDifferentGestures() {
         XCTAssertFalse(MenuBarHeadline.revealHint(hidden: 2, always: 0).contains("Show All"))
         XCTAssertTrue(MenuBarHeadline.revealHint(hidden: 0, always: 2).contains("⌥-click"))
-        XCTAssertFalse(MenuBarHeadline.revealHint(hidden: 0, always: 2).contains("Click ❮"))
+        XCTAssertFalse(MenuBarHeadline.revealHint(hidden: 0, always: 2).contains("Click the hide arrow"))
         let both = MenuBarHeadline.revealHint(hidden: 6, always: 3)
         XCTAssertTrue(both.contains("6 hidden"))
         XCTAssertTrue(both.contains("3 always hidden"))

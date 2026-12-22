@@ -146,7 +146,7 @@ struct AnnotationBackgroundPanel: View {
                 .help(selectedPresetID == nil ? "Choose or save a preset first"
                                               : "New screenshots open with this background")
             if let auto = store.autoApplyPreset, auto.id != selectedPresetID {
-                Text("Auto-applied: \(auto.name)").font(AOMFont.caption).foregroundStyle(.secondary)
+                Text("Auto-applied: \(auto.name)").font(AOMFont.caption).foregroundStyle(.aomGuide)
             }
         }
     }
@@ -209,9 +209,9 @@ struct AnnotationBackgroundPanel: View {
                     .buttonStyle(.link).font(AOMFont.caption)
             }
             if on(.gradient) && background.gradientPreset == .custom {
-                Text("From").font(AOMFont.caption).foregroundStyle(.secondary)
+                Text("From").font(AOMFont.caption).foregroundStyle(.aomGuide)
                 swatches(selection: background.gradientStart) { color in change { $0.gradientStart = color } }
-                Text("To").font(AOMFont.caption).foregroundStyle(.secondary)
+                Text("To").font(AOMFont.caption).foregroundStyle(.aomGuide)
                 swatches(selection: background.gradientEnd) { color in change { $0.gradientEnd = color } }
             }
         }
@@ -220,7 +220,7 @@ struct AnnotationBackgroundPanel: View {
     private var wallpaperSection: some View {
         section("Wallpapers") {
             if wallpapers.isEmpty {
-                Text("No system desktop pictures found.").font(AOMFont.caption).foregroundStyle(.secondary)
+                Text("No system desktop pictures found.").font(AOMFont.caption).foregroundStyle(.aomGuide)
             } else {
                 LazyVGrid(columns: grid, spacing: 6) {
                     ForEach(showsAllWallpapers ? wallpapers : Array(wallpapers.prefix(12))) { wallpaper in
@@ -350,7 +350,7 @@ struct AnnotationBackgroundPanel: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(AOMFont.caption).fontWeight(.semibold).foregroundStyle(.secondary)
+            Text(title).font(AOMFont.caption).fontWeight(.semibold).foregroundStyle(.aomGuide)
             content()
         }
     }
@@ -401,7 +401,7 @@ struct AnnotationBackgroundPanel: View {
                 Text(title).font(AOMFont.caption)
                 Spacer()
                 Text("\(Int(value.wrappedValue.rounded())) \(unit)").font(AOMFont.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.aomGuide)
             }
             Slider(value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = CGFloat($0) }),
                    in: Double(range.lowerBound)...Double(range.upperBound)) { editing in

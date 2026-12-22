@@ -31,7 +31,7 @@ struct ConnectionsView: View {
                     Section {
                         ForEach(map.events.prefix(20)) { event in
                             HStack {
-                                Text(event.date, style: .time).font(AOMFont.timestamp).foregroundStyle(AOMColor.textSecondary)
+                                Text(event.date, style: .time).font(AOMFont.timestamp).foregroundStyle(AOMColor.textGuide)
                                 Text(event.process).font(AOMFont.callout.weight(.medium))
                                 Image(systemName: "arrow.right").font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary).accessibilityLabel("to")
                                 Text(event.remote).font(AOMFont.mono)
@@ -58,9 +58,9 @@ struct ConnectionsView: View {
                         } label: {
                             HStack {
                                 Text(process.name).font(AOMFont.callout.weight(.medium))
-                                Text("\(process.pid)").font(AOMFont.timestamp).foregroundStyle(AOMColor.textSecondary)
+                                Text("\(process.pid)").font(AOMFont.timestamp).foregroundStyle(AOMColor.textGuide)
                                 Spacer()
-                                Text("\(process.connections.count)").font(AOMFont.timestamp).foregroundStyle(AOMColor.textSecondary)
+                                Text("\(process.connections.count)").font(AOMFont.timestamp).foregroundStyle(AOMColor.textGuide)
                                     .accessibilityLabel("\(process.connections.count) connections")
                                 Button("Quit") { map.quit(pid: process.pid, started: process.started, name: process.name) }.controlSize(.small)
                                     .disabled(process.pid == Int(ProcessInfo.processInfo.processIdentifier))
@@ -98,7 +98,7 @@ struct BluetoothBatteriesView: View {
             }
             if batteries.devices.isEmpty {
                 Text(batteries.lastRead == nil ? "Reading…" : "No Bluetooth devices report a battery level.")
-                    .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             }
             ForEach(batteries.devices) { device in
                 HStack(spacing: 10) {

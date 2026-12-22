@@ -10,7 +10,7 @@ struct AOMContextSwitcher: View {
     /// The icon rail: a click goes to the next context.
     var rail = false
     @ObservedObject private var store = AOMContextStore.shared
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     private var current: AOMContextKind { store.state.current }
     private var stateWord: String { store.state.isAuto ? "auto" : "chosen" }

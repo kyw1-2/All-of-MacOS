@@ -116,7 +116,7 @@ struct AddTriggerSheet: View {
                             .aomText(AOMFont.title.weight(.semibold), AOMColor.text)
                             .accessibilityAddTraits(.isHeader)
                         Text(Self.railDetail(category))
-                            .aomText(AOMFont.callout, AOMColor.textSecondary)
+                            .aomText(AOMFont.callout, AOMColor.textGuide)
                     }
                     switch category {
                     case .trackpad:
@@ -161,7 +161,7 @@ struct AddTriggerSheet: View {
                 // Why Add is unavailable, in words (HIG Feedback #109).
                 if category != .normalMouse, let reason = missingReason {
                     Label(reason, systemImage: "info.circle")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -379,7 +379,7 @@ struct AddTriggerSheet: View {
     private var sequenceRecorder: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Text(sequenceStrokes.isEmpty ? "No steps recorded" : sequenceStrokes.map(\.displayName).joined(separator: " → "))
-                .aomText(AOMFont.body.monospaced(), sequenceStrokes.isEmpty ? AOMColor.textSecondary : AOMColor.text)
+                .aomText(AOMFont.body.monospaced(), sequenceStrokes.isEmpty ? AOMColor.textGuide : AOMColor.text)
                 .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
                 .background(AOMColor.raised, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
@@ -425,7 +425,7 @@ struct AddTriggerSheet: View {
                     AOMShortcutKeys(shortcut: shortcut)
                 } else {
                     Text(keyboardMonitor.isMonitoring ? "Press a key combination…" : "No shortcut recorded")
-                        .aomText(AOMFont.body, AOMColor.textSecondary)
+                        .aomText(AOMFont.body, AOMColor.textGuide)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
@@ -595,7 +595,7 @@ struct AddTriggerSheet: View {
             }
             if systemEventKind == "micOn" || systemEventKind == "micOff" {
                 AOMSettingRow("Microphone", help: "Watches the default input device. Any app counts, including a call, a dictation or a recording. Pair it with Run Scene to set up for meetings.") {
-                    Text("Default input").foregroundStyle(AOMColor.textSecondary)
+                    Text("Default input").foregroundStyle(AOMColor.textGuide)
                 }
             }
             if systemEventKind == "variable" {

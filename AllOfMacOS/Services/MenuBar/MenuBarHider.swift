@@ -60,7 +60,7 @@ final class MenuBarHider: NSObject {
         guard toggle == nil else { return }
         native = MenuBarNativeHiding.isAvailable
         // 7.10: Bartender's click / scroll / hover on empty menu bar space —
-        // started once ❮ exists (Gemini 7.10: before it, nothing was installed).
+        // started once the hide arrow exists (Gemini 7.10: before it, nothing was installed).
         defer { MenuBarTriggers.shared.start() }
         if native { startNative(); return }
         // Items are added right to left, so the chevron comes first and the
@@ -85,7 +85,7 @@ final class MenuBarHider: NSObject {
             startCollapse = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
         } else {
-            GestureHUD.shared.show(title: "Menu Bar Hider", detail: "⌘-drag the items to hide left of the new divider, then click the chevron.")
+            GestureHUD.shared.show(title: "Menu Bar Hider", detail: "⌘-drag the items to hide left of the new divider, then click the hide arrow.")
         }
     }
 
@@ -123,7 +123,7 @@ final class MenuBarHider: NSObject {
 
     fileprivate func checkChevronSurvived() {
         guard native, isCollapsed, MenuBarNativeHiding.shared.isHolding else { return }
-        // A full-screen app or "automatically hide the menu bar" moves ❮ off
+        // A full-screen app or "automatically hide the menu bar" moves the hide arrow off
         // screen too; look again once the menu bar is back (Gemini 7.10).
         if let screen = NSScreen.screens.first, screen.visibleFrame.maxY >= screen.frame.maxY - 1 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MenuBarHider.shared.checkChevronSurvived() }
@@ -133,7 +133,7 @@ final class MenuBarHider: NSObject {
         MenuBarNativeHiding.shared.release()
         isCollapsed = false
         updateAppearance()
-        GestureHUD.shared.show(title: "Menu Bar", detail: "macOS hid AOM's own ❮ as well, so everything is shown again. Keep All of MacOS in /Applications.")
+        GestureHUD.shared.show(title: "Menu Bar", detail: "macOS hid the hide arrow as well, so everything is shown again. Keep All of MacOS in /Applications.")
     }
 
     /// The sections hidden in each state (native).
@@ -295,17 +295,17 @@ final class MenuBarHider: NSObject {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: revealModeKey) }
     }
 
-    /// Hover reveal (on ❮ or on empty menu bar space) — one setting, in `MenuBarPrefs`.
+    /// Hover reveal (on the hide arrow or on empty menu bar space) — one setting, in `MenuBarPrefs`.
     static var hoverReveal: Bool {
         get { MenuBarPrefs.showOnHover }
         set { MenuBarPrefs.showOnHover = newValue; MenuBarTriggers.shared.reconfigure() }
     }
 
-    /// "Hide again after" choices, shared by Settings and ❮'s menu.
+    /// "Hide again after" choices, shared by Settings and the hide arrow's menu.
     static let rehideChoices: [Double] = [0, 5, 10, 15, 30, 60]
 
     var isRunning: Bool { toggle != nil }
-    /// Whether macOS draws the chevron now (the self-test checks AOM's own ❮ survives a hide).
+    /// Whether macOS draws the chevron now (the self-test checks AOM's own hide arrow survives a hide).
     var chevronOnScreen: Bool { toggle?.button?.window?.occlusionState.contains(.visible) ?? false }
     /// The chevron's window (AppKit coordinates), to put the bar under it.
     var toggleWindowFrame: CGRect? { toggle?.button?.window?.frame }
@@ -391,7 +391,7 @@ final class MenuBarHider: NSObject {
         item.button?.imageScaling = .scaleProportionallyDown
         item.button?.appearsDisabled = true
         item.button?.alphaValue = 0.55
-        item.button?.toolTip = "Items left of this fainter line stay hidden until you ⌥-click the chevron"
+        item.button?.toolTip = "Items left of this fainter line stay hidden until you ⌥-click the hide arrow"
         always = item
     }
 
@@ -404,7 +404,7 @@ final class MenuBarHider: NSObject {
             // Both dividers show, held open, so the new one can be ⌘-dragged (Gemini 7.6).
             expand(all: true, holdOpen: true)
             if announce {
-                GestureHUD.shared.show(title: "Always-Hidden Section", detail: "⌘-drag items left of the new fainter divider; they stay hidden until you ⌥-click the chevron. Click the chevron when you're done.")
+                GestureHUD.shared.show(title: "Always-Hidden Section", detail: "⌘-drag items left of the new fainter divider; they stay hidden until you ⌥-click the hide arrow. Click the hide arrow when you're done.")
             }
         } else {
             if let always { NSStatusBar.system.removeStatusItem(always) }
@@ -413,7 +413,7 @@ final class MenuBarHider: NSObject {
         }
     }
 
-    /// Right-click on ❮ (Bartender's menu bar item menu).
+    /// Right-click on the hide arrow (Bartender's menu bar item menu).
     private func showOptions() {
         let menu = NSMenu()
         func add(_ title: String, _ action: Selector, on: Bool? = nil, enabled: Bool = true) {
@@ -498,7 +498,7 @@ final class MenuBarHider: NSObject {
             guard let self, self.always != nil, !self.isCollapsed, !self.showsAll else { return }
             guard !Self.chevronVisible(self.toggle?.button?.window) else { return }
             self.setAlwaysSection(false)
-            GestureHUD.shared.show(title: "Always-Hidden Section Off", detail: "On this display it pushed the chevron off the menu bar, so AOM went back to one section.")
+            GestureHUD.shared.show(title: "Always-Hidden Section Off", detail: "On this display it pushed the hide arrow off the menu bar, so AOM went back to one section.")
         }
         visibilityCheck = check
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: check)
@@ -531,7 +531,7 @@ final class MenuBarHider: NSObject {
             updateAppearance()
             MenuBarNativeHiding.shared.hide([.hidden, .alwaysHidden]) { ok in
                 guard !ok else {
-                    // Fail-safe (measured on 27.3): if macOS hid AOM's own ❮ too
+                    // Fail-safe (measured on 27.3): if macOS hid AOM's own hide arrow too
                     // (it moves a hidden item's window off screen), nothing could
                     // bring the icons back — so show everything again.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
@@ -555,7 +555,7 @@ final class MenuBarHider: NSObject {
         let toggleX = toggle.button?.window?.frame.minX
         guard Self.canCollapse(dividerMinX: dividerX, toggleMinX: toggleX) else {
             if !quiet || dividerX != nil {
-                GestureHUD.shared.show(title: "Menu Bar Hider", detail: "⌘-drag the divider back to the left of the chevron, then click the chevron.")
+                GestureHUD.shared.show(title: "Menu Bar Hider", detail: "⌘-drag the divider back to the left of the hide arrow, then click the hide arrow.")
             }
             updateAppearance()
             return

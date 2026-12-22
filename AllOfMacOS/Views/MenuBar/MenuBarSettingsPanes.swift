@@ -10,7 +10,7 @@ import SwiftUI
 // same labels where AOM does the same thing.
 
 /// A settings value written through on change and read again whenever the
-/// defaults change (❮'s right-click menu changes some of the same settings).
+/// defaults change (the hide arrow's right-click menu changes some of the same settings).
 private struct Pref<Value: Equatable>: DynamicProperty {
     @State private var value: Value
     private let read: () -> Value
@@ -58,7 +58,7 @@ struct MenuBarGeneralPane: View {
 
     var body: some View {
         AOMSection("Hiding") {
-            AOMToggleRow("Hide menu bar icons", detail: on ? "❮ in the menu bar shows and hides them" : "Off — every icon stays in the menu bar",
+            AOMToggleRow("Hide menu bar icons", detail: on ? "The hide arrow in the menu bar shows and hides them" : "Off — every icon stays in the menu bar",
                          symbol: "eye.slash",
                          isOn: Binding(get: { modules.isOn(.menuBarHider) }, set: { _ = modules.set(.menuBarHider, on: $0) }))
             AOMSettingRow("Right now", symbol: "hand.tap") {
@@ -71,7 +71,7 @@ struct MenuBarGeneralPane: View {
             .disabled(!on)
         }
         AOMSection("Show Hidden Menu Bar Items When:") {
-            AOMSettingRow("Clicking ❮ in the menu bar", detail: "Always on · ⌥-click shows Always Hidden too", symbol: "chevron.left") {
+            AOMSettingRow("Clicking the hide arrow in the menu bar", detail: "Always on · ⌥-click shows Always Hidden too", symbol: "chevron.left") {
                 Image(systemName: "checkmark").foregroundStyle(AOMColor.textTertiary)
             }
             AOMToggleRow("Click on empty menu bar space", symbol: "cursorarrow.click", isOn: click.binding)
@@ -206,7 +206,7 @@ struct MenuBarBarPane: View {
         AOMSection("Behaviour") {
             AOMToggleRow("Show hidden icons in the Bar", detail: "Instead of swapping them into the menu bar (also in General)",
                          symbol: "menubar.dock.rectangle", isOn: bar.binding)
-            AOMToggleRow("Show the Bar at the mouse", detail: "Otherwise under ❮", symbol: "cursorarrow", isOn: atMouse.binding)
+            AOMToggleRow("Show the Bar at the mouse", detail: "Otherwise under the hide arrow", symbol: "cursorarrow", isOn: atMouse.binding)
             AOMToggleRow("Hide the Bar when your pointer leaves it", symbol: "rectangle.portrait.and.arrow.right", isOn: autohide.binding)
             AOMSettingRow("After", symbol: "timer", indent: true) {
                 AOMPopUp("After", selection: leave.binding, [0.5, 1, 2, 3, 5], id: \.self) { Text("\($0.formatted()) s").tag($0) }
@@ -538,7 +538,7 @@ struct MenuBarWeatherPane: View {
                     }
                 }
                 Text("Untick everything for the icon alone. A long line drops its last items first; the tooltip and the weather menu show all of it.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
         }
     }

@@ -232,7 +232,7 @@ struct ScratchpadView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(answers, id: \.line) { answer in
                         HStack {
-                            Text(answer.expression).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                            Text(answer.expression).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                             Spacer()
                             Text("= " + answer.answer).font(AOMFont.body.monospacedDigit().weight(.semibold)).textSelection(.enabled)
                         }

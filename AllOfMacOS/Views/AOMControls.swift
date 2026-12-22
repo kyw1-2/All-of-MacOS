@@ -94,7 +94,7 @@ private struct AOMButtonBody: View {
     @Environment(\.menuIndicatorVisibility) private var menuIndicator
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
@@ -242,7 +242,7 @@ struct AOMRowSlider: View {
                 .accessibilityLabel(title)
                 .accessibilityValue(format(value))
             Text(format(value))
-                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textSecondary)
+                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                 .lineLimit(1)
                 .frame(width: AOMRowControlMetrics.valueWidth, alignment: .trailing)
                 .accessibilityHidden(true)

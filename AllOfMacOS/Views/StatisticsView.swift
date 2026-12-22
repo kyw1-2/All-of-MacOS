@@ -999,7 +999,7 @@ struct StatisticsView: View {
                 Text("\(all.filter(\.isEnabled).count) of \(all.count)")
                     .font(AOMFont.body)
                     .monospacedDigit()
-                    .foregroundStyle(AOMColor.textSecondary)
+                    .foregroundStyle(AOMColor.textGuide)
             }
             .accessibilityElement(children: .combine)
         }
@@ -1018,7 +1018,7 @@ struct StatisticsView: View {
             Text(value)
                 .font(AOMFont.body)
                 .monospacedDigit()
-                .foregroundStyle(AOMColor.textSecondary)
+                .foregroundStyle(AOMColor.textGuide)
         }
         .accessibilityElement(children: .combine)
     }
@@ -1053,7 +1053,7 @@ private struct GestureStatRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
             Text("\(rank)")
-                .aomText(AOMFont.headline.monospacedDigit(), AOMColor.textSecondary)
+                .aomText(AOMFont.headline.monospacedDigit(), AOMColor.textGuide)
                 .frame(width: StatisticsMetrics.rankColumn, alignment: .trailing)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {

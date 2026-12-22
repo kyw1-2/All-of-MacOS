@@ -467,7 +467,7 @@ struct FolderRulesListColumn: View {
                         .font(AOMFont.callout)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if rules.isEmpty {
-                    Text("No rules").font(AOMFont.callout).foregroundStyle(.secondary)
+                    Text("No rules").font(AOMFont.callout).foregroundStyle(.aomGuide)
                 }
             }
             Spacer(minLength: 0)

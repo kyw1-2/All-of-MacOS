@@ -155,7 +155,7 @@ struct ClipboardSettingsView: View {
                         Text("\(store.settings.maxEntries.formatted()) items")
                             .font(AOMFont.body)
                             .monospacedDigit()
-                            .foregroundStyle(AOMColor.textSecondary)
+                            .foregroundStyle(AOMColor.textGuide)
                             .accessibilityHidden(true)
                         Stepper("Maximum history: \(store.settings.maxEntries) items", value: Binding(
                             get: { store.settings.maxEntries },

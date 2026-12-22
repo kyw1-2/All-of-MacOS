@@ -1022,9 +1022,9 @@ struct FilesShelfView: View {
             // One Text with inline symbols: a borderless menu's label draws a
             // single image, so a separate chevron after a pin was dropped.
             let name = store.shelves.count > 1 || active.name != FilesShelfLibrary.defaultName ? active.name : "Drop Shelf"
-            (active.pinned ? Text("\(Image(systemName: "pin.fill")) ").font(AOMFont.caption).foregroundColor(AOMColor.textSecondary) : Text(""))
+            (active.pinned ? Text("\(Image(systemName: "pin.fill")) ").font(AOMFont.caption).foregroundColor(AOMColor.textGuide) : Text(""))
                 + Text(name).font(AOMFont.headline).foregroundColor(AOMColor.text)
-                + Text(" \(Image(systemName: "chevron.down"))").font(AOMFont.badge.weight(.semibold)).foregroundColor(AOMColor.textSecondary)
+                + Text(" \(Image(systemName: "chevron.down"))").font(AOMFont.badge.weight(.semibold)).foregroundColor(AOMColor.textGuide)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -1047,7 +1047,7 @@ struct FilesShelfView: View {
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(model.isTargeted ? AOMColor.accent : AOMColor.textTertiary)
                 Text("Drag files here to hold them while you switch apps or desktops.")
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }

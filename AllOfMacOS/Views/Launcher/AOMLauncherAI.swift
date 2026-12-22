@@ -186,7 +186,7 @@ struct AOMMarkdownView: View {
             }
         case .quote(let body):
             HStack(alignment: .top, spacing: 10) {
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(AOMCraftColor.inkTertiary).frame(width: 3)
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(AOMColor.textSecondary).frame(width: 3)
                 Text(AOMMarkdown.inline(body))
                     .aomText(.system(size: fontSize), AOMCraftColor.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -223,7 +223,7 @@ private struct AOMCodeBlock: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(language.isEmpty ? "code" : language)
-                    .aomText(.system(.callout, design: .monospaced).weight(.medium), AOMCraftColor.inkTertiary)
+                    .aomText(.system(.callout, design: .monospaced).weight(.medium), AOMCraftColor.inkSecondary)
                 Spacer()
                 Button {
                     let board = NSPasteboard.general
@@ -285,18 +285,20 @@ private struct AOMMarkdownTable: View {
 // MARK: - Provider marks
 
 extension AOMAIProvider {
-    /// Each provider's tint (not a logo).
-    var tint: Color {
+    var ink: AOMInk {
         switch self {
-        case .apple: return Color(nsColor: NSColor(srgbRed: 0.62, green: 0.36, blue: 0.95, alpha: 1))
-        case .anthropic, .claudeCode: return Color(nsColor: NSColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1))
-        case .localProxy: return Color(nsColor: NSColor(srgbRed: 0.10, green: 0.62, blue: 0.62, alpha: 1))
-        case .openAI, .codex: return Color(nsColor: NSColor(srgbRed: 0.30, green: 0.32, blue: 0.36, alpha: 1))
-        case .deepSeek: return Color(nsColor: NSColor(srgbRed: 0.30, green: 0.42, blue: 1.0, alpha: 1))
-        case .ollama: return Color(nsColor: NSColor(srgbRed: 0.42, green: 0.44, blue: 0.48, alpha: 1))
-        case .deepSeekHarness: return Color(nsColor: NSColor(srgbRed: 0.18, green: 0.36, blue: 0.92, alpha: 1))
+        case .apple: return AOMProviderInk.apple
+        case .anthropic, .claudeCode: return AOMProviderInk.anthropic
+        case .localProxy: return AOMProviderInk.localProxy
+        case .openAI, .codex: return AOMProviderInk.openAI
+        case .deepSeek: return AOMProviderInk.deepSeek
+        case .ollama: return AOMProviderInk.ollama
+        case .deepSeekHarness: return AOMProviderInk.harness
         }
     }
+
+    /// Each provider's tint (not a logo).
+    var tint: Color { ink.color }
 
     /// The symbol, falling back when this macOS lacks it.
     var resolvedSymbol: String {
@@ -313,16 +315,7 @@ struct AOMAIProviderGlyph: View {
         Image(systemName: provider.resolvedSymbol)
             .aomText(.system(size: size * 0.5, weight: .semibold), .white)
             .frame(width: size, height: size)
-            .background {
-                if provider == .apple {
-                    shape.fill(LinearGradient(colors: [Color(nsColor: NSColor(srgbRed: 1.0, green: 0.42, blue: 0.55, alpha: 1)),
-                                                       provider.tint,
-                                                       Color(nsColor: NSColor(srgbRed: 0.25, green: 0.55, blue: 1.0, alpha: 1))],
-                                              startPoint: .topLeading, endPoint: .bottomTrailing))
-                } else {
-                    shape.fill(provider.tint)
-                }
-            }
+            .background(provider.tint, in: shape)
             .overlay(shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
             .accessibilityHidden(true)
     }
@@ -447,7 +440,7 @@ struct AOMAITranscriptView: View {
         case .user:
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "person.crop.circle.fill")
-                    .aomText(AOMFont.pageTitle.weight(.regular), AOMCraftColor.inkTertiary)
+                    .aomText(AOMFont.pageTitle.weight(.regular), AOMColor.textSecondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(message.text)
@@ -486,7 +479,7 @@ struct AOMAITranscriptView: View {
                             }
                         } label: {
                             Image(systemName: "doc.on.doc").font(AOMFont.caption.weight(.medium))
-                                .foregroundStyle(AOMCraftColor.inkTertiary)
+                                .foregroundStyle(AOMColor.textSecondary)
                                 .frame(width: 22, height: 20)
                         }
                         .buttonStyle(.plain)
@@ -546,7 +539,7 @@ struct AOMThinkingDots: View {
                 }
             }
             Text(label)
-                .aomText(AOMFont.callout, AOMCraftColor.inkTertiary)
+                .aomText(AOMFont.callout, AOMCraftColor.inkSecondary)
         }
         .accessibilityLabel(label)
     }
@@ -626,7 +619,7 @@ struct AOMAIReceiptLine: View {
                     .fixedSize(horizontal: false, vertical: expanded)
                     .multilineTextAlignment(.leading)
             }
-            .aomText(AOMFont.caption, AOMCraftColor.inkTertiary)
+            .aomText(AOMFont.caption, AOMCraftColor.inkSecondary)
         }
         .buttonStyle(.plain)
         .help(receipt.line)

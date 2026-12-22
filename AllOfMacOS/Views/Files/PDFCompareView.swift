@@ -227,7 +227,7 @@ private struct PDFComparePane: View {
                 HStack(spacing: AOMSpace.x2) {
                     Spacer()
                     Text("Page \(page + 1) of \(count)").font(AOMFont.callout).monospacedDigit()
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .foregroundStyle(AOMColor.textGuide)
                     ControlGroup {
                         Button { model.step(side, by: -1) } label: { Label("Previous Page", systemImage: "chevron.up") }
                             .disabled(page == 0)
@@ -247,7 +247,7 @@ private struct PDFComparePane: View {
                     AOMNotice(.error, "Can't Read This PDF", detail: problem).padding(AOMSpace.x4)
                 } else if pane.locked {
                     VStack(spacing: AOMSpace.x3) {
-                        Image(systemName: "lock.doc").font(AOMFont.pageDisplay.weight(.light)).foregroundStyle(AOMColor.textSecondary)
+                        Image(systemName: "lock.doc").font(AOMFont.pageDisplay.weight(.regular)).foregroundStyle(AOMColor.textSecondary)
                         Text("This PDF needs its password").font(AOMFont.section)
                         HStack {
                             SecureField("Password", text: $password).frame(width: 200)

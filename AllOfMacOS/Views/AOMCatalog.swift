@@ -45,13 +45,13 @@ struct AOMCatalogRow<Badge: View>: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-                    Text(title)
+                    Text(guide: title)
                         .aomText(AOMFont.headline, AOMColor.text)
                         .fixedSize(horizontal: false, vertical: true)
                     if let note { AOMStatusPill(note, tone: .info) }
                 }
-                Text(detail)
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                Text(guide: detail)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                 if let footnote {
                     Text(footnote).aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)

@@ -102,7 +102,7 @@ private struct AOMPopUpButtonBody: View {
     @State private var hovering = false
     @Environment(\.controlSize) private var size
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {

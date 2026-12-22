@@ -476,18 +476,18 @@ struct AOMMenuEditorView: View {
             switch entry.kind {
             case .separator:
                 Rectangle().fill(AOMColor.hairline).frame(height: 1).frame(maxWidth: .infinity)
-                Text("Separator").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                Text("Separator").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             case .group:
                 Image(systemName: "folder").frame(width: 18)
                 Text(entry.title ?? "Group").fontWeight(.medium)
-                Text("\(entry.children?.count ?? 0)").font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary)
+                Text("\(entry.children?.count ?? 0)").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer()
             case .command:
                 let command = entry.command.flatMap { index[$0] }
                 Image(systemName: command?.symbol ?? "questionmark.circle").frame(width: 18)
                     .foregroundStyle(command == nil ? AOMColor.warningText : AOMColor.textSecondary)
                 Text(entry.title ?? command?.title ?? "Missing command").lineLimit(1)
-                    .foregroundStyle(command == nil ? AOMColor.textTertiary : AOMColor.text)
+                    .foregroundStyle(command == nil ? AOMColor.textGuide : AOMColor.text)
                 if entry.title != nil, let command { Text(command.title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1) }
                 Spacer()
             }

@@ -978,7 +978,7 @@ private struct AppAudioMixerView: View {
                     .imageScale(.small)
                     .foregroundStyle(AOMColor.textSecondary)
                 Text("Output effects").font(AOMFont.headline)
-                Text(outputEffectsSummary).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1)
+                Text(outputEffectsSummary).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, AOMSpace.x3)

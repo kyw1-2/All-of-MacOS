@@ -85,14 +85,14 @@ struct FolderRulesInspector: View {
                     .accessibilityLabel("\(FolderRulesText.sentence(condition)): \(verdict.spoken)")
                 }
                 if case .needsReview(let reason) = result.state {
-                    Text(reason).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    Text(reason).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if result.state == .willRun {
                     Text("Expected Result").font(AOMFont.headline)
                 }
                 ForEach(Array(FolderRulesPreviewRow.visibleSteps(result).enumerated()), id: \.offset) { _, step in
-                    Text(step).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    Text(step).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -111,7 +111,7 @@ struct FolderRulesInspector: View {
         let entries = Array(engine.activity.lazy.filter { $0.ruleID == rule.id }.prefix(8))
         if entries.isEmpty {
             Text("This rule hasn't acted on anything yet.")
-                .aomText(AOMFont.callout, AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
@@ -214,7 +214,7 @@ struct FolderRulesActivityRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.message)
-                    .aomText(compact ? AOMFont.callout : AOMFont.body, activity.undone ? AOMColor.textSecondary : AOMColor.text)
+                    .aomText(compact ? AOMFont.callout : AOMFont.body, activity.undone ? AOMColor.textGuide : AOMColor.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let detail = entry.detail, !detail.isEmpty {
@@ -228,7 +228,7 @@ struct FolderRulesActivityRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             AOMPageTimeline(every: 30) { context in
                 Text(AOMRelativeTime.string(activity.date, now: context.date))
-                    .aomText(AOMFont.timestamp, AOMColor.textTertiary)
+                    .aomText(AOMFont.timestamp, AOMColor.textGuide)
                     .lineLimit(1)
                     .fixedSize()
                     .help(activity.date.formatted(date: .abbreviated, time: .standard))
@@ -337,7 +337,7 @@ struct FolderRulesFolderView: View {
             // 7.46: the destructive step is a footer line, not a card of its own.
             HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
                 Text("Removes the folder and its rules from Folder Rules. Its files stay as they are.")
-                    .aomText(AOMFont.callout, AOMColor.textSecondary)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
                 Spacer(minLength: AOMSpace.x2)
                 Button("Stop Watching “\(folder.name)”…", role: .destructive) { model.removeFolder(folder.id, undoManager: undoManager) }
             }

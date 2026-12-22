@@ -348,7 +348,7 @@ struct ReferenceCardView: View {
     @State private var size: CGSize = .zero
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.aomReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     private var level: AOMApproachChrome.Level {
@@ -423,7 +423,7 @@ struct ReferenceCardView: View {
         case .link(let url):
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Text(url.host ?? url.absoluteString).aomText(AOMFont.headline, AOMColor.text).lineLimit(1)
-                Text(url.absoluteString).aomText(AOMFont.callout, AOMColor.textSecondary).lineLimit(3).textSelection(.enabled)
+                Text(url.absoluteString).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(3).textSelection(.enabled)
                 HStack {
                     Text("The page is not loaded until you open it.").aomText(AOMFont.caption, AOMColor.textGuide)
                     Spacer()

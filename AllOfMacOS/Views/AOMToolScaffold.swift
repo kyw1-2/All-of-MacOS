@@ -134,7 +134,7 @@ struct AOMSourceWell: View {
     var placeholder = "Choose…"
     let choose: () -> Void
     @State private var hovering = false
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.aomContrast) private var contrast
 
     // 7.38: the name, symbol, border and texts as typed values, the label on
     // its own (0.7–1.2 s to type-check as one chain).
@@ -152,9 +152,9 @@ struct AOMSourceWell: View {
                 .aomText(AOMFont.body, AOMColor.textSecondary)
                 .frame(width: AOMIcon.row)
             VStack(alignment: .leading, spacing: 0) {
-                Text(role).font(AOMFont.badge).foregroundStyle(AOMColor.textTertiary)
+                Text(role).font(AOMFont.badge).foregroundStyle(AOMColor.textGuide)
                 Text(name)
-                    .aomText(AOMFont.body, url == nil ? AOMColor.textSecondary : AOMColor.text)
+                    .aomText(AOMFont.body, url == nil ? AOMColor.textGuide : AOMColor.text)
                     .lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 0)

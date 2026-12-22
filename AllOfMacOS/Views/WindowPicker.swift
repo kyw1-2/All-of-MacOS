@@ -184,7 +184,7 @@ private struct WindowCell: View {
                     .aomText(AOMFont.caption.weight(.medium), AOMColor.text)
                     .lineLimit(1).truncationMode(.middle)
                 Text("\(appName) · \(Int(window.frame.width))×\(Int(window.frame.height))")
-                    .font(AOMFont.badge.weight(.regular)).monospacedDigit().foregroundStyle(AOMColor.textSecondary)
+                    .font(AOMFont.badge.weight(.regular)).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                     .lineLimit(1)
             }
             .padding(AOMSpace.x2)

@@ -429,7 +429,7 @@ def check_fixture(folder, key, mode):
             raise ValueError(f"{prefix}: the selected draft drag handle is not fully visible: {drag}")
         timed = info.get("layout", {}).get("Menu Bar Timed Keep Awake", {})
         if (timed.get("fixture") is not True or timed.get("title", "").strip() != "Awake 18m" or
-                timed.get("accessibilityLabel") != "All of MacOS, Keep Awake, 18 minutes remaining"):
+                timed.get("accessibilityLabel") != "All of MacOS, Everyday context, Keep Awake, 18 minutes remaining"):
             raise ValueError(f"{prefix}: timed menu item receipt missing")
     if key in ("clipboard-pinboard-search", "capture-studio-list") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped library control: {facts}")

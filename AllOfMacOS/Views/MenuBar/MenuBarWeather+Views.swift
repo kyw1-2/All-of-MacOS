@@ -39,9 +39,9 @@ struct WeatherCityPicker: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Use \(city.label)")
             }
-            .overlay { if searching { ProgressView() } else if results.isEmpty { Text(problem == nil ? "Search for your city" : "").foregroundStyle(AOMColor.textSecondary) } }
+            .overlay { if searching { ProgressView() } else if results.isEmpty { Text(problem == nil ? "Search for your city" : "").foregroundStyle(AOMColor.textGuide) } }
             AOMFootnote("No location access: only the city name is sent", detail: "No location permission is used: only the name you type goes to Open-Meteo, and then the chosen city's coordinates.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textTertiary).fixedSize(horizontal: false, vertical: true)
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
         }
         .padding(AOMSpace.x4)
         .onAppear { focused = true }
@@ -95,7 +95,7 @@ struct WeatherMenuCard: View {
                 if let days = reading.days, days.count > 1 { weekly(days, now: reading) }
             } else {
                 Text(city == nil ? "Choose a city below to see the weather." : "No reading yet — Refresh when you're online.")
-                    .font(AOMFont.callout).foregroundStyle(.secondary)
+                    .font(AOMFont.callout).foregroundStyle(.aomGuide)
                     .padding(.vertical, 6)
             }
             footer
@@ -111,12 +111,12 @@ struct WeatherMenuCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(city?.name ?? "Weather").font(AOMFont.section).lineLimit(1)
             if let admin = city?.country, !admin.isEmpty {
-                Text(admin).font(AOMFont.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(admin).font(AOMFont.caption).foregroundStyle(.aomGuide).lineLimit(1)
             }
             Spacer(minLength: 4)
             if let reading {
                 Text(reading.fetchedAt.formatted(date: .omitted, time: .shortened))
-                    .font(AOMFont.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .font(AOMFont.caption.monospacedDigit()).foregroundStyle(.aomGuide)
                     .help("Updated")
             }
         }
@@ -134,7 +134,7 @@ struct WeatherMenuCard: View {
                 HStack(spacing: 8) {
                     if let high = reading.high { Text("↑ \(Int(high.rounded()))°") }
                     if let low = reading.low { Text("↓ \(Int(low.rounded()))°") }
-                    if let feels = reading.feelsLike { Text("Feels \(Int(feels.rounded()))°").foregroundStyle(.secondary) }
+                    if let feels = reading.feelsLike { Text("Feels \(Int(feels.rounded()))°").foregroundStyle(.aomGuide) }
                 }
                 .font(AOMFont.caption.weight(.medium).monospacedDigit())
             }
@@ -177,7 +177,7 @@ struct WeatherMenuCard: View {
             // nowhere (only a test read `trend`).
             if let trend = MenuBarWeather.trend(reading) {
                 Label(trend, systemImage: "clock.arrow.circlepath")
-                    .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), .secondary)
+                    .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), .aomGuide)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 2)
@@ -190,7 +190,7 @@ struct WeatherMenuCard: View {
             Image(systemName: chip.0).symbolRenderingMode(.multicolor).font(AOMFont.body).frame(width: 18)
             VStack(alignment: .leading, spacing: 0) {
                 Text(chip.1).font(AOMFont.callout.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.85)
-                Text(chip.2).font(AOMFont.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(chip.2).font(AOMFont.caption).foregroundStyle(.aomGuide).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -207,7 +207,7 @@ struct WeatherMenuCard: View {
                     // Now is the reading itself, so it matches the big number (Gemini 7.9).
                     let now = index == 0 ? reading : nil
                     Text(index == 0 ? "Now" : hourLabel(hour.time)).font(AOMFont.badge.weight(index == 0 ? .semibold : .regular))
-                        .foregroundStyle(index == 0 ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        .foregroundStyle(.aomInk(quiet: index != 0)).lineLimit(1).minimumScaleFactor(0.8)
                     WeatherGlyph(code: now?.code ?? hour.code, isDay: now?.isDay ?? hour.isDay, size: 13).frame(height: 16)
                     Text("\(Int((now?.temperature ?? hour.temperature).rounded()))°").font(AOMFont.caption.weight(.semibold).monospacedDigit())
                     Text(hour.rain.map { $0 >= 20 ? "\($0)%" : " " } ?? " ")
@@ -232,7 +232,7 @@ struct WeatherMenuCard: View {
                     Text(day.rain.map { $0 >= 20 ? "\($0)%" : "" } ?? "")
                         .font(AOMFont.badge.monospacedDigit()).foregroundStyle(AOMColor.blueText)
                         .frame(width: 28, alignment: .leading)
-                    Text("\(Int(day.low.rounded()))°").font(AOMFont.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("\(Int(day.low.rounded()))°").font(AOMFont.caption.monospacedDigit()).foregroundStyle(.aomGuide)
                         .frame(width: 30, alignment: .trailing)
                     WeatherRangeBar(low: day.low, high: day.high, lowest: lowest, highest: highest,
                                     current: index == 0 ? now.temperature : nil, fahrenheit: now.unit == .fahrenheit)
@@ -253,10 +253,10 @@ struct WeatherMenuCard: View {
             if let problem {
                 Label(problem.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(AOMColor.warningText).lineLimit(1)
             } else if let reading, Date().timeIntervalSince(reading.fetchedAt) > MenuBarWeather.maxAge {
-                Text("Last saved reading").foregroundStyle(.secondary)
+                Text("Last saved reading").foregroundStyle(.aomGuide)
             }
             Spacer(minLength: 4)
-            Text("Open-Meteo · CC BY 4.0").foregroundStyle(.tertiary)
+            Text("Open-Meteo · CC BY 4.0").foregroundStyle(.aomGuide)
         }
         .font(AOMFont.caption)
     }
@@ -355,19 +355,18 @@ struct WeatherGlyph: View {
         if scheme == .dark {
             symbol.symbolRenderingMode(.multicolor)
         } else {
-            symbol.symbolRenderingMode(.hierarchical).foregroundStyle(Self.tint(code: code, isDay: isDay))
+            symbol.symbolRenderingMode(.hierarchical).foregroundStyle(Self.ink(code: code, isDay: isDay).color)
         }
     }
 
-    static func tint(code: Int, isDay: Bool) -> Color {
+    static func ink(code: Int, isDay: Bool) -> AOMInk {
         switch code {
-        case 0, 1: return isDay ? Color.orange : Color.indigo
-        case 2: return isDay ? Color(red: 0.85, green: 0.55, blue: 0.15) : Color.indigo
-        case 3, 45, 48: return Color.gray
-        case 51...67, 80...82: return Color.blue
-        case 71...77, 85, 86: return Color.cyan
-        case 95...99: return Color.purple
-        default: return Color.secondary
+        case 0, 1: return isDay ? AOMWeatherInk.sun : AOMWeatherInk.moon
+        case 2: return isDay ? AOMWeatherInk.sunAndCloud : AOMWeatherInk.moon
+        case 51...67, 80...82: return AOMWeatherInk.rain
+        case 71...77, 85, 86: return AOMWeatherInk.snow
+        case 95...99: return AOMWeatherInk.storm
+        default: return AOMWeatherInk.cloud
         }
     }
 }

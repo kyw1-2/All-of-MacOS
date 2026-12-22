@@ -579,7 +579,7 @@ struct FilesAppRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(Self.name(for: bundleID)).font(AOMFont.body).foregroundStyle(AOMColor.text).lineLimit(1)
-                Text(bundleID).font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary).lineLimit(1).truncationMode(.middle)
+                Text(bundleID).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: AOMSpace.x2)
             AOMIconButton("minus.circle", label: "Stop excluding \(Self.name(for: bundleID))", action: remove)

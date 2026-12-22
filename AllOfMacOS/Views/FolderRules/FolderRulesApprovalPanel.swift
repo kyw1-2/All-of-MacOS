@@ -88,7 +88,7 @@ struct FolderRulesApprovalCard: View {
                 .aomText(AOMFont.headline, AOMColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             Text(detail)
-                .aomText(AOMFont.callout, AOMColor.textSecondary)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
             // 7.53.6 (Astra 7.53.5 review): every step the approval runs, in
             // order — not only the first one that asks.

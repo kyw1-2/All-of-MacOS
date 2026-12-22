@@ -26,7 +26,7 @@ enum MenuBarHotkeys {
         }
         var detail: String {
             switch self {
-            case .toggle: return "Like clicking ❮"
+            case .toggle: return "Like clicking the hide arrow"
             case .showAll: return "Always Hidden too"
             case .search: return "Type a name, ↩ opens it"
             case .navigate: return "The Bar with ← → and ↩"
@@ -83,7 +83,7 @@ enum MenuBarHotkeys {
             hider.toggleFromTrigger()
         case .showAll:
             guard hider.isRunning else { GestureHUD.shared.show(title: "Menu Bar", detail: "Turn on Hide icons in Menu Bar › General."); return }
-            // Pressed again while everything shows: hide again (a toggle, like ❮).
+            // Pressed again while everything shows: hide again (a toggle, like the hide arrow).
             if !hider.isCollapsed, hider.showsAll { hider.hideFromTrigger() } else { hider.revealFromTrigger(includeAlways: true) }
         case .search:
             AOMMenuShelfController.shared.show()

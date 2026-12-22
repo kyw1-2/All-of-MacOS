@@ -221,7 +221,7 @@ struct ArchiveToolView: View {
                         Spacer(minLength: AOMSpace.x2)
                         if !entry.isDirectory {
                             Text(ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
-                                .font(AOMFont.metric).foregroundStyle(AOMColor.textSecondary)
+                                .font(AOMFont.metric).foregroundStyle(AOMColor.textGuide)
                         }
                     }
                     .frame(minHeight: AOMSize.rowStandard)
@@ -264,7 +264,7 @@ struct ArchiveToolView: View {
                         Text(url.lastPathComponent).font(AOMFont.body).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: AOMSpace.x2)
                         Text(url.deletingLastPathComponent().lastPathComponent)
-                            .font(AOMFont.callout).foregroundStyle(AOMColor.textTertiary).lineLimit(1)
+                            .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                     }
                     .frame(minHeight: AOMSize.rowStandard)
                     .contextMenu { Button("Remove", role: .destructive) { model.sources.removeAll { $0 == url } } }
@@ -286,7 +286,7 @@ struct ArchiveToolView: View {
                 return true
             }
             HStack(spacing: AOMSpace.x2) {
-                Text("Password").font(AOMFont.body).foregroundStyle(AOMColor.textSecondary)
+                Text("Password").font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
                 SecureField(model.format.supportsPassword ? "Optional" : "Not for \(model.format.title)", text: $model.newPassword)
                     .textFieldStyle(.aom)
                     .frame(maxWidth: 260)

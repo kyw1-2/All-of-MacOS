@@ -630,15 +630,15 @@ struct BatchRenameSheet: View {
             }
             Grid(alignment: .leading, horizontalSpacing: AOMSpace.x2, verticalSpacing: AOMSpace.x2) {
                 GridRow {
-                    Text("Find").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    Text("Find").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     TextField("Text to replace (empty: the whole name)", text: $find).focused($focus, equals: .find)
                 }
                 GridRow {
-                    Text("New").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    Text("New").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     TextField("Replacement or name, e.g. {name} {n}", text: $template).focused($focus, equals: .template)
                 }
                 GridRow {
-                    Text("Start at").font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                    Text("Start at").font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     Stepper(value: $start, in: 0...99_999) { Text("\(start)").monospacedDigit() }
                         .fixedSize()
                 }
@@ -648,13 +648,13 @@ struct BatchRenameSheet: View {
             List(rows) { row in
                 HStack(spacing: AOMSpace.x2) {
                     Text(row.source.lastPathComponent)
-                        .foregroundStyle(AOMColor.textSecondary)
+                        .foregroundStyle(AOMColor.textGuide)
                         .lineLimit(1).truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "arrow.right").foregroundStyle(AOMColor.textTertiary).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(row.newName)
-                            .foregroundStyle(row.problem != nil ? AOMColor.dangerText : (row.changes ? AOMColor.text : AOMColor.textTertiary))
+                            .foregroundStyle(row.problem != nil ? AOMColor.dangerText : (row.changes ? AOMColor.text : AOMColor.textGuide))
                             .lineLimit(1).truncationMode(.middle)
                         if let problem = row.problem {
                             Text(problem).font(AOMFont.caption).foregroundStyle(AOMColor.dangerText)
@@ -724,7 +724,7 @@ struct PDFComparisonSheet: View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             Text("Compress “\(comparison.source.lastPathComponent)”").font(AOMFont.title).lineLimit(1).truncationMode(.middle)
             Text("Now \(SystemStatus.size(comparison.originalSize)). Save the one you want; it goes next to the original, which stays as it is.")
-                .font(AOMFont.callout).foregroundStyle(AOMColor.textSecondary)
+                .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(comparison.options) { option in
                 let saving = PDFComparison.saving(original: comparison.originalSize, compressed: option.size)

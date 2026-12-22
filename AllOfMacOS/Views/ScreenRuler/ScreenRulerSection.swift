@@ -50,7 +50,7 @@ struct ScreenRulerSection: View {
                         AOMShortcutKeys(shortcut: shortcut)
                     } else {
                         Text("None")
-                            .aomText(AOMFont.callout, AOMColor.textSecondary)
+                            .aomText(AOMFont.callout, AOMColor.textGuide)
                     }
                     Button("Change…") { showShortcutSettings() }
                         .accessibilityLabel("Change the Measure Screen shortcut")

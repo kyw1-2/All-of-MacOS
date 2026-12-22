@@ -473,7 +473,7 @@ struct CaptureStudioView: View {
             } else {
                 AOMInspectorSection("Capture", showsDivider: false) {
                     Text("Select a capture to see its size, file and where it is saved.")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
