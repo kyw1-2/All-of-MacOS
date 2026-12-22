@@ -122,6 +122,35 @@ jobs:
         # test runs in this suite rather than adding a conditional skip.
         run: python3 -I -B scripts/ci-remote-loopback.py --jobs "$JOBS"
 
+  # 9.2 (review of 9.1): the release configuration, compiled before a merge.
+  # 9.0.0 passed the suite, which is a debug build, and then failed to compile
+  # as the signed release: a view called what only a preview build has.
+  # test_preview_guards.py finds most of that in a second; this finds all of it.
+  release-compile:
+    needs: changes
+    if: github.event_name != 'push'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select build concurrency
+        run: echo "JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+      - name: Restore source modification times
+        run: bash scripts/ci-restore-mtimes.sh
+      - name: Cache the release build
+        uses: actions/cache@v4
+        with:
+          path: .build-release
+          key: spm-release-compile-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            spm-release-compile-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
+            spm-release-compile-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+      - name: Compile the release configuration
+        run: swift build -c release --scratch-path .build-release -j "$JOBS"
+
   # Ad-hoc packaging has its own scratch and no signing secrets. Overlap
   # compilation with the suite. The prerelease still requires the entire run.
   package:
