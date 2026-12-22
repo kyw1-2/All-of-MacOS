@@ -87,8 +87,12 @@ footer has its glyph. Increase Contrast turns the colour off, and the context is
 - *Lists, details and inspectors* are cards of their own on the page (`aomPaneCard`), 12 pt clear of the
   window's edges, and a list's headers scroll with it. No full-height column with a line beside it; the resizer is a handle that shows under the pointer.
 - *Menu bar panel*: 360 pt, up to three named pages (Now, System, Tools). Now opens with the same sky as Today: the
-  weather and the next eight hours. Tiles come in three sizes; while editing,
-  remove is at a tile's top left and resize at its bottom right. A value is always visible on its tile.
+  weather and the next eight hours. Tiles come in three sizes in rows of 88 pt (9.0-q; N013, N065); while editing,
+  remove is at a tile's top left and resize at its bottom right. A tile is one solid colour whatever it says: only its
+  round key takes the accent while on, and the state is always a word or a figure under the name, at every size. A
+  name takes two lines before it loses its middle, and is whole in the tip. A slider's knob and figure always show,
+  and Mute is a button beside the slider, never under its knob (the Volume tile, offered in Edit Controls; the mixer).
+  A reading's ring is one quiet blue while it is fine, orange or red with a warning glyph when it isn't.
 - *Launcher*: a large search line, scopes as words (All · Tools · Clips · Captures · Files · Actions, ⌘0–⌘5),
   results with an icon tile, Quick Keys, ⌃1–⌃9 for a numbered row, an action bar, and a compact form that shows
   only the search line until you type or press ↓. It also answers: a sum, a unit, "timer 10m", "qr …", "password 20".

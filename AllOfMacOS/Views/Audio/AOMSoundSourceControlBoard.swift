@@ -32,13 +32,13 @@ struct AOMOverdriveSlider: View {
                     .frame(width: 1.5, height: 12)
                     .offset(x: w * 0.6)
 
-                if isEnabled {
-                    Circle()
-                        .fill(Color.white)
-                        .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
-                        .frame(width: 14, height: 14)
-                        .offset(x: max(0, min(w - 14, w * pos - 7)))
-                }
+                // The knob always shows where the volume is, greyed where it
+                // can't be moved (9.0-q; N013).
+                Circle()
+                    .fill(isEnabled ? Color.white : AOMColor.textTertiary)
+                    .shadow(color: .black.opacity(isEnabled ? 0.22 : 0), radius: 2, y: 1)
+                    .frame(width: 14, height: 14)
+                    .offset(x: max(0, min(w - 14, w * pos - 7)))
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())

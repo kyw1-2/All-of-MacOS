@@ -55,8 +55,8 @@ public struct AOMPanelIcons: Equatable, Sendable {
     public func has(_ page: AOMPanelPage) -> Bool { page == .now || separate.contains(page) }
 }
 
-/// A tile's footprint on the 4-column grid: 1×1 (76 × 76, a round key),
-/// 2×1 (160 × 76) or 2×2 (160 × 160).
+/// A tile's footprint on the 4-column grid: 1×1 (76 × 88, a round key with
+/// its name and state), 2×1 (160 × 88) or 2×2 (160 × 184).
 public enum AOMTileSize: String, CaseIterable, Codable, Sendable {
     case unit, wide, large
 
@@ -90,7 +90,7 @@ public struct AOMTileLayout: Equatable, Sendable {
 
     /// Tiles the gallery offers, in its order.
     public static let available = ["memory", "snap", "saveCopies", "captureArea", "clipboard", "warmth",
-                                   "shelf", "keepAwake", "appAudio", "micMute", "recording",
+                                   "shelf", "volume", "keepAwake", "appAudio", "micMute", "recording",
                                    "mirror", "color", "cleaning"]
 
     /// The spec's default: Memory 2×2, Drag to Snap and Save Copies 2×1,
@@ -181,10 +181,11 @@ public struct AOMTileLayout: Equatable, Sendable {
     /// Rows the grid takes.
     public var rowCount: Int { placed().map { $0.row + $0.spec.size.rows }.max() ?? 0 }
 
-    /// A tile's frame for a unit and gap (76 and 8 by default: 4 × 76 + 3 × 8 = 328).
-    public static func frame(column: Int, row: Int, size: AOMTileSize, unit: CGFloat = 76, gap: CGFloat = 8) -> CGRect {
-        CGRect(x: CGFloat(column) * (unit + gap), y: CGFloat(row) * (unit + gap),
+    /// A tile's frame for a unit's width, a row's height and the gap (4 × 76 +
+    /// 3 × 8 = 328 wide).
+    public static func frame(column: Int, row: Int, size: AOMTileSize, unit: CGFloat, height: CGFloat, gap: CGFloat) -> CGRect {
+        CGRect(x: CGFloat(column) * (unit + gap), y: CGFloat(row) * (height + gap),
                width: CGFloat(size.columns) * unit + CGFloat(size.columns - 1) * gap,
-               height: CGFloat(size.rows) * unit + CGFloat(size.rows - 1) * gap)
+               height: CGFloat(size.rows) * height + CGFloat(size.rows - 1) * gap)
     }
 }

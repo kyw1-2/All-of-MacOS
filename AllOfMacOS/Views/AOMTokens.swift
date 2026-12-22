@@ -167,9 +167,11 @@ enum AOMSize {
     /// In the smallest window, where all thirteen pages have to fit.
     static let sidebarRowShort: CGFloat = 26
     static let sidebarRail: CGFloat = 56
-    /// Menu bar panel: 360 wide, tiles 76 (1×1) and 160 (2×1, 2×2).
+    /// Menu bar panel: 360 wide, tiles 76 (1×1) and 160 (2×1, 2×2), each row
+    /// high enough for a name on two lines over its state (9.0-q).
     static let menuPanelWidth: CGFloat = 360
     static let tileUnit: CGFloat = 76
+    static let tileRow: CGFloat = 88
     static let tileWide: CGFloat = 160
     /// Today's first line on its sky (9.0-p).
     static let skyBand: CGFloat = 120

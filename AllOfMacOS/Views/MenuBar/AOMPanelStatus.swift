@@ -183,7 +183,8 @@ struct AOMPanelStatusCard: View {
         VStack(alignment: .leading, spacing: AOMMenuBarPanelStyle.tileGap) {
             Button(action: onOpenSystemTools) {
                 HStack(spacing: AOMSpace.x3) {
-                    AOMIconTile("heart.fill", tint: health.score >= 75 ? .green : health.score >= 55 ? .amber : .red, size: AOMIcon.actionTile)
+                    AOMTitleMark("heart.fill", color: health.score >= 75 ? AOMColor.success : health.score >= 55 ? AOMColor.warning : AOMColor.danger)
+                        .frame(width: AOMSpace.x10)
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Mac Health").aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
                         Text(health.word).aomText(AOMFont.section, AOMColor.text)
@@ -274,13 +275,12 @@ struct AOMPanelStatusCard: View {
 struct AOMPanelMeterCell: View {
     let meter: AOMPanelStatus.Meter
 
-    private static let tints: [String: AOMTint] = ["cpu": .blue, "memory": .purple, "disk": .orange, "battery": .green, "network": .teal]
-
-    /// The ring's colours: the reading's own, amber when high, red when critical.
+    /// One colour for a reading that is fine (N004: the disk was orange next
+    /// to a warning in orange), orange when high, red when critical.
     static func tint(_ meter: AOMPanelStatus.Meter) -> AOMTint {
         switch meter.level {
-        case .normal: tints[meter.id] ?? .blue
-        case .high: .amber
+        case .normal: .steel
+        case .high: .orange
         case .critical: .red
         }
     }

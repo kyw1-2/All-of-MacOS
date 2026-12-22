@@ -2832,15 +2832,13 @@ private struct AudioChannelFader: View {
                     AudioChannelMeter(reading: reading, previewLevel: previewLevel, height: height)
                         .offset(x: 24)
                 }
-                if isEnabled {
-                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                        .fill(Color.white)
-                        .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                            .strokeBorder(Color.black.opacity(0.2), lineWidth: 0.5))
-                        .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
-                        .frame(width: 28, height: 12)
-                        .offset(y: min(max(0, height * (1 - position) - 6), max(0, height - 12)))
-                }
+                // The knob always shows, greyed where it can't be moved (N013).
+                Capsule()
+                    .fill(isEnabled ? Color.white : AOMColor.textTertiary)
+                    .overlay(Capsule().strokeBorder(Color.black.opacity(0.2), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(isEnabled ? 0.2 : 0), radius: 1.5, y: 1)
+                    .frame(width: 28, height: 12)
+                    .offset(y: min(max(0, height * (1 - position) - 6), max(0, height - 12)))
             }
             .frame(width: proxy.size.width, height: height)
             .contentShape(Rectangle())

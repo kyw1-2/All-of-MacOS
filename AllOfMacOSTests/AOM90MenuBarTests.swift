@@ -100,15 +100,31 @@ final class AOM90MenuBarTests: XCTestCase {
         XCTAssertEqual(AOMTileSize.large.next, .unit)
     }
 
-    /// 1×1 76, 2×1 160 × 76, 2×2 160; four columns fit the 360 pt panel.
+    /// 1×1 76, 2×1 and 2×2 160 wide, in rows of 88; four columns fit the 360 pt panel.
     func testTileFrames() {
-        let unit = AOMTileLayout.frame(column: 0, row: 0, size: .unit, unit: AOMSize.tileUnit, gap: AOMSpace.tileGap)
-        let wide = AOMTileLayout.frame(column: 2, row: 0, size: .wide, unit: AOMSize.tileUnit, gap: AOMSpace.tileGap)
-        let large = AOMTileLayout.frame(column: 0, row: 0, size: .large, unit: AOMSize.tileUnit, gap: AOMSpace.tileGap)
-        XCTAssertEqual(unit.size, CGSize(width: 76, height: 76))
-        XCTAssertEqual(wide.size, CGSize(width: AOMSize.tileWide, height: 76))
-        XCTAssertEqual(large.size, CGSize(width: AOMSize.tileWide, height: AOMSize.tileWide))
-        XCTAssertLessThanOrEqual(wide.maxX, AOMSize.menuPanelWidth - AOMSpace.x3 * 2)
+        func frame(_ column: Int, _ size: AOMTileSize) -> CGRect {
+            AOMTileLayout.frame(column: column, row: 0, size: size, unit: AOMSize.tileUnit, height: AOMSize.tileRow, gap: AOMSpace.tileGap)
+        }
+        XCTAssertEqual(frame(0, .unit).size, CGSize(width: 76, height: 88))
+        XCTAssertEqual(frame(2, .wide).size, CGSize(width: AOMSize.tileWide, height: 88))
+        XCTAssertEqual(frame(0, .large).size, CGSize(width: AOMSize.tileWide, height: 2 * 88 + AOMSpace.tileGap))
+        XCTAssertLessThanOrEqual(frame(2, .wide).maxX, AOMSize.menuPanelWidth - AOMSpace.x3 * 2)
+    }
+
+    /// 9.0-q: a round key says its state in a word, never by its colour alone,
+    /// and the tip holds the whole name.
+    func testATileSaysItsState() {
+        func tile(isOn: Bool? = nil, value: String? = nil, fraction: Double? = nil, needsStep: Bool = false) -> AOMTileState {
+            AOMTileState(title: "Drag to Snap", subtitle: "3 areas", symbol: "x", isOn: isOn, fraction: fraction, value: value,
+                         needsStep: needsStep, run: {})
+        }
+        XCTAssertEqual(tile(isOn: true).word, "On")
+        XCTAssertEqual(tile(isOn: false).word, "Off")
+        XCTAssertEqual(tile(isOn: true, value: "12:04").word, "12:04")
+        XCTAssertEqual(tile(isOn: false, needsStep: true).word, "Set up")
+        XCTAssertNil(tile().word, "an action has no state")
+        XCTAssertEqual(tile().help, "Drag to Snap, 3 areas")
+        XCTAssertEqual(tile(value: "56%", fraction: 0.56).help, "Drag to Snap, 56%, 3 areas")
     }
 
     func testGridNeverOverlaps() {

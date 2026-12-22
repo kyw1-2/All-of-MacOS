@@ -50,10 +50,9 @@ enum AOMPanelCommands {
 }
 
 enum AOMMenuBarPanelStyle {
-    /// Control Center's modules: lighter than the glass they sit on, in both
-    /// appearances. (Grey on grey, the first pass, looked switched off.)
-    static let groupFill = Color.aomDynamic(light: NSColor(white: 1, alpha: 0.72), dark: NSColor(white: 1, alpha: 0.10),
-                                            highContrastLight: .white, highContrastDark: NSColor(white: 0.2, alpha: 1))
+    /// A tile is one solid colour, lighter than the glass it sits on, so what
+    /// is behind the panel never changes how a name reads (9.0-q; N013).
+    static let groupFill = AOMColor.overlaySurface
     /// Fields, round keys and the page switch's track.
     static let controlFill = Color.primary.opacity(0.08)
     static let fieldHeight: CGFloat = 38
@@ -65,8 +64,9 @@ enum AOMMenuBarPanelStyle {
     /// panel while the system fades it out).
     static let panelDelay: TimeInterval = 0.08
     static let captureDelay: TimeInterval = 0.15
-    /// A round key, and the least height of one with its name.
+    /// A round key, a tile's smaller one, and the least height of a key with its name.
     static let keyDisc: CGFloat = 46
+    static let tileDisc: CGFloat = 36
     static let commandHeight: CGFloat = 72
 }
 
@@ -86,10 +86,12 @@ struct AOMPanelCommandKey: View {
                 .frame(width: AOMMenuBarPanelStyle.keyDisc, height: AOMMenuBarPanelStyle.keyDisc)
                 .background(selected ? AOMColor.accent : AOMMenuBarPanelStyle.groupFill, in: Circle())
                 .accessibilityHidden(true)
-            // Two lines, so no name is cut ("Window Switcher").
+            // Two lines, so no name is cut ("Window Switcher"); a longer one
+            // loses its middle and is whole in the tip.
             Text(title)
                 .aomText(AOMFont.caption.weight(.medium), selected ? AOMColor.accent : AOMCraftColor.ink)
                 .lineLimit(2)
+                .truncationMode(.middle)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -129,9 +131,19 @@ private struct AOMPanelPressBody: View {
 }
 
 extension View {
-    /// A module of the panel: the light fill in the tile's corner.
-    func aomPanelTile(_ fill: AnyShapeStyle = AnyShapeStyle(AOMMenuBarPanelStyle.groupFill),
-                      radius: CGFloat = AOMMenuBarPanelStyle.tileRadius) -> some View {
-        background(fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    /// A module of the panel: the solid fill in the tile's corner, with a line
+    /// round it under Increase Contrast.
+    func aomPanelTile(radius: CGFloat = AOMMenuBarPanelStyle.tileRadius) -> some View { modifier(AOMPanelTile(radius: radius)) }
+}
+
+private struct AOMPanelTile: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.aomContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background(AOMMenuBarPanelStyle.groupFill, in: shape)
+            .overlay { if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1).allowsHitTesting(false) } }
     }
 }
