@@ -122,7 +122,7 @@
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>Quick Entry adds the events you write (“lunch tomorrow 12pm”) to your calendar, only when you save one.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>AOM uses your camera only when Camera Overlay is enabled and you start a screen recording.</string>
+	<string>AOM uses your camera only while Mirror is open, or while you record the screen with Camera Overlay on. Mirror records nothing.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>The launcher's Contacts search finds people by name, company, address or number to copy, call or write to them. AOM only reads contacts, and only after you choose Allow there.</string>
 	<key>NSDesktopFolderUsageDescription</key>
@@ -134,7 +134,7 @@
 	<key>NSMainStoryboardFile</key>
 	<string></string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>AOM records microphone audio only when you start a screen recording with the microphone selected, or dictate.</string>
+	<string>AOM uses the microphone only when you record the screen with it selected, dictate, or turn on the level in Mirror. Mirror records nothing.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>All of MacOS works with files on network drives only in folders you choose, such as a folder you add to Folder Rules.</string>
 	<key>NSPrincipalClass</key>

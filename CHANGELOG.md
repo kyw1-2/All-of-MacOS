@@ -15,6 +15,10 @@
 
 - Running a numbered launcher row is ⌥1–⌥9 (hold ⌥ to see the numbers), and choosing Class, Build or Everyday in the main window is ⌃⌥1–⌃⌥3. Both used ⌃1–⌃9, which macOS keeps for "Switch to Desktop"; with those on, they never reached AOM.
 
+**Permissions**
+
+- macOS's camera and microphone questions name Mirror, which uses both while its window is open and records nothing. They said that AOM used them for screen recordings and dictation only.
+
 **Lighter**
 
 - Whose a shortcut is gets decided beside the keyboard, not on AOM's main thread. A chord nothing is bound to goes to its app at once, one of AOM's works however busy AOM is, and no key is handled by both: one main was slow over could reach the app and run in AOM as well. A capture or clipboard shortcut on a function key works now; macOS's hidden fn kept it from matching.
