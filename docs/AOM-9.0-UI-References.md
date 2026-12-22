@@ -221,6 +221,29 @@ no decompiled code used): `NSGlassEffectView` in 21, `glassEffect` in 18, `conte
 - [NotchLive](https://notchlive.app/) (live captions): Captions Mac audio, microphone, or both; adds local recognition, search, timeline, and translation. Choose Apps & Media, My Voice, or Everything; show captions in notch or Timeline.
 - [MacWhisper](https://www.macwhisper.com/) (live captions): Provides live captions from microphone, app, or system audio with local or cloud models. Workspace combines live captions, synchronized editing, speaker separation, and subtitle export.
 
+## Third pass, 9.0-n to 9.0-t (N and P ids)
+
+After the second pass the person wrote a new spec, "AOM 9.0 다음 단계 명세서", from a full read of the branch and 527 new
+sources (1,146 with the ones collected before; the searchable list is
+[AOM UI 레퍼런스 1,146](https://claude.ai/artifact/1bhVaJtBkCCGbf5g7cZ2Yd)). Its verdict: the accessibility base is
+sound, what is left is contrast and decoration that looks generated. Each step below names the ids it rests on, as
+the commit that made it does. N ids are the new sources, P ids the ones this file already lists. *Read* means the
+spec's author opened the page, *excerpt* a passage in a search result, *Exa summary* only Exa's words. Where the
+third pass undoes something the second one did, the third wins.
+
+| Step | Ids | What changed |
+| --- | --- | --- |
+| 9.0-n contrast | N001, N003, N004, N006, N010, N419 | Every quiet word is in `textGuide` (4.5:1); the system's second and third greys are for symbols, and `scripts/test_text_ink.py` keeps it so. The sky has a veil across its middle, deeper wells and black plates; the past is struck through, not faint; Increase Contrast turns the sky into one plain colour at 7:1. Guide sentences draw the hide arrow as its symbol. Code, weather and provider colours have a Light, a Dark and two high-contrast forms. |
+
+| Id | Source | What it says | How checked |
+| --- | --- | --- | --- |
+| N001 | [HIG: Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility.md) | 13 pt by default and 10 at least on the Mac, 4.5:1 for text, colours for Increase Contrast, never colour alone. | Read |
+| N003 | [HIG: Typography](https://developer.apple.com/design/human-interface-guidelines/typography.md) | Avoid Ultralight, Thin and Light; few typefaces; Rounded to match rounded UI or for another voice. | Read |
+| N004 | [HIG: Color](https://developer.apple.com/design/human-interface-guidelines/color.md) | One colour, one meaning; a variant for Light, Dark and more contrast; no hard-coded system values. | Read |
+| N006 | [HIG: SF Symbols](https://developer.apple.com/design/human-interface-guidelines/sf-symbols.md) | An idea inside text can be a symbol, which then follows the text's size, weight and settings. | Read |
+| N010 | [WCAG 2.2, 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) | 3:1 for what identifies a control or its state. | Read |
+| N419 | [WCAG 2.2, 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum) | 4.5:1 for text. | Exa summary |
+
 ## The first pass
 
 ### What each step took from them
