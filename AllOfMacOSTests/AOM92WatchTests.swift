@@ -65,4 +65,61 @@ final class AOM92WatchTests: XCTestCase {
         book.turn(to: page)
         book.write { XCTAssertTrue($0.secureInput); XCTAssertEqual($0.builtins, [chord]) }
     }
+
+    // MARK: Mission Control
+
+    private let thumbnail = MissionControlThumbnail(title: "Notes", identifier: "com.apple.Notes.space.1", frame: .zero)
+
+    private func watch(_ findings: [[MissionControlThumbnail]?], defaults: UserDefaults, done: XCTestExpectation,
+                       told: AOMLocked<[Bool]>, queue: DispatchQueue) -> MissionControlWatch {
+        let left = AOMLocked(findings)
+        return MissionControlWatch(queue: queue, defaults: defaults, mayLook: { true }, look: {
+            left.withValue { left in
+                guard !left.isEmpty else { return nil }
+                let next = left.removeFirst()
+                if left.isEmpty { done.fulfill() }
+                return next
+            }
+        }, tell: { run, finding in
+            XCTAssertEqual(run, 7)
+            told.withValue { $0.append(finding != nil) }
+        }, secondsSinceInput: { 0 })
+    }
+
+    func testMainHearsOnlyWhenMissionControlOpensShowsAndCloses() {
+        let queue = DispatchQueue(label: "AOM92WatchTests"), told = AOMLocked<[Bool]>([]), done = expectation(description: "every look")
+        let watch = watch([nil, nil, [thumbnail], [thumbnail], nil, nil], defaults: TriggerSuppression.defaultsForCurrentProcess(tag: "MCA"),
+                          done: done, told: told, queue: queue)
+        watch.start(run: 7)
+        watch.expectOpening()
+        wait(for: [done], timeout: 20)
+        watch.stop()
+        queue.sync {}
+        XCTAssertEqual(told.value, [true, true, false])
+    }
+
+    func testAnOpeningNobodyAnnouncedIsRemembered() {
+        let defaults = TriggerSuppression.defaultsForCurrentProcess(tag: "MCB"), queue = DispatchQueue(label: "AOM92WatchTests")
+        for (announced, name) in [(false, "found by the backstop"), (true, "said by the Dock")] {
+            let done = expectation(description: name)
+            let watch = watch([[thumbnail]], defaults: defaults, done: done, told: AOMLocked([]), queue: queue)
+            if announced { queue.suspend() }
+            watch.start(run: 7)
+            if announced { watch.expectOpening(); queue.resume() }
+            wait(for: [done], timeout: 20)
+            watch.stop()
+            queue.sync {}
+            XCTAssertEqual(defaults.object(forKey: MissionControlWatch.announcedKey) as? Bool, announced, name)
+        }
+    }
+
+    func testAskingWhetherAOMIsPausedWakesNobody() {
+        let service = TriggerSuppression(defaults: TriggerSuppression.defaultsForCurrentProcess(tag: "MCC"), schedulesExpiry: false)
+        service.pause(for: 60)
+        let answered = expectation(description: "asked elsewhere")
+        DispatchQueue.global().async { XCTAssertTrue(service.isPaused); answered.fulfill() }
+        wait(for: [answered], timeout: 5)
+        service.resume()
+        XCTAssertFalse(service.isPaused)
+    }
 }

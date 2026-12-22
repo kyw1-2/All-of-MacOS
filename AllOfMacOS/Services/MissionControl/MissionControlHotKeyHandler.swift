@@ -20,14 +20,14 @@ import Carbon
 final class MissionControlHotKeyHandler {
     static let shared = MissionControlHotKeyHandler()
 
-    static let enabledKey = "AOMMissionControlHotkeys"
+    nonisolated static let enabledKey = "AOMMissionControlHotkeys"
 
     private var eventMonitor: Any?
 
     init() {}
 
     /// The hotkeys setting, read where it is written (Settings write the key).
-    static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+    nonisolated static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
 
     func start() {
         // The poller that tells the keys Mission Control shows runs for them

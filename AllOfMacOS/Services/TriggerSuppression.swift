@@ -338,7 +338,9 @@ final class TriggerSuppression: ObservableObject {
     /// Drops an expired timed pause so published state is current.
     func refresh() {
         guard Thread.isMainThread else {
-            // Published state changes on main only.
+            // Published state changes on main only, and only for a pause that
+            // has run out (9.2: any thread that asked woke main each time).
+            guard let until = snapshot.value.pause.until, until <= now() else { return }
             DispatchQueue.main.async { [weak self] in self?.refresh() }
             return
         }

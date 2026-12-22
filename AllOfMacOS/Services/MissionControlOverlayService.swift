@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import ApplicationServices
+import Combine
 import SwiftUI
 
 /// Mission Control Plus parity: when Mission Control is open, poll its AX
@@ -21,46 +22,45 @@ import SwiftUI
 final class MissionControlOverlayService: ObservableObject {
     static let shared = MissionControlOverlayService()
 
-    static let defaultsEnabledKey = "AOMMissionControlButtons"
+    nonisolated static let defaultsEnabledKey = "AOMMissionControlButtons"
 
     @Published private(set) var isMissionControlActive = false {
         didSet { KeyTap.set(.missionControl, takesKeys: isMissionControlActive) }
     }
-    private var pollTimer: Timer?
     private var tiles: [(panel: NSPanel, thumbnail: MissionControlThumbnail)] = []
-    private let probeQueue = DispatchQueue(label: "com.kyw.allofmacos.mission-control-probe", qos: .utility)
-    private var probeInFlight = false
-    private var generation = 0
-    private struct Snapshot: @unchecked Sendable {
-        let thumbnails: [MissionControlThumbnail]?
-    }
+    /// Counts the watch's runs: what an ended one still says is dropped.
+    private var run = 0
+    /// 9.2: the looking itself, on a queue of its own.
+    private lazy var watch = MissionControlWatch(
+        mayLook: { Self.mayLook() },
+        look: { ScreenLock.isLockedForPolling ? nil : MissionControlWindows.liveThumbnails() },
+        tell: { [weak self] run, thumbnails in AOMMain.async { [weak self] in self?.found(thumbnails, run: run) } })
 
-    var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.defaultsEnabledKey) as? Bool ?? true
-    }
+    var isEnabled: Bool { Self.showsButtons }
+    nonisolated private static var showsButtons: Bool { UserDefaults.standard.object(forKey: defaultsEnabledKey) as? Bool ?? true }
 
-    /// Whether the poller may look at Mission Control now. It runs for the ✕
+    /// Whether the watch may look at Mission Control now. It runs for the ✕
     /// buttons and for the W/⇧W/M/H keys, which act only while it reports
     /// Mission Control open. 3.4.0 audit: Pause AOM was not asked, so the ✕
     /// buttons kept appearing over Mission Control while AOM was paused (a
     /// click then did nothing), and with the ✕ buttons off the keys never
     /// worked at all. `locked` is asked last (a window-server call).
-    static func shouldProbe(buttons: Bool, hotkeys: Bool, automationOn: Bool, paused: Bool,
-                            locked: @autoclosure () -> Bool) -> Bool {
+    nonisolated static func shouldProbe(buttons: Bool, hotkeys: Bool, automationOn: Bool, paused: Bool,
+                                        locked: @autoclosure () -> Bool) -> Bool {
         (buttons || hotkeys) && automationOn && !paused && !locked()
     }
 
-    private func mayProbe(checkLock: Bool = true) -> Bool {
-        Self.shouldProbe(buttons: isEnabled, hotkeys: MissionControlHotKeyHandler.isEnabled,
-                         automationOn: AutomationGate.isOn, paused: TriggerSuppression.shared.isPaused,
-                         locked: checkLock && ScreenLock.isLocked)
+    nonisolated private static func mayLook(checkLock: Bool = false) -> Bool {
+        shouldProbe(buttons: showsButtons, hotkeys: MissionControlHotKeyHandler.isEnabled,
+                    automationOn: AutomationGate.isOn, paused: TriggerSuppression.shared.isPaused,
+                    locked: checkLock && ScreenLock.isLocked)
     }
 
-    /// Whether the poller runs, so `isMissionControlActive` is current.
-    var isPolling: Bool { pollTimer != nil }
+    /// Whether the watch runs, so `isMissionControlActive` is current.
+    var isPolling: Bool { isStarted && suspensions.isEmpty }
     private var settingsObserver: NSObjectProtocol?
 
-    /// Launch (through `MissionControlHotKeyHandler.start`): the poller runs
+    /// Launch (through `MissionControlHotKeyHandler.start`): the watch runs
     /// while the ✕ buttons or the keys are on and follows Settings. Until
     /// 3.4.0 it started only with the ✕ buttons on at launch, so turning them
     /// on later did nothing until AOM was reopened.
@@ -77,19 +77,11 @@ final class MissionControlOverlayService: ObservableObject {
         if isEnabled || MissionControlHotKeyHandler.isEnabled { start() } else if isStarted { stop() }
     }
 
-    /// Mission Control is closed most of the time, so four window-server probes
-    /// a second forever were measurable on the main thread. Idle polling runs at
-    /// half that rate; the Dock's "about to show" notification opens a short
-    /// fast burst so the ✕ buttons still arrive with the animation.
-    private static let idleInterval: TimeInterval = 0.5
-    private static let burstInterval: TimeInterval = 0.2
-    private static let burstDuration: TimeInterval = 4
-
     private var isStarted = false
-    enum Suspension: Hashable { case system, screens, session, otherApp }
+    enum Suspension: Hashable { case nobody, otherApp }
 
     /// Mission Control Plus draws the same ✕ buttons and answers the same
-    /// keys. While it runs, AOM's poller stops altogether: two sets of
+    /// keys. While it runs, AOM's watch stops altogether: two sets of
     /// buttons and a key acting twice help no one, and the poll read the
     /// Dock's accessibility tree twice a second all day for nothing.
     nonisolated static let deferringBundleIDs: Set<String> = ["io.fadel.MissionControlPlus"]
@@ -102,72 +94,28 @@ final class MissionControlOverlayService: ObservableObject {
     private var suspensions: Set<Suspension> = []
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var spaceObserver: NSObjectProtocol?
-    /// Monotonic (`systemUptime`): a wall-clock jump must not stretch or skip a burst.
-    private var fastUntil: TimeInterval = 0
-    /// 9.0: every opening so far came with the Dock's notification, so idle
-    /// checks are only a backstop. One that didn't puts the pace back.
-    private var announcesOpenings = false
-    private var lastProbe: TimeInterval = 0
-
-    /// Pure: whether an idle tick reads the Dock's accessibility tree (2–12 ms
-    /// each, twice a second all day until 8.18). Mission Control opens only
-    /// when someone does something, so a Mac nobody touches is asked every
-    /// three seconds, and one whose openings are announced every two.
-    nonisolated static func shouldProbe(showing: Bool, bursting: Bool, announced: Bool,
-                                        sinceInput: TimeInterval, sinceProbe: TimeInterval) -> Bool {
-        if showing || bursting { return true }
-        if announced { return sinceProbe >= 2 }
-        return sinceInput < 1.5 || sinceProbe >= 3
-    }
-
-    private var currentInterval: TimeInterval {
-        ProcessInfo.processInfo.systemUptime < fastUntil ? Self.burstInterval : Self.idleInterval
-    }
+    private var screenUse: AnyCancellable?
 
     func start() {
         guard !isStarted else { return }
         isStarted = true
-        observeLifecycle()
         observeOtherApps()
         observeMissionControlShows()
-        scheduleTimer()
-    }
-
-    private func scheduleTimer() {
-        pollTimer?.invalidate()
-        pollTimer = nil
-        guard isStarted, suspensions.isEmpty else { return }
-        let interval = currentInterval
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.poll()
-                // A burst started or expired: move to the matching cadence.
-                if self.pollTimer != nil, abs(self.currentInterval - interval) > 0.01 {
-                    self.scheduleTimer()
-                }
-            }
+        // Nobody opens Mission Control while the Mac sleeps or is locked.
+        screenUse = AOMScreenUse.shared.$isInUse.removeDuplicates().sink { [weak self] inUse in
+            self?.setSuspended(!inUse, reason: .nobody)
         }
-        timer.tolerance = interval * 0.25
-        RunLoop.main.add(timer, forMode: .common)
-        pollTimer = timer
     }
 
     private func observeMissionControlShows() {
         guard spaceObserver == nil else { return }
-        // Dock's pre-reveal signal. Idle polling still discovers Mission Control
-        // when the notification never arrives, only half a second later.
+        // Dock's pre-reveal signal. The watch still discovers Mission Control
+        // when the notification never arrives, only a little later.
         spaceObserver = DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name("com.apple.spaces.shows-before"),
             object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.pollTimer != nil else { return }
-                self.fastUntil = ProcessInfo.processInfo.systemUptime + Self.burstDuration
-                if abs(self.currentInterval - (self.pollTimer?.timeInterval ?? 0)) > 0.01 {
-                    self.scheduleTimer()
-                }
-            }
+            MainActor.assumeIsolated { self?.watch.expectOpening() }
         }
     }
 
@@ -188,29 +136,11 @@ final class MissionControlOverlayService: ObservableObject {
         }
     }
 
-    private func observeLifecycle() {
-        let center = NSWorkspace.shared.notificationCenter
-        let events: [(Notification.Name, Suspension, Bool)] = [
-            (NSWorkspace.willSleepNotification, .system, true),
-            (NSWorkspace.didWakeNotification, .system, false),
-            (NSWorkspace.screensDidSleepNotification, .screens, true),
-            (NSWorkspace.screensDidWakeNotification, .screens, false),
-            (NSWorkspace.sessionDidResignActiveNotification, .session, true),
-            (NSWorkspace.sessionDidBecomeActiveNotification, .session, false)
-        ]
-        for (name, reason, suspended) in events {
-            lifecycleObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.setSuspended(suspended, reason: reason) }
-            })
-        }
-    }
-
     func setSuspended(_ suspended: Bool, reason: Suspension) {
         if suspended { suspensions.insert(reason) } else { suspensions.remove(reason) }
         guard isStarted else { return }
-        generation += 1
-        if !suspensions.isEmpty { fastUntil = 0; teardown() }
-        scheduleTimer()
+        run += 1
+        if isPolling { watch.start(run: run) } else { watch.stop(); teardown() }
     }
 
     func stop() {
@@ -218,57 +148,26 @@ final class MissionControlOverlayService: ObservableObject {
         lifecycleObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
         lifecycleObservers.removeAll()
         suspensions.removeAll()
-        pollTimer?.invalidate()
-        pollTimer = nil
+        screenUse = nil
+        watch.stop()
         if let spaceObserver {
             DistributedNotificationCenter.default().removeObserver(spaceObserver)
             self.spaceObserver = nil
         }
-        fastUntil = 0
-        generation += 1
+        run += 1
         teardown()
     }
 
-    // MARK: - Poll
-
-    private func poll() {
-        guard mayProbe(checkLock: false) else {
-            generation += 1
-            if isMissionControlActive || !tiles.isEmpty { teardown() }
-            return
-        }
-        guard !probeInFlight else { return }
-        let uptime = ProcessInfo.processInfo.systemUptime
-        let bursting = uptime < fastUntil
-        let anyInput = CGEventType(rawValue: ~0).map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) } ?? 0
-        guard Self.shouldProbe(showing: isMissionControlActive || !tiles.isEmpty, bursting: bursting, announced: announcesOpenings,
-                               sinceInput: anyInput, sinceProbe: uptime - lastProbe) else { return }
-        lastProbe = uptime
-        probeInFlight = true
-        let requestGeneration = generation
-        probeQueue.async { [weak self] in
-            // Idle polling must not block event delivery on WindowServer IPC.
-            let snapshot = Snapshot(thumbnails: ScreenLock.isLockedForPolling ? nil : MissionControlWindows.liveThumbnails())
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.probeInFlight = false
-                // Recheck the lock synchronously before showing any content.
-                // An empty probe only tears down overlays, so needs no IPC.
-                guard self.pollTimer != nil, self.generation == requestGeneration,
-                      self.mayProbe(checkLock: snapshot.thumbnails != nil) else { return }
-                if let thumbnails = snapshot.thumbnails {
-                    if !self.isMissionControlActive {
-                        self.isMissionControlActive = true
-                        self.announcesOpenings = bursting
-                    }
-                    // The keys alone need to know Mission Control shows; the
-                    // ✕ buttons only appear with their own switch on.
-                    if self.isEnabled { self.rebuildTiles(thumbnails) } else { self.removeTiles() }
-                } else if self.isMissionControlActive || !self.tiles.isEmpty {
-                    self.teardown()
-                }
-            }
-        }
+    /// The watch found Mission Control open, or closed after it was.
+    private func found(_ thumbnails: [MissionControlThumbnail]?, run: Int) {
+        guard isPolling, run == self.run else { return }
+        // The lock is asked of the window server before anything shows. A
+        // finding that only takes the buttons away needs no such call.
+        guard let thumbnails, Self.mayLook(checkLock: true) else { teardown(); return }
+        if !isMissionControlActive { isMissionControlActive = true }
+        // The keys alone need to know Mission Control shows; the ✕ buttons
+        // only appear with their own switch on.
+        if isEnabled { rebuildTiles(thumbnails) } else { removeTiles() }
     }
 
     // MARK: - Tiles

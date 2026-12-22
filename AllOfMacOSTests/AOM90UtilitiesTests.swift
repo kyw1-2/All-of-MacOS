@@ -163,17 +163,15 @@ final class AOM90UtilitiesTests: XCTestCase {
     // MARK: Idle work
 
     /// Mission Control is looked for often only when it can have opened.
-    func testMissionControlProbesSlowDownWhenNothingHappens() {
-        func probe(showing: Bool = false, bursting: Bool = false, announced: Bool = false, input: Double, last: Double) -> Bool {
-            MissionControlOverlayService.shouldProbe(showing: showing, bursting: bursting, announced: announced, sinceInput: input, sinceProbe: last)
+    func testMissionControlLooksSlowDownWhenNothingHappens() {
+        func pause(showing: Bool = false, quick: Bool = false, announced: Bool = false, input: Double) -> Double {
+            MissionControlWatch.pause(showing: showing, quick: quick, announced: announced, sinceInput: input)
         }
-        XCTAssertTrue(probe(input: 0.2, last: 0.5), "someone is at the Mac")
-        XCTAssertFalse(probe(input: 60, last: 0.5), "nobody is")
-        XCTAssertTrue(probe(input: 60, last: 3), "a backstop all the same")
-        XCTAssertFalse(probe(announced: true, input: 0.2, last: 0.5))
-        XCTAssertTrue(probe(announced: true, input: 0.2, last: 2))
-        XCTAssertTrue(probe(showing: true, announced: true, input: 60, last: 0.1))
-        XCTAssertTrue(probe(bursting: true, announced: true, input: 60, last: 0.1))
+        XCTAssertEqual(pause(input: 0.2), 0.5, "someone is at the Mac")
+        XCTAssertEqual(pause(input: 60), 3, "nobody is, a backstop all the same")
+        XCTAssertEqual(pause(announced: true, input: 0.2), 2)
+        XCTAssertEqual(pause(showing: true, announced: true, input: 60), 0.5)
+        XCTAssertEqual(pause(showing: true, quick: true, announced: true, input: 60), 0.2)
     }
 
     // MARK: Shortcut sheet, converter
