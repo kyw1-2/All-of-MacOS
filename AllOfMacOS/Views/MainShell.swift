@@ -259,7 +259,17 @@ private struct AOMTitlebarClear: NSViewRepresentable {
 
     final class Probe: NSView {
         var clear = false { didSet { apply() } }
-        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); apply() }
+        private var watch: NSKeyValueObservation?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // SwiftUI writes its own value again as the window comes up.
+            watch = window?.observe(\.titlebarAppearsTransparent) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.apply() }
+            }
+            apply()
+        }
+
         private func apply() {
             guard let window, window.titlebarAppearsTransparent != clear else { return }
             window.titlebarAppearsTransparent = clear
@@ -423,6 +433,10 @@ struct AOMSidebar: View, Equatable {
         .aomSoftSelection()
         .modifier(AOMSidebarRailLabels(rail: rail))
         .environment(\.defaultMinListRowHeight, AOMSize.sidebarRow)
+        // At rest the first group clears the bar over it; touching it, macOS
+        // draws the line of a list that is scrolled under. (Inside the bar:
+        // set after it, the margin has no effect.)
+        .contentMargins(.top, AOMSpace.x2, for: .scrollContent)
         .aomSidebarBar(edge: .top) {
             Group {
                 if rail {
@@ -437,9 +451,6 @@ struct AOMSidebar: View, Equatable {
             .padding(.horizontal, rail ? 0 : AOMSpace.rowInset)
             .padding(.bottom, AOMSpace.x2)
         }
-        // At rest the first group clears the bar over it; touching it, macOS
-        // draws the line of a list that is scrolled under.
-        .contentMargins(.top, AOMSpace.x2, for: .scrollContent)
         .contentMargins(.bottom, AOMSpace.x2, for: .scrollContent)
         .aomSidebarBar(edge: .bottom, spacing: AOMSpace.x2) {
             if rail {

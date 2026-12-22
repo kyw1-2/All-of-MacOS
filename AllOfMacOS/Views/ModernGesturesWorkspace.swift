@@ -1308,7 +1308,7 @@ struct ModernGesturesWorkspace: View {
     /// Where this automation works. Changing it moves the list's scope along,
     /// so the automation stays selected.
     private func appScopePicker(_ trigger: Trigger) -> some View {
-        Picker(selection: Binding<String>(
+        AOMPopUp("Applies to", selection: Binding<String>(
             get: {
                 if let id = trigger.activationGroupID { return "group:" + id.uuidString }
                 return trigger.appBundleID.flatMap { $0.isEmpty ? nil : "app:" + $0 } ?? "global"
@@ -1338,10 +1338,7 @@ struct ModernGesturesWorkspace: View {
             ForEach(appState.currentPreset.activationGroups) { group in
                 Text("Group: " + group.name).tag("group:" + group.id.uuidString)
             }
-        } label: {
-            Text("Applies to")
         }
-        .pickerStyle(.menu)
         .accessibilityLabel("Applies to")
         .help("Where this automation runs; app rules beat groups, groups beat all")
     }

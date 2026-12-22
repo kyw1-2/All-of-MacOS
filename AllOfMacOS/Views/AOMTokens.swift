@@ -1009,9 +1009,9 @@ enum AOMTranslucency {
         /// which a thinner tint over a bright desktop turned into wells.
         var page: (light: CGFloat, dark: CGFloat) {
             switch self {
-            case .subtle: return (0.84, 0.90)
-            case .balanced: return (0.70, 0.80)
-            case .clear: return (0.50, 0.70)
+            case .subtle: return (0.84, 0.96)
+            case .balanced: return (0.70, 0.92)
+            case .clear: return (0.50, 0.87)
             }
         }
         /// The blur under everything — heavy at every level (7.9).

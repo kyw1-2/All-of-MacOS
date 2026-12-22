@@ -16,7 +16,7 @@ macOS 27. Nothing here invents a style; it picks the parts of theirs that suit a
    its page in both appearances, never a grey box on white. The light starts at the window's edge, behind the
    toolbar: a page whose top stays put while a part of it scrolls clears the band macOS would lay there
    (`AOMToolbarBlend`). With Translucent window on, the canvas is a tint over the window's blur (70 % in Light,
-   80 % in Dark), never a material over a solid page, which reads as grey.
+   92 % in Dark, where a thinner one over a bright desktop lifts the page to the cards), never a material over a solid page, which reads as grey.
 2. **Nothing is square.** Buttons, fields, pop-ups, segments, chips and search boxes are capsules at every size
    (`AOMButtonMetrics.radius`, `AOMSegmented`, `AOMPopUp`, `.textFieldStyle(.aom)`, `.buttonBorderShape(.capsule)`
    at every root). A menu on a page ends in a small chevron (`.menuStyle(.aomSoft)`, the default); the rarer

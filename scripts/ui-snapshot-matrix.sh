@@ -25,12 +25,14 @@ if [[ "$LIST_ONLY" != 1 && "$EXTRAS" != all ]] && wants feedback-hud-textedit &&
   exit 1
 fi
 DOMAIN=AllOfMacOS
+BIN_UUID=""
 SAMPLES=unused
 if [ "$LIST_ONLY" != 1 ]; then
   mkdir -p "$OUT" || exit 1
   printf 'scope=%s\nmodes=%s\nsizes=%s\ntabs=%s\nextras=%s\n' \
     "${SNAPSHOT_SCOPE:-full}" "${SNAPSHOT_MODES:-light dark}" "$SIZES" "$TABS" "$EXTRAS" > "$OUT/plan.txt"
   defaults write "$DOMAIN" AOMHasSeenTutorial -bool true
+  BIN_UUID="$(dwarfdump --uuid "$BIN" 2>/dev/null | awk 'NR==1 {print $2}')"
   # 9.0: room for a 1320 pt window, for the window server's own pictures.
   [ "${GITHUB_ACTIONS:-}" = true ] && python3 -I "$(dirname "$0")/ci-largest-display.py"
 fi
@@ -125,8 +127,24 @@ shot() { # name, extra args...
   fi
   # 7.21: SwiftUI runtime issues (e.g. "Publishing changes from within view
   # updates") per rendered page, so a fault in the field can be traced to a page.
+  # 9.0: only those with AOM on the stack. The Settings window makes SwiftUI's
+  # own split view ask for a negative width once; that is kept apart, in
+  # runtime-issues-system.txt, and fails nothing.
   local issues raw
-  raw="$(/usr/bin/log show --start "$started" --predicate "process == \"AllOfMacOS\" AND (subsystem == \"com.apple.runtime-issues\" OR eventMessage CONTAINS \"Publishing changes\")" --style compact --backtrace 2>/dev/null | grep -v '^Timestamp')"
+  raw="$(/usr/bin/log show --start "$started" --predicate "process == \"AllOfMacOS\" AND (subsystem == \"com.apple.runtime-issues\" OR eventMessage CONTAINS \"Publishing changes\")" --style compact --backtrace 2>/dev/null | grep -v '^Timestamp' |
+    python3 -I -c 'import re, sys
+own, system = sys.argv[1].upper(), open(sys.argv[2], "a")
+entry = []
+def flush():
+    if not entry: return
+    trace = [line for line in entry[1:] if re.match(r"\s+[0-9A-F-]{36} ", line)]
+    ours = not trace or any(own in line for line in trace)
+    if ours: print("\n".join([line for line in entry if line not in trace]))
+    else: system.write("== %s\n%s\n" % (sys.argv[3], "\n".join(entry[:8])))
+for line in sys.stdin.read().splitlines():
+    if re.match(r"\d{4}-\d\d-\d\d ", line): flush(); entry = [line]
+    elif line.strip(): entry.append(line)
+flush()' "$BIN_UUID" "$OUT/runtime-issues-system.txt" "$name")"
   issues="$(printf '%s\n' "$raw" | sed -E 's/^[0-9-]+ [0-9:.]+ //' | grep -v '^$' | sort | uniq -c)"
   if [ -n "$issues" ]; then
     # 7.53.4: each one with its time too, to set beside a probe's step times.

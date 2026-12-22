@@ -725,16 +725,17 @@ struct CaptureStudioView: View {
         .accessibilityLabel(tool.title)
     }
 
-    /// 7.48: the Self-Timer — a click counts down and captures an area, the
-    /// arrow sets how long (Capture Settings' interval).
+    /// 7.48: the Self-Timer and how long it counts (Capture Settings'
+    /// interval). 9.0: one menu; a click used to start it and only a long
+    /// press showed the lengths.
     private var selfTimerMenu: some View {
         Menu {
+            Button("Capture an Area in \(selfTimerInterval) Seconds") { CaptureCoordinator.shared.captureWithSelfTimer() }
+            Divider()
             AOMPicker("Count Down", selection: $selfTimerInterval, SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
             .pickerStyle(.inline)
         } label: {
             Label("\(selfTimerInterval) s Timer", systemImage: "timer").monospacedDigit()
-        } primaryAction: {
-            CaptureCoordinator.shared.captureWithSelfTimer()
         }
         .menuStyle(.aomSoft)
         .fixedSize()

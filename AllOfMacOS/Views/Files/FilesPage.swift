@@ -127,7 +127,8 @@ struct FilesPage: View {
             FilesShelfSection(settings: settings, shelf: shelf, toast: toast, openShortcutSettings: openShortcutSettings,
                               quickLook: quickLook)
             FilesToolDirectory(model: tools)
-            FilesAdaptiveColumns(minimumColumnWidth: 316) {
+            // The tiles' own gap, so their edges line up.
+            FilesAdaptiveColumns(minimumColumnWidth: 316, spacing: AOMSpace.x3) {
                 FilesRecentSection(recent: recent, scope: recentBinding, files: recentFiles,
                                    toast: toast, quickLook: quickLook,
                                    selection: selection, onSelect: { selection = $0 })

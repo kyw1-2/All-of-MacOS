@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// 9.0: one of many choices as a capsule that opens the system's menu. The
-/// system's own pop-up is a small white box with a blue stepper on some
-/// versions of macOS and a grey one on others, and neither sits well beside
-/// AOM's buttons. Options are `Text` or `Label` with a `.tag`, as in a Picker;
+/// system's own pop-up has near-square corners on a page and writes its value
+/// in the app's accent, like a link. Options are `Text` or `Label` with a `.tag`, as in a Picker;
 /// the capsule shows the chosen one. A row in a form keeps its label
 /// (`.labelsHidden()` hides it). Before macOS 15, which can't read the options
 /// back, it is the system control.

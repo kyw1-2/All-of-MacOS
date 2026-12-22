@@ -36,6 +36,8 @@ struct AOMRowPlate: View {
     /// that the row's text keeps its colour and its contrast.
     static func fill(_ tint: AOMTint?, dark: Bool) -> Color {
         guard let tint else { return AOMColor.accent.opacity(dark ? 0.30 : 0.15) }
+        // Nearly black on a dark sidebar: plain light instead.
+        if dark, tint == .ink { return Color.white.opacity(0.14) }
         return dark ? tint.bottomColor.opacity(0.34) : tint.topColor.opacity(0.26)
     }
 

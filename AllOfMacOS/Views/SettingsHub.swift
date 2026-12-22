@@ -1679,7 +1679,7 @@ struct SettingsHubView: View {
                     .id(row.id)
                     if index < rows.count - 1 {
                         // Inset to the title text, as `AOMSettingRow` draws it.
-                        AOMDivider().padding(.leading, AOMSpace.rowSymbolInset)
+                        AOMRowDivider(inset: AOMSpace.rowSymbolInset)
                     }
                 }
             }
