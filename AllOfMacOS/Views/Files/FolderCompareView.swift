@@ -19,30 +19,55 @@ final class FolderCompareModel: ObservableObject {
 
     @Published var left: URL?
     @Published var right: URL?
-    @Published private(set) var comparison: FolderCompare.Comparison?
+    @Published private(set) var comparison: FolderCompare.Comparison? { didSet { relist() } }
     @Published private(set) var comparing = false
-    @Published private(set) var progress = ""
     @Published private(set) var problem: String?
-    @Published var filter: Filter = .differences
-    @Published var direction: FolderCompare.Direction = .leftToRight { didSet { picked = [] } }
+    @Published var filter: Filter = .differences { didSet { relist() } }
+    @Published var direction: FolderCompare.Direction = .leftToRight {
+        didSet {
+            picked = []
+            relist()
+        }
+    }
     @Published var picked: Set<String> = []
     @Published private(set) var copying = false
-    @Published private(set) var copyProgress = 0
+    let progress = Progress()
     /// Item id → what happened when it was copied (or why it wasn't).
     @Published private(set) var notes: [String: String] = [:]
     @Published private(set) var message: String?
     private var stop: AOMCancelFlag?
 
-    var shown: [FolderCompare.Item] {
-        guard let items = comparison?.items else { return [] }
-        switch filter {
-        case .all: return items
-        case .missing: return items.filter { $0.status == direction.copies }
-        case .differences: return items.filter { $0.status != .same }
-        }
+    /// How far it is, seen by the line that shows it. 9.2 (re-review 10-18):
+    /// each file that was copied drew the whole window.
+    @MainActor
+    final class Progress: ObservableObject {
+        @Published fileprivate(set) var path = ""
+        @Published fileprivate(set) var copied = 0
+        fileprivate(set) var total = 1
     }
 
-    var copyable: [FolderCompare.Item] { (comparison?.items ?? []).filter { $0.canCopy && $0.status == direction.copies } }
+    // 9.2 (re-review 10-37): worked out when the comparison, the filter or the
+    // direction changes. The window went through every item some ten times each
+    // time it was drawn.
+    private(set) var shown: [FolderCompare.Item] = []
+    private(set) var copyable: [FolderCompare.Item] = []
+    /// "3 only on the left, 12 same"
+    private(set) var counts = ""
+
+    private func relist() {
+        let items = comparison?.items ?? []
+        copyable = items.filter { $0.canCopy && $0.status == direction.copies }
+        switch filter {
+        case .all: shown = items
+        case .missing: shown = items.filter { $0.status == direction.copies }
+        case .differences: shown = items.filter { $0.status != .same }
+        }
+        let count = items.reduce(into: [FolderCompare.Status: Int]()) { $0[$1.status, default: 0] += 1 }
+        counts = FolderCompare.Status.allCases.compactMap { status in
+            count[status].map { "\($0) \(status.title.lowercased())" }
+        }.joined(separator: ", ")
+    }
+
     var pickedItems: [FolderCompare.Item] { copyable.filter { picked.contains($0.id) } }
 
     func choose(_ isLeft: Bool) {
@@ -74,7 +99,7 @@ final class FolderCompareModel: ObservableObject {
                     let now = Date()
                     guard now.timeIntervalSince(last) > 0.1 else { return }
                     last = now
-                    Task { @MainActor in self.progress = path }
+                    Task { @MainActor in self.progress.path = path }
                 }
             }
             await MainActor.run {
@@ -96,13 +121,18 @@ final class FolderCompareModel: ObservableObject {
         let items = pickedItems
         guard !items.isEmpty, !copying else { return }
         copying = true
-        copyProgress = 0
+        progress.total = items.count
+        progress.copied = 0
         let flag = AOMCancelFlag()
         stop = flag
         let direction = direction
         Task.detached(priority: .userInitiated) {
+            var last = Date.distantPast
             let result = FolderCompare.copyMissing(items, direction: direction, isCancelled: { flag.isSet }) { number in
-                Task { @MainActor in self.copyProgress = number }
+                let now = Date()
+                guard now.timeIntervalSince(last) > 0.1 else { return }
+                last = now
+                Task { @MainActor in self.progress.copied = number }
             }
             // 9.2: with thousands of items the comparison took seconds to go
             // through, and the main thread did it.
@@ -160,7 +190,7 @@ struct FolderCompareView: View {
                 HStack(spacing: AOMSpace.x3) {
                     AOMSegmented("Show", selection: $model.filter, FolderCompareModel.Filter.allCases) { Text($0.title).tag($0) }
                     .fixedSize()
-                    Text(counts(comparison)).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+                    Text(model.counts).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                     Spacer()
                 }
                 Table(model.shown) {
@@ -230,7 +260,7 @@ struct FolderCompareView: View {
             }
         } status: {
             ProgressView().controlSize(.small)
-            Text("Comparing \(model.progress)").lineLimit(1).truncationMode(.middle)
+            FolderCompareProgressLine(progress: model.progress)
             Spacer(minLength: 0)
             Button("Stop") { model.cancel() }
         }
@@ -250,24 +280,17 @@ struct FolderCompareView: View {
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer()
                 if model.copying {
-                    ProgressView(value: Double(model.copyProgress), total: Double(max(1, model.pickedItems.count))).frame(width: 140)
+                    FolderCompareProgressBar(progress: model.progress).frame(width: 140)
                     Button("Stop") { model.cancel() }
                 } else {
-                    Text("\(model.pickedItems.count) of \(model.copyable.count) missing picked")
+                    Text("\(model.picked.count) of \(model.copyable.count) missing picked")
                         .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     Button("Copy Missing") { model.copy() }
                         .aomPrimaryButton()
-                        .disabled(model.pickedItems.isEmpty || model.comparing)
+                        .disabled(model.picked.isEmpty || model.comparing)
                 }
             }
         }
-    }
-
-    private func counts(_ comparison: FolderCompare.Comparison) -> String {
-        FolderCompare.Status.allCases.compactMap { status in
-            let count = comparison.count(status)
-            return count == 0 ? nil : "\(count) \(status.title.lowercased())"
-        }.joined(separator: ", ")
     }
 
     private func describe(_ side: FolderCompare.Side?) -> String {
@@ -296,5 +319,21 @@ struct FolderCompareView: View {
         case .same: return AOMColor.textSecondary
         case .problem: return AOMColor.dangerText
         }
+    }
+}
+
+private struct FolderCompareProgressLine: View {
+    @ObservedObject var progress: FolderCompareModel.Progress
+
+    var body: some View {
+        Text("Comparing \(progress.path)").lineLimit(1).truncationMode(.middle)
+    }
+}
+
+private struct FolderCompareProgressBar: View {
+    @ObservedObject var progress: FolderCompareModel.Progress
+
+    var body: some View {
+        ProgressView(value: Double(min(progress.copied, progress.total)), total: Double(max(1, progress.total)))
     }
 }

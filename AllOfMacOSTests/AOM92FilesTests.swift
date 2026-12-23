@@ -655,4 +655,36 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: right.path), [])
         XCTAssertEqual(FolderCompare.copyMissing(whole.items, direction: .leftToRight).copied.count, 1, "the folder is still the one compared")
     }
+
+    /// 10-37, 10-18: the window's lists follow the comparison, the filter and the direction.
+    @MainActor func testTheComparisonsListsFollowWhatIsChosen() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("aom-\(UUID().uuidString)", isDirectory: true)
+        let left = root.appendingPathComponent("L"), right = root.appendingPathComponent("R")
+        for folder in [left, right] { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
+        defer { try? fm.removeItem(at: root) }
+        for (folder, name, text) in [(left, "a", "1"), (left, "b", "1"), (left, "same", "1"), (right, "same", "1"), (right, "c", "1")] {
+            try Data(text.utf8).write(to: folder.appendingPathComponent(name))
+        }
+        let model = FolderCompareModel()
+        (model.left, model.right) = (left, right)
+        model.compare()
+        let deadline = Date().addingTimeInterval(10)
+        while model.comparing, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(model.shown.map(\.id), ["a", "b", "c"])
+        XCTAssertEqual(model.counts, "2 only on the left, 1 only on the right, 1 same")
+        XCTAssertEqual(model.picked, ["a", "b"])
+        XCTAssertEqual(model.pickedItems.map(\.id), ["a", "b"])
+        model.filter = .missing
+        XCTAssertEqual(model.shown.map(\.id), ["a", "b"])
+        model.direction = .rightToLeft
+        XCTAssertEqual(model.shown.map(\.id), ["c"])
+        XCTAssertEqual(model.copyable.map(\.id), ["c"])
+        XCTAssertTrue(model.picked.isEmpty)
+        model.filter = .all
+        XCTAssertEqual(model.shown.count, 4)
+        model.swapSides()
+        XCTAssertTrue(model.shown.isEmpty, "nothing compared yet")
+        model.cancel()
+    }
 }
