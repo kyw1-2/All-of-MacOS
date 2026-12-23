@@ -9,7 +9,6 @@ import SwiftUI
 final class RemoteFilesModel: ObservableObject {
     static let shared = RemoteFilesModel()
     static let connectionsKey = "AOMRemoteConnections"
-    nonisolated static let baselineKey = "AOMRemoteSyncBaselines"
 
     @Published private(set) var connections: [RemoteConnection] = [] {
         // 7.40.1: rows listed with settings that were edited or removed since go.
@@ -59,6 +58,12 @@ final class RemoteFilesModel: ObservableObject {
                           String(c.port), c.rootPath, localFolder.path, remoteFolder, root.baselineIdentity]
             let identity = fields.map { "\($0.utf8.count):\($0)" }.joined()
             return "sync-v2:" + Data(identity.utf8).sha256Hex
+        }
+
+        func baseline(for root: RemoteSyncLocalRoot) -> RemoteSyncBaselines.Baseline {
+            let store = RemoteSyncBaselines.shared
+            store.takeOver(from: .standard)
+            return store.load(baselineKey(for: root), connection: connection.id)
         }
     }
 
@@ -138,6 +143,7 @@ final class RemoteFilesModel: ObservableObject {
             })
         let receipt = try store.commit(connections, original: original, draft: draft, secret: secret)
         connections = receipt.profiles
+        if draft == nil, let original { Task.detached(priority: .utility) { RemoteSyncBaselines.shared.forget(connection: original.id) } }
         if let saved = receipt.saved { open(saved.id) }
         else if selected == original?.id { open(nil) }
         return receipt.uploadDisabled
@@ -288,18 +294,6 @@ final class RemoteFilesModel: ObservableObject {
         try await Task.detached(priority: .userInitiated, operation: work).value
     }
 
-    private nonisolated static func baselines(_ key: String) -> [String: FileSyncPlanner.Baseline] {
-        guard let all = UserDefaults.standard.dictionary(forKey: Self.baselineKey) as? [String: Data],
-              let data = all[key] else { return [:] }
-        return (try? JSONDecoder().decode([String: FileSyncPlanner.Baseline].self, from: data)) ?? [:]
-    }
-
-    private nonisolated static func saveBaselines(_ baseline: [String: FileSyncPlanner.Baseline], key: String) {
-        var all = UserDefaults.standard.dictionary(forKey: Self.baselineKey) as? [String: Data] ?? [:]
-        all[key] = try? JSONEncoder().encode(baseline)
-        UserDefaults.standard.set(all, forKey: Self.baselineKey)
-    }
-
     func preview() {
         guard let context = currentContext, busy == nil else { return }
         plan = nil
@@ -313,7 +307,7 @@ final class RemoteFilesModel: ObservableObject {
             let local = try await Self.aside { try Self.scanLocal(root) }
             let listing = try await RemoteClients.make(context.connection).listRecursively(context.remoteFolder)
             let compared = try await Self.aside {
-                Comparison(Self.comparable(local, listing), baseline: Self.baselines(context.baselineKey(for: root)), context: context, root: root)
+                Comparison(Self.comparable(local, listing), baseline: context.baseline(for: root), context: context, root: root)
             }
             // 7.35 (P0-02): an answer for folders or options left since is dropped.
             guard self.syncRevision == revision, self.currentContext == context else { return }
@@ -427,11 +421,11 @@ final class RemoteFilesModel: ObservableObject {
             try root.checkSelection()
             let unsettled = failed.union(plan.conflicts).union(plan.held)
             let compared = try await Self.aside {
-                let entries = Self.comparable(local, listing), key = context.baselineKey(for: root)
-                let baseline = FileSyncPlanner.nextBaseline(old: Self.baselines(key), local: entries.local, remote: entries.remote,
+                let entries = Self.comparable(local, listing)
+                let baseline = FileSyncPlanner.nextBaseline(old: context.baseline(for: root), local: entries.local, remote: entries.remote,
                                                             failed: unsettled, complete: entries.localComplete && entries.remoteComplete,
                                                             caseSensitiveLocalNames: root.caseSensitiveNames)
-                Self.saveBaselines(baseline, key: key)
+                RemoteSyncBaselines.shared.save(baseline, context.baselineKey(for: root), connection: context.connection.id)
                 return Comparison(entries, baseline: baseline, context: context, root: root)
             }
             guard self.syncRevision == revision, self.currentContext == context else { return }

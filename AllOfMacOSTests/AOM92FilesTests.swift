@@ -1008,4 +1008,35 @@ final class AOM92FilesTests: XCTestCase {
         log.follow(engine)
         XCTAssertTrue(log.days.isEmpty)
     }
+
+    /// 11-16: a sync's baselines are files that go with their connection.
+    func testSyncBaselinesAreFilesOfTheirConnection() throws {
+        let store = RemoteSyncBaselines(folder: try folder().appendingPathComponent("Sync")), connection = UUID()
+        let entry = FileSyncPlanner.Entry(size: 3, modified: Date(timeIntervalSinceReferenceDate: 1_000.25))
+        let one = ["a.txt": FileSyncPlanner.Baseline(local: entry, remote: entry)], key = "sync-v2:" + String(repeating: "ab", count: 32)
+        XCTAssertTrue(store.load(key, connection: connection).isEmpty)
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM92-\(UUID().uuidString)"))
+        defaults.set([key: try JSONEncoder().encode(one), "sync-v1:x": Data()], forKey: RemoteSyncBaselines.settingsKey)
+        store.takeOver(from: defaults)
+        XCTAssertNil(defaults.object(forKey: RemoteSyncBaselines.settingsKey))
+        XCTAssertEqual(store.load(key, connection: connection), one, "one from before 9.2 is found")
+
+        let files = { (try? FileManager.default.subpathsOfDirectory(atPath: store.folder.path))?.filter { $0.hasSuffix(".json") }.count }
+        XCTAssertEqual(files(), 1)
+        store.save([:], key, connection: connection)
+        XCTAssertEqual(store.load(key, connection: connection), [:], "the newer one counts")
+        XCTAssertEqual(files(), 1)
+        let other = UUID()
+        store.save(one, key, connection: other)
+        store.forget(connection: connection)
+        XCTAssertEqual(files(), 1, "another connection's stays")
+        let unused = Date().addingTimeInterval(-RemoteSyncBaselines.retention - 60)
+        for path in try FileManager.default.subpathsOfDirectory(atPath: store.folder.path) where path.hasSuffix(".json") {
+            try FileManager.default.setAttributes([.modificationDate: unused], ofItemAtPath: store.folder.appendingPathComponent(path).path)
+        }
+        store.save(one, "sync-v2:cd", connection: connection)
+        XCTAssertTrue(store.load(key, connection: other).isEmpty, "one not used for a year goes")
+        XCTAssertEqual(files(), 1)
+    }
 }

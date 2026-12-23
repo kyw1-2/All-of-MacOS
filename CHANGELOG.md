@@ -154,6 +154,7 @@
 - Rows of recent files find their linked items in a list made when the links change.
 - Folder Rules open a PDF once for each version of it. In a folder with more than 64 PDFs every pass opened them again, and recognized scans again; what a page says is still never stored, only whether the rule matched.
 - The Folder Rules activity looks for its files in the background when it changes, not on the disk for every line each time something is drawn.
+- What Sync remembers of each pair of folders is a file of its own and goes with its connection. It stayed in the app's settings, which are read whole at each launch.
 
 **Lighter**
 

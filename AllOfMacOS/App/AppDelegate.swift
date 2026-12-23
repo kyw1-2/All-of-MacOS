@@ -229,7 +229,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 DictationController.shared.refreshShortcut()
                 SensorHistory.shared.refresh()
                 ClipboardImageOptimizer.shared.refresh()
-                Task.detached(priority: .utility) { DictationHistory.prune() }
+                Task.detached(priority: .utility) {
+                    DictationHistory.prune()
+                    RemoteSyncBaselines.shared.takeOver(from: .standard)
+                }
                 // 7.28: each starts only when its setting is on.
                 WindowDimmer.shared.start()
                 ScratchpadController.shared.refreshEdgeTrigger()
