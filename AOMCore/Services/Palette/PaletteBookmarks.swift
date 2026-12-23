@@ -37,13 +37,17 @@ public struct PaletteBookmark: Identifiable, Equatable {
     public let profileDirectory: String?
     /// The profile's display name ("Work"), when Chrome has more than one.
     public let profileName: String?
-
-    public var folderPath: String { folder.joined(separator: " › ") }
+    /// "Bookmarks bar › Dev" and the page's host, made once: each letter typed
+    /// looks at every bookmark.
+    public let folderPath: String
+    let host: String
 
     public init(id: String, title: String, url: URL, folder: [String], browser: PaletteBrowser,
                 profileDirectory: String?, profileName: String?) {
         self.id = id; self.title = title; self.url = url; self.folder = folder; self.browser = browser
         self.profileDirectory = profileDirectory; self.profileName = profileName
+        folderPath = folder.joined(separator: " › ")
+        host = url.host ?? ""
     }
 }
 
@@ -159,7 +163,7 @@ public enum PaletteBookmarkSearch {
                                    minimum: PaletteFuzzy.subsequenceFloor + 40,
                                    uniqueBy: { "\($0.url.absoluteString)|\($0.browser.bundleID)|\($0.profileDirectory ?? "")" }) { bookmark, match in
             match.consider(bookmark.title)
-            match.consider(bookmark.url.host ?? "", penalty: 40)
+            match.consider(bookmark.host, penalty: 40)
             match.consider(bookmark.folderPath, penalty: 120)
         }
     }

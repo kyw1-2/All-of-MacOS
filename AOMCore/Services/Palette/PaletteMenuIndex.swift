@@ -43,6 +43,8 @@ public struct PaletteMenuItem: Identifiable, Equatable {
     public let shortcut: String?
     public let isEnabled: Bool
     public let isChecked: Bool
+    /// "File › Export › PDF", made once: each letter typed looks at every item.
+    public let fullPath: String
 
     public init(id: String, title: String, path: [String], shortcut: String?, isEnabled: Bool, isChecked: Bool) {
         self.id = id
@@ -51,10 +53,9 @@ public struct PaletteMenuItem: Identifiable, Equatable {
         self.shortcut = shortcut
         self.isEnabled = isEnabled
         self.isChecked = isChecked
+        fullPath = (path + [title]).joined(separator: " › ")
     }
 
-    /// "File › Export › PDF".
-    public var fullPath: String { (path + [title]).joined(separator: " › ") }
     /// The top-level menu ("File").
     public var menu: String { path.first ?? "" }
 }
