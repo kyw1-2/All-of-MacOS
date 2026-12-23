@@ -226,25 +226,27 @@ enum MenuBarAppMenus {
         if let cache, cache.pid == app.processIdentifier, cache.screen == screen.frame.minX, now - cache.at < 5 { return cache.maxX }
         let element = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(element, 0.25)
-        guard let bar = AOMMenuShelfProbe.attribute(element, kAXMenuBarAttribute as CFString),
-              CFGetTypeID(bar) == AXUIElementGetTypeID(),
-              // swiftlint:disable:next force_cast
-              let items = AOMMenuShelfProbe.attribute(bar as! AXUIElement, kAXChildrenAttribute as CFString) as? [AXUIElement],
-              let last = items.last, let frame = AOMMenuShelfProbe.frame(last) else { return fallback }
+        // Each element has a limit of its own (9.2): the app's doesn't cover them.
+        guard let bar = AOMAX.element(element, kAXMenuBarAttribute), AXUIElementSetMessagingTimeout(bar, 0.25) == .success,
+              let items = AOMMenuShelfProbe.attribute(bar, kAXChildrenAttribute as CFString) as? [AXUIElement],
+              let last = items.last, AXUIElementSetMessagingTimeout(last, 0.25) == .success,
+              let frame = AOMMenuShelfProbe.frame(last) else { return fallback }
         let value = frame.maxX - screen.frame.minX
         cache = (app.processIdentifier, screen.frame.minX, value, now)
         return value
     }
 }
 
-/// What lies under a point of the menu bar (Accessibility hit test). Safe
-/// off the main thread; every call is capped at a quarter second.
+/// What lies under a point of the menu bar (Accessibility hit test), off the
+/// main thread.
+///
+/// 9.2: the limit is on each element found, never on the system-wide one:
+/// that one's holds for every element of the whole app without its own. After
+/// the first click on the menu bar, AOM's window moves failed after a quarter
+/// second in any app that was busy, until AOM was opened again.
 enum MenuBarHitTest {
-    private static let systemWide: AXUIElement = {
-        let element = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(element, 0.25)
-        return element
-    }()
+    /// An answer this late is to a click the person has forgotten.
+    static let latest: TimeInterval = 1
 
     private static func role(_ element: AXUIElement) -> String? {
         AOMMenuShelfProbe.attribute(element, kAXRoleAttribute as CFString) as? String
@@ -259,15 +261,15 @@ enum MenuBarHitTest {
     static func isEmpty(atAX point: CGPoint) -> Bool {
         guard AXIsProcessTrusted() else { return false }
         var element: AXUIElement?
-        let result = AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &element)
+        let result = AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &element)
         // Over nothing at all (the empty bar belongs to no app's tree).
         guard result == .success, var current = element else { return result == .noValue }
         var chain: [String] = []
         for _ in 0..<6 {
+            AXUIElementSetMessagingTimeout(current, 0.25)
             if let role = role(current) { chain.append(role) }
-            guard let parent = AOMMenuShelfProbe.attribute(current, kAXParentAttribute as CFString),
-                  CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
-            current = parent as! AXUIElement // swiftlint:disable:this force_cast
+            guard let parent = AOMAX.element(current, kAXParentAttribute) else { break }
+            current = parent
         }
         return MenuBarTriggerPolicy.isEmptySpace(chain: chain)
     }
@@ -277,8 +279,9 @@ enum MenuBarHitTest {
     static func whenEmpty(at point: CGPoint, then: @escaping @MainActor () -> Void) {
         let primary = NSScreen.screens.first?.frame.height ?? 0
         let ax = CGPoint(x: point.x, y: primary - point.y)
+        let asked = ProcessInfo.processInfo.systemUptime
         queue.async {
-            guard isEmpty(atAX: ax) else { return }
+            guard isEmpty(atAX: ax), ProcessInfo.processInfo.systemUptime - asked < latest else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { then() } }
         }
     }
