@@ -83,6 +83,31 @@ final class AOM73Tests: XCTestCase {
         XCTAssertEqual(Set(rows.map { String($0.newName.prefix(10)) }).count, 1, "one date for the whole set")
     }
 
+    /// The preview reads the folder once and answers from there; the rename
+    /// itself looks at the disk again.
+    func testRenamePreviewReadsTheFolderOnce() throws {
+        let a = try touch("a.txt", "a"), b = try touch("b.txt", "b"), taken = try touch("Taken.txt", "t")
+        _ = try touch("보고서.txt".decomposedStringWithCanonicalMapping, "k")
+        let disk = BatchRename.Disk([a, b])
+        func plan(_ urls: [URL], _ template: String) -> [BatchRename.Row] {
+            BatchRename.plan(urls, find: "", template: template, identity: { disk.identity(of: $0) }, exists: { disk.holds($0) })
+        }
+        XCTAssertEqual(plan([a, b], "{name}-new"), BatchRename.plan([a, b], find: "", template: "{name}-new"))
+        XCTAssertNotNil(plan([a, b], "{name}-new")[0].identity)
+        XCTAssertNotNil(plan([a], "taken")[0].problem)
+        XCTAssertNotNil(plan([a], "보고서")[0].problem, "a Korean name, however its letters are stored")
+        XCTAssertNil(plan([a, b], "{n}").first?.problem)
+        XCTAssertNil(plan([a], "A")[0].problem, "only its case changes")
+        try FileManager.default.removeItem(at: taken)
+        XCTAssertNotNil(plan([a], "taken")[0].problem, "what was read counts until it is read again")
+        let rows = plan([a, b], "{name}-new")
+        _ = try touch("b-new.txt", "someone else's")
+        XCTAssertThrowsError(try BatchRename.apply(rows))
+        XCTAssertEqual(text(a), "a", "nothing was renamed")
+        XCTAssertEqual(text(folder.appendingPathComponent("b-new.txt")), "someone else's")
+        XCTAssertTrue(BatchRename.Disk([]).holds(b), "a folder that was not read is asked")
+    }
+
     // MARK: P0 — conversions never overwrite
 
     func testPNGConversionKeepsAnExistingFileAndBothResults() throws {

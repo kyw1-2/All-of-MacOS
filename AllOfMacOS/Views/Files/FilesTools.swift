@@ -618,10 +618,22 @@ struct BatchRenameSheet: View {
     @State private var find = ""
     @State private var template = ""
     @State private var start = 1
+    /// The files and the names around them; nil while they are being read.
+    @State private var disk: BatchRename.Disk?
     @FocusState private var focus: Field?
     private enum Field { case find, template }
 
-    private var rows: [BatchRename.Row] { BatchRename.plan(urls, find: find, template: template, startingNumber: start) }
+    private var rows: [BatchRename.Row] {
+        BatchRename.plan(urls, find: find, template: template, startingNumber: start,
+                         identity: { disk?.identity(of: $0) }, exists: { disk?.holds($0) == true })
+    }
+
+    /// In the background: a folder can hold thousands of files, or be on a
+    /// server.
+    private func readDisk() async {
+        let urls = urls
+        disk = await Task.detached(priority: .userInitiated) { BatchRename.Disk(urls) }.value
+    }
 
     var body: some View {
         let rows = self.rows
@@ -682,7 +694,8 @@ struct BatchRenameSheet: View {
             .focusEffectDisabled()
             .frame(minHeight: 180)
             HStack {
-                Text(problems > 0 ? "\(problems) name\(problems == 1 ? " needs" : "s need") a change; nothing is renamed until all are fine."
+                Text(disk == nil ? "Reading the names already there…"
+                     : problems > 0 ? "\(problems) name\(problems == 1 ? " needs" : "s need") a change; nothing is renamed until all are fine."
                      : "\(changing) of \(rows.count) change. Undo puts them back.")
                     .aomText(AOMFont.caption, problems > 0 ? AOMColor.dangerText : AOMColor.textGuide)
                 Spacer()
@@ -690,12 +703,17 @@ struct BatchRenameSheet: View {
                 Button("Rename") { onRename(rows) }
                     .keyboardShortcut(.defaultAction)
                     .aomPrimaryButton()
-                    .disabled(problems > 0 || changing == 0)
+                    .disabled(disk == nil || problems > 0 || changing == 0)
             }
         }
         .padding(AOMSpace.x4)
         .frame(width: 620, height: 480)
         .onAppear { focus = .find }
+        .task { await readDisk() }
+        // A file may have been moved in Finder meanwhile.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await readDisk() }
+        }
     }
 }
 

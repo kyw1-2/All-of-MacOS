@@ -74,8 +74,47 @@ enum BatchRename {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
-    /// Pure: the preview. `exists` answers whether a path is taken on disk.
+    /// What the disk holds where the files are, read once when the preview
+    /// opens. 9.2 (re-review 07-24): each file and each new name was looked
+    /// up again at each letter typed. `apply` looks again before it renames.
+    struct Disk: Sendable {
+        private struct Folder: Sendable {
+            let names: Set<String>
+            let isCaseSensitive: Bool
+        }
+
+        private var folders: [String: Folder] = [:]
+        private var identities: [URL: String] = [:]
+
+        init(_ urls: [URL]) {
+            for url in urls {
+                identities[url] = FolderRulesSafety.identity(url)
+                let folder = url.deletingLastPathComponent()
+                guard folders[folder.path] == nil,
+                      let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { continue }
+                let volume = try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+                let isCaseSensitive = volume?.volumeSupportsCaseSensitiveNames == true
+                folders[folder.path] = Folder(names: Set(isCaseSensitive ? names : names.map { $0.lowercased() }),
+                                              isCaseSensitive: isCaseSensitive)
+            }
+        }
+
+        func identity(of url: URL) -> String? { identities[url] }
+
+        /// Whether the name is taken; a folder that can't be listed is asked.
+        func holds(_ url: URL) -> Bool {
+            guard let folder = folders[url.deletingLastPathComponent().path] else {
+                return FileManager.default.fileExists(atPath: url.path)
+            }
+            let name = url.lastPathComponent
+            return folder.names.contains(folder.isCaseSensitive ? name : name.lowercased())
+        }
+    }
+
+    /// The preview. `identity` tells which file is at a path and `exists`
+    /// whether a path is taken; both ask the disk unless they are given.
     static func plan(_ urls: [URL], find: String, template: String, startingNumber: Int = 1, date: Date = Date(),
+                     identity: (URL) -> String? = { FolderRulesSafety.identity($0) },
                      exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> [Row] {
         var rows: [Row] = []
         rows.reserveCapacity(urls.count)
@@ -94,7 +133,7 @@ enum BatchRename {
                 .trimmingCharacters(in: .whitespaces)
             let filename = ext.isEmpty ? base : "\(base).\(ext)"
             var row = Row(source: url, newName: filename)
-            row.identity = FolderRulesSafety.identity(url)
+            row.identity = identity(url)
             if base.isEmpty || base == "." || base == ".." { row.problem = "The new name is empty" }
             else if base.contains("/") || base.contains(":") || base.contains("\0") { row.problem = "Names can't contain / or :" }
             else if filename.utf8.count > 255 { row.problem = "The new name is too long" }

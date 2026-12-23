@@ -278,6 +278,7 @@
 - Typing on the launcher’s Snippets screen no longer reads every snippet’s placeholders three times and the whole clipboard once per letter.
 - With a drawing gesture set up, AOM hears clicks only, and drags from a click with ⌃⌥ held to its end. It woke at every move of every drag in every app.
 - Click Hints comes up in one step: up to a thousand hints were put on the screen one by one, and every name was prepared for a search that had not begun.
+- Batch Rename stays quick with thousands of files: the folder is read once, in the background, not for every file at every letter.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
