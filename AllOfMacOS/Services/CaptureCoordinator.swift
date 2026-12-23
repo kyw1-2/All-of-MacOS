@@ -570,9 +570,6 @@ final class CaptureCoordinator {
         let result = Self.applyingAutomaticBackground(captured, action: action)
         let stored = CaptureHistory.shared.add(result, url: nil)
 
-        // Annotate and Pin both need the file on disk, because the editor and the
-        // pin window reload from a URL and can outlive this process's memory of
-        // the capture.
         switch action {
         case .doNothing:
             break
@@ -605,15 +602,16 @@ final class CaptureCoordinator {
             }
         case .openAnnotate:
             // Annotation is still useful even if persisting the original fails;
-            // never silently disguise that failure as a successful save.
-            var url: URL?
-            do {
-                url = try await ScreenCaptureService.shared.writeToDiskAsync(result)
-                if let url { CaptureHistory.shared.attachFile(url, to: stored.id) }
-            } catch {
-                GestureHUD.shared.show(title: "Original Save Failed", detail: error.localizedDescription)
+            // never silently disguise that failure as a successful save. 9.2:
+            // the editor has the pixels and doesn't wait for the file.
+            AnnotationEditorController.shared.open(capture: stored, url: nil)
+            Task { @MainActor in
+                do {
+                    CaptureHistory.shared.attachFile(try await ScreenCaptureService.shared.writeToDiskAsync(result), to: stored.id)
+                } catch {
+                    GestureHUD.shared.show(title: "Original Save Failed", detail: error.localizedDescription)
+                }
             }
-            AnnotationEditorController.shared.open(capture: stored, url: url)
         case .showOverlay:
             showOverlay(for: stored)
         }

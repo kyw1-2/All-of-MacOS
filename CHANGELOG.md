@@ -35,6 +35,7 @@
 - Holding ⇧ while you select an area shows the magnifier as Settings says, not a black square, and turning the magnifier on no longer delays the overlay.
 - Freeze Screen saves what it froze. The selection was drawn on the still picture, and then the screen of that later moment was taken.
 - The large preview of a capture holds its picture while it is open. An older capture was unpacked again, on the main thread, with every change of the window’s size.
+- Annotate and Pin open at once on a fresh capture. They waited until its file was written.
 
 **Permissions**
 

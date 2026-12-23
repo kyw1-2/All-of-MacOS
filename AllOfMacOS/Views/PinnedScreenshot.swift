@@ -95,7 +95,9 @@ private final class PinnedInteractionState: ObservableObject {
 private final class PinnedWindow: NSPanel {
     var onClose: (() -> Void)?
     private let entry: CaptureHistoryEntry
-    private let url: URL?
+    private let openedURL: URL?
+    /// The capture's file, which may have been written after the pin opened.
+    private var url: URL? { entry.currentCaptureURL ?? openedURL }
     private let interaction = PinnedInteractionState()
     private var eventMonitor: Any?
     private var recoveryMonitor: Any?
@@ -105,7 +107,7 @@ private final class PinnedWindow: NSPanel {
 
     init(entry: CaptureHistoryEntry, url: URL?) {
         self.entry = entry
-        self.url = url
+        openedURL = url
         let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
         let content = PinnedGeometry.initialSize(pointSize: entry.pointSize, visible: visible)
         let size = NSSize(width: content.width + Self.padding * 2, height: content.height + Self.padding * 2)

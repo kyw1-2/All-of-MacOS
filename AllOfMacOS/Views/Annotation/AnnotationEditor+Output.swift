@@ -475,8 +475,8 @@ extension AnnotationEditorView {
     func pin() {
         guard let image = renderedImage() else { return }
         let entry = CaptureHistoryEntry(image: image, kind: capture.kind, capturedAt: capture.capturedAt,
-                                        windowTitle: capture.windowTitle, fileURL: fileURL)
-        PinnedScreenshotController.shared.pin(entry: entry, url: fileURL)
+                                        windowTitle: capture.windowTitle, fileURL: capture.currentCaptureURL ?? fileURL)
+        PinnedScreenshotController.shared.pin(entry: entry, url: capture.currentCaptureURL ?? fileURL)
         status = "Pinned to screen."
     }
 }

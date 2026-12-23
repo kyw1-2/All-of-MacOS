@@ -429,18 +429,26 @@ final class QuickAccessOverlayController {
             return
         }
         mediaOperation { [self] in
-            let url = await ensureFileAsync()
-            AnnotationEditorController.shared.open(capture: entry, url: url)
+            _ = await entry.loadImage()
+            AnnotationEditorController.shared.open(capture: entry, url: entry.currentCaptureURL)
             dismiss(deleteFile: false)
+            keepFile()
         }
+    }
+
+    /// 9.2: the capture's own file is written behind the editor or the pin it
+    /// opened in. Both have the pixels, and waited for a large PNG for nothing.
+    private func keepFile() {
+        Task { @MainActor in _ = await ensureFileAsync() }
     }
 
     private func pin() {
         guard !isVideo else { return }
         mediaOperation { [self] in
-            let url = await ensureFileAsync()
-            PinnedScreenshotController.shared.pin(entry: entry, url: url)
+            _ = await entry.loadImage()
+            PinnedScreenshotController.shared.pin(entry: entry, url: entry.currentCaptureURL)
             dismiss(deleteFile: false)
+            keepFile()
         }
     }
 
