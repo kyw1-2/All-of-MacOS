@@ -11,6 +11,14 @@ struct ScenesSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editing: SceneProfile?
     @State private var previewing: UUID?
+    /// The previewed scene's plan. 9.2 (re-review 09-21): made for Preview, after
+    /// a run and after an edit. Each step of a run and each redraw asked macOS
+    /// for the open apps and the sound outputs again.
+    @State private var plan: [SceneStepResult] = []
+
+    private func readPlan() {
+        plan = store.scenes.first { $0.id == previewing }.map { ScenePlanner.preview($0, state: .live()) } ?? []
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,6 +52,8 @@ struct ScenesSheet: View {
             .padding(AOMSpace.x4)
         }
         .frame(width: AOMSize.readableText)
+        .onChange(of: store.scenes) { _, _ in readPlan() }
+        .onChange(of: runner.isRunning) { _, running in if !running { readPlan() } }
         .aomSheet(item: $editing) { scene in
             SceneEditor(scene: scene) { saved in
                 store.save(saved)
@@ -64,7 +74,10 @@ struct ScenesSheet: View {
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(2)
                 }
                 Spacer(minLength: AOMSpace.x2)
-                Button(previewing == scene.id ? "Hide Plan" : "Preview") { previewing = previewing == scene.id ? nil : scene.id }
+                Button(previewing == scene.id ? "Hide Plan" : "Preview") {
+                    previewing = previewing == scene.id ? nil : scene.id
+                    readPlan()
+                }
                 if !failed.isEmpty {
                     Button("Run Failed Steps") { runner.run(scene, only: failed) }.disabled(runner.isRunning)
                 }
@@ -75,7 +88,7 @@ struct ScenesSheet: View {
                 }
             }
             if previewing == scene.id {
-                stepList(ScenePlanner.preview(scene, state: .live()), preview: true)
+                stepList(plan, preview: true)
             } else if let results {
                 stepList(results, preview: false)
             }
@@ -142,6 +155,8 @@ struct SceneEditor: View {
     @ObservedObject private var windows = WindowManager.shared
     /// Read once when the editor opens, not on every keystroke (7.3 review).
     @State private var outputs: [AudioOutputDevice] = []
+    /// 9.2: the open apps too, and when one opens or quits.
+    @State private var openApps: [SceneApp] = []
     @State private var automationRevision = 0
 
     private static let keepAwakeChoices: [(String, Int?)] = [("Leave as it is", nil), ("1 hour", 60), ("2 hours", 120), ("4 hours", 240), ("Until turned off", 0)]
@@ -226,15 +241,26 @@ struct SceneEditor: View {
         .onAppear {
             AudioOutputService.invalidateDeviceCache()
             outputs = AudioOutputService.devices()
+            readOpenApps()
         }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in readOpenApps() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in readOpenApps() }
+    }
+
+    private func readOpenApps() {
+        var seen = Set([Bundle.main.bundleIdentifier ?? ""])
+        openApps = NSWorkspace.shared.runningApplications.compactMap { app in
+            guard app.activationPolicy == .regular, let id = app.bundleIdentifier, seen.insert(id).inserted else { return nil }
+            return SceneApp(bundleID: id, name: app.localizedName ?? id)
+        }.sorted { $0.name < $1.name }
     }
 
     private func appList(_ apps: Binding<[SceneApp]>, waits: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(apps.wrappedValue) { app in
                 HStack {
-                    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) {
-                        Image(nsImage: AOMIconCache.file(url.path)).resizable().frame(width: 18, height: 18)
+                    if let icon = AOMIconCache.app(app.bundleID) {
+                        Image(nsImage: icon).resizable().frame(width: 18, height: 18)
                     }
                     Text(app.name)
                     Spacer()
@@ -251,12 +277,9 @@ struct SceneEditor: View {
                 }
             }
             Menu("Add App") {
-                ForEach(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil
-                    && $0.bundleIdentifier != Bundle.main.bundleIdentifier && !apps.wrappedValue.map(\.bundleID).contains($0.bundleIdentifier!) }
-                    .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }, id: \.processIdentifier) { running in
-                    Button(running.localizedName ?? running.bundleIdentifier ?? "App") {
-                        apps.wrappedValue.append(SceneApp(bundleID: running.bundleIdentifier ?? "", name: running.localizedName ?? ""))
-                    }
+                let taken = Set(apps.wrappedValue.map(\.bundleID))
+                ForEach(openApps.filter { !taken.contains($0.bundleID) }) { app in
+                    Button(app.name) { apps.wrappedValue.append(app) }
                 }
                 Divider()
                 Button("Choose App…") {

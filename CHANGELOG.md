@@ -56,6 +56,7 @@
 - Saving, previewing and restoring Saved Windows, Gather Windows and Side by Side ask all apps for their windows at the same time, away from the main thread. One app that hangs no longer holds up AOM for seconds.
 - Changing a display's resolution reads its list of modes once instead of three times; the Displays menu reads it once for all its entries.
 - Closing or opening a window in Mission Control leaves the ✕ buttons of the others as they are. All that came after it in the list were made anew.
+- Typing a scene's name no longer reads the open apps and looks up their icons at each letter, and a scene's plan is made when you ask for it, after a run and after an edit.
 
 **Clipboard**
 
