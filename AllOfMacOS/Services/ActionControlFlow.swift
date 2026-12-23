@@ -172,7 +172,8 @@ enum WaitFor {
         private var baseline = Baseline()
         private var news: AnyCancellable?
         private var timer: Timer?
-        private var isLooking = false, looksAgain = false, isOver = false
+        private var isLooking = false, looksAgain = false
+        private var isOver = false
 
         init(condition: String, target: String, probe: WaitProbe, interval: TimeInterval, deadline: TimeInterval,
              goesOnAfterTimeout: Bool, isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
