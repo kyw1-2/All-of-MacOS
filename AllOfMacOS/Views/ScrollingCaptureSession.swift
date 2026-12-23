@@ -41,7 +41,7 @@ final class ScrollingCaptureSession: ObservableObject {
         // 7.27: bands are kept and drawn once at the end (O(N) instead of
         // re-drawing the growing image per frame).
         var stitcher = ScrollingCaptureService.BandStitcher(first: first.image, direction: direction)
-        update(stitcher)
+        show(stitcher.preview(), of: stitcher)
         frameCount = 1
         var failedFrames = 0
         while !finished {
@@ -59,14 +59,24 @@ final class ScrollingCaptureSession: ObservableObject {
             if stitcher.direction != direction, stitcher.bands.isEmpty {
                 stitcher = ScrollingCaptureService.BandStitcher(first: first.image, direction: direction)
             }
-            if stitcher.add(next.image, after: previous) != nil {
+            // 9.2: two frames are compared, and the preview drawn, off the
+            // main thread. AOM stood still for it up to four times a second.
+            let before = previous, current = stitcher
+            let step = await Task.detached(priority: .userInitiated) { () -> (stitcher: ScrollingCaptureService.BandStitcher, preview: CGImage?)? in
+                var longer = current
+                guard longer.add(next.image, after: before) != nil else { return nil }
+                return (longer, longer.preview())
+            }.value
+            guard !cancelled else { break }
+            if let step {
+                stitcher = step.stitcher
                 previous = next.image
                 axis = direction
                 frameCount += 1
                 failedFrames = 0
                 message = automatic ? "Auto Scroll is capturing. Pause or finish at any time." :
                     "Captured. Keep scrolling slowly in the same direction."
-                update(stitcher)
+                show(step.preview, of: stitcher)
                 if frameCount >= maxFrames {
                     paused = true
                     message = "Frame limit reached. Finish to save this capture."
@@ -82,20 +92,16 @@ final class ScrollingCaptureSession: ObservableObject {
             }
         }
         if cancelled { throw CaptureError.cancelled }
-        guard let accumulated = stitcher.compose() else { throw CaptureError.cancelled }
+        let whole = stitcher
+        guard let accumulated = await Task.detached(priority: .userInitiated, operation: { whole.compose() }).value else { throw CaptureError.cancelled }
         return CaptureResult(image: accumulated, globalRect: area, scale: first.scale, kind: .scrolling)
     }
 
     var canChangeDirection: Bool { axis == nil }
 
-    private func update(_ stitcher: ScrollingCaptureService.BandStitcher) {
-        let size = stitcher.pixelSize
-        pixelSize = size
-        // A bounded preview drawn straight from the bands at preview scale.
-        let scale = min(1, 1000 / max(1, max(size.width, size.height)))
-        if let reduced = stitcher.compose(scale: scale) {
-            preview = NSImage(cgImage: reduced, size: CGSize(width: reduced.width, height: reduced.height))
-        }
+    private func show(_ picture: CGImage?, of stitcher: ScrollingCaptureService.BandStitcher) {
+        pixelSize = stitcher.pixelSize
+        if let picture { preview = NSImage(cgImage: picture, size: CGSize(width: picture.width, height: picture.height)) }
     }
 
     private func present() {

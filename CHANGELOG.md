@@ -69,6 +69,7 @@
 - Mirror: pressing Check Mic twice while macOS asks for the microphone turns it off again, and Mirror uses less of the camera and of the Mac.
 - The display and the Mac stay awake while you record. When you close the lid or choose Sleep, the recording is finished and saved first; a long one could end as fragments to recover.
 - A recording doesn’t miss pictures or a piece of sound while AOM is busy, and one display is recorded with far less work: its pictures go into the movie as they come, and one that didn’t change isn’t drawn again.
+- A scrolling capture doesn’t hold AOM while it compares two frames and draws its preview, and a long one stays as quick as a short one.
 
 **Permissions**
 

@@ -201,11 +201,14 @@ final class ScrollingCaptureService {
         let direction: Direction
         private(set) var first: CGImage
         private(set) var bands: [CGImage] = []
+        /// The first frame and the bands, small.
+        private var small: [CGImage]
         private(set) var length: Int
 
         init(first: CGImage, direction: Direction) {
             self.first = first; self.direction = direction
             length = direction == .vertical ? first.height : first.width
+            small = [Self.reduced(first, across: direction == .vertical ? first.width : first.height)]
         }
 
         var pixelSize: CGSize {
@@ -234,38 +237,48 @@ final class ScrollingCaptureService {
             // A copy, so the band does not keep the whole frame alive.
             guard let cropped = next.cropping(to: rect), let band = Self.copy(cropped) else { return nil }
             bands.append(band)
+            small.append(Self.reduced(band, across: other))
             length = total
             return shift
         }
 
         /// Draws every band once into an image of the final size.
-        func compose(scale: CGFloat = 1) -> CGImage? {
+        func compose() -> CGImage? { drawn([first] + bands, scale: 1) }
+
+        /// The same no larger than `limit` pixels, from small copies: 300
+        /// frames of a Retina window were drawn whole for each new one.
+        func preview(limit: CGFloat = 1_000) -> CGImage? {
+            drawn(small, scale: min(1, limit / max(1, max(pixelSize.width, pixelSize.height))))
+        }
+
+        private func drawn(_ pictures: [CGImage], scale: CGFloat) -> CGImage? {
             let size = pixelSize
-            let width = max(1, Int((size.width * scale).rounded()))
-            let height = max(1, Int((size.height * scale).rounded()))
+            let width = max(1, Int((size.width * scale).rounded())), height = max(1, Int((size.height * scale).rounded()))
             guard let context = AOMBitmap.context(width: width, height: height, alpha: .premultipliedFirst) else { return nil }
             context.interpolationQuality = scale < 1 ? .medium : .none
             context.scaleBy(x: scale, y: scale)
-            switch direction {
-            case .vertical:
-                var top = CGFloat(first.height)
+            var start: CGFloat = 0
+            for (picture, part) in zip(pictures, [length(of: first)] + bands.map(length)) {
+                let extent = CGFloat(part)
                 // CoreGraphics is bottom-up: the first frame sits at the top.
-                context.draw(first, in: CGRect(x: 0, y: size.height - top, width: CGFloat(first.width), height: top))
-                for band in bands {
-                    let h = CGFloat(band.height)
-                    context.draw(band, in: CGRect(x: 0, y: size.height - top - h, width: CGFloat(band.width), height: h))
-                    top += h
-                }
-            case .horizontal:
-                var left = CGFloat(first.width)
-                context.draw(first, in: CGRect(x: 0, y: 0, width: left, height: CGFloat(first.height)))
-                for band in bands {
-                    let w = CGFloat(band.width)
-                    context.draw(band, in: CGRect(x: left, y: 0, width: w, height: CGFloat(band.height)))
-                    left += w
-                }
+                context.draw(picture, in: direction == .vertical ? CGRect(x: 0, y: size.height - start - extent, width: size.width, height: extent)
+                    : CGRect(x: start, y: 0, width: extent, height: size.height))
+                start += extent
             }
             return context.makeImage()
+        }
+
+        private func length(of image: CGImage) -> Int { direction == .vertical ? image.height : image.width }
+
+        /// 700 pixels across at most, twice what the preview is wide.
+        private static func reduced(_ image: CGImage, across: Int) -> CGImage {
+            let factor = min(1, 700 / CGFloat(max(1, across)))
+            guard factor < 1, let context = AOMBitmap.context(width: max(1, Int((CGFloat(image.width) * factor).rounded())),
+                                                              height: max(1, Int((CGFloat(image.height) * factor).rounded())),
+                                                              alpha: .premultipliedFirst) else { return image }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: context.width, height: context.height))
+            return context.makeImage() ?? image
         }
 
         private static func copy(_ image: CGImage) -> CGImage? {
