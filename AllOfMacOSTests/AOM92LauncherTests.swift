@@ -380,4 +380,18 @@ final class AOM92LauncherTests: XCTestCase {
             XCTAssertEqual(made, ["Clip 0"])
         }
     }
+
+    // MARK: 14-11: modules that are off
+
+    func testARowsModuleIsToldFromItsMark() {
+        let owners: [String: AOMModuleSwitch] = [
+            "rules.run.1": .folderRules, "ruleitem.1": .folderRules, "go.\(AOMMainTab.folderRules.rawValue)": .folderRules,
+            "files.tool.zip": .files, "go.\(AOMMainTab.files.rawValue)": .files,
+            "go.\(AOMMainTab.textActions.rawValue)": .textActions, "focus.start": .focus, "go.\(AOMMainTab.focus.rawValue)": .focus
+        ]
+        for (id, module) in owners { XCTAssertEqual(AOMModuleSwitch.owner(ofPaletteItem: id), module, id) }
+        for id in ["", "go", "go.\(AOMMainTab.home.rawValue)", "ruler", "files.recent.1", "focus", "app.com.apple.finder", "글"] {
+            XCTAssertNil(AOMModuleSwitch.owner(ofPaletteItem: id), id)
+        }
+    }
 }

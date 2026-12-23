@@ -171,14 +171,21 @@ final class AOMModuleSwitches: ObservableObject {
 
 extension AOMModuleSwitch {
     /// Pure: the module a launcher row belongs to (nil: none). Pages
-    /// ("go.<tab>") and the module's own tools and rows.
+    /// ("go.<tab>") and the module's own tools and rows. Asked of some
+    /// thousand rows whenever a module is off, so most are told from their
+    /// first letter (9.2).
     static func owner(ofPaletteItem id: String) -> AOMModuleSwitch? {
-        if id.hasPrefix("rules.") || id.hasPrefix("ruleitem.") || id == "go.\(AOMMainTab.folderRules.rawValue)" { return .folderRules }
-        if id == "go.\(AOMMainTab.files.rawValue)" || id.hasPrefix("files.tool.") { return .files }
-        if id == "go.\(AOMMainTab.textActions.rawValue)" { return .textActions }
-        if id == "go.\(AOMMainTab.focus.rawValue)" || id.hasPrefix("focus.") { return .focus }
-        return nil
+        switch id.utf8.first {
+        case UInt8(ascii: "g"): return pageOwners[id]
+        case UInt8(ascii: "r"): return id.hasPrefix("rules.") || id.hasPrefix("ruleitem.") ? .folderRules : nil
+        case UInt8(ascii: "f"): return id.hasPrefix("files.tool.") ? .files : id.hasPrefix("focus.") ? .focus : nil
+        default: return nil
+        }
     }
+    private static let pageOwners: [String: AOMModuleSwitch] = [
+        "go.\(AOMMainTab.folderRules.rawValue)": .folderRules, "go.\(AOMMainTab.files.rawValue)": .files,
+        "go.\(AOMMainTab.textActions.rawValue)": .textActions, "go.\(AOMMainTab.focus.rawValue)": .focus
+    ]
 
     /// A page row stays (its settings and data are still there); a tool or row of the module goes.
     static func isPage(_ id: String) -> Bool { id.hasPrefix("go.") }
