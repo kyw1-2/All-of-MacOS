@@ -288,6 +288,7 @@
 - The launcher's clipboard screen makes each clip's row once while you type; up to 300 were made again for each letter.
 - Input sources by app: the rules are read once, and what an app typed in last is stored when it changes, not at every change of app.
 - Electron apps such as VS Code go back to normal three minutes after Click Hints was used in them; their accessibility tree stayed on until they quit.
+- A trackpad frame with two or more fingers makes no sets or tables of its own any more.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

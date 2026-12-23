@@ -24,7 +24,7 @@ struct ContactGestureSession {
     private var holdSince: Double = 0
     private var holdAnchors: [Int: TouchPoint] = [:]
     private var touchStartFired = Set<Int>()
-    private var longTouchFired = Set<String>()
+    private var longTouchFired = Set<LongTouch>()
     private var edgeOrigin2: PadEdge?
     private var edgeSwipeFired = false
     private var consumedByLongTouch = false
@@ -56,12 +56,39 @@ struct ContactGestureSession {
         return candidates.filter { $0.1 }.min { $0.2 < $1.2 }?.0
     }
 
+    static func swipeFromEdge(_ edge: PadEdge) -> TrackpadGesture {
+        switch edge {
+        case .left: return .twoFingerSwipeFromLeftEdge
+        case .right: return .twoFingerSwipeFromRightEdge
+        case .top: return .twoFingerSwipeFromTopEdge
+        case .bottom: return .twoFingerSwipeFromBottomEdge
+        }
+    }
+
+    /// Whether two frames have the same fingers, in any order. Five at most:
+    /// looking through them needs no set for either (9.2, re-review 07-22:
+    /// two were made for every frame of a scroll).
+    static func sameFingers(_ a: [TouchPoint], _ b: [TouchPoint]) -> Bool {
+        a.count == b.count && a.allSatisfy { point in b.contains { $0.id == point.id } }
+    }
+
     /// Where a 3-finger tap landed: nil for the middle band.
     static func threeFingerTapRegion(centroidY: Float) -> TrackpadGesture? {
         if centroidY > 0.60 { return .threeFingerTapTop }
         if centroidY < 0.40 { return .threeFingerTapBottom }
         return nil
     }
+    /// A hold that has fired in this touch, to the millisecond.
+    private struct LongTouch: Hashable {
+        let fingers: Int
+        let milliseconds: Int
+
+        init(fingers: Int, duration: Double) {
+            self.fingers = fingers
+            milliseconds = Int((duration * 1000).rounded())
+        }
+    }
+
     private struct Tip {
         var rest: [Int: TouchPoint]
         var tapper: TouchPoint
@@ -164,8 +191,6 @@ struct ContactGestureSession {
             return next.isEmpty && !previous.isEmpty ? [tapAtLift(timestamp: timestamp, enabled: enabled)].compactMap { $0 } : []
         }
         var result: [TrackpadGesture] = []
-        let ids = Set(next.map(\.id))
-        let previousIDs = Set(previous.map(\.id))
         lastLongTouchDuration = nil
         if previous.isEmpty && !next.isEmpty {
             land()
@@ -182,7 +207,7 @@ struct ContactGestureSession {
             } else if next.isEmpty {
                 candidate.interruptedAt = timestamp; tip = candidate
             } else {
-                let restIDs = Set(candidate.rest.keys)
+                let ids = Set(next.map(\.id)), restIDs = Set(candidate.rest.keys)
                 let restStable = next.filter { restIDs.contains($0.id) }.allSatisfy {
                     guard let origin = candidate.rest[$0.id] else { return false }
                     return hypot($0.x - origin.x, $0.y - origin.y) < 0.035
@@ -203,8 +228,9 @@ struct ContactGestureSession {
             }
         }
         if !pressed, tip == nil, (previous.count == 1 || previous.count == 2),
-           next.count == previous.count + 1, previousIDs.isSubset(of: ids), timestamp - restSince >= restTime,
-           let tapper = next.first(where: { !previousIDs.contains($0.id) }) {
+           next.count == previous.count + 1, timestamp - restSince >= restTime,
+           previous.allSatisfy({ point in next.contains { $0.id == point.id } }),
+           let tapper = next.first(where: { point in !previous.contains { $0.id == point.id } }) {
             let resting = previous.sorted { $0.x < $1.x }
             let gesture: TrackpadGesture?
             if resting.count == 1 { gesture = tapper.x < resting[0].x ? .tipTapLeft : .tipTapRight }
@@ -215,7 +241,7 @@ struct ContactGestureSession {
             }
         }
         if next.count <= 2 && tip == nil {
-            let stable = ids == previousIDs && next.allSatisfy {
+            let stable = Self.sameFingers(next, previous) && next.allSatisfy {
                 guard let origin = restOrigins[$0.id] else { return false }
                 return hypot($0.x - origin.x, $0.y - origin.y) < 0.025
             }
@@ -284,10 +310,10 @@ struct ContactGestureSession {
                 holdAnchors = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             } else if let long = TrackpadGesture.longTouch(fingers: next.count), enabled.contains(long) {
                 let due = longTouchDurations(long).filter {
-                    !longTouchFired.contains("\(next.count):\(Int(($0 * 1000).rounded()))") && timestamp - holdSince >= $0 - 1e-6
+                    timestamp - holdSince >= $0 - 1e-6 && !longTouchFired.contains(LongTouch(fingers: next.count, duration: $0))
                 }.min()
                 if let due {
-                    longTouchFired.insert("\(next.count):\(Int((due * 1000).rounded()))")
+                    longTouchFired.insert(LongTouch(fingers: next.count, duration: due))
                     lastLongTouchDuration = due
                     result.append(long); consume(); consumedByLongTouch = true
                 }
@@ -296,9 +322,8 @@ struct ContactGestureSession {
         // 2-finger swipe from a pad edge takes priority over the plain swipe it would also match.
         var swipeEnabled = enabled
         if let edge = edgeOrigin2, peak == 2 {
-            let edgeGestures: [PadEdge: TrackpadGesture] = [.left: .twoFingerSwipeFromLeftEdge, .right: .twoFingerSwipeFromRightEdge,
-                                                            .top: .twoFingerSwipeFromTopEdge, .bottom: .twoFingerSwipeFromBottomEdge]
-            if let gesture = edgeGestures[edge], enabled.contains(gesture) {
+            let gesture = Self.swipeFromEdge(edge)
+            if enabled.contains(gesture) {
                 swipeEnabled.subtract([.twoFingerSwipeUp, .twoFingerSwipeDown, .twoFingerSwipeLeft, .twoFingerSwipeRight])
                 if !consumed, !pressed, !edgeSwipeFired, next.count == 2 {
                     let dx = next.reduce(Float(0)) { $0 + ($1.x - (origins[$1.id]?.x ?? $1.x)) } / 2
