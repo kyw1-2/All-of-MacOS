@@ -355,17 +355,10 @@ extension QuickCommandPalette {
             }
         }
         .contextMenu {
-            ForEach(Array(panelActions(item).enumerated()), id: \.offset) { _, action in
-                Button(action.title, role: action.isDestructive ? .destructive : nil) {
-                    actionTarget = nil
-                    perform(action, of: item)
-                }
-                .disabled(item.isDimmed)
-            }
-            if PaletteKnowledgeStore.shared.knowledge.decayedScore(item.id, now: Date()) > 0 {
-                Divider()
-                Button("Forget This Suggestion") { PaletteKnowledgeStore.shared.forget(item.id); refreshToken += 1 }
-            }
+            PaletteRowMenu(item: item, actions: { panelActions(item) }, run: { action in
+                actionTarget = nil
+                perform(action, of: item)
+            }, forgot: { refreshToken += 1 })
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(item, subtitle: subtitle))
@@ -889,6 +882,27 @@ extension QuickCommandPalette {
         .buttonStyle(.plain)
         .aomCalmHover(radius: AOMRadius.control)
         .accessibilityAddTraits(.aomSelected(isCurrent, base: .isButton))
+    }
+}
+
+/// A row's right-click menu, a view of its own so its actions are made when
+/// it opens. 9.2 (re-review 07-11): every row on screen made them again with
+/// each letter and each arrow key.
+private struct PaletteRowMenu: View {
+    let item: QuickCommandPalette.PaletteItem
+    let actions: () -> [QuickCommandPalette.PaletteAction]
+    let run: (QuickCommandPalette.PaletteAction) -> Void
+    let forgot: () -> Void
+
+    var body: some View {
+        ForEach(Array(actions().enumerated()), id: \.offset) { _, action in
+            Button(action.title, role: action.isDestructive ? .destructive : nil) { run(action) }
+                .disabled(item.isDimmed)
+        }
+        if PaletteKnowledgeStore.shared.knowledge.decayedScore(item.id, now: Date()) > 0 {
+            Divider()
+            Button("Forget This Suggestion") { PaletteKnowledgeStore.shared.forget(item.id); forgot() }
+        }
     }
 }
 
