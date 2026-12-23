@@ -14,7 +14,7 @@ struct AnnotationColorPickerView: View {
     /// Palette swatches apply the named colour (keeps presets portable).
     let applyPalette: (AnnotationColor) -> Void
 
-    @State private var library = AnnotationColorLibrary.load()
+    @State private var library = AnnotationColorLibrary()
     @State private var hexText = ""
     @State private var red = 0
     @State private var green = 0
@@ -154,7 +154,10 @@ struct AnnotationColorPickerView: View {
         }
         .padding(16)
         .frame(width: 300)
-        .onAppear { load(from: color, opacity: opacity) }
+        .onAppear {
+            library = .load()
+            load(from: color, opacity: opacity)
+        }
         .onDisappear { noteRecent() }
     }
 

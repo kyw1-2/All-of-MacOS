@@ -23,6 +23,8 @@ public struct AnnotationBackgroundPresetStore: Equatable {
     /// The preset applied automatically to newly opened screenshots.
     public var autoApplyID: UUID?
 
+    public init() {}
+
     public var autoApplyPreset: AnnotationBackgroundPreset? {
         autoApplyID.flatMap { id in presets.first { $0.id == id } }
     }

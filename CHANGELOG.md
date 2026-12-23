@@ -165,6 +165,7 @@
 - A picture file you open, drop or pin is read and unpacked in the background, and a large capture starts to drag out of the editor at once: its PNG is made when an app takes it.
 - Closing the last annotation editor lets go of its captures, layers, wallpapers and blurs. They stayed in memory until AOM quit.
 - A wallpaper behind a large capture is unpacked once in the annotation editor, not with each drawing.
+- The annotation editor reads its saved backgrounds, your colors and the list of fonts once, not with every drawing.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

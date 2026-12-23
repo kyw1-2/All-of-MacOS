@@ -12,6 +12,11 @@ public struct AnnotationColorLibrary: Equatable {
     public var myColors: [String] = []
     public var recent: [String] = []
 
+    public init(myColors: [String] = [], recent: [String] = []) {
+        self.myColors = myColors
+        self.recent = recent
+    }
+
     public enum AddResult: Equatable { case added, duplicate, limitReached, invalid }
 
     // MARK: - Hex

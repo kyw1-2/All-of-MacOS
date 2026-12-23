@@ -15,7 +15,9 @@ struct AnnotationBackgroundPanel: View {
     let screenshotThumbnail: CGImage?
     let onClose: () -> Void
 
-    @State private var store = AnnotationBackgroundPresetStore.load()
+    /// Read when the panel shows (9.2: with each drawing of the editor, to be
+    /// thrown away but for the first).
+    @State private var store = AnnotationBackgroundPresetStore()
     @State private var selectedPresetID: UUID?
     @State private var wallpapers: [AnnotationWallpaperLibrary.Wallpaper] = []
     @State private var showsAllWallpapers = false
@@ -63,6 +65,7 @@ struct AnnotationBackgroundPanel: View {
         }
         .aomSheet(item: $namingPreset) { mode in namingSheet(mode) }
         .onAppear {
+            store = .load()
             // An auto-applied preset shows as the current one.
             if selectedPresetID == nil, let auto = store.autoApplyPreset, auto.background == background {
                 selectedPresetID = auto.id

@@ -30,7 +30,7 @@ extension AnnotationEditorView {
                         slider(value: $style.fontSize, range: 10...96, label: "\(Int(style.fontSize)) pt")
                         AOMPopUp("Font", selection: Binding(get: { style.fontName ?? "" }, set: { style.fontName = $0.isEmpty ? nil : $0; applyStyleToSelection() })) {
                             Text("System").tag("")
-                            ForEach(NSFontManager.shared.availableFontFamilies.sorted(), id: \.self) { Text($0).tag($0) }
+                            ForEach(AOMFontFamilies.all, id: \.self) { Text($0).tag($0) }
                         }
                         Toggle("Bold", isOn: Binding(get: { style.resolvedFontWeight.isBold },
                                                      set: { style.fontWeight = nil; style.bold = $0; applyStyleToSelection() }))
