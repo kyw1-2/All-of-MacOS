@@ -120,7 +120,25 @@ enum AOMLinkConsent {
     /// Pure: the sentence over the list of steps.
     static func summary(_ steps: [Step]) -> String {
         if steps.isEmpty { return "It has no enabled steps." }
-        return steps.contains(where: \.risky) ? "It runs a script or a step that cannot be undone:" : "Steps:"
+        let risky = steps.filter(\.risky).count
+        if risky == 0 { return "Steps:" }
+        if risky == steps.count { return steps.count == 1 ? "Its step runs a script or cannot be undone:" : "All \(risky) steps run a script or cannot be undone:" }
+        return "\(risky) of \(steps.count) steps \(risky == 1 ? "runs" : "run") a script or cannot be undone:"
+    }
+
+    /// A step and its number.
+    struct Place: Identifiable, Equatable {
+        let id: Int
+        let step: Step
+    }
+
+    /// Pure: the steps there is room for, in the order they run. The risky
+    /// ones have the first claim to it.
+    static func shown(_ steps: [Step], limit: Int) -> [Place] {
+        let all = steps.enumerated().map { Place(id: $0.offset + 1, step: $0.element) }
+        let risky = all.filter(\.step.risky).prefix(limit)
+        let others = all.filter { !$0.step.risky }.prefix(limit - risky.count)
+        return (risky + others).sorted { $0.id < $1.id }
     }
 
     static let riskyTypes: Set<ActionType> = [.runShellScript, .runAppleScript, .runJavaScript, .emptyTrash, .forceQuitApplication]
@@ -140,22 +158,29 @@ enum AOMLinkConsent {
     }
 }
 
-/// The steps under the question, the risky ones with a warning and first.
+/// The steps under the question, numbered as they run, the risky ones with a
+/// warning. 9.2: those came first, which was no longer the order they run in.
 private struct AOMLinkedSteps: View {
     let steps: [AOMLinkConsent.Step]
     private static let limit = 8
 
     var body: some View {
-        let ordered = steps.filter(\.risky) + steps.filter { !$0.risky }
+        let shown = AOMLinkConsent.shown(steps, limit: Self.limit)
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            ForEach(Array(ordered.prefix(Self.limit).enumerated()), id: \.offset) { _, step in
-                Label(step.name, systemImage: step.risky ? "exclamationmark.triangle.fill" : "arrow.turn.down.right")
-                    .foregroundStyle(step.risky ? AOMColor.warningText : AOMColor.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .accessibilityLabel(step.risky ? "Careful: \(step.name)" : step.name)
+            ForEach(shown) { place in
+                HStack(spacing: AOMSpace.x1) {
+                    Text("\(place.id).").monospacedDigit().foregroundStyle(AOMColor.textGuide)
+                        .frame(minWidth: AOMIcon.row, alignment: .trailing)
+                    if place.step.risky { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(AOMColor.warningText) }
+                    Text(place.step.name)
+                        .foregroundStyle(place.step.risky ? AOMColor.warningText : AOMColor.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Step \(place.id), \(place.step.risky ? "careful: " : "")\(place.step.name)")
             }
-            if ordered.count > Self.limit { Text("And \(ordered.count - Self.limit) more").foregroundStyle(AOMColor.textGuide) }
+            if steps.count > shown.count { Text("And \(steps.count - shown.count) more").foregroundStyle(AOMColor.textGuide) }
         }
         .font(AOMFont.callout)
         .frame(width: 260, alignment: .leading)

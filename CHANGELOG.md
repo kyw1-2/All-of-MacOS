@@ -138,6 +138,7 @@
 - Typing a long text or script into a step stays quick: it is saved 0.3 seconds after the last letter, and before any click, ⌘ key, test run or change of preset. A step's slider is saved when you let it go. The voice, output and input menus say "Not connected" or "Not installed" for a choice this Mac doesn't have now, where they were blank.
 - After you turn a Mission Control shortcut on in System Settings, the step that needs it says so when you come back.
 - An automation that repeats while a key or mouse button is held keeps its interval exactly (50 ms was 60), and ends the moment the button is let go.
+- The question before a link runs an automation numbers the steps in the order they run and says how many run a script or can't be undone. Those came first in the list, which wasn't their order.
 
 **Files**
 

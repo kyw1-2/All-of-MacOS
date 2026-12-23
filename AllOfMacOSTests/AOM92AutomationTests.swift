@@ -164,4 +164,16 @@ final class AOM92AutomationTests: XCTestCase {
         XCTAssertTrue(hasEnded)
         XCTAssertEqual(runs, 2)
     }
+
+    // MARK: 13-33: a link says what it runs, in order
+
+    func testALinkShowsItsStepsInTheOrderTheyRun() {
+        let steps = (1...12).map { AOMLinkConsent.Step(name: "Step \($0)", risky: $0 == 3 || $0 == 11) }
+        XCTAssertEqual(AOMLinkConsent.shown(steps, limit: 5).map(\.id), [1, 2, 3, 4, 11], "a risky one always has room")
+        XCTAssertEqual(AOMLinkConsent.shown(steps, limit: 20).map(\.id), Array(1...12))
+        XCTAssertEqual(AOMLinkConsent.shown(steps.map { .init(name: $0.name, risky: true) }, limit: 3).map(\.id), [1, 2, 3])
+        XCTAssertEqual(AOMLinkConsent.summary(steps), "2 of 12 steps run a script or cannot be undone:")
+        XCTAssertEqual(AOMLinkConsent.summary([steps[0], steps[2]]), "1 of 2 steps runs a script or cannot be undone:")
+        XCTAssertEqual(AOMLinkConsent.summary([steps[2]]), "Its step runs a script or cannot be undone:")
+    }
 }
