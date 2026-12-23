@@ -258,6 +258,7 @@
 - The weather is asked for when the last reading gets old (30 minutes), not looked at every five minutes, and not while the screen is locked or off.
 - Today and the panel read the hours of a forecast once, not at every redraw.
 - The menu bar panel and your own menu make only the commands they show; each redraw of the panel read the clipboard's state, the scenes and every named icon again.
+- Moving the pointer over the icons in Menu Bar Layout draws the plate under it, not the whole page.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

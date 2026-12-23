@@ -27,9 +27,8 @@ struct MenuBarLayoutEditor: View {
     @ObservedObject private var model = MenuBarLayoutModel.shared
     @ObservedObject private var modules = AOMModuleSwitches.shared
     @State private var targeted: MenuBarSection?
-    @State private var hovered: String?
-    /// The hovered icon's app: on macOS 27 its other icons move with it.
-    @State private var hoveredApp: String?
+    /// Not observed here: the plates behind the icons follow it.
+    @State private var hover = MenuBarIconHover()
     @State private var renaming: String?
     @State private var newItems = MenuBarPrefs.newItemsSection
     /// Read on appear: these are made anew with every redraw of the page.
@@ -706,10 +705,8 @@ struct MenuBarLayoutEditor: View {
     /// Retain the sampled background only under the icon's picture. The
     /// editable name is ordinary high-contrast text, not part of the image.
     private func icon(_ entry: MenuBarLayoutItem, accessibility: String, artwork: MenuBarArtwork) -> some View {
-        let lit = hovered == entry.id
-        let sibling = !lit && MenuBarNativeHiding.isAvailable && hoveredApp == entry.item.ownerBundleID
         let selected = selectedID == entry.id
-        let fill = lit || sibling ? AOMColor.groupHover : Color.clear
+        let spot = MenuBarIconHover.Icon(id: entry.id, app: entry.item.ownerBundleID)
         let reading = model.positionReview?.positions[entry.id].map { "\nLast read: \($0.label)" } ?? ""
         let helpText: String = "\(entry.item.displayName) — \(entry.item.layoutOwnerName)" + reading
             + (entry.lockedReason.map { "\n\($0)" } ?? "\nDrag to another section")
@@ -748,13 +745,10 @@ struct MenuBarLayoutEditor: View {
             .foregroundStyle(AOMColor.text)
             .padding(AOMSpace.x1)
             .frame(minHeight: AOMSize.rowStandard)
-            .background { if selected { AOMRowPlate(selected: true, tint: .blue) } else { RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(fill) } }
+            .background { MenuBarIconPlate(hover: hover, icon: spot, selected: selected) }
             .aomTapTarget(isSelected: selected) { cursorID = entry.id; selectedID = entry.id }
             .accessibilityLabel(entry.item.displayName)
-            .onHover { inside in
-                hovered = inside ? entry.id : (hovered == entry.id ? nil : hovered)
-                hoveredApp = inside ? entry.item.ownerBundleID : (hovered == nil ? nil : hoveredApp)
-            }
+            .onHover { hover.pointer(isInside: $0, spot) }
             .help(helpText)
             .modifier(DraggableUnlessLocked(id: entry.id, locked: entry.lockedReason != nil || model.busy || model.mirrorReadOnly, preview: { artwork.picture(entry, height: 22) }))
             .contextMenu { MenuBarItemMenu(entry: entry, rename: { renaming = entry.id }) }
@@ -765,6 +759,40 @@ struct MenuBarLayoutEditor: View {
             .accessibilityLabel(accessibility)
             .accessibilityAddTraits(.aomSelected(selectedID == entry.id, base: .isButton))
             .accessibilityAction { cursorID = entry.id; selectedID = entry.id }
+    }
+}
+
+/// The icon under the pointer. Moving over the board changes the plates it
+/// leaves and enters, not the page around them (9.2, re-review 05-14).
+@MainActor
+final class MenuBarIconHover: ObservableObject {
+    struct Icon: Equatable {
+        let id: String
+        let app: String
+    }
+    @Published private(set) var icon: Icon?
+
+    func pointer(isInside: Bool, _ icon: Icon) {
+        if isInside { self.icon = icon } else if self.icon?.id == icon.id { self.icon = nil }
+    }
+}
+
+private struct MenuBarIconPlate: View {
+    @ObservedObject var hover: MenuBarIconHover
+    let icon: MenuBarIconHover.Icon
+    let selected: Bool
+
+    /// On macOS 27 an app's other icons move with the one under the pointer.
+    private var isLit: Bool {
+        hover.icon == icon || (MenuBarNativeHiding.isAvailable && hover.icon?.app == icon.app)
+    }
+
+    var body: some View {
+        if selected {
+            AOMRowPlate(selected: true, tint: .blue)
+        } else {
+            RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).fill(isLit ? AOMColor.groupHover : Color.clear)
+        }
     }
 }
 
