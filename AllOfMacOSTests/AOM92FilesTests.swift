@@ -106,4 +106,17 @@ final class AOM92FilesTests: XCTestCase {
         try Data("short".utf8).write(to: other)
         XCTAssertFalse(BackupEngine.sameContents(original, other))
     }
+
+    func testFilesAreComparedToTheirEnd() throws {
+        let folder = try folder()
+        let a = folder.appendingPathComponent("a"), b = folder.appendingPathComponent("b")
+        var bytes = Data(repeating: 1, count: 2_500_000)
+        try bytes.write(to: a); try bytes.write(to: b)
+        XCTAssertEqual(FolderCompare.sameContents(a, b), true)
+        XCTAssertNil(FolderCompare.sameContents(a, b, isCancelled: { true }))
+        XCTAssertNil(FolderCompare.sameContents(a, folder.appendingPathComponent("gone")))
+        bytes[2_499_999] = 2
+        try bytes.write(to: b)
+        XCTAssertEqual(FolderCompare.sameContents(a, b), false)
+    }
 }

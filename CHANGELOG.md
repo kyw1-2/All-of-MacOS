@@ -108,6 +108,7 @@
 - An app that hangs no longer holds AOM for seconds when you place one of its windows or drag it with Drag to Snap on.
 - External monitors are asked what they can do when one is connected or after a wake, once. Moving the Dock was enough to ask all of them again, and a brightness step on its way was lost.
 - A scene opens its apps together and waits eight seconds at most for all of their windows, not for each; the apps it closes are asked together too.
+- Comparing two large files, and adding one to an archive, takes a megabyte of memory and not the size of the files.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

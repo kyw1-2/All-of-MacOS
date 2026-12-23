@@ -312,16 +312,21 @@ public enum FolderCompare {
 
     /// Byte by byte, stopping at the first difference; nil when unreadable or cancelled.
     public static func sameContents(_ a: URL, _ b: URL, isCancelled: () -> Bool = { false }) -> Bool? {
+        if areClones(a, b) { return true }
         guard let first = try? FileHandle(forReadingFrom: a), let second = try? FileHandle(forReadingFrom: b) else { return nil }
         defer { try? first.close(); try? second.close() }
-        while true {
-            if isCancelled() { return nil }
+        var same: Bool?
+        // 9.2: a pool for each megabyte. On this thread none is emptied before
+        // the end, so two large files were in memory whole by then.
+        while autoreleasepool(invoking: { () -> Bool in
+            if isCancelled() { return false }
             // read(upToCount:) gives nil at the end of the file.
             guard let x = Result(catching: { try first.read(upToCount: 1 << 20) ?? Data() }).value,
-                  let y = Result(catching: { try second.read(upToCount: 1 << 20) ?? Data() }).value else { return nil }
-            if x != y { return false }
-            if x.isEmpty { return true }
-        }
+                  let y = Result(catching: { try second.read(upToCount: 1 << 20) ?? Data() }).value else { return false }
+            if x != y { same = false } else if x.isEmpty { same = true }
+            return same == nil
+        }) {}
+        return same
     }
 
     // MARK: Copying what's missing

@@ -393,11 +393,15 @@ public enum AOMArchive {
                 guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
                 let handle = try FileHandle(forReadingFrom: file)
                 defer { try? handle.close() }
-                while let chunk = try handle.read(upToCount: 256 * 1024), !chunk.isEmpty {
+                // 9.2: a pool for each chunk, so a large file isn't in memory
+                // whole before the next one is read.
+                while try autoreleasepool(invoking: { () throws -> Bool in
+                    guard let chunk = try handle.read(upToCount: 256 * 1024), !chunk.isEmpty else { return false }
                     if isCancelled() { throw Failure.cancelled }
                     let written = chunk.withUnsafeBytes { archive_write_data(writer, $0.baseAddress, chunk.count) }
                     guard written == chunk.count else { throw Failure.write(errorString(writer)) }
-                }
+                    return true
+                }) {}
             }
         }
         guard archive_write_close(writer) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
