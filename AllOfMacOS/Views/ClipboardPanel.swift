@@ -239,6 +239,9 @@ final class ClipboardPanelController {
         setStackRouting(false)
         store.onCapture = nil
         stackPanel?.orderOut(nil)
+        // 9.2: its view followed every copy for as long as AOM ran after one
+        // stack. The shelf stays, so that it opens at once.
+        stackPanel = nil
     }
 
     /// Clear selected cards with Escape before dismissing the history.

@@ -205,6 +205,7 @@
 - A card with a long text counts its characters without having its whole preview made, and the preview of a picture no longer reads the picture’s file with every drawing.
 - The pictures of link cards take 20 MB at most, and go when memory runs short.
 - A new copy draws its own card in the open shelf. All cards on screen, their menus included, were drawn again with every copy, paste and recognized picture.
+- The window of a finished paste stack is let go.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
