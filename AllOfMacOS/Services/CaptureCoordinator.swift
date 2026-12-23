@@ -164,7 +164,7 @@ final class CaptureCoordinator {
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
               (1...32_768).contains(width), (1...32_768).contains(height), Int64(width) * Int64(height) <= 100_000_000,
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+              let image = CaptureHistoryEntry.unpacked(source) else { return nil }
         return (image, .area)
     }
 

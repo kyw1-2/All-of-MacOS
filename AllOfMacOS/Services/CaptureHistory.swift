@@ -395,8 +395,14 @@ final class CaptureHistoryEntry: Identifiable {
     }
 
     private static func decode(_ url: URL) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        CGImageSourceCreateWithURL(url as CFURL, nil).flatMap(unpacked)
+    }
+
+    /// The first picture of a file with its pixels, not a promise of them.
+    /// 9.2: ImageIO unpacks at the first draw unless told otherwise, so a
+    /// picture "read off the main thread" was unpacked on it all the same.
+    nonisolated static func unpacked(_ source: CGImageSource) -> CGImage? {
+        CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
     }
 
     private static let placeholderImage: CGImage = {
