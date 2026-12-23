@@ -285,7 +285,8 @@ enum SwitcherWindowReader {
 
 /// Small window pictures, kept between openings (at most 48, about 24 MB)
 /// so the switcher shows the last picture at once and replaces it when the
-/// new one arrives.
+/// new one arrives. 9.2 (re-review 07-30): for five minutes; they stayed for
+/// as long as AOM ran.
 final class SwitcherThumbnailCache: @unchecked Sendable {
     static let shared = SwitcherThumbnailCache()
     private let cache: NSCache<NSNumber, CGImageBox> = {
@@ -298,6 +299,22 @@ final class SwitcherThumbnailCache: @unchecked Sendable {
     final class CGImageBox {
         let image: CGImage
         init(_ image: CGImage) { self.image = image }
+    }
+
+    static let keptAfterClosing: TimeInterval = 300
+    @MainActor private var letGo: DispatchWorkItem?
+
+    /// While the switcher is open its pictures stay.
+    @MainActor func opened() {
+        letGo?.cancel()
+        letGo = nil
+    }
+
+    @MainActor func closed(for time: TimeInterval = keptAfterClosing) {
+        letGo?.cancel()
+        let work = DispatchWorkItem { [cache] in cache.removeAllObjects() }
+        letGo = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + time, execute: work)
     }
 
     func image(for windowID: CGWindowID) -> CGImage? { cache.object(forKey: NSNumber(value: windowID))?.image }

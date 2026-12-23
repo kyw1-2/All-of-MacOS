@@ -64,4 +64,21 @@ final class AOM92WindowTests: XCTestCase {
     func testAWindowWithoutAnAppTellsNothing() {
         XCTAssertFalse(WindowNews(of: AXUIElementCreateApplication(-1), pid: -1) {}?.tellsOfMoves ?? false)
     }
+
+    /// 07-30: the switcher's pictures go some minutes after it closes, and
+    /// stay while it is open.
+    func testTheSwitcherLetsItsPicturesGo() async throws {
+        let context = try XCTUnwrap(AOMBitmap.context(width: 4, height: 4))
+        let picture = try XCTUnwrap(context.makeImage())
+        let cache = SwitcherThumbnailCache()
+        cache.store(picture, for: 7)
+        cache.closed(for: 0.05)
+        cache.opened()
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertNotNil(cache.image(for: 7), "opened again in time")
+        cache.closed(for: 0.05)
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertNil(cache.image(for: 7))
+        XCTAssertEqual(SwitcherThumbnailCache.keptAfterClosing, 300)
+    }
 }

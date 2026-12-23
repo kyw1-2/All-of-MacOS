@@ -147,6 +147,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     }
 
     private func present(entries: [SwitcherEntry], frontmost: pid_t?) {
+        SwitcherThumbnailCache.shared.opened()
         screenRecordingAllowed = CGPreflightScreenCaptureAccess()
         // Only the apps shown (survey 13-2): reading an icon can load it from
         // disk, and a Mac runs a hundred processes for a dozen windows.
@@ -304,7 +305,10 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         monitors.removeAll()
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
-        if let panel { AOMHUDWindow.dismiss(panel) }
+        if let panel {
+            AOMHUDWindow.dismiss(panel)
+            SwitcherThumbnailCache.shared.closed()
+        }
         panel = nil
         items = []
         query = ""
