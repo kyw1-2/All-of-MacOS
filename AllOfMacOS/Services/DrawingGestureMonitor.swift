@@ -65,6 +65,29 @@ enum DrawingRecognizer {
     }
 }
 
+/// A stroke while it is drawn. When it has 256 points every other one goes
+/// and half as many are taken from there, so they stay evenly apart and the
+/// end is kept. 9.2 (re-review 07-21): after 256, two to four seconds, the
+/// rest was left out and the last place joined by a straight line.
+struct DrawingStroke {
+    static let limit = 256
+    private(set) var points: [DrawingPoint] = []
+    private var seen = 0
+    private var every = 1
+
+    mutating func add(_ point: DrawingPoint) {
+        defer { seen += 1 }
+        guard seen % every == 0 else { return }
+        points.append(point)
+        guard points.count == Self.limit else { return }
+        points = stride(from: 0, to: points.count, by: 2).map { points[$0] }
+        every *= 2
+    }
+
+    /// Where it ended, which always counts.
+    mutating func end(at point: DrawingPoint) { points.append(point) }
+}
+
 /// Drawing mode: hold Control+Option and drag the trackpad pointer with one finger.
 /// Observes gestures only when enabled drawing triggers exist. Does not swallow events.
 final class DrawingGestureMonitor {
@@ -72,11 +95,10 @@ final class DrawingGestureMonitor {
     private var globalMonitor: Any?
     private var triggers: [Trigger] = []
     private var groups: [ActivationGroup] = []
-    private var path: [DrawingPoint] = []
+    private var stroke = DrawingStroke()
     private var started: CGPoint?
     private var startedApp: String?
     private var drawing = false
-    private let maxPoints = 256
 
     func registerTriggers(_ all: [Trigger], groups: [ActivationGroup]) {
         stop()
@@ -102,7 +124,7 @@ final class DrawingGestureMonitor {
     static func sample(at point: CGPoint) -> DrawingPoint { DrawingPoint(x: Double(point.x), y: -Double(point.y)) }
 
     private func reset() {
-        path.removeAll(keepingCapacity: true); started = nil; startedApp = nil; drawing = false
+        stroke = DrawingStroke(); started = nil; startedApp = nil; drawing = false
     }
     private func process(_ event: NSEvent) {
         guard TriggerSuppression.shared.allows(kind: .drawing) else { reset(); return }
@@ -115,21 +137,19 @@ final class DrawingGestureMonitor {
             started = NSEvent.mouseLocation
             startedApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             drawing = true
-            let point = NSEvent.mouseLocation
-            path.append(Self.sample(at: point))
+            stroke.add(Self.sample(at: NSEvent.mouseLocation))
         case .leftMouseDragged:
             guard drawing else { return }
             guard active, startedApp == NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { reset(); return }
-            guard path.count < maxPoints else { return }
-            let point = NSEvent.mouseLocation
-            path.append(Self.sample(at: point))
+            stroke.add(Self.sample(at: NSEvent.mouseLocation))
         case .leftMouseUp:
             defer { reset() }
             guard drawing, active, let origin = started,
                   startedApp == NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-                  path.count >= 8 else { return }
+                  stroke.points.count >= 8 else { return }
             let last = NSEvent.mouseLocation
-            path.append(Self.sample(at: last))
+            stroke.end(at: Self.sample(at: last))
+            let path = stroke.points
             let minX = path.map(\.x).min() ?? 0, maxX = path.map(\.x).max() ?? 0
             let minY = path.map(\.y).min() ?? 0, maxY = path.map(\.y).max() ?? 0
             guard hypot(maxX-minX,maxY-minY) >= 35, hypot(Double(last.x-origin.x), Double(last.y-origin.y)) >= 0 else { return }

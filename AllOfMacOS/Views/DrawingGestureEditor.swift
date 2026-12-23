@@ -56,7 +56,7 @@ struct DrawingStrokePreview: View {
 
 struct DrawingStrokePad: View {
     let onComplete: ([DrawingPoint]) -> Void
-    @State private var current: [DrawingPoint] = []
+    @State private var current = DrawingStroke()
     var body: some View {
         GeometryReader { geometry in
             ZStack {
@@ -68,31 +68,33 @@ struct DrawingStrokePad: View {
                     path.move(to: CGPoint(x: 0, y: geometry.size.height / 2))
                     path.addLine(to: CGPoint(x: geometry.size.width, y: geometry.size.height / 2))
                 }.stroke(.secondary.opacity(0.13), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
-                if current.isEmpty {
+                if current.points.isEmpty {
                     VStack(spacing: 6) {
                         Image(systemName: "pencil.tip.crop.circle").font(AOMFont.hero.weight(.regular))
                         Text("Draw a single continuous stroke").font(AOMFont.callout)
                     }.foregroundStyle(.aomGuide)
                 }
-                DrawingStrokePreview(sample: current)
-                    .opacity(current.isEmpty ? 0 : 1)
+                DrawingStrokePreview(sample: current.points)
+                    .opacity(current.points.isEmpty ? 0 : 1)
                     .allowsHitTesting(false)
                     .padding(2)
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { event in
-                    let x = max(0, min(1, Double(event.location.x / max(1, geometry.size.width))))
-                    let y = max(0, min(1, Double(event.location.y / max(1, geometry.size.height))))
-                    if current.count < 256 { current.append(DrawingPoint(x:x, y:y)) }
-                }
-                .onEnded { _ in
-                    let sample = current
-                    current.removeAll()
+                .onChanged { current.add(Self.place($0.location, in: geometry.size)) }
+                .onEnded { event in
+                    current.end(at: Self.place(event.location, in: geometry.size))
+                    let sample = current.points
+                    current = DrawingStroke()
                     onComplete(sample)
                 })
         }
         .accessibilityLabel("Draw a gesture by dragging here")
+    }
+
+    private static func place(_ point: CGPoint, in size: CGSize) -> DrawingPoint {
+        DrawingPoint(x: max(0, min(1, Double(point.x / max(1, size.width)))),
+                     y: max(0, min(1, Double(point.y / max(1, size.height)))))
     }
 }
 

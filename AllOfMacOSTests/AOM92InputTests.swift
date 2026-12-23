@@ -206,4 +206,31 @@ final class AOM92InputTests: XCTestCase {
         service.whenIdle { done.fulfill() }
         return XCTWaiter().wait(for: [done], timeout: 5) == .completed
     }
+
+    /// However long a shape takes, all of it counts, its end too.
+    func testASlowStrokeIsRecognizedToItsEnd() {
+        var line = DrawingStroke()
+        for index in 0..<3_000 { line.add(DrawingPoint(x: Double(index), y: 0)) }
+        XCTAssertLessThan(line.points.count, DrawingStroke.limit)
+        XCTAssertGreaterThanOrEqual(line.points.count, DrawingStroke.limit / 2)
+        XCTAssertEqual(Set(zip(line.points, line.points.dropFirst()).map { $1.x - $0.x }).count, 1, "evenly apart")
+        line.end(at: DrawingPoint(x: 3_000, y: 0))
+        XCTAssertEqual(line.points.last?.x, 3_000)
+        let triggers = DrawingPatternLibrary.templates.map { template in
+            var trigger = Trigger(name: template.name, input: .drawingPattern(template.name))
+            trigger.drawingSamples = [template.samples]
+            return trigger
+        }
+        for template in DrawingPatternLibrary.templates {
+            var stroke = DrawingStroke()
+            for (from, to) in zip(template.samples, template.samples.dropFirst()) {
+                for step in 0..<40 {
+                    let part = Double(step) / 40
+                    stroke.add(DrawingPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part))
+                }
+            }
+            if let last = template.samples.last { stroke.end(at: last) }
+            XCTAssertEqual(DrawingRecognizer.bestMatch(stroke.points, among: triggers)?.name, template.name)
+        }
+    }
 }
