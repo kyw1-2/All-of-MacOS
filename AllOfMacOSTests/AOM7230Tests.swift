@@ -166,22 +166,31 @@ final class AOM7230StudioMeetingTests: XCTestCase {
         XCTAssertGreaterThan(AOMOneEuroFilter.parameters(smoothing: 0).minCutoff, AOMOneEuroFilter.parameters(smoothing: 1).minCutoff)
     }
 
-    func testAppTrafficParsesTheSecondSampleMinusTheFirst() {
+    func testAppTrafficParsesTheSecondSampleMinusTheFirst() throws {
         let text = """
         ,bytes_in,bytes_out,
         Safari.100,1000,500,
         mDNSResponder.691,50,50,
+        node.7,900,900,
+        """
+        let later = """
         ,bytes_in,bytes_out,
         Safari.100,4000,700,
         mDNSResponder.691,50,50,
         curl.300,10,20,
+        com.apple.WebKi.7,90000,20,
         """
-        let rows = AppTraffic.parse(text)
+        // 9.2: one sample at a time, against the one before.
+        let before = try XCTUnwrap(AppTraffic.counters(text)), after = try XCTUnwrap(AppTraffic.counters(later))
+        XCTAssertEqual(after[7]?.name, "com.apple.WebKi")
+        let rows = AppTraffic.rows(from: .init(counters: before, time: 10), to: .init(counters: after, time: 12))
         XCTAssertEqual(rows.first?.name, "Safari")
-        XCTAssertEqual(rows.first?.received, 3_000)
-        XCTAssertEqual(rows.first?.sent, 200)
+        XCTAssertEqual(rows.first?.received, 1_500, "a second")
+        XCTAssertEqual(rows.first?.sent, 100)
         XCTAssertEqual(rows.first { $0.name == "curl" }?.total, 0, "new process counts from its first reading")
-        XCTAssertEqual(AppTraffic.parse(",bytes_in,bytes_out,\nA.1,1,1,"), [])
+        XCTAssertEqual(rows.first { $0.pid == 7 }?.total, 0, "the PID went to another process")
+        XCTAssertNil(AppTraffic.counters("nettop: unable to open"))
+        XCTAssertEqual(AppTraffic.counters(",bytes_in,bytes_out,")?.count, 0)
     }
 
     func testStorageColoring() {

@@ -17,7 +17,6 @@ final class NetworkThroughput: ObservableObject {
     @Published private(set) var samples: [Sample] = []
     private var timer: Timer?
     private var last: (time: TimeInterval, received: UInt64, sent: UInt64)?
-    private var watchers = 0
     /// 7.27: `if_data`'s byte counters are 32-bit and wrap every 4 GiB, so
     /// each interface's last raw reading is kept and the totals below grow
     /// by wrap-aware differences.
@@ -31,7 +30,6 @@ final class NetworkThroughput: ObservableObject {
     var current: Sample { samples.last ?? Sample(received: 0, sent: 0) }
 
     func start() {
-        watchers += 1
         guard timer == nil else { return }
         read()
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
@@ -43,8 +41,6 @@ final class NetworkThroughput: ObservableObject {
     }
 
     func stop() {
-        watchers = max(0, watchers - 1)
-        guard watchers == 0 else { return }
         timer?.invalidate(); timer = nil
         last = nil; lastRaw = [:]
     }
@@ -121,9 +117,9 @@ final class NetworkThroughput: ObservableObject {
 // MARK: - 7.23: traffic by app (the 7.22 open item, Little Snitch / iStat's list)
 
 /// Which apps are using the network now: `nettop` reports each process's
-/// cumulative bytes twice, a second apart, and the difference is its rate.
-/// Read only on demand (the sheet's Refresh, every 3 s while it is open);
-/// nettop needs no permission.
+/// bytes since it began, and what was added since the last reading is its
+/// rate. Read every 3 s while the sheet can be seen; nettop needs no
+/// permission.
 @MainActor
 final class AppTraffic: ObservableObject {
     struct Row: Identifiable, Equatable {
@@ -140,6 +136,14 @@ final class AppTraffic: ObservableObject {
     private var timer: Timer?
     private var reading = false
 
+    /// Each process's bytes so far, by PID.
+    typealias Counters = [Int: (name: String, received: Double, sent: Double)]
+    struct Reading {
+        var counters: Counters
+        var time: TimeInterval
+    }
+    private var last: Reading?
+
     func start() {
         guard timer == nil else { return }
         refresh()
@@ -155,14 +159,24 @@ final class AppTraffic: ObservableObject {
     func refresh() {
         guard !reading, !PresetManager.isRunningTests else { return }
         reading = true
+        // One from before the window was hidden says nothing about now.
+        let now = ProcessInfo.processInfo.systemUptime
+        let recent = last.flatMap { now - $0.time < 15 ? $0 : nil }
         // 7.27: weak, so a closed sheet's model is not kept by the read.
         Task.detached(priority: .utility) { [weak self] in
-            let output = Self.run()
+            var before = recent
+            if before == nil {
+                before = Self.read()
+                try? await Task.sleep(for: .seconds(1))
+            }
+            let after = before == nil ? nil : Self.read()
+            let rows = before.flatMap { before in after.map { Self.rows(from: before, to: $0) } }
             await MainActor.run {
                 guard let self else { return }
                 self.reading = false
-                if let output {
-                    self.rows = Array(Self.parse(output).filter { $0.total >= 1 }.prefix(12))
+                self.last = after
+                if let rows {
+                    self.rows = Array(rows.filter { $0.total >= 1 }.prefix(12))
                     self.problem = nil
                 } else {
                     self.problem = "nettop didn't answer"
@@ -171,34 +185,42 @@ final class AppTraffic: ObservableObject {
         }
     }
 
-    nonisolated static func run() -> String? {
+    /// 9.2: one sample, compared with the last one. nettop was asked for two a
+    /// second apart, and spins for that second. `-n`: without it nettop waits
+    /// five seconds for the names of addresses, which these columns don't
+    /// show, and that was as long as AOM waited for nettop.
+    nonisolated static func read() -> Reading? {
         // 7.27.1: the shared runner (SIGKILL after SIGTERM, bounded output);
         // the hand-rolled call sent SIGTERM only and read without a limit.
-        let result = AOMProcessRunner.run("/usr/bin/nettop", ["-P", "-L", "2", "-s", "1", "-J", "bytes_in,bytes_out", "-x"],
+        let result = AOMProcessRunner.run("/usr/bin/nettop", ["-P", "-L", "1", "-n", "-J", "bytes_in,bytes_out", "-x"],
                                           timeout: 5, outputLimit: 4 << 20)
-        return result.succeeded ? result.stdoutText : nil
+        guard result.succeeded, let counters = Self.counters(result.stdoutText) else { return nil }
+        return Reading(counters: counters, time: ProcessInfo.processInfo.systemUptime)
     }
 
-    /// Pure: two CSV samples ("name.pid,bytes_in,bytes_out,") split by a
-    /// ",bytes_in,bytes_out," header; rows are the second minus the first,
-    /// busiest first. A process only in the second sample counts from zero.
-    nonisolated static func parse(_ text: String) -> [Row] {
-        var samples: [[Int: (name: String, received: Double, sent: Double)]] = []
+    /// Pure: a CSV sample ("name.pid,bytes_in,bytes_out,") after its
+    /// ",bytes_in,bytes_out," header; the last one when there are several.
+    nonisolated static func counters(_ text: String) -> Counters? {
+        var counters: Counters?
         for line in text.split(whereSeparator: \.isNewline) {
-            if line.hasPrefix(",") { samples.append([:]); continue }
-            guard !samples.isEmpty else { continue }
+            if line.hasPrefix(",") { counters = [:]; continue }
             let fields = line.split(separator: ",", omittingEmptySubsequences: false)
             guard fields.count >= 3, let dot = fields[0].lastIndex(of: "."),
                   let pid = Int(fields[0][fields[0].index(after: dot)...]),
                   let received = Double(fields[1]), let sent = Double(fields[2]) else { continue }
-            samples[samples.count - 1][pid] = (String(fields[0][..<dot]), received, sent)
+            counters?[pid] = (String(fields[0][..<dot]), received, sent)
         }
-        guard samples.count >= 2 else { return [] }
-        let before = samples[samples.count - 2], after = samples[samples.count - 1]
-        return after.map { pid, now in
-            let then = before[pid]
-            return Row(name: now.name, pid: pid, received: max(0, now.received - (then?.received ?? now.received)),
-                       sent: max(0, now.sent - (then?.sent ?? now.sent)))
+        return counters
+    }
+
+    /// Pure: bytes per second between two readings, busiest first. A process
+    /// that is new, or whose PID went to another one, counts from now.
+    nonisolated static func rows(from before: Reading, to after: Reading) -> [Row] {
+        let seconds = max(0.2, after.time - before.time)
+        return after.counters.map { pid, now in
+            let then = before.counters[pid].flatMap { $0.name == now.name ? $0 : nil } ?? now
+            return Row(name: now.name, pid: pid, received: max(0, now.received - then.received) / seconds,
+                       sent: max(0, now.sent - then.sent) / seconds)
         }
         .sorted { $0.total > $1.total }
     }

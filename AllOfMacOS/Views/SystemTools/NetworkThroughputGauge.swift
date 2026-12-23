@@ -33,7 +33,8 @@ struct NetworkThroughputGauge: View {
             .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             .accessibilityHidden(true)
         }
-        .onAppear { throughput.start() }
+        // Also behind another window or on another Space (9.2).
+        .aomOnWindowVisibilityChange { if $0 { throughput.start() } else { throughput.stop() } }
         .onDisappear { throughput.stop() }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Network: download \(NetworkThroughput.format(throughput.current.received)), upload \(NetworkThroughput.format(throughput.current.sent))")
@@ -77,7 +78,7 @@ struct AppTrafficList: View {
                 }
             }
         }
-        .onAppear { traffic.start() }
+        .aomOnWindowVisibilityChange { if $0 { traffic.start() } else { traffic.stop() } }
         .onDisappear { traffic.stop() }
     }
 }
