@@ -250,6 +250,7 @@
 - The launcher and Ask AI keep each AI provider's list of models in memory. They read it again for every letter typed and every word of an answer, and looked for each provider's app as well.
 - An answer from Apple's on-device model is drawn about 30 times a second at most, as the others are; it was drawn for each word, all of it each time.
 - When an AI model looks for a file by name, AOM reads Spotlight's list once through; it moved the rest of the list for every line.
+- AI Chat's window draws only the part that changed: typing leaves the conversation and the list of chats alone, and an answer leaves the list and what you type alone.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

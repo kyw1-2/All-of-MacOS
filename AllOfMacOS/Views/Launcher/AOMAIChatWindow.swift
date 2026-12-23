@@ -37,87 +37,119 @@ final class AOMAIChatWindowController: NSObject, NSWindowDelegate {
 }
 
 struct AOMAIChatWindowView: View {
-    @ObservedObject var chat: PaletteAIChat
-    @ObservedObject var history: AOMAIChatHistory
-    @State private var draft = ""
+    let chat: PaletteAIChat
+    let history: AOMAIChatHistory
     @FocusState private var composerFocused: Bool
 
+    // 9.2 (re-review 05-15): each part follows only what it shows. The list of
+    // chats was made again for every letter typed and every word of an answer.
     var body: some View {
         NavigationSplitView {
-            List(selection: Binding<UUID?>(get: { chat.chatID }, set: { id in
-                if let id, id != chat.chatID, let record = history.records.first(where: { $0.id == id }) { chat.load(record) }
-            })) {
-                // 7.3: a chats.json that couldn't be read is kept, never replaced.
-                if let problem = history.problem {
-                    AOMNotice(problem.blocksSaving ? .error : .warning, problem.title, detail: problem.detail) {
-                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
-                    }
-                }
-                Section("Chats") {
-                    ForEach(history.records) { record in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(record.title).lineLimit(1)
-                            Text(record.date.formatted(date: .abbreviated, time: .shortened))
-                                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                        }
-                        .tag(record.id)
-                        .aomRowPlate(chat.chatID == record.id, tint: .indigo)
-                        .contextMenu {
-                            Button("Delete Chat", role: .destructive) { history.delete(record.id) }
-                        }
-                    }
-                }
-            }
-            .listStyle(.sidebar)
-            .aomSoftSelection()
-            .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
-            .toolbar {
-                ToolbarItem {
-                    Button { chat.newChat(); composerFocused = true } label: { Image(systemName: "square.and.pencil") }
-                        .help("New Chat (⌘N)")
-                        .keyboardShortcut("n", modifiers: .command)
-                }
-            }
+            AOMAIChatList(chat: chat, history: history) { composerFocused = true }
+                .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
         } detail: {
             VStack(spacing: 0) {
-                if chat.messages.isEmpty {
-                    VStack(spacing: 10) {
-                        AOMAIProviderGlyph(provider: chat.model.provider, size: 44)
-                        Text("Ask \(chat.model.title)").font(AOMFont.pageTitle)
-                            .foregroundStyle(AOMCraftColor.ink)
-                        Text("⌘↩ sends · ⌘N new chat · ⌘R asks again")
-                            .font(AOMFont.callout).foregroundStyle(AOMCraftColor.inkSecondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    AOMAITranscriptView(chat: chat, fontSize: 14, horizontalPadding: 28)
-                }
-                composer
+                AOMAIChatConversation(chat: chat)
+                AOMAIChatComposer(chat: chat, focused: $composerFocused)
             }
             .background(AOMColor.canvas)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) { AOMAIModelMenu(chat: chat, model: chat.model) }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { chat.regenerate() } label: { Image(systemName: "arrow.clockwise") }
-                        .help("Ask Again (⌘R)")
-                        .keyboardShortcut("r", modifiers: .command)
-                        .disabled(chat.isRunning || chat.messages.isEmpty)
-                }
-            }
-            .navigationTitle(chat.title)
         }
         .onAppear { composerFocused = true }
     }
+}
 
-    private var composer: some View {
+/// The earlier chats, and New Chat.
+private struct AOMAIChatList: View {
+    let chat: PaletteAIChat
+    @ObservedObject var history: AOMAIChatHistory
+    let compose: () -> Void
+    @State private var current: UUID?
+
+    var body: some View {
+        List(selection: Binding<UUID?>(get: { current }, set: { id in
+            if let id, id != chat.chatID, let record = history.records.first(where: { $0.id == id }) { chat.load(record) }
+        })) {
+            // 7.3: a chats.json that couldn't be read is kept, never replaced.
+            if let problem = history.problem {
+                AOMNotice(problem.blocksSaving ? .error : .warning, problem.title, detail: problem.detail) {
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
+                }
+            }
+            Section("Chats") {
+                ForEach(history.records) { record in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(record.title).lineLimit(1)
+                        Text(record.date.formatted(date: .abbreviated, time: .shortened))
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    }
+                    .tag(record.id)
+                    .aomRowPlate(current == record.id, tint: .indigo)
+                    .contextMenu {
+                        Button("Delete Chat", role: .destructive) { history.delete(record.id) }
+                    }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .aomSoftSelection()
+        .onReceive(chat.$chatID) { current = $0 }
+        .toolbar {
+            ToolbarItem {
+                Button { chat.newChat(); compose() } label: { Image(systemName: "square.and.pencil") }
+                    .help("New Chat (⌘N)")
+                    .keyboardShortcut("n", modifiers: .command)
+            }
+        }
+    }
+}
+
+private struct AOMAIChatConversation: View {
+    @ObservedObject var chat: PaletteAIChat
+
+    var body: some View {
+        Group {
+            if chat.messages.isEmpty {
+                VStack(spacing: 10) {
+                    AOMAIProviderGlyph(provider: chat.model.provider, size: 44)
+                    Text("Ask \(chat.model.title)").font(AOMFont.pageTitle)
+                        .foregroundStyle(AOMCraftColor.ink)
+                    Text("⌘↩ sends · ⌘N new chat · ⌘R asks again")
+                        .font(AOMFont.callout).foregroundStyle(AOMCraftColor.inkSecondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                AOMAITranscriptView(chat: chat, fontSize: 14, horizontalPadding: 28)
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { AOMAIModelMenu(chat: chat, model: chat.model) }
+            ToolbarItem(placement: .primaryAction) {
+                Button { chat.regenerate() } label: { Image(systemName: "arrow.clockwise") }
+                    .help("Ask Again (⌘R)")
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(chat.isRunning || chat.messages.isEmpty)
+            }
+        }
+        .navigationTitle(chat.title)
+    }
+}
+
+/// What is typed stays while the answer streams.
+private struct AOMAIChatComposer: View {
+    let chat: PaletteAIChat
+    let focused: FocusState<Bool>.Binding
+    @State private var draft = ""
+    @State private var isRunning = false
+
+    var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
             TextField("Ask a follow-up…", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain).focusEffectDisabled()
                 .font(AOMFont.entry)
                 .lineLimit(1...8)
-                .focused($composerFocused)
+                .focused(focused)
                 .onSubmit(send)
-            if chat.isRunning {
+            if isRunning {
                 Button { chat.cancel() } label: {
                     Image(systemName: "stop.circle.fill").font(AOMFont.hero.weight(.regular))
                 }
@@ -138,6 +170,7 @@ struct AOMAIChatWindowView: View {
         .aomContentCard(radius: AOMRadius.card, padding: 0)
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
+        .onReceive(chat.$isRunning.removeDuplicates()) { isRunning = $0 }
     }
 
     private func send() {
