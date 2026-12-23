@@ -34,7 +34,6 @@ struct MainWindow: View {
             .overlay {
                 if showTutorial {
                     TutorialOverlayView(isPresented: $showTutorial)
-                        .environmentObject(appState)
                 }
             }
             // Only an isolated preview shows it here; else the launcher opens.
@@ -99,7 +98,7 @@ struct MainWindow: View {
         case .clipboard: ClipboardStudioView()
         case .audio: AOMProgressiveHydration { AOMPageSkeleton() } content: { AudioWorkspaceView() }
         case .tools: SystemToolsView()
-        case .insights: StatisticsView()
+        case .insights: StatisticsView(appState: appState)
         case .folderRules: FolderRulesPage()
         case .textActions: TextActionsPage()
         case .files: FilesPage()

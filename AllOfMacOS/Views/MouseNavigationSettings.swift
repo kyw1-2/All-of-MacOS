@@ -51,17 +51,31 @@ enum MouseNavigationSetup {
 }
 
 struct MouseNavigationSettingsRow: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var shell: AOMShellModel
     @ObservedObject private var suppression = TriggerSuppression.shared
     @AppStorage(MouseNavigationAssist.enabledKey) private var enabled = true
     @State private var showKeys = false
+    /// What the automations do with these buttons and keys, looked at as the
+    /// row appears, for Check and when a window comes to the front: they are
+    /// edited in another one (9.2, re-review 15-27).
+    @State private var clicks = MouseNavigationSetup.clickSummary([])
+    @State private var keys: [MouseNavigationAssist.Browser: String] = [:]
 
-    private var paused: Bool { !appState.globalEnabled || suppression.pause.isGloballyPaused }
+    private var paused: Bool { !shell.engineOn || suppression.pause.isGloballyPaused }
 
     private var detail: String {
         if paused { return "Automation paused. Your choices are saved." }
         if !enabled { return "Off. Custom triggers still run separately." }
-        return MouseNavigationSetup.clickSummary(appState.currentPreset.triggers)
+        return clicks
+    }
+
+    private func look() {
+        guard let appState = AppState.current else { return }
+        clicks = MouseNavigationSetup.clickSummary(appState.currentPreset.triggers)
+        guard showKeys else { return }
+        for browser in MouseNavigationAssist.Browser.allCases {
+            keys[browser] = MouseNavigationSetup.keySummary(for: browser, monitor: appState.keyboardMonitor)
+        }
     }
 
     var body: some View {
@@ -76,12 +90,14 @@ struct MouseNavigationSettingsRow: View {
             }
             AOMSettingRow("Buttons that send keys", detail: "UGREEN can use separate ⌃← and ⌃→ triggers.",
                           indent: true, help: "The browser menus apply only to unmodified side clicks under the pointer. Other apps keep their existing behavior. A trigger on a mouse button takes priority even if limited to one app. Buttons that send keys use keyboard triggers instead.") {
-                Button(showKeys ? "Hide" : "Check") { showKeys.toggle() }
+                Button(showKeys ? "Hide" : "Check") { showKeys.toggle(); look() }
                     .accessibilityLabel(showKeys ? "Hide keyboard trigger assignments" : "Check keyboard trigger assignments")
             }
             if showKeys { keyboardAssignments }
         }
         .onChange(of: enabled) { _, _ in NotificationCenter.default.post(name: .aomSettingChanged, object: nil) }
+        .onAppear(perform: look)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in look() }
     }
 
     @ViewBuilder private var keyboardAssignments: some View {
@@ -89,14 +105,14 @@ struct MouseNavigationSettingsRow: View {
             ForEach(MouseNavigationAssist.Browser.allCases, id: \.self) { browser in
                 let summary = suppression.pause.appBundleIDs.contains(browser.rawValue)
                     ? "Automation is paused in this app."
-                    : MouseNavigationSetup.keySummary(for: browser, monitor: appState.keyboardMonitor)
+                    : keys[browser] ?? ""
                 AOMSettingRow("When \(browser.name) is in front", detail: summary, indent: true) { EmptyView() }
             }
         }
         AOMSettingRow("Keyboard triggers", detail: pointerDetail, indent: true,
                       help: "This checks the current automation settings, not a live button press. A fixed app receives the shortcut instead of the window under the pointer. Without mouse key detection, a shortcut can act on the front app. Check Input Monitoring in Permissions.") {
             Button("Open Automation") {
-                appState.selectedMainTab = .gestures
+                AOMNavigation.shared.selected = .gestures
                 AppDelegate.current?.showMainWindow()
             }
         }

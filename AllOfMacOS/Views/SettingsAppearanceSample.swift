@@ -16,7 +16,7 @@ import SwiftUI
 
 /// The three appearances as one row, the samples on request.
 struct AppearanceSampleRow: View {
-    @EnvironmentObject var appState: AppState
+    @Environment(\.themeColor) private var accent
     @AppStorage("AOMAppearance") private var appearance = "system"
     @AppStorage(AOMTranslucency.defaultsKey) private var translucent = AOMTranslucency.defaultOn
     @AppStorage(AOMTranslucency.levelKey) private var levelRaw = AOMTranslucency.Level.balanced.rawValue
@@ -68,13 +68,13 @@ struct AppearanceSampleRow: View {
                             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: AOMRadius.control + 3, style: .continuous)
-                                    .strokeBorder(selected ? appState.accentColorChoice.color : Color.clear, lineWidth: 2)
+                                    .strokeBorder(selected ? accent : Color.clear, lineWidth: 2)
                                     .padding(-3)
                             )
                             .accessibilityHidden(true)
                         HStack(spacing: AOMSpace.x1) {
                             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(selected ? appState.accentColorChoice.color : AOMColor.textGuide)
+                                .foregroundStyle(selected ? accent : AOMColor.textGuide)
                             Text(choice.title)
                                 .font(AOMFont.callout.weight(selected ? .semibold : .regular))
                                 .foregroundStyle(selected ? AOMColor.text : AOMColor.textGuide)
@@ -110,13 +110,13 @@ struct AppearanceSampleRow: View {
 
     @ViewBuilder private func sample(for choice: Choice) -> some View {
         switch choice {
-        case .light: SampleWindow(dark: false, alpha: alpha(dark: false), accent: appState.accentColorChoice.color)
-        case .dark: SampleWindow(dark: true, alpha: alpha(dark: true), accent: appState.accentColorChoice.color)
+        case .light: SampleWindow(dark: false, alpha: alpha(dark: false), accent: accent)
+        case .dark: SampleWindow(dark: true, alpha: alpha(dark: true), accent: accent)
         case .system:
             // Half light, half dark, as macOS draws its Auto choice.
             ZStack {
-                SampleWindow(dark: false, alpha: alpha(dark: false), accent: appState.accentColorChoice.color)
-                SampleWindow(dark: true, alpha: alpha(dark: true), accent: appState.accentColorChoice.color)
+                SampleWindow(dark: false, alpha: alpha(dark: false), accent: accent)
+                SampleWindow(dark: true, alpha: alpha(dark: true), accent: accent)
                     .mask(SampleDiagonalHalf())
             }
         }

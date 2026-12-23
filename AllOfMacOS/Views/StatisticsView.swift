@@ -8,6 +8,7 @@ struct StatisticsView: View {
     @FocusState private var chartFocused: Bool
     @State private var projection = ActivityProjection()
     @State private var recapSource = AOMRecapSource()
+    @State private var automations: ActivityAutomationsSource
     /// Observed through `observation`: GestureStatistics publishes on every
     /// detection, which a hidden Activity page must not render.
     let stats = GestureStatistics.shared
@@ -33,6 +34,10 @@ struct StatisticsView: View {
 
     enum Mode: String, CaseIterable, Identifiable {
         case gestures = "Gestures", time = "Time"
+    }
+
+    init(appState: AppState) {
+        _automations = State(initialValue: ActivityAutomationsSource(appState))
     }
 
     /// The question each figure answers is scoped to one period.
@@ -907,13 +912,13 @@ struct StatisticsView: View {
 
     private var inputsSection: some View {
         AOMSection("Inputs", detail: "Automations on, by input") {
-            ActivityInputsList()
+            ActivityInputsList(automations: automations.shown)
         }
     }
 
     private var configurationSection: some View {
         AOMSection("Configuration") {
-            ActivityConfigurationList()
+            ActivityConfigurationList(automations: automations.shown)
         }
     }
 
@@ -957,7 +962,7 @@ struct StatisticsView: View {
                 ForEach(Array(figures.entries.prefix(25).enumerated()), id: \.element.id) { index, entry in
                     GestureStatRow(rank: index + 1, entry: entry, maxCount: maxCount)
                         .contentShape(Rectangle())
-                        .contextMenu { MostUsedMenu(input: entry.gesture, toast: toast) }
+                        .contextMenu { MostUsedMenu(automations: automations.shown, input: entry.gesture, toast: toast) }
                         .overlay(alignment: .top) {
                             if index > 0 { AOMRowDivider(inset: AOMSpace.rowInset + StatisticsMetrics.rankColumn + AOMSpace.x3) }
                         }
@@ -981,27 +986,68 @@ struct StatisticsView: View {
 
 // MARK: - What follows the automations
 
-// 9.2 (re-review 12-12): these alone observe AppState. The page did, and was
-// drawn again for every change to any automation, selection or setting.
+// 9.2 (re-review 12-12): these alone follow the automations. The page did, and
+// was drawn again for every change to any automation, selection or setting.
+
+/// What Recap shows of the automations themselves. The views below are drawn
+/// again when one of these numbers changes, not for every edit (9.2, 15-27).
+struct ActivityAutomations: Equatable {
+    struct Count: Equatable { var on = 0, all = 0 }
+
+    let preset: UUID
+    let inputs: [TriggerCategory: Count]
+    let profiles: Int
+    let groups: Int
+    let zones: Int
+    let actions: Int
+    /// The automation of each input, by its name, that only one has.
+    let owners: [String: UUID]
+
+    init(_ preset: Preset, displays: [String]) {
+        self.preset = preset.id
+        var inputs: [TriggerCategory: Count] = [:]
+        var owners: [String: UUID?] = [:]
+        for trigger in preset.triggers {
+            inputs[trigger.input.category, default: Count()].all += 1
+            if trigger.isEnabled { inputs[trigger.input.category, default: Count()].on += 1 }
+            let name = trigger.input.displayName
+            owners.updateValue(owners.keys.contains(name) ? nil : trigger.id, forKey: name)
+        }
+        self.inputs = inputs
+        self.owners = owners.compactMapValues { $0 }
+        profiles = preset.appTargets.filter { !$0.isGlobal }.count
+        groups = preset.activationGroups.count
+        zones = SnapProfileDraft(preset: preset, displays: displays).zones.filter(\.isEnabled).count
+        actions = preset.triggers.reduce(0) { $0 + $1.actions.count }
+    }
+}
+
+/// The page holds this; the views that show it follow it by themselves.
+@MainActor
+final class ActivityAutomationsSource {
+    private let appState: AppState
+    private(set) lazy var shown = WorkspaceValueProjection(appState) { ActivityAutomations($0, displays: $1) }
+
+    init(_ appState: AppState) { self.appState = appState }
+}
 
 /// The menu of an input in Most Used. Flat, unavailable items hidden (b.4).
 private struct MostUsedMenu: View {
+    @ObservedObject var automations: WorkspaceValueProjection<ActivityAutomations>
     let input: String
     let toast: AOMToastModel
-    @EnvironmentObject private var appState: AppState
-
-    private var owner: Trigger? { StatisticsView.uniqueOwner(of: input, among: appState.currentPreset.triggers) }
 
     var body: some View {
-        if let trigger = owner {
-            let preset = appState.currentPreset.id
+        let shown = automations.value
+        if let owner = shown.owners[input] {
             Button("Show in Automation") {
-                guard !PresetManager.isUIPreview, preset == appState.currentPreset.id,
-                      let current = owner, current.id == trigger.id else {
+                guard !PresetManager.isUIPreview, let appState = AppState.current, shown.preset == appState.currentPreset.id,
+                      let current = StatisticsView.uniqueOwner(of: input, among: appState.currentPreset.triggers),
+                      current.id == owner else {
                     toast.show("The automation changed. Choose the input again.")
                     return
                 }
-                show(current)
+                show(current, in: appState)
             }
         }
         Button("Copy Input Name") {
@@ -1011,7 +1057,7 @@ private struct MostUsedMenu: View {
     }
 
     /// Opens the Automation page on this automation, in its own scope.
-    private func show(_ trigger: Trigger) {
+    private func show(_ trigger: Trigger, in appState: AppState) {
         if let group = trigger.activationGroupID {
             appState.selectedActivationGroupID = group
         } else {
@@ -1027,27 +1073,26 @@ private struct MostUsedMenu: View {
 
 /// Enabled automations per input device.
 private struct ActivityInputsList: View {
-    @EnvironmentObject private var appState: AppState
+    @ObservedObject var automations: WorkspaceValueProjection<ActivityAutomations>
 
     var body: some View {
-        let triggers = Dictionary(grouping: appState.currentPreset.triggers, by: \.input.category)
         ForEach(TriggerCategory.inputCategories, id: \.self) { category in
-            let all = triggers[category] ?? []
-            ActivitySummaryRow(title: category.insightsTitle, value: "\(all.filter(\.isEnabled).count) of \(all.count)", symbol: category.iconName)
+            let count = automations.value.inputs[category] ?? .init()
+            ActivitySummaryRow(title: category.insightsTitle, value: "\(count.on) of \(count.all)", symbol: category.iconName)
         }
     }
 }
 
 /// Profiles, groups, zones and the size of the action library.
 private struct ActivityConfigurationList: View {
-    @EnvironmentObject private var appState: AppState
+    @ObservedObject var automations: WorkspaceValueProjection<ActivityAutomations>
 
     var body: some View {
-        let preset = appState.currentPreset
-        ActivitySummaryRow(title: "Application profiles", value: "\(preset.appTargets.filter { !$0.isGlobal }.count)", symbol: "app.badge")
-        ActivitySummaryRow(title: "Activation groups", value: "\(preset.activationGroups.count)", symbol: "square.stack.3d.up")
-        ActivitySummaryRow(title: "Snap zones", value: "\(appState.effectiveSnapZones.filter(\.isEnabled).count)", symbol: "rectangle.split.2x2")
-        ActivitySummaryRow(title: "Total actions", value: "\(preset.triggers.reduce(0) { $0 + $1.actions.count })", symbol: "bolt")
+        let shown = automations.value
+        ActivitySummaryRow(title: "Application profiles", value: "\(shown.profiles)", symbol: "app.badge")
+        ActivitySummaryRow(title: "Activation groups", value: "\(shown.groups)", symbol: "square.stack.3d.up")
+        ActivitySummaryRow(title: "Snap zones", value: "\(shown.zones)", symbol: "rectangle.split.2x2")
+        ActivitySummaryRow(title: "Total actions", value: "\(shown.actions)", symbol: "bolt")
     }
 }
 

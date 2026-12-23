@@ -10,7 +10,7 @@ import SwiftUI
 /// Accessibility is off, or AOM is paused. Nothing shows while all is well.
 struct TextActionsStatusNotices: View {
     let isOn: Bool
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var shell: AOMShellModel
     @ObservedObject private var suppression = TriggerSuppression.shared
     @State private var trusted = AOMPermissionCache.accessibilityTrusted
 
@@ -21,12 +21,10 @@ struct TextActionsStatusNotices: View {
                           detail: "Allow All of MacOS in Privacy & Security › Accessibility.") {
                     Button("Allow…") { _ = AOMPermission.accessibility.openSettings() }
                 }
-            } else if isOn && !appState.globalEnabled {
+            } else if isOn && !shell.engineOn {
                 AOMNotice(.info, "AOM is paused, so the bar doesn't appear.",
                           detail: suppression.pause.isGloballyPaused ? "Automations have a separate pause." : nil) {
-                    Button("Resume AOM") {
-                        if !appState.globalEnabled { appState.toggleGlobalEnabled() }
-                    }
+                    Button("Resume AOM") { shell.resume() }
                 }
             } else if isOn && suppression.pause.isGloballyPaused {
                 TextActionsPauseNotice(message: "Automations are paused, so the bar doesn't appear.")

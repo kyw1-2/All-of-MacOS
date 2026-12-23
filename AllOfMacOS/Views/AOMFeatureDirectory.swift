@@ -96,7 +96,7 @@ enum AOMDirectoryScope: Hashable {
 }
 
 struct AOMFeatureDirectory: View {
-    @EnvironmentObject private var appState: AppState
+    let open: (AOMMainTab) -> Void
     @Binding var query: String
     @Binding var scope: AOMDirectoryScope
     @Binding var focusSearch: Bool
@@ -120,7 +120,7 @@ struct AOMFeatureDirectory: View {
                     .textFieldStyle(.plain).focusEffectDisabled().focused($searchFocused).accessibilityLabel("Find a tool or task")
                     .onSubmit {
                         let results = pages
-                        if results.count == 1, let tab = results.first { appState.selectedMainTab = tab }
+                        if results.count == 1, let tab = results.first { open(tab) }
                         else if results.isEmpty, let topic = topics.first { topic.open() }
                     }
                 if !query.isEmpty {
@@ -147,7 +147,7 @@ struct AOMFeatureDirectory: View {
             } else {
                 if !results.isEmpty {
                     AOMDirectoryGrid {
-                        ForEach(results) { tab in AOMDirectoryRow(tab: tab) { appState.selectedMainTab = tab } }
+                        ForEach(results) { tab in AOMDirectoryRow(tab: tab) { open(tab) } }
                     }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                     .aomPreviewSection("workspace.tools", ["count": results.count, "filtered": !query.isEmpty])

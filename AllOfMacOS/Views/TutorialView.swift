@@ -17,7 +17,7 @@ extension UserDefaults {
 /// what AOM does, the access it needs (live status, asked with a reason, never
 /// all at once), and how to reach it — then the app itself teaches the rest.
 struct TutorialOverlayView: View {
-    @EnvironmentObject var appState: AppState
+    @ObservedObject private var palette = AOMPaletteShortcutModel.shared
     @Binding var isPresented: Bool
     @State private var page = 0
     @State private var shortcutPageHeight: CGFloat?
@@ -267,7 +267,7 @@ struct TutorialOverlayView: View {
                             keys: CaptureShortcuts.shared.shortcut(for: .measureScreen)?.displayString,
                             record: recorder(.capture(.measureScreen)))
                 shortcutRow("Search in the AOM window", symbol: "magnifyingglass",
-                            keys: AOMPaletteShortcut.current(appState.currentPreset).displayString)
+                            keys: palette.shortcut.displayString)
             }
             AOMCardGroup {
                 AOMSettingRow("Show AOM in the menu bar", detail: "Capture, clipboard and pause controls one click away",

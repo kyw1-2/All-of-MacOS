@@ -158,4 +158,26 @@ final class AOM92ShellTests: XCTestCase {
         AppState(navigation: AOMNavigation(history: nil, persistsLastPage: false)).chooseAccent(.green)
         XCTAssertEqual(AppState(navigation: AOMNavigation(history: nil, persistsLastPage: false)).accentColorChoice, .green)
     }
+
+    /// 15-27: Recap's lists of the automations change with their numbers, not with every edit.
+    func testRecapsListsFollowOnlyWhatTheyShow() {
+        let appState = AppState(navigation: AOMNavigation(history: nil, persistsLastPage: false))
+        var one = Trigger(name: "One", input: .namedTrigger("one"))
+        let two = Trigger(name: "Two", input: .namedTrigger("one"))
+        appState.currentPreset.triggers = [one]
+        let shown = ActivityAutomationsSource(appState).shown
+        XCTAssertEqual(shown.value.inputs[.otherTriggers], ActivityAutomations.Count(on: 1, all: 1))
+        XCTAssertEqual(shown.value.owners[one.input.displayName], one.id)
+        var changes = 0
+        let watch = shown.objectWillChange.sink { changes += 1 }
+        defer { watch.cancel() }
+        one.name = "Renamed"
+        appState.currentPreset.triggers = [one]
+        XCTAssertEqual(changes, 0)
+        appState.currentPreset.triggers = [one, two]
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(shown.value.inputs[.otherTriggers], ActivityAutomations.Count(on: 2, all: 2))
+        XCTAssertNil(shown.value.owners[one.input.displayName], "two automations have this input")
+        XCTAssertEqual(StatisticsView.uniqueOwner(of: one.input.displayName, among: [one, two])?.id, nil)
+    }
 }

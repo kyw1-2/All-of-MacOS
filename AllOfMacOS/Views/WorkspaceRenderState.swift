@@ -20,6 +20,16 @@ final class WorkspaceValueProjection<Value: Equatable>: ObservableObject {
     }
 }
 
+extension WorkspaceValueProjection {
+    /// One value made from the automations and window layouts in use, for a
+    /// view that shows no more of AOM's state (9.2, re-review 15-27).
+    convenience init(_ appState: AppState, _ read: @escaping (Preset, _ displays: [String]) -> Value) {
+        self.init(initial: read(appState.currentPreset, appState.displayIDs),
+                  publisher: appState.$currentPreset.combineLatest(appState.$displayIDs),
+                  project: { read($0.0, $0.1) })
+    }
+}
+
 // MARK: - 7.53: the stores Workspace shows, read once per change
 
 /// What Today shows from the clipboard history: its first items. The page

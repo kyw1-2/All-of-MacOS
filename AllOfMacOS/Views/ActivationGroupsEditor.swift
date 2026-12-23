@@ -7,7 +7,9 @@ import UniformTypeIdentifiers
 /// BetterTouchTool, when it is active (time, power, displays, an app's
 /// window). Automations join a group from the editor's "Applies to" menu.
 struct ActivationGroupsEditor: View {
-    @EnvironmentObject var appState: AppState
+    /// Changed through this; what the editor shows of it is `shown`.
+    let appState: AppState
+    @StateObject private var shown: WorkspaceValueProjection<[ActivationGroup]>
     @Environment(\.dismiss) private var dismiss
     @State private var selectedID: UUID?
     @State private var pendingDeletion: Deletion?
@@ -21,7 +23,12 @@ struct ActivationGroupsEditor: View {
         let automations: Set<UUID>
     }
 
-    private var groups: [ActivationGroup] { appState.currentPreset.activationGroups }
+    init(appState: AppState) {
+        self.appState = appState
+        _shown = StateObject(wrappedValue: WorkspaceValueProjection(appState) { preset, _ in preset.activationGroups })
+    }
+
+    private var groups: [ActivationGroup] { shown.value }
 
     private func deletion(of id: UUID?) -> Deletion? {
         guard let group = groups.first(where: { $0.id == id }) else { return nil }
@@ -58,7 +65,7 @@ struct ActivationGroupsEditor: View {
                     // Read by ID: a position could name another group, or none, once the list changed.
                     if let group = groups.first(where: { $0.id == selectedID }) {
                         ActivationGroupForm(group: Binding(
-                            get: { appState.currentPreset.activationGroups.first { $0.id == group.id } ?? group },
+                            get: { groups.first { $0.id == group.id } ?? group },
                             set: { appState.updateActivationGroup($0) }))
                         .id(group.id)
                     } else {

@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -580,7 +581,6 @@ enum FolderRulesEditorMetrics {
 /// tags, a short summary for actions whose settings sit under the row.
 struct FolderRuleActionValue: View {
     @Binding var action: FolderRuleAction
-    @EnvironmentObject private var appState: AppState
 
     var body: some View {
         switch action.kind {
@@ -627,7 +627,7 @@ struct FolderRuleActionValue: View {
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("Notification text")
         case .runAutomation:
-            automationPicker
+            FolderRuleAutomationPicker(action: $action)
         case .runShortcut:
             TextField("Shortcut name", text: $action.shortcutName)
                 .textFieldStyle(.roundedBorder)
@@ -650,20 +650,36 @@ struct FolderRuleActionValue: View {
         return parts.aomMetaLine()
     }
 
-    private var automations: [Trigger] {
-        TriggerListQuery.sorted(appState.currentPreset.triggers, mode: .manual)
+}
+
+/// The automations by name, in the Automation page's order. It follows their
+/// names only (9.2, re-review 15-27): each action row observed all of AOM.
+private struct FolderRuleAutomationPicker: View {
+    struct Option: Identifiable, Equatable {
+        let id: UUID
+        let name: String
     }
 
-    private var automationPicker: some View {
-        let options = automations
-        return AOMPopUp("Automation", selection: Binding(get: { action.automationID }, set: { id in
+    @Binding var action: FolderRuleAction
+    @StateObject private var options = Self.options()
+
+    private static func options() -> WorkspaceValueProjection<[Option]> {
+        guard let appState = AppState.current else {
+            return WorkspaceValueProjection(initial: [], publisher: Empty<[Option], Never>(), project: { $0 })
+        }
+        return WorkspaceValueProjection(appState) { preset, _ in
+            TriggerListQuery.sorted(preset.triggers, mode: .manual).map { Option(id: $0.id, name: $0.displayName) }
+        }
+    }
+
+    var body: some View {
+        let options = options.value
+        AOMPopUp("Automation", selection: Binding(get: { action.automationID }, set: { id in
             action.automationID = id
-            action.automationName = options.first { $0.id == id }?.displayName ?? ""
+            action.automationName = options.first { $0.id == id }?.name ?? ""
         })) {
             Text("Choose…").tag(UUID?.none)
-            ForEach(options) { trigger in
-                Text(trigger.displayName).tag(UUID?.some(trigger.id))
-            }
+            ForEach(options) { option in Text(option.name).tag(UUID?.some(option.id)) }
         }
         .accessibilityLabel("Automation")
     }

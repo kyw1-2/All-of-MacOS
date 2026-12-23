@@ -532,15 +532,15 @@ struct LaunchAtLoginRow: View {
 
 /// The accent swatches: the palette-row dot size, the shared selection ring.
 struct AccentColorRow: View {
-    @EnvironmentObject var appState: AppState
+    @EnvironmentObject private var shell: AOMShellModel
 
     var body: some View {
         HubRowShell(icon: "paintpalette.fill", tint: .pink, title: "Highlight color", subtitle: "") {
             HStack(spacing: AOMSpace.x2) {
                 ForEach(AccentColorChoice.allCases) { choice in
-                    let selected = appState.accentColorChoice == choice
+                    let selected = shell.accent == choice
                     Button {
-                        appState.chooseAccent(choice)
+                        shell.choose(choice)
                     } label: {
                         Circle()
                             .fill(choice.color)

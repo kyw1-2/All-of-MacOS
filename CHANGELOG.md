@@ -438,6 +438,7 @@
 - Today is told of pauses, the microphone, modules and a clipboard manager's shortcut instead of asking every four seconds, and rests while another page is open. Every letter typed into an automation used to draw it again, also behind other pages.
 - Resizing the main window draws Today and the sidebar again only when their arrangement changes, not for every point.
 - Dragging a slider in Settings tells the rest of AOM once, when the slider rests, instead of at every step, and no longer draws the whole window again. The window also makes its rows once as it opens, not twice.
+- Small views (the diagnostics drawer, Recap's lists of automations, the highlight color, theme and appearance rows, the notices of Text Actions, a folder rule's automation, the activation groups) are drawn again only when what they show changes, not for every change in AOM.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

@@ -11,7 +11,7 @@ import SwiftUI
 /// them, and two live window thumbnails, Light and Dark.
 struct AOMThemeSettingsRow: View {
     @ObservedObject private var store = AOMThemeStore.shared
-    @EnvironmentObject private var appState: AppState
+    @Environment(\.themeColor) private var accent
 
     static let keywords = ["theme", "hue", "contrast", "color", "colour", "palette", "테마", "색상", "바탕", "대비",
                            "light", "dark", "라이트", "다크", "preview", "미리보기"]
@@ -42,8 +42,8 @@ struct AOMThemeSettingsRow: View {
                     .help("Back to macOS's own greys and the standard contrast")
             }
             HStack(spacing: AOMSpace.x4) {
-                AOMThemeThumbnail(theme: theme, dark: false, accent: appState.accentColorChoice.color)
-                AOMThemeThumbnail(theme: theme, dark: true, accent: appState.accentColorChoice.color)
+                AOMThemeThumbnail(theme: theme, dark: false, accent: accent)
+                AOMThemeThumbnail(theme: theme, dark: true, accent: accent)
             }
             .padding(.horizontal, AOMSpace.rowInset)
             .padding(.bottom, AOMSpace.x3)

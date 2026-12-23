@@ -101,14 +101,14 @@ struct AOMMainShell<Content: View>: View {
             actionPage
                 .inspector(isPresented: Binding(get: { drawerOpen && roomForInspector },
                                                 set: { if !$0 && roomForInspector { closeDrawer() } })) {
-                    DiagnosticDrawerView(showLog: $showLog, showTouchVisualizer: $showTouchVisualizer,
+                    DiagnosticDrawerView(appState: appState, showLog: $showLog, showTouchVisualizer: $showTouchVisualizer,
                                          nativeInspector: true)
                         .inspectorColumnWidth(min: AOMSize.drawerWidth.lowerBound, ideal: width,
                                               max: AOMSize.drawerWidth.upperBound)
                 }
                 .overlay(alignment: .trailing) {
                     if drawerOpen && !roomForInspector {
-                        DiagnosticDrawerView(showLog: $showLog, showTouchVisualizer: $showTouchVisualizer)
+                        DiagnosticDrawerView(appState: appState, showLog: $showLog, showTouchVisualizer: $showTouchVisualizer)
                             .frame(width: width)
                             .aomElevation(.raised)
                     }
@@ -940,6 +940,8 @@ struct AOMAccentRoot<Content: View>: View {
             .accentColor(shell.accent.color)
             .tint(shell.accent.color)
             .environment(\.themeColor, shell.accent.color)
+            // For the small views that show whether AOM is on, or the color.
+            .environmentObject(shell)
     }
 }
 
@@ -953,8 +955,10 @@ final class AOMShellModel: ObservableObject {
     @Published private(set) var accent: AccentColorChoice
     @Published private(set) var engineOn: Bool
     @Published private(set) var snappingOn: Bool
+    private weak var appState: AppState?
 
     init(of appState: AppState) {
+        self.appState = appState
         accent = appState.accentColorChoice
         engineOn = appState.globalEnabled
         snappingOn = appState.currentPreset.snappingEnabled
@@ -962,6 +966,13 @@ final class AOMShellModel: ObservableObject {
         appState.$globalEnabled.removeDuplicates().assign(to: &$engineOn)
         appState.$currentPreset.map(\.snappingEnabled).removeDuplicates().assign(to: &$snappingOn)
         AOMPaletteShortcutModel.shared.follow(appState)
+    }
+
+    func choose(_ accent: AccentColorChoice) { appState?.chooseAccent(accent) }
+
+    /// Turns AOM on again; nothing for one that is on.
+    func resume() {
+        if let appState, !appState.globalEnabled { appState.toggleGlobalEnabled() }
     }
 }
 

@@ -493,7 +493,8 @@ struct AOMHomeView: View {
     // MARK: All Tools
 
     @ViewBuilder private var allTools: some View {
-        AOMFeatureDirectory(query: $directoryQuery, scope: $directoryScope, focusSearch: $focusDirectorySearch)
+        AOMFeatureDirectory(open: { appState.selectedMainTab = $0 }, query: $directoryQuery, scope: $directoryScope,
+                            focusSearch: $focusDirectorySearch)
         if directoryScope == .all, directoryQuery.trimmingCharacters(in: .whitespaces).isEmpty {
             VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
                 AOMSectionTitle("Utilities")

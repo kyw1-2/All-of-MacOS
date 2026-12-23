@@ -358,7 +358,7 @@ struct ModernGesturesWorkspace: View {
             }
         }
         .aomSheet(isPresented: $showingGroupsEditor) {
-            ActivationGroupsEditor().environmentObject(appState)
+            ActivationGroupsEditor(appState: appState)
         }
         .aomPageSheet(isPresented: $appState.showingAddAction) {
             BrowseActionsSheet(appState: appState, parentID: parentID, toElse: toElse, replaceActionID: replaceActionID)

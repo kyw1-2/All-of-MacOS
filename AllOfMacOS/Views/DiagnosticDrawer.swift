@@ -6,7 +6,8 @@ import SwiftUI
 /// Replaces the permanent 260pt window split with an on-demand slide-in panel
 /// that can also be detached into an independent floating utility window.
 struct DiagnosticDrawerView: View {
-    @EnvironmentObject private var appState: AppState
+    /// Handed to the detached window; not observed.
+    let appState: AppState
     @Binding var showLog: Bool
     @Binding var showTouchVisualizer: Bool
     var nativeInspector = false
