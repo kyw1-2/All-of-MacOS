@@ -13,6 +13,9 @@ final class FolderRulesApprovalPanel {
     static let shared = FolderRulesApprovalPanel()
 
     private var panel: FolderRulesFloatingPanel?
+    private var hosting: NSHostingView<FolderRulesApprovalRoot>?
+    /// The question on the card.
+    private var asked: UUID?
     private var cancellable: AnyCancellable?
     private var dismissed: Set<UUID> = []
     private weak var engine: FolderRulesEngine?
@@ -28,6 +31,7 @@ final class FolderRulesApprovalPanel {
         dismissed = dismissed.intersection(approvals.map(\.id))
         let visible = approvals.filter { !dismissed.contains($0.id) }
         guard let engine, let first = visible.first else {
+            asked = nil
             if let panel { AOMHUDWindow.dismiss(panel) }
             return
         }
@@ -35,11 +39,25 @@ final class FolderRulesApprovalPanel {
             self?.dismissed.insert(first.id)
             self?.update(engine.approvals)
         }
-        let hosting = NSHostingView(rootView: AnyView(card))
+        // 9.2 (re-review 10-25): one view for all questions. Made anew each time
+        // a file came in, it forgot the checkbox, went to the screen the pointer
+        // was on, and VoiceOver read the same question again.
+        let root = FolderRulesApprovalRoot(card: card)
+        let corner = panel.map { NSPoint(x: $0.frame.maxX, y: $0.frame.maxY) }
+        let hosting = self.hosting ?? NSHostingView(rootView: root)
+        hosting.rootView = root
+        self.hosting = hosting
         let size = hosting.fittingSize
         let panel = self.panel ?? FolderRulesFloatingPanel(size: size)
         self.panel = panel
-        panel.contentView = hosting
+        if panel.contentView !== hosting { panel.contentView = hosting }
+        if asked == first.id, let corner {
+            // The same question with more items: the card grows downwards.
+            panel.setContentSize(size)
+            panel.setFrameOrigin(NSPoint(x: corner.x - size.width, y: corner.y - size.height))
+            return
+        }
+        asked = first.id
         panel.setContentSize(size)
         if let screen = NSScreen.underPointer {
             let frame = screen.visibleFrame
@@ -69,8 +87,15 @@ final class FolderRulesFloatingPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+/// The card of the question asked now; another question starts with a fresh one.
+struct FolderRulesApprovalRoot: View {
+    let card: FolderRulesApprovalCard
+
+    var body: some View { card.id(card.approval.id) }
+}
+
 struct FolderRulesApprovalCard: View {
-    @ObservedObject var engine: FolderRulesEngine
+    let engine: FolderRulesEngine
     let approval: FolderRuleApproval
     let remaining: Int
     let close: () -> Void
