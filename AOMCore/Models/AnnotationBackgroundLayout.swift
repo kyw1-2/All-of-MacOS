@@ -163,6 +163,16 @@ public struct AnnotationContentBounds: Equatable {
     }
 }
 
+/// What the annotation editors keep to draw faster.
+public enum AnnotationCaches {
+    public static func clear() {
+        AnnotationContentBounds.clearCache()
+        AnnotationSecureRedaction.clearCaches()
+        AnnotationImageCache.clear()
+        AnnotationWallpaperLibrary.clearImages()
+    }
+}
+
 /// macOS system desktop pictures, discovered at runtime (nothing is bundled).
 ///
 /// `.madesktop` descriptors point at a small thumbnail; loose `.heic` files are
@@ -188,6 +198,8 @@ public enum AnnotationWallpaperLibrary {
         cache.totalCostLimit = 64 * 1024 * 1024
         return cache
     }()
+
+    static func clearImages() { imageCache.removeAllObjects() }
 
     public static func catalog(in directory: URL = systemDirectory) -> [Wallpaper] {
         lock.lock(); defer { lock.unlock() }

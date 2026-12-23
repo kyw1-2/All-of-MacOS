@@ -101,6 +101,8 @@ public enum AnnotationImageCache {
         "\(payload.assetID.uuidString)-\(payload.pngData.count)" as NSString
     }
 
+    static func clear() { cache.removeAllObjects() }
+
     public static func store(_ image: CGImage, for payload: AnnotationImagePayload) {
         cache.setObject(image, forKey: key(for: payload), cost: image.width * image.height * 4)
     }

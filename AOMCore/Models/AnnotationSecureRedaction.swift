@@ -50,8 +50,10 @@ public enum AnnotationSecureRedaction {
         let key = "\(ObjectIdentifier(baseImage))-\(rect)-\(block)-\(seed)" as NSString
         if let value = regionCache.object(forKey: key) { return value.output }
         guard let region = baseImage.cropping(to: rect), let output = secureBlur(region: region, blockSize: block, seed: seed) else { return nil }
+        // 9.2: the capture is the document's own, one for all of its blurs.
+        // Counted with each, two blurs of a large one already threw the other out.
         regionCache.setObject(CachedRegion(source: baseImage, output: output), forKey: key,
-                              cost: baseImage.bytesPerRow * baseImage.height + output.bytesPerRow * output.height)
+                              cost: output.bytesPerRow * output.height)
         return output
     }
 

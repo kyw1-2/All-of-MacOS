@@ -20,9 +20,17 @@ final class AnnotationEditorController {
     func open(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit? = nil) {
         let id = UUID()
         let window = AnnotationEditorWindow(capture: capture, url: url, historyEdit: historyEdit)
-        window.onClose = { [weak self] in self?.editors.removeValue(forKey: id) }
+        window.onClose = { [weak self] in self?.closed(id) }
         editors[id] = window
         window.present()
+    }
+
+    /// 9.2: the last editor to go lets go of what the editors keep to draw
+    /// faster: up to four captures at full size, their layers, wallpapers and
+    /// blurs, all of which stayed until AOM quit.
+    private func closed(_ id: UUID) {
+        editors.removeValue(forKey: id)
+        if editors.isEmpty { AnnotationCaches.clear() }
     }
 
     func openProject(at url: URL) {
@@ -33,7 +41,7 @@ final class AnnotationEditorController {
                                             fileURL: nil, scale: scale)
             let id = UUID()
             let window = AnnotationEditorWindow(capture: entry, url: nil, document: document, projectURL: url)
-            window.onClose = { [weak self] in self?.editors.removeValue(forKey: id) }
+            window.onClose = { [weak self] in self?.closed(id) }
             editors[id] = window
             window.present()
         } catch {
