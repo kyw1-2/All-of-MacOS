@@ -355,4 +355,29 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertEqual(row(nil).chosen(true).accessory, "Current")
         XCTAssertEqual(row(nil).chosen(true, as: "In Use").accessory, "In Use")
     }
+
+    /// 07-14: a clip's row is made once while someone types.
+    func testClipRowsAreKeptWhileTyping() {
+        typealias Item = QuickCommandPalette.PaletteItem
+        let cache = PaletteResultsCache()
+        let clips = (0..<4).map { ClipboardEntry(title: "Clip \($0)", items: []) }
+        func key(_ revision: Int = 1, minute: Int = 5, title: String = "Copy") -> PaletteResultsCache.ClipKey {
+            .init(revision: revision, concealsSecrets: true, minute: minute, pasteTitle: title, target: nil)
+        }
+        var made: [String] = []
+        func rows(_ entries: [ClipboardEntry], _ key: PaletteResultsCache.ClipKey) -> [String] {
+            cache.rows(for: entries, key: key) { entry in
+                made.append(entry.title)
+                return Item(id: entry.title, title: entry.title, subtitle: "", icon: "doc", section: .clipboard, primary: .init(title: "Copy") {})
+            }.map(\.id)
+        }
+        XCTAssertEqual(rows(clips, key()), clips.map(\.title))
+        XCTAssertEqual(rows([clips[3], clips[1]], key()), ["Clip 3", "Clip 1"], "in the order asked")
+        XCTAssertEqual(made.count, 4)
+        for changed in [key(2), key(2, minute: 6), key(2, minute: 6, title: "Paste to Notes")] {
+            made = []
+            _ = rows([clips[0]], changed)
+            XCTAssertEqual(made, ["Clip 0"])
+        }
+    }
 }

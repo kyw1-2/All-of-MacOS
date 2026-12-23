@@ -430,7 +430,10 @@ extension QuickCommandPalette {
         let source: LazyFilterSequence<[ClipboardEntry]> = matching
             ?? visible.lazy.filter { _ in true }
         let entries: [ClipboardEntry] = Array(source.filter { kind == nil || $0.kind == kind }.prefix(300))
-        return entries.map { entry in
+        let key = PaletteResultsCache.ClipKey(revision: clipboardStore.revision, concealsSecrets: ClipboardPreferences.shared.concealSecrets,
+                                              minute: Int(Date().timeIntervalSinceReferenceDate / 60), pasteTitle: pasteTitle,
+                                              target: target?.processIdentifier)
+        return resultsCache.rows(for: entries, key: key) { entry in
             let intent = ClipboardLibraryIntent(entry)
             var secondaries = [PaletteAction(title: "Copy", symbol: "doc.on.doc") { copyEntry(intent, plainText: false) }]
             if entry.kind == .text || entry.kind == .link {

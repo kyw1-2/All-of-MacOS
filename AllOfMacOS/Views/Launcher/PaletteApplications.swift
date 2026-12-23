@@ -402,6 +402,33 @@ final class PaletteResultsCache: ObservableObject {
         return rows
     }
 
+    /// What the clipboard screen's rows are made from, besides their clip.
+    struct ClipKey: Equatable {
+        /// `ClipboardStore.revision`.
+        let revision: Int
+        let concealsSecrets: Bool
+        /// "2 minutes ago".
+        let minute: Int
+        let pasteTitle: String
+        let target: pid_t?
+    }
+    private var clipKey: ClipKey?
+    private var clips: [UUID: QuickCommandPalette.PaletteItem] = [:]
+
+    /// A row per clip, made once until a clip or one of these changes (9.2,
+    /// re-review 07-14: up to 300 rows, each with its actions, were made
+    /// again for each letter).
+    func rows(for entries: [ClipboardEntry], key: ClipKey,
+              make: (ClipboardEntry) -> QuickCommandPalette.PaletteItem) -> [QuickCommandPalette.PaletteItem] {
+        if key != clipKey { clipKey = key; clips.removeAll(keepingCapacity: true) }
+        return entries.map { entry in
+            if let kept = clips[entry.id] { return kept }
+            let row = make(entry)
+            clips[entry.id] = row
+            return row
+        }
+    }
+
     private var copied: (change: Int, text: String?)?
 
     /// The clipboard's text, nil when there is none or it looks like a
