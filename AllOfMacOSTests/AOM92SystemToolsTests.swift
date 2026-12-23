@@ -46,4 +46,12 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertEqual(map.processes, [row])
         token.cancel()
     }
+
+    /// 12-26: the power source is followed only while Keep Awake can make something of it.
+    func testKeepAwakeFollowsThePowerOnlyWhenItMatters() {
+        XCTAssertFalse(KeepAwakeRules.followsPower(whileExternalDisplay: false, hasSession: false, batteryFloor: 20))
+        XCTAssertFalse(KeepAwakeRules.followsPower(whileExternalDisplay: false, hasSession: true, batteryFloor: 0))
+        XCTAssertTrue(KeepAwakeRules.followsPower(whileExternalDisplay: false, hasSession: true, batteryFloor: 20))
+        XCTAssertTrue(KeepAwakeRules.followsPower(whileExternalDisplay: true, hasSession: false, batteryFloor: 0))
+    }
 }

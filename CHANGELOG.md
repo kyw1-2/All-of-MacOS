@@ -360,6 +360,7 @@
 - Recap counts the week when something was added or a minute passed, and draws an hour of its heat map only when that hour changed. It went through every run, capture and copy whenever the page was drawn.
 - An app put in the Trash that left nothing behind isn't read through any more to check its signature.
 - The Bluetooth Batteries window asks for the microphones when one comes or goes, not each time it is drawn, and a microphone that is kept but unplugged reads "Not connected" instead of nothing.
+- Keep Awake looks at the battery and the displays only while its display rule is on or a session can end by the battery; it did at every change of the battery.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

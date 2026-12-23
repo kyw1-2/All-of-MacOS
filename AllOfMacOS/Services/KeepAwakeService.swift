@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import IOKit.pwr_mgt
 import IOKit.ps
 
@@ -180,10 +181,11 @@ final class KeepAwakeRules {
 
     private var observers: [NSObjectProtocol] = []
     private var powerSource: UUID? // 7.27: AOMPowerSourceMonitor token
+    private var session: AnyCancellable?
 
     var whileExternalDisplay: Bool {
         get { UserDefaults.standard.bool(forKey: Self.externalDisplayKey) }
-        set { UserDefaults.standard.set(newValue, forKey: Self.externalDisplayKey); evaluateDisplays() }
+        set { UserDefaults.standard.set(newValue, forKey: Self.externalDisplayKey); followPower(hasSession: KeepAwakeService.shared.hasAssertion); evaluateDisplays() }
     }
 
     /// On unless turned off: Low Power Mode lets the Mac sleep again.
@@ -195,7 +197,7 @@ final class KeepAwakeRules {
     /// 0: never stop for the battery.
     var batteryFloor: Int {
         get { UserDefaults.standard.integer(forKey: Self.batteryFloorKey) }
-        set { UserDefaults.standard.set(newValue, forKey: Self.batteryFloorKey); evaluateBattery() }
+        set { UserDefaults.standard.set(newValue, forKey: Self.batteryFloorKey); followPower(hasSession: KeepAwakeService.shared.hasAssertion); evaluateBattery() }
     }
 
     /// Whether the rule wants an assertion: on, and a display that is not
@@ -208,6 +210,27 @@ final class KeepAwakeRules {
     nonisolated static func shouldStopForBattery(floor: Int, percent: Int?, onBattery: Bool) -> Bool {
         guard floor > 0, onBattery, let percent else { return false }
         return percent <= floor
+    }
+
+    /// Whether a change of the power source can matter: the display rule may
+    /// start a session again, the battery's level may end one.
+    nonisolated static func followsPower(whileExternalDisplay: Bool, hasSession: Bool, batteryFloor: Int) -> Bool {
+        whileExternalDisplay || hasSession && batteryFloor > 0
+    }
+
+    /// 9.2 (re-review 12-26): each change of the battery, all day long, read the
+    /// displays and the battery although every rule was off.
+    private func followPower(hasSession: Bool) {
+        guard !observers.isEmpty else { return }
+        let needed = Self.followsPower(whileExternalDisplay: whileExternalDisplay, hasSession: hasSession, batteryFloor: batteryFloor)
+        if needed, powerSource == nil {
+            powerSource = AOMPowerSourceMonitor.shared.add {
+                MainActor.assumeIsolated { KeepAwakeRules.shared.evaluateDisplays() }
+            }
+        } else if !needed, let token = powerSource {
+            AOMPowerSourceMonitor.shared.remove(token)
+            powerSource = nil
+        }
     }
 
     func start() {
@@ -235,21 +258,20 @@ final class KeepAwakeRules {
         // Power changes re-check the display rule too (Codex D01): after a
         // low-battery stop, plugging in brings an external display's
         // session back without waiting for a display event.
-        if powerSource == nil {
-            powerSource = AOMPowerSourceMonitor.shared.add {
-                MainActor.assumeIsolated { KeepAwakeRules.shared.evaluateDisplays() }
-            }
+        session = KeepAwakeService.shared.$current.map { $0 != nil }.removeDuplicates().sink { [weak self] hasSession in
+            MainActor.assumeIsolated { self?.followPower(hasSession: hasSession) }
         }
         evaluateDisplays()
     }
 
     func evaluateDisplays() {
         let awake = KeepAwakeService.shared
+        guard whileExternalDisplay || awake.hasAssertion else { return }
         let flags = NSScreen.screens.compactMap { screen -> Bool? in
             (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
                 .map { CGDisplayIsBuiltin($0.uint32Value) != 0 }
         }
-        let battery = SystemStatus.battery()
+        let battery = batteryFloor > 0 ? SystemStatus.battery() : nil
         let lowBattery = Self.shouldStopForBattery(floor: batteryFloor, percent: battery?.percent,
                                                    onBattery: battery.map { !$0.onPower } ?? false)
         let wanted = Self.wantsDisplayAssertion(enabled: whileExternalDisplay, builtInFlags: flags)
