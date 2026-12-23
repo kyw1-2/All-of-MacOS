@@ -119,6 +119,7 @@ final class AppAudioEngine {
                 }
                 scheduleSync()
             }
+            rearmBackstop()
             NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
         }
     }
@@ -244,6 +245,7 @@ final class AppAudioEngine {
                 self.wakeWork?.cancel(); self.wakeWork = nil
                 self.syncGate.suspend()
                 self.stopAll()
+                self.rearmBackstop()
                 // The taps go before the Mac sleeps, not after it wakes.
                 _ = Self.drainTeardown(timeout: 1)
                 AudioEventLog.shared.record(.outputStopped, source: "system",
@@ -265,6 +267,7 @@ final class AppAudioEngine {
                     self.syncGate.resume()
                     self.clearFailures()
                     AudioOutputService.invalidateDeviceCache()
+                    self.rearmBackstop()
                     if self.isEnabled || self.pendingPlaybackRefresh || self.pendingAnnounce { self.scheduleSync() }
                 }
                 self.wakeWork = work
@@ -313,7 +316,7 @@ final class AppAudioEngine {
             // its own; the full CoreAudio sweep behind it is a backstop.
             if playing, !self.syncing { self.runWatchdog(now: now) }
             defer { self.rearmBackstop() }
-            guard now - self.lastSyncAt >= Self.sweepInterval(playing: playing) else { return }
+            guard now - self.lastSyncAt >= Self.sweepInterval(playing: playing, sessions: !self.sessions.isEmpty) else { return }
             // A backstop notifies the mixer only when something changed.
             self.scheduleGather(announce: false)
         }
@@ -332,9 +335,10 @@ final class AppAudioEngine {
     /// session alone was enough, so one muted app kept it all day); without
     /// one, or with App Audio off, the timer used to wake the main thread 30
     /// times a minute to do nothing for nine ticks in ten. Pure.
-    static func backstopDelay(enabled: Bool, sleeping: Bool, playing: Bool, sinceSync: TimeInterval) -> TimeInterval {
-        let sweep = sweepInterval(playing: false)
-        guard enabled, !sleeping else { return sweep }
+    /// 9.2: nil, no tick at all, with App Audio off or the Mac asleep.
+    static func backstopDelay(enabled: Bool, sleeping: Bool, playing: Bool, sessions: Bool = true, sinceSync: TimeInterval) -> TimeInterval? {
+        guard enabled, !sleeping else { return nil }
+        let sweep = sweepInterval(playing: false, sessions: sessions)
         if playing { return watchdogInterval }
         return min(sweep, max(watchdogInterval, sweep - sinceSync))
     }
@@ -343,8 +347,12 @@ final class AppAudioEngine {
     /// (the repeating timer keeps its 2 s interval as the upper rate).
     private func rearmBackstop() {
         guard let timer else { return }
-        let delay = Self.backstopDelay(enabled: isEnabled, sleeping: systemSleeping, playing: hasPlayingSession,
-                                       sinceSync: ProcessInfo.processInfo.systemUptime - lastSyncAt)
+        guard let delay = Self.backstopDelay(enabled: isEnabled, sleeping: systemSleeping, playing: hasPlayingSession,
+                                             sessions: !sessions.isEmpty,
+                                             sinceSync: ProcessInfo.processInfo.systemUptime - lastSyncAt) else {
+            timer.fireDate = .distantFuture
+            return
+        }
         timer.tolerance = delay * 0.1 + 0.1
         timer.fireDate = Date(timeIntervalSinceNow: delay)
     }
@@ -377,8 +385,9 @@ final class AppAudioEngine {
     /// backstop — the process-list and per-process "running output" listeners
     /// start a sync the moment anything plays — so it runs every 20 s, not 6.
     /// 9.2: with silent sessions too; a muted app had the Mac swept 14,400
-    /// times a day, more often than while it played.
-    static func sweepInterval(playing: Bool) -> TimeInterval { playing ? 15 : 20 }
+    /// times a day, more often than while it played. Without any session,
+    /// once a minute: 4,320 sweeps a day looked after nothing.
+    static func sweepInterval(playing: Bool, sessions: Bool = true) -> TimeInterval { playing ? 15 : (sessions ? 20 : 60) }
 
     /// How often a playing session's capture and output are checked.
     static let watchdogInterval: TimeInterval = 2
@@ -474,9 +483,11 @@ final class AppAudioEngine {
         return request
     }
 
-    /// Names and icons do not change with every playback edge. Workspace
-    /// notifications invalidate the list; the TTL also catches renames.
-    static let appIdentityTTL: TimeInterval = 30
+    /// Names do not change with every playback edge. Workspace notifications
+    /// invalidate the list, and an app that turns regular later is asked for
+    /// when it plays; the TTL only catches renames (9.2: 30 s until then, so
+    /// every other sweep looked at every running app again).
+    static let appIdentityTTL: TimeInterval = 600
 
     func invalidateAppIdentities() {
         appIdentitySnapshotAt = -.infinity
@@ -549,7 +560,7 @@ final class AppAudioEngine {
             syncing = false
             // 8.19 perf: the first session that plays needs the watchdog's 2 s
             // pace now, not at the idle backstop's next tick (up to 20 s away).
-            if wasPlaying != hasPlayingSession { rearmBackstop() }
+            if wasPlaying != hasPlayingSession || hadSessions != !sessions.isEmpty { rearmBackstop() }
             // While App Audio is off, a playback refresh the mixer asked for
             // only notifies when it changed something; otherwise the reload
             // it causes would ask again.

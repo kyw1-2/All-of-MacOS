@@ -140,6 +140,7 @@ final class AudioLoadTests: XCTestCase {
         // 7.28: the watchdog runs on its own; the sweep is a backstop.
         XCTAssertEqual(AppAudioEngine.sweepInterval(playing: true), 15)
         XCTAssertEqual(AppAudioEngine.sweepInterval(playing: false), 20, "7.31, 9.2: listeners cover playback starts")
+        XCTAssertEqual(AppAudioEngine.sweepInterval(playing: false, sessions: false), 60, "9.2: nothing to look after")
         // The watchdog needs more than 5 s of silence: two checks still fall inside it.
         XCTAssertLessThan(AppAudioEngine.watchdogInterval * 2, 5)
     }

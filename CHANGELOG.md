@@ -148,6 +148,7 @@
 - The Touch Visualizer reads the trackpad only while it can be seen and AOM is in front. With the main window closed every movement of the pointer was still read for it.
 - With a remapped key, changing any setting no longer starts the key mapping tool twice. It runs at launch, when the keys change and after a wake.
 - AOM no longer reads the icon of every running app at launch and whenever another one opens. The mixer reads one when its row is drawn.
+- With no app muted or turned down, AOM looks at the audio processes once a minute and at the names of all running apps every ten. It did so every 20 and 40 seconds, and its timer went on with App Mixing off. What starts to play is still heard of at once.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

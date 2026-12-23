@@ -29,9 +29,11 @@ final class AOM819IdleCostTests: XCTestCase {
         XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, playing: false, sinceSync: 15), 5)
         XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, playing: false, sinceSync: 19.5), 2)
         XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, playing: false, sinceSync: 600), 2)
-        // App Audio off or asleep: a slow check only.
-        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: false, sleeping: false, playing: false, sinceSync: 0), 20)
-        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: true, playing: true, sinceSync: 0), 20)
+        // 9.2: without a session, a minute.
+        XCTAssertEqual(AppAudioEngine.backstopDelay(enabled: true, sleeping: false, playing: false, sessions: false, sinceSync: 0), 60)
+        // App Audio off or asleep: no tick at all.
+        XCTAssertNil(AppAudioEngine.backstopDelay(enabled: false, sleeping: false, playing: false, sinceSync: 0))
+        XCTAssertNil(AppAudioEngine.backstopDelay(enabled: true, sleeping: true, playing: true, sinceSync: 0))
     }
 
     func testPermissionWatchdogIdlesSlowlyWhileGranted() {
