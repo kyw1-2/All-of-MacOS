@@ -154,6 +154,7 @@
 - System Tools reads its states again for a change that they show. Each step of the volume had them all read, for a sound tile that left long ago.
 - System Tools asks macOS for its states in the background, and reads each preference file once for all of them. It waited on the main thread for one file after another, about 14 times, every 15 seconds and three times after each tool.
 - The panel, Today and Free Up Space share one reading of the Mac’s status and are drawn again when a figure they show changes. Each read the Mac for itself and was laid out anew every two seconds, for a second more of uptime.
+- A step of the volume and a mute ask the speaker off the main thread. It took some 30 questions for each step, and AOM waited while a HomePod or a Bluetooth headset answered.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

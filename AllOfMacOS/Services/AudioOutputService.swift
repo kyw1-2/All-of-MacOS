@@ -389,100 +389,103 @@ final class AudioOutputService {
         }
         guard current() else { done(false, changed); return }
 
+        // 9.2: what the device itself is asked goes off the main thread, on
+        // the queue of the continuous controls: some 30 questions for a step
+        // of the volume keys, and a HomePod takes its time with each.
+        Self.continuousHALQueue.async {
+            let answered = Self.applyToDevice(request, changed: changed) { success, message in
+                DispatchQueue.main.async { done(success, message) }
+            }
+            if !answered { DispatchQueue.main.async { self.applyWithoutDevice(request, changed: changed, isCurrent: current, done: done) } }
+        }
+    }
+
+    /// A mute, a level or a step on a device with a control of its own. False:
+    /// it has none, and nothing was touched. On `continuousHALQueue`.
+    private static func applyToDevice(_ request: AudioVolumeRequest, changed: String, done: @escaping (Bool, String) -> Void) -> Bool {
+        let target = request.target, device = target.id, queue = continuousHALQueue
         // Hardware mute does not move the fader. A read failure is not
         // evidence that the device lacks a mute switch.
         if request.change == .toggleMute {
-            let properties = Self.outputMuteProperties(device)
+            let properties = outputMuteProperties(device)
             if !properties.isEmpty {
-                guard let muted = Self.currentMuteState(device) else { done(false, "Cannot read mute state"); return }
+                guard let muted = currentMuteState(device) else { done(false, "Cannot read mute state"); return true }
                 var value: UInt32 = muted ? 0 : 1
                 for var property in properties {
-                    guard current() else { done(false, changed); return }
+                    guard request.isCurrent else { done(false, changed); return true }
                     guard AudioObjectSetPropertyData(device, &property, 0, nil, 4, &value) == noErr else {
-                        done(false, "Output refused mute change"); return
+                        done(false, "Output refused mute change"); return true
                     }
                 }
                 func verifyMute(_ left: Int) {
-                    guard current() else { done(false, changed); return }
-                    if Self.muteValues(device, properties)?.allSatisfy({ $0 == !muted }) == true, current() {
+                    guard request.isCurrent else { done(false, changed); return }
+                    if muteValues(device, properties)?.allSatisfy({ $0 == !muted }) == true, request.isCurrent {
                         done(true, muted ? "Output unmuted" : "Output muted")
                     }
-                    else if left > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { verifyMute(left - 1) } }
+                    else if left > 0 { queue.asyncAfter(deadline: .now() + 0.05) { verifyMute(left - 1) } }
                     else { done(false, "Cannot confirm mute state") }
                 }
                 verifyMute(20)
-                return
+                return true
             }
         }
-
-        let hardware = Self.volumeProperty(device)
-        let initialLevel: Float?
-        if let hardware { initialLevel = Self.hardwareVolume(device, hardware) }
-        else { initialLevel = Self.volume(of: target) }
-        guard let initial = initialLevel, current() else { done(false, "Cannot read the selected output"); return }
-        let absolute: Double?
-        let delta: Double
-        switch request.change {
-        case .set(let value):
-            absolute = value
-            delta = value - Double(initial) * 100
-        case .step(let value):
-            absolute = nil
-            delta = value
-        case .toggleMute:
-            let key = "AOMAudioOutputUnmute_" + target.uid
-            if initial > 0 {
-                UserDefaults.standard.set(Double(initial), forKey: key)
-                absolute = 0
-            } else {
-                let saved = UserDefaults.standard.object(forKey: key)
-                guard let restored = AudioNativeVolumeChange.unmutePercent(saved, fallback: .output) else {
-                    done(false, "Saved volume is invalid. Set a level to unmute."); return
-                }
-                absolute = restored
-            }
-            delta = (absolute ?? 0) - Double(initial) * 100
-        }
-        func desired(_ current: Float) -> Float {
-            if let absolute { return Float(absolute / 100) }
-            return Self.steppedVolume(current, percentagePoints: delta)
-        }
-        guard let property = hardware else {
-            let level = desired(initial)
-            if MonitorControls.shared.outputLevel(device: device, uid: target.uid) != nil {
-                DispatchQueue.main.async {
-                    guard current() else { done(false, changed); return }
-                    DisplayMediaKeys.shared.setOutputVolume(target: target, level: level, isCurrent: { request.isCurrent }) { ok in
-                        guard current() else { done(false, changed); return }
-                        done(ok, ok ? "Monitor volume: \(Int((level * 100).rounded()))%" : "Monitor volume change did not complete")
-                    }
-                }
-                return
-            }
-            guard #available(macOS 14.2, *), Self.supportsSoftwareVolume(device), current() else {
-                done(false, "This output has no writable volume control. Use its native volume control.")
-                return
-            }
-            UserDefaults.standard.set(Double(level), forKey: "AOMAudioDeviceGain_\(target.uid)")
-            AppAudioEngine.shared.setDeviceGain(level, uid: target.uid)
-            NotificationCenter.default.post(name: Self.didSetQuietLevel, object: nil)
-            done(true, "Software output volume: \(Int((level * 100).rounded()))%")
-            return
-        }
-
-        let requested = desired(initial)
+        guard let property = volumeProperty(device) else { return false }
+        guard let initial = hardwareVolume(device, property), request.isCurrent else { done(false, "Cannot read the selected output"); return true }
+        guard let requested = level(for: request, from: initial) else { done(false, Self.savedVolumeIsInvalid); return true }
         if case .step(let step) = request.change, step > 0, requested == initial {
-            done(false, "Output is already at the requested limit"); return
+            done(false, "Output is already at the requested limit"); return true
         }
-        Self.applyNativeVolume(initial: initial, desired: requested, target: target,
-                               property: property, isCurrent: current, attempts: 20,
-                               wait: { work in DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: work) }) { result in
+        applyNativeVolume(initial: initial, desired: requested, target: target,
+                          property: property, isCurrent: { request.isCurrent }, attempts: 20,
+                          wait: { work in queue.asyncAfter(deadline: .now() + 0.05, execute: work) }) { result in
             if case .applied(let actual) = result {
                 done(true, String(format: "Volume: %.2f%% → %.2f%%", initial * 100, actual * 100))
             } else {
                 done(false, result.issue)
             }
         }
+        return true
+    }
+
+    private static let savedVolumeIsInvalid = "Saved volume is invalid. Set a level to unmute."
+
+    /// The level a change asks for. Nil: an unmute whose saved level can't be used.
+    private static func level(for request: AudioVolumeRequest, from initial: Float) -> Float? {
+        switch request.change {
+        case .set(let value): return Float(value / 100)
+        case .step(let value): return steppedVolume(initial, percentagePoints: value)
+        case .toggleMute:
+            let key = "AOMAudioOutputUnmute_" + request.target.uid
+            if initial > 0 {
+                UserDefaults.standard.set(Double(initial), forKey: key)
+                return 0
+            }
+            return AudioNativeVolumeChange.unmutePercent(UserDefaults.standard.object(forKey: key), fallback: .output).map { Float($0 / 100) }
+        }
+    }
+
+    /// A monitor's own volume over DDC, or AOM's software volume.
+    @MainActor
+    private func applyWithoutDevice(_ request: AudioVolumeRequest, changed: String, isCurrent current: @escaping () -> Bool,
+                                    done: @escaping (Bool, String) -> Void) {
+        let target = request.target, device = target.id
+        guard let initial = Self.volume(of: target), current() else { done(false, "Cannot read the selected output"); return }
+        guard let level = Self.level(for: request, from: initial) else { done(false, Self.savedVolumeIsInvalid); return }
+        if MonitorControls.shared.outputLevel(device: device, uid: target.uid) != nil {
+            DisplayMediaKeys.shared.setOutputVolume(target: target, level: level, isCurrent: { request.isCurrent }) { ok in
+                guard current() else { done(false, changed); return }
+                done(ok, ok ? "Monitor volume: \(Int((level * 100).rounded()))%" : "Monitor volume change did not complete")
+            }
+            return
+        }
+        guard #available(macOS 14.2, *), Self.supportsSoftwareVolume(device), current() else {
+            done(false, "This output has no writable volume control. Use its native volume control.")
+            return
+        }
+        UserDefaults.standard.set(Double(level), forKey: "AOMAudioDeviceGain_\(target.uid)")
+        AppAudioEngine.shared.setDeviceGain(level, uid: target.uid)
+        NotificationCenter.default.post(name: Self.didSetQuietLevel, object: nil)
+        done(true, "Software output volume: \(Int((level * 100).rounded()))%")
     }
 
     func select(name: String, uid: String?, completion: @escaping (Bool) -> Void) {
