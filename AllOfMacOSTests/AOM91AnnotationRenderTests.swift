@@ -244,4 +244,21 @@ final class AOM91AnnotationRenderTests: XCTestCase {
         document.undo()
         XCTAssertEqual(document.objects.first?.text, "one")
     }
+
+    func testTheStepsOfUndoKeepSoMuchOfThePictures() throws {
+        // 12 MB each: 21 of them are what the steps may keep.
+        var document = AnnotationDocument(baseImage: try base(2_000, 1_572))
+        let bytes = document.baseImage.bytesPerRow * document.baseImage.height
+        for _ in 0..<40 { XCTAssertTrue(document.replaceBaseImage(try base(2_000, 1_572))) }
+        var steps = 0
+        while document.canUndo { document.undo(); steps += 1 }
+        XCTAssertLessThanOrEqual(steps * bytes, AnnotationDocument.undoBytes + bytes)
+        XCTAssertGreaterThan(steps, 10)
+        // Steps that share one picture cost nothing.
+        var drawn = AnnotationDocument(baseImage: try base(2_000, 1_572))
+        for x in 0..<40 { drawn.add(object(.arrow, CGRect(x: x, y: 0, width: 9, height: 9))) }
+        steps = 0
+        while drawn.canUndo { drawn.undo(); steps += 1 }
+        XCTAssertEqual(steps, 40)
+    }
 }

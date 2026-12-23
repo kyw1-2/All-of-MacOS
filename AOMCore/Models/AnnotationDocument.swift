@@ -32,6 +32,8 @@ public struct AnnotationDocument {
         set { (objects, cropRect, baseImage, background) = newValue }
     }
     private let undoLimit = 50
+    /// What the pictures of earlier steps may take beside the one on show.
+    static let undoBytes = 256 * 1024 * 1024
     /// The change the last step belongs to, while more of it may follow.
     private var joined: String?
 
@@ -96,8 +98,25 @@ public struct AnnotationDocument {
         joined = name
         undoStack.append(snapshot)
         if undoStack.count > undoLimit { undoStack.removeFirst() }
+        forgetLargeSteps()
         // A new edit invalidates the redo branch.
         redoStack.removeAll()
+    }
+
+    /// 9.2: each resize, turn and combined picture leaves a full bitmap
+    /// behind, and 50 of a large capture were gigabytes. The oldest go; the
+    /// last step stays whatever it takes.
+    private mutating func forgetLargeSteps() {
+        var kept = Set([ObjectIdentifier(baseImage)]), bytes = 0
+        for index in undoStack.indices.reversed() {
+            let picture = undoStack[index].2
+            guard kept.insert(ObjectIdentifier(picture)).inserted else { continue }
+            bytes += picture.bytesPerRow * picture.height
+            if bytes > Self.undoBytes, index < undoStack.count - 1 {
+                undoStack.removeFirst(index + 1)
+                return
+            }
+        }
     }
 
     /// What comes next is a step of its own.
