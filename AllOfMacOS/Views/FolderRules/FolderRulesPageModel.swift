@@ -69,6 +69,7 @@ final class FolderRulesPageModel: ObservableObject {
     private var testTicket = 0
     let toast = AOMToastModel()
     let engine: FolderRulesEngine
+    let log = FolderRulesActivityLog()
 
     private var cancellables: Set<AnyCancellable> = []
     private var commitWork: DispatchWorkItem?
@@ -516,6 +517,47 @@ final class FolderRulesPageModel: ObservableObject {
         let detail = activity.undone ? "Undone · " + activity.detail : activity.detail
         return AOMLogEntry(id: activity.id, date: activity.date, tone: tone, message: title, detail: detail,
                            source: activity.fileName.isEmpty ? nil : activity.ruleName)
+    }
+}
+
+/// The activity as the page lists it. 9.2 (re-review 11-13): the days were
+/// grouped, and each line's file looked for on the disk twice, whenever
+/// anything about the rules changed.
+@MainActor
+final class FolderRulesActivityLog: ObservableObject {
+    struct Day: Identifiable, Equatable {
+        let day: Date
+        var entries: [FolderRuleActivity]
+        var id: Date { day }
+    }
+
+    /// Newest first, and so are their entries.
+    @Published private(set) var days: [Day] = []
+    /// The lines' files that are still where they went.
+    @Published private(set) var present: Set<String> = []
+    private var changes: AnyCancellable?
+    private var look: Task<Void, Never>?
+
+    /// While the page is in front.
+    func follow(_ engine: FolderRulesEngine) {
+        changes = engine.$activity.sink { [weak self] lines in MainActor.assumeIsolated { self?.show(lines) } }
+    }
+
+    func rest() { changes = nil }
+
+    private func show(_ lines: [FolderRuleActivity]) {
+        let calendar = Calendar.current
+        let days = Dictionary(grouping: lines) { calendar.startOfDay(for: $0.date) }
+            .map { Day(day: $0.key, entries: $0.value.sorted { $0.date > $1.date }) }
+            .sorted { $0.day > $1.day }
+        if days != self.days { self.days = days }
+        let paths = Set(lines.compactMap(\.finalPath))
+        look?.cancel()
+        look = Task { [weak self] in
+            let found = await Task.detached(priority: .userInitiated) { paths.filter(FolderRulesSafety.exists) }.value
+            guard let self, !Task.isCancelled, found != self.present else { return }
+            self.present = found
+        }
     }
 }
 

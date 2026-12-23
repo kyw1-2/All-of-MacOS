@@ -101,7 +101,8 @@ struct FolderRulesPage: View {
         .aomPageLifecycle(onActivate: {
             model.selectDefault()
             if !FolderRulesPageSamples.enabled { engine.readRecords() }
-        })
+            model.log.follow(engine)
+        }, onDeactivate: { model.log.rest() })
     }
 
     private var page: some View {
@@ -559,7 +560,7 @@ struct FolderRulesDetail: View {
     var body: some View {
         switch model.selection {
         case .activity:
-            FolderRulesActivityView(model: model, engine: engine)
+            FolderRulesActivityView(model: model, log: model.log, engine: engine)
         case .folder(let id):
             if let folder = model.config.folder(id) {
                 FolderRulesFolderView(model: model, engine: engine, folder: folder)

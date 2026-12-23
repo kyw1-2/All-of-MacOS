@@ -127,34 +127,29 @@ struct FolderRulesInspector: View {
 
 /// Every rule's activity, grouped by day with a count per day.
 struct FolderRulesActivityView: View {
-    @ObservedObject var model: FolderRulesPageModel
-    @ObservedObject var engine: FolderRulesEngine
+    let model: FolderRulesPageModel
+    @ObservedObject var log: FolderRulesActivityLog
+    let engine: FolderRulesEngine
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
             AOMPageHeader("Activity", subtitle: "\(engine.filesToday) \(engine.filesToday == 1 ? "file" : "files") handled today", identity: false) {
-                if !engine.activity.isEmpty {
+                if !log.days.isEmpty {
                     Button("Clear") { model.clearActivity(undoManager: undoManager) }
                         .help("Clear the list; files stay put and Undo restores it")
                 }
             }
-            if engine.activity.isEmpty {
+            if log.days.isEmpty {
                 AOMSection {
                     AOMInlineEmpty(symbol: "clock.arrow.circlepath", message: "Nothing has happened yet. Turn on a rule to start.")
                 }
             }
-            ForEach(days, id: \.day) { group in
+            ForEach(log.days) { group in
                 FolderRulesActivitySection(model: model, title: title(for: group.day),
                                            detail: FolderRulesText.dayCount(group.entries), entries: group.entries, limit: 12)
             }
         }
-    }
-
-    private var days: [(day: Date, entries: [FolderRuleActivity])] {
-        let calendar = Calendar.current
-        let grouped = Dictionary(grouping: engine.activity) { calendar.startOfDay(for: $0.date) }
-        return grouped.map { (day: $0.key, entries: $0.value.sorted { $0.date > $1.date }) }.sorted { $0.day > $1.day }
     }
 
     private func title(for day: Date) -> String {
@@ -167,7 +162,7 @@ struct FolderRulesActivityView: View {
 
 /// A titled card of activity rows, newest first, with Show All.
 struct FolderRulesActivitySection: View {
-    @ObservedObject var model: FolderRulesPageModel
+    let model: FolderRulesPageModel
     let title: String
     var detail: String?
     let entries: [FolderRuleActivity]
@@ -198,7 +193,7 @@ struct FolderRulesActivitySection: View {
 /// One activity line: the result glyph, the file, the rule and what it did,
 /// the time and Undo. The time and buttons keep their size; the text wraps.
 struct FolderRulesActivityRow: View {
-    @ObservedObject var model: FolderRulesPageModel
+    let model: FolderRulesPageModel
     let activity: FolderRuleActivity
     var showsDivider = true
     /// The inspector's narrower rows: no rule name, shorter text.
@@ -233,7 +228,7 @@ struct FolderRulesActivityRow: View {
                     .fixedSize()
                     .help(activity.date.formatted(date: .abbreviated, time: .standard))
             }
-            FolderRulesActivityActions(model: model, activity: activity)
+            FolderRulesActivityActions(model: model, log: model.log, activity: activity)
                 .controlSize(.small)
                 .fixedSize()
         }
@@ -241,23 +236,32 @@ struct FolderRulesActivityRow: View {
         .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
         .frame(minHeight: AOMSize.logRow)
         .overlay(alignment: .top) { if showsDivider { AOMRowDivider(inset: AOMSpace.rowSymbolInset) } }
-        .contextMenu {
-            if activity.canUndo { Button("Undo") { model.undo(activity) } }
-            if let path = activity.finalPath, FolderRulesSafety.exists(path) {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
-            }
-            Button("Copy") {
-                AOMPlainText.write([activity.fileName, activity.ruleName, activity.detail].filter { !$0.isEmpty }
-                    .joined(separator: " — "))
-            }
-        }
+        .contextMenu { FolderRulesActivityMenu(model: model, activity: activity) }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A line's menu, asked for when it opens.
+private struct FolderRulesActivityMenu: View {
+    let model: FolderRulesPageModel
+    let activity: FolderRuleActivity
+
+    var body: some View {
+        if activity.canUndo { Button("Undo") { model.undo(activity) } }
+        if let path = activity.finalPath, FolderRulesSafety.exists(path) {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+        }
+        Button("Copy") {
+            AOMPlainText.write([activity.fileName, activity.ruleName, activity.detail].filter { !$0.isEmpty }
+                .joined(separator: " — "))
+        }
     }
 }
 
 /// Undo and Show in Finder for one activity line.
 struct FolderRulesActivityActions: View {
-    @ObservedObject var model: FolderRulesPageModel
+    let model: FolderRulesPageModel
+    @ObservedObject var log: FolderRulesActivityLog
     let activity: FolderRuleActivity
 
     var body: some View {
@@ -266,7 +270,7 @@ struct FolderRulesActivityActions: View {
                 Button("Undo") { model.undo(activity) }
                     .help("Puts “\(activity.fileName)” back where it was")
             }
-            if let path = activity.finalPath, FolderRulesSafety.exists(path) {
+            if let path = activity.finalPath, log.present.contains(path) {
                 AOMIconButton("magnifyingglass", label: "Show in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                 }
@@ -287,6 +291,7 @@ struct FolderRulesFolderView: View {
 
     var body: some View {
         let rules = model.rules(in: folder.id)
+        let lines = engine.activity.filter { $0.folderName == folder.name }
         AOMPage(maxWidth: AOMSize.readableWidth) {
             AOMPageHeader(folder.name, subtitle: FolderRulesSafety.display(folder.url),
                           status: state, identity: false) {
@@ -331,8 +336,7 @@ struct FolderRulesFolderView: View {
                 }
             }
             FolderRulesActivitySection(model: model, title: "Activity",
-                                       detail: FolderRulesText.dayCount(engine.activity.filter { $0.folderName == folder.name }),
-                                       entries: engine.activity.filter { $0.folderName == folder.name },
+                                       detail: FolderRulesText.dayCount(lines), entries: lines,
                                        emptyMessage: "Nothing has happened in \(folder.name) yet.")
             // 7.46: the destructive step is a footer line, not a card of its own.
             HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {

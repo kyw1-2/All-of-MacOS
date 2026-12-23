@@ -982,4 +982,30 @@ final class AOM92FilesTests: XCTestCase {
         _ = pass()
         XCTAssertEqual(runner.memory.pdfAnswers[rule.id.uuidString]?.files.count, 1, "a file that is gone is forgotten")
     }
+
+    /// 11-13: the activity's days and files are looked up when it changes, and only for a page in front.
+    @MainActor func testTheActivityKnowsItsDaysAndFiles() async throws {
+        let root = try folder(), kept = root.appendingPathComponent("kept.txt")
+        try Data("a".utf8).write(to: kept)
+        func line(_ name: String, daysAgo: Int, path: String) -> FolderRuleActivity {
+            FolderRuleActivity(date: Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double(-daysAgo) * 86_400 + 43_200),
+                               ruleID: nil, ruleName: "Rule", folderName: "Folder", fileName: name, result: .succeeded, detail: "Moved", finalPath: path)
+        }
+        let store = FolderRulesStore(directory: try folder())
+        try store.save(activity: [line("kept.txt", daysAgo: 0, path: kept.path), line("gone.txt", daysAgo: 0, path: kept.path + ".gone"),
+                                  line("old.txt", daysAgo: 3, path: kept.path + ".old")])
+        let engine = FolderRulesEngine(store: store, environment: .live, publishesStatus: false)
+        let log = FolderRulesActivityLog()
+        log.follow(engine)
+        XCTAssertTrue(log.days.isEmpty)
+        engine.readRecords()
+        try await wait { !log.present.isEmpty }
+        XCTAssertEqual(log.days.map { $0.entries.count }, [2, 1])
+        XCTAssertEqual(log.present, [kept.path])
+        log.rest()
+        _ = engine.clearActivity()
+        XCTAssertEqual(log.days.count, 2, "a page behind waits")
+        log.follow(engine)
+        XCTAssertTrue(log.days.isEmpty)
+    }
 }
