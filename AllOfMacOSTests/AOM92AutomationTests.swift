@@ -136,4 +136,32 @@ final class AOM92AutomationTests: XCTestCase {
         XCTAssertNotNil(ActivationConditionsContext.current(needsWindows: true).bundleIDsWithWindows)
         XCTAssertFalse(ActivationConditionsContext.windowsWanted, "one look asks for no more")
     }
+
+    // MARK: 13-24: repeating while held
+
+    func testAHeldKeyWakesForItsNextRepeat() {
+        var clock: TimeInterval = 0, isHeld = true, runs = 0, hasEnded = false
+        var finish: ((Bool) -> Void)?
+        let repeater = HoldRepeater(delayMs: 400, intervalMs: 50, isHeld: { isHeld }, now: { clock }, automatic: false) { done in
+            runs += 1
+            finish = done
+        }
+        repeater.start { hasEnded = true }
+        XCTAssertEqual(runs, 1)
+        XCTAssertEqual(repeater.wait, 0.1, "its first run goes on")
+        finish?(true)
+        clock = 0.35
+        XCTAssertEqual(repeater.wait, 0.05, accuracy: 0.001)
+        repeater.tick()
+        XCTAssertEqual(runs, 1)
+        clock = 0.4
+        repeater.tick()
+        XCTAssertEqual(runs, 2)
+        finish?(true)
+        XCTAssertEqual(repeater.wait, 0.05, accuracy: 0.001)
+        isHeld = false
+        repeater.tick()
+        XCTAssertTrue(hasEnded)
+        XCTAssertEqual(runs, 2)
+    }
 }

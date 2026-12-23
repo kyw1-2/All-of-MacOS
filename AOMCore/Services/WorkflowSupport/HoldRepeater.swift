@@ -4,6 +4,10 @@ import IOKit.ps
 
 /// Monotonic deadlines, no catch-up bursts, and at most one action in flight.
 /// Tests inject a clock and drive tick(), without relying on wall-clock scheduling.
+///
+/// 9.2 (re-review 13-24): it wakes for the next repeat. A key or button let go
+/// ends it at once from outside (`cancel`); ten looks a second in between are
+/// for a release nobody told about. There were fifty all the while.
 public final class HoldRepeater {
     private let delay: TimeInterval
     private let interval: TimeInterval
@@ -32,12 +36,21 @@ public final class HoldRepeater {
         next = now() + delay
         if automatic {
             let timer = DispatchSource.makeTimerSource(queue: .main)
-            timer.schedule(deadline: .now() + .milliseconds(20), repeating: .milliseconds(20), leeway: .milliseconds(3))
-            timer.setEventHandler { [weak self] in self?.tick() }
-            self.timer = timer; timer.resume()
+            timer.setEventHandler { [weak self] in self?.tick(); self?.wakeForNext() }
+            self.timer = timer
+            wakeForNext()
+            timer.resume()
         }
         run(first: true)
     }
+
+    private func wakeForNext() {
+        timer?.schedule(deadline: .now() + wait, leeway: .milliseconds(3))
+    }
+
+    /// How long nothing is to be done.
+    var wait: TimeInterval { running ? 0.1 : min(0.1, max(0, next - now())) }
+
     public func tick() {
         guard started, !cancelled else { return }
         guard isHeld() else { cancel(); return }
@@ -57,6 +70,7 @@ public final class HoldRepeater {
                 self.running = false
                 guard ok, self.isHeld() else { self.cancel(); return }
                 if self.now() > self.next { self.next = self.now() + self.interval }
+                self.wakeForNext()
             }
             if Thread.isMainThread { complete() } else { DispatchQueue.main.async(execute: complete) }
         }

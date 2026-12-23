@@ -210,6 +210,9 @@ class MouseButtonMonitor {
         case .up:
             outputs = recognizer.buttonUp(event.button, time: event.time)
             swallow = suppressedButtons.remove(event.button) != nil
+            let held = entries.filter { $0.repeatWhileHeld && $0.spec.button == event.button }.map(\.id)
+            // After the press itself, which takes the same way (`fire`).
+            if !held.isEmpty { DispatchQueue.main.async { held.forEach(ActionExecutor.releaseHold) } }
         case .dragged:
             outputs = recognizer.moved(x: event.x, y: event.y, time: event.time)
             swallow = suppressedButtons.contains(event.button)
