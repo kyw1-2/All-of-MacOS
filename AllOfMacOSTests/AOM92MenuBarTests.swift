@@ -66,4 +66,17 @@ final class AOM92MenuBarTests: XCTestCase {
         XCTAssertEqual(MenuBarSceneMonitor.minutesToNextEdge([scene(1_320, 420)], minute: 1_400), 460)
         XCTAssertEqual(MenuBarSceneMonitor.minutesToNextEdge([scene(600, 600)], minute: 1_430), 10, "all day ends with the day")
     }
+
+    /// 9.2: the places that open something when the pointer rests there.
+    func testRestingPlaces() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let areas = [(id: "bar", rect: AOMMenuShelfPolicy.hoverArea(of: screen)), (id: "notes", rect: ScratchpadController.edge(of: screen))]
+        XCTAssertEqual(AOMRestZones.place(of: CGPoint(x: 720, y: 900), in: areas), "bar", "the last row of the screen counts")
+        XCTAssertEqual(AOMRestZones.place(of: CGPoint(x: 720, y: 880), in: areas), "bar")
+        XCTAssertNil(AOMRestZones.place(of: CGPoint(x: 720, y: 870), in: areas))
+        XCTAssertNil(AOMRestZones.place(of: CGPoint(x: 400, y: 899), in: areas), "beside the center")
+        XCTAssertEqual(AOMRestZones.place(of: CGPoint(x: 1440, y: 450), in: areas), "notes")
+        XCTAssertNil(AOMRestZones.place(of: CGPoint(x: 1440, y: 899), in: areas))
+        XCTAssertNil(AOMRestZones.place(of: CGPoint(x: 1, y: 1), in: [(id: "bar", rect: AOMMenuShelfPolicy.hoverArea(of: CGRect(x: 0, y: 0, width: 200, height: 200)))]))
+    }
 }

@@ -16,6 +16,7 @@
 - With hidden menu bar icons, the first click on the menu bar no longer cuts every window move AOM makes to a quarter second, until AOM is opened again. A busy app’s window didn’t follow a snap then.
 - A menu bar preset that a rule applied goes when the rule no longer holds, also when AOM was opened again in between, and when you turn off or delete the last rule.
 - The Bar with your hidden menu bar icons opens without photographing every display first.
+- The Scratchpad opens when the pointer comes to the right edge and stays there. It opened only if the pointer kept moving after a quarter of a second.
 
 **Island**
 
@@ -210,6 +211,7 @@
 - The window that shows captured text is made when a text capture starts, not after every launch.
 - A key in the shelf doesn’t go through the whole history to find the one item that is selected.
 - While a paste stack is open, only ⌘V waits for AOM. Every key typed in any app did.
+- Opening the Bar at the top center and the Scratchpad at the right edge follow the pointer with one watch that compares it with places measured beforehand. Each asked macOS about displays, and one about the lock screen, with every movement.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

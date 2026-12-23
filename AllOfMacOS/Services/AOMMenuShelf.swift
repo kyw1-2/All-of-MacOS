@@ -144,13 +144,12 @@ enum AOMMenuShelfPolicy {
                                    name: $0.localizedName ?? $0.bundleIdentifier ?? "App") }
     }
 
-    static func safeHoverZone(_ point: CGPoint, screen: CGRect, menuBarHeight: CGFloat = 24) -> Bool {
-        // Centre of the physical top edge: appropriate for a notched screen,
-        // but never the user's regular document or browser content.
-        guard screen.width > 300, screen.height > 300 else { return false }
-        return point.y >= screen.maxY - menuBarHeight &&
-               point.y <= screen.maxY &&
-               abs(point.x - screen.midX) <= min(180, screen.width * 0.18)
+    /// The center of the physical top edge: appropriate for a notched screen,
+    /// but never the user's regular document or browser content.
+    static func hoverArea(of screen: CGRect) -> CGRect {
+        guard screen.width > 300, screen.height > 300 else { return .null }
+        let half = min(180, screen.width * 0.18)
+        return CGRect(x: screen.midX - half, y: screen.maxY - 24, width: half * 2, height: 24)
     }
 }
 
@@ -418,9 +417,6 @@ final class AOMMenuShelfController: ObservableObject {
     private var panel: AOMMenuShelfPanel?
     private let worker = DispatchQueue(label: "com.kyw.aom.menubar-shelf-ax", qos: .userInitiated)
     private var scanGeneration = 0
-    private var hoverMonitor: Any?
-    private var hoverLocalMonitor: Any?
-    private var hoverPending: DispatchWorkItem?
 
     private init() {
         pinned = Set(UserDefaults.standard.stringArray(forKey: Self.pinnedKey) ?? [])
@@ -575,43 +571,13 @@ final class AOMMenuShelfController: ObservableObject {
         _ = AXIsProcessTrustedWithOptions(options)
     }
 
+    /// 7.9: the top center opens the Bar (Bartender's show on hover); the
+    /// searchable Shelf stays one click away in it and in the launcher.
     private func configureHover() {
-        if let hoverMonitor { NSEvent.removeMonitor(hoverMonitor); self.hoverMonitor = nil }
-        if let hoverLocalMonitor { NSEvent.removeMonitor(hoverLocalMonitor); self.hoverLocalMonitor = nil }
-        hoverPending?.cancel()
-        hoverPending = nil
-        guard hoverEnabled else { return }
-        // Monitors already run on the main thread (Gemini 7.9: no hop per mouse move).
-        hoverMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.observeHover() }
+        let center = AOMRestZones.Zone(area: AOMMenuShelfPolicy.hoverArea(of:), delay: 0.45) { [weak self] in
+            guard self?.panel?.isVisible != true, !ScreenLock.isLocked, !MenuBarStripController.shared.isVisible else { return }
+            MenuBarStripController.shared.show()
         }
-        hoverLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] event in
-            MainActor.assumeIsolated { self?.observeHover() }
-            return event
-        }
-    }
-
-    private func observeHover() {
-        guard hoverEnabled, panel?.isVisible != true, !ScreenLock.isLocked else { return }
-        let point = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }),
-              AOMMenuShelfPolicy.safeHoverZone(point, screen: screen.frame) else {
-            hoverPending?.cancel()
-            hoverPending = nil
-            return
-        }
-        guard hoverPending == nil else { return }
-        let pending = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.hoverPending = nil
-            let point = NSEvent.mouseLocation
-            guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }),
-                  AOMMenuShelfPolicy.safeHoverZone(point, screen: screen.frame) else { return }
-            // 7.9: the top centre opens the Bar (Bartender's show on hover);
-            // the searchable Shelf stays one click away in it and the launcher.
-            if !MenuBarStripController.shared.isVisible { MenuBarStripController.shared.show() }
-        }
-        hoverPending = pending
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: pending)
+        AOMRestZones.shared.set(hoverEnabled ? center : nil, for: "menu-bar")
     }
 }

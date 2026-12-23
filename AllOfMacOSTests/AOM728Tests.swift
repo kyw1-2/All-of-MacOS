@@ -268,9 +268,9 @@ final class AOM728Tests: XCTestCase {
 
     func testScratchpadEdgeIsTheRightEdgesMiddle() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        XCTAssertTrue(ScratchpadController.isAtEdge(CGPoint(x: 1439, y: 450), screen: screen))
-        XCTAssertFalse(ScratchpadController.isAtEdge(CGPoint(x: 1439, y: 890), screen: screen), "corners stay for hot corners")
-        XCTAssertFalse(ScratchpadController.isAtEdge(CGPoint(x: 1300, y: 450), screen: screen))
+        XCTAssertTrue(ScratchpadController.edge(of: screen).contains(CGPoint(x: 1439, y: 450)))
+        XCTAssertFalse(ScratchpadController.edge(of: screen).contains(CGPoint(x: 1439, y: 890)), "corners stay for hot corners")
+        XCTAssertFalse(ScratchpadController.edge(of: screen).contains(CGPoint(x: 1300, y: 450)))
     }
 
     // MARK: Links and actions

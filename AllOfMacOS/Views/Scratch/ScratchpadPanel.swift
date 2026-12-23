@@ -6,8 +6,7 @@ import UniformTypeIdentifiers
 /// 7.28 (SideNotes): the Scratchpad slides in at the right edge of the
 /// screen under the pointer and takes typing without switching apps. It
 /// hides when another window gets the keyboard, unless kept open.
-/// Optionally the pointer resting at the edge opens it; that monitor
-/// exists only while the setting is on.
+/// Optionally the pointer resting at the edge opens it.
 @MainActor
 final class ScratchpadController: NSObject, NSWindowDelegate {
     static let shared = ScratchpadController()
@@ -16,8 +15,6 @@ final class ScratchpadController: NSObject, NSWindowDelegate {
     static let width: CGFloat = 340
 
     private var panel: SnippetCaretPanel?
-    private var edgeMonitor: Any?
-    private var edgeSince: TimeInterval?
     private var keyMonitor: Any?
 
     var isVisible: Bool { panel?.isVisible == true }
@@ -101,30 +98,17 @@ final class ScratchpadController: NSObject, NSWindowDelegate {
 
     func refreshEdgeTrigger() {
         let on = UserDefaults.standard.bool(forKey: Self.edgeKey) && !PresetManager.isRunningTests && !PresetManager.isUIPreview
-        if on, edgeMonitor == nil {
-            edgeMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in
-                MainActor.assumeIsolated { ScratchpadController.shared.pointerMoved() }
-            }
-        } else if !on, let edgeMonitor {
-            NSEvent.removeMonitor(edgeMonitor)
-            self.edgeMonitor = nil
+        let edge = AOMRestZones.Zone(area: Self.edge(of:), delay: 0.25) { [weak self] in
+            guard let self, !self.isVisible else { return }
+            self.show()
         }
+        AOMRestZones.shared.set(on ? edge : nil, for: "scratchpad")
     }
 
-    private func pointerMoved() {
-        let mouse = NSEvent.mouseLocation
-        guard !isVisible, NSEvent.pressedMouseButtons == 0,
-              let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }),
-              Self.isAtEdge(mouse, screen: screen.frame) else { edgeSince = nil; return }
-        let now = ProcessInfo.processInfo.systemUptime
-        guard let since = edgeSince else { edgeSince = now; return }
-        if now - since >= 0.25 { edgeSince = nil; show() }
-    }
-
-    /// Pure: the right edge's middle 60 %, the last two points of the screen
-    /// (the corners stay for hot corners).
-    static func isAtEdge(_ point: CGPoint, screen: CGRect) -> Bool {
-        point.x >= screen.maxX - 2 && point.y > screen.minY + screen.height * 0.2 && point.y < screen.maxY - screen.height * 0.2
+    /// The right edge's middle 60 %, the last two points of the screen (the
+    /// corners stay for hot corners).
+    nonisolated static func edge(of screen: CGRect) -> CGRect {
+        CGRect(x: screen.maxX - 2, y: screen.minY + screen.height * 0.2, width: 2, height: screen.height * 0.6)
     }
 }
 
