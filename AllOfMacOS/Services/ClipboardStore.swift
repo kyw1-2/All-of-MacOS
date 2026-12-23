@@ -306,8 +306,9 @@ final class ClipboardStore: ObservableObject {
             captureGeneration += 1
             lastChangeCount = pasteboard.changeCount
             if let data = try? JSONEncoder().encode(settings.bounded) { defaults.set(data, forKey: Self.settingsKey) }
+            // Saves the history when it lost something by it: the settings
+            // aren't in it, and each step of a number wrote all of it anew.
             trim()
-            scheduleSave()
             reschedulePollingIfNeeded()
         }
     }

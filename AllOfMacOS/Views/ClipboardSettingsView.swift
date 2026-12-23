@@ -7,6 +7,8 @@ struct ClipboardSettingsView: View {
     @ObservedObject var store: ClipboardStore
     @ObservedObject private var shortcuts = ClipboardShortcuts.shared
     @ObservedObject private var preferences = ClipboardPreferences.shared
+    @State private var excludedDraft: String?
+    @FocusState private var editsExcluded: Bool
     @State private var recording: ClipboardShortcuts.Command?
     @State private var keyMonitor: Any?
     @State private var pendingHistoryErase: ClipboardStore.HistoryEraseReview?
@@ -312,18 +314,25 @@ struct ClipboardSettingsView: View {
         }
     }
 
+    /// The list as it is typed, kept when the field is left. 9.2: each letter
+    /// was a setting, so half an ID took effect, and a Return at the end of a
+    /// line was taken away again.
+    private func keepExcluded() {
+        guard let draft = excludedDraft else { return }
+        excludedDraft = nil
+        let apps = draft.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if apps != store.settings.ignoredApps { store.settings.ignoredApps = apps }
+    }
+
     private var excludedAppsSection: some View {
         AOMSection("Excluded Apps",
                    help: "Clipboard data marked confidential or transient is excluded automatically. Add apps below to skip every copy from those apps. Excluded apps are also never read for suggestions — no window title, field or screen — and never receive suggestions.",
                    footer: "Excluded application bundle IDs, one per line. Example: com.example.passwordmanager") {
-            TextEditor(text: Binding(
-                get: { store.settings.ignoredApps.joined(separator: "\n") },
-                set: {
-                    store.settings.ignoredApps = $0.components(separatedBy: .newlines)
-                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                        .filter { !$0.isEmpty }
-                }
-            ))
+            TextEditor(text: Binding(get: { excludedDraft ?? store.settings.ignoredApps.joined(separator: "\n") },
+                                     set: { excludedDraft = $0 }))
+            .focused($editsExcluded)
+            .onChange(of: editsExcluded) { _, editing in if !editing { keepExcluded() } }
+            .onDisappear(perform: keepExcluded)
             .font(AOMFont.mono)
             .scrollContentBackground(.hidden)
             .frame(height: AOMFeatureSize.textEditorShort)
