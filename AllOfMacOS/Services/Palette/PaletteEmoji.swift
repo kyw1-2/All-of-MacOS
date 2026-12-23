@@ -16,7 +16,27 @@ struct PaletteEmoji: Hashable, Identifiable {
     /// one in Language & Region, searched as well as the English name.
     let localizedName: String?
     /// Short words people type for it ("불", "좋아요"), beside the names.
-    var keywords: [String] = []
+    let keywords: [String]
+    /// What a search compares, made once: each letter typed lowercased and
+    /// cut some 1,900 names in two languages (9.2, re-review 06-21).
+    fileprivate let local: String?
+    fileprivate let words: [String]
+    fileprivate let localWords: [String]
+    fileprivate let length: Int
+
+    init(glyph: String, name: String, localizedName: String?, keywords: [String] = []) {
+        self.glyph = glyph
+        self.name = name
+        self.localizedName = localizedName
+        self.keywords = keywords
+        func words(_ text: String) -> [String] {
+            text.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == ":" || $0 == "," }).map(String.init)
+        }
+        local = localizedName?.lowercased()
+        self.words = words(name)
+        localWords = local.map(words) ?? []
+        length = name.count
+    }
 
     var id: String { glyph }
 
@@ -73,7 +93,9 @@ enum PaletteEmojiIndex {
             return PaletteEmoji(glyph: glyph, name: name.lowercased(), localizedName: local,
                                 keywords: koreanWords[glyph] ?? koreanWords[glyph.replacingOccurrences(of: "\u{FE0F}", with: "")] ?? [])
         }
-        .sorted(by: codePointOrder)
+        .map { (emoji: $0, order: $0.glyph.unicodeScalars.map(\.value)) }
+        .sorted { $0.order.lexicographicallyPrecedes($1.order) }
+        .map(\.emoji)
     }
 
     /// A .strings table (binary or text plist) of glyph → name.
@@ -92,11 +114,6 @@ enum PaletteEmojiIndex {
                   let name = scalar.properties.name else { return nil }
             return PaletteEmoji(glyph: String(scalar), name: name.lowercased(), localizedName: nil)
         }
-    }
-
-    private static func codePointOrder(_ lhs: PaletteEmoji, _ rhs: PaletteEmoji) -> Bool {
-        let l = lhs.glyph.unicodeScalars.map(\.value), r = rhs.glyph.unicodeScalars.map(\.value)
-        return l.lexicographicallyPrecedes(r)
     }
 
     /// The everyday Korean words for the emoji typed most (macOS's own
@@ -137,9 +154,9 @@ enum PaletteEmojiIndex {
     }
 
     /// Titles in the first preferred language when it isn't English.
-    static var prefersLocalNames: Bool {
-        !(Locale.preferredLanguages.first ?? "en").hasPrefix("en")
-    }
+    static let prefersLocalNames = !(Locale.preferredLanguages.first ?? "en").hasPrefix("en")
+
+    private static let favouriteRank = Dictionary(favourites.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
 
     /// The query without the colon trigger (":fire" → "fire").
     static func needle(_ query: String) -> String {
@@ -156,23 +173,21 @@ enum PaletteEmojiIndex {
     static func matches(_ query: String, in emoji: [PaletteEmoji], limit: Int) -> [PaletteEmoji] {
         let needle = needle(query)
         guard !needle.isEmpty else { return [] }
-        let favouriteRank = Dictionary(favourites.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-        func words(_ text: String) -> [Substring] { text.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == ":" || $0 == "," }) }
         func rank(_ item: PaletteEmoji) -> Int? {
             if item.glyph == needle { return 0 }
-            let local = item.localizedName?.lowercased()
+            let local = item.local
             if item.name == needle || local == needle || item.keywords.contains(needle) { return 0 }
             if item.keywords.contains(where: { $0.hasPrefix(needle) }) { return 2 }
-            if words(item.name).contains(where: { $0 == needle }) || local.map({ words($0).contains { $0 == needle } }) == true { return 1 }
+            if item.words.contains(needle) || item.localWords.contains(needle) { return 1 }
             if item.name.hasPrefix(needle) || local?.hasPrefix(needle) == true { return 2 }
-            if words(item.name).contains(where: { $0.hasPrefix(needle) }) || local.map({ words($0).contains { $0.hasPrefix(needle) } }) == true { return 3 }
+            if item.words.contains(where: { $0.hasPrefix(needle) }) || item.localWords.contains(where: { $0.hasPrefix(needle) }) { return 3 }
             if needle.count >= 2, item.name.contains(needle) || local?.contains(needle) == true { return 4 }
             return nil
         }
         return emoji.compactMap { item in rank(item).map { (item, $0) } }
             .sorted { lhs, rhs in
-                let l = (lhs.1, favouriteRank[lhs.0.glyph] == nil ? 1 : 0, lhs.0.name.count)
-                let r = (rhs.1, favouriteRank[rhs.0.glyph] == nil ? 1 : 0, rhs.0.name.count)
+                let l = (lhs.1, favouriteRank[lhs.0.glyph] == nil ? 1 : 0, lhs.0.length)
+                let r = (rhs.1, favouriteRank[rhs.0.glyph] == nil ? 1 : 0, rhs.0.length)
                 return l < r
             }
             .prefix(limit).map(\.0)
