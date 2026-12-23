@@ -72,6 +72,10 @@ public final class SMCWriteSession {
             func order(_ key: String) -> Int { key == "FS! " || key.hasSuffix("Md") ? 0 : 1 }
             return order($0) == order($1) ? $0 < $1 : order($0) < order($1)
         }
+        // 9.2 (re-review 12-33): the hold of a fan asks every five seconds, and
+        // the same journal was written each time.
+        guard !selected.isEmpty else { return }
+        let before = entries.count
         for key in selected {
             guard let entry = entries[key] else { continue }
             if key.hasSuffix("Tg") {
@@ -93,7 +97,7 @@ public final class SMCWriteSession {
                 entries.removeValue(forKey: key)
             } catch { failures.append(key) }
         }
-        try persist()
+        if entries.count != before { try persist() }
         if !failures.isEmpty { throw HardwareControlError.unavailable("Could not restore \(failures.joined(separator: ", ")); recovery will retry") }
     }
 }

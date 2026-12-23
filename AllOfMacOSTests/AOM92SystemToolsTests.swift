@@ -54,4 +54,33 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertTrue(KeepAwakeRules.followsPower(whileExternalDisplay: false, hasSession: true, batteryFloor: 20))
         XCTAssertTrue(KeepAwakeRules.followsPower(whileExternalDisplay: true, hasSession: false, batteryFloor: 0))
     }
+
+    private final class CalmFan: SMCWriting {
+        var values = ["F0Md": SMCValue(type: "ui8 ", bytes: [0])]
+        func read(_ key: String) throws -> SMCValue {
+            guard let value = values[key] else { throw HardwareControlError.unavailable(key) }
+            return value
+        }
+        func write(_ key: String, value: SMCValue) throws { values[key] = value }
+    }
+
+    /// 12-33: the helper's journal is written when something was taken or given back, not each time it looks.
+    func testTheHardwareJournalIsWrittenOnlyForAChange() throws {
+        let journal = FileManager.default.temporaryDirectory.appendingPathComponent("AOM92-journal-\(UUID().uuidString).plist")
+        defer { try? FileManager.default.removeItem(at: journal) }
+        let fan = CalmFan(), session = try SMCWriteSession(smc: fan, journal: journal)
+        try session.restore()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: journal.path))
+        try session.write("F0Md", SMCValue(type: "ui8 ", bytes: [1]))
+        XCTAssertTrue(session.owns("F0Md"))
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: journal.path)
+        try session.restore(keys: ["F1Md"])
+        let written = try FileManager.default.attributesOfItem(atPath: journal.path)[.modificationDate] as? Date
+        XCTAssertEqual(written, Date(timeIntervalSince1970: 0))
+        try session.restore()
+        XCTAssertEqual(fan.values["F0Md"], SMCValue(type: "ui8 ", bytes: [0]))
+        XCTAssertFalse(session.owns("F0Md"))
+        let entries = try PropertyListDecoder().decode([String: SMCWriteSession.Entry].self, from: Data(contentsOf: journal))
+        XCTAssertTrue(entries.isEmpty)
+    }
 }
