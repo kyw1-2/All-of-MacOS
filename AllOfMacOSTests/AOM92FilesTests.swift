@@ -155,4 +155,11 @@ final class AOM92FilesTests: XCTestCase {
         wait(for: [later], timeout: 5)
         XCTAssertEqual(said, 2)
     }
+
+    func testAWindowsLineEndingIsOne() {
+        XCTAssertEqual(TextDiff.lines("a\r\nb\r\n\r\nc"), ["a", "b", "", "c"])
+        XCTAssertEqual(TextDiff.lines("a\r\nb\r\n"), TextDiff.lines("a\nb\n"))
+        XCTAssertEqual(TextDiff.lines("old\rMac\u{2028}break"), ["old", "Mac", "break"])
+        XCTAssertEqual(TextDiff.lines(""), [""])
+    }
 }

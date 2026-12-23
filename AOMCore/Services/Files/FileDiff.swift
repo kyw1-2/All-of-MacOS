@@ -143,7 +143,12 @@ public enum TextDiff {
         return rows
     }
 
-    public static func lines(_ text: String) -> [String] { text.components(separatedBy: .newlines) }
+    /// 9.2: a Windows line ending is one. Cut at each of its two characters,
+    /// every line was followed by an empty one, and a file differed in all of
+    /// them from the same text with Mac line endings.
+    public static func lines(_ text: String) -> [String] {
+        (text.utf8.contains(13) ? text.replacingOccurrences(of: "\r\n", with: "\n") : text).components(separatedBy: .newlines)
+    }
 
     /// (added, removed) line counts.
     public static func counts(_ lines: [Line]) -> (added: Int, removed: Int) {
