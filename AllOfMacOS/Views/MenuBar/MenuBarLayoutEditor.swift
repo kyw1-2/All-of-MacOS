@@ -32,8 +32,9 @@ struct MenuBarLayoutEditor: View {
     @State private var hoveredApp: String?
     @State private var renaming: String?
     @State private var newItems = MenuBarPrefs.newItemsSection
-    @State private var presets = MenuBarPresets.all
-    @State private var applied = MenuBarPresets.applied
+    /// Read on appear: these are made anew with every redraw of the page.
+    @State private var presets: [MenuBarPresets.Preset] = []
+    @State private var applied: String?
     @State private var naming = false
     /// 7.40.2: Delete Preset asks first, says what it did and can be undone.
     @State private var deleting: MenuBarPresets.Preset?
@@ -124,7 +125,10 @@ struct MenuBarLayoutEditor: View {
             }
         }
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findFocused = true })
-        .onAppear { if model.lastRefresh == nil { model.refresh() } }
+        .onAppear {
+            reloadPresets()
+            if model.lastRefresh == nil { model.refresh() }
+        }
         // Row IDs include an ordinal. A rescan can reuse that row for a
         // different menu; require a new selection rather than retargeting it.
         .onChange(of: model.items, initial: true) { previous, current in
