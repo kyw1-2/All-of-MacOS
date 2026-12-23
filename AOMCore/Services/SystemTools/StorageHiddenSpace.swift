@@ -57,18 +57,8 @@ public enum StorageHiddenSpace {
 
     /// Read-only listing; nil when tmutil fails or takes over 5 seconds.
     public static func runTmutil() -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/tmutil")
-        process.arguments = ["listlocalsnapshots", "/"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        let deadline = Date().addingTimeInterval(5)
-        while process.isRunning && Date() < deadline { usleep(50_000) }
-        if process.isRunning { process.terminate(); return nil }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        return process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+        let result = AOMProcessRunner.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"], timeout: 5)
+        return result.succeeded ? result.stdoutText : nil
     }
 }
 
