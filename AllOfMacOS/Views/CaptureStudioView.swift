@@ -13,7 +13,11 @@ struct CaptureStudioView: View {
     private let recordingService = ScreenRecordingService.shared
     private let textCapture = TextCaptureSettings.shared
     @StateObject private var observation = AOMPageObservation([
-        CaptureHistory.shared.aomChanges, ScreenRecordingService.shared.aomChanges, TextCaptureSettings.shared.aomChanges,
+        CaptureHistory.shared.aomChanges, TextCaptureSettings.shared.aomChanges,
+        // 9.2: whether it records, not how long. Each second of a recording
+        // searched and drew the whole gallery again; the clock counts by itself.
+        ScreenRecordingService.shared.$isRecording.combineLatest(ScreenRecordingService.shared.$isPaused)
+            .removeDuplicates { $0 == $1 }.dropFirst().map { _ in () }.eraseToAnyPublisher(),
         // Refresh Today/Yesterday even when the library stays untouched.
         // The page gate coalesces a missed day or time-zone change while hidden.
         NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
@@ -216,7 +220,10 @@ struct CaptureStudioView: View {
                   secondaryButton: .destructive(Text(review.action)) { confirmRemoval(review) })
         }
         .aomToast(toast)
-        .aomOnPageVisibilityChange { if $0 { readRecordingSteps() } }
+        .aomOnPageVisibilityChange { visible in
+            // 9.2: a capture looked at large goes with the page.
+            if visible { readRecordingSteps() } else { stageImage = nil }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in readRecordingSteps() }
         .onChange(of: showingSettingsSheet) { _, open in if !open { readRecordingSteps() } }
     }
@@ -972,10 +979,7 @@ struct CaptureStudioView: View {
                 .accessibilityHidden(true)
             Text(recordingService.isPaused ? "Paused" : "Recording")
                 .aomText(AOMFont.headline, AOMColor.text)
-            Text(AOMFormatters.clock(recordingService.elapsedSeconds))
-                .aomText(AOMFont.metric, AOMColor.text)
-                .contentTransition(.numericText())
-                .accessibilityLabel("\(recordingService.isPaused ? "Paused" : "Recording"), \(FocusDurationFormat.spoken(TimeInterval(recordingService.elapsedSeconds)))")
+            CaptureRecordingClock()
             Spacer(minLength: AOMSpace.x3)
             Button {
                 recordingService.togglePause()
@@ -2703,6 +2707,18 @@ private struct CaptureStageCanvas<Picture: View>: View {
         }
         .onChange(of: actualSize) { _, on in if !on { pan = .zero } }
         .onChange(of: entry.id) { _, _ in pan = .zero }
+    }
+}
+
+/// How long the recording runs, in the page's banner.
+private struct CaptureRecordingClock: View {
+    @ObservedObject private var recorder = ScreenRecordingService.shared
+
+    var body: some View {
+        Text(AOMFormatters.clock(recorder.elapsedSeconds))
+            .aomText(AOMFont.metric, AOMColor.text)
+            .contentTransition(.numericText())
+            .accessibilityLabel("\(recorder.isPaused ? "Paused" : "Recording"), \(FocusDurationFormat.spoken(TimeInterval(recorder.elapsedSeconds)))")
     }
 }
 
