@@ -13,6 +13,7 @@ struct AOMAISettingsView: View {
     @State private var importing = false
     @State private var importResult: String?
     @State private var refresh = 0
+    @State private var savingInstructions: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
@@ -56,7 +57,7 @@ struct AOMAISettingsView: View {
                         .scrollContentBackground(.hidden)
                         .padding(8)
                         .aomContentCard(radius: AOMRadius.card, padding: 0)
-                        .onChange(of: instructions) { _, value in AOMAIConfig.customInstructions = value }
+                        .onChange(of: instructions) { _, _ in saveInstructionsSoon() }
                 }
                 VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
                     AOMSectionTitle("Your Mac's Records", detail: "What a question may read — only what it names.")
@@ -94,6 +95,22 @@ struct AOMAISettingsView: View {
         }
         .task { await AOMAIConfig.probeLocalProxy(); refresh &+= 1 }
         .onReceive(NotificationCenter.default.publisher(for: AOMAIConfig.didChange)) { _ in refresh &+= 1 }
+        .onDisappear(perform: saveInstructions)
+    }
+
+    /// Half a second after the last letter (9.2): each one was written.
+    private func saveInstructionsSoon() {
+        savingInstructions?.cancel()
+        savingInstructions = Task {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if !Task.isCancelled { saveInstructions() }
+        }
+    }
+
+    private func saveInstructions() {
+        savingInstructions?.cancel()
+        savingInstructions = nil
+        if AOMAIConfig.customInstructions != instructions { AOMAIConfig.customInstructions = instructions }
     }
 
     private var defaults: some View {
@@ -133,9 +150,13 @@ private struct AOMAIProviderSettingsRow: View {
     @State private var fetching = false
     @State private var message: String?
     @State private var expanded = false
+    @State private var ready = false
+    @State private var status = ""
+    @State private var hasKey = false
+    @State private var savedURL = ""
+    @State private var models: [AOMAIModelOption] = []
 
     var body: some View {
-        let ready = AOMAIConfig.isReady(provider)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 AOMAIProviderGlyph(provider: provider, size: 28)
@@ -148,7 +169,7 @@ private struct AOMAIProviderSettingsRow: View {
                                 .background(AOMCraftColor.well, in: Capsule())
                         }
                     }
-                    Text(status(ready: ready)).font(AOMFont.caption)
+                    Text(status).font(AOMFont.caption)
                         .foregroundStyle(ready ? AOMColor.successText : AOMColor.textGuide)
                         .lineLimit(1)
                 }
@@ -162,26 +183,36 @@ private struct AOMAIProviderSettingsRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .onAppear { baseURL = AOMAIConfig.baseURL(for: provider) }
-        .id(refresh)
+        .onAppear(perform: read)
+        .onChange(of: refresh) { read() }
+    }
+
+    /// Once per change of the settings (9.2, re-review 06-30): drawing the row,
+    /// at every letter typed in it, looked for the app and its program on the
+    /// disk and read its models.
+    private func read() {
+        savedURL = AOMAIConfig.baseURL(for: provider)
+        baseURL = savedURL
+        models = AOMAIConfig.models(for: provider)
+        ready = AOMAIConfig.isReady(provider)
+        hasKey = hasDetails && AOMAIKeychain.hasKey(for: provider)
+        status = words(ready: ready)
     }
 
     private var hasDetails: Bool { !provider.isAgent && provider != .apple }
 
-    private func status(ready: Bool) -> String {
+    private func words(ready: Bool) -> String {
         switch provider {
         case .apple: return AOMAppleIntelligence.status
         case .anthropic, .openAI, .deepSeek:
-            return AOMAIKeychain.key(for: provider).map { "Key saved (\(AOMAIKeychain.masked($0))) · \(modelCount) models" } ?? "No API key"
-        case .localProxy: return ready ? "Answering at \(AOMAIConfig.baseURL(for: provider))" : "Nothing at \(AOMAIConfig.baseURL(for: provider))"
-        case .ollama: return ready ? "\(modelCount) local models" : "Not running, or no models fetched"
+            return AOMAIKeychain.key(for: provider).map { "Key saved (\(AOMAIKeychain.masked($0))) · \(models.count) models" } ?? "No API key"
+        case .localProxy: return ready ? "Answering at \(savedURL)" : "Nothing at \(savedURL)"
+        case .ollama: return ready ? "\(models.count) local models" : "Not running, or no models fetched"
         case .claudeCode: return PaletteAIProvider.claude.executable.map { "Installed — \($0)" } ?? "Not installed"
         case .codex: return PaletteAIProvider.codex.executable.map { "Installed — \($0)" } ?? "Not installed"
         case .deepSeekHarness: return AOMDeepSeekHarness.appURL.map { "Installed — \($0.path) · \(AOMDeepSeekHarness.version)" } ?? "Not installed"
         }
     }
-
-    private var modelCount: Int { AOMAIConfig.models(for: provider).count }
 
     @ViewBuilder private var details: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -191,7 +222,7 @@ private struct AOMAIProviderSettingsRow: View {
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(saveKey)
                     Button("Save", action: saveKey).disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
-                    if AOMAIKeychain.hasKey(for: provider) {
+                    if hasKey {
                         Button("Remove") { AOMAIKeychain.setKey(nil, for: provider); message = "Key removed" }
                     }
                 }
@@ -205,12 +236,11 @@ private struct AOMAIProviderSettingsRow: View {
                     .font(AOMFont.callout.monospaced())
                     .onSubmit { AOMAIConfig.setBaseURL(baseURL, for: provider) }
                 Button("Use") { AOMAIConfig.setBaseURL(baseURL, for: provider); message = "Address saved" }
-                    .disabled(baseURL == AOMAIConfig.baseURL(for: provider))
+                    .disabled(baseURL == savedURL)
                 Button("Fetch Models") { fetchModels() }.disabled(fetching)
                 if fetching { ProgressView().controlSize(.small) }
             }
             if let message { Text(message).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide) }
-            let models = AOMAIConfig.models(for: provider)
             if !models.isEmpty {
                 Text(models.prefix(8).map(\.title).joined(separator: ", ") + (models.count > 8 ? " …" : ""))
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(2)
