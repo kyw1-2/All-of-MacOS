@@ -136,6 +136,47 @@ public struct TouchFrameRelay {
     }
 }
 
+/// 9.2 (re-review 08-11): the frames that wait for the main thread. Each was a
+/// trip of its own, and they piled up while the main thread was busy: a pause
+/// of half a second was followed by fifty frames of a scroll, one by one. One
+/// trip takes all that wait, and a frame between two others of the same touch
+/// makes room for the next. A finger that lands or lifts and a press always
+/// go on.
+public struct TouchFrameQueue {
+    public struct Item {
+        public let device: UInt64
+        public let frame: TouchFrameRelay.Delivery
+
+        /// Whether nothing but the fingers' places changed since `other`.
+        fileprivate func continues(_ other: Item) -> Bool {
+            guard device == other.device, let now = frame.touch?.contacts, let before = other.frame.touch?.contacts else { return false }
+            func isPressed(_ contacts: [TouchPoint]) -> Bool { contacts.contains { $0.pressure >= TouchFrameDecoder.pressPressure } }
+            return now.count == before.count && zip(now, before).allSatisfy { $0.id == $1.id } && isPressed(now) == isPressed(before)
+        }
+    }
+    private var items: [Item] = []
+
+    public init() {}
+
+    /// True when nothing waited yet: the caller asks for the trip.
+    public mutating func add(_ frame: TouchFrameRelay.Delivery, from device: UInt64) -> Bool {
+        let item = Item(device: device, frame: frame), wasEmpty = items.isEmpty
+        if let last = items.last, items.count >= 2, item.continues(last), last.continues(items[items.count - 2]) {
+            items[items.count - 1] = item
+        } else {
+            items.append(item)
+        }
+        return wasEmpty
+    }
+
+    public mutating func takeAll() -> [Item] {
+        defer { items.removeAll(keepingCapacity: true) }
+        return items
+    }
+
+    public mutating func removeAll() { items.removeAll() }
+}
+
 private typealias Device = UnsafeMutableRawPointer
 private typealias ContactCallback = @convention(c) (Device?, UnsafeMutableRawPointer?, Int, Double, Int) -> Void
 private let sourceLock = NSLock()
@@ -189,6 +230,8 @@ public final class MultitouchSource {
     private var idsByDevice: [UInt: UInt64] = [:]
     /// Which frames go on to main; used on the HID thread, under `lock`.
     private var relay = TouchFrameRelay()
+    /// Filled on the HID thread and emptied on the main one, under `lock`.
+    private var waiting = TouchFrameQueue()
     private let lock = NSLock()
     /// Whether something looks at where a single finger goes. Off, a finger
     /// that only moves the pointer stays on the HID thread.
@@ -248,7 +291,12 @@ public final class MultitouchSource {
         }
         if devices.isEmpty { error = error ?? "No trackpad found" }
     }
-    public func invalidatePendingFrames() { lock.lock(); generation &+= 1; relay.reset(); lock.unlock() }
+    public func invalidatePendingFrames() {
+        lock.lock(); defer { lock.unlock() }
+        generation &+= 1
+        waiting.removeAll()
+        relay.reset()
+    }
     public func stop() {
         sourceLock.lock()
         if activeSource === self { activeSource = nil }
@@ -259,7 +307,8 @@ public final class MultitouchSource {
             _ = MultitouchSymbols.stop?(device)
         }
         devices.removeAll(); deviceList = nil
-        lock.lock(); generation &+= 1; idsByDevice.removeAll(); relay.reset(); lock.unlock()
+        invalidatePendingFrames()
+        lock.lock(); idsByDevice.removeAll(); lock.unlock()
     }
     fileprivate func receive(device: Device?, raw: UnsafeMutableRawPointer?, count: Int, timestamp: Double) {
         guard let device, (0...32).contains(count), timestamp.isFinite, count == 0 || raw != nil else { return }
@@ -267,17 +316,26 @@ public final class MultitouchSource {
         let bytes = UnsafeRawBufferPointer(start: raw, count: count * TouchFrameDecoder.stride)
         lock.lock()
         let (before, now) = relay.take(pad: key, bytes: bytes, count: count, time: timestamp)
-        let current = generation
         let id = idsByDevice[key] ?? UInt64(key)
+        var needsTrip = false
+        for frame in [before, now].compactMap({ $0 }) where waiting.add(frame, from: id) { needsTrip = true }
         lock.unlock()
-        guard let now else { return }
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.lock.lock(); let valid = self.generation == current; self.lock.unlock()
-            guard valid else { return }
-            if let before, let touch = before.touch { self.onFrame?(id, touch, before.time) }
-            guard let touch = now.touch else { self.rejectedFrames += 1; return }
-            self.onFrame?(id, touch, now.time)
+        guard needsTrip else { return }
+        DispatchQueue.main.async { [weak self] in self?.handOn() }
+    }
+
+    private func handOn() {
+        lock.lock()
+        let items = waiting.takeAll(), current = generation
+        lock.unlock()
+        for item in items {
+            // A gesture among them may have changed what is registered.
+            lock.lock()
+            let isValid = generation == current
+            lock.unlock()
+            guard isValid else { return }
+            guard let touch = item.frame.touch else { rejectedFrames += 1; continue }
+            onFrame?(item.device, touch, item.frame.time)
         }
     }
     deinit { stop() }

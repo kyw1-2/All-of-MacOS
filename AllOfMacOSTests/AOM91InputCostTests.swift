@@ -561,4 +561,40 @@ final class AOM91InputCostTests: XCTestCase {
         XCTAssertEqual(heard.map(\.keyCode), [bound, asked])
         XCTAssertEqual(watcher.times(of: asked).count, 1)
     }
+
+    /// 9.2 (08-11): frames that wait for a busy main thread share one trip,
+    /// and those between two others of the same touch make room.
+    func testFramesThatWaitShareATrip() {
+        func pair(_ x: Float, pressure: Float = 0.1) -> [Finger] { [Finger(id: 1, x: x, pressure: pressure), Finger(id: 2, x: x + 0.2)] }
+        var relay = TouchFrameRelay(), queue = TouchFrameQueue()
+        let scroll: [[Finger]] = (0..<30).map { pair(0.2 + Float($0) * 0.01) }
+        let pressed: [[Finger]] = (0..<5).map { pair(0.5 + Float($0) * 0.01, pressure: 0.9) }
+        let sent = handedOn(scroll + pressed + [[Finger(id: 1, x: 0.6)], []], by: &relay)
+        XCTAssertEqual(sent.count, 37)
+        XCTAssertEqual(sent.map { queue.add($0, from: 7) }, [true] + Array(repeating: false, count: 36))
+        let handed = queue.takeAll()
+        XCTAssertEqual(handed.map { $0.frame.touch?.contacts.count }, [2, 2, 2, 2, 1, 0])
+        XCTAssertEqual(handed.map { Int(($0.frame.time * 100).rounded()) }, [0, 29, 30, 34, 35, 36], "where each part began and got to")
+        XCTAssertTrue(queue.takeAll().isEmpty)
+        XCTAssertTrue(queue.add(sent[0], from: 7), "the next one asks for a trip again")
+        XCTAssertFalse(queue.add(sent[1], from: 8))
+        XCTAssertFalse(queue.add(sent[2], from: 7))
+        XCTAssertFalse(queue.add(sent[3], from: 8))
+        XCTAssertEqual(queue.takeAll().count, 4, "two pads don't make room for each other")
+        XCTAssertTrue(queue.add(sent[0], from: 7))
+        queue.removeAll()
+        XCTAssertTrue(queue.takeAll().isEmpty)
+    }
+
+    /// A swipe is still one when the main thread was busy during all of it.
+    func testASwipeIsKnownFromTheFramesLeft() {
+        func pair(_ dx: Float) -> [Finger] { [Finger(id: 1, x: 0.3 + dx), Finger(id: 2, x: 0.5 + dx)] }
+        var relay = TouchFrameRelay(), queue = TouchFrameQueue(), session = ContactGestureSession()
+        for frame in handedOn((0..<20).map { pair(Float($0) * 0.012) } + [[]], by: &relay) { _ = queue.add(frame, from: 7) }
+        let gestures = queue.takeAll().flatMap { item -> [TrackpadGesture] in
+            session.update(item.frame.touch?.contacts ?? [], timestamp: item.frame.time, pressed: false,
+                           enabled: [.twoFingerSwipeRight, .twoFingerTap], restTime: 0.12, minVelocity: { _ in 0 })
+        }
+        XCTAssertEqual(gestures, [.twoFingerSwipeRight])
+    }
 }
