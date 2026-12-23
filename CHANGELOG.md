@@ -384,6 +384,7 @@
 - A cleanup list goes through its items once. Every row went through all of them to say its place, and every check to add up the size.
 - The Focus plan is decoded once for what is saved, not with every drawing of the page around it.
 - During a focus round only the clock and its ring are drawn each second, not the buttons, the rounds and the week's chart beside them.
+- The permission checks, the menu bar guide and the panel's running clocks rest while their window can't be seen.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

@@ -1,8 +1,9 @@
 import SwiftUI
 
 extension View {
-    /// 7.30 (efficiency pass): runs `action` every `seconds` while the view
-    /// is on screen and `active` is true.
+    /// 7.30 (efficiency pass): runs `action` every `seconds` while the view's
+    /// window can be seen and `active` is true, and at once when the window
+    /// is back in sight.
     ///
     /// Replaces `.onReceive(Timer.publish(…).autoconnect())` written in
     /// `body`: that built a new run-loop timer on every redraw (so a view that
@@ -15,13 +16,33 @@ extension View {
     /// the page host.
     public func aomEvery(_ seconds: Double, while active: Bool = true,
                   perform action: @escaping @MainActor () -> Void) -> some View {
-        task(id: active) {
-            guard active else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                guard !Task.isCancelled else { break }
-                action()
+        modifier(AOMEvery(seconds: seconds, active: active, action: action))
+    }
+}
+
+/// 9.2 (re-review 13-22): it went on in a window behind others, in a minimized
+/// one and on a locked screen, each time at an exact moment. macOS may now
+/// join a fifth of the interval with other work.
+private struct AOMEvery: ViewModifier {
+    let seconds: Double
+    let active: Bool
+    let action: @MainActor () -> Void
+    @State private var isSeen = false
+    @State private var wasHidden = false
+
+    func body(content: Content) -> some View {
+        content
+            .aomOnWindowVisibilityChange { seen in
+                if !seen { wasHidden = true }
+                isSeen = seen
             }
-        }
+            .task(id: active && isSeen) {
+                guard active, isSeen else { return }
+                if wasHidden { wasHidden = false; action() }
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(seconds), tolerance: .seconds(seconds / 5)) } catch { return }
+                    action()
+                }
+            }
     }
 }
