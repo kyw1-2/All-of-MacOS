@@ -502,13 +502,31 @@ enum BackupEngine {
         if let linkA = try? FileManager.default.destinationOfSymbolicLink(atPath: a.path) {
             return (try? FileManager.default.destinationOfSymbolicLink(atPath: b.path)) == linkA
         }
-        guard let hashA = sha256(a), let hashB = sha256(b) else { return false }
+        // A copy within one APFS disk is the same blocks: nothing to compare.
+        if FolderCompare.areClones(a, b) { return true }
+        var first = stat(), second = stat()
+        guard stat(a.path, &first) == 0, stat(b.path, &second) == 0, first.st_size == second.st_size,
+              let hashA = sha256(a), let hashB = sha256(b, fromDisk: true) else { return false }
         return hashA == hashB
     }
 
-    static func sha256(_ url: URL) -> SHA256.Digest? {
+    /// `fromDisk`: what the copy left in memory is written and let go first.
+    /// 9.2: a file just copied was read back from there, which says nothing
+    /// about the disk. Neither way are the pages read kept in memory, where
+    /// they pushed out what other apps had there.
+    static func sha256(_ url: URL, fromDisk: Bool = false) -> SHA256.Digest? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
+        let file = handle.fileDescriptor
+        var info = stat()
+        if fromDisk, fstat(file, &info) == 0, info.st_size > 0 {
+            fsync(file)
+            if let pages = mmap(nil, Int(info.st_size), PROT_READ, MAP_SHARED, file, 0), pages != MAP_FAILED {
+                msync(pages, Int(info.st_size), MS_INVALIDATE)
+                munmap(pages, Int(info.st_size))
+            }
+        }
+        _ = fcntl(file, F_NOCACHE, 1)
         return sha256(reading: { try handle.read(upToCount: 1 << 20) })
     }
 

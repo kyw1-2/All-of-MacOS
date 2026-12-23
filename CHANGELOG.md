@@ -63,6 +63,7 @@
 - A scheduled backup that fails is tried again after one hour, then four, then once a day, and one you stop waits for its next turn. Both started over every 15 minutes, reading both folders in full. A backup to a whole disk no longer runs while the disk is unplugged.
 - A backup set to run when its disk connects runs when it connects. It ran again about every hour while the disk was there.
 - Every backup that is due runs, one after the other. One that kept failing kept those after it from ever running.
+- A backup checks its copies on the disk. A file just copied was read back from memory, which said nothing about what was written; copies within one disk share their blocks and are not read again.
 
 **Lighter**
 

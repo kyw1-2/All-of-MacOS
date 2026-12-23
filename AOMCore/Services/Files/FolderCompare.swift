@@ -301,6 +301,15 @@ public enum FolderCompare {
         try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)
     }
 
+    /// Whether two files are the same blocks of one APFS disk, as a copy made
+    /// there is until one of the two is changed.
+    public static func areClones(_ a: URL, _ b: URL) -> Bool {
+        let content = { (url: URL) in try? url.resourceValues(forKeys: [.fileContentIdentifierKey]).fileContentIdentifier }
+        guard let first = content(a), let second = content(b), first == second else { return false }
+        let disk = volume(a)
+        return !disk.isEmpty && disk == volume(b)
+    }
+
     /// Byte by byte, stopping at the first difference; nil when unreadable or cancelled.
     public static func sameContents(_ a: URL, _ b: URL, isCancelled: () -> Bool = { false }) -> Bool? {
         guard let first = try? FileHandle(forReadingFrom: a), let second = try? FileHandle(forReadingFrom: b) else { return nil }

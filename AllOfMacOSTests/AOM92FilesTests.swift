@@ -77,4 +77,33 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(due([failing, old, fresh]), [failing.id, old.id])
         XCTAssertEqual(due([old, failing, recent]), [failing.id, old.id], "one whose disk is away isn't asked for")
     }
+
+    private func folder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM92Files-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    func testACloneIsTheSameAndAChangedOneIsNot() throws {
+        let folder = try folder()
+        let original = folder.appendingPathComponent("a"), copy = folder.appendingPathComponent("b"), other = folder.appendingPathComponent("c")
+        let bytes = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try bytes.write(to: original)
+        XCTAssertEqual(clonefile(original.path, copy.path, 0), 0)
+        XCTAssertTrue(FolderCompare.areClones(original, copy))
+        XCTAssertTrue(BackupEngine.sameContents(original, copy))
+        // The same bytes written again are no clone, and are read.
+        try bytes.write(to: other)
+        XCTAssertFalse(FolderCompare.areClones(original, other))
+        XCTAssertTrue(BackupEngine.sameContents(original, other))
+        XCTAssertEqual(BackupEngine.sha256(original), BackupEngine.sha256(other, fromDisk: true))
+        let handle = try FileHandle(forWritingTo: copy)
+        try handle.seek(toOffset: 2_000_000)
+        try handle.write(contentsOf: Data([7, 7, 7]))
+        try handle.close()
+        XCTAssertFalse(BackupEngine.sameContents(original, URL(fileURLWithPath: copy.path)))
+        try Data("short".utf8).write(to: other)
+        XCTAssertFalse(BackupEngine.sameContents(original, other))
+    }
 }
