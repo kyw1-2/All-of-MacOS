@@ -171,7 +171,7 @@ struct RecordingExportEditor: View {
             updatePreview()
             saveProject()
         }
-        .onDisappear { previewPlayer?.pause(); saveProject() }
+        .onDisappear { previewPlayer?.pause(); saveProject(); AOMStudioRenderer.forgetPlates() }
         .task {
             do {
                 previewPlayer = AVPlayer(url: source)

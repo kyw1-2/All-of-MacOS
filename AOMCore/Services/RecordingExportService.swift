@@ -137,6 +137,7 @@ public enum RecordingExportService {
             mix.inputParameters = fades
             exporter.audioMix = mix
         }
+        defer { AOMStudioRenderer.forgetPlates() }
         let camera = studio.showCamera ? AOMStudioCameraFrames(source: source) : nil
         let effect = studio
         let naturalSize = try await sourceVideo.load(.naturalSize)

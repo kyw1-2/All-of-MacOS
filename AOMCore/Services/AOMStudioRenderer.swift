@@ -163,17 +163,7 @@ public enum AOMStudioRenderer {
             .transformed(by: CGAffineTransform(translationX: card.minX, y: card.minY))
         let corner = CGFloat(min(AOMVideoBackground.cornerRange.upperBound, max(0, background.cornerRadius.isFinite ? background.cornerRadius : 0)))
             * min(card.width, card.height)
-        var result = backgroundFill(background, canvas: canvas)
-        let strength = min(1, max(0, background.shadow.isFinite ? background.shadow : 0))
-        if strength > 0, padding > 0 {
-            let blur = max(2, min(card.width, card.height) * 0.035)
-            if let shape = CIFilter(name: "CIRoundedRectangleGenerator", parameters: [
-                "inputExtent": CIVector(cgRect: card.offsetBy(dx: 0, dy: -blur * 0.6)), "inputRadius": corner,
-                "inputColor": CIColor(red: 0, green: 0, blue: 0, alpha: 0.6 * strength)])?.outputImage {
-                result = shape.applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: blur])
-                    .cropped(to: canvas).composited(over: result)
-            }
-        }
+        var result = plate(background, canvas: canvas, card: card, corner: corner, padding: padding)
         if corner >= 0.5, let mask = CIFilter(name: "CIRoundedRectangleGenerator", parameters: [
             "inputExtent": CIVector(cgRect: card), "inputRadius": corner, "inputColor": CIColor.white])?.outputImage {
             result = placed.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: result,
@@ -182,6 +172,52 @@ public enum AOMStudioRenderer {
             result = placed.cropped(to: card).composited(over: result)
         }
         return result.cropped(to: canvas)
+    }
+
+    // MARK: The plate behind the video
+
+    /// What lies behind the video on its canvas, the fill and the shadow. It
+    /// doesn't move, so it is drawn once for a background and a size (9.2);
+    /// every frame scaled the wallpaper and blurred the shadow over again.
+    struct Plate {
+        let background: AOMVideoBackground
+        let picture: ObjectIdentifier?
+        let canvas: CGRect
+        let card: CGRect
+        let image: CIImage
+    }
+    /// The preview's and an export's.
+    static let plates = AOMLocked<[Plate]>([])
+    private static let plateContext = CIContext(options: [.cacheIntermediates: false])
+
+    /// The editor closed, or an export is done.
+    public static func forgetPlates() { plates.value = [] }
+
+    private static func plate(_ background: AOMVideoBackground, canvas: CGRect, card: CGRect, corner: CGFloat, padding: CGFloat) -> CIImage {
+        let picture = [.image, .wallpaper].contains(background.kind)
+            ? background.imagePath.flatMap(AOMStudioBackgroundImages.image(atPath:)).map(ObjectIdentifier.init) : nil
+        if let known = plates.value.first(where: {
+            $0.background == background && $0.picture == picture && $0.canvas == canvas && $0.card == card
+        }) { return known.image }
+        var drawn = backgroundFill(background, canvas: canvas)
+        let strength = min(1, max(0, background.shadow.isFinite ? background.shadow : 0))
+        let hasShadow = strength > 0 && padding > 0
+        if hasShadow {
+            let blur = max(2, min(card.width, card.height) * 0.035)
+            if let shape = CIFilter(name: "CIRoundedRectangleGenerator", parameters: [
+                "inputExtent": CIVector(cgRect: card.offsetBy(dx: 0, dy: -blur * 0.6)), "inputRadius": corner,
+                "inputColor": CIColor(red: 0, green: 0, blue: 0, alpha: 0.6 * strength)])?.outputImage {
+                drawn = shape.applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: blur])
+                    .cropped(to: canvas).composited(over: drawn)
+            }
+        }
+        // A plain colour or gradient costs less than a picture of it. The
+        // picture has half floats, as compositing has: no bands in a gradient.
+        guard hasShadow || picture != nil, let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB),
+              let image = plateContext.createCGImage(drawn, from: canvas, format: .RGBAh, colorSpace: space) else { return drawn }
+        let made = Plate(background: background, picture: picture, canvas: canvas, card: card, image: CIImage(cgImage: image))
+        plates.withValue { $0 = [made] + $0.prefix(1) }
+        return made.image
     }
 
     /// The fill behind the video. An image that cannot be read falls back
