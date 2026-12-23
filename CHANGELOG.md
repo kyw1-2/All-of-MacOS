@@ -164,6 +164,7 @@
 - The annotation editor keeps up with its sliders, with typing and with the arrow keys on a large capture: only what they change is drawn until they rest. Each step drew the whole document at full size, its shadow included.
 - A picture file you open, drop or pin is read and unpacked in the background, and a large capture starts to drag out of the editor at once: its PNG is made when an app takes it.
 - Closing the last annotation editor lets go of its captures, layers, wallpapers and blurs. They stayed in memory until AOM quit.
+- A wallpaper behind a large capture is unpacked once in the annotation editor, not with each drawing.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

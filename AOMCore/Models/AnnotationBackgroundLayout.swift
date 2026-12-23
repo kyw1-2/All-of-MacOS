@@ -191,15 +191,23 @@ public enum AnnotationWallpaperLibrary {
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var catalogCache: [String: [Wallpaper]] = [:]
-    /// 7.27: bounded in bytes too (48 full wallpapers could be gigabytes).
+    /// The grid's little pictures (7.27: bounded in bytes too).
     private static let imageCache: NSCache<NSString, CGImage> = {
         let cache = NSCache<NSString, CGImage>()
-        cache.countLimit = 12
-        cache.totalCostLimit = 64 * 1024 * 1024
+        cache.countLimit = 96
+        cache.totalCostLimit = 32 * 1024 * 1024
         return cache
     }()
+    private static let thumbnailBucket = 1024
+    /// 9.2: the wallpaper that is drawn behind a capture. One for a large
+    /// canvas is past the cache's limit by itself, so it was unpacked again
+    /// with each drawing, and the little ones went for it.
+    nonisolated(unsafe) private static var drawn: (key: NSString, image: CGImage)?
 
-    static func clearImages() { imageCache.removeAllObjects() }
+    static func clearImages() {
+        imageCache.removeAllObjects()
+        lock.withLock { drawn = nil }
+    }
 
     public static func catalog(in directory: URL = systemDirectory) -> [Wallpaper] {
         lock.lock(); defer { lock.unlock() }
@@ -247,7 +255,7 @@ public enum AnnotationWallpaperLibrary {
         // Bucket sizes so a slider drag does not decode at every pixel.
         let bucket = Int(pow(2, ceil(log2(Double(size)))))
         let key = "\(path)#\(bucket)" as NSString
-        if let hit = imageCache.object(forKey: key) { return hit }
+        if let hit = bucket > thumbnailBucket ? lock.withLock({ drawn?.key == key ? drawn?.image : nil }) : imageCache.object(forKey: key) { return hit }
         // 7.27: system wallpapers only. A project file from elsewhere names
         // its wallpaper by path, and Quick Look previews render projects, so
         // any image on the Mac could be drawn into a preview of a received file.
@@ -260,7 +268,8 @@ public enum AnnotationWallpaperLibrary {
             kCGImageSourceThumbnailMaxPixelSize: bucket,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        imageCache.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+        if bucket > thumbnailBucket { lock.withLock { drawn = (key, image) } }
+        else { imageCache.setObject(image, forKey: key, cost: image.bytesPerRow * image.height) }
         return image
     }
 }
