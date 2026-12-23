@@ -108,8 +108,14 @@ final class MenuBarSceneMonitor: ObservableObject {
     private var timer: Timer?
     private var pending: DispatchWorkItem?
     private var lastWinner: UUID??
-    /// The preset a rule applied, so only that one is taken off again.
-    private var appliedByScene: String?
+    /// The preset a rule applied, so only that one is taken off again. 9.2:
+    /// kept across launches; AOM forgot it, and the preset stayed for good
+    /// when it was opened again while the rule held.
+    private var appliedByScene: String? {
+        get { defaults.string(forKey: Self.appliedKey) }
+        set { defaults.set(newValue, forKey: Self.appliedKey) }
+    }
+    static let appliedKey = "AOMMenuBar.scenes.applied"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -132,7 +138,7 @@ final class MenuBarSceneMonitor: ObservableObject {
     /// Called at launch and after every edit: listens only while a rule is on.
     func start() {
         let wanted = scenes.contains { $0.isEnabled }
-        guard wanted else { stop(); return }
+        guard wanted else { stop(); takeBack(); return }
         if powerToken == nil {
             powerToken = AOMPowerSourceMonitor.shared.add { [weak self] in
                 MainActor.assumeIsolated { self?.schedule() }
@@ -179,6 +185,15 @@ final class MenuBarSceneMonitor: ObservableObject {
         lastWinner = nil
     }
 
+    /// The situation that chose the preset ended, or no rule is left to say so:
+    /// back to the default layout, unless the person has picked another preset
+    /// since.
+    private func takeBack() {
+        guard let mine = appliedByScene else { return }
+        if MenuBarPresets.applied == mine { MenuBarPresets.removeApplied() }
+        appliedByScene = nil
+    }
+
     /// Bursts (a dock with two displays, app switching) settle first.
     private func schedule() {
         pending?.cancel()
@@ -213,10 +228,7 @@ final class MenuBarSceneMonitor: ObservableObject {
             if MenuBarPresets.applied != winner.presetName { MenuBarPresets.apply(winner.presetName) }
             appliedByScene = winner.presetName
         } else {
-            // The situation that chose the preset ended: back to the default
-            // layout, unless the person has picked another preset since.
-            if let mine = appliedByScene, MenuBarPresets.applied == mine { MenuBarPresets.removeApplied() }
-            appliedByScene = nil
+            takeBack()
         }
     }
 }
