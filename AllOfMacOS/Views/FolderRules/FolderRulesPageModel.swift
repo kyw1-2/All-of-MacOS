@@ -384,7 +384,7 @@ final class FolderRulesPageModel: ObservableObject {
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated { self?.test(url) }
         }
-        if let window = NSApp.keyWindow { panel.beginSheetModal(for: window, completionHandler: finish) } else { panel.begin(completionHandler: finish) }
+        AOMOverlayActivation.beginSheet(panel, finish)
     }
 
     // MARK: Adding and removing
@@ -409,7 +409,7 @@ final class FolderRulesPageModel: ObservableObject {
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated { self?.addFolder(url) }
         }
-        if let window = NSApp.keyWindow { panel.beginSheetModal(for: window, completionHandler: finish) } else { panel.begin(completionHandler: finish) }
+        AOMOverlayActivation.beginSheet(panel, finish)
     }
 
     func addFolder(_ url: URL) {

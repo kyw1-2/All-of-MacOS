@@ -256,7 +256,7 @@ struct HeadphoneEQCard: View {
 
     private func importFile() {
         let panel = AOMFilePicker.open(multiple: false, types: [.plainText], message: "Choose an AutoEQ ParametricEQ.txt file")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         do {
             let result = try AutoEQImport.importFile(at: url)
             names = AudioDeviceEQ.presetNames()

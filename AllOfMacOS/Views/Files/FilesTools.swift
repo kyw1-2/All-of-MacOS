@@ -34,14 +34,14 @@ final class FileToolsModel: ObservableObject {
     private func pickFiles(types: [UTType], multiple: Bool, directories: Bool = false, message: String?) -> [URL]? {
         let panel = AOMFilePicker.open(folders: directories, multiple: multiple, types: types)
         if let message { panel.message = message }
-        guard panel.runModal() == .OK else { return nil }
+        guard AOMOverlayActivation.runModal(panel) == .OK else { return nil }
         return panel.urls
     }
 
     private func pickFolder(near source: URL, message: String) -> URL? {
         let panel = AOMFilePicker.open(files: false, folders: true, directory: source.deletingLastPathComponent(), createsFolders: true,
                                        message: message, prompt: "Save Here")
-        guard panel.runModal() == .OK else { return nil }
+        guard AOMOverlayActivation.runModal(panel) == .OK else { return nil }
         return panel.url
     }
 
@@ -49,7 +49,7 @@ final class FileToolsModel: ObservableObject {
     private func saveURL(for source: URL, suffix: String, type: UTType = .pdf) -> URL? {
         let panel = AOMFilePicker.save(name: source.deletingPathExtension().lastPathComponent + " (\(suffix))." + (type.preferredFilenameExtension ?? "pdf"),
                                        types: [type], directory: source.deletingLastPathComponent(), createsFolders: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return nil }
         guard url.standardizedFileURL != source.standardizedFileURL else {
             fail("Original Not Replaced", "Choose another name; the PDF tools never overwrite the original.")
             return nil
@@ -68,7 +68,7 @@ final class FileToolsModel: ObservableObject {
         alert.window.initialFirstResponder = field
         alert.addButton(withTitle: action)
         alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return nil }
         return field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -148,7 +148,7 @@ final class FileToolsModel: ObservableObject {
         guard let urls = pickFiles(types: [UTType.pdf], multiple: true, message: "Choose two or more PDFs; they're merged in name order."),
               urls.count >= 2 else { return }
         let panel = AOMFilePicker.save(name: "Merged.pdf", types: [UTType.pdf])
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let destination = panel.url else { return }
         run(.pdfMerge, {
             let skipped = try self.service.combinePDFs(urls: urls, to: destination)
             guard !skipped.isEmpty else { return "Merged \(urls.count) PDFs" }
@@ -295,7 +295,7 @@ final class FileToolsModel: ObservableObject {
             menu.addItem(SystemToolMenuItem(title: size.title + "…") {
                 let panel = AOMFilePicker.save(name: sorted.count == 1 ? sorted[0].deletingPathExtension().lastPathComponent + ".pdf" : "Images.pdf",
                                                types: [.pdf], directory: sorted[0].deletingLastPathComponent())
-                guard panel.runModal() == .OK, let output = panel.url else { return }
+                guard AOMOverlayActivation.runModal(panel) == .OK, let output = panel.url else { return }
                 self.run(.imagesToPDF, {
                     let pages = try PDFTools.imagesToPDF(sorted, pageSize: size, to: output)
                     let skipped = sorted.count - pages
@@ -381,7 +381,7 @@ final class FileToolsModel: ObservableObject {
         alert.window.initialFirstResponder = first
         alert.addButton(withTitle: confirm ? "Add Password" : "Remove Password")
         alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return nil }
         let password = first.stringValue
         guard !password.isEmpty else { fail("No Password", "Type a password, then try again."); return nil }
         if confirm && password != second.stringValue {
@@ -428,7 +428,7 @@ final class FileToolsModel: ObservableObject {
     private func convertVideo() {
         guard let url = pickFiles(types: [UTType.movie, UTType.mpeg4Movie], multiple: false, message: nil)?.first else { return }
         let panel = AOMFilePicker.save(name: url.deletingPathExtension().lastPathComponent + "-converted.mp4", types: [.mpeg4Movie])
-        guard panel.runModal() == .OK, let destination = panel.url,
+        guard AOMOverlayActivation.runModal(panel) == .OK, let destination = panel.url,
               destination.standardizedFileURL != url.standardizedFileURL else { return }
         guard !running.contains(.convertVideo) else { return }
         running.insert(.convertVideo)
@@ -445,7 +445,7 @@ final class FileToolsModel: ObservableObject {
         guard let text = promptText("QR Code", "Text or link to encode:", placeholder: "https://…", action: "Make QR Code"), !text.isEmpty else { return }
         guard let image = service.generateQRCode(text: text) else { fail("QR Code Not Made", "The text is too long for a QR code."); return }
         let panel = AOMFilePicker.save(name: "QR.png", types: [UTType.png])
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
               let png = bitmap.representation(using: .png, properties: [:]) else {
             fail("QR Code Not Saved", "The image could not be encoded as PNG."); return
@@ -514,7 +514,7 @@ final class FileToolsModel: ObservableObject {
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")
         alert.buttons.first?.hasDestructiveAction = true
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         do {
             try NetworkTools.quit(pid: row.pid)
             processReview?.rows.removeAll { $0.pid == row.pid }

@@ -164,7 +164,7 @@ struct PaletteLinkRouterSettingsView: View {
                                                                          set: { rule.wrappedValue.urlTemplate = $0 }))
                 Button("Choose App…") {
                     let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"))
-                    guard panel.runModal() == .OK, let url = panel.url,
+                    guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url,
                           let id = Bundle(url: url)?.bundleIdentifier else { return }
                     rule.wrappedValue.appBundleID = id
                 }

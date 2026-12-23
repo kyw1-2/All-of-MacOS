@@ -370,7 +370,7 @@ final class HomebrewModel: ObservableObject {
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
         if destructive { alert.buttons.first?.hasDestructiveAction = true }
-        return AOMLauncherController.shared.withModalInteraction { alert.runModal() == .alertFirstButtonReturn }
+        return AOMLauncherController.shared.withModalInteraction { AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn }
     }
 
     /// Isolated UI previews only: sample lists, no brew run.

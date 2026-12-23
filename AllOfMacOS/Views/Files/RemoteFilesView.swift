@@ -225,7 +225,7 @@ final class RemoteFilesModel: ObservableObject {
         // was clicked, not whichever is selected when the panel closes.
         guard let location else { return }
         let panel = AOMFilePicker.open(multiple: true)
-        guard panel.runModal() == .OK else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
         guard self.location == location else { error = Self.movedMessage; return }
         let urls = panel.urls.filter { !$0.hasDirectoryPath }
         work("Uploading \(urls.count)…") {
@@ -242,7 +242,7 @@ final class RemoteFilesModel: ObservableObject {
     func download(_ item: RemoteItem) {
         guard let pinned = pin(item) else { error = Self.movedMessage; return }
         let panel = AOMFilePicker.save(name: item.name)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         work("Downloading…") {
             let client = try RemoteClients.make(pinned.location.connection)
             try await Self.retrying { try await client.download(pinned.item.path, to: url) }
@@ -785,7 +785,7 @@ struct RemoteFilesView: View {
                 Menu("Share") {
                     Button("Compress and Copy Link…") {
                         let panel = AOMFilePicker.open(multiple: true, types: CompressionEngine.packageTypes)
-                        guard panel.runModal() == .OK else { return }
+                        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
                         model.compressAndShare(panel.urls)
                     }
                 }
@@ -845,7 +845,7 @@ struct RemoteFilesView: View {
                 Button("Choose…") {
                     let panel = NSOpenPanel()
                     panel.canChooseDirectories = true; panel.canChooseFiles = false
-                    if panel.runModal() == .OK { model.localFolder = panel.url }
+                    if AOMOverlayActivation.runModal(panel) == .OK { model.localFolder = panel.url }
                 }
             }
             HStack {

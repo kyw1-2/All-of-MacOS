@@ -275,7 +275,7 @@ private struct AppListEditor: View {
 
     private func addApps() {
         let panel = AOMFilePicker.open(multiple: true, types: [.application], directory: URL(fileURLWithPath: "/Applications"))
-        guard panel.runModal() == .OK else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
         let added = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
         bundleIDs = Array(NSOrderedSet(array: bundleIDs + added)) as? [String] ?? bundleIDs
     }

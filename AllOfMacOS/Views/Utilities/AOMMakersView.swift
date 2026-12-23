@@ -80,7 +80,7 @@ struct AOMQRCodeView: View {
 
     private func save() {
         let panel = AOMFilePicker.save(name: "QR Code.png", types: [.png])
-        panel.begin { response in
+        AOMOverlayActivation.begin(panel) { response in
             guard response == .OK, let url = panel.url,
                   let tiff = AOMMakers.qr(text, side: 1_024)?.tiffRepresentation,
                   let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }

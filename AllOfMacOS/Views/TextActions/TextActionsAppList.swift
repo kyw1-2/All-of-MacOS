@@ -61,7 +61,7 @@ struct TextActionsAppList: View {
     private func chooseApps() {
         guard !PresetManager.isUIPreview else { return }
         let panel = AOMFilePicker.open(multiple: true, types: [.application], directory: URL(fileURLWithPath: "/Applications"), prompt: "Add")
-        guard panel.runModal() == .OK else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
         add(panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier })
     }
 

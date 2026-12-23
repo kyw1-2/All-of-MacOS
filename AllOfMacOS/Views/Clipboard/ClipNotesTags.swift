@@ -181,7 +181,7 @@ struct ClipTagsMenu: View {
         alert.addButton(withTitle: "Rename")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         let snapshot = store.renameTag(tag, to: field.stringValue)
         guard !snapshot.isEmpty else { return }
         toast.show("Renamed “\(tag)” on \(snapshot.count) \(snapshot.count == 1 ? "item" : "items")", actionTitle: "Undo") {

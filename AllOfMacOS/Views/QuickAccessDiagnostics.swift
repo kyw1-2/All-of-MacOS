@@ -57,7 +57,7 @@ final class QuickAccessDiagnosticsController: NSObject, NSWindowDelegate {
 
     func present() {
         if let window {
-            window.makeKeyAndOrderFront(nil)
+            AOMOverlayActivation.present(window)
             return
         }
         let folder = FileManager.default.temporaryDirectory
@@ -81,7 +81,7 @@ final class QuickAccessDiagnosticsController: NSObject, NSWindowDelegate {
             window.contentView = NSHostingView(rootView: QuickAccessDiagnosticsView(
                 file: file, image: NSImage(cgImage: cg, size: NSSize(width: 200, height: 140))))
             window.center()
-            window.makeKeyAndOrderFront(nil)
+            AOMOverlayActivation.present(window)
             self.window = window
         } catch {
             try? FileManager.default.removeItem(at: folder)

@@ -48,13 +48,13 @@ final class AnnotationEditorController {
             let alert = NSAlert()
             alert.messageText = "Could Not Open Annotation Project"
             alert.informativeText = error.localizedDescription
-            alert.runModal()
+            AOMOverlayActivation.runModal(alert)
         }
     }
 
     func chooseProject() {
         let panel = AOMFilePicker.open(multiple: false, types: [AnnotationProject.contentType])
-        panel.begin { response in
+        AOMOverlayActivation.begin(panel) { response in
             if response == .OK, let url = panel.url { self.openProject(at: url) }
         }
     }

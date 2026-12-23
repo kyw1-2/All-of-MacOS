@@ -97,7 +97,7 @@ public final class ClipboardColorEditor: NSObject {
         panel.showsAlpha = true
         if let color = Self.color(hex) { panel.color = color }
         panel.setTarget(self); panel.setAction(#selector(changed(_:)))
-        panel.makeKeyAndOrderFront(nil)
+        AOMOverlayActivation.present(panel)
     }
     @objc private func changed(_ sender: NSColorPanel) {
         if let value = Self.hexString(sender.color) { apply?(value) }

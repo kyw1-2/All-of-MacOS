@@ -564,7 +564,7 @@ struct AddTriggerSheet: View {
                     Spacer()
                     Button("Choose File or Folder…") {
                         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = true
-                        if panel.runModal() == .OK { eventFilter = panel.url?.path ?? "" }
+                        if AOMOverlayActivation.runModal(panel) == .OK { eventFilter = panel.url?.path ?? "" }
                     }
                 }
                 .aomRowInset()
@@ -653,7 +653,7 @@ struct AddTriggerSheet: View {
                     Spacer()
                     Button("Choose Application…") {
                         let panel = NSOpenPanel(); panel.allowedContentTypes = [.applicationBundle]
-                        if panel.runModal() == .OK, let url = panel.url { systemEventAppID = Bundle(url: url)?.bundleIdentifier ?? "" }
+                        if AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url { systemEventAppID = Bundle(url: url)?.bundleIdentifier ?? "" }
                     }
                 }
                 .aomRowInset()

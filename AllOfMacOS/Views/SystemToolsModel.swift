@@ -951,7 +951,7 @@ final class SystemToolsModel: ObservableObject {
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
         if destructive { alert.buttons.first?.hasDestructiveAction = true }
-        return alert.runModal() == .alertFirstButtonReturn
+        return AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn
     }
 
 
@@ -1338,7 +1338,7 @@ final class SystemToolsModel: ObservableObject {
     private func largeFiles(minimum: Int64) {
         let panel = AOMFilePicker.open(files: false, folders: true, directory: FileManager.default.homeDirectoryForCurrentUser,
                                        message: "Choose a folder to scan. ~/Library and hidden items are skipped.", prompt: "Scan")
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let folder = panel.url else { return }
         toast = "Scanning \(folder.lastPathComponent)…"
         scanInBackground({ CleanupTools.largeFiles(in: folder, minimumBytes: minimum) }) { items in
             self.review(.freeUpSpace, title: "Files over \(SystemStatus.size(minimum)) in \(folder.lastPathComponent)",
@@ -1530,7 +1530,7 @@ final class SystemToolsModel: ObservableObject {
                 alert.informativeText = "macOS refused part of the flush (\(error.localizedDescription)), so the DNS cache is not fully flushed. Flush it with an administrator password?"
                 alert.addButton(withTitle: "Use Administrator Password…")
                 alert.addButton(withTitle: "Cancel")
-                guard alert.runModal() == .alertFirstButtonReturn else {
+                guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else {
                     lastResult = ToolResult(tool: .dns, message: "DNS cache not flushed", succeeded: false, date: Date()); return
                 }
                 switch service.flushDNSCacheAsAdministrator() {
@@ -1600,7 +1600,7 @@ final class SystemToolsModel: ObservableObject {
         alert.addButton(withTitle: "Done")
         alert.addButton(withTitle: "Copy")
         if let extra { alert.addButton(withTitle: extra.title) }
-        switch alert.runModal() {
+        switch AOMOverlayActivation.runModal(alert) {
         case .alertSecondButtonReturn:
             copy(id, ([title] + lines).joined(separator: "\n"), message: "\(title) copied")
         case .alertThirdButtonReturn:
@@ -1638,7 +1638,7 @@ final class SystemToolsModel: ObservableObject {
 
     func pickFolder(message: String) -> URL? {
         let panel = AOMFilePicker.open(files: false, folders: true, message: message)
-        guard panel.runModal() == .OK else { return nil }
+        guard AOMOverlayActivation.runModal(panel) == .OK else { return nil }
         return panel.url
     }
 }

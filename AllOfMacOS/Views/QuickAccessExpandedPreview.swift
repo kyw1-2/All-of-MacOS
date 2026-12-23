@@ -12,7 +12,7 @@ final class QuickAccessExpandedPreview: NSObject, NSWindowDelegate {
 
     func open(entry: CaptureHistoryEntry) {
         if let existing = windows[entry.id] {
-            existing.makeKeyAndOrderFront(nil)
+            AOMOverlayActivation.present(existing)
             return
         }
         let visible = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
@@ -32,7 +32,7 @@ final class QuickAccessExpandedPreview: NSObject, NSWindowDelegate {
         window.center()
         window.contentView = NSHostingView(rootView: CapturePreviewContent(entry: entry, fullSizeChrome: true,
             onClose: { [weak window] in window?.close() }))
-        window.makeKeyAndOrderFront(nil)
+        AOMOverlayActivation.present(window)
         windows[entry.id] = window
     }
 
@@ -479,11 +479,7 @@ enum CapturePreviewActions {
                 }
             }
         }
-        if let window = NSApp.keyWindow {
-            panel.beginSheetModal(for: window, completionHandler: finished)
-        } else {
-            panel.begin(completionHandler: finished)
-        }
+        AOMOverlayActivation.beginSheet(panel, finished)
     }
 }
 

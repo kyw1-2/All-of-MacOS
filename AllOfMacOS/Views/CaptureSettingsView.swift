@@ -665,7 +665,7 @@ struct CaptureSettingsView: View {
 
     private func chooseDirectory() {
         let panel = AOMFilePicker.open(files: false, folders: true, multiple: false, directory: CaptureSettings.saveDirectory, prompt: "Choose")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         CaptureSettings.saveDirectory = url
         saveDirectory = url.path
     }

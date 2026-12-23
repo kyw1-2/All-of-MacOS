@@ -657,7 +657,7 @@ private struct StorageCollectorBar: View {
             + "\n\nFinder's Put Back works for each one."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Move to Trash")
-        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertSecondButtonReturn else { return }
         model.trashCollected()
     }
 }

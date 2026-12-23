@@ -337,7 +337,7 @@ struct FilesShelfSection: View {
         guard !PresetManager.isUIPreview else { return }
         let open = AOMFilePicker.open(files: true, folders: true, multiple: true, prompt: "Add to Shelf")
         let destination = shelf.activeID
-        open.begin { response in
+        AOMOverlayActivation.begin(open) { response in
             guard response == .OK, !open.urls.isEmpty else { return }
             let files = open.urls
             MainActor.assumeIsolated {

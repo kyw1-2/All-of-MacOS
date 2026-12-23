@@ -1859,7 +1859,7 @@ struct ClipboardStudioView: View {
         alert.addButton(withTitle: "Add")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         let tags = ClipboardTags.parse(field.stringValue)
         guard !tags.isEmpty else { return }
         let snapshot = store.addTags(tags, to: [id])

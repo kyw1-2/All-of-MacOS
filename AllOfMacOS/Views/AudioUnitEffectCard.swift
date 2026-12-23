@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import CoreAudioKit
 import SwiftUI
@@ -126,7 +127,7 @@ final class AudioUnitEffectEditor: NSObject, NSWindowDelegate {
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.center()
-        window.makeKeyAndOrderFront(nil)
+        AOMOverlayActivation.present(window)
         self.window = window
         editing = host
     }

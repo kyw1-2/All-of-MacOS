@@ -321,7 +321,7 @@ extension AnnotationEditorView {
     func insertImageLayerFromFile() {
         let panel = AOMFilePicker.open(folders: false, multiple: false, types: [.image],
                                        message: "Choose an image to add as a layer you can move, resize and rotate.", prompt: "Insert")
-        panel.begin { response in
+        AOMOverlayActivation.begin(panel) { response in
             guard response == .OK, let url = panel.url else { return }
             Task { @MainActor in
                 guard let entry = await AnnotationEditorController.reading(imageAt: url) else {

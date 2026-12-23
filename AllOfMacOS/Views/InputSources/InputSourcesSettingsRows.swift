@@ -161,7 +161,7 @@ struct InputSourcesRulesRows: View {
 
     private func chooseApp() {
         let panel = AOMFilePicker.open(multiple: false, types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"))
-        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url),
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url, let bundle = Bundle(url: url),
               let bundleID = bundle.bundleIdentifier else { return }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
         model.add(bundleID: bundleID, name: name)

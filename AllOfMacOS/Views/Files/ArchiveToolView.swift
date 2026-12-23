@@ -92,7 +92,7 @@ final class ArchiveToolModel: ObservableObject {
         guard let archive else { return }
         let panel = AOMFilePicker.open(files: false, folders: true, directory: archive.deletingLastPathComponent(), createsFolders: true,
                                        prompt: "Extract Here")
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let folder = panel.url else { return }
         busy = true
         message = "Extracting…"
         cancel = AOMCancelFlag()
@@ -121,7 +121,7 @@ final class ArchiveToolModel: ObservableObject {
         let base = sources.count == 1 ? sources[0].deletingPathExtension().lastPathComponent : "Archive"
         panel.nameFieldStringValue = base + "." + format.pathExtension
         panel.directoryURL = sources[0].deletingLastPathComponent()
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let destination = panel.url else { return }
         busy = true
         message = "Making \(format.title)…"
         cancel = AOMCancelFlag()

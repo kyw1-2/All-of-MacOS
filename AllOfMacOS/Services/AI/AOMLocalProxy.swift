@@ -57,7 +57,7 @@ enum AOMLocalProxy {
             + "A program AOM starts gets AOM's privacy permissions, so run it only if you installed it.\n\nSHA-256 \(hash.prefix(16))…"
         alert.addButton(withTitle: "Start")
         alert.addButton(withTitle: "Don't Start")
-        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return false }
         UserDefaults.standard.set(hash, forKey: trustedHashKey)
         return true
     }

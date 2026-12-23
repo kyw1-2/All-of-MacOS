@@ -408,7 +408,7 @@ struct ClickHintsAppList: View {
                                        directory: URL(fileURLWithPath: "/Applications", isDirectory: true),
                                        message: noun == "Excluded" ? "Choose the apps where hints never appear." : "Choose the apps to ask for their accessibility tree.",
                                        prompt: "Add")
-        guard panel.runModal() == .OK else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
         let ids = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
         if !ids.isEmpty { add(ids) }
     }

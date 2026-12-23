@@ -314,7 +314,7 @@ struct FilesPage: View {
             AOMSettingRow("Install a Mac app", detail: "Use Open With in Finder or choose a disk image here") {
                 Button("Choose DMG…") {
                     let panel = AOMFilePicker.open(folders: false, multiple: false, types: [UTType(filenameExtension: "dmg") ?? .data])
-                    if panel.runModal() == .OK, let url = panel.url {
+                    if AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url {
                         DMGQuickInstaller.open(url)
                     }
                 }
@@ -398,7 +398,7 @@ struct FilesPage: View {
         let panel = AOMFilePicker.open(files: false, folders: true, multiple: false,
                                        message: "Choose where “\((path as NSString).lastPathComponent)” is now.",
                                        prompt: "Relink")
-        guard panel.runModal() == .OK, let url = panel.url, pageActivity.isActive else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url, pageActivity.isActive else { return }
         let next = FilesPath.key(url.path)
         guard !settings.isFavorite(next) else { toast.show("That folder is already a favorite"); return }
         guard let changed = Self.relinked(settings.favorites, at: index, from: path, to: next) else {
@@ -486,8 +486,7 @@ struct FilesPage: View {
             guard response == .OK else { return }
             MainActor.assumeIsolated { for url in panel.urls { settings.addFavorite(url) } }
         }
-        if let window = NSApp.keyWindow { panel.beginSheetModal(for: window, completionHandler: handler) }
-        else { panel.begin(completionHandler: handler) }
+        AOMOverlayActivation.beginSheet(panel, handler)
     }
 
     private func removeFavorite(_ path: String) {
@@ -548,8 +547,7 @@ struct FilesPage: View {
                 }
             }
         }
-        if let window = NSApp.keyWindow { panel.beginSheetModal(for: window, completionHandler: handler) }
-        else { panel.begin(completionHandler: handler) }
+        AOMOverlayActivation.beginSheet(panel, handler)
     }
 }
 

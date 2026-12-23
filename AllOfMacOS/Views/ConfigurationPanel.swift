@@ -776,7 +776,7 @@ struct ActionConfigView: View {
                 Button("Choose Application…") {
                     let panel = NSOpenPanel(); panel.allowedContentTypes = [.applicationBundle]
                     panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
-                    if panel.runModal() == .OK, let selected = panel.url {
+                    if AOMOverlayActivation.runModal(panel) == .OK, let selected = panel.url {
                         applicationName = Bundle(url: selected)?.bundleIdentifier ?? selected.deletingPathExtension().lastPathComponent
                         saveAction { $0.parameters.applicationPath = selected.path; $0.parameters.applicationName = applicationName }
                     }

@@ -98,7 +98,7 @@ final class ClipboardPanelController {
                 if let self, self.detachedPreview === window { self.detachedPreview = nil }
             }
         }
-        hideImmediately(); window.makeKeyAndOrderFront(nil)
+        hideImmediately(); AOMOverlayActivation.present(window)
     }
 
     /// A rename inside the detached preview keeps the window's title bar in step.

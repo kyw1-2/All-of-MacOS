@@ -261,7 +261,7 @@ struct SceneEditor: View {
                 Divider()
                 Button("Choose App…") {
                     let panel = AOMFilePicker.open(types: [.application], directory: URL(fileURLWithPath: "/Applications"))
-                    guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier,
+                    guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier,
                           !apps.wrappedValue.map(\.bundleID).contains(id) else { return }
                     apps.wrappedValue.append(SceneApp(bundleID: id, name: FileManager.default.displayName(atPath: url.path)
                         .replacingOccurrences(of: ".app", with: "")))

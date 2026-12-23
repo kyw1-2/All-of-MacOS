@@ -260,7 +260,7 @@ struct ActionParameterForm: View {
         TextField("Template image path", text: stringBinding(\.imageTemplatePath, default: ""))
         Button("Choose Template Image…") {
             let panel = NSOpenPanel(); panel.allowedContentTypes = [.png, .jpeg, .tiff]; panel.allowsMultipleSelection = false
-            if panel.runModal() == .OK { save { $0.parameters.imageTemplatePath = panel.url?.path } }
+            if AOMOverlayActivation.runModal(panel) == .OK { save { $0.parameters.imageTemplatePath = panel.url?.path } }
         }
         numberRow("Similarity (0.8–1.0)", \.imageMatchThreshold, default: 0.98, range: 0.8...1)
         Toggle("Click center of the first match", isOn: Binding(get: { p.imageMatchClick ?? false }, set: { value in save { $0.parameters.imageMatchClick = value } }))
@@ -414,7 +414,7 @@ struct ActionParameterForm: View {
                     let panel = NSOpenPanel()
                     panel.canChooseFiles = true; panel.canChooseDirectories = type != .playSoundFile
                     panel.allowsMultipleSelection = false
-                    if panel.runModal() == .OK, let url = panel.url { save { $0.parameters.filePath = url.path } }
+                    if AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url { save { $0.parameters.filePath = url.path } }
                 }.help("Choose a \(type == .playSoundFile ? "sound file" : "file or folder")")
             }
             if let path = action.parameters.filePath, !path.isEmpty, ExtendedActions.fileURL(path) == nil {

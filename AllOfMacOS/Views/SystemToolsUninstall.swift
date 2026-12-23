@@ -41,7 +41,7 @@ extension SystemToolsModel {
             let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"),
                                            message: "Choose an app. You'll see it with its leftovers before anything moves to the Trash.",
                                            prompt: "Review")
-            guard panel.runModal() == .OK, let url = panel.url else { return }
+            guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
             app = url
         }
         guard !self.running.contains(.uninstall) else { return }

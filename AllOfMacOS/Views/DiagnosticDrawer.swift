@@ -132,7 +132,7 @@ final class DiagnosticFloatingWindowController: NSWindowController, NSWindowDele
             window.contentView = NSHostingView(rootView: root)
             window.center()
         }
-        window.makeKeyAndOrderFront(nil)
+        AOMOverlayActivation.present(window)
     }
 
     func windowWillClose(_ notification: Notification) {

@@ -342,7 +342,7 @@ struct PasteRecipeStudio: View {
         alert.informativeText = "Apps that use it go back to pasting as they did before."
         alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         store.delete(recipe.id)
         select(store.all.first?.id)
     }
@@ -423,7 +423,7 @@ struct PasteRecipeAppRules: View {
         let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"),
                                        message: "Choose the app that should get a recipe when you paste into it.",
                                        prompt: "Choose")
-        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
         guard let first = store.all.first else { return }
         store.setRule(bundleID: id, appName: name, recipeID: first.id)

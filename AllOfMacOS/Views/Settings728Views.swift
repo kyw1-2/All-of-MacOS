@@ -31,7 +31,7 @@ struct WindowDimSettingsView: View {
             }
             Button("Never Dim For App…") {
                 let panel = AOMFilePicker.open(types: [.application], directory: URL(fileURLWithPath: "/Applications"))
-                guard panel.runModal() == .OK, let id = panel.url.flatMap({ Bundle(url: $0)?.bundleIdentifier }), !excluded.contains(id) else { return }
+                guard AOMOverlayActivation.runModal(panel) == .OK, let id = panel.url.flatMap({ Bundle(url: $0)?.bundleIdentifier }), !excluded.contains(id) else { return }
                 excluded.append(id)
                 WindowDimmer.shared.excluded = excluded
             }

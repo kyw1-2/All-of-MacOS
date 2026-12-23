@@ -1743,7 +1743,7 @@ struct SettingsHubView: View {
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Reset")
         alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         let removed = PreferenceResetRegistry.reset(.standard)
         NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
         appState.presetOperationReporter("Preferences Reset", removed.isEmpty

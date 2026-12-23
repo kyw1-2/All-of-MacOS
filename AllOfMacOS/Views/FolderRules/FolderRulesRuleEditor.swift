@@ -833,7 +833,7 @@ struct FolderRulesChooseButton: View {
             guard response == .OK, let url = panel.url else { return }
             choose(url)
         }
-        if let window = NSApp.keyWindow { panel.beginSheetModal(for: window, completionHandler: finish) } else { panel.begin(completionHandler: finish) }
+        AOMOverlayActivation.beginSheet(panel, finish)
     }
 }
 

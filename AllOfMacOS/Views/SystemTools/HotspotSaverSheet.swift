@@ -70,7 +70,7 @@ struct HotspotSaverSheet: View {
 
     private func addApp() {
         let panel = AOMFilePicker.open(multiple: true, types: [.application], directory: URL(fileURLWithPath: "/Applications"))
-        guard panel.runModal() == .OK else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
         let ids = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
             .filter { $0 != Bundle.main.bundleIdentifier && !model.apps.contains($0) }
         model.apps += ids

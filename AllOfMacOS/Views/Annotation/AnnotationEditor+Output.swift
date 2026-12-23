@@ -68,7 +68,7 @@ extension AnnotationEditorView {
     func addScreenshot() {
         let panel = AOMFilePicker.open(folders: false, multiple: false, types: [.image], message: "Choose an image, then where to place it.",
                                        prompt: "Add Screenshot")
-        panel.begin { response in
+        AOMOverlayActivation.begin(panel) { response in
             guard response == .OK, let url = panel.url else { return }
             Task { @MainActor in
                 guard let entry = await AnnotationEditorController.reading(imageAt: url) else {
@@ -273,7 +273,7 @@ extension AnnotationEditorView {
     func printImage() {
         guard let image = renderedImage() else { status = "Nothing to print."; return }
         CapturePrintController.print(image: image, scale: scale, title: capture.displayName,
-                                     window: NSApp.keyWindow)
+                                     window: AOMOverlayActivation.keyWindow)
     }
 
     /// Asks first (9.2): what the redactions cover goes for good, with the
@@ -283,7 +283,7 @@ extension AnnotationEditorView {
         alert.messageText = "Flatten the redactions into the image?"
         alert.informativeText = "What they cover is removed for good, here and in a project you save. This can’t be undone."
         alert.addButton(withTitle: "Flatten"); alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn, document.flattenRedactions(scale: scale) else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn, document.flattenRedactions(scale: scale) else { return }
         selectedID = nil
         status = "Redactions flattened into the image. What they covered is gone."
     }
@@ -295,7 +295,7 @@ extension AnnotationEditorView {
         input.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
         alert.accessoryView = input
         alert.addButton(withTitle: "Save"); alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         let name = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         presets.insert(AnnotationStylePreset(name: String(name.prefix(80)), style: style), at: 0)
@@ -326,7 +326,7 @@ extension AnnotationEditorView {
         if !saveAs, let projectURL { write(projectURL); return }
         let panel = AOMFilePicker.save(name: capture.displayName + ".aomannotation", types: [AnnotationProject.contentType],
                                        message: "Editable projects include the original image under all annotations. Export a flattened image to share redactions.")
-        panel.begin { response in
+        AOMOverlayActivation.begin(panel) { response in
             if response == .OK, let url = panel.url { write(url) }
         }
     }
@@ -344,7 +344,7 @@ extension AnnotationEditorView {
             + " Edited." + format.fileExtension
         panel.directoryURL = CaptureSettings.saveDirectory
         exportInFlight = true
-        panel.begin { response in
+        AOMOverlayActivation.begin(panel) { response in
             guard response == .OK, let url = panel.url else { exportInFlight = false; return }
             Task { @MainActor in
                 defer { exportInFlight = false }

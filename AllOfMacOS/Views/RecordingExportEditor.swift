@@ -837,7 +837,7 @@ struct RecordingExportEditor: View {
 
     private func chooseBackgroundImage() {
         let panel = AOMFilePicker.open(folders: false, multiple: false, types: [.image], message: "Choose a picture to place behind the recording")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         AOMStudioBackgroundImages.invalidate(url.path)
         background.imagePath = url.path
         missingPicture = false
@@ -1024,7 +1024,7 @@ struct RecordingExportEditor: View {
         let panel = AOMFilePicker.save(name: source.lastPathComponent + " - Copy.aom-studio.json", types: [.json],
                                        directory: source.deletingLastPathComponent(), title: "Save a Studio Project Copy",
                                        message: "Choose a new name. This window will save to the copy. Reopening the recording still checks its original project.")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         saveProject(explicit: true, copy: url)
     }
 

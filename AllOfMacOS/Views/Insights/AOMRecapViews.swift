@@ -126,7 +126,7 @@ struct AOMRecapPoster: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = "Recap \(Date().formatted(.iso8601.year().month().day())).png"
-        panel.begin { response in
+        AOMOverlayActivation.begin(panel) { response in
             guard response == .OK, let url = panel.url else { return }
             done((try? png.write(to: url, options: .atomic)) != nil)
         }

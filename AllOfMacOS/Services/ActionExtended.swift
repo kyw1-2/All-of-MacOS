@@ -206,7 +206,7 @@ enum ExtendedActions {
         case .compressFiles:
             Task { @MainActor in
                 let panel = AOMFilePicker.open(multiple: true, types: CompressionEngine.packageTypes)
-                guard panel.runModal() == .OK, !isCancelled() else { completion(false); return }
+                guard AOMOverlayActivation.runModal(panel) == .OK, !isCancelled() else { completion(false); return }
                 let results = await ShareUpload.compressFiles(panel.urls)
                 completion(!results.isEmpty)
             }

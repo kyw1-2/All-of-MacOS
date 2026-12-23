@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import SwiftUI
 
@@ -142,7 +143,7 @@ private struct BackupSetEditor: View {
                 .foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
             Button("Choose…") {
                 let panel = AOMFilePicker.open(files: false, folders: true, createsFolders: true)
-                if panel.runModal() == .OK, let url = panel.url { path.wrappedValue = url.path }
+                if AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url { path.wrappedValue = url.path }
             }
         }
     }

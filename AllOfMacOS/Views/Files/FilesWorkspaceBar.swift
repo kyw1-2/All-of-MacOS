@@ -71,7 +71,7 @@ struct FilesWorkspaceBar: View {
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
-        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
+        return AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn ? field.stringValue : nil
     }
 
     private func saveNew() {

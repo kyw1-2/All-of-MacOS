@@ -540,7 +540,7 @@ struct AudioWorkspaceView: View {
     private func pickAndAddApplication() {
         let panel = AOMFilePicker.open(files: true, folders: false, multiple: false, types: [UTType.application],
                                        directory: URL(fileURLWithPath: "/Applications"))
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         guard let bundleID = Bundle(url: url)?.bundleIdentifier else {
             toast.show("Couldn't add “\(url.deletingPathExtension().lastPathComponent)” because it has no bundle identifier",
                        tone: .danger)

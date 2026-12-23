@@ -240,13 +240,13 @@ class AppState: ObservableObject {
     func presentPresetExport() {
         let panel = NSSavePanel(); panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = currentPreset.name + ".json"
-        panel.begin { [weak self] response in
+        AOMOverlayActivation.begin(panel) { [weak self] response in
             if response == .OK, let url = panel.url { self?.exportPreset(to: url) }
         }
     }
     func presentPresetImport() {
         let panel = NSOpenPanel(); panel.allowedContentTypes = [.json]
-        panel.begin { [weak self] response in
+        AOMOverlayActivation.begin(panel) { [weak self] response in
             if response == .OK, let url = panel.url { _ = self?.importPreset(from: url) }
         }
     }
@@ -559,7 +559,7 @@ class AppState: ObservableObject {
         alert.alertStyle = style == .failure ? .warning : .informational
         alert.messageText = title
         alert.informativeText = detail
-        alert.runModal()
+        AOMOverlayActivation.runModal(alert)
     }
 
     /// What launch says about a preset file it could not read (3.4.0 audit).

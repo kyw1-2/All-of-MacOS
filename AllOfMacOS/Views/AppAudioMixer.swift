@@ -1129,7 +1129,7 @@ private struct AppAudioMixerView: View {
     private func addApp() {
         let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"),
                                        message: "Choose an app to set up its volume, boost and output before it plays.", prompt: "Add")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         service.addCustomApp(url: url)
     }
 }

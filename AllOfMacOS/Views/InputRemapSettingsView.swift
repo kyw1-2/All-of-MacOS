@@ -120,7 +120,7 @@ struct ReverseWheelRow: View {
             Button("Add App Exception…") {
                 guard !ScrollControlsPreview.enabled else { return }
                 let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"))
-                guard panel.runModal() == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier,
+                guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier,
                       !exceptions.contains(id) else { return }
                 exceptions.append(id)
             }

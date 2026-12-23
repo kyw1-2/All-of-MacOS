@@ -357,7 +357,7 @@ final class FilesPaneModel: ObservableObject {
 
     func choose() {
         let panel = AOMFilePicker.open(files: false, folders: true, directory: folder)
-        if panel.runModal() == .OK, let url = panel.url { open(url) }
+        if AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url { open(url) }
     }
 
     /// Reads the folder again — once after the read in progress when there

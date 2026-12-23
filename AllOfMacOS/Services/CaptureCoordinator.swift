@@ -171,7 +171,7 @@ final class CaptureCoordinator {
     func chooseQuickAccessFiles() {
         let picker = AOMFilePicker.open(folders: false, multiple: true, types: [.png, .jpeg, .heic, .tiff, .webP, .mpeg4Movie],
                                         prompt: "Add to Quick Access")
-        picker.begin { [weak self] result in
+        AOMOverlayActivation.begin(picker) { [weak self] result in
             guard result == .OK else { return }
             Task { @MainActor [weak self] in
                 self?.importQuickAccessFiles(picker.urls)

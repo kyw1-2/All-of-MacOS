@@ -525,8 +525,7 @@ final class DisplayMenuAction: NSObject {
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         let result = DisplayPresetStore.shared.save(name: field.stringValue, includeBrightness: brightness.state == .on)
         GestureHUD.shared.show(title: "Display Preset", detail: result, icon: "rectangle.on.rectangle")
     }
@@ -540,8 +539,7 @@ final class DisplayMenuAction: NSObject {
         alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
         alert.buttons.first?.hasDestructiveAction = true
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         DisplayPresetStore.shared.delete(id)
     }
 

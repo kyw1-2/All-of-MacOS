@@ -39,7 +39,7 @@ struct FocusAddAppMenu: View {
     private func choose() {
         let panel = AOMFilePicker.open(folders: false, multiple: true, types: [.applicationBundle],
                                        directory: URL(fileURLWithPath: "/Applications", isDirectory: true), title: "Choose an App", prompt: "Add")
-        guard panel.runModal() == .OK else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
         for url in panel.urls {
             guard let ref = FocusAppCatalog.ref(forAppAt: url), !FocusIdlePolicy.isProtected(ref.bundleID),
                   !excluded.contains(ref.bundleID) else { continue }
