@@ -251,24 +251,27 @@ enum MenuPath {
         return normalized(title) == pattern
     }
 
-    /// Chooses the item; nil means success, otherwise the reason it failed.
-    static func choose(_ path: String, pid: pid_t) -> String? {
+    /// Chooses the item within `budget` seconds; nil means success, otherwise
+    /// the reason it failed. Off the main thread, unless the app is AOM.
+    static func choose(_ path: String, pid: pid_t, budget: TimeInterval = 2) -> String? {
         let parts = components(path)
         guard !parts.isEmpty else { return "The menu path is empty." }
-        guard let bar = AOMAX.element(AXUIElementCreateApplication(pid), kAXMenuBarAttribute) else {
+        let limit = AXDeadline(perRequest: 0.5, budget: budget), app = AXUIElementCreateApplication(pid)
+        func children(_ element: AXUIElement) -> [AXUIElement] { limit.allow(element) ? AX.children(element) : [] }
+        guard limit.allow(app), let bar = AOMAX.element(app, kAXMenuBarAttribute) else {
             return "The app has no accessible menu bar."
         }
-        var level = AX.children(bar)
+        var level = children(bar)
         for (index, part) in parts.enumerated() {
-            guard let item = level.first(where: { matches(AX.string($0, kAXTitleAttribute) ?? "", part) }) else {
-                return "No menu item named “\(part)”."
+            guard let item = level.first(where: { limit.allow($0) && matches(AX.string($0, kAXTitleAttribute) ?? "", part) }) else {
+                return limit.isSpent ? "The app took too long to answer." : "No menu item named “\(part)”."
             }
             if index == parts.count - 1 {
-                if AX.bool(item, kAXEnabledAttribute) == false { return "“\(part)” is disabled right now." }
-                return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? nil : "“\(part)” could not be chosen."
+                if limit.allow(item), AX.bool(item, kAXEnabledAttribute) == false { return "“\(part)” is disabled right now." }
+                return AXMenuSearch.press(item) ? nil : "“\(part)” could not be chosen."
             }
             // A menu bar item or submenu item holds one AXMenu with the items.
-            level = AX.children(item).flatMap { AX.children($0) }
+            level = children(item).flatMap(children)
         }
         return nil
     }
@@ -293,8 +296,9 @@ enum AX {
         guard AXUIElementCopyActionNames(element, &names) == .success else { return [] }
         return names as? [String] ?? []
     }
-    static func windows(pid: pid_t) -> [AXUIElement] {
-        AOMAX.attribute(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement] ?? []
+    static func windows(pid: pid_t, within limit: AXDeadline) -> [AXUIElement] {
+        let app = AXUIElementCreateApplication(pid)
+        return limit.allow(app) ? AOMAX.attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? [] : []
     }
     static func isStandardWindow(_ window: AXUIElement) -> Bool {
         string(window, kAXSubroleAttribute) == (kAXStandardWindowSubrole as String)
@@ -833,11 +837,14 @@ enum ParityActions {
             if needsAccessibility(completion) { return }
             guard let path = nonEmpty(p.menuPath) else { log("Enter a menu path such as File > Save"); completion(false); return }
             guard let app = application(bundleID: p.targetApplicationBundleID) else { log("The app is not running"); completion(false); return }
-            if let problem = MenuPath.choose(path, pid: app.processIdentifier) { log(problem); completion(false) }
-            else { completion(true) }
+            let pid = app.processIdentifier
+            ask(pid: pid, { MenuPath.choose(path, pid: pid) }) { problem in
+                if let problem { log(problem) }
+                completion(problem == nil)
+            }
         case .showContextMenu:
             if needsAccessibility(completion) { return }
-            completion(showContextMenu())
+            showContextMenu(completion)
         case .activatePreviousApp:
             guard let app = AppActivationHistory.shared.previousApp() else { log("No previous app"); completion(false); return }
             if app.isHidden { app.unhide() }
@@ -855,16 +862,14 @@ enum ParityActions {
         case .activateWindowByTitle:
             if needsAccessibility(completion) { return }
             guard let query = nonEmpty(p.windowTitleQuery) else { log("Enter part of the window title"); completion(false); return }
-            completion(activateWindow(titleMatching: query, bundleID: nonEmpty(p.targetApplicationBundleID)))
+            activateWindow(titleMatching: query, bundleID: nonEmpty(p.targetApplicationBundleID), completion)
         case .minimizeAppWindows:
             if needsAccessibility(completion) { return }
-            guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() else { completion(false); return }
-            let windows = AX.windows(pid: app.processIdentifier).filter { AX.isStandardWindow($0) && AX.bool($0, kAXMinimizedAttribute) != true }
-            let failed = windows.filter {
-                AXUIElementSetAttributeValue($0, kAXMinimizedAttribute as CFString, kCFBooleanTrue) != .success
-            }.count
-            if failed > 0 { log("\(failed) of \(windows.count) windows could not be minimized") }
-            completion(ActionOutcome.batch(attempted: windows.count, failed: failed))
+            guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid() else { completion(false); return }
+            ask({ minimizeWindows(pid: pid) }) { count, failed in
+                if failed > 0 { log("\(failed) of \(count) windows could not be minimized") }
+                completion(ActionOutcome.batch(attempted: count, failed: failed))
+            }
         case .gatherWindowsToPointerDisplay:
             if needsAccessibility(completion) { return }
             gatherWindows(completion)
@@ -1131,21 +1136,50 @@ enum ParityActions {
 
     // MARK: Menus and windows
 
+    /// Questions to other apps, in the background and with a limit in `work`.
+    /// 9.2 (re-review 13-9): they were asked on the main thread without one,
+    /// so an app that hung, or one that answers when its menu or dialog is
+    /// closed again, held all of AOM. AOM's own answers (`pid`) stay there.
     @MainActor
-    private static func showContextMenu() -> Bool {
-        let point = CGEvent(source: nil)?.location ?? .zero
-        var hit: AXUIElement?
-        if AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
-           var current = hit {
-            for _ in 0..<6 {
-                if AX.actions(current).contains(kAXShowMenuAction as String) {
-                    return AXUIElementPerformAction(current, kAXShowMenuAction as CFString) == .success
-                }
-                guard let parent = AX.element(current, kAXParentAttribute) else { break }
-                current = parent
-            }
+    private static func ask<Answer>(pid: pid_t? = nil, _ work: @escaping () -> Answer, then: @escaping @MainActor (Answer) -> Void) {
+        if pid == getpid() { then(work()); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let answer = work()
+            AOMMain.async { then(answer) }
         }
-        // Elements without AXShowMenu still answer a secondary click.
+    }
+
+    @MainActor
+    private static func showContextMenu(_ completion: @escaping (Bool) -> Void) {
+        let point = CGEvent(source: nil)?.location ?? .zero
+        guard let pid = OnScreenWindow.current().first(where: { $0.alpha > 0 && $0.bounds.contains(point) })?.pid, pid != getpid() else {
+            completion(secondaryClick(at: point)); return
+        }
+        ask({ menuShown(at: point, by: pid) }) { shown in completion(shown || secondaryClick(at: point)) }
+    }
+
+    /// Whether what lies at `point` showed its menu, or the thing around it.
+    private static func menuShown(at point: CGPoint, by pid: pid_t) -> Bool {
+        let limit = AXDeadline(perRequest: 0.25, budget: 0.6), app = AXUIElementCreateApplication(pid)
+        var hit: AXUIElement?
+        guard limit.allow(app), AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success,
+              var current = hit else { return false }
+        for _ in 0..<6 {
+            guard limit.allow(current) else { return false }
+            if AX.actions(current).contains(kAXShowMenuAction as String) {
+                // Many apps answer when their menu is closed again.
+                let answer = AXUIElementPerformAction(current, kAXShowMenuAction as CFString)
+                return answer == .success || answer == .cannotComplete
+            }
+            guard limit.allow(current), let parent = AX.element(current, kAXParentAttribute) else { return false }
+            current = parent
+        }
+        return false
+    }
+
+    /// Elements without AXShowMenu still answer a secondary click.
+    @MainActor
+    private static func secondaryClick(at point: CGPoint) -> Bool {
         guard let down = CGEvent(mouseEventSource: nil, mouseType: .rightMouseDown, mouseCursorPosition: point, mouseButton: .right),
               let up = CGEvent(mouseEventSource: nil, mouseType: .rightMouseUp, mouseCursorPosition: point, mouseButton: .right) else { return false }
         // Always post the release too, whatever the press reported.
@@ -1154,27 +1188,50 @@ enum ParityActions {
     }
 
     @MainActor
-    private static func activateWindow(titleMatching query: String, bundleID: String?) -> Bool {
+    private static func activateWindow(titleMatching query: String, bundleID: String?, _ completion: @escaping (Bool) -> Void) {
         var apps = NSWorkspace.shared.runningApplications.filter {
             $0.activationPolicy == .regular && $0.processIdentifier != getpid() && (bundleID == nil || $0.bundleIdentifier == bundleID)
         }
         // Recently used apps first, so the most likely window wins a tie.
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         apps.sort { ($0.processIdentifier == front ? 0 : 1) < ($1.processIdentifier == front ? 0 : 1) }
+        ask({ window(titleMatching: query, of: apps) }) { found in
+            guard let found else { log("No window title matches “\(query)”"); completion(false); return }
+            if found.app.isHidden { found.app.unhide() }
+            // It has just answered; this is for one that begins to hang.
+            AXUIElementSetMessagingTimeout(found.window, 0.25)
+            AXUIElementPerformAction(found.window, kAXRaiseAction as CFString)
+            AXUIElementSetAttributeValue(found.window, kAXMainAttribute as CFString, kCFBooleanTrue)
+            completion(found.app.activate())
+        }
+    }
+
+    /// The first window whose title matches, out of the Dock again.
+    private static func window(titleMatching query: String, of apps: [NSRunningApplication]) -> (app: NSRunningApplication, window: AXUIElement)? {
+        let limit = AXDeadline(perRequest: 0.25, budget: 2)
         for app in apps {
-            for window in AX.windows(pid: app.processIdentifier)
-            where WindowGeometry.titleMatches(AX.string(window, kAXTitleAttribute) ?? "", query: query) {
-                if AX.bool(window, kAXMinimizedAttribute) == true {
+            for window in AX.windows(pid: app.processIdentifier, within: limit)
+            where limit.allow(window) && WindowGeometry.titleMatches(AX.string(window, kAXTitleAttribute) ?? "", query: query) {
+                if limit.allow(window), AX.bool(window, kAXMinimizedAttribute) == true {
                     AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
                 }
-                if app.isHidden { app.unhide() }
-                AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-                AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
-                return app.activate()
+                return (app, window)
             }
         }
-        log("No window title matches “\(query)”")
-        return false
+        return nil
+    }
+
+    private static func minimizeWindows(pid: pid_t) -> (count: Int, failed: Int) {
+        let limit = AXDeadline(perRequest: 0.5, budget: 3)
+        let windows = AX.windows(pid: pid, within: limit).filter {
+            limit.allow($0) && AX.isStandardWindow($0) && AX.bool($0, kAXMinimizedAttribute) != true
+        }
+        let failed = windows.filter { window in
+            guard limit.allow(window) else { return true }
+            let answer = AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+            return answer != .success && answer != .cannotComplete
+        }
+        return (windows.count, failed.count)
     }
 
     @MainActor
