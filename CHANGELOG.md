@@ -295,6 +295,7 @@
 - A gesture's preview redraws for its gesture and the highlight color only, not for every change in AOM.
 - Trackpad frames no longer pile up while AOM is busy: those that wait are taken in one go, and the ones in between are left out.
 - An automation that waits for text on the screen compares a small picture first. It captured the whole screen at full size every few seconds, also while nobody was at the Mac.
+- Hot corners and screen edges take less work while the pointer moves: the displays are read when they change, and a rest in a corner is planned once.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

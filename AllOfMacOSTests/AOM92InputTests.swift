@@ -340,4 +340,62 @@ final class AOM92InputTests: XCTestCase {
         XCTAssertTrue(loans.giveBack(8, other))
         XCTAssertFalse(loans.renew(7))
     }
+
+    private final class Signals: SystemSignalProvider {
+        var emit: ((SystemSignal) -> Void)?
+        func start(_ needs: Set<SignalSource>, emit: @escaping (SystemSignal) -> Void) { self.emit = emit }
+        func stop() { emit = nil }
+    }
+
+    /// 9.2 (08-14): the pointer that moves on inside a hot corner plans
+    /// nothing new, and leaving it ends the wait.
+    func testAHotCornerPlansOneWakeForEachVisit() {
+        let signals = Signals()
+        var now = 100.0, wakes: [(delay: TimeInterval, work: () -> Void)] = []
+        let monitor = SystemTriggerMonitor(provider: signals, screenFrames: { [CGRect(x: 0, y: 0, width: 1000, height: 800)] },
+                                           clock: { now }, scheduler: { wakes.append((delay: $0, work: $1)) })
+        monitor.registerTriggers([Trigger(name: "Corner", input: .systemEvent(.screenCornerHover(corner: .topLeft, dwellMs: 300)))])
+        defer { monitor.unregisterAll() }
+        func move(_ x: CGFloat, _ y: CGFloat) { signals.emit?(.pointer(CGPoint(x: x, y: y))) }
+        for step in 0..<6 {
+            now += 0.01
+            move(CGFloat(step), 799)
+        }
+        XCTAssertEqual(wakes.count, 1)
+        XCTAssertEqual(wakes[0].delay, 0.305, accuracy: 0.001)
+        move(500, 400)
+        now += 0.05
+        move(2, 799)
+        XCTAssertEqual(wakes.count, 2, "another visit waits anew")
+        // The first visit's wake comes to nothing; the second's is the last.
+        wakes[0].work()
+        XCTAssertEqual(wakes.count, 2)
+        now += 0.4
+        wakes[1].work()
+        move(3, 799)
+        XCTAssertEqual(wakes.count, 2, "it ran and waits for the pointer to leave")
+    }
+
+    func testCornersAndEdgesOfTwoDisplays() {
+        typealias Hover = ScreenHoverRecognizer
+        let screens = [CGRect(x: 0, y: 0, width: 1000, height: 800), CGRect(x: 1000, y: 0, width: 1000, height: 800)]
+        let corners: [(ScreenCorner, CGPoint)] = [(.topLeft, CGPoint(x: 2, y: 797)), (.topRight, CGPoint(x: 997, y: 797)),
+                                                  (.bottomLeft, CGPoint(x: 1003, y: 2)), (.bottomRight, CGPoint(x: 1998, y: 2))]
+        for (corner, point) in corners {
+            for other in ScreenCorner.allCases {
+                XCTAssertEqual(Hover.contains(.corner(other, dwellMs: 0), point: point, screens: screens), other == corner, "\(other) at \(point)")
+            }
+            for edge in ScreenEdge.allCases {
+                XCTAssertFalse(Hover.contains(.edge(edge, dwellMs: 0, minDistance: 5), point: point, screens: screens), "a corner is no edge")
+            }
+        }
+        func edge(_ edge: ScreenEdge, _ x: CGFloat, _ y: CGFloat) -> Bool {
+            Hover.contains(.edge(edge, dwellMs: 0, minDistance: 5), point: CGPoint(x: x, y: y), screens: screens)
+        }
+        XCTAssertTrue(edge(.left, 1, 400))
+        XCTAssertTrue(edge(.top, 500, 799))
+        XCTAssertTrue(edge(.right, 1999, 400))
+        XCTAssertFalse(edge(.right, 999, 400), "the border between the two")
+        XCTAssertFalse(edge(.bottom, 500, 20))
+    }
 }

@@ -280,17 +280,20 @@ struct ScreenHoverRecognizer {
         for frame in screens where frame.insetBy(dx: -1, dy: -1).contains(point) {
             let left = point.x - frame.minX, right = frame.maxX - point.x
             let bottom = point.y - frame.minY, top = frame.maxY - point.y
-            let c = cornerSize
-            let corners: [ScreenCorner: Bool] = [
-                .topLeft: left <= c && top <= c, .topRight: right <= c && top <= c,
-                .bottomLeft: left <= c && bottom <= c, .bottomRight: right <= c && bottom <= c]
             switch zone {
             case .corner(let corner, _):
-                if corners[corner] == true { return true }
+                let isInside: Bool
+                switch corner {
+                case .topLeft: isInside = max(left, top) <= cornerSize
+                case .topRight: isInside = max(right, top) <= cornerSize
+                case .bottomLeft: isInside = max(left, bottom) <= cornerSize
+                case .bottomRight: isInside = max(right, bottom) <= cornerSize
+                }
+                if isInside { return true }
             case .edge(let edge, _, let distance):
                 let d = CGFloat(min(max(distance, 0), 500))
                 // Corners belong to corner triggers.
-                if corners.values.contains(true) { continue }
+                if min(left, right) <= cornerSize, min(bottom, top) <= cornerSize { continue }
                 let near: Bool, probe: CGPoint
                 switch edge {
                 case .left: near = left <= d; probe = CGPoint(x: point.x - d - 2, y: point.y)
@@ -309,8 +312,8 @@ struct ScreenHoverRecognizer {
         for zone in zones {
             if Self.contains(zone, point: point, screens: screens) {
                 if since[zone] == nil { since[zone] = now }
-            } else {
-                since[zone] = nil; fired.remove(zone)
+            } else if !since.isEmpty, since.removeValue(forKey: zone) != nil {
+                fired.remove(zone)
             }
         }
     }

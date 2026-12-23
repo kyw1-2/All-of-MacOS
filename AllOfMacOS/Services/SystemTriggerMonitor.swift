@@ -74,13 +74,14 @@ final class SystemTriggerMonitor {
     private let scheduler: (TimeInterval, @escaping () -> Void) -> Void
     private var tracker = SystemTransitionTracker()
     private var hover = ScreenHoverRecognizer(zones: [])
-    private var hoverGeneration = UUID()
+    /// The dwell a wake is planned for already.
+    private var hoverWake: TimeInterval?
     private var lastFileFire: [String: TimeInterval] = [:]
     /// Minimum gap between firings for one watched path (editors write several times per save).
     static let fileDebounce: TimeInterval = 0.25
 
     init(provider: SystemSignalProvider = LiveSystemSignalProvider(),
-         screenFrames: @escaping () -> [CGRect] = { NSScreen.screens.map(\.frame) },
+         screenFrames: @escaping () -> [CGRect] = { AOMScreenCoords.screenFrames },
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          scheduler: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
              DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work) }) {
@@ -205,10 +206,14 @@ final class SystemTriggerMonitor {
         for zone in hover.poll(now: clock()) {
             fireMatching { Self.hoverZone($0) == zone }
         }
-        guard let deadline = hover.nextDeadline else { return }
-        let generation = UUID(); hoverGeneration = generation
+        // 9.2 (re-review 08-14): one wake for each dwell. The pointer moving
+        // on inside the corner planned another one each time.
+        guard hover.nextDeadline != hoverWake else { return }
+        hoverWake = hover.nextDeadline
+        guard let deadline = hoverWake else { return }
         scheduler(max(0, deadline - clock()) + 0.005) { [weak self] in
-            guard let self, self.hoverGeneration == generation else { return }
+            guard let self, self.hoverWake == deadline else { return }
+            self.hoverWake = nil
             self.pollHover()
         }
     }
@@ -221,7 +226,7 @@ final class SystemTriggerMonitor {
     /// Everything but the clock, which goes on while automations are edited.
     private func stopSources() {
         provider.stop()
-        hoverGeneration = UUID(); hover.reset(); tracker.reset(); lastFileFire.removeAll()
+        hoverWake = nil; hover.reset(); tracker.reset(); lastFileFire.removeAll()
         AOMPowerSourceMonitor.shared.remove(powerSource); powerSource = nil
         observers.forEach { NotificationCenter.default.removeObserver($0); DistributedNotificationCenter.default().removeObserver($0) }
         observers.removeAll()
