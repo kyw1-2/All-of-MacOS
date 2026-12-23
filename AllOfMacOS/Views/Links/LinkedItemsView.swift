@@ -109,7 +109,7 @@ struct LinkedItemsMark: View {
     @ObservedObject private var links = ItemLinks.shared
 
     var body: some View {
-        let count = ItemLinks.related(to: url, in: links.library).count
+        let count = links.linked(to: url).count
         if count > 0 {
             Image(systemName: "link")
                 .font(AOMFont.caption)
@@ -120,9 +120,14 @@ struct LinkedItemsMark: View {
     }
 }
 
-enum LinkedItemsRow {
-    @MainActor @ViewBuilder static func menu(for url: URL) -> some View {
-        let linked = ItemLinks.related(to: url, in: ItemLinks.shared.library)
+/// A view of its own: a row's menu is asked for when it opens.
+struct LinkedItemsMenu: View {
+    let url: URL
+
+    init(_ url: URL) { self.url = url }
+
+    var body: some View {
+        let linked = ItemLinks.shared.linked(to: url)
         if !linked.isEmpty {
             Menu("Linked Items") {
                 ForEach(linked) { item in

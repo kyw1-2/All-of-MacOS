@@ -151,6 +151,7 @@
 - The two-pane browser reads your saved workspaces once, when it opens.
 - The Files page looks up your favorite folders in the background, so one on a sleeping disk or a lost server no longer holds it, and names an excluded app once.
 - Finder's tag names and colors are read once, and again when you rename them in Finder.
+- Rows of recent files find their linked items in a list made when the links change.
 
 **Lighter**
 

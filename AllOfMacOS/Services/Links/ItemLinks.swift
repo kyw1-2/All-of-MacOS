@@ -37,7 +37,10 @@ final class ItemLinks: ObservableObject {
         var links: [Link] = []
     }
 
-    @Published private(set) var library = Library()
+    @Published private(set) var library = Library() { didSet { index = nil } }
+    /// The items linked to each item, by `key`. Made when first asked for after
+    /// the library changed.
+    private var index: [String: [Item]]?
     @Published private(set) var marked: (item: Item, at: Date)?
     @Published var related: [Item] = []
     @Published var relatedTitle = ""
@@ -95,6 +98,28 @@ final class ItemLinks: ObservableObject {
         return library.links.filter { $0.involves(item.id) }
             .sorted { $0.created > $1.created }
             .compactMap { link in link.other(item.id).flatMap { id in library.items.first { $0.id == id } } }
+    }
+
+    /// The same as `related(to:in:)` for every item at once.
+    nonisolated static func index(_ library: Library) -> [String: [Item]] {
+        let items = Dictionary(library.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var linked: [UUID: [Item]] = [:]
+        for link in library.links.sorted(by: { $0.created > $1.created }) {
+            for id in Set([link.a, link.b]) {
+                if let other = link.other(id).flatMap({ items[$0] }) { linked[id, default: []].append(other) }
+            }
+        }
+        return Dictionary(library.items.compactMap { item in linked[item.id].map { (key(string: item.url), $0) } },
+                          uniquingKeysWith: { first, _ in first })
+    }
+
+    /// What a row marks and its menu lists. 9.2 (re-review 10-41): every row
+    /// followed the links of each item's path, twice, each time it was drawn.
+    func linked(to url: URL) -> [Item] {
+        guard !library.links.isEmpty else { return [] }
+        let index = self.index ?? Self.index(library)
+        self.index = index
+        return index[Self.key(url)] ?? []
     }
 
     /// Removes the link and any item no longer linked to anything.

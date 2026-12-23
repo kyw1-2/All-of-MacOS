@@ -915,4 +915,21 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertNil(tags.color(of: "Work"))
         XCTAssertEqual(FinderTags.standard.names, Array(NSWorkspace.shared.fileLabels.dropFirst()))
     }
+
+    /// 10-41: the index says the same as looking through the library.
+    func testLinkedItemsAreFoundByAnIndex() throws {
+        func item(_ url: String) -> ItemLinks.Item { .init(id: UUID(), title: url, url: url, bookmark: nil, added: Date()) }
+        let items = ["file:///tmp/aom92/a.pdf", "https://Example.com/spec#top", "message://%3Cx@y%3E", "file:///tmp/aom92/alone.txt"].map(item)
+        var library = ItemLinks.Library()
+        library = ItemLinks.linking(library, items[0], items[1], now: Date(timeIntervalSince1970: 1))
+        library = ItemLinks.linking(library, items[2], items[0], now: Date(timeIntervalSince1970: 2))
+        library.items.append(items[3])
+        let index = ItemLinks.index(library)
+        for item in items {
+            let url = try XCTUnwrap(URL(string: item.url))
+            XCTAssertEqual(index[ItemLinks.key(url)] ?? [], ItemLinks.related(to: url, in: library), item.url)
+        }
+        XCTAssertEqual(index[ItemLinks.key(URL(fileURLWithPath: "/tmp/aom92/a.pdf"))]?.map(\.title), [items[2].title, items[1].title])
+        XCTAssertNil(index[ItemLinks.key(URL(fileURLWithPath: "/tmp/aom92/alone.txt"))])
+    }
 }

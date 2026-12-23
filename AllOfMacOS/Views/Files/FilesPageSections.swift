@@ -62,7 +62,7 @@ struct FilesFavoriteRow: View {
             .disabled(!exists || FilesPageSamples.enabled)
         Button("Copy Path") { FilesFileActions.copyPaths([URL(fileURLWithPath: path)]) }
         CopyPathAsMenu([URL(fileURLWithPath: path)])
-        LinkedItemsRow.menu(for: URL(fileURLWithPath: path))
+        LinkedItemsMenu(URL(fileURLWithPath: path))
         Divider()
         Button("Move Up") { move(index - 1) }.disabled(index == 0)
         Button("Move Down") { move(index + 1) }.disabled(index >= count - 1)
@@ -879,7 +879,7 @@ struct FilesRecentRow: View {
         Button("Show in Finder") { perform(.reveal) }
         Button("Copy") { perform(.copy) }
         Button("Copy Path") { perform(.copyPath) }
-        LinkedItemsRow.menu(for: file.url)
+        LinkedItemsMenu(file.url)
         if source.scope == .downloads {
             Divider()
             Button("Move to Trash", role: .destructive) { perform(.trash) }
