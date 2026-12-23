@@ -139,7 +139,7 @@ public enum FolderCompare {
             for url in rightNames { rightByKey[key(url.lastPathComponent, ignoresCase: ignoresCase), default: []].append(url) }
             let keys = Set(leftByKey.keys).union(rightByKey.keys).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             for name in keys {
-                if cancelled { return }
+                if cancelled || isCancelled() { cancelled = true; return }
                 let ls = leftByKey[name] ?? [], rs = rightByKey[name] ?? []
                 let id = relative.isEmpty ? name : relative + "/" + name
                 let shown = (ls.first ?? rs.first).map { (display.isEmpty ? "" : display + "/") + $0.lastPathComponent } ?? id
@@ -187,14 +187,14 @@ public enum FolderCompare {
                     if lv.isFolder, volume(lu!) != volumes.0 {
                         items.append(Item(id: id, path: shown, left: lv, right: nil, status: .problem, note: "On another volume; not compared or copied"))
                     } else {
-                        items.append(Item(id: id, path: shown, left: lv.isFolder ? folderTotals(lv) : lv, right: nil, status: .leftOnly,
+                        items.append(Item(id: id, path: shown, left: lv.isFolder ? folderTotals(lv, isCancelled) : lv, right: nil, status: .leftOnly,
                                           note: lv.isLink ? "A link; links aren't copied" : nil, otherParent: r))
                     }
                 case let (nil, rv?):
                     if rv.isFolder, volume(ru!) != volumes.1 {
                         items.append(Item(id: id, path: shown, left: nil, right: rv, status: .problem, note: "On another volume; not compared or copied"))
                     } else {
-                        items.append(Item(id: id, path: shown, left: nil, right: rv.isFolder ? folderTotals(rv) : rv, status: .rightOnly,
+                        items.append(Item(id: id, path: shown, left: nil, right: rv.isFolder ? folderTotals(rv, isCancelled) : rv, status: .rightOnly,
                                           note: rv.isLink ? "A link; links aren't copied" : nil, otherParent: l))
                     }
                 default:
@@ -218,7 +218,7 @@ public enum FolderCompare {
                 items[index].note = "One of the two couldn't be read"
             }
         }
-        guard !cancelled else { return nil }
+        guard !cancelled, !isCancelled() else { return nil }
         return Comparison(left: left, right: right, items: items, ignoresCase: ignoresCase)
     }
 
@@ -240,8 +240,8 @@ public enum FolderCompare {
     /// A folder's files and their total, plus a signature of the tree
     /// (count, bytes, newest change, the folder's own identity) that copying
     /// checks again (7.6, Codex FC01).
-    private static func folderTotals(_ side: Side) -> Side {
-        let tree = treeSignature(side.url)
+    private static func folderTotals(_ side: Side, _ isCancelled: () -> Bool) -> Side {
+        guard let tree = treeSignature(side.url, isCancelled: isCancelled) else { return side }
         var copy = Side(url: side.url, size: tree.bytes, modified: side.modified, isFolder: true, isLink: false,
                         files: tree.files, fingerprint: side.fingerprint)
         copy.signature = tree
@@ -260,26 +260,43 @@ public enum FolderCompare {
     }
 
     static func treeSignature(_ folder: URL) -> TreeSignature {
+        treeSignature(folder, isCancelled: { false }) ?? TreeSignature()
+    }
+
+    /// Nil when stopped. 9.2 (re-review 10-23): asked every 256 items; Stop
+    /// waited for the end of a folder that is on one side only. The way to an
+    /// item's folder is resolved once for all that are in it.
+    static func treeSignature(_ folder: URL, isCancelled: () -> Bool) -> TreeSignature? {
         var signature = TreeSignature(identity: FileTools.anyIdentity(folder))
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
         let device = volume(folder)
-        let base = folder.resolvingSymlinksInPath().standardizedFileURL.path
-        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys, options: [],
+        let base = folder.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys), options: [],
                                                               errorHandler: { _, _ in signature.digest &+= 0x9E37_79B9; return true }) else { return signature }
-        while let url = enumerator.nextObject() as? URL {
-            guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
-            if values.isDirectory == true, values.isSymbolicLink != true, volume(url) != device { enumerator.skipDescendants(); continue }
-            // The parent resolved, the item's own name kept (a link isn't followed).
-            let path = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path + "/" + url.lastPathComponent
-            let relative = path.hasPrefix(base + "/") ? String(path.dropFirst(base.count + 1)) : url.lastPathComponent
-            let modified = values.contentModificationDate?.timeIntervalSince1970 ?? 0
-            var line = "\(relative)|\(values.isDirectory == true ? "d" : values.isSymbolicLink == true ? "l" : "f")|\(values.fileSize ?? 0)|\(modified)"
-            if values.isSymbolicLink == true { line += "|" + ((try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) ?? "?") }
-            signature.digest ^= fnv1a(line)
-            if values.isRegularFile == true {
-                signature.files += 1
-                signature.bytes += Int64(values.fileSize ?? 0)
-                signature.newest = max(signature.newest, modified)
+        var parent: (url: URL, path: String)?
+        var ended = false
+        while !ended {
+            if isCancelled() { return nil }
+            autoreleasepool {
+                for _ in 0..<256 {
+                    guard let url = enumerator.nextObject() as? URL else { ended = true; return }
+                    guard let values = try? url.resourceValues(forKeys: keys) else { continue }
+                    if values.isDirectory == true, values.isSymbolicLink != true, volume(url) != device { enumerator.skipDescendants(); continue }
+                    // The parent resolved, the item's own name kept (a link isn't followed).
+                    let above = url.deletingLastPathComponent()
+                    if parent?.url != above { parent = (above, above.resolvingSymlinksInPath().standardizedFileURL.path + "/") }
+                    let path = (parent?.path ?? "") + url.lastPathComponent
+                    let relative = path.hasPrefix(base) ? String(path.dropFirst(base.count)) : url.lastPathComponent
+                    let modified = values.contentModificationDate?.timeIntervalSince1970 ?? 0
+                    var line = "\(relative)|\(values.isDirectory == true ? "d" : values.isSymbolicLink == true ? "l" : "f")|\(values.fileSize ?? 0)|\(modified)"
+                    if values.isSymbolicLink == true { line += "|" + ((try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) ?? "?") }
+                    signature.digest ^= fnv1a(line)
+                    if values.isRegularFile == true {
+                        signature.files += 1
+                        signature.bytes += Int64(values.fileSize ?? 0)
+                        signature.newest = max(signature.newest, modified)
+                    }
+                }
             }
         }
         return signature
@@ -392,10 +409,13 @@ extension FolderCompare {
                     result.skipped[item.id] = "Changed since the comparison; compare again"
                     continue
                 }
-            } else if let then = source.signature, treeSignature(source.url) != then {
-                result.skipped[item.id] = "The folder changed since the comparison; compare again"
-                continue
-            } else if source.signature == nil {
+            } else if let then = source.signature {
+                guard let now = treeSignature(source.url, isCancelled: isCancelled) else { result.cancelled = true; break }
+                guard now == then else {
+                    result.skipped[item.id] = "The folder changed since the comparison; compare again"
+                    continue
+                }
+            } else {
                 result.skipped[item.id] = "Compare again before copying this folder"
                 continue
             }

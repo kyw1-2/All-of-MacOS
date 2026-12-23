@@ -136,6 +136,7 @@
 - Choosing all files in a big folder in the two-pane browser is quick: what is chosen and whether it may go to the other side is worked out once, not again for each row in view.
 - Dropping many files into the other pane, or onto a server, no longer stops AOM while it looks for names that are taken.
 - Stop ends a backup while it still reads its folders or checks a big file; it waited for the end of both. The row says how many items were read so far, and the bar covers the check after the copying too.
+- Stop in Compare Folders works inside a big folder that is on one side only; it waited for the end of it.
 
 **Lighter**
 

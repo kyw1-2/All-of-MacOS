@@ -629,4 +629,30 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(steps.last?.1, 9, "four copies, one removal, four checks")
         XCTAssertNil(BackupEngine.sha256(source.appendingPathComponent("a.txt"), isCancelled: { true }))
     }
+
+    /// 10-23: Stop is heard inside a folder that is on one side only.
+    func testComparingFoldersStopsInsideAFolder() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("aom-\(UUID().uuidString)", isDirectory: true)
+        let left = root.appendingPathComponent("L"), right = root.appendingPathComponent("R")
+        try fm.createDirectory(at: left.appendingPathComponent("Only/안/깊이"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: right, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        for name in ["Only/a.txt", "Only/안/b.txt", "Only/안/깊이/c.txt", "Only/안/d.txt"] { try Data(name.utf8).write(to: left.appendingPathComponent(name)) }
+
+        let folder = left.appendingPathComponent("Only")
+        XCTAssertNil(FolderCompare.treeSignature(folder, isCancelled: { true }))
+        XCTAssertEqual(FolderCompare.treeSignature(folder, isCancelled: { false }), FolderCompare.treeSignature(folder))
+        XCTAssertEqual(FolderCompare.treeSignature(folder).files, 4)
+
+        let whole = try XCTUnwrap(FolderCompare.compare(left, right))
+        XCTAssertEqual(whole.items.map(\.left?.files), [4])
+        var asked = 0
+        XCTAssertNil(try FolderCompare.compare(left, right, isCancelled: { asked += 1; return asked > 3 }), "a part is no comparison")
+
+        let stopped = FolderCompare.copyMissing(whole.items, direction: .leftToRight, isCancelled: { true })
+        XCTAssertTrue(stopped.cancelled)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: right.path), [])
+        XCTAssertEqual(FolderCompare.copyMissing(whole.items, direction: .leftToRight).copied.count, 1, "the folder is still the one compared")
+    }
 }
