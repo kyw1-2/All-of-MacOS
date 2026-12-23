@@ -118,7 +118,7 @@ class AppState: ObservableObject {
         }
         // Create a backup on startup so there's always a recent copy
         if !preset.triggers.isEmpty {
-            presetManager.saveInBackground(preset)
+            presetManager.saveInBackground(preset, createBackup: PresetManager.backupsEnabled)
         }
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         if WindowTilingPreview.enabled {
