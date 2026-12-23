@@ -28,6 +28,7 @@
 - A changed long press time, drag distance or double-click time for mouse buttons counts from the next click, not after AOM is started again.
 - Adding an automation while its keys were still being recorded ends the recording. All shortcuts were off after it, and the next key pressed in any app was lost.
 - Show Emoji & Symbols and Start Dictation find their menu items in a Mac set to Korean, or any other language, and look for them in the background.
+- Editing automations no longer runs the one of that minute again with each letter, and an automation for every so many minutes goes on counting while you edit and when AOM is turned off and on.
 
 **Windows and displays**
 

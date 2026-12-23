@@ -134,4 +134,24 @@ final class AOM92InputTests: XCTestCase {
         }
         XCTAssertFalse(AppKitMenuTitles.matches("Emoji", emoji))
     }
+
+    func testAScheduleRemembersAcrossRegistrations() {
+        var memory = ScheduleMemory()
+        let morning = UUID(), often = UUID(), start = Date(timeIntervalSince1970: 1_800_000_000)
+        memory.adopt([often: 30], now: start)
+        XCTAssertTrue(memory.runs(morning, at: 540))
+        memory.adopt([often: 30], now: start.addingTimeInterval(20 * 60))
+        XCTAssertFalse(memory.runs(morning, at: 540), "the same minute, edited meanwhile")
+        XCTAssertTrue(memory.runs(morning, at: 540 + 1_440), "the next day")
+        XCTAssertFalse(memory.runs(often, every: 30, now: start.addingTimeInterval(29 * 60)))
+        XCTAssertTrue(memory.runs(often, every: 30, now: start.addingTimeInterval(30 * 60)), "counted on through the edit")
+        // Another interval counts from the change.
+        memory.adopt([often: 10], now: start.addingTimeInterval(35 * 60))
+        XCTAssertFalse(memory.runs(often, every: 10, now: start.addingTimeInterval(44 * 60)))
+        XCTAssertTrue(memory.runs(often, every: 10, now: start.addingTimeInterval(45 * 60)))
+        // Due while AOM was off: from now, not at once.
+        memory.adopt([:], now: start.addingTimeInterval(46 * 60))
+        memory.adopt([often: 10], now: start.addingTimeInterval(120 * 60))
+        XCTAssertFalse(memory.runs(often, every: 10, now: start.addingTimeInterval(121 * 60)))
+    }
 }

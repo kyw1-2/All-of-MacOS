@@ -2,6 +2,44 @@ import AOMCore
 import AppKit
 import IOKit.ps
 
+/// What the scheduled automations did last. 9.2: it outlives a registration.
+/// All of them are registered again when one is edited, letter by letter, and
+/// when AOM is turned off and on; what was forgotten each time ran a 09:00
+/// automation again for every letter typed at 09:00, and an automation for
+/// every 30 minutes counted them from the start.
+struct ScheduleMemory {
+    /// The day and minute a daily or weekly automation last ran, so a tick
+    /// inside the same minute does not repeat it while the next day still
+    /// does. The time of day alone would suppress every later day.
+    private var ranAt: [UUID: Int] = [:]
+    private var counts: [UUID: (minutes: Int, since: Date)] = [:]
+
+    /// The automations registered now that run every so many minutes. One that
+    /// is new, changed, or was due while AOM was off counts from now.
+    mutating func adopt(_ intervals: [UUID: Int], now: Date) {
+        for (id, minutes) in intervals {
+            if let count = counts[id], count.minutes == minutes, now.timeIntervalSince(count.since) < Double(minutes + 1) * 60 { continue }
+            counts[id] = (minutes, now)
+        }
+        counts = counts.filter { intervals[$0.key] != nil || now.timeIntervalSince($0.value.since) < 86_400 }
+    }
+
+    /// Whether one is due in the minute `stamp`; it is only once.
+    mutating func runs(_ id: UUID, at stamp: Int) -> Bool {
+        guard ranAt[id] != stamp else { return false }
+        ranAt[id] = stamp
+        return true
+    }
+
+    mutating func runs(_ id: UUID, every minutes: Int, now: Date) -> Bool {
+        guard minutes > 0 else { return false }
+        guard let count = counts[id] else { counts[id] = (minutes, now); return false }
+        guard now.timeIntervalSince(count.since) >= Double(minutes) * 60 else { return false }
+        counts[id] = (minutes, now)
+        return true
+    }
+}
+
 /// Fires triggers that have no physical input: scheduled times and system
 /// events. This is the AOM counterpart of BTT's Other Triggers section, which
 /// covers everything that is not a trackpad, keyboard, or mouse gesture.
@@ -51,11 +89,7 @@ final class SystemTriggerMonitor {
     }
 
     private var timer: Timer?
-    /// The absolute minute (day-scoped) a daily/weekly entry last fired, so a
-    /// tick inside the same minute does not repeat it while the next day still
-    /// fires. Keying on time-of-day alone would suppress every later day.
-    private var lastFiredMinute: [UUID: Int] = [:]
-    private var lastIntervalFire: [UUID: Date] = [:]
+    private var schedule = ScheduleMemory()
     private var observers: [NSObjectProtocol] = []
     private var workspaceObservers: [NSObjectProtocol] = []
 
@@ -67,7 +101,7 @@ final class SystemTriggerMonitor {
     // MARK: - Registration
 
     func registerTriggers(_ triggers: [Trigger], groups: [ActivationGroup] = []) {
-        unregisterAll()
+        stopSources()
         activationGroups = groups
         entries = triggers.compactMap { trigger in
             guard trigger.isEnabled, case .systemEvent(let kind) = trigger.input,
@@ -78,20 +112,17 @@ final class SystemTriggerMonitor {
                          activationGroupID: trigger.activationGroupID,
                          valueBinding: trigger.valueBinding)
         }
+        // Before the first tick, which would count from itself otherwise.
+        schedule.adopt(Dictionary(entries.compactMap { entry -> (UUID, Int)? in
+            switch entry.kind {
+            case .everyMinutes(let interval), .everyMinutesInWindow(let interval, _): return (entry.id, interval)
+            default: return nil
+            }
+        }, uniquingKeysWith: { first, _ in first }), now: Date())
+        startTimerIfNeeded()
         guard !entries.isEmpty else { return }
 
         runningBundleIDs = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        // Anchor interval entries now. Recording it lazily on the first tick
-        // would restart the period on every tick, so the entry would never
-        // reach its interval.
-        let anchor = Date()
-        for entry in entries {
-            switch entry.kind {
-            case .everyMinutes, .everyMinutesInWindow: lastIntervalFire[entry.id] = anchor
-            default: break
-            }
-        }
-        startTimerIfNeeded()
         installObserversIfNeeded()
         installSignalSources()
     }
@@ -183,17 +214,20 @@ final class SystemTriggerMonitor {
     }
 
     func unregisterAll() {
+        stopSources()
+        timer?.invalidate(); timer = nil
+    }
+
+    /// Everything but the clock, which goes on while automations are edited.
+    private func stopSources() {
         provider.stop()
         hoverGeneration = UUID(); hover.reset(); tracker.reset(); lastFileFire.removeAll()
         AOMPowerSourceMonitor.shared.remove(powerSource); powerSource = nil
-        timer?.invalidate(); timer = nil
         observers.forEach { NotificationCenter.default.removeObserver($0); DistributedNotificationCenter.default().removeObserver($0) }
         observers.removeAll()
         workspaceObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
         workspaceObservers.removeAll()
         entries.removeAll()
-        lastFiredMinute.removeAll()
-        lastIntervalFire.removeAll()
     }
 
     // MARK: - Scheduled triggers
@@ -208,7 +242,8 @@ final class SystemTriggerMonitor {
     }
 
     private func startTimerIfNeeded() {
-        guard needsTimer else { return }
+        guard needsTimer else { timer?.invalidate(); timer = nil; return }
+        guard timer == nil else { return }
         // 20s is frequent enough that a minute boundary is never missed, and
         // cheap enough to leave running for a whole session.
         let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in self?.tick() }
@@ -219,7 +254,7 @@ final class SystemTriggerMonitor {
         tick()
     }
 
-    /// Called on a timer and once at registration. Evaluates the clock against
+    /// Called on a timer and once when it starts. Evaluates the clock against
     /// every scheduled entry.
     func tick(now: Date = Date()) {
         let calendar = Calendar.current
@@ -234,31 +269,16 @@ final class SystemTriggerMonitor {
         for entry in entries {
             switch entry.kind {
             case .daily(let h, let m):
-                guard h == hour, m == minute else { continue }
-                let stamp = dayStamp * 1440 + minuteStamp
-                guard lastFiredMinute[entry.id] != stamp else { continue }
-                lastFiredMinute[entry.id] = stamp
+                guard h == hour, m == minute, schedule.runs(entry.id, at: dayStamp * 1440 + minuteStamp) else { continue }
                 fire(entry, reason: "daily \(String(format: "%02d:%02d", h, m))")
 
             case .weekly(let days, let h, let m):
-                guard days.contains(weekday), h == hour, m == minute else { continue }
-                let stamp = dayStamp * 1440 + minuteStamp
-                guard lastFiredMinute[entry.id] != stamp else { continue }
-                lastFiredMinute[entry.id] = stamp
+                guard days.contains(weekday), h == hour, m == minute, schedule.runs(entry.id, at: dayStamp * 1440 + minuteStamp) else { continue }
                 fire(entry, reason: "weekly")
 
             case .everyMinutes(let interval), .everyMinutesInWindow(let interval, _):
                 if case .everyMinutesInWindow(_, let window) = entry.kind, !window.contains(now) { continue }
-                guard interval > 0 else { continue }
-                // The anchor is set at registration, so a missing entry means
-                // this trigger was added without one; adopt now and wait a
-                // full period rather than firing immediately.
-                guard let last = lastIntervalFire[entry.id] else {
-                    lastIntervalFire[entry.id] = now
-                    continue
-                }
-                guard now.timeIntervalSince(last) >= Double(interval) * 60 else { continue }
-                lastIntervalFire[entry.id] = now
+                guard schedule.runs(entry.id, every: interval, now: now) else { continue }
                 fire(entry, reason: "every \(interval)m")
 
             default:
