@@ -167,8 +167,8 @@ struct AnnotationCanvasDropDelegate: DropDelegate {
         }
         if let provider = info.itemProviders(for: [.fileURL]).first {
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url, let entry = AnnotationEditorControllerBridge.entry(at: url) else { return }
-                DispatchQueue.main.async { deliver(entry.image, entry.scale) }
+                guard let url, let file = AnnotationImageFile.read(url) else { return }
+                DispatchQueue.main.async { deliver(file.image, file.scale) }
             }
             return true
         }
@@ -185,14 +185,25 @@ struct AnnotationCanvasDropDelegate: DropDelegate {
     }
 }
 
-/// Off-main image loading for drops (the controller's helper is main-actor free).
-enum AnnotationEditorControllerBridge {
-    static func entry(at url: URL) -> (image: CGImage, scale: CGFloat)? {
+/// A picture file as the editor takes it, within its limits and unpacked, so
+/// that the first drawing doesn't have to. For any thread.
+struct AnnotationImageFile: @unchecked Sendable {
+    let image: CGImage
+    /// By the file's DPI, so a Retina PNG opens at its on-screen size.
+    let scale: CGFloat
+
+    static func read(_ url: URL) -> AnnotationImageFile? {
         guard url.isFileURL,
+              let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true, (values.fileSize ?? Int.max) <= 200_000_000,
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let dpi = (props?[kCGImagePropertyDPIWidth] as? Double) ?? 72
-        return (image, CGFloat(max(1, min(4, (dpi / 72).rounded()))))
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= 32768, height <= 32768,
+              Int64(width) * Int64(height) <= 100_000_000,
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
+        let dpi = (properties[kCGImagePropertyDPIWidth] as? Double) ?? 72
+        return AnnotationImageFile(image: image, scale: CGFloat(max(1, min(4, (dpi / 72).rounded()))))
     }
 }

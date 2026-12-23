@@ -69,23 +69,28 @@ extension AnnotationEditorView {
         let panel = AOMFilePicker.open(folders: false, multiple: false, types: [.image], message: "Choose an image, then where to place it.",
                                        prompt: "Add Screenshot")
         panel.begin { response in
-            guard response == .OK, let url = panel.url,
-                  let entry = AnnotationEditorController.entry(fromImageAt: url) else {
-                if response == .OK { status = "Could not add that image." }
-                return
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in
+                guard let entry = await AnnotationEditorController.reading(imageAt: url) else {
+                    status = "Could not add that image."
+                    return
+                }
+                placementRequest = AnnotationPlacementRequest(image: entry.image, scale: entry.scale)
             }
-            placementRequest = AnnotationPlacementRequest(image: entry.image, scale: entry.scale)
         }
     }
 
     func dragProvider() -> NSItemProvider {
         guard let image = renderedImage() else { return NSItemProvider() }
-        let bitmap = NSBitmapImageRep(cgImage: image)
-        guard let data = bitmap.representation(using: .png, properties: [:]) else { return NSItemProvider() }
         let provider = NSItemProvider()
         provider.suggestedName = capture.displayName + " Edited.png"
+        // 9.2: the PNG is made when something takes it. The drag began only
+        // after a large picture had been packed on the main thread.
         provider.registerDataRepresentation(forTypeIdentifier: "public.png", visibility: .all) { completion in
-            completion(data, nil)
+            Self.exportQueue.async {
+                let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+                completion(data, data == nil ? CocoaError(.fileWriteUnknown) : nil)
+            }
             return nil
         }
         return provider

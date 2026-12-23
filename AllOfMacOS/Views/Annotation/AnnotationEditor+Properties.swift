@@ -323,11 +323,13 @@ extension AnnotationEditorView {
                                        message: "Choose an image to add as a layer you can move, resize and rotate.", prompt: "Insert")
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            guard let entry = AnnotationEditorController.entry(fromImageAt: url) else {
-                status = "Could not add that image."
-                return
+            Task { @MainActor in
+                guard let entry = await AnnotationEditorController.reading(imageAt: url) else {
+                    status = "Could not add that image."
+                    return
+                }
+                insertImageLayer(entry.image, imageScale: entry.scale)
             }
-            insertImageLayer(entry.image, imageScale: entry.scale)
         }
     }
 

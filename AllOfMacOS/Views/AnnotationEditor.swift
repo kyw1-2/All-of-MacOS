@@ -78,11 +78,13 @@ final class AnnotationEditorController {
             openProject(at: url)
             return
         }
-        guard let entry = Self.entry(fromImageAt: url) else {
-            GestureHUD.shared.show(title: "Could Not Open", detail: url.lastPathComponent)
-            return
+        Task {
+            guard let entry = await Self.reading(imageAt: url) else {
+                GestureHUD.shared.show(title: "Could Not Open", detail: url.lastPathComponent)
+                return
+            }
+            open(capture: entry, url: nil)
         }
-        open(capture: entry, url: nil)
     }
 
     /// CleanShot "Open from Clipboard".
@@ -95,23 +97,19 @@ final class AnnotationEditorController {
     }
 
     static func entry(fromImageAt url: URL) -> CaptureHistoryEntry? {
-        guard url.isFileURL,
-              let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-              values.isRegularFile == true, (values.fileSize ?? Int.max) <= 200_000_000,
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int,
-              width > 0, height > 0, width <= 32768, height <= 32768,
-              Int64(width) * Int64(height) <= 100_000_000,
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        // Honour the file's DPI so a Retina PNG opens at its on-screen size.
-        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let dpi = (props?[kCGImagePropertyDPIWidth] as? Double) ?? 72
-        let scale = max(1, min(4, (dpi / 72).rounded()))
-        return CaptureHistoryEntry(image: image, kind: .area, capturedAt: Date(),
-                                   windowTitle: url.deletingPathExtension().lastPathComponent,
-                                   fileURL: nil, scale: CGFloat(scale))
+        AnnotationImageFile.read(url).map { entry($0, from: url) }
+    }
+
+    /// The same with the reading and unpacking off the main thread.
+    static func reading(imageAt url: URL) async -> CaptureHistoryEntry? {
+        let file = await Task.detached(priority: .userInitiated) { AnnotationImageFile.read(url) }.value
+        return file.map { entry($0, from: url) }
+    }
+
+    private static func entry(_ file: AnnotationImageFile, from url: URL) -> CaptureHistoryEntry {
+        CaptureHistoryEntry(image: file.image, kind: .area, capturedAt: Date(),
+                            windowTitle: url.deletingPathExtension().lastPathComponent,
+                            fileURL: nil, scale: file.scale)
     }
 
     static func entryFromPasteboard(_ pasteboard: NSPasteboard) -> CaptureHistoryEntry? {

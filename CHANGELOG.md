@@ -162,6 +162,7 @@
 - The Headphone EQ card follows its curves and the output. Every setting saved anywhere in AOM had it read both again.
 - A capture without a background is drawn straight in the annotation editor, not through a second picture of its size, and Undo keeps what was worked out from a crop that didn’t change.
 - The annotation editor keeps up with its sliders, with typing and with the arrow keys on a large capture: only what they change is drawn until they rest. Each step drew the whole document at full size, its shadow included.
+- A picture file you open, drop or pin is read and unpacked in the background, and a large capture starts to drag out of the editor at once: its PNG is made when an app takes it.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

@@ -490,7 +490,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 Task { @MainActor in
                     for file in request.files {
                         if request.mode == .annotate { self.openLocalDocument(file) }
-                        else if let entry = AnnotationEditorController.entry(fromImageAt: file) {
+                        else if let entry = await AnnotationEditorController.reading(imageAt: file) {
                             PinnedScreenshotController.shared.pin(entry: entry, url: file)
                         }
                     }

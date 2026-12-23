@@ -31,9 +31,9 @@ final class PinnedScreenshotController {
         let panel = AOMFilePicker.open(multiple: true, types: [.png, .jpeg, .heic, .tiff, .webP, .gif, .bmp], prompt: "Pin")
         AOMOverlayActivation.begin(panel) { [weak self] response in
             guard response == .OK else { return }
-            MainActor.assumeIsolated {
+            Task { @MainActor in
                 for url in panel.urls {
-                    guard let entry = AnnotationEditorController.entry(fromImageAt: url) else {
+                    guard let entry = await AnnotationEditorController.reading(imageAt: url) else {
                         GestureHUD.shared.show(title: "Could Not Pin", detail: url.lastPathComponent)
                         continue
                     }
