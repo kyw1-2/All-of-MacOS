@@ -493,4 +493,20 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(FilesDialogTracker.laterLooks(after: kAXFocusedWindowChangedNotification), [0.25])
         XCTAssertEqual(FilesDialogTracker.laterLooks(after: kAXWindowMovedNotification), [])
     }
+
+    /// 10-26: reading the same files again is no news.
+    @MainActor func testRecentFilesArePublishedOnlyWhenTheyDiffer() {
+        let model = FilesRecentModel(), now = Date()
+        var news = 0
+        let heard = model.objectWillChange.sink { news += 1 }
+        let files = (0..<20).map { FilesRecentFile(url: URL(fileURLWithPath: "/d/\($0)"), added: now.addingTimeInterval(Double(-$0) * 7_200), isFolder: false) }
+        XCTAssertTrue(model.take { $0.show(files, now: now) })
+        XCTAssertEqual(model.downloads.count, 12)
+        XCTAssertEqual(model.downloadsToday, 13, "in 24 hours")
+        XCTAssertFalse(model.take { $0.show(files, now: now) })
+        XCTAssertEqual(news, 1)
+        XCTAssertTrue(model.take { $0.show(nil, now: now) })
+        XCTAssertFalse(model.downloadsReadable)
+        heard.cancel()
+    }
 }

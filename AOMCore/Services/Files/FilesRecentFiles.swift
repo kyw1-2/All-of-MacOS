@@ -111,19 +111,32 @@ public enum FilesRecentScanner {
 public final class FilesRecentModel: ObservableObject {
     public static let shared = FilesRecentModel()
 
-    @Published public private(set) var downloads: [FilesRecentFile] = []
-    @Published public private(set) var screenshots: [FilesRecentFile] = []
-    @Published public private(set) var downloadsFolder: URL
-    @Published public private(set) var screenshotFolder: URL
-    /// True after the first read finished (until then the page shows "…").
-    @Published public private(set) var loaded = false
-    /// Downloads added in the last 24 hours (the Workspace tile's count).
-    @Published public private(set) var downloadsToday = 0
-    /// The last read of Downloads succeeded (privacy settings allow it).
-    @Published public private(set) var downloadsReadable = false
+    /// What the reads found: one value, published only when it differs. 9.2
+    /// (re-review 10-26): it was six, so a file still being downloaded drew the
+    /// whole Files page anew several times for each part that arrived.
+    struct Found: Equatable {
+        var downloads: [FilesRecentFile] = []
+        var downloadsToday = 0
+        var downloadsReadable = false
+        var screenshots: [FilesRecentFile] = []
+        var screenshotFolder: URL
+        var loaded = false
+    }
 
-    static let downloadLimit = 12
-    static let screenshotLimit = 12
+    @Published private(set) var found: Found
+    public let downloadsFolder: URL
+    public var downloads: [FilesRecentFile] { found.downloads }
+    public var screenshots: [FilesRecentFile] { found.screenshots }
+    public var screenshotFolder: URL { found.screenshotFolder }
+    /// True after the first read finished (until then the page shows "…").
+    public var loaded: Bool { found.loaded }
+    /// Downloads added in the last 24 hours (the Workspace tile's count).
+    public var downloadsToday: Int { found.downloadsToday }
+    /// The last read of Downloads succeeded (privacy settings allow it).
+    public var downloadsReadable: Bool { found.downloadsReadable }
+
+    nonisolated static let downloadLimit = 12
+    nonisolated static let screenshotLimit = 12
     private var watchers: [DispatchSourceFileSystemObject] = []
     private var watching = 0
     private var refreshTask: Task<Void, Never>?
@@ -133,7 +146,17 @@ public final class FilesRecentModel: ObservableObject {
         let home = FileManager.default.homeDirectoryForCurrentUser
         downloadsFolder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? home.appendingPathComponent("Downloads", isDirectory: true)
-        screenshotFolder = home.appendingPathComponent("Desktop", isDirectory: true)
+        found = Found(screenshotFolder: home.appendingPathComponent("Desktop", isDirectory: true))
+    }
+
+    /// Changes what was found; an equal value is no news. Tells whether it differed.
+    @discardableResult
+    func take(_ change: (inout Found) -> Void) -> Bool {
+        var next = found
+        change(&next)
+        guard next != found else { return false }
+        found = next
+        return true
     }
 
     /// Starts watching while a view shows the lists; balanced by `endWatching`.
@@ -149,43 +172,49 @@ public final class FilesRecentModel: ObservableObject {
 
     public func refresh() {
         refreshTask?.cancel()
-        screenshotFolder = FilesRecentScanner.screenshotFolder(preference: AOMAppHooks.systemPreference,
-                                                               home: FileManager.default.homeDirectoryForCurrentUser)
+        let shotsURL = FilesRecentScanner.screenshotFolder(preference: AOMAppHooks.systemPreference,
+                                                           home: FileManager.default.homeDirectoryForCurrentUser)
+        take { $0.screenshotFolder = shotsURL }
         let downloadsURL = downloadsFolder
-        let shotsURL = screenshotFolder
-        let downloadLimit = Self.downloadLimit
-        let screenshotLimit = Self.screenshotLimit
-        refreshTask = Task { [weak self] in
-            let result = await Task.detached(priority: .utility) { () -> ([FilesRecentFile]?, [FilesRecentFile], Int) in
-                let downloads = FilesRecentScanner.read(downloadsURL, limit: 200)
-                let dayAgo = Date().addingTimeInterval(-86_400)
-                let today = (downloads ?? []).filter { $0.added >= dayAgo }.count
-                let candidates = FilesRecentScanner.newest(in: shotsURL, limit: 400) { url in
-                    FilesRecentScanner.screenshotExtensions.contains(url.pathExtension.lowercased())
-                }
-                // Newest first, so Spotlight is asked only until the list is full.
-                var shots: [FilesRecentFile] = []
-                for file in candidates where shots.count < screenshotLimit {
-                    if FilesRecentScanner.isScreenshot(file.url) { shots.append(file) }
-                }
-                return (downloads.map { Array($0.prefix(downloadLimit)) }, shots, today)
-            }.value
+        refreshTask = Task(priority: .utility) { [weak self] in
+            let downloads = await Self.readDownloads(downloadsURL)
+            let shots = await Self.readScreenshots(shotsURL)
             guard let self, !Task.isCancelled else { return }
-            self.downloads = result.0 ?? []
-            self.downloadsReadable = result.0 != nil
-            self.screenshots = result.1
-            self.downloadsToday = result.2
-            self.loaded = true
-            self.onChange?()
+            let differs = self.take {
+                $0.show(downloads)
+                $0.screenshots = shots
+                $0.loaded = true
+            }
+            if differs { self.onChange?() }
         }
+    }
+
+    // Off the main thread, and part of the task that asks: ending it ends them.
+    nonisolated private static func readDownloads(_ folder: URL) async -> [FilesRecentFile]? {
+        FilesRecentScanner.read(folder, limit: 200)
+    }
+
+    nonisolated private static func readScreenshots(_ folder: URL) async -> [FilesRecentFile] {
+        guard !Task.isCancelled else { return [] }
+        let candidates = FilesRecentScanner.newest(in: folder, limit: 400) { url in
+            FilesRecentScanner.screenshotExtensions.contains(url.pathExtension.lowercased())
+        }
+        // Newest first, so Spotlight is asked only until the list is full.
+        var shots: [FilesRecentFile] = []
+        for file in candidates where shots.count < screenshotLimit && !Task.isCancelled {
+            if FilesRecentScanner.isScreenshot(file.url) { shots.append(file) }
+        }
+        return shots
     }
 
     /// Reads Downloads now, for the status menu (bounded by the folder size).
     public func downloadsNow(limit: Int = 10) -> [FilesRecentFile] {
         let read = FilesRecentScanner.read(downloadsFolder, limit: limit)
-        downloadsReadable = read != nil
         let items = read ?? []
-        downloads = Array(items.prefix(Self.downloadLimit))
+        take {
+            $0.downloadsReadable = read != nil
+            $0.downloads = Array(items.prefix(Self.downloadLimit))
+        }
         return items
     }
 
@@ -220,5 +249,15 @@ public final class FilesRecentModel: ObservableObject {
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.refresh() } }
         pendingRefresh = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+    }
+}
+
+extension FilesRecentModel.Found {
+    /// `read`: the newest files of Downloads, or nil when they can't be read.
+    mutating func show(_ read: [FilesRecentFile]?, now: Date = Date()) {
+        let files = read ?? [], dayAgo = now.addingTimeInterval(-86_400)
+        downloads = Array(files.prefix(FilesRecentModel.downloadLimit))
+        downloadsToday = files.filter { $0.added >= dayAgo }.count
+        downloadsReadable = read != nil
     }
 }
