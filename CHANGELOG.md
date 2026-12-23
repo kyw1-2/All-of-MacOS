@@ -54,6 +54,7 @@
 - Dim Behind Front Window follows the front window as you drag it, and no longer lists every window on the screen three times a second. The app in front tells when its window moves; an overlay for a 4K display took 33 MB and takes none now.
 - With Swipe on Title Bars on, scrolling asks macOS which window is under the pointer at most once a second instead of each time two fingers touch.
 - Saving, previewing and restoring Saved Windows, Gather Windows and Side by Side ask all apps for their windows at the same time, away from the main thread. One app that hangs no longer holds up AOM for seconds.
+- Changing a display's resolution reads its list of modes once instead of three times; the Displays menu reads it once for all its entries.
 
 **Clipboard**
 

@@ -554,17 +554,20 @@ public enum DisplayControlService {
                         pointHeight: Int,
                         refreshRate: Double? = nil,
                         hiDPI: Bool? = nil) -> Bool {
-        guard canReturnToCurrentMode(id) else {
-            displayLog.notice("Refusing mode change: current mode is not re-selectable")
-            return false
+        // 9.2 (re-review 09-15): checked, chosen and applied from one reading of
+        // the modes; it was three.
+        readingModesOnce {
+            guard canReturnToCurrentMode(id) else {
+                displayLog.notice("Refusing mode change: current mode is not re-selectable")
+                return false
+            }
+            let candidates = modes(id).filter { $0.pointWidth == pointWidth && $0.pointHeight == pointHeight }
+            let match = candidates.min { lhs, rhs in
+                score(lhs, refreshRate: refreshRate, hiDPI: hiDPI) < score(rhs, refreshRate: refreshRate, hiDPI: hiDPI)
+            }
+            guard let target = match else { return false }
+            return apply(target, to: id)
         }
-        let candidates = modes(id).filter { $0.pointWidth == pointWidth && $0.pointHeight == pointHeight }
-        guard !candidates.isEmpty else { return false }
-        let match = candidates.min { lhs, rhs in
-            score(lhs, refreshRate: refreshRate, hiDPI: hiDPI) < score(rhs, refreshRate: refreshRate, hiDPI: hiDPI)
-        }
-        guard let target = match else { return false }
-        return apply(target, to: id)
     }
 
     private static func score(_ option: DisplayModeOption, refreshRate: Double?, hiDPI: Bool?) -> Int {
@@ -578,8 +581,8 @@ public enum DisplayControlService {
     }
 
     /// CoreGraphics invalidates a CGDisplayMode obtained before a configuration
-    /// change, so the target is always re-enumerated and matched on every field
-    /// immediately before use. Reusing a saved mode returns kCGErrorIllegalArgument
+    /// change, so the target comes from the modes read for this very change and is
+    /// matched on every field. Reusing a saved mode returns kCGErrorIllegalArgument
     /// (1000) and silently leaves the display in its previous mode.
     private static func apply(_ option: DisplayModeOption, to id: CGDirectDisplayID) -> Bool {
         guard let target = allModes(id).first(where: {
