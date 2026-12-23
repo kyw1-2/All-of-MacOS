@@ -884,4 +884,24 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual([same.changing, same.problems], [3, 2], "one name can be given once")
         XCTAssertEqual(BatchRenameSheet.Preview().rows.count, 0)
     }
+
+    /// 10-22: what is a favourite follows each change of the list, by any spelling.
+    @MainActor func testFavoritesAreKnownByTheirKeys() throws {
+        let root = try folder(), real = root.appendingPathComponent("Real"), link = root.appendingPathComponent("Link")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM92-\(UUID().uuidString)"))
+        let settings = FilesSettings(defaults: defaults)
+        XCTAssertFalse(settings.isFavorite(real.path))
+        settings.addFavorite(link)
+        XCTAssertTrue(settings.isFavorite(real.path))
+        XCTAssertTrue(settings.isFavorite(link.path))
+        XCTAssertTrue(settings.isFavorite(key: FilesPath.key(real.path)))
+        let count = settings.favorites.count
+        settings.addFavorite(real)
+        XCTAssertEqual(settings.favorites.count, count, "one folder, once")
+        settings.removeFavorite(link.path)
+        XCTAssertFalse(settings.isFavorite(real.path))
+        XCTAssertEqual(FilesFolderEntry(path: real.path, source: .recent).name, "Real")
+    }
 }

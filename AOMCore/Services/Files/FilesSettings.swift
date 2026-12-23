@@ -47,7 +47,17 @@ public final class FilesSettings: ObservableObject {
     /// ⌘⌥1–9 jump to the first nine favourites while a dialog is open.
     @Published public var favoriteShortcuts: Bool { didSet { store(favoriteShortcuts, Key.shortcuts) } }
     /// Folder paths in the person's order.
-    @Published public var favorites: [String] { didSet { defaults.set(favorites, forKey: Key.favorites); changed() } }
+    @Published public var favorites: [String] {
+        didSet {
+            favoriteKeys = Self.keys(favorites)
+            defaults.set(favorites, forKey: Key.favorites)
+            changed()
+        }
+    }
+    /// `FilesPath.key` of each favourite. 9.2 (re-review 10-22): made when they
+    /// change. Every row of the dialog helper followed the links of all of them.
+    private lazy var favoriteKeys = Self.keys(favorites)
+    private static func keys(_ paths: [String]) -> Set<String> { Set(paths.map { FilesPath.key($0) }) }
     /// Bundle identifiers where neither the dialog panel nor the shake shelf appears.
     @Published public var excludedApps: [String] { didSet { defaults.set(excludedApps, forKey: Key.excludedApps); changed() } }
     /// Shaking the pointer while dragging files opens the Drop Shelf (off until turned on).
@@ -108,7 +118,7 @@ public final class FilesSettings: ObservableObject {
 
     public func addFavorite(_ folder: URL) {
         let key = FilesPath.key(folder.path)
-        guard !favorites.contains(where: { FilesPath.key($0) == key }) else { return }
+        guard !isFavorite(key: key) else { return }
         favorites.append(key)
     }
 
@@ -117,10 +127,10 @@ public final class FilesSettings: ObservableObject {
         favorites.removeAll { FilesPath.key($0) == key }
     }
 
-    public func isFavorite(_ path: String) -> Bool {
-        let key = FilesPath.key(path)
-        return favorites.contains { FilesPath.key($0) == key }
-    }
+    public func isFavorite(_ path: String) -> Bool { isFavorite(key: FilesPath.key(path)) }
+
+    /// The same for a path that came out of `FilesPath.key`; asks nothing of the disk.
+    public func isFavorite(key: String) -> Bool { favoriteKeys.contains(key) }
 
     public func moveFavorite(from source: Int, to destination: Int) {
         guard favorites.indices.contains(source), destination >= 0, destination <= favorites.count else { return }

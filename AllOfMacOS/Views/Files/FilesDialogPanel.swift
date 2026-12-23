@@ -260,16 +260,7 @@ struct FilesDialogPanelView: View {
         .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control))
         .disabled(model.busy)
         .help(entry.path)
-        .contextMenu {
-            Button("Show in Finder") { FilesFileActions.reveal([URL(fileURLWithPath: entry.path)]) }
-            Button("Copy Path") { FilesFileActions.copyPaths([URL(fileURLWithPath: entry.path)]) }
-            CopyPathAsMenu([URL(fileURLWithPath: entry.path)])
-            if entry.source == .favorite {
-                Button("Remove from Favorites", role: .destructive) { FilesSettings.shared.removeFavorite(entry.path) }
-            } else if !FilesSettings.shared.isFavorite(entry.path) {
-                Button("Add to Favorites") { FilesSettings.shared.addFavorite(URL(fileURLWithPath: entry.path)) }
-            }
-        }
+        .contextMenu { FilesDialogRowMenu(entry: entry) }
         .accessibilityLabel("Go to \(entry.name)")
         .accessibilityHint(FilesPath.abbreviated(entry.path))
         .accessibilityValue(shortcut ?? "")
@@ -324,5 +315,21 @@ struct FilesDialogPanelView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+private struct FilesDialogRowMenu: View {
+    let entry: FilesFolderEntry
+
+    var body: some View {
+        let folder = URL(fileURLWithPath: entry.path, isDirectory: true)
+        Button("Show in Finder") { FilesFileActions.reveal([folder]) }
+        Button("Copy Path") { FilesFileActions.copyPaths([folder]) }
+        CopyPathAsMenu([folder])
+        if entry.source == .favorite {
+            Button("Remove from Favorites", role: .destructive) { FilesSettings.shared.removeFavorite(entry.path) }
+        } else if !FilesSettings.shared.isFavorite(key: entry.path) {
+            Button("Add to Favorites") { FilesSettings.shared.addFavorite(folder) }
+        }
     }
 }

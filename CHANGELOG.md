@@ -147,6 +147,7 @@
 - Folder Rules' list of handled files is a tenth of its size: it kept each rule's conditions beside every file. The old list is taken over.
 - A large archive stays quick while you type its password or pick files in it: its totals are counted once.
 - Batch Rename works its new names out in the background, so typing stays quick with thousands of files.
+- The Open and Save dialog helper asks the disk for each folder's name once and no longer follows every favorite's links for each row.
 
 **Lighter**
 

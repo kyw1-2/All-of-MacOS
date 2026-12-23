@@ -6,15 +6,25 @@ public struct FilesFolderEntry: Identifiable, Equatable {
         case finder, favorite, recent, newestFile, clipboard
     }
 
+    /// As `FilesPath.key` gives it.
     public let path: String
     public let source: Source
+    /// As the Finder shows it; asked of the disk once.
+    public let name: String
     /// When it became recent (a jump, or the newest file's date added).
     public var date: Date?
     /// One line under the name: "Has report.pdf", "Front Finder window".
     public var detail: String?
 
     public var id: String { "\(source.rawValue):\(path)" }
-    public var name: String { FilesPath.displayName(path) }
+
+    init(path: String, source: Source, date: Date? = nil, detail: String? = nil) {
+        self.path = path
+        self.source = source
+        self.date = date
+        self.detail = detail
+        name = FilesPath.displayName(path)
+    }
 }
 
 /// A folder the dialog helper jumped to.
