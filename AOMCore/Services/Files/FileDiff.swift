@@ -163,10 +163,13 @@ public enum TextDiff {
 }
 
 public enum ImageDiff {
+    /// One for all pictures: making it sets Metal up (9.2, re-review 10-29).
+    private static let context = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
+
     /// The two images' absolute difference (black = same), the second scaled
     /// onto the first's size, and the share of pixels that differ.
     public static func difference(_ first: CGImage, _ second: CGImage, threshold: Double = 0.02) -> (image: CGImage, changed: Double)? {
-        let context = CIContext(options: [.useSoftwareRenderer: false])
+        defer { context.clearCaches() }
         let a = CIImage(cgImage: first)
         var b = CIImage(cgImage: second)
         if b.extent.size != a.extent.size {
