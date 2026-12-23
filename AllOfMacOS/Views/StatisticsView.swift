@@ -7,6 +7,7 @@ import SwiftUI
 struct StatisticsView: View {
     @FocusState private var chartFocused: Bool
     @State private var projection = ActivityProjection()
+    @State private var recapSource = AOMRecapSource()
     /// Observed through `observation`: GestureStatistics publishes on every
     /// detection, which a hidden Activity page must not render.
     let stats = GestureStatistics.shared
@@ -254,8 +255,8 @@ struct StatisticsView: View {
                                  width: CGFloat, hasInputs: Bool, hasLog: Bool) -> some View {
         let figures = snapshot.figures
         let series = snapshot.series
-        let runs = stats.events.filter(\.fired).map(\.timestamp)
-        let recap = AOMRecapSource.recap(runs: runs, now: now)
+        let week = recapSource.week(now: now)
+        let recap = week.recap
         return AOMPage {
             // 9.0-h (spec §7): this week's poster, then what ran hour by
             // hour, then the log of the chosen hour or period. The period
@@ -265,7 +266,7 @@ struct StatisticsView: View {
                     toast.show(saved ? "Saved the poster" : "Couldn't save the poster")
                 }
             }
-            whatRanSection(AOMRecap.heat(runs: runs, now: now), now: now)
+            whatRanSection(week.heat, now: now)
             if series.buckets.isEmpty, heatHour == nil {
                 if logRunsOnly || !hasInputs { noRuns(figures, hasInputs: hasInputs) }
             }

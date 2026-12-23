@@ -140,7 +140,6 @@ struct AOMRecapHeatmap: View {
     let heat: AOMRecap.Heat
     let now: Date
     @Binding var chosen: Date?
-    @Environment(\.aomContrast) private var contrast
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
@@ -175,35 +174,52 @@ struct AOMRecapHeatmap: View {
         let count = heat.counts[day][hour]
         let start = heat.start(day: day, hour: hour)
         let selected = start != nil && start == chosen
-        let future = start.map { $0 > now } ?? true
-        let label = Self.cellLabel(start: start, count: count)
-        let side = Self.dot(count: count, busiest: heat.busiest)
-        return Button {
-            chosen = selected ? nil : start
-        } label: {
-            ZStack {
-                if count > 0 {
-                    Circle().fill(AOMTint.rose.tile)
-                } else {
-                    Circle().fill(AOMColor.textGuide.opacity(future ? 0.10 : contrast == .increased ? 0.6 : 0.28))
-                }
-            }
-            .frame(width: side, height: side)
-            .overlay {
-                if selected {
-                    Circle().strokeBorder(AOMColor.text, lineWidth: AOMSize.boardRule)
-                        .frame(width: AOMSize.recapHeatCell, height: AOMSize.recapHeatCell)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: AOMSize.recapHeatCell + AOMSpace.x0_5)
-            .contentShape(Rectangle())
+        return Cell(start: start, count: count, side: Self.dot(count: count, busiest: heat.busiest),
+                    selected: selected, future: start.map { $0 > now } ?? true) { chosen = selected ? nil : start }
+            .equatable()
+    }
+
+    /// One hour, drawn (and named) again only when something about it changed.
+    private struct Cell: View, Equatable {
+        let start: Date?
+        let count: Int
+        let side: CGFloat
+        let selected: Bool
+        let future: Bool
+        let choose: () -> Void
+        @Environment(\.aomContrast) private var contrast
+
+        static func == (a: Self, b: Self) -> Bool {
+            a.start == b.start && a.count == b.count && a.side == b.side && a.selected == b.selected && a.future == b.future
         }
-        .buttonStyle(LauncherChipPressStyle())
-        .disabled(future)
-        .help(label)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+
+        var body: some View {
+            let label = AOMRecapHeatmap.cellLabel(start: start, count: count)
+            Button(action: choose) {
+                ZStack {
+                    if count > 0 {
+                        Circle().fill(AOMTint.rose.tile)
+                    } else {
+                        Circle().fill(AOMColor.textGuide.opacity(future ? 0.10 : contrast == .increased ? 0.6 : 0.28))
+                    }
+                }
+                .frame(width: side, height: side)
+                .overlay {
+                    if selected {
+                        Circle().strokeBorder(AOMColor.text, lineWidth: AOMSize.boardRule)
+                            .frame(width: AOMSize.recapHeatCell, height: AOMSize.recapHeatCell)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: AOMSize.recapHeatCell + AOMSpace.x0_5)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(LauncherChipPressStyle())
+            .disabled(future)
+            .help(label)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
     }
 
     /// Pure: a dot's side. Its area grows with the count, from 8 pt for one

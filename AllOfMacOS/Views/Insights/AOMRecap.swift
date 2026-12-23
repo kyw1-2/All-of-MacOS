@@ -84,7 +84,13 @@ struct AOMRecap: Equatable {
     struct Heat: Equatable {
         let days: [Date]
         let counts: [[Int]]
-        var busiest: Int { counts.joined().max() ?? 0 }
+        let busiest: Int
+
+        init(days: [Date], counts: [[Int]]) {
+            self.days = days
+            self.counts = counts
+            busiest = counts.joined().max() ?? 0
+        }
 
         func start(day: Int, hour: Int, calendar: Calendar = .current) -> Date? {
             guard days.indices.contains(day) else { return nil }
@@ -119,17 +125,45 @@ struct AOMRecap: Equatable {
 
 /// Reads the week from what AOM keeps on this Mac: runs, Focus rounds,
 /// captures and clipboard copies. Only dates leave each store.
+///
+/// 9.2 (re-review 11-23): the week is made anew when something was added or
+/// a minute passed. Every run, capture and copy was gone through whenever the
+/// page was drawn, a letter typed into its log included.
 @MainActor
-enum AOMRecapSource {
-    static func recap(runs: [Date], now: Date) -> AOMRecap {
+final class AOMRecapSource {
+    struct Week {
+        let recap: AOMRecap
+        let heat: AOMRecap.Heat
+    }
+
+    private struct Sources: Equatable {
+        let runs: UInt64, clips: Int
+        let captures: Int, rounds: Int
+        let ends: [Date?]
+        let minute: Int
+    }
+
+    private var last: (sources: Sources, week: Week)?
+
+    func week(now: Date) -> Week {
+        let stats = GestureStatistics.shared, clips = ClipboardStore.shared
         let notes = FocusNotes.shared
         notes.load()
-        let focus = notes.rounds.map { (ended: $0.ended, minutes: $0.minutes) }
-        let made = CaptureHistory.shared.entries.map(\.capturedAt) + ClipboardStore.shared.entries.map(\.createdAt)
+        let rounds = notes.rounds, captures = CaptureHistory.shared.entries
+        let sources = Sources(runs: stats.eventRevision, clips: clips.revision, captures: captures.count, rounds: rounds.count,
+                              ends: [captures.first?.capturedAt, captures.last?.capturedAt, rounds.first?.ended, rounds.last?.ended],
+                              minute: Int(now.timeIntervalSinceReferenceDate / 60))
+        if let last, last.sources == sources { return last.week }
+        let runs = stats.events.filter(\.fired).map(\.timestamp)
+        let focus = rounds.map { (ended: $0.ended, minutes: $0.minutes) }
+        let made = captures.map(\.capturedAt) + clips.entries.map(\.createdAt)
         // The run log keeps only the latest events; totals beyond it mean
         // older history, so it is not the first week.
-        let older = GestureStatistics.shared.totalFired > runs.count
+        let older = stats.totalFired > runs.count
         let firstSeen = older ? Date.distantPast : (runs + focus.map(\.ended) + made).min()
-        return AOMRecap.make(runs: runs, focus: focus, made: made, firstSeen: firstSeen, now: now)
+        let week = Week(recap: AOMRecap.make(runs: runs, focus: focus, made: made, firstSeen: firstSeen, now: now),
+                        heat: AOMRecap.heat(runs: runs, now: now))
+        last = (sources, week)
+        return week
     }
 }
