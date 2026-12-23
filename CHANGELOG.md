@@ -299,6 +299,7 @@
 - Hot corners and screen edges take less work while the pointer moves: the displays are read when they change, and a rest in a corner is planned once.
 - Automations with a time wait for the next one. AOM looked at the clock every 20 seconds, 4,320 times a day for one at 09:00.
 - The automation screen filters its list and opens up the steps once for each drawing. It did so again for every step, and for every width while you dragged the window's edge.
+- A typed key costs less when you use text expansion or key sequences: AOM knows which kinds there are, and asks once which app is in front.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

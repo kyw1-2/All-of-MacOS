@@ -271,7 +271,11 @@ class KeyboardMonitor: ObservableObject {
         didSet {
             shortcutIndex.removeAll(keepingCapacity: true)
             rawShortcutIndex.removeAll(keepingCapacity: true)
+            hasSequences = false
+            hasTypedStrings = false
             for trigger in registeredTriggers {
+                if case .keySequence = trigger.input { hasSequences = true }
+                if case .typedString = trigger.input { hasTypedStrings = true }
                 guard case .keyboardShortcut(let shortcut) = trigger.input else { continue }
                 let normalized = KeyboardShortcut(keyCode: shortcut.keyCode,
                     modifiers: shortcut.modifiers.intersection([.command, .option, .control, .shift, .function]))
@@ -280,6 +284,10 @@ class KeyboardMonitor: ObservableObject {
             }
         }
     }
+    /// 9.2 (re-review 08-17): known from the registration. Every key typed
+    /// went through the list for each of the two.
+    private var hasSequences = false
+    private var hasTypedStrings = false
     private var shortcutIndex: [KeyboardShortcut: [Trigger]] = [:]
     private var rawShortcutIndex: [KeyboardShortcut: [Trigger]] = [:]
 
@@ -445,7 +453,7 @@ class KeyboardMonitor: ObservableObject {
     func handleSequenceModifierEvent(keyCode: UInt16, flags: CGEventFlags, at time: TimeInterval? = nil) {
         guard Self.modifierOnlyKeys.contains(keyCode) else { return }
         observeSequence(keyCode: keyCode, modifiers: [], isDown: Self.modifierIsDown(keyCode: keyCode, flags: flags),
-                        isRepeat: false, at: time)
+                        isRepeat: false, at: time, front: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
     }
 
     /// Whether the modifier key `keyCode` is down after this flags change.
@@ -486,12 +494,10 @@ class KeyboardMonitor: ObservableObject {
     }
 
     private func observeSequence(keyCode: UInt16, modifiers: NSEvent.ModifierFlags,
-                                 isDown: Bool, isRepeat: Bool, at time: TimeInterval?) {
+                                 isDown: Bool, isRepeat: Bool, at time: TimeInterval?, front: @autoclosure () -> String?) {
         if !isDown { sequenceDetector.release(keyCode); return }
-        guard !isRepeat, !isMonitoring, !Self.isRecordingShortcut,
-              (AutomationGate.isOn),
-              registeredTriggers.contains(where: { if case .keySequence = $0.input { return true }; return false }) else { return }
-        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        guard hasSequences, !isRepeat, !isMonitoring, !Self.isRecordingShortcut, AutomationGate.isOn else { return }
+        let front = front()
         let flags = Self.modifierOnlyKeys.contains(keyCode) ? UInt(0) :
             KeyboardShortcut(keyCode: keyCode, modifiers: modifiers.intersection(Self.relevantModifiers)).modifiers.rawValue
         let stroke = KeySequenceStroke(keyCode: keyCode, modifiers: flags)
@@ -530,6 +536,8 @@ class KeyboardMonitor: ObservableObject {
         let interval = AOMPerformance.begin("Keyboard.handleInput")
         defer { AOMPerformance.end("Keyboard.handleInput", interval) }
         guard !Self.isRecordingShortcut, !isMonitoring else { return false }
+        // Asked for at most once for a key, by the first that needs it.
+        lazy var front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
 
         // Mission Control hotkeys (W/⇧W/M/H) only while MC is open — the Dock
         // owns focus then, so this global tap is the only place they exist.
@@ -557,13 +565,13 @@ class KeyboardMonitor: ObservableObject {
         // longer asks for the front app and hops to the main thread.
         if isDown, TypingAutoFix.isEnabledForTap, let text, !text.isEmpty,
            modifiers.isDisjoint(with: [.command, .control, .option, .function]), !IsSecureEventInputEnabled() {
-            let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+            let bundleID = front ?? ""
             if bundleID != Bundle.main.bundleIdentifier, AutomationGate.isOn, ActionExecutor.activeTextTypingSessions == 0 {
                 DispatchQueue.main.async { MainActor.assumeIsolated { TypingAutoFix.shared.observe(text, bundleID: bundleID) } }
             }
         }
-        if isDown, let text, !text.isEmpty,
-           processTypedString(text: text, modifiers: modifiers) { return true }
+        if isDown, hasTypedStrings, let text, !text.isEmpty,
+           processTypedString(text: text, modifiers: modifiers, front: front) { return true }
 
         // ESC (keyCode 53) dismisses active overlays immediately, even when another app is focused
         if keyCode == 53, isDown, standing != .told {
@@ -585,11 +593,11 @@ class KeyboardMonitor: ObservableObject {
             }
         }
 
-        observeSequence(keyCode: keyCode, modifiers: modifiers, isDown: isDown, isRepeat: isRepeat, at: time)
+        observeSequence(keyCode: keyCode, modifiers: modifiers, isDown: isDown, isRepeat: isRepeat, at: time, front: front)
         if !isDown {
             releasedWhileDown.remove(keyCode)
             guard let bindings = pressed.removeValue(forKey: keyCode) else { return false }
-            let sameApp = pressApps.removeValue(forKey: keyCode) == (NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
+            let sameApp = pressApps.removeValue(forKey: keyCode) == (front ?? "")
             // Invalidate any pending hold timers for this physical press.
             pressSerial[keyCode] = nil
             let pressedAt = pressTimes.removeValue(forKey: keyCode)
@@ -603,7 +611,7 @@ class KeyboardMonitor: ObservableObject {
                    TriggerKeyHold.acceptsRelease(phase: trigger.keyboardPhase, heldMs: heldMs, minHoldMs: trigger.minHoldMs,
                                                  maxHoldMs: trigger.maxHoldMs,
                                                  quickReleaseMaxMs: TriggerTimingSettings.keyboardQuickReleaseMs(timingDefaults)),
-                   trigger.appBundleID == nil || trigger.appBundleID == NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+                   trigger.appBundleID == nil || trigger.appBundleID == front,
                    AutomationGate.isOn { fire(trigger, keyCode: keyCode, pressedAt: pressedAt) }
             }
             return true
@@ -632,8 +640,8 @@ class KeyboardMonitor: ObservableObject {
         // A paused/suppressed keyboard never swallows keys or runs user
         // bindings; AOM's own built-in shortcuts below are unaffected.
         let suppressed = !TriggerSuppression.shared.allows(kind: .keyboard)
-        let front = app ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        let matches = suppressed ? [] : matchingShortcuts(shortcut, frontBundleID: front)
+        let judgedFor = app ?? front
+        let matches = suppressed ? [] : matchingShortcuts(shortcut, frontBundleID: judgedFor)
         if matches.isEmpty {
             // Explicit user bindings win; consume the entire physical key pair
             // for built-ins too, even when their panel changes focus on key down.
@@ -652,7 +660,7 @@ class KeyboardMonitor: ObservableObject {
             if handled { pressed[keyCode] = [] }
             return handled
         }
-        let pressApp = front ?? ""
+        let pressApp = judgedFor ?? ""
         pressApps[keyCode] = pressApp
         let pressedAt = time ?? clock()
         pressTimes[keyCode] = pressedAt
@@ -734,8 +742,8 @@ class KeyboardMonitor: ObservableObject {
     /// Typed-string matching (espanso / BTT Typed Strings parity). Returns
     /// true when this key was the final character of an abbreviation and was
     /// swallowed; the erasure and expansion then run off the tap callback.
-    private func processTypedString(text: String, modifiers: NSEvent.ModifierFlags) -> Bool {
-        guard typedStringExpansionAllowed() else {
+    private func processTypedString(text: String, modifiers: NSEvent.ModifierFlags, front: @autoclosure () -> String?) -> Bool {
+        guard typedStringExpansionAllowed(front: front()) else {
             MainActor.assumeIsolated { TypedStringEngine.shared.reset() }
             return false
         }
@@ -749,7 +757,7 @@ class KeyboardMonitor: ObservableObject {
             MainActor.assumeIsolated { TypedStringEngine.shared.reset() }
             return false
         }
-        let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        let bundleID = front() ?? ""
         let match = MainActor.assumeIsolated {
             TypedStringEngine.shared.observe(text: text, bundleID: bundleID,
                                              registered: registeredTriggers, activationGroups: activationGroups,
@@ -828,14 +836,14 @@ class KeyboardMonitor: ObservableObject {
     /// and typed the replacement (an action-only abbreviation was erased and
     /// then refused by the trigger gate). The cheap checks come first; the
     /// window server and AppKit are asked last.
-    func typedStringExpansionAllowed() -> Bool {
+    private func typedStringExpansionAllowed(front: @autoclosure () -> String?) -> Bool {
         AutomationGate.isOn
-            && registeredTriggers.contains(where: { if case .typedString = $0.input { return true }; return false })
+            && hasTypedStrings
             && TriggerSuppression.shared.allows(kind: .keyboard)
             && ActionExecutor.activeTextTypingSessions == 0
             && !ScreenLock.isLocked
             && NSApp.keyWindow == nil // never expand into AOM's own fields
-            && NSWorkspace.shared.frontmostApplication?.bundleIdentifier != Bundle.main.bundleIdentifier
+            && front() != Bundle.main.bundleIdentifier
     }
 
     private func fire(_ trigger: Trigger, keyCode: UInt16, pressedAt: TimeInterval? = nil) {
