@@ -992,14 +992,24 @@ struct AOMSearchMenuItem: View {
 final class AOMPaletteShortcutModel: ObservableObject {
     static let shared = AOMPaletteShortcutModel()
     @Published private(set) var shortcut: KeyboardShortcut = AOMPaletteShortcut.candidates[0]
-    private var subscription: AnyCancellable?
+    private var subscriptions: [AnyCancellable] = []
 
+    /// The key steps aside for an automation's, a capture's and a clipboard
+    /// command's. 9.2 (re-review 15-24): only the automations were followed,
+    /// so the menu kept a key that a changed capture shortcut had taken.
     func follow(_ appState: AppState) {
-        guard subscription == nil else { return }
+        guard subscriptions.isEmpty else { return }
         update(appState.currentPreset)
-        subscription = appState.$currentPreset
+        appState.$currentPreset
             .receive(on: DispatchQueue.main)
             .sink { [weak self] preset in self?.update(preset) }
+            .store(in: &subscriptions)
+        for name in [ClipboardShortcuts.didChange, CaptureShortcuts.didChange] {
+            NotificationCenter.default.publisher(for: name)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self, weak appState] _ in if let appState { self?.update(appState.currentPreset) } }
+                .store(in: &subscriptions)
+        }
     }
 
     func update(_ preset: Preset) {

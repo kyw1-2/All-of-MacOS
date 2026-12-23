@@ -63,7 +63,7 @@ final class TextCaptureShortcuts: ObservableObject {
             defaults.removeObject(forKey: action.userDefaultsKey)
             defaults.set(true, forKey: action.userDefaultsKey + ".disabled")
         }
-        NotificationCenter.default.post(name: .init("AOMCaptureShortcutsDidChange"), object: self)
+        NotificationCenter.default.post(name: CaptureShortcuts.didChange, object: self)
     }
 
     private func load() {

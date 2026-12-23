@@ -144,6 +144,8 @@ enum CaptureShortcutAction: String, CaseIterable, Identifiable {
 @MainActor
 final class CaptureShortcuts: ObservableObject {
     static let shared = CaptureShortcuts()
+    /// A capture, tool or text capture shortcut was changed.
+    nonisolated static let didChange = Notification.Name("AOMCaptureShortcutsDidChange")
 
     @Published private var shortcuts: [CaptureShortcutAction: KeyboardShortcut] = [:]
 
@@ -180,7 +182,7 @@ final class CaptureShortcuts: ObservableObject {
             // Absence means "use the default"; clearing needs its own persisted state.
             defaults.set(true, forKey: action.userDefaultsKey + ".disabled")
         }
-        NotificationCenter.default.post(name: .init("AOMCaptureShortcutsDidChange"), object: self)
+        NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 
     /// The "Restore Capture Defaults" button's scope: the capture and tool

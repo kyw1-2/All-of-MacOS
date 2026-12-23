@@ -39,4 +39,20 @@ final class AOM92ShellTests: XCTestCase {
         XCTAssertEqual(folding.raw, "run")
         XCTAssertEqual(AOMSidebarFolding(raw: "").raw, "")
     }
+
+    /// 15-24: the search command's key follows the capture and clipboard shortcuts too.
+    func testTheSearchKeyStepsAsideForAChangedClipboardShortcut() async throws {
+        let model = AOMPaletteShortcutModel(), shortcuts = ClipboardShortcuts.shared
+        let before = shortcuts.shortcut(for: .pause)
+        defer { shortcuts.setShortcut(before, for: .pause) }
+        let appState = AppState()
+        model.follow(appState)
+        let usual = model.shortcut
+        shortcuts.setShortcut(usual, for: .pause)
+        for _ in 0..<50 where model.shortcut == usual { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotEqual(model.shortcut, usual)
+        shortcuts.setShortcut(before, for: .pause)
+        for _ in 0..<50 where model.shortcut != usual { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(model.shortcut, usual)
+    }
 }

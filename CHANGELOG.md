@@ -42,6 +42,7 @@
 - A drawing gesture counts to its end however slowly it is drawn. After two to four seconds the rest was left out and joined by a straight line, so a slow M, Circle or Rectangle was not recognized. The pad in the editor had the same limit.
 - The Console keeps following new lines after the fiftieth.
 - An automation that waits for a file to change runs half a second after writing stopped, and every five seconds for a file that is written to all the time. It ran up to four times a second while a log grew, and for a new permission or tag.
+- View › Search… shows its real key after a capture or clipboard shortcut took ⌘K. It kept the old one until an automation was edited.
 
 **Windows and displays**
 
