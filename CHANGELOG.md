@@ -123,6 +123,7 @@
 - With Sidebar icon size set to Large in System Settings, a small window keeps the sidebar's large rows and lets it scroll. It made them small.
 - The sidebar's group of the page you are on folds as well. Its button did nothing. Choosing a page of a folded group still opens the group.
 - View › Icon Sidebar shows ⌘S as its key, like every other menu command. The key was part of its name.
+- Launch at login follows a change made in System Settings when you come back to AOM.
 
 **Time report**
 

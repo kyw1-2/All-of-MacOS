@@ -496,24 +496,36 @@ struct LauncherThemeRow: View {
 }
 
 struct LaunchAtLoginRow: View {
-    @State private var enabled = SMAppService.mainApp.status == .enabled
+    /// 9.2 (re-review 15-12): asked for as the row appears. As this property's
+    /// first value it asked another process each time the row was made.
+    @State private var enabled = false
 
     var body: some View {
         HubRowShell(icon: "power", tint: .blue, title: "Launch at login",
-                    subtitle: "", onLabelTap: { enabled.toggle() }) {
-            Toggle("", isOn: $enabled)
+                    subtitle: "", onLabelTap: { change(to: !enabled) }) {
+            Toggle("", isOn: Binding(get: { enabled }, set: { change(to: $0) }))
                 .labelsHidden()
                 .toggleStyle(AOMRowSwitchStyle())
                 .accessibilityLabel("Launch at login")
-                .onChange(of: enabled) { _, newValue in
-                    do {
-                        if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                        NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
-                    } catch {
-                        settingsLog.error("Failed to update login item: \(error.localizedDescription, privacy: .public)")
-                        enabled = SMAppService.mainApp.status == .enabled
-                    }
-                }
+        }
+        .onAppear { look() }
+        // It can be turned off in System Settings › General › Login Items.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in look() }
+    }
+
+    private func look() {
+        let now = SMAppService.mainApp.status == .enabled
+        if now != enabled { enabled = now }
+    }
+
+    private func change(to wanted: Bool) {
+        enabled = wanted
+        do {
+            if wanted { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+        } catch {
+            settingsLog.error("Failed to update login item: \(error.localizedDescription, privacy: .public)")
+            look()
         }
     }
 }
