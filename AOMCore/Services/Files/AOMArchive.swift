@@ -157,7 +157,8 @@ public enum AOMArchive {
 
     /// The first `limit` entries, and whether more follow (7.29.2: the
     /// window said nothing when it stopped at 100,000).
-    public static func listing(_ url: URL, passphrase: String? = nil, limit: Int = 100_000) throws -> Listing {
+    public static func listing(_ url: URL, passphrase: String? = nil, limit: Int = 100_000,
+                               isCancelled: () -> Bool = { false }) throws -> Listing {
         let reader = try openReader(url, passphrase: passphrase)
         defer { archive_read_free(reader) }
         var entries: [Entry] = []
@@ -166,6 +167,7 @@ public enum AOMArchive {
             let status = archive_read_next_header(reader, &header)
             if status == AOM_ARCHIVE_EOF { break }
             if entries.count >= limit { return Listing(entries: entries, truncated: true) }
+            if isCancelled() { throw Failure.cancelled }
             guard status >= AOM_ARCHIVE_WARN, let header else {
                 let reason = errorString(reader)
                 throw isPasswordError(reason) ? Failure.needsPassword : Failure.read(reason)

@@ -162,4 +162,43 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(TextDiff.lines("old\rMac\u{2028}break"), ["old", "Mac", "break"])
         XCTAssertEqual(TextDiff.lines(""), [""])
     }
+
+    @MainActor
+    func testStopAndAnotherArchiveEndAListing() async throws {
+        let ended = AOMLocked<[String]>([])
+        let model = ArchiveToolModel(lister: { url, _, cancel in
+            while !cancel.isSet { usleep(1_000) }
+            ended.withValue { $0.append(url.lastPathComponent) }
+            throw AOMArchive.Failure.cancelled
+        })
+        func wait(for count: Int) async throws {
+            for _ in 0..<2_000 where ended.value.count < count || (count == 2 && model.busy) { try await Task.sleep(for: .milliseconds(2)) }
+        }
+        model.open(URL(fileURLWithPath: "/tmp/one.7z"))
+        model.open(URL(fileURLWithPath: "/tmp/two.7z"))
+        try await wait(for: 1)
+        XCTAssertEqual(ended.value, ["one.7z"])
+        XCTAssertTrue(model.listing)
+        model.stop()
+        try await wait(for: 2)
+        XCTAssertEqual(ended.value, ["one.7z", "two.7z"])
+        XCTAssertFalse(model.busy)
+        XCTAssertEqual(model.message, "Stopped.")
+    }
+
+    func testAnArchivesListEndsAtTheNextEntry() throws {
+        let folder = try folder()
+        let files = try (0..<5).map { index in
+            let file = folder.appendingPathComponent("\(index).txt")
+            try Data("\(index)".utf8).write(to: file)
+            return file
+        }
+        let archive = folder.appendingPathComponent("all.zip")
+        try AOMArchive.create(files, format: .zip, passphrase: nil, to: archive, isCancelled: { false })
+        var asked = 0
+        XCTAssertThrowsError(try AOMArchive.listing(archive, isCancelled: { asked += 1; return asked > 2 })) {
+            XCTAssertEqual($0 as? AOMArchive.Failure, .cancelled)
+        }
+        XCTAssertEqual(try AOMArchive.listing(archive).entries.count, 5)
+    }
 }

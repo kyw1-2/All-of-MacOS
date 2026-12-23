@@ -128,7 +128,7 @@ final class AOM737Tests: XCTestCase {
     func testAnArchiveReadLastDoesNotFillTheNewerArchivesList() async throws {
         let gate = Gate()
         gate.hold("one.zip")
-        let model = ArchiveToolModel(lister: { url, _ in
+        let model = ArchiveToolModel(lister: { url, _, _ in
             gate.pass(url.lastPathComponent)
             return AOMArchive.Listing(entries: [AOMArchive.Entry(path: "\(url.deletingPathExtension().lastPathComponent).txt",
                                                                  size: 1, isDirectory: false, encrypted: false)])

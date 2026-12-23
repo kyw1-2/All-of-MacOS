@@ -30,11 +30,13 @@ final class ArchiveToolModel: ObservableObject {
 
     /// Another archive can be opened while idle or while one is only being read.
     var canOpen: Bool { !busy || listing }
-    /// Reads an archive's entries (off the main thread); tests pass a slow one.
-    private let lister: @Sendable (URL, String) throws -> AOMArchive.Listing
+    /// Reads an archive's entries (off the main thread) until the flag is
+    /// set; tests pass a slow one.
+    typealias Lister = @Sendable (URL, String, AOMCancelFlag) throws -> AOMArchive.Listing
+    private let lister: Lister
 
-    init(lister: @escaping @Sendable (URL, String) throws -> AOMArchive.Listing = { url, password in
-        try AOMArchive.listing(url, passphrase: password)
+    init(lister: @escaping Lister = { url, password, cancel in
+        try AOMArchive.listing(url, passphrase: password, isCancelled: { cancel.isSet })
     }) {
         self.lister = lister
     }
@@ -57,8 +59,14 @@ final class ArchiveToolModel: ObservableObject {
         listing = true
         let password = self.password
         let lister = lister
+        // 9.2: the listing this one replaces ends, and Stop ends this one. To
+        // read the names in a solid archive all of it is unpacked, and that
+        // went on to the end whatever was pressed or closed.
+        cancel.set()
+        let cancel = AOMCancelFlag()
+        self.cancel = cancel
         Task.detached(priority: .userInitiated) {
-            let result = Result { try lister(archive, password) }
+            let result = Result { try lister(archive, password, cancel) }
             await MainActor.run {
                 guard request == self.listingRequest, self.archive == archive else { return }
                 self.busy = false
@@ -133,6 +141,10 @@ final class ArchiveToolModel: ObservableObject {
     }
 
     func stop() { cancel.set() }
+
+    /// The window closed: nobody waits for a list any more. An archive being
+    /// unpacked or made is finished.
+    func closed() { if listing { stop() } }
 }
 
 struct ArchiveToolView: View {
@@ -163,6 +175,7 @@ struct ArchiveToolView: View {
             Spacer(minLength: 0)
         }
         .frame(minWidth: 560, minHeight: 440)
+        .onDisappear { model.closed() }
     }
 
     // MARK: Focus

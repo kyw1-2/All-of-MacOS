@@ -64,6 +64,7 @@
 - A backup set to run when its disk connects runs when it connects. It ran again about every hour while the disk was there.
 - Every backup that is due runs, one after the other. One that kept failing kept those after it from ever running.
 - A backup checks its copies on the disk. A file just copied was read back from memory, which said nothing about what was written; copies within one disk share their blocks and are not read again.
+- Stop ends the reading of an archive’s list, and so does choosing another archive or closing the window. A large 7z or tar.xz was unpacked to its end all the same.
 - Compare Files reads Windows line endings as one. Every line had an empty one after it, and all of those counted as differences from the same text with Mac line endings.
 
 **Lighter**
