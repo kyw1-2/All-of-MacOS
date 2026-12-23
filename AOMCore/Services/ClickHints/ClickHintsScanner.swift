@@ -270,17 +270,38 @@ public enum ClickHintsScanner {
         AOMAX.attribute(app, kAXRoleAttribute) != nil
     }
 
-    /// Electron apps build their tree when AXManualAccessibility is set
-    /// (no side effects; it stays on, as Vimac does). Chromium apps that
-    /// don't support it get AXEnhancedUserInterface, VoiceOver's flag, which
-    /// can slow their window moves, so it is set only while hints are shown
-    /// and put back afterwards (AOM's window moves already suspend it).
+    /// How long an Electron app keeps the tree after the last hints there.
+    public static let treeKept: TimeInterval = 180
+    private static let lent = AOMLocked(ClickHintsLoans())
+
+    /// Electron apps build their tree when AXManualAccessibility is set.
+    /// 9.2 (re-review 07-26): it stayed on until the app quit, which keeps
+    /// the tree up to date at every change on its pages and puts VS Code in
+    /// its mode for screen readers. The closure turns it off three minutes
+    /// after the last hints, unless it was on before AOM's first. Chromium
+    /// apps that don't support it get AXEnhancedUserInterface, VoiceOver's
+    /// flag, which can slow their window moves, so it is set only while hints
+    /// are shown and put back afterwards (AOM's window moves already suspend
+    /// it).
     public static func enableAccessibility(_ app: AXUIElement) -> (() -> Void)? {
-        if AOMAX.attribute(app, manualAccessibility) as? Bool == true { return nil }
+        var pid: pid_t = 0
+        AXUIElementGetPid(app, &pid)
+        func turnOffLater() {
+            let loan = lent.withValue { $0.take(pid) }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + treeKept) {
+                guard lent.withValue({ $0.giveBack(pid, loan) }) else { return }
+                _ = AXUIElementSetAttributeValue(app, manualAccessibility as CFString, kCFBooleanFalse)
+            }
+        }
+        if AOMAX.attribute(app, manualAccessibility) as? Bool == true {
+            guard lent.withValue({ $0.renew(pid) }) else { return nil }
+            return turnOffLater
+        }
         if AXUIElementSetAttributeValue(app, manualAccessibility as CFString, kCFBooleanTrue) == .success {
+            _ = lent.withValue { $0.take(pid) }
             // The tree is built on demand; give it a moment.
             usleep(120_000)
-            return nil
+            return turnOffLater
         }
         var enhanced: CFTypeRef?
         let readable = AXUIElementCopyAttributeValue(app, enhancedUserInterface as CFString, &enhanced) == .success
@@ -291,5 +312,33 @@ public enum ClickHintsScanner {
         usleep(250_000)
         let element = app
         return { _ = AXUIElementSetAttributeValue(element, enhancedUserInterface as CFString, kCFBooleanFalse) }
+    }
+}
+
+/// Which apps have something on that AOM turned on, and the latest use of
+/// each: only the latest may turn it off.
+struct ClickHintsLoans: Equatable {
+    private var latest: [pid_t: Int] = [:]
+    private var count = 0
+
+    mutating func take(_ pid: pid_t) -> Int {
+        count += 1
+        latest[pid] = count
+        return count
+    }
+
+    /// In use again: what was to turn it off no longer may. False when it
+    /// was not AOM that turned it on.
+    mutating func renew(_ pid: pid_t) -> Bool {
+        guard latest[pid] != nil else { return false }
+        _ = take(pid)
+        return true
+    }
+
+    /// Whether this was the latest use, and it is to be turned off.
+    mutating func giveBack(_ pid: pid_t, _ loan: Int) -> Bool {
+        guard latest[pid] == loan else { return false }
+        latest[pid] = nil
+        return true
     }
 }

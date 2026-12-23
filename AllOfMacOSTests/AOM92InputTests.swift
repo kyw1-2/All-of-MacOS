@@ -323,4 +323,21 @@ final class AOM92InputTests: XCTestCase {
         defaults.removeObject(forKey: AppInputSourcesSettings.rulesKey)
         XCTAssertEqual(other.rules, [])
     }
+
+    /// 07-26: an Electron app's tree goes off after the last hints there, and
+    /// only when AOM turned it on.
+    func testATreeTurnedOnForHintsIsTurnedOffAfterTheLast() {
+        var loans = ClickHintsLoans()
+        XCTAssertFalse(loans.renew(7), "it was on before")
+        XCTAssertEqual(loans, ClickHintsLoans())
+        _ = loans.take(7)
+        let first = loans.take(7), other = loans.take(8)
+        XCTAssertTrue(loans.renew(7), "hints come up again")
+        XCTAssertFalse(loans.giveBack(7, first), "they are on screen")
+        let second = loans.take(7)
+        XCTAssertTrue(loans.giveBack(7, second))
+        XCTAssertFalse(loans.giveBack(7, second), "once")
+        XCTAssertTrue(loans.giveBack(8, other))
+        XCTAssertFalse(loans.renew(7))
+    }
 }
