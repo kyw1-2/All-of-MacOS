@@ -1158,7 +1158,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             menu.addItem(stop)
             menu.addItem(.separator())
         }
-        let items = target.items(for: entries, index: AOMMenuCommandCatalog.index())
+        let items = target.items(for: entries, index: AOMMenuCommandCatalog.index(only: AOMStatusMenuLayout.commandIDs(entries)))
         for item in items { menu.addItem(item) }
         if !items.isEmpty { menu.addItem(.separator()) }
         let all = NSMenuItem(title: "All Commands", action: nil, keyEquivalent: "")

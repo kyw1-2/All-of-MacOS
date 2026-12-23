@@ -127,4 +127,12 @@ final class AOM92MenuBarTests: XCTestCase {
         XCTAssertEqual(next(nil, wait: 900), 900, "the provider asked to wait")
         XCTAssertEqual(next(0, wait: 900), 1_800)
     }
+
+    /// Re-review 05-25: the panel and the menu make the commands they show.
+    func testACommandIsMadeOnlyWhereItIsShown() {
+        let entries: [AOMStatusMenuLayout.Entry] = [.command("aom.window"), .separator, .group("More", [.command("bar.shelf"), .command("nothing")])]
+        XCTAssertEqual(AOMStatusMenuLayout.commandIDs(entries), ["aom.window", "bar.shelf", "nothing"])
+        XCTAssertEqual(Set(AOMMenuCommandCatalog.index(only: AOMStatusMenuLayout.commandIDs(entries)).keys), ["aom.window", "bar.shelf"])
+        XCTAssertGreaterThan(AOMMenuCommandCatalog.index().count, 10, "the editor lists them all")
+    }
 }

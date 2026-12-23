@@ -62,7 +62,11 @@ enum AOMMenuCommandCatalog {
 
     /// Every command, in the editor's order. A real panel can also supply
     /// the snapshot used for its live rows, keeping both surfaces in sync.
-    static func all(panel: AOMMenuBarPanelModel? = nil, editing: Bool = false) -> [AOMMenuCommand] {
+    /// With `only`, what has to be asked for or sorted first is made for these
+    /// ids alone (9.2, re-review 05-25: the panel shows a handful).
+    static func all(panel: AOMMenuBarPanelModel? = nil, editing: Bool = false, only: Set<String>? = nil) -> [AOMMenuCommand] {
+        func wants(_ id: String) -> Bool { only?.contains(id) ?? true }
+        func wantsAny(_ prefix: String) -> Bool { only?.contains { $0.hasPrefix(prefix) } ?? true }
         let live = !PresetManager.isUIPreview && !PresetManager.isRunningTests
         let recording = panel?.recording ?? (live && ScreenRecordingService.shared.isRecording)
         let muted = panel?.micMuted ?? (live && MicMuteController.shared.isMuted)
@@ -93,7 +97,7 @@ enum AOMMenuCommandCatalog {
             AOMMenuCommand(id: "clip.stack", title: "Paste Stack", symbol: "square.stack.3d.down.right", category: "Clipboard") {
                 ClipboardPanelController.shared.showStack()
             },
-            historyCommand(live && !editing ? AOMFeatureMenus.clipboard() : nil),
+            historyCommand(live && !editing && wants("clip.pause") ? AOMFeatureMenus.clipboard() : nil),
             AOMMenuCommand(id: "focus.awake", title: "Keep Awake", symbol: "cup.and.saucer", category: "Focus",
                            isOn: { KeepAwakeService.shared.isActive }) {
                 let service = KeepAwakeService.shared
@@ -125,14 +129,14 @@ enum AOMMenuCommandCatalog {
             ]
         }
         // AC-01: saved Scenes, by their id.
-        for scene in SceneStore.shared.scenes {
+        for scene in wantsAny("scene:") ? SceneStore.shared.scenes : [] {
             commands.append(AOMMenuCommand(id: "scene:\(scene.id.uuidString)", title: scene.name, symbol: "rectangle.3.group",
                                            category: "Scenes") {
                 if let current = SceneStore.shared.scenes.first(where: { $0.id == scene.id }) { SceneRunner.shared.run(current) }
             })
         }
         // MB-02: menu bar items people named, opened by their lasting key.
-        for (key, alias) in AOMMenuBarAliasStore.shared.aliases.sorted(by: { $0.key < $1.key }) {
+        for (key, alias) in wantsAny(menuItemPrefix) ? AOMMenuBarAliasStore.shared.aliases.sorted(by: { $0.key < $1.key }) : [] {
             let fallback = String(key.split(separator: "|").last ?? "Item").replacingOccurrences(of: "sys:", with: "")
                 .replacingOccurrences(of: "ax:", with: "").replacingOccurrences(of: "desc:", with: "")
             commands.append(AOMMenuCommand(id: menuItemPrefix + key, title: alias.name ?? fallback, symbol: alias.symbol ?? "menubar.rectangle",
@@ -140,7 +144,7 @@ enum AOMMenuCommandCatalog {
                 AOMMenuShelfController.shared.open(stableKey: key)
             })
         }
-        return commands
+        return only.map { ids in commands.filter { ids.contains($0.id) } } ?? commands
     }
 
     /// Snapshot the advertised intent too: a control labelled Set Up must
@@ -168,8 +172,8 @@ enum AOMMenuCommandCatalog {
         }
     }
 
-    static func index(panel: AOMMenuBarPanelModel? = nil, editing: Bool = false) -> [String: AOMMenuCommand] {
-        Dictionary(all(panel: panel, editing: editing).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    static func index(panel: AOMMenuBarPanelModel? = nil, editing: Bool = false, only: Set<String>? = nil) -> [String: AOMMenuCommand] {
+        Dictionary(all(panel: panel, editing: editing, only: only).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 }
 
@@ -191,6 +195,14 @@ struct AOMStatusMenuLayout: Codable, Equatable {
         static func command(_ id: String, title: String? = nil) -> Entry { Entry(kind: .command, command: id, title: title) }
         static var separator: Entry { Entry(kind: .separator) }
         static func group(_ title: String, _ children: [Entry] = []) -> Entry { Entry(kind: .group, title: title, children: children) }
+    }
+
+    /// The commands these entries name, in groups too.
+    static func commandIDs(_ entries: [Entry]) -> Set<String> {
+        entries.reduce(into: []) { ids, entry in
+            if let id = entry.command { ids.insert(id) }
+            ids.formUnion(commandIDs(entry.children ?? []))
+        }
     }
 
     var version = Self.currentVersion
@@ -301,9 +313,9 @@ final class AOMStatusMenuStore: ObservableObject {
     }
 
     func panelCommands(panel: AOMMenuBarPanelModel? = nil) -> [AOMMenuCommand] {
-        let index = AOMMenuCommandCatalog.index(panel: panel)
         let ids = Self.resolvedIDs(custom: layout.panel,
             workspace: AOMWorkspaceLayout.shared.visibleQuickActions.map(\.layoutID))
+        let index = AOMMenuCommandCatalog.index(panel: panel, only: Set(ids))
         return ids.compactMap { index[$0] }
     }
 }
