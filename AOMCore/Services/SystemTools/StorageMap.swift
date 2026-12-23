@@ -111,6 +111,8 @@ public struct TopItems {
     public private(set) var totalFiles = 0
     public private(set) var unreadableBelow = 0
     public private(set) var unreadableItems = 0
+    /// A dozen items are at least this large; -1 before there are so many.
+    private var dozen: Int64 = -1
 
     public init(keep: Int) { self.keep = max(1, keep) }
 
@@ -124,7 +126,20 @@ public struct TopItems {
         unreadableBelow += node.unreadableBelow + (node.unreadable ? 1 : 0)
         unreadableItems += node.unreadableItems
         kept.append(node)
+        if kept.count == Self.least { dozen = kept.map(\.size).min() ?? -1 }
         if kept.count >= keep * 2 { trim() }
+    }
+
+    /// A file. One that can't stay is summed without an entry of its own: a
+    /// dozen are larger, and it is under the part of the whole that is shown,
+    /// which only grows (9.2, re-review 12-21).
+    mutating func addFile(size: Int64, under floor: Int64, _ node: () -> StorageNode) {
+        guard size < floor, size < dozen else { add(node()); return }
+        totalSize += size
+        totalFiles += 1
+        restCount += 1
+        restSize += size
+        restFiles += 1
     }
 
     private mutating func trim() {
@@ -223,20 +238,21 @@ public enum StorageMap {
             var unreadableHere = 0
             let path = folder.path
             // In name order, so which path of a hard link counts is the same every time.
-            for (number, item) in contents.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).enumerated() {
+            let named = contents.map { (name: $0.lastPathComponent, url: $0) }.sorted { $0.name < $1.name }
+            for (number, (name, item)) in named.enumerated() {
                 if stop.requested || (number % 512 == 511 && isCancelled()) { stop.requested = true; break }
                 guard let values = try? item.resourceValues(forKeys: keySet) else { unreadableHere += 1; continue }
                 counter.items += 1
                 let allocated = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
                 if values.isSymbolicLink == true {
-                    found.add(StorageNode(name: item.lastPathComponent, inside: path, kind: .link, size: allocated, fileCount: 1))
+                    found.add(StorageNode(name: name, inside: path, kind: .link, size: allocated, fileCount: 1))
                 } else if values.isDirectory == true {
                     if let volume = values.volumeIdentifier as? NSObject, let rootVolume, !volume.isEqual(rootVolume) {
-                        found.add(StorageNode(name: item.lastPathComponent, inside: path, kind: .otherVolume))
+                        found.add(StorageNode(name: name, inside: path, kind: .otherVolume))
                     } else {
                         // 7.27: a pool per subfolder, so its URLs and resource
                         // values are freed as the walk goes, not at its end.
-                        found.add(autoreleasepool { read(item, StorageNode(name: item.lastPathComponent, inside: path, kind: .folder)) })
+                        found.add(autoreleasepool { read(item, StorageNode(name: name, inside: path, kind: .folder)) })
                     }
                 } else {
                     var size = allocated
@@ -248,7 +264,9 @@ public enum StorageMap {
                         }
                     }
                     counter.bytes += size
-                    found.add(StorageNode(name: item.lastPathComponent, inside: path, kind: .file, size: size, fileCount: 1))
+                    found.addFile(size: size, under: counter.bytes / smallest) {
+                        StorageNode(name: name, inside: path, kind: .file, size: size, fileCount: 1)
+                    }
                 }
             }
             found.floor = counter.bytes / smallest

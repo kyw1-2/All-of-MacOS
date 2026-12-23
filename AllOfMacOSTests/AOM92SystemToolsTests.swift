@@ -123,4 +123,31 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertEqual(SensorHistory.parts(metric: .charging, alerts: true), [.sensors, .battery])
         XCTAssertEqual(SensorHistory.parts(metric: .off, alerts: false), [])
     }
+
+    /// 12-21: a file too small to stay in the map is summed without an entry, and the folder reads the same.
+    func testSmallFilesAreSummedWithoutAnEntry() {
+        let folder = URL(fileURLWithPath: "/tmp/map", isDirectory: true)
+        func file(_ index: Int, _ size: Int64) -> StorageNode { StorageNode(name: "f\(index)", url: folder.appendingPathComponent("f\(index)"), kind: .file, size: size, fileCount: 1) }
+        let sizes: [Int64] = (0..<12).map { 900 + Int64($0) } + [5, 950, 40, 7, 899, 100]
+        var plain = TopItems(keep: 120), quick = TopItems(keep: 120)
+        plain.floor = 100
+        quick.floor = 100
+        var made = 0
+        for (index, size) in sizes.enumerated() {
+            plain.add(file(index, size))
+            quick.addFile(size: size, under: 100) { made += 1; return file(index, size) }
+        }
+        XCTAssertEqual(made, 15)
+        XCTAssertEqual(quick.sortedKept.map(\.name), plain.sortedKept.map(\.name))
+        XCTAssertEqual([quick.totalSize, plain.totalSize], [sizes.reduce(0, +), sizes.reduce(0, +)])
+        let folders = [quick, plain].map { items -> StorageNode in
+            let node = StorageNode(name: "map", url: folder, kind: .folder)
+            node.finish(items, unreadable: false, unreadableHere: 0)
+            return node
+        }
+        XCTAssertEqual(folders[0].children.map(\.name), folders[1].children.map(\.name))
+        XCTAssertEqual(folders[0].children.last?.kind, .smallerItems(3))
+        XCTAssertEqual(folders[0].children.last?.size, 52)
+        XCTAssertEqual(folders[0].fileCount, 18)
+    }
 }
