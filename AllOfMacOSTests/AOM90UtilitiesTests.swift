@@ -192,6 +192,12 @@ final class AOM90UtilitiesTests: XCTestCase {
     }
 
     func testConverterSaysWhatACopySaved() {
+        // Re-review 04-28: 100 steps at most for a file, and the last one always.
+        let told = AOMLocked<[Double]>([])
+        let progress = MediaConvertModel.byTheHundredth { value in told.withValue { $0.append(value) } }
+        for step in 1...10_000 { progress(Double(step) / 10_000) }
+        XCTAssertLessThanOrEqual(told.value.count, 101)
+        XCTAssertEqual(told.value.last, 1)
         XCTAssertTrue(MediaConvertModel.change(from: 4_000_000, to: 1_000_000).hasSuffix("75 % smaller"))
         XCTAssertFalse(MediaConvertModel.change(from: 1_000_000, to: 4_000_000).contains("smaller"))
         XCTAssertFalse(MediaConvertModel.change(from: 0, to: 4_000_000).contains("smaller"))

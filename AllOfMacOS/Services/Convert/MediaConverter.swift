@@ -53,8 +53,8 @@ enum MediaConverter {
         Preset(id: "aiff", title: "AIFF", kind: .audio, fileExtension: "aiff"),
     ]
 
-    /// Still-image presets this Mac can write.
-    static var imagePresets: [Preset] {
+    /// Still-image presets this Mac can write, asked once.
+    static let imagePresets: [Preset] = {
         let writable = Set((CGImageDestinationCopyTypeIdentifiers() as? [String]) ?? [])
         var presets: [Preset] = []
         for (type, title, ext) in [(UTType.png, "PNG", "png"), (.jpeg, "JPEG 85 %", "jpg"), (.heic, "HEIC 80 %", "heic"),
@@ -64,7 +64,7 @@ enum MediaConverter {
         if writable.contains("public.avif") { presets.append(Preset(id: "image-avif", title: "AVIF 60 %", kind: .image, fileExtension: "avif")) }
         presets.append(Preset(id: "image-webp", title: "WebP 80 %", kind: .image, fileExtension: "webp"))
         return presets
-    }
+    }()
 
     // MARK: Pure
 

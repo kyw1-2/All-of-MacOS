@@ -101,9 +101,9 @@ final class MediaConvertModel: ObservableObject {
                 if Task.isCancelled { break }
                 guard let self, let source = self.jobs.first(where: { $0.id == id })?.source else { continue }
                 do {
-                    let output = try await self.convert(source, preset) { value in
+                    let output = try await self.convert(source, preset, Self.byTheHundredth { value in
                         Task { @MainActor [weak self] in self?.update(id, in: run) { $0.progress = value } }
-                    }
+                    })
                     let size = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
                     self.update(id, in: run) {
                         // 7.53.8 (A39): one state at a time — a success is never also a failure.
@@ -123,6 +123,21 @@ final class MediaConvertModel: ObservableObject {
             guard let self, self.runID == run else { return }
             self.running = false
             self.task = nil
+        }
+    }
+
+    /// Tells a file's progress when it has moved by a hundredth. 9.2 (re-review
+    /// 04-28): a sound told every one of its buffers, and the whole window was
+    /// drawn for each.
+    nonisolated static func byTheHundredth(_ tell: @escaping @Sendable (Double) -> Void) -> @Sendable (Double) -> Void {
+        let told = AOMLocked(0.0)
+        return { value in
+            let isNews = told.withValue { told in
+                guard value >= told + 0.01 || (value >= 1 && told < 1) else { return false }
+                told = value
+                return true
+            }
+            if isNews { tell(value) }
         }
     }
 
