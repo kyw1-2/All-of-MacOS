@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import CoreMIDI
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -509,5 +510,26 @@ final class AOM92InputTests: XCTestCase {
         XCTAssertEqual(passes(try key(kVK_F18, false)), false)
         XCTAssertEqual(escapes.value, 1)
         XCTAssertFalse(tap.isValid, "never opened")
+    }
+
+    /// 15-21: a MIDI clock and a sign of life end where they come in.
+    func testAMIDIClockIsNothingToHandOver() {
+        func handedOver(_ packets: [[UInt8]]) -> [UInt8] {
+            let size = 1024
+            let raw = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: MemoryLayout<MIDIPacketList>.alignment)
+            defer { raw.deallocate() }
+            let list = raw.bindMemory(to: MIDIPacketList.self, capacity: 1)
+            var packet = MIDIPacketListInit(list)
+            for (index, data) in packets.enumerated() {
+                packet = MIDIPacketListAdd(list, size, packet, MIDITimeStamp(index + 1), data.count, data)
+            }
+            return MIDIInputMonitor.packetBytes(list)
+        }
+        XCTAssertEqual(handedOver([[0xF8], [0xFE], [0xF8]]), [])
+        XCTAssertEqual(handedOver([[0xB0, 7, 100], [0xF8], [8, 0xFE, 64]]), [0xB0, 7, 100, 8, 64], "also inside a message")
+        var decoder = MIDIMessageDecoder()
+        XCTAssertEqual(decoder.consume(handedOver([[0xB0, 7, 100], [0xF8], [8, 0xFE, 64]])),
+                       [MIDIInputMessage(status: 0xB0, channel: 1, number: 7, value: 100),
+                        MIDIInputMessage(status: 0xB0, channel: 1, number: 8, value: 64)])
     }
 }

@@ -70,6 +70,8 @@ final class MIDIInputMonitor {
     private var client = MIDIClientRef()
     private var port = MIDIPortRef()
     private var sources: [MIDIEndpointRef] = []
+    /// Read when the sources change; macOS tells of a new name the same way.
+    private var names: [MIDIEndpointRef: String] = [:]
     private var decoders: [MIDIEndpointRef: MIDIMessageDecoder] = [:]
     private let emit: (SystemSignal) -> Void
     init(emit: @escaping (SystemSignal) -> Void) { self.emit = emit }
@@ -79,19 +81,25 @@ final class MIDIInputMonitor {
             DispatchQueue.main.async { self?.reconnect() }
         }) == noErr else { return }
         let result = MIDIInputPortCreateWithBlock(client, "AOM MIDI Input" as CFString, &port) { [weak self] list, context in
-            let source = MIDIEndpointRef(UInt(bitPattern: context))
             let bytes = Self.packetBytes(list)
+            guard !bytes.isEmpty else { return }
+            let source = MIDIEndpointRef(UInt(bitPattern: context))
             DispatchQueue.main.async { self?.receive(bytes, source: source) }
         }
         guard result == noErr else { stop(); return }
         reconnect()
     }
+    /// The bytes a trigger can come of. 9.2 (re-review 15-21): a clock (24 to
+    /// the beat) and a device's sign of life (three a second) are no message
+    /// of these, and each went to the main thread, where it had the device's
+    /// name read.
     static func packetBytes(_ list: UnsafePointer<MIDIPacketList>) -> [UInt8] {
         var bytes: [UInt8] = []
         var packet = UnsafeRawPointer(list).advanced(by: MemoryLayout<MIDIPacketList>.offset(of: \.packet)!).assumingMemoryBound(to: MIDIPacket.self)
         for _ in 0..<list.pointee.numPackets {
             let data = UnsafeRawPointer(packet).advanced(by: MemoryLayout<MIDIPacket>.offset(of: \.data)!)
-            bytes.append(contentsOf: UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: Int(packet.pointee.length)))
+            bytes.append(contentsOf: UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self),
+                                                         count: Int(packet.pointee.length)).lazy.filter { $0 < 0xF8 })
             packet = UnsafePointer(MIDIPacketNext(packet))
         }
         return bytes
@@ -99,9 +107,14 @@ final class MIDIInputMonitor {
     func stop() {
         if port != 0 { MIDIPortDispose(port); port = 0 }
         if client != 0 { MIDIClientDispose(client); client = 0 }
-        sources.removeAll(); decoders.removeAll()
+        sources.removeAll(); decoders.removeAll(); names.removeAll()
     }
     deinit { stop() }
+    private static func name(of source: MIDIEndpointRef) -> String {
+        var value: Unmanaged<CFString>?
+        MIDIObjectGetStringProperty(source, kMIDIPropertyDisplayName, &value)
+        return value?.takeRetainedValue() as String? ?? "MIDI"
+    }
     private func reconnect() {
         guard port != 0 else { return }
         let next = (0..<MIDIGetNumberOfSources()).map { MIDIGetSource($0) }.filter { $0 != 0 }
@@ -110,14 +123,14 @@ final class MIDIInputMonitor {
             MIDIPortConnectSource(port, source, UnsafeMutableRawPointer(bitPattern: UInt(source)))
         }
         sources = next
+        names.removeAll()
+        for source in next { names[source] = Self.name(of: source) }
     }
     private func receive(_ bytes: [UInt8], source: MIDIEndpointRef) {
         guard client != 0 else { return }
-        var decoder = decoders[source] ?? MIDIMessageDecoder()
-        let messages = decoder.consume(bytes); decoders[source] = decoder
-        var value: Unmanaged<CFString>?
-        MIDIObjectGetStringProperty(source, kMIDIPropertyDisplayName, &value)
-        let name = value?.takeRetainedValue() as String? ?? "MIDI"
+        let messages = decoders[source, default: MIDIMessageDecoder()].consume(bytes)
+        guard !messages.isEmpty else { return }
+        let name = names[source] ?? Self.name(of: source)
         for message in messages {
             emit(.midi(device: name, status: message.status, channel: message.channel, number: message.number, value: message.value))
         }
