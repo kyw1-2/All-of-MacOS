@@ -252,36 +252,49 @@ final class ClipboardStore: ObservableObject {
             if !paused {
                 pauseTimer?.invalidate()
                 pauseTimer = nil
+                resumesAt = nil
                 pauseRemainingSeconds = 0
             }
             reschedulePollingIfNeeded()
         }
     }
+    /// What is left of a timed pause. 9.2: it changes when the minutes left
+    /// do, which is all that is shown of it; it was counted down each second,
+    /// and every view of the store was drawn again for eight hours.
     @Published var pauseRemainingSeconds: Int = 0
+    /// When a timed pause ends, also over a sleep.
+    private var resumesAt: Date?
     private var pauseTimer: Timer?
 
     func pause(for durationSeconds: Int = 0) {
         paused = true
+        resumesAt = durationSeconds > 0 ? now().addingTimeInterval(Double(durationSeconds)) : nil
+        pauseRemainingSeconds = max(0, durationSeconds)
+        checkPause()
+    }
+
+    /// Ends a timed pause that is over, or says what is left of it and looks
+    /// again when that changes.
+    func checkPause() {
         pauseTimer?.invalidate()
-        if durationSeconds > 0 {
-            pauseRemainingSeconds = durationSeconds
-            pauseTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] timer in
-                DispatchQueue.main.async {
-                    guard let self else { timer.invalidate(); return }
-                    guard self.pauseTimer === timer else { timer.invalidate(); return }
-                    if self.pauseRemainingSeconds > 1 {
-                        self.pauseRemainingSeconds -= 1
-                    } else {
-                        self.resume()
-                        timer.invalidate()
-                    }
-                }
-            }
-            pauseTimer?.tolerance = 0.1
-        } else {
-            pauseRemainingSeconds = 0
-            pauseTimer = nil
+        pauseTimer = nil
+        guard let resumesAt else { return }
+        let left = resumesAt.timeIntervalSince(now())
+        guard left > 0 else { resume(); return }
+        let seconds = Int(left.rounded(.up))
+        if pauseRemainingSeconds != seconds { pauseRemainingSeconds = seconds }
+        let timer = Timer(timeInterval: Self.untilAnotherMinute(left: left), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkPause() }
         }
+        timer.tolerance = left > 60 ? 5 : 0.5
+        RunLoop.main.add(timer, forMode: .common)
+        pauseTimer = timer
+    }
+
+    /// Pure: how long until one minute less is left (rounded up, as shown).
+    nonisolated static func untilAnotherMinute(left: TimeInterval) -> TimeInterval {
+        let over = left.truncatingRemainder(dividingBy: 60)
+        return over > 0.01 ? over : 60
     }
 
     func resume() {
@@ -2314,7 +2327,10 @@ final class ClipboardStore: ObservableObject {
         ]
         for (center, name) in signs {
             let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.retryLockedStorage() }
+                MainActor.assumeIsolated {
+                    self?.checkPause()
+                    self?.retryLockedStorage()
+                }
             }
             presenceObservers.append((center, token))
         }

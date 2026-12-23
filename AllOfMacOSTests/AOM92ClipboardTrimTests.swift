@@ -91,4 +91,32 @@ final class AOM92ClipboardTrimTests: XCTestCase {
             store.settings.maxEntries += 1
         }
     }
+
+    // MARK: A timed pause (re-review 03-5)
+
+    func testATimedPauseTellsTheMinutesAndEndsOnTime() async throws {
+        XCTAssertEqual(ClipboardStore.untilAnotherMinute(left: 300), 60)
+        XCTAssertEqual(ClipboardStore.untilAnotherMinute(left: 290), 50)
+        XCTAssertEqual(ClipboardStore.untilAnotherMinute(left: 12), 12)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AOM92Pause-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let clock = AOMLocked(Date(timeIntervalSince1970: 1_000_000))
+        let store = ClipboardStore(directory: directory, now: { clock.value })
+        await store.ready()
+        store.pause(for: 300)
+        XCTAssertTrue(store.paused)
+        XCTAssertEqual(store.pauseRemainingSeconds, 300)
+        clock.withValue { $0 += 61 }
+        store.checkPause()
+        XCTAssertEqual(store.pauseRemainingSeconds, 239)
+        // The Mac slept past the end.
+        clock.withValue { $0 += 3_600 }
+        store.checkPause()
+        XCTAssertFalse(store.paused)
+        XCTAssertEqual(store.pauseRemainingSeconds, 0)
+        store.pause()
+        store.checkPause()
+        XCTAssertTrue(store.paused, "a pause without an end has none")
+        store.resume()
+    }
 }
