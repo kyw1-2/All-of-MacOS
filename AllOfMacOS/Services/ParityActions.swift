@@ -1183,42 +1183,43 @@ enum ParityActions {
         let displays = manager.screens()
         let point = CGEvent(source: nil)?.location ?? .zero
         guard let target = displays.firstIndex(where: { $0.frame.contains(point) }) else { completion(false); return }
-        var placements: [(WindowManager.Target, CGRect)] = []
-        for window in manager.standardWindowTargets() {
-            guard let frame = manager.frame(of: window, within: WindowManager.patience),
-                  let source = WindowGeometry.screenIndex(for: frame, screens: displays.map(\.frame)), source != target else { continue }
-            placements.append((window, WindowGeometry.carried(frame, from: displays[source].visible, to: displays[target].visible)))
-        }
-        guard !placements.isEmpty else { log("Every window is already on this display", error: false); completion(true); return }
-        manager.applyPlacements(placements) { moved, failed in
-            log("Gathered \(moved) windows\(failed > 0 ? ", \(failed) could not move" : "")", error: failed > 0)
-            // Some windows left behind is a failure, not a success (3.3.1, alongside audit F09).
-            completion(ActionOutcome.batch(attempted: moved + failed, failed: failed))
+        manager.readWindows { windows in
+            guard let windows else { completion(false); return }
+            let placements = windows.compactMap { window -> (WindowManager.Target, CGRect)? in
+                guard let source = WindowGeometry.screenIndex(for: window.frame, screens: displays.map(\.frame)), source != target else { return nil }
+                return (window.target, WindowGeometry.carried(window.frame, from: displays[source].visible, to: displays[target].visible))
+            }
+            guard !placements.isEmpty else { log("Every window is already on this display", error: false); completion(true); return }
+            manager.applyPlacements(placements) { moved, failed in
+                log("Gathered \(moved) windows\(failed > 0 ? ", \(failed) could not move" : "")", error: failed > 0)
+                // Some windows left behind is a failure, not a success (3.3.1, alongside audit F09).
+                completion(ActionOutcome.batch(attempted: moved + failed, failed: failed))
+            }
         }
     }
 
     @MainActor
     private static func tileFrontWindows(_ completion: @escaping (Bool) -> Void) {
         let manager = WindowManager.shared
-        let candidates = manager.standardWindowTargets().compactMap { target in
-            manager.frame(of: target, within: WindowManager.patience).map { (target, $0) }
+        manager.readWindows { windows in
+            guard let windows else { completion(false); return }
+            var picked: [WindowManager.OpenWindow] = []
+            for window in OnScreenWindow.current() where window.layer == 0 && window.pid != getpid() {
+                guard let match = windows.first(where: { candidate in
+                    candidate.target.pid == window.pid && WindowGeometry.close(candidate.frame, window.bounds)
+                        && !picked.contains(where: { $0.target === candidate.target })
+                }) else { continue }
+                picked.append(match)
+                if picked.count == 2 { break }
+            }
+            let displays = manager.screens()
+            guard picked.count == 2,
+                  let index = WindowGeometry.screenIndex(for: picked[0].frame, screens: displays.map(\.frame)) else {
+                log("Two accessible windows are needed"); completion(false); return
+            }
+            let halves = WindowGeometry.sideBySide(in: displays[index].visible)
+            manager.applyPlacements([(picked[0].target, halves.left), (picked[1].target, halves.right)]) { moved, _ in completion(moved == 2) }
         }
-        var picked: [(WindowManager.Target, CGRect)] = []
-        for window in OnScreenWindow.current() where window.layer == 0 && window.pid != getpid() {
-            guard let match = candidates.first(where: { candidate in
-                candidate.0.pid == window.pid && WindowGeometry.close(candidate.1, window.bounds)
-                    && !picked.contains(where: { $0.0 === candidate.0 })
-            }) else { continue }
-            picked.append(match)
-            if picked.count == 2 { break }
-        }
-        let displays = manager.screens()
-        guard picked.count == 2,
-              let index = WindowGeometry.screenIndex(for: picked[0].1, screens: displays.map(\.frame)) else {
-            log("Two accessible windows are needed"); completion(false); return
-        }
-        let halves = WindowGeometry.sideBySide(in: displays[index].visible)
-        manager.applyPlacements([(picked[0].0, halves.left), (picked[1].0, halves.right)]) { moved, _ in completion(moved == 2) }
     }
 
     // MARK: System

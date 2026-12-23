@@ -108,16 +108,17 @@ public enum AOMAX {
         public var isFullScreen = false
         public var subrole: String?
         public var title = ""
+        public var identifier = ""
         public var frame: CGRect?
         public var isStandard: Bool { subrole == kAXStandardWindowSubrole as String }
     }
 
     public static func windowFacts(_ window: AXUIElement) -> WindowFacts? {
         guard let answers = values(window, [kAXMinimizedAttribute, "AXFullScreen", kAXSubroleAttribute, kAXTitleAttribute,
-                                            kAXPositionAttribute, kAXSizeAttribute]) else { return nil }
+                                            kAXIdentifierAttribute, kAXPositionAttribute, kAXSizeAttribute]) else { return nil }
         return WindowFacts(isMinimized: answers[0] as? Bool == true, isFullScreen: answers[1] as? Bool == true,
                            subrole: answers[2] as? String, title: answers[3] as? String ?? "",
-                           frame: frame(position: answers[4], size: answers[5]))
+                           identifier: answers[4] as? String ?? "", frame: frame(position: answers[5], size: answers[6]))
     }
 
     /// Several attributes in one request, in the order asked. One the element

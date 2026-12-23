@@ -102,7 +102,6 @@ final class WindowManager: ObservableObject {
     }()
     @Published private(set) var layoutBusy = false
     @Published private(set) var lastLayoutResult = ""
-    private func text(_ target: Target, _ attribute: String) -> String { AOMAX.string(target.window, attribute) ?? "" }
     /// Processes owning a layer-0 window on any Space; nil if the window
     /// server can't be read (then every app is asked, as before).
     static func windowOwnerPIDs() -> Set<pid_t>? {
@@ -115,56 +114,96 @@ final class WindowManager: ObservableObject {
         return pids
     }
 
-    private func visibleWindows() -> [(Target, SavedWindowPlacement)] {
-        let screens = self.screens()
-        let ids = NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" }
-        var result: [(Target, SavedWindowPlacement)] = []
-        // 7.20: one window-server call names the processes that own any
-        // ordinary window (any Space); apps without one are not asked over AX.
-        let owners = Self.windowOwnerPIDs()
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !AOMApp.isOwn(app.bundleIdentifier) && !app.isHidden {
-            guard let bundle = app.bundleIdentifier, owners?.contains(app.processIdentifier) ?? true else { continue }
-            let element = AXUIElementCreateApplication(app.processIdentifier)
-            AXUIElementSetMessagingTimeout(element, Self.patience)
-            guard let windows = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { continue }
-            for window in windows {
-                let target = Target(window: window, pid: app.processIdentifier)
-                // The limit holds for what is read here, not for a later write.
-                AXUIElementSetMessagingTimeout(window, Self.patience)
-                defer { AXUIElementSetMessagingTimeout(window, 0) }
-                // Minimized, full screen and subrole in one round trip (was three).
-                var values: CFArray?
-                let names = [kAXMinimizedAttribute, "AXFullScreen", kAXSubroleAttribute] as CFArray
-                guard AXUIElementCopyMultipleAttributeValues(window, names, AXCopyMultipleAttributeOptions(rawValue: 0), &values) == .success,
-                      let fields = values as? [Any], fields.count == 3 else { continue }
-                guard fields[0] as? Bool != true, fields[1] as? Bool != true,
-                      fields[2] as? String == kAXStandardWindowSubrole,
-                      let frame = frame(of: target), frame.width > 0, frame.height > 0,
-                      let index = WindowGeometry.screenIndex(for: frame, screens: screens.map(\.frame)), !ids[index].isEmpty else { continue }
-                let visible = screens[index].visible
-                let normalized = CGRect(x: (frame.minX-visible.minX)/visible.width, y: (frame.minY-visible.minY)/visible.height,
-                    width: frame.width/visible.width, height: frame.height/visible.height)
-                result.append((target, SavedWindowPlacement(bundleID: bundle, title: text(target, kAXTitleAttribute),
-                    identifier: text(target, kAXIdentifierAttribute), displayID: ids[index], normalizedFrame: normalized)))
-                if result.count >= 100 { return result }
+    /// A window that can be placed, as its app told of it.
+    struct OpenWindow {
+        let target: Target
+        let bundleID: String
+        let title: String
+        let identifier: String
+        let frame: CGRect
+
+        /// Pure: what a saved layout keeps of it; nil when it is on no display.
+        func placement(screens: [(frame: CGRect, visible: CGRect)], displayIDs: [String]) -> SavedWindowPlacement? {
+            guard let index = WindowGeometry.screenIndex(for: frame, screens: screens.map(\.frame)),
+                  displayIDs.indices.contains(index), !displayIDs[index].isEmpty else { return nil }
+            let visible = screens[index].visible
+            let normalized = CGRect(x: (frame.minX - visible.minX) / visible.width, y: (frame.minY - visible.minY) / visible.height,
+                                    width: frame.width / visible.width, height: frame.height / visible.height)
+            return SavedWindowPlacement(bundleID: bundleID, title: title, identifier: identifier,
+                                        displayID: displayIDs[index], normalizedFrame: normalized)
+        }
+    }
+
+    /// The standard windows of visible apps, neither minimized nor in full
+    /// screen, 100 at most, for layouts and the bulk window actions (gather,
+    /// side by side); nil while windows are being placed.
+    ///
+    /// 9.2 (re-review 09-12): the apps answer at the same time and off the main
+    /// thread, one request a window, and one that hangs is left out. They were
+    /// asked one after another on the main thread, four requests a window.
+    func readWindows(_ told: @escaping ([OpenWindow]?) -> Void) {
+        guard !layoutBusy else { told(nil); return }
+        layoutBusy = true
+        let apps = NSWorkspace.shared.runningApplications.compactMap { app -> (pid: pid_t, bundleID: String)? in
+            guard app.activationPolicy == .regular, !app.isHidden, let bundleID = app.bundleIdentifier, !AOMApp.isOwn(bundleID) else { return nil }
+            return (app.processIdentifier, bundleID)
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            // 7.20: one window-server call names the processes that own any
+            // ordinary window (any Space); apps without one are not asked over AX.
+            let owners = Self.windowOwnerPIDs()
+            let limit = AXDeadline(perRequest: Self.patience, budget: 1.5)
+            let found = AOMLocked([Int: [OpenWindow]]())
+            DispatchQueue.concurrentPerform(iterations: apps.count) { index in
+                let app = apps[index]
+                guard owners?.contains(app.pid) ?? true else { return }
+                let element = AXUIElementCreateApplication(app.pid)
+                guard limit.allow(element), let list = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { return }
+                let windows = list.compactMap { window -> OpenWindow? in
+                    // The limit holds for what is read here, not for a later write.
+                    defer { AXUIElementSetMessagingTimeout(window, 0) }
+                    guard limit.allow(window), let facts = AOMAX.windowFacts(window), facts.isStandard,
+                          !facts.isMinimized, !facts.isFullScreen,
+                          let frame = facts.frame, frame.width > 0, frame.height > 0 else { return nil }
+                    return OpenWindow(target: Target(window: window, pid: app.pid), bundleID: app.bundleID,
+                                      title: facts.title, identifier: facts.identifier, frame: frame)
+                }
+                found.withValue { $0[index] = windows }
+            }
+            let windows = found.value
+            DispatchQueue.main.async {
+                self.layoutBusy = false
+                told(Array(apps.indices.flatMap { windows[$0] ?? [] }.prefix(100)))
             }
         }
-        return result
     }
-    /// Accessible, unminimized standard windows of visible apps, for the bulk
-    /// window actions (gather, side by side).
-    func standardWindowTargets() -> [Target] { visibleWindows().map(\.0) }
+
+    /// What a layout would keep now, each with its window.
+    private func readPlacements(_ told: @escaping ([(target: Target, placement: SavedWindowPlacement)]?) -> Void) {
+        readWindows { windows in
+            let screens = self.screens(), ids = NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" }
+            told(windows?.compactMap { window in
+                window.placement(screens: screens, displayIDs: ids).map { (window.target, $0) }
+            })
+        }
+    }
+
     /// Places several windows as one undo step, so Undo Last Window Placement
     /// puts all of them back. Reports (moved, failed).
     func applyPlacements(_ placements: [(Target, CGRect)], completion: @escaping (Int, Int) -> Void) {
         guard !layoutBusy, moving.isEmpty else { completion(0, placements.count); return }
         applyBatch(placements.map { Saved(target: $0.0, frame: $0.1) }, recordUndo: true, completion: completion)
     }
-    @discardableResult
-    func saveLayout(name: String, onlyPID: pid_t? = nil) -> Bool {
+    func saveLayout(name: String, completion: @escaping (Bool) -> Void) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !layoutBusy, !name.isEmpty, name.count <= 128 else { return false }
-        let windows = visibleWindows().filter { onlyPID == nil || $0.0.pid == onlyPID }.map { $0.1 }
+        guard !name.isEmpty, name.count <= 128 else { completion(false); return }
+        readPlacements { found in
+            guard let found else { completion(false); return }
+            completion(self.keep(found.map(\.placement), as: name))
+        }
+    }
+
+    private func keep(_ windows: [SavedWindowPlacement], as name: String) -> Bool {
         guard !windows.isEmpty else { lastLayoutResult = "No accessible normal windows to save."; return false }
         let previousLayouts = layouts
         let existing = layouts.firstIndex { $0.name == name }
@@ -192,29 +231,35 @@ final class WindowManager: ObservableObject {
         return true
     }
     func restoreLayout(name: String, completion: @escaping (Bool) -> Void) {
-        guard !layoutBusy, moving.isEmpty, let layout = layouts.first(where: { $0.name == name }) else { completion(false); return }
-        let live = visibleWindows()
-        let displays = screens()
-        let ids = NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" }
-        // Workbench 2 (D22): the same matching, as a plan the editor can show first.
-        let plan = SavedWindowRestorePlan.make(layout.windows, candidates: live.map { $0.1 }, displayIDs: ids,
-                                               visibleFrames: displays.map { $0.visible })
-        var changes: [Saved] = []
-        let skipped = plan.skipped.count
-        for move in plan.moves { changes.append(Saved(target: live[move.candidate].0, frame: move.frame)) }
-        applyBatch(changes, recordUndo: true) { success, failed in
-            self.lastLayoutResult = "Restored \(success) · skipped \(skipped) · failed \(failed)."
-            completion(success > 0 && skipped == 0 && failed == 0)
+        guard moving.isEmpty, let layout = layouts.first(where: { $0.name == name }) else { completion(false); return }
+        readPlacements { live in
+            guard let live, self.moving.isEmpty else { completion(false); return }
+            // Workbench 2 (D22): the same matching, as a plan the editor can show first.
+            let plan = self.plan(for: layout, among: live.map(\.placement))
+            let skipped = plan.skipped.count
+            let changes = plan.moves.map { Saved(target: live[$0.candidate].target, frame: $0.frame) }
+            self.applyBatch(changes, recordUndo: true) { success, failed in
+                self.lastLayoutResult = "Restored \(success) · skipped \(skipped) · failed \(failed)."
+                completion(success > 0 && skipped == 0 && failed == 0)
+            }
         }
     }
+
+    private func plan(for layout: SavedWindowLayout, among live: [SavedWindowPlacement]) -> SavedWindowRestorePlan {
+        SavedWindowRestorePlan.make(layout.windows, candidates: live,
+                                    displayIDs: NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" },
+                                    visibleFrames: screens().map { $0.visible })
+    }
+
     /// D22: what restoring `name` would do now — which windows move where,
-    /// which are skipped and why — without moving anything.
-    func restorePreview(name: String) -> SavedWindowRestorePlan? {
-        guard let layout = layouts.first(where: { $0.name == name }) else { return nil }
-        let live = visibleWindows()
-        let ids = NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" }
-        return SavedWindowRestorePlan.make(layout.windows, candidates: live.map { $0.1 }, displayIDs: ids,
-                                           visibleFrames: screens().map { $0.visible })
+    /// which are skipped and why — without moving anything. Nothing is told
+    /// while windows are being placed.
+    func restorePreview(name: String, _ told: @escaping (SavedWindowRestorePlan?) -> Void) {
+        guard let layout = layouts.first(where: { $0.name == name }) else { told(nil); return }
+        readPlacements { live in
+            guard let live else { return }
+            told(self.plan(for: layout, among: live.map(\.placement)))
+        }
     }
 
     func undoLastPlacement(completion: @escaping (Bool) -> Void) {
@@ -536,7 +581,7 @@ final class WindowManager: ObservableObject {
     func execute(_ requested: ActionType, target: Target?, parameters: ActionParameters = ActionParameters(), referenceFrame: CGRect? = nil, completion: @escaping (Bool) -> Void) {
         let type = Self.underPointer[requested] ?? requested
         if type == .undoWindowPlacement { undoLastPlacement(completion: completion); return }
-        if type == .saveWindowLayout { completion(saveLayout(name: parameters.windowLayoutName ?? "")); return }
+        if type == .saveWindowLayout { saveLayout(name: parameters.windowLayoutName ?? "", completion: completion); return }
         if type == .restoreWindowLayout { restoreLayout(name: parameters.windowLayoutName ?? "", completion: completion); return }
         let request = history.begin()
         guard !layoutBusy else { completion(false); return }

@@ -183,4 +183,17 @@ final class AOM92WindowTests: XCTestCase {
         }
         XCTAssertTrue(SwishSnap.belowPreFilterBand(of: CGRect(x: 0, y: 0, width: 300, height: 90)).isNull)
     }
+
+    /// 09-12: what a layout keeps of a window, from what its app told at once.
+    func testASavedWindowKeepsItsPlaceOnItsDisplay() {
+        let screens = [(frame: CGRect(x: 0, y: 0, width: 1000, height: 800), visible: CGRect(x: 0, y: 25, width: 1000, height: 700)),
+                       (frame: CGRect(x: 1000, y: 0, width: 2000, height: 1000), visible: CGRect(x: 1000, y: 0, width: 2000, height: 1000))]
+        let window = WindowManager.OpenWindow(
+            target: WindowManager.Target(window: AXUIElementCreateSystemWide(), pid: 1), bundleID: "com.example.notes",
+            title: "Notes", identifier: "main", frame: CGRect(x: 1500, y: 250, width: 1000, height: 500))
+        XCTAssertEqual(window.placement(screens: screens, displayIDs: ["one", "two"]),
+                       SavedWindowPlacement(bundleID: "com.example.notes", title: "Notes", identifier: "main", displayID: "two",
+                                            normalizedFrame: CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)))
+        XCTAssertNil(window.placement(screens: screens, displayIDs: ["one", ""]), "a display without an identity")
+    }
 }

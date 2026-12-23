@@ -646,7 +646,7 @@ struct WindowLayoutsEditor: View {
                     TextField("Layout name", text: $name)
                     // 7.62 (N17): the button says when it replaces a saved layout.
                     Button(manager.layouts.contains { $0.name == name.trimmingCharacters(in: .whitespacesAndNewlines) }
-                           ? "Replace Saved Layout" : "Save Current Windows") { _ = manager.saveLayout(name: name) }
+                           ? "Replace Saved Layout" : "Save Current Windows") { manager.saveLayout(name: name) { _ in } }
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || manager.layoutBusy)
                 }
                 List(manager.layouts) { layout in
@@ -655,8 +655,10 @@ struct WindowLayoutsEditor: View {
                         Text("\(layout.windows.count) windows").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                         Spacer()
                         Button("Preview…") {
-                            preview = manager.restorePreview(name: layout.name).map { (layout: layout, plan: $0) }
-                            previewing = layout.name
+                            manager.restorePreview(name: layout.name) { plan in
+                                preview = plan.map { (layout: layout, plan: $0) }
+                                previewing = layout.name
+                            }
                         }
                         .help("What Restore would move now, and what it would skip")
                         .aomPopover(isPresented: Binding(get: { previewing == layout.name },
