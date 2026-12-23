@@ -1,6 +1,4 @@
 import AppKit
-import IOKit
-import IOKit.hid
 
 /// Per-service acceleration overrides. All access is on the main run loop.
 public final class PointerAcceleration: NSObject, ObservableObject {
@@ -9,7 +7,10 @@ public final class PointerAcceleration: NSObject, ObservableObject {
     private var enabled = false
     private var client: CFTypeRef?
     private var owned: [UInt64: (service: CFTypeRef, key: String, original: NSNumber)] = [:]
-    private var manager: IOHIDManager?
+    /// 9.2 (re-review 08-20): hears a mouse come or go, so it isn't looked for
+    /// every time AOM comes to the front.
+    private var devices: AOMDeviceWatch?
+    private var pending: DispatchWorkItem?
     private lazy var api = API()
     private let recoveryKey = "AOMPointerAccelerationRecovery"
     private struct Recovery: Codable {
@@ -92,25 +93,20 @@ public final class PointerAcceleration: NSObject, ObservableObject {
         guard let api else { status = "Pointer control is unavailable on this macOS version"; return }
         if client == nil { client = api.create(nil, 1, nil)?.takeRetainedValue() }
         guard client != nil else { status = "macOS refused pointer access"; return }
-        if manager == nil {
-            let manager = IOHIDManagerCreate(nil, IOOptionBits(kIOHIDOptionsTypeNone))
-            self.manager = manager
-            IOHIDManagerSetDeviceMatching(manager, [kIOHIDDeviceUsagePageKey: 1, kIOHIDDeviceUsageKey: 2] as CFDictionary)
-            let context = Unmanaged.passUnretained(self).toOpaque()
-            let changed: IOHIDDeviceCallback = { context, _, _, _ in
-                guard let context else { return }
-                let control = Unmanaged<PointerAcceleration>.fromOpaque(context).takeUnretainedValue()
-                DispatchQueue.main.async { control.refresh() }
-                // IOHID service publication can trail the device-matched callback.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { control.refresh() }
-            }
-            IOHIDManagerRegisterDeviceMatchingCallback(manager, changed, context)
-            IOHIDManagerRegisterDeviceRemovalCallback(manager, changed, context)
-            IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
-            NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: NSApplication.didBecomeActiveNotification, object: nil)
+        if devices == nil {
+            devices = AOMDeviceWatch("IOHIDDevice") { [weak self] _, _ in self?.refreshSoon() }
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refresh), name: NSWorkspace.didWakeNotification, object: nil)
         }
         refresh()
+    }
+
+    /// A receiver comes as several devices, and the pointer's service can be
+    /// published a little after them: one look when all of them are in.
+    private func refreshSoon() {
+        pending?.cancel()
+        let look = DispatchWorkItem { [weak self] in self?.refresh() }
+        pending = look
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: look)
     }
 
     @objc private func refresh() {
@@ -139,9 +135,13 @@ public final class PointerAcceleration: NSObject, ObservableObject {
             if api.set(service, key as CFString, NSNumber(value: -65_536)),
                (property(key) as? NSNumber)?.int64Value == -65_536 { count += 1 }
         }
-        owned = owned.filter { present.contains($0.key) }
-        saveRecovery()
-        status = count > 0 ? "Linear motion active on \(count) mouse\(count == 1 ? "" : "s")" : "No supported external mouse, or macOS refused the change"
+        let gone = owned.keys.filter { !present.contains($0) }
+        if !gone.isEmpty {
+            gone.forEach { owned[$0] = nil }
+            saveRecovery()
+        }
+        let now = count > 0 ? "Linear motion active on \(count) mouse\(count == 1 ? "" : "s")" : "No supported external mouse, or macOS refused the change"
+        if status != now { status = now }
     }
 
     private func restore() -> Bool {
@@ -159,10 +159,10 @@ public final class PointerAcceleration: NSObject, ObservableObject {
         }
         owned = failed
         saveRecovery()
-        if let manager { IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) }
-        manager = nil
+        devices = nil
+        pending?.cancel()
+        pending = nil
         client = nil
-        NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         return failed.isEmpty
     }
