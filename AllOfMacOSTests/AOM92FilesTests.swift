@@ -687,4 +687,30 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertTrue(model.shown.isEmpty, "nothing compared yet")
         model.cancel()
     }
+
+    /// 10-36: pictures stay as large as a screen shows them; the share that
+    /// differs is that of the whole ones.
+    func testComparedPicturesAreKeptAsLargeAsAScreen() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func picture(_ name: String, _ part: CGFloat) throws -> URL {
+            let context = try XCTUnwrap(AOMBitmap.context(width: 400, height: 200))
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 400, height: 200))
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 400 * part, height: 200))
+            let url = folder.appendingPathComponent(name)
+            try XCTUnwrap(NSBitmapImageRep(cgImage: XCTUnwrap(context.makeImage())).representation(using: .png, properties: [:])).write(to: url)
+            return url
+        }
+        let a = try picture("a.png", 0), b = try picture("b.png", 0.25)
+        let small = try XCTUnwrap(FileCompareModel.imageResult(a, b, shownWithin: 100))
+        XCTAssertEqual([small.left.width, small.left.height], [100, 50])
+        XCTAssertEqual(small.difference?.width, 100)
+        XCTAssertEqual(small.comparedAt, CGSize(width: 400, height: 200))
+        XCTAssertNil(small.scaledFrom)
+        XCTAssertEqual(try XCTUnwrap(small.changed), 0.25, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(FileCompareModel.imageResult(a, b, shownWithin: 4_000)).left.width, 400)
+    }
 }

@@ -33,13 +33,16 @@ final class FileCompareModel: ObservableObject {
         var summary: String
     }
 
-    /// An image comparison. `scaledFrom` is the larger picture's size when
-    /// the pair was compared smaller than it is.
+    /// An image comparison. The pictures are as large as a screen shows them:
+    /// three of a camera's size took some 290 MB for as long as the window was
+    /// open (9.2, re-review 10-36). `scaledFrom` is the larger picture's size
+    /// when the pair was compared smaller than it is, at `comparedAt`.
     struct ImageResult {
         var left: CGImage
         var right: CGImage
         var difference: CGImage?
         var changed: Double?
+        var comparedAt: CGSize
         var scaledFrom: CGSize?
     }
 
@@ -102,8 +105,9 @@ final class FileCompareModel: ObservableObject {
         compared = pair
         busy = true
         if leftType?.conforms(to: .image) == true, rightType?.conforms(to: .image) == true {
+            let screen = NSScreen.screens.map { max($0.frame.width, $0.frame.height) * $0.backingScaleFactor }.max() ?? 2_880
             task = Task.detached(priority: .userInitiated) { [weak self] in
-                let result = Self.imageResult(left, right)
+                let result = Self.imageResult(left, right, shownWithin: Int(screen))
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     // Only the comparison still current applies its result.
@@ -164,12 +168,29 @@ final class FileCompareModel: ObservableObject {
         return (full, size.width > 0 ? size : CGSize(width: full.width, height: full.height))
     }
 
-    nonisolated static func imageResult(_ left: URL, _ right: URL) -> ImageResult? {
-        guard let a = image(left), let b = image(right) else { return nil }
-        let diff = ImageDiff.difference(a.image, b.image)
-        let scaled = [a, b].first { CGSize(width: $0.image.width, height: $0.image.height) != $0.size }
-        return ImageResult(left: a.image, right: b.image, difference: diff?.image, changed: diff?.changed,
-                           scaledFrom: scaled?.size)
+    nonisolated static func imageResult(_ left: URL, _ right: URL, shownWithin side: Int) -> ImageResult? {
+        autoreleasepool {
+            guard let a = image(left), let b = image(right) else { return nil }
+            let diff = ImageDiff.difference(a.image, b.image)
+            let scaled = [a, b].first { CGSize(width: $0.image.width, height: $0.image.height) != $0.size }
+            return ImageResult(left: shown(a.image, within: side), right: shown(b.image, within: side),
+                               difference: diff.map { shown($0.image, within: side) }, changed: diff?.changed,
+                               comparedAt: CGSize(width: a.image.width, height: a.image.height), scaledFrom: scaled?.size)
+        }
+    }
+
+    /// `image`, or a smaller copy whose longer side is `side`.
+    nonisolated static func shown(_ image: CGImage, within side: Int) -> CGImage {
+        let longer = max(image.width, image.height)
+        guard side > 0, longer > side else { return image }
+        let scale = Double(side) / Double(longer)
+        let width = max(1, Int((Double(image.width) * scale).rounded())), height = max(1, Int((Double(image.height) * scale).rounded()))
+        // The picture's own colours, where a bitmap can be made in them.
+        let own = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? AOMBitmap.context(width: width, height: height, space: $0) : nil }
+        guard let context = own ?? AOMBitmap.context(width: width, height: height) else { return image }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage() ?? image
     }
 
     struct TextFailure: LocalizedError {
@@ -500,7 +521,7 @@ struct FileCompareView: View {
                     }
                 }
                 if let image = model.image, let original = image.scaledFrom {
-                    Text("Compared at \(image.left.width.formatted()) × \(image.left.height.formatted()); the picture is \(Int(original.width).formatted()) × \(Int(original.height).formatted())")
+                    Text("Compared at \(Int(image.comparedAt.width).formatted()) × \(Int(image.comparedAt.height).formatted()); the picture is \(Int(original.width).formatted()) × \(Int(original.height).formatted())")
                         .aomText(AOMFont.caption, AOMColor.textGuide)
                 }
                 ZStack {
