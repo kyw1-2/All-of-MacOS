@@ -9,7 +9,14 @@ final class AOMAIChatHistory: ObservableObject {
     static let shared = AOMAIChatHistory()
 
     struct Record: Codable, Identifiable, Equatable {
-        struct Turn: Codable, Equatable { let role: String; let text: String; var model: String?; var receipt: AOMAIReceipt? = nil }
+        struct Turn: Codable, Equatable {
+            let role: String
+            let text: String
+            var model: String?
+            var receipt: AOMAIReceipt? = nil
+            /// An `AOMAIProvider`, as text: one this version doesn't know is no reason to lose the chats.
+            var provider: String? = nil
+        }
         let id: UUID
         var title: String
         var date: Date
@@ -43,7 +50,8 @@ final class AOMAIChatHistory: ObservableObject {
 
     func save(_ chat: PaletteAIChat) {
         let turns = chat.messages.filter { $0.role != .error && !$0.text.isEmpty }
-            .map { Record.Turn(role: $0.role == .user ? "user" : "assistant", text: $0.sentText, model: $0.model, receipt: $0.receipt) }
+            .map { Record.Turn(role: $0.role == .user ? "user" : "assistant", text: $0.sentText, model: $0.model, receipt: $0.receipt,
+                               provider: $0.provider?.rawValue) }
         guard turns.contains(where: { $0.role == "assistant" }) else { return }
         save(Record(id: chat.chatID, title: chat.title, date: Date(), model: chat.model.key, messages: turns))
     }

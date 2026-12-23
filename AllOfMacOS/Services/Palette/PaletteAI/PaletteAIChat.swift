@@ -19,6 +19,8 @@ final class PaletteAIChat: ObservableObject {
         var text: String
         /// The model that answered ("Claude Opus 5.5").
         var model: String? = nil
+        /// Whose mark it shows; the one chosen now may be another's.
+        var provider: AOMAIProvider? = nil
         /// Why an answer stopped early.
         var notice: String? = nil
         /// Reasoning before the first word.
@@ -163,7 +165,8 @@ final class PaletteAIChat: ObservableObject {
         agentSession.stop()
         chatID = record.id
         messages = record.messages.map {
-            Message(role: $0.role == "user" ? .user : .assistant, text: $0.text, model: $0.model, receipt: $0.receipt)
+            Message(role: $0.role == "user" ? .user : .assistant, text: $0.text, model: $0.model,
+                    provider: $0.provider.flatMap(AOMAIProvider.init(rawValue:)), receipt: $0.receipt)
         }
         sessions = [:]
         lastActivity = Date()
@@ -307,7 +310,7 @@ final class PaletteAIChat: ObservableObject {
         if AOMAIRecordsMode.current == .never, !asked.isEmpty {
             receipt.note = [receipt.note, "Records are off in Settings › AI"].compactMap { $0 }.joined(separator: " · ")
         }
-        messages.append(Message(role: .assistant, text: "", model: ref.title, receipt: receipt))
+        messages.append(Message(role: .assistant, text: "", model: ref.title, provider: ref.provider, receipt: receipt))
         // Counted with the answer in place: everything before the question.
         messages[messages.count - 1].receipt?.earlierTurns = sendableEarlier.filter { $0.role != .error && !$0.text.isEmpty }.count
         isRunning = true

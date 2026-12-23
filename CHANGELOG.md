@@ -268,6 +268,7 @@
 - Typing in the launcher no longer asks the disk about every script and running app at each letter, and opening it reads the script folder in the background.
 - Searching inside a big folder in the launcher makes rows for the 200 best names only, and says how many more match.
 - A long answer from Claude Code no longer leaves a timer behind for each piece of it.
+- Ask AI: an earlier answer keeps the mark of the AI that wrote it when another model is chosen.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

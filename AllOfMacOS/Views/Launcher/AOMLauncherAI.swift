@@ -531,7 +531,7 @@ private struct AOMAIMessageView: View, Equatable {
         case .assistant:
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    AOMAIProviderGlyph(provider: model.provider, size: 16)
+                    AOMAIProviderGlyph(provider: message.provider ?? model.provider, size: 16)
                     Text(message.model ?? model.title)
                         .aomText(AOMFont.caption.weight(.semibold), AOMCraftColor.inkSecondary)
                     if isStreaming {
