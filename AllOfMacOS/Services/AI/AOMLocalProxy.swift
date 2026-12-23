@@ -107,12 +107,13 @@ enum AOMLocalProxy {
         }
     }
 
+    /// Keeps nothing, and is made once.
+    private static let session = URLSession(configuration: .ephemeral)
+
     /// The router's health check: `/health` answering {"status":"healthy"},
     /// or its root naming its /v1/messages endpoint. 7.3 (Codex audit B23):
     /// any 200 counted, so another server on the port passed for the router.
     static func isHealthy(base: String) async -> Bool {
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.invalidateAndCancel() }
         for path in ["/health", "/"] {
             guard let url = AOMAIClient.endpoint(base, path) else { return false }
             var request = URLRequest(url: url)

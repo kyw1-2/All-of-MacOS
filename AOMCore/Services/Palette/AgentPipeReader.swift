@@ -48,14 +48,17 @@ public final class AgentPipeReader: @unchecked Sendable {
 
     private func takeLines(includingPartial: Bool) -> [String] {
         var lines: [String] = []
-        while let newline = pending.firstIndex(of: 0x0A) {
-            lines.append(String(decoding: pending[pending.startIndex..<newline], as: UTF8.self))
-            pending.removeSubrange(pending.startIndex...newline)
+        var start = pending.startIndex
+        while let newline = pending[start...].firstIndex(of: 0x0A) {
+            lines.append(String(decoding: pending[start..<newline], as: UTF8.self))
+            start = pending.index(after: newline)
         }
-        if includingPartial, !pending.isEmpty {
-            lines.append(String(decoding: pending, as: UTF8.self))
-            pending.removeAll()
+        if includingPartial, start < pending.endIndex {
+            lines.append(String(decoding: pending[start...], as: UTF8.self))
+            start = pending.endIndex
         }
+        // Once: taken off per line, the rest moved forward each time.
+        pending.removeSubrange(pending.startIndex..<start)
         return lines
     }
 
