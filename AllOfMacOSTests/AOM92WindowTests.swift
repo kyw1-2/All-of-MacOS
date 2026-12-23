@@ -21,4 +21,15 @@ final class AOM92WindowTests: XCTestCase {
         XCTAssertEqual(groups.map { $0.map(\.frame.minX) }, [[1, 3], [2, 5], [4]])
         XCTAssertTrue(WindowManager.byApp([]).isEmpty)
     }
+
+    func testOnlyOtherMonitorsAreAskedAgain() {
+        func monitor(_ id: CGDirectDisplayID, _ uuid: String) -> DisplayTarget {
+            DisplayTarget(id: uuid, displayID: id, name: "Studio", isBuiltIn: false)
+        }
+        let two = [monitor(1, "A"), monitor(2, "B")]
+        XCTAssertTrue(DisplayMediaKeys.same(two, two.reversed()), "the main display changed")
+        XCTAssertFalse(DisplayMediaKeys.same(two, [two[0]]))
+        XCTAssertFalse(DisplayMediaKeys.same(two, [monitor(1, "A"), monitor(3, "B")]), "a new number is a new port")
+        XCTAssertFalse(DisplayMediaKeys.same(two, [monitor(1, "A"), monitor(2, "C")]))
+    }
 }

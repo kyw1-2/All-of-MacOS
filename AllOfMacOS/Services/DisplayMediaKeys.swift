@@ -31,9 +31,9 @@ final class DisplayMediaKeys: NSObject {
     private var osd: NSXPCConnection?
 
     func start() {
-        NotificationCenter.default.addObserver(self, selector: #selector(reconfigure),
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(reconfigure),
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(woke),
             name: NSWorkspace.didWakeNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(invalidateRoute),
             name: NSWorkspace.willSleepNotification, object: nil)
@@ -49,10 +49,13 @@ final class DisplayMediaKeys: NSObject {
         if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, routeListenerQueue, block) == noErr {
             listener = block
         }
+        displays = Self.monitors()
         reconfigure()
     }
 
     func stop() {
+        probe?.cancel()
+        probe = nil
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         if let listener {
@@ -73,21 +76,66 @@ final class DisplayMediaKeys: NSObject {
 
     @objc private func invalidateRoute() { AudioOutputService.invalidateOutputRoute() }
 
-    @objc private func reconfigure() {
+    @objc private func screensChanged() { follow(woke: false) }
+    @objc private func woke() { follow(woke: true) }
+
+    private static func monitors() -> [DisplayTarget] { DisplayControlService.displays().filter { !$0.isBuiltIn } }
+
+    /// Whether these are the same monitors, whatever else about the screens
+    /// is new: macOS says they changed for a moved Dock too.
+    nonisolated static func same(_ a: [DisplayTarget], _ b: [DisplayTarget]) -> Bool {
+        let keys = { (list: [DisplayTarget]) in Set(list.map { "\($0.displayID) \($0.id)" }) }
+        return a.count == b.count && keys(a) == keys(b)
+    }
+
+    /// 9.2: the monitors are asked what they can do when they are others than
+    /// before, or after a wake, and once for all the notices of one change.
+    /// Each notice asked them again: a fifth of a second and more on the
+    /// monitor's slow bus, which threw away a level on its way there.
+    private func follow(woke: Bool) {
         // A same-UID output can retain its handle across display reset/wake.
         invalidateRoute()
-        let next = DisplayControlService.displays().filter { !$0.isBuiltIn }
-        for old in displays where !next.contains(where: { $0.displayID == old.displayID && $0.id == old.id }) {
+        let next = Self.monitors(), last = displays
+        for old in last where !next.contains(where: { $0.displayID == old.displayID && $0.id == old.id }) {
             DisplayControlService.discardSoftwareDim(old.displayID)
         }
         displays = next
+        guard woke || !Self.same(last, next) else { return }
+        mayAskAgain = true
+        reconfigure(after: 0.5)
+    }
+
+    private var probe: DispatchWorkItem?
+    /// A monitor that is still waking up doesn't answer; one more try is made
+    /// when none did.
+    private var mayAskAgain = false
+
+    private func reconfigure(after delay: TimeInterval) {
+        probe?.cancel()
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.reconfigure() } }
+        probe = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func reconfigure() {
         output = nil
-        MonitorControls.shared.reset(displays: next.map(\.displayID)) { [weak self] in
+        MonitorControls.shared.reset(displays: displays.map(\.displayID)) { [weak self] in
             self?.updateOutput()
             self?.updateTap()
             NotificationCenter.default.post(name: DisplayMediaKeys.controlsDiscovered, object: nil)
+            self?.askAgainIfSilent()
         }
         updateTap()
+    }
+
+    private func askAgainIfSilent() {
+        let controls = MonitorControls.shared
+        guard mayAskAgain, !displays.isEmpty, displays.allSatisfy({ display in
+            !controls.discoveryPending(display.displayID)
+                && !MonitorVCP.allCases.contains { controls.supports(display.displayID, $0) }
+        }) else { return }
+        mayAskAgain = false
+        reconfigure(after: 4)
     }
 
     private func updateOutput() {

@@ -98,6 +98,7 @@
 - Reversed and smooth scrolling keep going while AOM itself is busy. Every scroll of every app waited for its main thread.
 - Tiling by shortcut, menu or Drag to Snap lands at once, and a saved layout, a scene or Undo places its windows together. Each window took 0.4 seconds, one after the other, and a shortcut pressed meanwhile did nothing.
 - An app that hangs no longer holds AOM for seconds when you place one of its windows or drag it with Drag to Snap on.
+- External monitors are asked what they can do when one is connected or after a wake, once. Moving the Dock was enough to ask all of them again, and a brightness step on its way was lost.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
