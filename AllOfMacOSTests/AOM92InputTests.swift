@@ -123,4 +123,15 @@ final class AOM92InputTests: XCTestCase {
         usleep(60_000)
         XCTAssertEqual(sent.value.count, count)
     }
+
+    func testStandardMenuItemsAreKnownInEveryLanguage() {
+        let emoji = AppKitMenuTitles.titles(AppKitMenuTitles.emojiAndSymbols)
+        XCTAssertTrue(AppKitMenuTitles.matches("Emoji & Symbols", emoji))
+        XCTAssertTrue(AppKitMenuTitles.matches("이모티콘 및 기호", emoji), "as it was before macOS 27")
+        XCTAssertTrue(AppKitMenuTitles.matches("Start Dictation…", AppKitMenuTitles.titles(AppKitMenuTitles.startDictation)))
+        if Bundle(for: NSApplication.self).url(forResource: "InputManager", withExtension: "loctable") != nil {
+            XCTAssertGreaterThan(emoji.count, 10)
+        }
+        XCTAssertFalse(AppKitMenuTitles.matches("Emoji", emoji))
+    }
 }

@@ -454,7 +454,6 @@ enum ExtendedActions {
     }
 
     private static func startDictation(_ completion: @escaping (Bool) -> Void) {
-        if MenuBarExtras.pressEditMenuItem(prefix: "Start Dictation") { completion(true); return }
         // Fall back to the default shortcut: press fn twice.
         func tapFn() -> Bool {
             let down = SyntheticInput.modifier("fn", down: true, held: ["fn"])
@@ -462,10 +461,13 @@ enum ExtendedActions {
             let up = SyntheticInput.modifier("fn", down: false, held: [])
             return down && up
         }
-        let first = tapFn()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            let second = tapFn()
-            completion(first && second)
+        MenuBarExtras.pressMenuItem(AppKitMenuTitles.startDictation) { pressed in
+            if pressed { completion(true); return }
+            let first = tapFn()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                let second = tapFn()
+                completion(first && second)
+            }
         }
     }
 
@@ -553,36 +555,31 @@ enum MenuBarExtras {
     private static let hosts = ["com.apple.controlcenter", "com.apple.systemuiserver"]
 
     static func press(_ item: Item) -> Bool {
+        // 9.2: a limit for each request and for all of them.
+        let limit = AXDeadline(perRequest: 0.25, budget: 0.6)
         for bundleID in hosts {
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { continue }
-            guard let bar = AOMAX.element(AXUIElementCreateApplication(app.processIdentifier), "AXExtrasMenuBar"),
-                  let list = AOMAX.attribute(bar, kAXChildrenAttribute) as? [AXUIElement] else { continue }
-            for child in list {
-                if let id = AOMAX.string(child, kAXIdentifierAttribute), item.identifiers.contains(id) {
-                    return AXUIElementPerformAction(child, kAXPressAction as CFString) == .success
-                }
+            let root = AXUIElementCreateApplication(app.processIdentifier)
+            guard limit.allow(root), let bar = AOMAX.element(root, "AXExtrasMenuBar"),
+                  limit.allow(bar), let list = AOMAX.attribute(bar, kAXChildrenAttribute) as? [AXUIElement] else { continue }
+            for child in list where limit.allow(child) {
+                if let id = AOMAX.string(child, kAXIdentifierAttribute), item.identifiers.contains(id) { return AXMenuSearch.press(child) }
             }
         }
         return false
     }
 
-    /// Presses the first Edit-menu item whose title starts with `prefix`.
-    static func pressEditMenuItem(prefix: String) -> Bool {
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
-        func children(_ node: AXUIElement) -> [AXUIElement] {
-            AOMAX.attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    /// Chooses one of AppKit's standard items in the front app's menus, by its
+    /// title in any language. `done` gets on the main thread whether it was
+    /// there. 9.2: every item of every menu was read on the main thread
+    /// without a limit, twice for Emoji & Symbols, and in a Korean macOS
+    /// neither item was found: only their English titles, and the one Emoji &
+    /// Symbols had before macOS 27, were known.
+    static func pressMenuItem(_ title: String, done: @escaping (Bool) -> Void) {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { done(false); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let pressed = AXMenuSearch.item(pid: pid, path: [nil, AppKitMenuTitles.titles(title)]).map { AXMenuSearch.press($0) } ?? false
+            DispatchQueue.main.async { done(pressed) }
         }
-        func title(_ node: AXUIElement) -> String {
-            AOMAX.string(node, kAXTitleAttribute) ?? ""
-        }
-        guard let bar = AOMAX.element(AXUIElementCreateApplication(pid), kAXMenuBarAttribute) else { return false }
-        for top in children(bar) {
-            for menu in children(top) {
-                for item in children(menu) where title(item).hasPrefix(prefix) {
-                    return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
-                }
-            }
-        }
-        return false
     }
 }

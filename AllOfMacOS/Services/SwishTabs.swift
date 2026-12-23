@@ -30,6 +30,8 @@ enum AppKitMenuTitles {
     static let fill = "Fill"
     static let left = "Left", right = "Right", top = "Top", bottom = "Bottom"
     static let topLeft = "Top Left", topRight = "Top Right", bottomLeft = "Bottom Left", bottomRight = "Bottom Right"
+    /// The two that macOS adds to every Edit menu, from tables of their own.
+    static let emojiAndSymbols = "Emoji & Symbols", startDictation = "Start Dictation"
 
     /// Every key the title-bar snap looks up.
     static let keys: [String] = [
@@ -42,6 +44,7 @@ enum AppKitMenuTitles {
     /// says "タブを新しいウインドウに移動".
     static let extra: [String: Set<String>] = [
         moveTabToNewWindow: ["タブを新規ウインドウに移動"],
+        emojiAndSymbols: ["이모티콘 및 기호"], // before macOS 27
     ]
 
     /// Pure: each key's titles in every language of a loctable dictionary
@@ -64,13 +67,17 @@ enum AppKitMenuTitles {
     }
 
     /// AppKit's table, read once. A static let is initialised atomically.
-    private static let loaded: [String: Set<String>] = {
-        guard let url = Bundle(for: NSApplication.self).url(forResource: "MenuCommands", withExtension: "loctable"),
+    private static let loaded: [String: Set<String>] = read("MenuCommands", keys)
+        .merging(read("InputManager", [emojiAndSymbols])) { $1 }
+        .merging(read("DictationManager", [startDictation])) { $1 }
+
+    private static func read(_ name: String, _ keys: [String]) -> [String: Set<String>] {
+        guard let url = Bundle(for: NSApplication.self).url(forResource: name, withExtension: "loctable"),
               let data = try? Data(contentsOf: url, options: .mappedIfSafe),
               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
               let table = plist as? [String: Any] else { return parse([:], keys: keys) }
         return parse(table, keys: keys)
-    }()
+    }
 
     /// The titles for `key` in every language AppKit ships, or just the key
     /// plus `extra` when the table cannot be read.
@@ -184,9 +191,8 @@ private enum SwishTabAX {
 
 // MARK: - Bounded menu search
 
-/// Bounded search of one app's menu bar through its own application element.
-/// `ActionExtended.pressEditMenuItem` walks every menu with no limit; this
-/// walk stops at the budget and reads each item in a single request.
+/// Bounded search of one app's menu bar through its own application element:
+/// it stops at the budget and reads each item in a single request.
 enum AXMenuSearch {
     /// Pure: the index of the first item whose title matches and is enabled.
     static func firstEnabled(_ items: [(title: String?, enabled: Bool)], titles: Set<String>) -> Int? {

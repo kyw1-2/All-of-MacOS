@@ -991,8 +991,9 @@ enum ParityActions {
                 }
             }
         case .showEmojiPicker:
-            if MenuBarExtras.pressEditMenuItem(prefix: "Emoji") || MenuBarExtras.pressEditMenuItem(prefix: "이모티콘") { completion(true); return }
-            completion(SyntheticInput.key(49, flags: [.maskControl, .maskCommand]))
+            MenuBarExtras.pressMenuItem(AppKitMenuTitles.emojiAndSymbols) { pressed in
+                completion(pressed || SyntheticInput.key(49, flags: [.maskControl, .maskCommand]))
+            }
 
         // Utility
         case .recognizeScreenText: recognizeScreenText(p, isCancelled: isCancelled, completion)

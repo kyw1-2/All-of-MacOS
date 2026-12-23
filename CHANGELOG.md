@@ -27,6 +27,7 @@
 - Drawing gestures recognize every shape again. The screen counts up and the shapes count down, so drawing up ran Down, and L, Z, M, Check, Circle and Rectangle were never recognized.
 - A changed long press time, drag distance or double-click time for mouse buttons counts from the next click, not after AOM is started again.
 - Adding an automation while its keys were still being recorded ends the recording. All shortcuts were off after it, and the next key pressed in any app was lost.
+- Show Emoji & Symbols and Start Dictation find their menu items in a Mac set to Korean, or any other language, and look for them in the background.
 
 **Windows and displays**
 
