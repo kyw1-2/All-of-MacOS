@@ -367,7 +367,6 @@ struct AOMSidebar: View, Equatable {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .keyboardShortcut("s", modifiers: .command)
         .help(rail ? "Show page names (⌘S)" : "Icons only (⌘S)")
     }
 
@@ -491,8 +490,6 @@ struct AOMSidebar: View, Equatable {
             Button("Setup Guide") { AOMGuideRequest.shared.show() }
         }
         .aomCoachAnchor("home.setupGuide")
-        // ⌘S works with the menu closed.
-        .background { railToggle.opacity(0).frame(width: 0, height: 0).accessibilityHidden(true) }
     }
 
     private var engineSwitch: some View {
@@ -1189,9 +1186,14 @@ struct AOMShellCommandMenus: Commands {
     var body: some Commands {
         CommandGroup(after: .sidebar) {
             Toggle("Compact Sidebar", isOn: $compactSidebar)
-            // 9.0-d: ⌘S in the main window (a menu key would take ⌘S from
-            // the capture and clipboard editors' Save).
-            Toggle("Icon Sidebar (⌘S)", isOn: $railSidebar)
+            // 9.2 (re-review 15-32): a key of the menu, as macOS shows keys,
+            // where the title spelled it out. Only while the main window is in
+            // front: in the capture and clipboard editors ⌘S is Save.
+            Toggle("Icon Sidebar", isOn: Binding(get: { railSidebar }, set: { on in
+                guard AOMOverlayActivation.mainWindowMenuCommandAllowed() else { return }
+                withAnimation(AOMMotion.panelCurve) { railSidebar = on }
+            }))
+            .keyboardShortcut(shell == nil ? nil : SwiftUI.KeyboardShortcut("s", modifiers: .command))
         }
         CommandMenu("Controls") {
             Button(shell?.engineOn == false ? "Resume AOM" : "Pause AOM") { shell?.toggleEngine() }
