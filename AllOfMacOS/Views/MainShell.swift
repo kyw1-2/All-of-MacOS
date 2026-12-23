@@ -315,14 +315,12 @@ struct AOMSidebar: View, Equatable {
     @AppStorage("AOMSidebarShowsActivity") private var showsActivity = true
     /// 7.14: the pinned pages, in order (route raw values, comma-separated).
     @AppStorage(AOMSidebarFavorites.key) private var favoritesRaw = ""
-    @Environment(\.undoManager) private var undoManager
     @Environment(\.openSettings) private var openSettings
 
     @Environment(\.aomContrast) private var sidebarContrast
     /// 9.0-d: groups folded by the person, and the 56 pt icon rail (⌘S).
     @AppStorage(AOMSidebarDensity.collapsedKey) private var collapsedRaw = ""
     @AppStorage(AOMSidebarDensity.railKey) private var rail = false
-    @ObservedObject private var context = AOMContextStore.shared
 
     /// The system's own sidebar header: a quiet semibold word, no capitals.
     private func sectionHeader(_ title: String) -> some View {

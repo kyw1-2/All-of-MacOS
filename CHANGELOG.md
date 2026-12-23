@@ -427,6 +427,7 @@
 - The lines between a card's rows no longer have the card laid out twice.
 - The rows of an activity list share one clock.
 - Dragging the line between a list and its details saves the width when the drag rests, not at every point of it.
+- A change of context, such as going to a developer tool, redraws only the sidebar's context button. It redrew the whole sidebar.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
