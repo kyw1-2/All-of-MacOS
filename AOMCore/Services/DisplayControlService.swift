@@ -365,8 +365,22 @@ public enum DisplayControlService {
     /// its Swift name; using a string literal silently returns the same list as
     /// passing nil.
     private static func allModes(_ id: CGDirectDisplayID) -> [CGDisplayMode] {
+        if let read = modesRead?.byDisplay[id] { return read }
         let options: CFDictionary = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue!] as CFDictionary
-        return (CGDisplayCopyAllDisplayModes(id, options) as? [CGDisplayMode]) ?? []
+        let modes = (CGDisplayCopyAllDisplayModes(id, options) as? [CGDisplayMode]) ?? []
+        modesRead?.byDisplay[id] = modes
+        return modes
+    }
+
+    private final class ModesRead: @unchecked Sendable {
+        var byDisplay: [CGDirectDisplayID: [CGDisplayMode]] = [:]
+    }
+
+    @TaskLocal private static var modesRead: ModesRead?
+
+    /// Reads each display's modes once, for everything `body` asks of them.
+    public static func readingModesOnce<Result>(_ body: () throws -> Result) rethrows -> Result {
+        try $modesRead.withValue(modesRead ?? ModesRead()) { try body() }
     }
 
     /// Converts a CoreGraphics mode to the value type. Every mode crossing this

@@ -10,32 +10,40 @@ import SwiftUI
 /// reached for directly, not gestures bound once and forgotten, so they live in
 /// the status menu rather than the action list.
 ///
-/// The menu is rebuilt on every open, so it always reflects the displays
+/// The menu is filled each time it opens, so it always reflects the displays
 /// connected right now and the modes they currently offer. Nothing here is
 /// cached between opens.
 @MainActor
 enum DisplayMenu {
 
-    /// Builds the display section for the status menu, or nil when no display
-    /// can be controlled, so the menu can omit the section entirely.
     static func present(_ target: DisplayTarget? = nil) {
         guard let root = build(for: target), let menu = root.submenu else { NSSound.beep(); return }
         root.submenu = nil
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
+    /// The display section for the status menu, or nil when no display can be
+    /// controlled, so the menu can omit the section entirely. 9.2 (re-review
+    /// 05-5): every right-click on AOM's icon read every display's modes nine
+    /// times for a submenu most of those clicks never open.
     static func build(for target: DisplayTarget? = nil) -> NSMenuItem? {
-        let inventory = DisplayControlService.displays()
-        let multipleDisplays = inventory.count > 1
-        let displays = inventory.filter { display in
-            guard let target else { return true }
-            return target.id == display.id && target.displayID == display.displayID
-        }
-        guard !displays.isEmpty else { return nil }
-
+        guard !displays(target).shown.isEmpty else { return nil }
         let section = NSMenuItem(title: "Displays", action: nil, keyEquivalent: "")
-        let submenu = NSMenu()
-        submenu.autoenablesItems = false
+        section.submenu = AOMOpeningMenu(title: "Displays") { menu in
+            DisplayControlService.readingModesOnce { fill(menu, for: target) }
+        }
+        section.image = NSImage(systemSymbolName: "display", accessibilityDescription: nil)
+        return section
+    }
+
+    private static func displays(_ target: DisplayTarget?) -> (shown: [DisplayTarget], multiple: Bool) {
+        let inventory = DisplayControlService.displays()
+        guard let target else { return (inventory, inventory.count > 1) }
+        return (inventory.filter { target.id == $0.id && target.displayID == $0.displayID }, inventory.count > 1)
+    }
+
+    private static func fill(_ submenu: NSMenu, for target: DisplayTarget?) {
+        let (displays, multipleDisplays) = Self.displays(target)
 
         if target == nil, DisplayPreview.shared.source != nil {
             let title = DisplayPreview.shared.ready ? "Stop Display Preview" : "Cancel Display Preview"
@@ -107,9 +115,6 @@ enum DisplayMenu {
                                   keyEquivalent: "")
         settings.target = DisplayMenuAction.shared
         submenu.addItem(settings)
-        section.submenu = submenu
-        section.image = NSImage(systemSymbolName: "display", accessibilityDescription: nil)
-        return section
     }
 
     // MARK: - Warmth and presets (8.11, spec U-02 and U-01)

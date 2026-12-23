@@ -5,6 +5,18 @@ import XCTest
 /// 9.2 (re-review 05-3, 05-4): the menu bar's automatic presets and pictures.
 @MainActor
 final class AOM92MenuBarTests: XCTestCase {
+    /// Re-review 05-5: a right-click on AOM's icon asks the displays nothing.
+    func testTheDisplaysMenuIsFilledWhenItOpens() throws {
+        guard let menu = DisplayMenu.build()?.submenu else { throw XCTSkip("no display here") }
+        XCTAssertEqual(menu.numberOfItems, 0)
+        let delegate = try XCTUnwrap(menu.delegate)
+        delegate.menuNeedsUpdate?(menu)
+        let count = menu.numberOfItems
+        XCTAssertEqual(menu.items.last?.title, "Display Settings…")
+        delegate.menuNeedsUpdate?(menu)
+        XCTAssertEqual(menu.numberOfItems, count, "made again, not added to")
+    }
+
     /// The rule that applied a preset is remembered across launches, and the
     /// layout comes back when no rule is left.
     func testAPresetARuleAppliedIsTakenBackWhenNoRuleIsLeft() {
