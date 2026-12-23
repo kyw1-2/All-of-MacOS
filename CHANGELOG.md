@@ -386,6 +386,7 @@
 - The Focus plan is decoded once for what is saved, not with every drawing of the page around it.
 - During a focus round only the clock and its ring are drawn each second, not the buttons, the rounds and the week's chart beside them.
 - The permission checks, the menu bar guide and the panel's running clocks rest while their window can't be seen.
+- Recap's gesture page keeps what it counted with More Numbers open and for All Time too, and no longer follows every change to your automations.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

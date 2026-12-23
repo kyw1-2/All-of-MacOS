@@ -12,7 +12,6 @@ struct StatisticsView: View {
     /// detection, which a hidden Activity page must not render.
     let stats = GestureStatistics.shared
     @StateObject private var observation = AOMPageObservation([GestureStatistics.shared.aomChanges])
-    @EnvironmentObject var appState: AppState
     @State private var confirmingReset = false
     @AppStorage("AOMInsightsPeriod") private var period: Period = .week
     /// The bar under the pointer (or clicked): its exact value is shown on
@@ -59,9 +58,10 @@ struct StatisticsView: View {
         var unmatched: Int { max(0, detected - fired) }
     }
 
-    /// One local snapshot for chart scrubbing. Only rolling day/week totals
-    /// and buckets are reused. No names, input events or commands are kept.
-    /// All Time and the optional breakdown always read their live summaries.
+    /// One local snapshot for chart scrubbing: the period's totals and
+    /// buckets and, while More Numbers is open, its inputs. 9.2 (re-review
+    /// 12-12): with that open, or for All Time, everything was counted and
+    /// sorted again for each drawing.
     @MainActor final class ActivityProjection {
         final class Snapshot {
             let figures: Figures
@@ -85,22 +85,47 @@ struct StatisticsView: View {
         // history just because the user might browse an empty day.
         private var visited: [LogKey: [Int]] = [:]
         private weak var source: GestureStatistics?
-        private var last: (revision: UInt64, calendar: Calendar, period: Period, valid: Range<Date>, snapshot: Snapshot)?
+        private var last: (revision: UInt64, calendar: Calendar, period: Period, hasBreakdown: Bool, valid: Range<Date>, snapshot: Snapshot)?
 
         func read(_ stats: GestureStatistics, period: Period, now: Date, includesBreakdown: Bool,
                   calendar: Calendar = .current) -> Snapshot {
-            if !includesBreakdown, source === stats, let last,
+            if source === stats, let last, last.hasBreakdown || !includesBreakdown,
                last.revision == stats.eventRevision, last.period == period, last.calendar == calendar,
                last.valid.contains(now) { return last.snapshot }
             last = nil
             visited.removeAll(keepingCapacity: true)
             let events = stats.events
             let series = StatisticsView.activitySeries(events: events, period: period, now: now, calendar: calendar)
-            guard let interval = period.interval else {
-                let totals = Figures(detected: stats.totalGestures, fired: stats.totalFired,
-                                     distinct: stats.uniqueGesturesCount, entries: includesBreakdown ? stats.sortedEntries : [])
-                return Snapshot(figures: totals, series: series, partial: false)
+            let made = period.interval.map {
+                rolling(events, series: series, interval: $0, now: now, includesBreakdown: includesBreakdown, calendar: calendar)
+            } ?? allTime(stats, events: events, series: series, now: now, includesBreakdown: includesBreakdown, calendar: calendar)
+            if made.until > now {
+                source = stats
+                last = (stats.eventRevision, calendar, period, includesBreakdown, now..<made.until, made.snapshot)
             }
+            return made.snapshot
+        }
+
+        /// The totals kept since the beginning and the bars of the log, good
+        /// until a new bar begins, an event of the future is due or the
+        /// history outgrows its unit.
+        private func allTime(_ stats: GestureStatistics, events: [GestureEvent], series: ActivitySeries, now: Date,
+                             includesBreakdown: Bool, calendar: Calendar) -> (snapshot: Snapshot, until: Date) {
+            let totals = Figures(detected: stats.totalGestures, fired: stats.totalFired,
+                                 distinct: stats.uniqueGesturesCount, entries: includesBreakdown ? stats.sortedEntries : [])
+            var oldest: Date?, firstFuture = Date.distantFuture
+            for event in events {
+                if event.timestamp > now { firstFuture = min(firstFuture, event.timestamp) } else { oldest = min(oldest ?? event.timestamp, event.timestamp) }
+            }
+            let outgrown = StatisticsView.allTimeUnits.first { $0.unit == series.unit }.flatMap { limit in
+                oldest?.addingTimeInterval(limit.days * 86_400)
+            } ?? .distantFuture
+            let barEnds = calendar.dateInterval(of: series.unit, for: now)?.end ?? now
+            return (Snapshot(figures: totals, series: series, partial: false), min(barEnds, firstFuture, outgrown))
+        }
+
+        private func rolling(_ events: [GestureEvent], series: ActivitySeries, interval: TimeInterval, now: Date,
+                             includesBreakdown: Bool, calendar: Calendar) -> (snapshot: Snapshot, until: Date) {
             let since = now.addingTimeInterval(-interval)
             var byGesture: [String: GestureStatEntry] = [:]
             var detected = 0, fired = 0
@@ -127,16 +152,10 @@ struct StatisticsView: View {
             // Either end of a rolling interval can cross a calendar boundary
             // before the other (especially on a 23/25-hour day). Imported or
             // clock-corrected future events may also enter without a write.
-            if !includesBreakdown, let leading = calendar.dateInterval(of: series.unit, for: since),
-               let trailing = calendar.dateInterval(of: series.unit, for: now) {
-                let deadline = min(leading.end.addingTimeInterval(interval), trailing.end, firstFuture,
-                                   firstVisible.addingTimeInterval(interval))
-                if deadline > now {
-                    source = stats
-                    last = (stats.eventRevision, calendar, period, now..<deadline, snapshot)
-                }
-            }
-            return snapshot
+            guard let leading = calendar.dateInterval(of: series.unit, for: since),
+                  let trailing = calendar.dateInterval(of: series.unit, for: now) else { return (snapshot, now) }
+            return (snapshot, min(leading.end.addingTimeInterval(interval), trailing.end, firstFuture,
+                                  firstVisible.addingTimeInterval(interval)))
         }
 
         func log(_ stats: GestureStatistics, snapshot: Snapshot, period: Period, now: Date, bucketStart: Date?,
@@ -161,8 +180,6 @@ struct StatisticsView: View {
             return offsets.map { events[$0] }
         }
     }
-
-    private var triggers: [Trigger] { appState.currentPreset.triggers }
 
     /// How the area under the figures is divided at a given page width.
     enum Layout: Equatable {
@@ -412,6 +429,10 @@ struct StatisticsView: View {
         }
     }
 
+    /// All Time draws hours for up to a day of history, days for a month and
+    /// months for two years, then years.
+    nonisolated static let allTimeUnits: [(unit: Calendar.Component, days: Double)] = [(.hour, 1), (.day, 31), (.month, 730)]
+
     /// Calendar-aligned bars include both partial edge bins, but count only
     /// events within the exact rolling period used by the figures and log.
     /// All Time uses the available event history, not a mislabeled 7-day chart.
@@ -423,7 +444,7 @@ struct StatisticsView: View {
         let unit: Calendar.Component = switch period {
         case .day: .hour
         case .week: .day
-        case .all: days <= 1 ? .hour : (days <= 31 ? .day : (days <= 730 ? .month : .year))
+        case .all: allTimeUnits.first { days <= $0.days }?.unit ?? .year
         }
         // The axis already needs every real calendar boundary. Build these
         // once (including DST transitions) and count directly into those
@@ -886,13 +907,13 @@ struct StatisticsView: View {
 
     private var inputsSection: some View {
         AOMSection("Inputs", detail: "Automations on, by input") {
-            inputsList
+            ActivityInputsList()
         }
     }
 
     private var configurationSection: some View {
         AOMSection("Configuration") {
-            configurationList
+            ActivityConfigurationList()
         }
     }
 
@@ -936,7 +957,7 @@ struct StatisticsView: View {
                 ForEach(Array(figures.entries.prefix(25).enumerated()), id: \.element.id) { index, entry in
                     GestureStatRow(rank: index + 1, entry: entry, maxCount: maxCount)
                         .contentShape(Rectangle())
-                        .contextMenu { mostUsedMenu(entry) }
+                        .contextMenu { MostUsedMenu(input: entry.gesture, toast: toast) }
                         .overlay(alignment: .top) {
                             if index > 0 { AOMRowDivider(inset: AOMSpace.rowInset + StatisticsMetrics.rankColumn + AOMSpace.x3) }
                         }
@@ -956,14 +977,27 @@ struct StatisticsView: View {
         return owner
     }
 
-    /// Flat, unavailable items hidden (b.4).
-    @ViewBuilder private func mostUsedMenu(_ entry: GestureStatEntry) -> some View {
-        if let trigger = Self.uniqueOwner(of: entry.gesture, among: triggers) {
+}
+
+// MARK: - What follows the automations
+
+// 9.2 (re-review 12-12): these alone observe AppState. The page did, and was
+// drawn again for every change to any automation, selection or setting.
+
+/// The menu of an input in Most Used. Flat, unavailable items hidden (b.4).
+private struct MostUsedMenu: View {
+    let input: String
+    let toast: AOMToastModel
+    @EnvironmentObject private var appState: AppState
+
+    private var owner: Trigger? { StatisticsView.uniqueOwner(of: input, among: appState.currentPreset.triggers) }
+
+    var body: some View {
+        if let trigger = owner {
             let preset = appState.currentPreset.id
             Button("Show in Automation") {
                 guard !PresetManager.isUIPreview, preset == appState.currentPreset.id,
-                      let current = Self.uniqueOwner(of: entry.gesture, among: triggers),
-                      current.id == trigger.id else {
+                      let current = owner, current.id == trigger.id else {
                     toast.show("The automation changed. Choose the input again.")
                     return
                 }
@@ -971,8 +1005,8 @@ struct StatisticsView: View {
             }
         }
         Button("Copy Input Name") {
-            AOMPlainText.write(entry.gesture)
-            toast.show("Copied “\(entry.gesture)”")
+            AOMPlainText.write(input)
+            toast.show("Copied “\(input)”")
         }
     }
 
@@ -989,32 +1023,40 @@ struct StatisticsView: View {
         appState.selectedTrigger = trigger
         appState.selectedMainTab = .gestures
     }
+}
 
-    // MARK: - Configuration summary
+/// Enabled automations per input device.
+private struct ActivityInputsList: View {
+    @EnvironmentObject private var appState: AppState
 
-    /// Enabled automations per input device.
-    private var inputsList: some View {
+    var body: some View {
+        let triggers = Dictionary(grouping: appState.currentPreset.triggers, by: \.input.category)
         ForEach(TriggerCategory.inputCategories, id: \.self) { category in
-            let all = triggers.filter { $0.input.category == category }
-            AOMSettingRow(category.insightsTitle, symbol: category.iconName) {
-                Text("\(all.filter(\.isEnabled).count) of \(all.count)")
-                    .font(AOMFont.body)
-                    .monospacedDigit()
-                    .foregroundStyle(AOMColor.textGuide)
-            }
-            .accessibilityElement(children: .combine)
+            let all = triggers[category] ?? []
+            ActivitySummaryRow(title: category.insightsTitle, value: "\(all.filter(\.isEnabled).count) of \(all.count)", symbol: category.iconName)
         }
     }
+}
 
-    /// Profiles, groups, zones and the size of the action library.
-    @ViewBuilder private var configurationList: some View {
-        summaryRow("Application profiles", "\(appState.currentPreset.appTargets.filter { !$0.isGlobal }.count)", "app.badge")
-        summaryRow("Activation groups", "\(appState.currentPreset.activationGroups.count)", "square.stack.3d.up")
-        summaryRow("Snap zones", "\(appState.effectiveSnapZones.filter(\.isEnabled).count)", "rectangle.split.2x2")
-        summaryRow("Total actions", "\(triggers.reduce(0) { $0 + $1.actions.count })", "bolt")
+/// Profiles, groups, zones and the size of the action library.
+private struct ActivityConfigurationList: View {
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        let preset = appState.currentPreset
+        ActivitySummaryRow(title: "Application profiles", value: "\(preset.appTargets.filter { !$0.isGlobal }.count)", symbol: "app.badge")
+        ActivitySummaryRow(title: "Activation groups", value: "\(preset.activationGroups.count)", symbol: "square.stack.3d.up")
+        ActivitySummaryRow(title: "Snap zones", value: "\(appState.effectiveSnapZones.filter(\.isEnabled).count)", symbol: "rectangle.split.2x2")
+        ActivitySummaryRow(title: "Total actions", value: "\(preset.triggers.reduce(0) { $0 + $1.actions.count })", symbol: "bolt")
     }
+}
 
-    private func summaryRow(_ title: String, _ value: String, _ symbol: String) -> some View {
+private struct ActivitySummaryRow: View {
+    let title: String
+    let value: String
+    let symbol: String
+
+    var body: some View {
         AOMSettingRow(title, symbol: symbol) {
             Text(value)
                 .font(AOMFont.body)

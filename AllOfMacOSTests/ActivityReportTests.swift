@@ -274,4 +274,33 @@ final class ActivityReportTests: XCTestCase {
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: actual), expected, file: file, line: line)
         XCTAssertEqual(result.total, expected.values.reduce(0, +), file: file, line: line)
     }
+
+    /// 12-12: All Time and the inputs of More Numbers are worked out once until something changes them.
+    @MainActor func testAllTimeAndTheBreakdownAreKeptUntilSomethingChangesThem() {
+        let now = Date(timeIntervalSince1970: 1_800_001_800)
+        let stats = GestureStatistics(testEvents: [
+            GestureEvent(gesture: "Tap", timestamp: now.addingTimeInterval(-86_390), fired: true),
+            GestureEvent(gesture: "Key", timestamp: now, fired: false),
+            GestureEvent(gesture: "Later", timestamp: now.addingTimeInterval(600), fired: true)
+        ])
+        let projection = StatisticsView.ActivityProjection()
+        func read(_ advance: TimeInterval, _ period: StatisticsView.Period = .all, breakdown: Bool = true) -> StatisticsView.ActivityProjection.Snapshot {
+            projection.read(stats, period: period, now: now.addingTimeInterval(advance), includesBreakdown: breakdown, calendar: utc)
+        }
+        let first = read(0)
+        XCTAssertEqual(first.series.unit, .hour)
+        XCTAssertEqual(Set(first.figures.entries.map(\.gesture)), ["Tap", "Key", "Later"])
+        XCTAssertTrue(read(9) === first)
+        XCTAssertTrue(read(9, breakdown: false) === first, "what has the inputs serves the page without them too")
+        XCTAssertEqual(read(11).series.unit, .day, "the history is longer than a day now")
+        let before = read(599)
+        XCTAssertFalse(read(600) === before, "an event of the future is due")
+        XCTAssertEqual(read(600).series.total, 2)
+        let week = read(600, .week)
+        XCTAssertTrue(read(601, .week) === week)
+        let folded = read(601, .day, breakdown: false)
+        XCTAssertFalse(read(601, .day) === folded, "opening More Numbers needs the inputs")
+        stats.recordDetection("Key")
+        XCTAssertFalse(read(601, .week) === week)
+    }
 }
