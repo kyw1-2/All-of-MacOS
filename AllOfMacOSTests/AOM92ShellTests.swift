@@ -191,4 +191,26 @@ final class AOM92ShellTests: XCTestCase {
         XCTAssertEqual(AOMModule.audio.identity.color, AOMModule.audio.hue)
         XCTAssertNotEqual(AOMModule.audio.hue, AOMModule.files.hue)
     }
+
+    /// 15-36: clearing the statistics isn't a first start.
+    func testClearingTheStatisticsKeepsThatAutomationsRan() throws {
+        let suite = "com.kyw.allofmacos.tests.ran.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let stats = GestureStatistics(defaults: defaults)
+        XCTAssertFalse(stats.hasFired)
+        stats.reset()
+        XCTAssertFalse(stats.hasFired, "nothing had run")
+        stats.recordFire("swipe")
+        XCTAssertTrue(stats.hasFired)
+        var told: [Bool] = []
+        let watch = stats.hasFiredPublisher.sink { told.append($0) }
+        defer { watch.cancel() }
+        stats.reset()
+        XCTAssertEqual(stats.totalFired, 0)
+        XCTAssertTrue(stats.hasFired)
+        XCTAssertEqual(told, [true])
+        XCTAssertTrue(GestureStatistics(defaults: defaults).hasFired, "at the next start too")
+        XCTAssertFalse(WorkspaceEntryPolicy.needsFirstAutomation(hasTriggers: false, hasFired: stats.hasFired))
+    }
 }

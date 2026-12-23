@@ -53,7 +53,7 @@ final class AOMTodayState: ObservableObject {
         snapping = Snapping(appState.currentPreset, displays: appState.displayIDs)
         pause = TriggerSuppression.shared.globalPause
         micMuted = MicMuteController.shared.isMuted
-        hasFired = GestureStatistics.shared.totalFired > 0
+        hasFired = GestureStatistics.shared.hasFired
         appState.$globalEnabled.removeDuplicates().assign(to: &$engineOn)
         appState.$currentPreset.map(Automations.init).removeDuplicates().assign(to: &$automations)
         appState.$currentPreset.combineLatest(appState.$displayIDs).map { Snapping($0, displays: $1) }

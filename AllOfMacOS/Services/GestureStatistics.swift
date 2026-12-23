@@ -56,11 +56,18 @@ class GestureStatistics: ObservableObject {
     /// `firedEventsChanged` sends.
     var hasFiredPublisher: AnyPublisher<Bool, Never> {
         firedEventsChanged
-            .map { [weak self] in (self?.totalFired ?? 0) > 0 }
-            .prepend(totalFired > 0)
+            .map { [weak self] in self?.hasFired ?? false }
+            .prepend(hasFired)
             .removeDuplicates()
             .eraseToAnyPublisher()
     }
+
+    /// Clearing the numbers is not a new start: Today offered a first
+    /// automation to people whose automations had run for years (9.2,
+    /// re-review 15-36).
+    var hasFired: Bool { totalFired > 0 || ranBeforeReset }
+    private var ranBeforeReset = false
+    private static let ranBeforeKey = "AOMAutomationsRanBeforeReset"
 
     /// 7.37 (D1): each automation's latest run that named it.
     private var lastRunByTrigger: [UUID: Date] = [:]
@@ -105,6 +112,7 @@ class GestureStatistics: ObservableObject {
         self.defaults = defaults
         self.fileURL = fileURL ?? (defaults === UserDefaults.standard
             ? AOMSupportDirectory.file("gesture-stats-v2.json") : nil)
+        ranBeforeReset = defaults?.bool(forKey: Self.ranBeforeKey) ?? false
         load()
     }
 
@@ -193,6 +201,10 @@ class GestureStatistics: ObservableObject {
     }
 
     func reset() {
+        if totalFired > 0 {
+            ranBeforeReset = true
+            defaults?.set(true, forKey: Self.ranBeforeKey)
+        }
         totalGestures = 0
         totalFired = 0
         replaceEvents([])
