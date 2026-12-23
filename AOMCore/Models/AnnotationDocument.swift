@@ -483,14 +483,25 @@ public struct AnnotationDocument {
     /// (for "Copy Object" to other apps). Nil when nothing visible remains.
     public func renderObjectsImage(ids: Set<UUID>, scale: CGFloat) -> CGImage? {
         let subset = objects.filter { ids.contains($0.id) }
-        guard !subset.isEmpty, let full = renderFlat(objects: subset, scale: scale, drawsBase: false) else { return nil }
+        let image = croppedImage
+        guard !subset.isEmpty, scale.isFinite, scale > 0 else { return nil }
         let bounds = subset.map { $0.visualBounds }.reduce(CGRect.null) { $0.union($1) }
         let pixels = CGRect(x: bounds.minX * scale, y: bounds.minY * scale,
                             width: bounds.width * scale, height: bounds.height * scale).integral
-            .intersection(CGRect(x: 0, y: 0, width: full.width, height: full.height))
-        guard !pixels.isNull, pixels.width >= 1, pixels.height >= 1 else { return nil }
-        // CGImage cropping uses a top-left origin, matching object space.
-        return full.cropping(to: pixels)
+            .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        // 9.2: only that much is drawn. One arrow took a canvas as large as
+        // the screenshot, to be cut out of it.
+        guard !pixels.isNull, pixels.width >= 1, pixels.height >= 1,
+              let context = CGContext(data: nil, width: Int(pixels.width), height: Int(pixels.height),
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        // Objects count from the top left, a context from the bottom left.
+        drawObjects(subset, in: context,
+                    imageRect: CGRect(x: -pixels.minX, y: pixels.maxY - CGFloat(image.height),
+                                      width: CGFloat(image.width), height: CGFloat(image.height)),
+                    scale: scale, base: image)
+        return context.makeImage()
     }
 
     /// Mask in source pixels *before* clamping, blurring and aspect fill. A

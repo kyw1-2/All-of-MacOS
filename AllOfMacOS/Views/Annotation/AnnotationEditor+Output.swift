@@ -310,12 +310,24 @@ extension AnnotationEditorView {
     }
 
     func saveProject(saveAs: Bool) {
+        guard !exportInFlight else { return }
         func write(_ url: URL) {
-            do {
-                try AnnotationProject(document: document, scale: scale).write(to: url)
-                projectURL = url
-                status = "Saved editable project. Original image is retained."
-            } catch { status = "Project save failed: \(error.localizedDescription)" }
+            // The project holds the original as a PNG: made and written on the
+            // export queue (9.2), like every other file of the editor's.
+            let document = document, scale = scale
+            exportInFlight = true
+            Task { @MainActor in
+                defer { exportInFlight = false }
+                do {
+                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                        Self.exportQueue.async {
+                            continuation.resume(with: Result { try AnnotationProject(document: document, scale: scale).write(to: url) })
+                        }
+                    }
+                    projectURL = url
+                    status = "Saved editable project. Original image is retained."
+                } catch { status = "Project save failed: \(error.localizedDescription)" }
+            }
         }
         if !saveAs, let projectURL { write(projectURL); return }
         let panel = AOMFilePicker.save(name: capture.displayName + ".aomannotation", types: [AnnotationProject.contentType],

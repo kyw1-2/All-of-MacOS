@@ -295,7 +295,16 @@ extension AnnotationDocument {
     @discardableResult
     public mutating func insertImageLayer(_ image: CGImage, imageScale: CGFloat, scale: CGFloat,
                                    center: CGPoint? = nil, style: AnnotationStyle = AnnotationStyle()) -> UUID? {
-        guard scale.isFinite, scale > 0, let payload = AnnotationImagePayload(image: image) else { return nil }
+        guard let payload = AnnotationImagePayload(image: image) else { return nil }
+        return insertImageLayer(payload, imageScale: imageScale, scale: scale, center: center, style: style)
+    }
+
+    /// The same with the layer's PNG made already (9.2: the editor makes it
+    /// off the main thread).
+    @discardableResult
+    public mutating func insertImageLayer(_ payload: AnnotationImagePayload, imageScale: CGFloat, scale: CGFloat,
+                                          center: CGPoint? = nil, style: AnnotationStyle = AnnotationStyle()) -> UUID? {
+        guard scale.isFinite, scale > 0 else { return nil }
         let bounds = imagePointSize(scale: scale)
         let target = center ?? CGPoint(x: bounds.width / 2, y: bounds.height / 2)
         let object = AnnotationObject.imageLayer(payload, imageScale: imageScale, center: target,

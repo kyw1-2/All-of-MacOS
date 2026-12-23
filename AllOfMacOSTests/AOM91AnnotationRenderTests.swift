@@ -178,4 +178,21 @@ final class AOM91AnnotationRenderTests: XCTestCase {
         _ = store.blurred(image, scale: 2, masks: [CGRect(x: 0, y: 0, width: 4, height: 4)]) { made += 1; return image }
         XCTAssertEqual(made, 2)
     }
+
+    /// 9.2 (re-review 01-10): Copy Object drew a canvas as large as the
+    /// screenshot and cut the object out of it.
+    func testAnObjectIsDrawnAloneAsItLooksOnTheWholeCanvas() throws {
+        let document = try document()
+        for picked in [[0], [1], [2, 3], [4], [0, 1, 2, 3, 4]] {
+            let chosen = picked.map { document.objects[$0] }
+            let alone = try XCTUnwrap(document.renderObjectsImage(ids: Set(chosen.map(\.id)), scale: scale))
+            let whole = try XCTUnwrap(document.renderFlat(objects: chosen, scale: scale, drawsBase: false))
+            let bounds = chosen.map(\.visualBounds).reduce(CGRect.null) { $0.union($1) }
+            let part = CGRect(x: bounds.minX * scale, y: bounds.minY * scale, width: bounds.width * scale, height: bounds.height * scale)
+                .integral.intersection(CGRect(x: 0, y: 0, width: whole.width, height: whole.height))
+            XCTAssertEqual(CGSize(width: alone.width, height: alone.height), part.size)
+            XCTAssertLessThan(try difference(alone, whole.cropping(to: part)), 0.01, "objects \(picked)")
+        }
+        XCTAssertNil(document.renderObjectsImage(ids: [], scale: scale))
+    }
 }

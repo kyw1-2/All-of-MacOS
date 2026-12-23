@@ -24,6 +24,7 @@
 - Flatten Redactions asks first and says what it does: what the redactions cover is gone for good. It promised that Undo would bring it back.
 - Copy, Save, Print, Pin and Share in the annotation editor take the picture that is on show. Each drew the whole document again first, blurred backdrop included.
 - An older capture is unpacked away from the main thread when you open it. It was only read there; the unpacking waited for the first draw.
+- Saving an annotation project and adding a picture to one no longer stop the editor while their PNGs are made, and copying an object draws that object, not the whole canvas.
 
 **Permissions**
 

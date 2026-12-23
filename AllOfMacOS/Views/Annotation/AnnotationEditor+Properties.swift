@@ -289,13 +289,17 @@ extension AnnotationEditorView {
     /// Adds `image` as a free layer (centred, or at `center` in canvas points)
     /// and selects it with the Move tool.
     func insertImageLayer(_ image: CGImage, imageScale: CGFloat, center: CGPoint? = nil) {
-        guard let id = document.insertImageLayer(image, imageScale: imageScale, scale: scale, center: center,
-                                                 style: style) else {
-            status = "Could not add that image (too large?)."
-            return
+        // The layer carries its own PNG, which takes a while for a large one.
+        Task { @MainActor in
+            let payload = await Task.detached(priority: .userInitiated) { AnnotationImagePayload(image: image) }.value
+            guard let payload, let id = document.insertImageLayer(payload, imageScale: imageScale, scale: scale, center: center,
+                                                                  style: style) else {
+                status = "Could not add that image (too large?)."
+                return
+            }
+            select([id])
+            status = "Image layer added. Drag to move, corners resize (⇧ keeps the ratio), the round handle rotates."
         }
-        select([id])
-        status = "Image layer added. Drag to move, corners resize (⇧ keeps the ratio), the round handle rotates."
     }
 
     func insertImageLayerFromFile() {
