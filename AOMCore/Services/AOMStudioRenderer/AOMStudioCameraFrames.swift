@@ -18,6 +18,9 @@ public final class AOMStudioCameraFrames: @unchecked Sendable {
 
     private let asset: AVURLAsset
     private let track: AVAssetTrack
+    /// When the camera's first picture was taken. Its movie begins with the
+    /// screen's, and AVAssetReader makes up a picture for the time before.
+    private let first: Double
     private let lock = NSLock()
     private var reading: (reader: AVAssetReader, output: AVAssetReaderTrackOutput)?
     private var began = 0.0
@@ -30,6 +33,7 @@ public final class AOMStudioCameraFrames: @unchecked Sendable {
         asset = AVURLAsset(url: url)
         guard let video = asset.tracks(withMediaType: .video).first else { return nil }
         track = video
+        first = video.segments.first { !$0.isEmpty }?.timeMapping.target.start.seconds ?? 0
     }
 
     deinit { reading?.reader.cancelReading() }
@@ -58,7 +62,7 @@ public final class AOMStudioCameraFrames: @unchecked Sendable {
         output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else { return }
         reader.add(output)
-        reader.timeRange = CMTimeRange(start: CMTime(seconds: max(0, time - Self.before), preferredTimescale: 600), duration: .positiveInfinity)
+        reader.timeRange = CMTimeRange(start: CMTime(seconds: max(first, time - Self.before), preferredTimescale: 600), duration: .positiveInfinity)
         guard reader.startReading() else { return }
         reading = (reader, output)
         next = read()
