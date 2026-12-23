@@ -432,6 +432,7 @@
 - The rows of an activity list share one clock.
 - Dragging the line between a list and its details saves the width when the drag rests, not at every point of it.
 - A change of context, such as going to a developer tool, redraws only the sidebar's context button. It redrew the whole sidebar.
+- Today, the sidebar's badge and the Automation page look at AOM's permissions together, every five seconds while one of them can be seen. Each did it on a clock of its own.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

@@ -55,4 +55,31 @@ final class AOM92ShellTests: XCTestCase {
         for _ in 0..<50 where model.shortcut != usual { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(model.shortcut, usual)
     }
+
+    /// 15-18: the parts of a window that show AOM's accesses ask macOS once together.
+    func testTheAccessesAreAskedForOnceForEveryPartOfTheWindow() async throws {
+        let asked = AOMLocked(0), allowed = AOMLocked(false)
+        let watch = AOMAccessWatch(interval: 0.05) {
+            asked.withValue { $0 += 1 }
+            return [.init(permission: .accessibility, status: allowed.value ? .granted : .denied),
+                    .init(permission: .microphone, status: .notDetermined)]
+        }
+        XCTAssertNil(watch.blocking, "nothing is known yet")
+        let today = Task { await watch.follow() }
+        let badge = Task { await watch.follow() }
+        for _ in 0..<100 where watch.entries.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(watch.missing, [.accessibility, .microphone])
+        XCTAssertEqual(watch.blocking, .accessibility)
+        allowed.withValue { $0 = true }
+        today.cancel()
+        await today.value
+        for _ in 0..<100 where watch.blocking != nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(watch.missing, [.microphone], "the badge still follows")
+        badge.cancel()
+        await badge.value
+        try await Task.sleep(for: .milliseconds(60))
+        let count = asked.value
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(asked.value, count, "nobody follows")
+    }
 }

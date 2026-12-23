@@ -4,21 +4,21 @@ import SwiftUI
 /// The one notice the Automation list shows when none of its automations can
 /// run: Accessibility or Input Monitoring is missing, or AOM is paused (e.6:
 /// at the top of the affected section, one sentence, one verb button). Shows
-/// nothing while everything can run. The existing visible-only permission
-/// refresh also picks up pause changes made by other windows.
+/// nothing while everything can run.
 ///
-/// 9.2: of AOM's state it hears only whether AOM is paused, not every change.
+/// 9.2: of AOM's state it hears only whether AOM is paused, not every change;
+/// a pause made in another window is told, not looked for.
 struct AutomationStatusNotice: View {
     @ObservedObject var shell: AOMShellModel
     let toggleEngine: () -> Void
-    @State private var blocking: AOMPermission?
+    @ObservedObject private var access = AOMAccessWatch.shared
     @State private var automationPause: TriggerSuppression.GlobalPause?
 
     var body: some View {
         VStack(spacing: 0) {
-            // Always present, so the polling task runs while no notice shows.
+            // Always present, so the accesses are followed while no notice shows.
             Color.clear.frame(height: 0)
-            if let permission = blocking {
+            if let permission = access.blocking {
                 // 6.2: one slim line; the full sentence is its tooltip.
                 let sentence = permission.attentionSentence
                 let cut = sentence.range(of: ". ")
@@ -37,27 +37,11 @@ struct AutomationStatusNotice: View {
                                detail: pause.detail, actionTitle: pause.recordingMacro ? nil : "Resume Automations") {
                     guard shell.engineOn, !pause.recordingMacro else { return }
                     TriggerSuppression.shared.resumeGlobalPause(matching: pause)
-                    refresh()
                 }
             }
         }
         // Only while the Automation page is selected and on screen.
-        .aomVisibleTask {
-            while !Task.isCancelled {
-                refresh()
-                try? await Task.sleep(for: .seconds(5))
-            }
-        }
-    }
-
-    private func refresh() {
-        let missing = AOMPermission.required.first { permission in
-            guard permission == .accessibility || permission == .inputMonitoring else { return false }
-            let status = AOMPermissionCache.status(permission)
-            return status == .denied || status == .notDetermined
-        }
-        if missing != blocking { blocking = missing }
-        let current = TriggerSuppression.shared.globalPause
-        if current != automationPause { automationPause = current }
+        .aomVisibleTask { await AOMAccessWatch.shared.follow() }
+        .onReceive(TriggerSuppression.shared.globalPauses) { if $0 != automationPause { automationPause = $0 } }
     }
 }

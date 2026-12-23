@@ -19,6 +19,7 @@ struct AOMHomeView: View {
     @StateObject private var stores = WorkspaceValueProjection(clipboard: ClipboardStore.shared,
                                                                recorder: ScreenRecordingService.shared)
     @ObservedObject private var keepAwake = KeepAwakeService.shared
+    @ObservedObject private var access = AOMAccessWatch.shared
     /// What Today shows and in which order (Customize Today).
     @ObservedObject private var layout = AOMWorkspaceLayout.shared
     @StateObject private var toast = AOMToastModel()
@@ -27,7 +28,6 @@ struct AOMHomeView: View {
     /// When the status was last polled: coming back within a poll interval
     /// waits for the rest of it instead of polling at once.
     @State private var statusClock = AOMRefreshClock()
-    @State private var permissions: [(AOMPermission, AOMPermissionStatus)] = []
     @State private var shortcutConflict: ShortcutConflicts.Conflict?
     @State private var automationPause: TriggerSuppression.GlobalPause?
     @State private var titleBarSnapOn = false
@@ -143,6 +143,7 @@ struct AOMHomeView: View {
             // Isolated previews only (`--aom-preview-panel-appearance`).
             AOMFeaturePreview.applyPanelAppearance()
 #endif
+            async let accesses: Void = AOMAccessWatch.shared.follow()
             while !Task.isCancelled {
                 let wait = statusClock.remaining(of: Self.statusInterval)
                 if wait > 0 { do { try await Task.sleep(for: .seconds(wait)) } catch { break } }
@@ -150,6 +151,7 @@ struct AOMHomeView: View {
                 await refreshStatus()
                 do { try await Task.sleep(for: .seconds(Self.statusInterval)) } catch { break }
             }
+            await accesses
         }
         .aomToast(toast)
     }
@@ -173,8 +175,6 @@ struct AOMHomeView: View {
     // MARK: Status
 
     private func refreshStatus() async {
-        let current = AOMPermission.required.map { ($0, AOMPermissionCache.status($0)) }
-        if current.map(\.0) != permissions.map(\.0) || current.map(\.1) != permissions.map(\.1) { permissions = current }
         let shortcut = ClipboardShortcuts.shared.shortcut(for: .history)
         let conflict = await Task.detached(priority: .utility) {
             ShortcutConflicts.clipboardHistoryConflict(shortcut: shortcut)
@@ -195,12 +195,9 @@ struct AOMHomeView: View {
     }
 
     private var hero: WorkspaceHeroState {
-        let missing = permissions.filter { $0.1 == .denied || $0.1 == .notDetermined }.map(\.0)
         // Match the sidebar badge: count every missing permission, not just
         // the two that stop the engine.
-        if let first = missing.first(where: { $0 == .accessibility || $0 == .inputMonitoring }) {
-            return .blocked(first, count: missing.count)
-        }
+        if let first = access.blocking { return .blocked(first, count: access.missing.count) }
         if !appState.globalEnabled {
             return .paused(detail: automationPause == nil ? nil : "Automations have a separate pause.")
         }
@@ -303,10 +300,10 @@ struct AOMHomeView: View {
             })
         }
         if !hero.isBlocked {
-            for permission in permissions where permission.1 == .denied || permission.1 == .notDetermined {
-                found.append(AOMTodayNote(id: "permission.\(permission.0.rawValue)", symbol: "hand.raised.fill", tint: .orange,
-                                          title: "\(permission.0.shortTitle) is off", detail: permission.0.attentionReason,
-                                          button: "Allow…") { _ = permission.0.openSettings() })
+            for permission in access.missing {
+                found.append(AOMTodayNote(id: "permission.\(permission.rawValue)", symbol: "hand.raised.fill", tint: .orange,
+                                          title: "\(permission.shortTitle) is off", detail: permission.attentionReason,
+                                          button: "Allow…") { _ = permission.openSettings() })
             }
         }
         for module in AOMModule.allCases {

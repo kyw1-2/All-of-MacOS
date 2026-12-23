@@ -299,6 +299,17 @@ final class TriggerSuppression: ObservableObject {
         snapshotOfGlobalPause(recordingMacro: MacroRecorder.shared.isRecording)
     }
 
+    /// `globalPause` now and whenever it changes, for a view that shows it.
+    /// Both sources say so before they change, so it is read a turn later.
+    @MainActor var globalPauses: AnyPublisher<GlobalPause?, Never> {
+        $pause.map { _ in () }
+            .merge(with: MacroRecorder.shared.$isRecording.removeDuplicates().map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .map { [weak self] in MainActor.assumeIsolated { self?.globalPause } }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
     @MainActor func snapshotOfGlobalPause(recordingMacro: Bool) -> GlobalPause? {
         // SwiftUI can read this while rendering a notice. isPaused calls
         // refresh(), which may publish a change during that update. Ignore

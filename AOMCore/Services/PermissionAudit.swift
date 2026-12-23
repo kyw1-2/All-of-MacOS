@@ -25,8 +25,15 @@ public enum AOMPermissionCache {
             if now - entry.at > maximumAge { refresh(permission) }
             return entry.status
         }
+        return read(permission)
+    }
+
+    /// Asks now and keeps the answer for everyone else. An IPC round trip:
+    /// a caller that can wait asks on a background thread.
+    @discardableResult
+    public static func read(_ permission: AOMPermission) -> AOMPermissionStatus {
         let status = permission.status
-        entries.withLock { $0[permission] = (status, now) }
+        entries.withLock { $0[permission] = (status, CACurrentMediaTime()) }
         return status
     }
 
@@ -36,8 +43,7 @@ public enum AOMPermissionCache {
     private static func refresh(_ permission: AOMPermission) {
         guard inFlight.withLock({ $0.insert(permission).inserted }) else { return }
         DispatchQueue.global(qos: .utility).async {
-            let status = permission.status
-            entries.withLock { $0[permission] = (status, CACurrentMediaTime()) }
+            read(permission)
             _ = inFlight.withLock { $0.remove(permission) }
         }
     }
@@ -45,7 +51,7 @@ public enum AOMPermissionCache {
 
 /// The public APIs expose four permission states. Other TCC grants are
 /// scoped to a target app or individual file and cannot be reliably aggregated.
-public enum AOMPermission: String, CaseIterable, Identifiable {
+public enum AOMPermission: String, CaseIterable, Identifiable, Sendable {
     case accessibility, inputMonitoring, screenRecording, microphone
     case automation, filesAndFolders, clipboard, fullDiskAccess
 
@@ -179,7 +185,7 @@ public enum AOMPermission: String, CaseIterable, Identifiable {
     }
 }
 
-public enum AOMPermissionStatus: Equatable {
+public enum AOMPermissionStatus: Equatable, Sendable {
     case granted, denied, notDetermined, manualReview
     public var label: String { aomLabelMetadata.label }
 

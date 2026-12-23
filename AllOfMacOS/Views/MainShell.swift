@@ -1317,9 +1317,10 @@ private struct AOMSidebarStatusBadge: View {
 /// Workspace: the number of problems that need fixing now (missing
 /// permissions), polled like the Workspace hero does.
 private struct AOMWorkspaceSidebarBadge: View {
-    @State private var missing = 0
+    @ObservedObject private var access = AOMAccessWatch.shared
 
     var body: some View {
+        let missing = access.missing.count
         HStack(spacing: 0) {
             if missing > 0 {
                 AOMSidebarStatusBadge(text: "\(missing)", tone: .warning, symbol: "exclamationmark.triangle.fill")
@@ -1329,13 +1330,7 @@ private struct AOMWorkspaceSidebarBadge: View {
         }
         // 7.12: only while the window is on screen. A hidden main window kept
         // asking tccd twice every 5 s for as long as AOM ran.
-        .aomVisibleTask {
-            while !Task.isCancelled {
-                let count = AOMPermission.required.filter { [.denied, .notDetermined].contains(AOMPermissionCache.status($0)) }.count
-                if count != missing { missing = count }
-                try? await Task.sleep(for: .seconds(5))
-            }
-        }
+        .aomVisibleTask { await AOMAccessWatch.shared.follow() }
     }
 }
 
