@@ -45,19 +45,25 @@ final class ZipExtractModel: ObservableObject {
         loading = true
         let archive = archive
         Task.detached(priority: .userInitiated) {
-            let read = Result { try ZipArchive.entries(of: archive) }
+            let read = Result { Self.sorted(try ZipArchive.entries(of: archive)) }
             await MainActor.run {
                 self.loading = false
                 switch read {
-                case .success(let entries):
-                    // Folder by folder, names in Finder's order (IMG_2 before IMG_10).
-                    self.entries = entries.sorted {
-                        $0.folder != $1.folder ? $0.folder.localizedStandardCompare($1.folder) == .orderedAscending
-                            : $0.name.localizedStandardCompare($1.name) == .orderedAscending
-                    }
+                case .success(let entries): self.entries = entries
                 case .failure(let error): self.problem = error.localizedDescription
                 }
             }
+        }
+    }
+
+    /// Folder by folder, names in Finder's order (IMG_2 before IMG_10). 9.2:
+    /// off the main thread, and each folder's name is worked out once per file,
+    /// not twice per comparison: a ZIP of tens of thousands stopped the window.
+    nonisolated static func sorted(_ entries: [ZipArchive.Entry]) -> [ZipArchive.Entry] {
+        let folders = Dictionary(grouping: entries, by: \.folder)
+        return folders.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.flatMap { folder in
+            (folders[folder] ?? []).map { (entry: $0, name: $0.name) }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.entry)
         }
     }
 

@@ -303,4 +303,14 @@ final class AOM92FilesTests: XCTestCase {
         let long = folder.appendingPathComponent(String(repeating: "x", count: 80), isDirectory: true)
         XCTAssertEqual(SFTPClient.sharing(destination: "me@example.com", port: 22, in: long), [])
     }
+
+    func testAZipsListIsInFindersOrder() {
+        func entry(_ id: Int, _ path: String) -> ZipArchive.Entry {
+            ZipArchive.Entry(id: id, path: path, components: path.split(separator: "/").map(String.init), size: 1, compressedSize: 1, method: 0, crc: 0,
+                             localHeaderOffset: 0, isDirectory: false, modified: nil, unsupported: nil)
+        }
+        let paths = ["b/IMG_10", "a/z", "IMG_2", "b/IMG_2", "IMG_10", "a/b/c", "b/img_3"]
+        let sorted = ZipExtractModel.sorted(paths.enumerated().map { entry($0.offset, $0.element) }).map(\.path)
+        XCTAssertEqual(sorted, ["IMG_2", "IMG_10", "a/z", "a/b/c", "b/IMG_2", "b/img_3", "b/IMG_10"])
+    }
 }

@@ -124,6 +124,7 @@
 - SFTP uses one connection for a folder or a sync. It signed in again for every folder and every file.
 - Comparing a folder with one on a server takes far fewer steps: S3 is asked for the whole tree at once, a thousand files at a time, and WebDAV for five folders at a time. Each folder was waited for before the next.
 - Comparing and syncing a folder with a server no longer makes AOM stutter: the files are looked at, moved into place and compared in the background.
+- A ZIP with many files opens without stopping its window while the list is sorted.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
