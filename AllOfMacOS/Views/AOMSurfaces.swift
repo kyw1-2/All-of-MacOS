@@ -178,17 +178,15 @@ struct AOMDivider: View {
     var body: some View {
         let line = Self.lineWidth(displayScale: scale)
         if axis == .horizontal {
+            let rule = Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMColor.divider).frame(height: line)
             if inSectionCard {
-                // The section's coordinate space does not move while the page
-                // scrolls, so this reads once per layout, not per frame.
-                GeometryReader { proxy in
-                    if !AOMSectionCardSpace.isAtTop(proxy.frame(in: .named(AOMSectionCardSpace.space))) {
-                        Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMColor.divider)
-                    }
+                // 9.2: looked at as it is drawn. A GeometryReader in every row
+                // had the card laid out a second time.
+                rule.visualEffect { line, proxy in
+                    line.opacity(AOMSectionCardSpace.isAtTop(proxy.frame(in: .named(AOMSectionCardSpace.space))) ? 0 : 1)
                 }
-                .frame(height: line)
             } else {
-                Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMColor.divider).frame(height: line)
+                rule
             }
         } else {
             Rectangle().fill(dividerContrast == .increased ? AOMColor.hairline : AOMColor.divider).frame(width: line)
