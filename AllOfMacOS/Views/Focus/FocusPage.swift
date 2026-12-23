@@ -10,6 +10,7 @@ struct FocusPage: View {
     @ObservedObject private var lists = FocusModule.environment.lists
     private let idle = FocusModule.environment.idleApps
     @ObservedObject private var activity = FocusModule.environment.activity
+    @ObservedObject private var notes = FocusNotes.shared
     @StateObject private var toast = AOMToastModel()
     @Environment(\.undoManager) private var undoManager
 
@@ -18,7 +19,7 @@ struct FocusPage: View {
     var body: some View {
         AOMPage {
             // 7.2.3 (audit B08): a Focus file that couldn't be read is kept, never replaced.
-            ForEach([lists.problem, activity.problem].compactMap { $0 }, id: \.file) { problem in
+            ForEach([lists.problem, activity.problem, notes.problem].compactMap { $0 }, id: \.file) { problem in
                 AOMNotice(problem.blocksSaving ? .error : .warning, problem.title, detail: problem.detail) {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
                 }

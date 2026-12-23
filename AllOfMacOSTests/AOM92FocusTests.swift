@@ -107,4 +107,24 @@ final class AOM92FocusTests: XCTestCase {
         defaults.setEncoded(plan, forKey: key)
         XCTAssertEqual(FocusSession.plan.focusMinutes, 60, "a restored backup writes the defaults directly")
     }
+
+    /// 12-18: a list of rounds that can't be read is kept and said, not saved over.
+    @MainActor func testFocusRoundsThatCannotBeReadAreKept() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM92-rounds-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(FocusNotes.fileName)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try Data("[]".utf8).write(to: file)
+        let fine = FocusNotes(directory: folder)
+        fine.load()
+        XCTAssertNil(fine.problem)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        let locked = FocusNotes(directory: folder)
+        locked.load()
+        XCTAssertEqual(locked.problem?.blocksSaving, true)
+        XCTAssertEqual(locked.problem?.title, "Your list of focus rounds can't be saved")
+    }
 }

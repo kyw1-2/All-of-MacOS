@@ -120,6 +120,10 @@
 - The report keeps the days it read while its window is covered or minimized; each time it threw them away and read up to 89 files again. While days are being read it says so instead of showing a sum without them.
 - The time report changes from one app to the next the moment you do, and writes to disk only when something changed. It looked every five seconds all day, also with nobody there, and wrote the whole day again every minute.
 
+**Focus**
+
+- A list of focus rounds that can't be read is kept as it is, and the Focus page says so. The next round was saved over it.
+
 **Files**
 
 - Convert Image keeps a portrait photo upright. It came out on its side.

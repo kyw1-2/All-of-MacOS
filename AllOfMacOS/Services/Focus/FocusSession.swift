@@ -267,6 +267,9 @@ final class FocusNotes: ObservableObject {
     static let fileName = "focus-rounds-v1.json"
 
     @Published private(set) var rounds: [FocusNote] = []
+    /// The file couldn't be read. 9.2 (re-review 12-18): the next round was
+    /// saved over it.
+    @Published private(set) var problem: FocusDataProblem?
     private let directory: URL
     private var loaded = false
 
@@ -281,7 +284,9 @@ final class FocusNotes: ObservableObject {
             return
         }
 #endif
-        rounds = FocusWeek.pruned(FocusStorage.loadChecked([FocusNote].self, named: Self.fileName, in: directory).value ?? [], now: Date())
+        let loaded = FocusStorage.loadChecked([FocusNote].self, named: Self.fileName, in: directory)
+        problem = loaded.problem("Your list of focus rounds")
+        rounds = FocusWeek.pruned(loaded.value ?? [], now: Date())
     }
 
     var week: FocusWeek {
@@ -310,7 +315,7 @@ final class FocusNotes: ObservableObject {
     }
 
     private func save() {
-        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        guard problem?.blocksSaving != true, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         FocusStorage.save(rounds, named: Self.fileName, in: directory)
     }
 
