@@ -291,13 +291,14 @@ final class SwitcherThumbnailCache: @unchecked Sendable {
     static let shared = SwitcherThumbnailCache()
     private let cache: NSCache<NSNumber, CGImageBox> = {
         let cache = NSCache<NSNumber, CGImageBox>()
-        cache.countLimit = 48
+        cache.countLimit = 64
         cache.totalCostLimit = 24 * 1024 * 1024
         return cache
     }()
 
     final class CGImageBox {
         let image: CGImage
+        let taken = ProcessInfo.processInfo.systemUptime
         init(_ image: CGImage) { self.image = image }
     }
 
@@ -318,6 +319,12 @@ final class SwitcherThumbnailCache: @unchecked Sendable {
     }
 
     func image(for windowID: CGWindowID) -> CGImage? { cache.object(forKey: NSNumber(value: windowID))?.image }
+
+    /// Taken within the last seconds: opening the switcher again needs no new one.
+    func isFresh(_ windowID: CGWindowID, within time: TimeInterval = 5) -> Bool {
+        guard let box = cache.object(forKey: NSNumber(value: windowID)) else { return false }
+        return ProcessInfo.processInfo.systemUptime - box.taken < time
+    }
 
     func store(_ image: CGImage, for windowID: CGWindowID) {
         cache.setObject(CGImageBox(image), forKey: NSNumber(value: windowID), cost: image.bytesPerRow * image.height)

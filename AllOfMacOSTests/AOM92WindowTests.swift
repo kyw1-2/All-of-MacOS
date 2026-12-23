@@ -214,4 +214,37 @@ final class AOM92WindowTests: XCTestCase {
         let moved = MissionControlThumbnail(title: "Notes", identifier: "com.example.notes.space.1", frame: CGRect(x: 9, y: 9, width: 9, height: 9))
         XCTAssertEqual(MissionControlOverlayService.key(one), MissionControlOverlayService.key(moved))
     }
+
+    /// 10-42, 10-16: a new picture is the card's own news, and one taken a
+    /// moment ago is taken no second time.
+    @MainActor func testAWindowsPictureLeavesTheListAlone() throws {
+        let switcher = WindowSwitcherController()
+        switcher.groupsByApp = false
+        func window(_ id: CGWindowID, _ title: String, _ app: String, _ pid: pid_t) -> WindowSwitcherController.Item {
+            .init(id: id, title: title, appName: app, icon: nil, axWindow: nil, pid: pid, picture: .init())
+        }
+        switcher.items = [window(1, "Notes", "Notes", 10), window(2, "GitHub", "Safari", 20), window(3, "Ideas", "Notes", 10)]
+        XCTAssertEqual(switcher.visibleItems.map(\.id), [1, 2, 3])
+        switcher.groupsByApp = true
+        XCTAssertEqual(switcher.visibleItems.map(\.id), [1, 3, 2])
+        switcher.query = "git"
+        XCTAssertEqual(switcher.visibleItems.map(\.id), [2])
+        switcher.query = ""
+        switcher.items.removeFirst()
+        XCTAssertEqual(switcher.visibleItems.map(\.id), [2, 3])
+
+        let image = try XCTUnwrap(AOMBitmap.context(width: 4, height: 4)?.makeImage())
+        var news = 0
+        let heard = switcher.objectWillChange.sink { news += 1 }
+        switcher.items[0].picture.image = image
+        XCTAssertEqual(news, 0)
+        XCTAssertNotNil(switcher.visibleItems[0].picture.image)
+        heard.cancel()
+
+        let cache = SwitcherThumbnailCache()
+        XCTAssertFalse(cache.isFresh(7))
+        cache.store(image, for: 7)
+        XCTAssertTrue(cache.isFresh(7))
+        XCTAssertFalse(cache.isFresh(7, within: 0))
+    }
 }

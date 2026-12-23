@@ -26,10 +26,19 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         let icon: NSImage?
         let axWindow: AXUIElement?
         let pid: pid_t
-        var thumbnail: CGImage?
+        let picture: Picture
         var state: SwitcherWindowState = .normal
         var bundleID: String? = nil
         var windowMenuItem: AXUIElement? = nil
+    }
+
+    /// A window's picture, seen by its own card. 9.2 (re-review 10-42): it was
+    /// part of `items`, so each new one had the list searched and grouped anew
+    /// and every card drawn.
+    @MainActor
+    final class Picture: ObservableObject {
+        @Published var image: CGImage?
+        init(_ image: CGImage? = nil) { self.image = image }
     }
 
     /// Every window of this opening, most recently used first. Internal for
@@ -39,7 +48,10 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     /// another app's window behind the person's back.
     @Published var items: [Item] = [] {
         willSet { selectedBeforeChange = selectedItem?.id }
-        didSet { followSelection() }
+        didSet {
+            relist()
+            followSelection()
+        }
     }
     private var selectedBeforeChange: CGWindowID?
     /// 7.60 (line audit W16): the window the person picked went away (its app
@@ -49,8 +61,18 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     /// Index into `visibleItems`. Internal setter for the controller tests.
     @Published var selectedIndex = 0
     /// The type-to-filter text.
-    @Published var query = "" { didSet { if query != oldValue { selectedIndex = 0; pickGone = false; searchMode = searchMode || !query.isEmpty } } }
-    @Published var groupsByApp = UserDefaults.standard.bool(forKey: WindowSwitcherController.groupByAppKey)
+    @Published var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            relist()
+            selectedIndex = 0
+            pickGone = false
+            searchMode = searchMode || !query.isEmpty
+        }
+    }
+    @Published var groupsByApp = UserDefaults.standard.bool(forKey: WindowSwitcherController.groupByAppKey) {
+        didSet { relist() }
+    }
     /// A one-line note in the footer ("Can't close a window in another Space").
     @Published private(set) var note: String?
     @Published private(set) var screenRecordingAllowed = true
@@ -72,15 +94,22 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     private var isPresenting = false
     private var observers: [NSObjectProtocol] = []
     private var thumbnailTask: Task<Void, Never>?
+    /// Cards in view whose picture is still to be taken, in the order they came.
+    private var wanted: [CGWindowID] = []
+    /// What ScreenCaptureKit knows of the windows, read once an opening.
+    private var captureWindows: [CGWindowID: SCWindow] = [:]
     /// Columns of the grid this opening (arrow keys move by rows).
     private(set) var columns = 1
 
     var isShowing: Bool { panel?.isVisible == true }
 
-    /// What the grid shows: the search applied, then grouping.
-    var visibleItems: [Item] {
+    /// What the grid shows: the search applied, then grouping. Worked out when
+    /// one of them or the windows change.
+    private(set) var visibleItems: [Item] = []
+
+    private func relist() {
         let filtered = SwitcherFilter.filtered(items, query: query, appName: \.appName, title: \.title)
-        return groupsByApp && query.isEmpty ? SwitcherFilter.groupedByApp(filtered, key: \.pid) : filtered
+        visibleItems = groupsByApp && query.isEmpty ? SwitcherFilter.groupedByApp(filtered, key: \.pid) : filtered
     }
 
     func show() {
@@ -159,14 +188,13 @@ final class WindowSwitcherController: NSObject, ObservableObject {
             Item(id: entry.windowID, title: entry.title, appName: entry.appName, icon: icons[entry.pid] ?? nil,
                  axWindow: entry.axWindow, pid: entry.pid,
                  // 7.60 (line audit W16): no picture kept from before Screen Recording was turned off.
-                 thumbnail: screenRecordingAllowed ? SwitcherThumbnailCache.shared.image(for: entry.windowID) : nil,
+                 picture: Picture(screenRecordingAllowed ? SwitcherThumbnailCache.shared.image(for: entry.windowID) : nil),
                  state: entry.state, bundleID: entry.bundleID, windowMenuItem: entry.windowMenuItem)
         }
         selectedIndex = SwitcherFilter.initialSelection(count: visibleItems.count,
                                                         firstIsFrontmost: visibleItems.first?.pid == frontmost)
         pickGone = false
         buildPanel()
-        loadThumbnails()
     }
 
     private func buildPanel() {
@@ -203,23 +231,37 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         installMonitors()
     }
 
-    /// Fresh pictures, one window at a time (light on an 8 GB Mac), front
-    /// windows first. Needs Screen Recording; without it cards show icons.
-    private func loadThumbnails() {
-        thumbnailTask?.cancel()
-        guard screenRecordingAllowed, !PresetManager.isUIPreview else { return }
-        let wanted = items.map(\.id)
+    /// A card came into view: it gets a new picture. Needs Screen Recording;
+    /// without it cards show icons. 9.2 (re-review 10-16): every opening took
+    /// one of up to 60 windows, the ones far down the grid and ones taken a
+    /// moment ago too, even when the switch was over at once.
+    fileprivate func cardAppeared(_ id: CGWindowID) {
+        guard screenRecordingAllowed, !PresetManager.isUIPreview, !wanted.contains(id),
+              !SwitcherThumbnailCache.shared.isFresh(id) else { return }
+        wanted.append(id)
+        guard thumbnailTask == nil else { return }
         thumbnailTask = Task { [weak self] in
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false) else { return }
-            let byID = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { first, _ in first })
-            for id in wanted {
-                guard !Task.isCancelled, let window = byID[id] else { continue }
-                guard let image = try? await SwitcherThumbnailCache.capture(window), !Task.isCancelled else { continue }
-                SwitcherThumbnailCache.shared.store(image, for: id)
-                guard let self, let index = self.items.firstIndex(where: { $0.id == id }) else { continue }
-                self.items[index].thumbnail = image
-            }
+            // A quick switch is over by then.
+            try? await Task.sleep(for: .milliseconds(130))
+            await self?.takePictures()
         }
+    }
+
+    /// One window at a time (light on an 8 GB Mac).
+    private func takePictures() async {
+        if captureWindows.isEmpty, !Task.isCancelled,
+           let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false), !Task.isCancelled {
+            captureWindows = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        while !Task.isCancelled, !wanted.isEmpty {
+            let id = wanted.removeFirst()
+            guard let window = captureWindows[id], let image = try? await SwitcherThumbnailCache.capture(window),
+                  !Task.isCancelled else { continue }
+            SwitcherThumbnailCache.shared.store(image, for: id)
+            items.first { $0.id == id }?.picture.image = image
+        }
+        // A cancelled task belongs to a panel that is gone.
+        if !Task.isCancelled { thumbnailTask = nil }
     }
 
     // MARK: Selection
@@ -301,6 +343,8 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         overlay.release()
         thumbnailTask?.cancel()
         thumbnailTask = nil
+        wanted = []
+        captureWindows = [:]
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors.removeAll()
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) }
@@ -489,7 +533,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         query = ""
         items = samples.enumerated().map { index, sample in
             Item(id: CGWindowID(100 + index), title: sample.0, appName: sample.1, icon: icon(sample.2), axWindow: nil,
-                 pid: pid_t(9000 + index), thumbnail: Self.sampleThumbnail(sample.4), state: sample.3, bundleID: nil,
+                 pid: pid_t(9000 + index), picture: Picture(Self.sampleThumbnail(sample.4)), state: sample.3, bundleID: nil,
                  windowMenuItem: nil)
         }
         selectedIndex = 1
@@ -541,7 +585,6 @@ private enum SwitcherMetrics {
 private struct WindowSwitcherView: View {
     @ObservedObject var controller: WindowSwitcherController
     @FocusState private var searchFocused: Bool
-    @State private var hovered: CGWindowID?
 
     var body: some View {
         let visible = controller.visibleItems
@@ -590,9 +633,9 @@ private struct WindowSwitcherView: View {
                           spacing: SwitcherMetrics.gap) {
                     ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
                         let isSelected = index == controller.selectedIndex
-                        WindowSwitcherCard(item: item, isSelected: isSelected, isHovered: hovered == item.id)
+                        WindowSwitcherCard(item: item, picture: item.picture, isSelected: isSelected)
                             .onTapGesture { controller.selectAndConfirm(id: item.id) }
-                            .onHover { inside in hovered = inside ? item.id : (hovered == item.id ? nil : hovered) }
+                            .onAppear { controller.cardAppeared(item.id) }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(accessibilityLabel(item))
                             .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
@@ -669,15 +712,16 @@ private struct WindowSwitcherView: View {
 
 private struct WindowSwitcherCard: View {
     let item: WindowSwitcherController.Item
+    @ObservedObject var picture: WindowSwitcherController.Picture
     let isSelected: Bool
-    let isHovered: Bool
+    @State private var isHovered = false
     @Environment(\.aomContrast) private var contrast
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
             ZStack(alignment: .bottomLeading) {
-                picture
+                face
                     .frame(width: AOMFeatureSize.switcherThumbnail.width, height: AOMFeatureSize.switcherThumbnail.height)
                     .background(AOMColor.raised,
                                 in: RoundedRectangle(cornerRadius: AOMRadius.concentric(AOMRadius.card, inset: AOMSpace.x1 + AOMSpace.x0_5),
@@ -685,7 +729,7 @@ private struct WindowSwitcherCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: AOMRadius.concentric(AOMRadius.card, inset: AOMSpace.x1 + AOMSpace.x0_5),
                                                 style: .continuous))
                     .opacity(item.state == .minimized || item.state == .hidden ? 0.7 : 1)
-                if item.thumbnail != nil, let icon = item.icon {
+                if picture.image != nil, let icon = item.icon {
                     Image(nsImage: icon)
                         .resizable()
                         .frame(width: AOMIcon.listBadge + AOMSpace.x1, height: AOMIcon.listBadge + AOMSpace.x1)
@@ -716,12 +760,13 @@ private struct WindowSwitcherCard: View {
         // 7.46: the selection is the card's highlight, not a ring around it.
         .background(isSelected ? AOMColor.selection.opacity(contrast == .increased ? 0.32 : 0.2)
                                : (isHovered ? AOMColor.rowHover : .clear), in: shape)
+        .onHover { isHovered = $0 }
     }
 
     @ViewBuilder
-    private var picture: some View {
-        if let thumbnail = item.thumbnail {
-            Image(decorative: thumbnail, scale: 2).resizable().scaledToFit()
+    private var face: some View {
+        if let image = picture.image {
+            Image(decorative: image, scale: 2).resizable().scaledToFit()
         } else if let icon = item.icon {
             Image(nsImage: icon).resizable().scaledToFit().padding(AOMSpace.x6)
         } else {
