@@ -91,4 +91,18 @@ final class AOM92MenuBarTests: XCTestCase {
         XCTAssertNil(AOMRestZones.place(of: CGPoint(x: 1440, y: 899), in: areas))
         XCTAssertNil(AOMRestZones.place(of: CGPoint(x: 1, y: 1), in: [(id: "bar", rect: AOMMenuShelfPolicy.hoverArea(of: CGRect(x: 0, y: 0, width: 200, height: 200)))]))
     }
+
+    /// Re-review 05-13: a script that prints all the time is drawn at once the
+    /// first time, then four times a second.
+    func testAStreamingScriptIsDrawnFourTimesASecond() {
+        let inbox = MenuBarStreamInbox()
+        XCTAssertFalse(inbox.receive("1"))
+        XCTAssertTrue(inbox.receive("~~~"))
+        XCTAssertEqual(inbox.wait, 0.05, accuracy: 0.001)
+        XCTAssertEqual(inbox.drain()?.content, "1")
+        XCTAssertFalse(inbox.receive("2"))
+        XCTAssertTrue(inbox.receive("~~~"))
+        XCTAssertGreaterThan(inbox.wait, 0.1)
+        XCTAssertLessThanOrEqual(inbox.wait, MenuBarStreamInbox.pace)
+    }
 }

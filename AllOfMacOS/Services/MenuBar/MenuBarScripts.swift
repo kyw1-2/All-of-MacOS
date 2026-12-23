@@ -118,6 +118,10 @@ final class MenuBarStreamInbox: @unchecked Sendable {
     private var warned = false
     private var scheduled = false
     private var closed = false
+    private var drawnAt: TimeInterval = -.infinity
+
+    /// The words in the menu bar change four times a second at most.
+    static let pace: TimeInterval = 0.25
 
     init(onWarning: @escaping @Sendable (Limit) -> Void = { MenuBarStreamInbox.logLimit($0) }) {
         self.onWarning = onWarning
@@ -162,10 +166,18 @@ final class MenuBarStreamInbox: @unchecked Sendable {
         return reason
     }
 
+    /// How long the frame that just came waits to be drawn.
+    var wait: TimeInterval {
+        lock.lock()
+        defer { lock.unlock() }
+        return max(0.05, drawnAt + Self.pace - ProcessInfo.processInfo.systemUptime)
+    }
+
     func drain() -> MenuBarStreamBuffer? {
         lock.lock()
         defer { lock.unlock() }
         scheduled = false
+        drawnAt = ProcessInfo.processInfo.systemUptime
         let next = latest
         latest = nil
         return next
@@ -236,8 +248,9 @@ final class MenuBarScripts: NSObject, ObservableObject {
     @Published private(set) var scripts: [Script] = []
     @Published private(set) var statuses: [String: Status] = [:]
 
-    /// A script's item and its latest menu; on macOS 27 the press opens it
-    /// (a permanent `item.menu` there doesn't close on a second press).
+    /// A script's item and its latest menu, which is made when it opens; on
+    /// macOS 27 the press opens it (a permanent `item.menu` there doesn't
+    /// close on a second press).
     @MainActor private struct Shown {
         let item: NSStatusItem
         var menu = NSMenu()
@@ -418,7 +431,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
             do {
                 result = try await command.run { [weak self, weak session] stream, line in
                     guard stream == .stdout, inbox.receive(line) else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + inbox.wait) {
                         MainActor.assumeIsolated {
                             guard let self, let session else { return }
                             self.drawStream(session)
@@ -472,7 +485,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
         guard !session.retirement.isRetiring, !result.cancelled else { return }
         guard trusted(script, fresh: true) else { revokeChanged(script); return }
         if result.succeeded {
-            // EOF can arrive before the 50-ms live draw; do not drop its
+            // EOF can arrive before the live draw; do not drop its
             // final menu or leave Settings marked Running indefinitely.
             if let final { showStreamBlock(final, script) }
             setStatus(.finished, script)
@@ -659,8 +672,11 @@ final class MenuBarScripts: NSObject, ObservableObject {
             button.toolTip = script.url.lastPathComponent
             button.setAccessibilityLabel(text.isEmpty ? script.name : text)
         }
-        entry.menuRevision = UUID()
-        entry.menu = menu(for: script, output: output, failure: failure, revision: entry.menuRevision)
+        let revision = UUID()
+        entry.menuRevision = revision
+        entry.menu = AOMOpeningMenu { [weak self] menu in
+            self?.fill(menu, for: script, output: output, failure: failure, revision: revision)
+        }
         if #unavailable(macOS 27) { entry.item.menu = entry.menu }
         shown[script.id] = entry
     }
@@ -681,9 +697,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
         entry.presenter.toggle(from: sender) { entry.menu }
     }
 
-    private func menu(for script: Script, output: MenuBarScriptOutput, failure: String?, revision: UUID) -> NSMenu {
-        let root = NSMenu()
-        root.autoenablesItems = false
+    private func fill(_ root: NSMenu, for script: Script, output: MenuBarScriptOutput, failure: String?, revision: UUID) {
         var parents: [NSMenu] = [root]
         var last: NSMenuItem?
         for line in output.items {
@@ -712,7 +726,6 @@ final class MenuBarScripts: NSObject, ObservableObject {
             self.run(script)
         })
         root.addItem(SystemToolMenuItem(title: "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([script.url]) })
-        return root
     }
 
     private func canUseMenu(_ script: Script, revision: UUID) -> Bool {

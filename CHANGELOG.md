@@ -251,6 +251,7 @@
 - An answer from Apple's on-device model is drawn about 30 times a second at most, as the others are; it was drawn for each word, all of it each time.
 - When an AI model looks for a file by name, AOM reads Spotlight's list once through; it moved the rest of the list for every line.
 - AI Chat's window draws only the part that changed: typing leaves the conversation and the list of chats alone, and an answer leaves the list and what you type alone.
+- A menu bar script's menu is made when you open it, not at every run, and a script that prints all the time changes its words four times a second at most (20 before).
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
