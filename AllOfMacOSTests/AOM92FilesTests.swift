@@ -285,4 +285,22 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(sets.map { Set($0.members.map(\.url.lastPathComponent)) }, [["a", "b"], ["small1", "small2"]])
         XCTAssertTrue(FileTools.duplicateSets(files, isCancelled: { true }) { _ in XCTFail("nothing is read"); return "" }.isEmpty)
     }
+
+    func testSFTPKeepsOneConnectionForEachServer() throws {
+        let folder = try folder()
+        let short = URL(fileURLWithPath: "/tmp/aom92-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: short) }
+        let options = SFTPClient.sharing(destination: "me@example.com", port: 22, in: short)
+        XCTAssertTrue(options.contains("ControlMaster=auto"))
+        let path = { (list: [String]) in list.first { $0.hasPrefix("ControlPath=") } }
+        XCTAssertNotNil(path(options))
+        XCTAssertEqual(path(options), path(SFTPClient.sharing(destination: "me@example.com", port: 22, in: short)))
+        XCTAssertNotEqual(path(options), path(SFTPClient.sharing(destination: "me@example.com", port: 2222, in: short)))
+        XCTAssertNotEqual(path(options), path(SFTPClient.sharing(destination: "you@example.com", port: 22, in: short)))
+        let mode = try FileManager.default.attributesOfItem(atPath: short.appendingPathComponent("aom-ssh").path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o700)
+        // A path too long for a socket: a connection of its own, as before.
+        let long = folder.appendingPathComponent(String(repeating: "x", count: 80), isDirectory: true)
+        XCTAssertEqual(SFTPClient.sharing(destination: "me@example.com", port: 22, in: long), [])
+    }
 }

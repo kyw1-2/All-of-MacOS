@@ -899,6 +899,7 @@ public struct SFTPClient: RemoteClient {
             try (commands.joined(separator: "\n") + "\n").write(to: batch, atomically: true, encoding: .utf8)
             var arguments = ["-b", batch.path, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
             if port > 0 { arguments += ["-P", String(port)] }
+            arguments += Self.sharing(destination: destination, port: port, in: FileManager.default.temporaryDirectory)
             let result = FilesProcess.run("/usr/bin/sftp", arguments + ["--", destination], timeout: 300)
             if result.timedOut { throw RemoteError.sftp("SFTP transfer timed out.") }
             if result.succeeded { return result.stdout }
@@ -906,6 +907,23 @@ public struct SFTPClient: RemoteClient {
             let last = message.split(separator: "\n").last.map(String.init) ?? message
             throw RemoteError.sftp(Self.explain(message.contains("Host key") ? message : last, destination: destination))
         }.value
+    }
+
+    /// 9.2: one connection for the commands to a server, kept for a minute
+    /// after the last. Every folder read and every file copied signed in anew,
+    /// some 300 times for a sync of 100 folders and 200 files. The socket is
+    /// AOM's own, in the user's private temporary folder, and a connection
+    /// that died in a sleep is noticed within half a minute.
+    static func sharing(destination: String, port: Int, in temporary: URL) -> [String] {
+        let folder = temporary.appendingPathComponent("aom-ssh", isDirectory: true)
+        let name = SHA256.hash(data: Data("\(destination):\(port)".utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        let socket = folder.appendingPathComponent(name).path
+        // macOS takes 103 bytes for a socket's path, and ssh adds 17 at first.
+        guard socket.utf8.count <= 86, !socket.contains("%"), !socket.contains(" "),
+              (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                        attributes: [.posixPermissions: 0o700])) != nil else { return [] }
+        return ["ControlMaster=auto", "ControlPath=\(socket)", "ControlPersist=60", "ServerAliveInterval=15", "ServerAliveCountMax=2"]
+            .flatMap { ["-o", $0] }
     }
 
     /// Quoting handles spaces, not OpenSSH's separate glob expansion.

@@ -121,6 +121,7 @@
 - With Meeting Alerts on, Today, the island and the menu bar follow the next event when it changes or is a minute nearer. All of them were worked out again every 15 seconds, all day, also behind another page or with no window open.
 - Checksums, the duplicate search and unpacking a ZIP take a megabyte of memory, not the size of the file.
 - The duplicate search compares the first and last 64 KB of files that share their size before it reads any to its end, and stops when you close the sheet or choose another scan.
+- SFTP uses one connection for a folder or a sync. It signed in again for every folder and every file.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
