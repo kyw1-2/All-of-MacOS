@@ -1,0 +1,26 @@
+import XCTest
+@testable import AllOfMacOS
+@testable import AOMCore
+
+/// What the reviews of 9.1 found in System Tools.
+final class AOM92SystemToolsTests: XCTestCase {
+    // MARK: Re-review 12-6
+
+    func testTheAdministratorPromptSaysWhoWantsWhat() {
+        XCTAssertEqual(SystemToolsCommand.administratorScript([.init(path: "/usr/bin/ditto", arguments: ["/tmp/It's \"A\".app", "/Applications/A.app"])],
+                                                              wish: "install “\"A\"” in Applications"),
+                       #"do shell script "'/usr/bin/ditto' '/tmp/It'\\''s \"A\".app' '/Applications/A.app'" with prompt "All of MacOS wants to install “\"A\"” in Applications." with administrator privileges"#)
+    }
+
+    func testCancelIsNotAFailure() {
+        func result(_ status: Int32, _ message: String, timedOut: Bool = false) -> MacMagicSystemToolService.AdministratorResult {
+            SystemToolsCommand.administratorResult(.init(status: status, stdout: Data(), stderr: Data(message.utf8), timedOut: timedOut))
+        }
+        XCTAssertEqual(result(0, ""), .done)
+        XCTAssertEqual(result(1, "0:71: execution error: 사용자가 취소했습니다. (-128)\n"), .cancelled)
+        XCTAssertEqual(result(1, "0:71: execution error: User canceled. (-128)"), .cancelled)
+        XCTAssertEqual(result(1, "0:58: execution error: mdutil: no index on /. (3)\n"), .failed("mdutil: no index on /."))
+        XCTAssertEqual(result(1, ""), .failed("macOS refused the request."))
+        XCTAssertEqual(result(15, "", timedOut: true), .failed("Stopped after an hour without an answer."))
+    }
+}

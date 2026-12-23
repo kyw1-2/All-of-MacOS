@@ -44,27 +44,45 @@ enum SystemToolsCommand {
 
     /// The `do shell script` line for fixed commands: each argument is shell
     /// quoted, then the whole line is escaped for an AppleScript string
-    /// literal (backslash and double quote).
-    static func administratorScript(_ commands: [MacMagicSystemToolService.ToolCommand]) -> String {
+    /// literal (backslash and double quote). `wish` ends the sentence "All of
+    /// MacOS wants to …" in macOS's dialog, which would name osascript.
+    static func administratorScript(_ commands: [MacMagicSystemToolService.ToolCommand], wish: String) -> String {
+        func literal(_ text: String) -> String {
+            "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        }
         let shell = commands.map { command in
             ([command.path] + command.arguments).map(ShellQuote.single).joined(separator: " ")
         }.joined(separator: " && ")
-        let escaped = shell.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        return "do shell script \"\(escaped)\" with administrator privileges"
+        return "do shell script \(literal(shell)) with prompt \(literal("All of MacOS wants to \(wish).")) with administrator privileges"
     }
 
-    /// The same administrator prompt pattern as Flush DNS: the standard macOS
-    /// authorization dialog, started only by the user's click.
-    @MainActor
-    static func runAsAdministrator(_ commands: [MacMagicSystemToolService.ToolCommand]) -> MacMagicSystemToolService.AdministratorResult {
-        guard let script = NSAppleScript(source: administratorScript(commands)) else {
-            return .failed("The request could not be prepared.")
-        }
-        var error: NSDictionary?
-        script.executeAndReturnError(&error)
-        guard let error else { return .done }
-        if (error[NSAppleScript.errorNumber] as? Int) == -128 { return .cancelled }
-        return .failed(error[NSAppleScript.errorMessage] as? String ?? "macOS refused the request.")
+    /// Long enough to look for the password and to copy a large app.
+    static let administratorTimeout: TimeInterval = 3_600
+
+    /// The standard macOS authorization dialog, started only by the user's
+    /// click. 9.2: in a process of its own. NSAppleScript runs on the main
+    /// thread, so all of AOM stood still until the password was typed and the
+    /// command was done, its shortcuts and gestures included.
+    static func runAsAdministrator(_ commands: [MacMagicSystemToolService.ToolCommand], wish: String) async -> MacMagicSystemToolService.AdministratorResult {
+        administratorResult(await AOMProcessRunner.run("/usr/bin/osascript", ["-e", administratorScript(commands, wish: wish)], timeout: administratorTimeout))
+    }
+
+    /// The same, blocking: for a caller with a queue of its own.
+    static func runAsAdministratorBlocking(_ commands: [MacMagicSystemToolService.ToolCommand], wish: String) -> MacMagicSystemToolService.AdministratorResult {
+        administratorResult(AOMProcessRunner.run("/usr/bin/osascript", ["-e", administratorScript(commands, wish: wish)], timeout: administratorTimeout))
+    }
+
+    /// osascript says "12:34: execution error: What went wrong. (-128)"; that
+    /// number means Cancel.
+    static func administratorResult(_ result: AOMProcessRunner.Result) -> MacMagicSystemToolService.AdministratorResult {
+        if result.succeeded { return .done }
+        if let launchError = result.launchError { return .failed(launchError) }
+        if result.timedOut { return .failed("Stopped after an hour without an answer.") }
+        var message = result.stderrText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if message.hasSuffix("(-128)") { return .cancelled }
+        if let place = message.range(of: #"^\d+:\d+: [^:]*: "#, options: .regularExpression) { message.removeSubrange(place) }
+        if let number = message.range(of: #"\s*\(-?\d+\)$"#, options: .regularExpression) { message.removeSubrange(number) }
+        return .failed(message.isEmpty ? "macOS refused the request." : message)
     }
 
     // MARK: - Session and processes

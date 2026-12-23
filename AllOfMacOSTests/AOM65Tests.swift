@@ -153,7 +153,7 @@ final class AirPlayReadinessTests: XCTestCase {
 
     @MainActor
     func testRestartCommandIsTheFixedKillall() {
-        XCTAssertEqual(SystemToolsCommand.administratorScript([AudioRecovery.restartCommand]),
-                       "do shell script \"'/usr/bin/killall' 'coreaudiod'\" with administrator privileges")
+        XCTAssertEqual(SystemToolsCommand.administratorScript([AudioRecovery.restartCommand], wish: "restart Core Audio"),
+                       "do shell script \"'/usr/bin/killall' 'coreaudiod'\" with prompt \"All of MacOS wants to restart Core Audio.\" with administrator privileges")
     }
 }

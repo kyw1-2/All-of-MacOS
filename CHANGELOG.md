@@ -82,6 +82,7 @@
 **Permissions**
 
 - macOS's camera and microphone questions name Mirror, which uses both while its window is open and records nothing. They said that AOM used them for screen recordings and dictation only.
+- While macOS waits for an administrator password (Reindex Spotlight, Low Power Mode, Flush DNS, Restart Core Audio, installing from a disk image), and until the command is done, AOM’s shortcuts, gestures and windows keep working. macOS’s dialog says what AOM wants to do.
 
 **Time report**
 

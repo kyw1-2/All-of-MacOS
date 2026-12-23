@@ -196,16 +196,8 @@ final class MacMagicSystemToolService {
 
     /// The same flush with an administrator password, through the standard
     /// macOS authorization prompt. Only ever started by the user.
-    @MainActor
-    func flushDNSCacheAsAdministrator() -> AdministratorResult {
-        let shell = Self.dnsFlushCommands.map { ([$0.path] + $0.arguments).joined(separator: " ") }.joined(separator: " && ")
-        let source = "do shell script \"\(shell)\" with administrator privileges"
-        var error: NSDictionary?
-        guard let script = NSAppleScript(source: source) else { return .failed("The request could not be prepared.") }
-        script.executeAndReturnError(&error)
-        guard let error else { return .done }
-        if (error[NSAppleScript.errorNumber] as? Int) == -128 { return .cancelled }
-        return .failed(error[NSAppleScript.errorMessage] as? String ?? "macOS refused the request.")
+    func flushDNSCacheAsAdministrator() async -> AdministratorResult {
+        await SystemToolsCommand.runAsAdministrator(Self.dnsFlushCommands, wish: "flush the DNS cache")
     }
 
     // MARK: - File Maintenance & Attributes

@@ -539,7 +539,7 @@ final class SystemToolsModel: ObservableObject {
         case .spotlight:
             administrator(id, title: "Reindex Spotlight?",
                           message: "Spotlight erases its index of the startup disk and rebuilds it in the background. Search results are incomplete until it finishes, which can take an hour.",
-                          button: "Reindex…", commands: [.init(path: "/usr/bin/mdutil", arguments: ["-E", "/"])],
+                          button: "Reindex…", wish: "reindex Spotlight", commands: [.init(path: "/usr/bin/mdutil", arguments: ["-E", "/"])],
                           success: "Spotlight is rebuilding its index")
         // Tweaks
         case .extensions: toggleTweak(id, .showAllExtensions, on: "File extensions shown", off: "File extensions as Finder decides")
@@ -680,7 +680,7 @@ final class SystemToolsModel: ObservableObject {
             }
             self.administrator(.lowPower, title: isOn ? "Turn Off Low Power Mode?" : "Turn On Low Power Mode?",
                                message: "Low Power Mode lowers energy use on battery and power adapter; the Mac may feel slower while it is on.",
-                               button: isOn ? "Turn Off…" : "Turn On…",
+                               button: isOn ? "Turn Off…" : "Turn On…", wish: isOn ? "turn off Low Power Mode" : "turn on Low Power Mode",
                                commands: [.init(path: "/usr/bin/pmset", arguments: PowerTools.lowPowerArguments(on: !isOn))],
                                success: isOn ? "Low Power Mode off" : "Low Power Mode on")
         }
@@ -1533,7 +1533,7 @@ final class SystemToolsModel: ObservableObject {
                 guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else {
                     lastResult = ToolResult(tool: .dns, message: "DNS cache not flushed", succeeded: false, date: Date()); return
                 }
-                switch service.flushDNSCacheAsAdministrator() {
+                switch await service.flushDNSCacheAsAdministrator() {
                 case .done: succeed(.dns, "DNS cache flushed")
                 case .cancelled: lastResult = ToolResult(tool: .dns, message: "DNS cache not flushed", succeeded: false, date: Date())
                 case .failed(let message): fail(.dns, "DNS Cache Not Flushed", message)
@@ -1565,13 +1565,19 @@ final class SystemToolsModel: ObservableObject {
 
     // MARK: - Maintenance
 
-    func administrator(_ id: SystemToolID, title: String, message: String, button: String,
+    func administrator(_ id: SystemToolID, title: String, message: String, button: String, wish: String,
                        commands: [MacMagicSystemToolService.ToolCommand], success: String) {
-        guard confirm(title, message + " macOS asks for an administrator password.", button: button, destructive: false) else { return }
-        switch SystemToolsCommand.runAsAdministrator(commands) {
-        case .done: succeed(id, success)
-        case .cancelled: lastResult = ToolResult(tool: id, message: "Cancelled", succeeded: false, date: Date())
-        case .failed(let message): fail(id, "\(title.replacingOccurrences(of: "?", with: "")) Failed", message)
+        guard !running.contains(id),
+              confirm(title, message + " macOS asks for an administrator password.", button: button, destructive: false) else { return }
+        running.insert(id)
+        Task {
+            let result = await SystemToolsCommand.runAsAdministrator(commands, wish: wish)
+            running.remove(id)
+            switch result {
+            case .done: succeed(id, success)
+            case .cancelled: lastResult = ToolResult(tool: id, message: "Cancelled", succeeded: false, date: Date())
+            case .failed(let message): fail(id, "\(title.replacingOccurrences(of: "?", with: "")) Failed", message)
+            }
         }
     }
 

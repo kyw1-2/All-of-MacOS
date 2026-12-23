@@ -76,18 +76,19 @@ enum AudioRecovery {
         alert.addButton(withTitle: "Restart")
         alert.addButton(withTitle: "Cancel")
         guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
-        switch SystemToolsCommand.runAsAdministrator([restartCommand]) {
-        case .done:
-            GestureLog.shared.logFromAnyThread("Core Audio restarted on request", level: .action)
-            GestureHUD.shared.show(title: "Core Audio Restarted", detail: "Sound returns in a few seconds.")
-            // The HAL comes back with new device objects; rebuild after it settles.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+        Task { @MainActor in
+            switch await SystemToolsCommand.runAsAdministrator([restartCommand], wish: "restart Core Audio") {
+            case .done:
+                GestureLog.shared.logFromAnyThread("Core Audio restarted on request", level: .action)
+                GestureHUD.shared.show(title: "Core Audio Restarted", detail: "Sound returns in a few seconds.")
+                // The HAL comes back with new device objects; rebuild after it settles.
+                try? await Task.sleep(for: .seconds(3))
                 if #available(macOS 14.2, *) { AppAudioEngine.shared.retryAll() }
+            case .cancelled:
+                break
+            case .failed(let message):
+                GestureHUD.shared.show(title: "Core Audio Didn't Restart", detail: message)
             }
-        case .cancelled:
-            break
-        case .failed(let message):
-            GestureHUD.shared.show(title: "Core Audio Didn't Restart", detail: message)
         }
     }
 }

@@ -126,10 +126,8 @@ public enum FolderRulesLive {
     }
 
     static func copyAsAdministrator(_ source: URL, _ destination: URL) -> FolderRuleFailure? {
-        let result = onMain {
-            AOMAppHooks.runAsAdministrator("/usr/bin/ditto", [source.path, destination.path])
-        }
-        switch result {
+        let app = destination.deletingPathExtension().lastPathComponent
+        switch AOMAppHooks.runAsAdministrator("/usr/bin/ditto", [source.path, destination.path], "install “\(app)” in Applications") {
         case .done: return nil
         case .cancelled: return FolderRuleFailure("Cancelled at the administrator prompt.")
         case .failed(let message): return FolderRuleFailure(message)

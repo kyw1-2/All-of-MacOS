@@ -53,8 +53,10 @@ public enum AOMAppHooks {
     nonisolated(unsafe) public static var runAutomation: @MainActor (_ id: UUID, _ variables: [(name: String, value: String)],
                                                                      _ finished: @escaping (Bool) -> Void) -> Bool = { _, _, _ in false }
     /// Runs a tool through the standard administrator prompt
-    /// (`SystemToolsCommand.runAsAdministrator`).
-    nonisolated(unsafe) public static var runAsAdministrator: @MainActor (_ path: String, _ arguments: [String]) -> AdministratorOutcome = { _, _ in
+    /// (`SystemToolsCommand.runAsAdministratorBlocking`); `wish` ends "All of
+    /// MacOS wants to …" there. Waits for the password and for the tool: call
+    /// it off the main thread.
+    nonisolated(unsafe) public static var runAsAdministrator: @Sendable (_ path: String, _ arguments: [String], _ wish: String) -> AdministratorOutcome = { _, _, _ in
         .failed("All of MacOS can't ask for an administrator password here.")
     }
     /// Folder Rules' Workspace tile and sidebar line (`AOMModuleStatusBoard.folderRules`).

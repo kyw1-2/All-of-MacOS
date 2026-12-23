@@ -30,8 +30,8 @@ extension AOMAppHooks {
             ActionExecutor.executeActions(trigger.actions, triggerID: trigger.id, completion: finished)
             return true
         }
-        runAsAdministrator = { path, arguments in
-            switch SystemToolsCommand.runAsAdministrator([.init(path: path, arguments: arguments)]) {
+        runAsAdministrator = { path, arguments, wish in
+            switch SystemToolsCommand.runAsAdministratorBlocking([.init(path: path, arguments: arguments)], wish: wish) {
             case .done: return .done
             case .cancelled: return .cancelled
             case .failed(let message): return .failed(message)
