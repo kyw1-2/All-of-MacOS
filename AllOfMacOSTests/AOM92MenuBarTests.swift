@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 9.2 (re-review 05-3, 05-4): the menu bar's automatic presets and pictures.
@@ -104,5 +105,26 @@ final class AOM92MenuBarTests: XCTestCase {
         XCTAssertTrue(inbox.receive("~~~"))
         XCTAssertGreaterThan(inbox.wait, 0.1)
         XCTAssertLessThanOrEqual(inbox.wait, MenuBarStreamInbox.pace)
+    }
+
+    /// Re-review 05-20: the weather is asked for when its reading gets old,
+    /// not every five minutes.
+    func testTheWeatherIsAskedForWhenItGetsOld() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let seoul = WeatherCity(id: 1, name: "Seoul", admin: nil, country: nil, timezone: "Asia/Seoul", latitude: 37.5, longitude: 127)
+        func next(_ age: TimeInterval?, unit: MenuBarWeather.Unit = .celsius, wait: TimeInterval? = nil) -> TimeInterval {
+            let reading = age.map {
+                WeatherReading(cityID: 1, temperature: 3, code: 1, isDay: true, fetchedAt: now.addingTimeInterval(-$0), unit: .celsius)
+            }
+            return MenuBarWeather.nextRefresh(reading, city: seoul, unit: unit, waitUntil: wait.map(now.addingTimeInterval), now: now)
+                .timeIntervalSince(now)
+        }
+        XCTAssertEqual(next(0), 1_800)
+        XCTAssertEqual(next(600), 1_200)
+        XCTAssertEqual(next(1_800), 300, "old, and the last try brought nothing new")
+        XCTAssertEqual(next(nil), 300)
+        XCTAssertEqual(next(0, unit: .fahrenheit), 300, "a reading in the other unit is not the one asked for")
+        XCTAssertEqual(next(nil, wait: 900), 900, "the provider asked to wait")
+        XCTAssertEqual(next(0, wait: 900), 1_800)
     }
 }

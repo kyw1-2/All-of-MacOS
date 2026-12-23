@@ -254,6 +254,7 @@
 - A menu bar script's menu is made when you open it, not at every run, and a script that prints all the time changes its words four times a second at most (20 before).
 - A menu bar script's file is read once for a run, not three times, and scripts on a timer rest while the screen is locked or off; one that came due meanwhile runs as soon as you are back.
 - A pinned processor or memory reading rests while the screen is locked or off, and is read at once when you are back.
+- The weather is asked for when the last reading gets old (30 minutes), not looked at every five minutes, and not while the screen is locked or off.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import SwiftUI
 
 @MainActor
@@ -77,7 +78,8 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     private var item: NSStatusItem?
     private let presenter = StatusMenuPresenter()
     private var timer: Timer?
-    private var wakeObserver: NSObjectProtocol?
+    private var screenUse: AnyCancellable?
+    private var screenInUse = true
     private var inFlight: Task<Void, Never>?
     /// Bumped when the city or unit changes: an older reply is dropped.
     private var generation = 0
@@ -132,14 +134,27 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
             self.item = item
         }
         updateItem()
-        let timer = Timer(timeInterval: 300, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
+        if city == nil { DispatchQueue.main.async { Self.openCityPicker() } }
+        // Told the present state at once, so this asks for the first reading too.
+        screenUse = AOMScreenUse.shared.$isInUse.removeDuplicates().sink { [weak self] inUse in
+            self?.screenInUse = inUse
+            if inUse { self?.refresh() } else { self?.schedule() }
+        }
+    }
+
+    /// Asks again when it is time, and only while someone is at the screen
+    /// (9.2, re-review 05-20: a timer woke every five minutes to find, five
+    /// times out of six, that the reading was still good).
+    private func schedule(now: Date = Date()) {
+        timer?.invalidate()
+        timer = nil
+        guard running, screenInUse, city != nil else { return }
+        let timer = Timer(fire: Self.nextRefresh(reading, city: city, unit: unit, waitUntil: waitUntil, now: now), interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
         timer.tolerance = 60
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
-        }
-        if city == nil { DispatchQueue.main.async { Self.openCityPicker() } } else { refresh() }
     }
 
     /// Moves the weather into AOM's icon or back to its own.
@@ -158,8 +173,7 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         NotificationCenter.default.post(name: AOMCombinedStatus.didChange, object: nil)
         timer?.invalidate()
         timer = nil
-        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
-        wakeObserver = nil
+        screenUse = nil
         inFlight?.cancel()
         inFlight = nil
         generation += 1
@@ -201,7 +215,15 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         return now.timeIntervalSince(reading.fetchedAt) < maxAge
     }
 
+    /// Pure: when to ask again. As the reading gets old, or five minutes after
+    /// a try that brought none; never before the provider's own time.
+    nonisolated static func nextRefresh(_ reading: WeatherReading?, city: WeatherCity?, unit: Unit, waitUntil: Date?, now: Date) -> Date {
+        let old = isFresh(reading, city: city, unit: unit, now: now) ? reading?.fetchedAt.addingTimeInterval(maxAge) : nil
+        return max(old ?? now.addingTimeInterval(300), waitUntil ?? .distantPast)
+    }
+
     func refresh(force: Bool = false) {
+        defer { schedule() }
         guard let city else { updateItem(); return }
         let now = Date()
         if let waitUntil, now < waitUntil { return }
@@ -224,6 +246,7 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
             // used to clear the new one's, so two could run at once).
             guard let self, generation == self.generation else { return }
             self.inFlight = nil
+            defer { self.schedule() }
             guard self.city?.id == city.id else { return }
             switch result {
             case .success(let reading):
