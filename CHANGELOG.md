@@ -65,6 +65,7 @@
 - The text on the large color of Color Studio is black or white, whichever reads better on it.
 - A capture of the whole display, of all displays or of the last area is taken sooner: the windows of the system are listed once at most, not two or three times.
 - With a background preset applied to every capture, AOM doesn’t stop while the capture gets its background and shadow.
+- A recording with the camera in a circle plays and exports with less work: the camera’s movie is read in order, not searched for each frame.
 
 **Permissions**
 

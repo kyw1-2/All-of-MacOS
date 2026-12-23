@@ -16,6 +16,8 @@ struct RecordingExportEditor: View {
     var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
+    /// The camera's own movie, open while it is shown.
+    @State private var camera: AOMStudioCameraFrames?
     @State private var duration = 0.0
     @State private var start = 0.0
     @State private var end = 0.0
@@ -839,7 +841,8 @@ struct RecordingExportEditor: View {
         guard let player = previewPlayer, let item = player.currentItem else { return }
         let effect = studioSettings
         let sequence = previewIsSequence ? exportClips : []
-        let camera = effect.showCamera ? AOMStudioCameraFrames(source: source) : nil
+        if effect.showCamera, camera == nil { camera = AOMStudioCameraFrames(source: source) }
+        let camera = effect.showCamera ? camera : nil
         let filters = AVMutableVideoComposition(
             asset: item.asset, applyingCIFiltersWithHandler: { request in
                 let outputTime = CMTimeGetSeconds(request.compositionTime)
