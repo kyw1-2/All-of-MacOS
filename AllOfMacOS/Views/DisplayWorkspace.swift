@@ -202,8 +202,13 @@ struct DisplayWorkspace: View {
     @ObservedObject var session: DisplayWorkspaceSession
     @ObservedObject private var preview = DisplayPreview.shared
     @State private var confirmRefresh = false
+    /// 9.2 (re-review 09-23): a page behind another one reads nothing. What it
+    /// missed is read when it comes back.
+    @State private var isShown = false
+    @State private var needsReload = true
 
     private func reload(discardDrafts: Bool = false) {
+        needsReload = false
         confirmRefresh = false
         session.reload(discardDrafts: discardDrafts)
         if !session.preview { preview.checkSource() }
@@ -259,15 +264,18 @@ struct DisplayWorkspace: View {
                 ProgressView().controlSize(.small).accessibilityLabel("Reading displays")
             }
         }
-        .onAppear { reload() }
+        .aomPageLifecycle(onActivate: {
+            isShown = true
+            if needsReload { reload() } else { session.readAll() }
+        }, onDeactivate: { isShown = false })
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-            reload()
+            if isShown { reload() } else { needsReload = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            session.readAll()
+            if isShown { session.readAll() }
         }
         .onReceive(NotificationCenter.default.publisher(for: DisplayMediaKeys.controlsDiscovered)) { _ in
-            session.readAll(afterDiscovery: true)
+            if isShown { session.readAll(afterDiscovery: true) }
         }
     }
 

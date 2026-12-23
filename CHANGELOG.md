@@ -57,6 +57,7 @@
 - Changing a display's resolution reads its list of modes once instead of three times; the Displays menu reads it once for all its entries.
 - Closing or opening a window in Mission Control leaves the ✕ buttons of the others as they are. All that came after it in the list were made anew.
 - Typing a scene's name no longer reads the open apps and looks up their icons at each letter, and a scene's plan is made when you ask for it, after a run and after an edit.
+- Displays reads brightness and modes only while it is the page in front, not each time AOM comes forward with another page.
 
 **Clipboard**
 
