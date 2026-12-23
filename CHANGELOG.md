@@ -442,6 +442,7 @@
 - The activation groups editor and Pause AOM's menu look up an app's name once, and the editor lists the open apps again only when one starts or quits.
 - The clock of a floating menu wakes once a minute, as it shows minutes; it woke every second.
 - AOM's menu bar icon is drawn again only when it looks different; every copy and each change of a reading beside it used to draw it.
+- A tool's color and symbol are made once instead of each time a row shows them, so rows that show the same are left alone.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

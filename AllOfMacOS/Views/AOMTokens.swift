@@ -737,7 +737,13 @@ enum AOMModule: String, CaseIterable, Identifiable {
     /// over its neighbours; each keeps 3.5:1 on the sidebar (gold 3.2:1), 5:1 in Dark and 5.6:1 / 8.2:1 with
     /// Increase Contrast. Neighbours in the sidebar sit at least 40° apart, and none is a status colour: Clipboard was
     /// the warning orange, Folder Rules the success green, Audio next to the danger red (docs/design-7.57.md).
-    var hue: Color {
+    var hue: Color { Self.hues[self] ?? AOMBrand.graphite }
+
+    /// Each made once (9.2, re-review 15-15): made on each read it was five
+    /// colours, and never equal to the one a row was drawn with before.
+    private static let hues = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.ink) })
+
+    private var ink: Color {
         switch self {
         // 9.0 (second pass): the same twelve tuned inks, dealt out again so
         // each matches its tool's icon tile (`AOMTint`) and what people know:

@@ -180,4 +180,15 @@ final class AOM92ShellTests: XCTestCase {
         XCTAssertNil(shown.value.owners[one.input.displayName], "two automations have this input")
         XCTAssertEqual(StatisticsView.uniqueOwner(of: one.input.displayName, among: [one, two])?.id, nil)
     }
+
+    /// 15-15: a tool's color is one color, so a row that shows it can be found unchanged.
+    func testAToolsColorIsMadeOnce() {
+        for module in AOMModule.allCases { XCTAssertEqual(module.hue, module.hue, module.title) }
+        for tab in AOMMainTab.allCases {
+            XCTAssertEqual(tab.identity, tab.identity, tab.title)
+            XCTAssertFalse(tab.identity.symbol.isEmpty)
+        }
+        XCTAssertEqual(AOMModule.audio.identity.color, AOMModule.audio.hue)
+        XCTAssertNotEqual(AOMModule.audio.hue, AOMModule.files.hue)
+    }
 }

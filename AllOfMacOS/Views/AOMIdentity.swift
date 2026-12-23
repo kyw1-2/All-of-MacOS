@@ -57,7 +57,11 @@ enum AOMBrand {
 
 extension AOMMainTab {
     /// The destination's fixed identity (symbol + hue).
-    var identity: AOMIdentity {
+    var identity: AOMIdentity { Self.identities[self] ?? .neutral("square.grid.2x2") }
+
+    private static let identities = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.look) })
+
+    private var look: AOMIdentity {
         switch self {
         // 9.0: Today is the day ahead (a sunrise), Recap the week behind.
         case .home: return AOMIdentity(symbol: "sun.horizon.fill", color: AOMBrand.graphite, tint: .sunrise)
