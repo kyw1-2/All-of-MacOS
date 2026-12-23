@@ -131,6 +131,7 @@
 
 - Wait For looks in the background, four times a second instead of ten, and goes on the moment an app starts, ends or comes to the front. An app that hangs no longer holds AOM while it waits for a window, and doesn't count as another window.
 - Choosing a menu item, showing a context menu, activating a window by its title and minimizing an app's windows ask the other app in the background and with a limit. One that hung, or answered only when its menu or dialog was closed, held AOM until then.
+- While you edit an automation, its triggers are registered once, a moment after the last change. Each letter and each step of a slider had all automations sorted, copied and compared six times.
 
 **Files**
 

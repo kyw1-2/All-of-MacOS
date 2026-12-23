@@ -1771,6 +1771,7 @@ struct ModernGesturesWorkspace: View {
                 toast.show("This step changed. Review it before running.")
                 return
             }
+            appState.applyEdits()
             ActionExecutor.executeActions([action], fromTrackpad: live.input.category == .trackpad, triggerID: live.id)
         }
     }
@@ -1783,6 +1784,7 @@ struct ModernGesturesWorkspace: View {
               trigger.canRunEditorSteps else { return }
         runStates[id] = .running
         let name = trigger.displayName
+        appState.applyEdits()
         ActionExecutor.executeActions(trigger.actions, fromTrackpad: trigger.input.category == .trackpad,
                                       triggerID: trigger.id) { ok in
             DispatchQueue.main.async {

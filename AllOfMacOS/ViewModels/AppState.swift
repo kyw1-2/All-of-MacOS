@@ -70,7 +70,8 @@ class AppState: ObservableObject {
     private var screenObserver: NSObjectProtocol?
     private var shortcutObservers: [NSObjectProtocol] = []
     private var screenRefresh: DispatchWorkItem?
-    private var bindings: [String: MonitorBindings] = [:]
+    private var monitorBook = MonitorBook()
+    private var monitorRefresh: DispatchWorkItem?
     private var snapSettings: SnapMonitorSettings?
     var activeSnapProfile: SnapLayoutProfile? {
         currentPreset.automaticSnapProfiles ? DisplayTopology.matching(currentPreset.snapProfiles, ids: displayIDs) : nil
@@ -420,7 +421,7 @@ class AppState: ObservableObject {
             if selectedTrigger?.id == trigger.id { selectedTrigger = trigger }
             changed += 1
         }
-        if changed > 0 { save() }
+        if changed > 0 { save(); applyEdits() }
         return changed
     }
 
@@ -489,26 +490,44 @@ class AppState: ObservableObject {
         TitleBarWindowSnap.shared.refreshEnabled()
     }
 
+    /// An edit reaches the monitors a moment after the last one: a word typed
+    /// into a step is one of them, not one for each letter.
+    private func refreshMonitorsSoon() {
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
+        monitorRefresh?.cancel()
+        let item = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.refreshMonitors() } }
+        monitorRefresh = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: item)
+    }
+
+    /// Edits that still wait for that moment take effect now. A test run asks
+    /// for it: an automation that changes is stopped where it is.
+    func applyEdits() { if monitorRefresh != nil { refreshMonitors() } }
+
     func refreshMonitors(force: Bool = false) {
+        monitorRefresh?.cancel()
+        monitorRefresh = nil
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
         if globalEnabled { ClipboardStore.shared.start() } else { ClipboardStore.shared.stop() }
         let all = globalEnabled ? currentPreset.triggers.filter(\.isEnabled) : []
         let groups = currentPreset.activationGroups
-        func changed(_ key: String, _ category: TriggerCategory? = nil) -> Bool {
-            let value = MonitorBindings(all, groups: groups, category: category)
-            let needsUpdate = force || bindings[key] != value
-            bindings[key] = value
-            return needsUpdate
+        if let changed = monitorBook.changes(all, groups: groups, force: force) {
+            ActionExecutor.registerTriggers(all, groups: groups)
+            if changed.contains(.keyboard) { keyboardMonitor.registerTriggers(all, groups: groups) }
+            if changed.contains(.trackpad) {
+                trackpadMonitor.registerTriggers(all, groups: groups)
+                trackpadLayersNeeded = TrackpadUtilityGestures.shared.anyLayerEnabled
+            }
+            if changed.contains(.normalMouse) { mouseButtonMonitor.registerTriggers(all, groups: groups) }
+            if changed.contains(.drawings) { drawingMonitor.registerTriggers(all, groups: groups) }
+            if changed.contains(.otherTriggers) { systemTriggerMonitor.registerTriggers(all, groups: groups) }
         }
-        if changed("actions") { ActionExecutor.registerTriggers(all, groups: groups) }
-        if changed("keyboard", .keyboard) { keyboardMonitor.registerTriggers(all, groups: groups) }
-        if changed("trackpad", .trackpad) {
-            trackpadMonitor.registerTriggers(all, groups: groups)
-            trackpadLayersNeeded = TrackpadUtilityGestures.shared.anyLayerEnabled
-        }
-        if changed("mouse", .normalMouse) { mouseButtonMonitor.registerTriggers(all, groups: groups) }
-        if changed("drawing", .drawings) { drawingMonitor.registerTriggers(all, groups: groups) }
-        if changed("system", .otherTriggers) { systemTriggerMonitor.registerTriggers(all, groups: groups) }
+        refreshSnapping(force: force)
+    }
+
+    /// Drag to Snap says at once whether it listens.
+    private func refreshSnapping(force: Bool = false) {
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
         let snap = SnapMonitorSettings(zones: globalEnabled && currentPreset.snappingEnabled ? effectiveSnapZones : [],
             requiresOption: activeSnapProfile?.requiresOption ?? currentPreset.snappingRequiresOption,
             showsPreview: activeSnapProfile?.showsPreview ?? currentPreset.snappingShowsPreview, displayIDs: displayIDs)
@@ -524,6 +543,7 @@ class AppState: ObservableObject {
         for observer in shortcutObservers { NotificationCenter.default.removeObserver(observer) }
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenRefresh?.cancel()
+        monitorRefresh?.cancel()
         // A debounced save must not outlive its state: it would land later
         // and overwrite whatever another owner wrote since (seen between test
         // cases sharing the isolated preset file).
@@ -533,11 +553,15 @@ class AppState: ObservableObject {
     // MARK: - Persistence
 
     func save() {
-        refreshMonitors()
+        refreshSnapping()
+        refreshMonitorsSoon()
         presetManager.scheduleSave(currentPreset)
     }
 
-    func flushPendingWrites() { presetManager.flushPendingWrites() }
+    func flushPendingWrites() {
+        applyEdits()
+        presetManager.flushPendingWrites()
+    }
 
     /// The last preset save failure, nil once a save succeeds.
     var lastPresetSaveError: String? { presetManager.lastPersistError }

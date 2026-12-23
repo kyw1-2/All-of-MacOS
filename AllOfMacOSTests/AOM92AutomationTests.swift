@@ -53,4 +53,25 @@ final class AOM92AutomationTests: XCTestCase {
         let cancelled = await wait("clipboardChange", probe: never, isCancelled: { asked += 1; return asked > 3 })
         XCTAssertFalse(cancelled)
     }
+
+    // MARK: 13-10: what the monitors hear of an edit
+
+    func testAnEditReachesOnlyTheMonitorsItConcerns() {
+        var book = MonitorBook()
+        var key = Trigger(name: "Key", input: .keyboardShortcut(KeyboardShortcut(keyCode: 0, modifiers: .command)))
+        var event = Trigger(name: "Event", input: .systemEvent(.displayChanged))
+        var group = ActivationGroup(name: "Work")
+        event.activationGroupID = group.id
+        XCTAssertEqual(book.changes([key, event], groups: [group]), Set(TriggerCategory.inputCategories), "each is told once, of an empty list too")
+        XCTAssertNil(book.changes([key, event], groups: [group]))
+        key.isFavorite.toggle()
+        group.name = "Work 2"
+        XCTAssertNil(book.changes([key, event], groups: [group]))
+        key.name = "Key 2"
+        XCTAssertEqual(book.changes([key, event], groups: [group]), [.keyboard])
+        group.isEnabled = false
+        XCTAssertEqual(book.changes([key, event], groups: [group]), [.otherTriggers])
+        XCTAssertEqual(book.changes([key], groups: [group]), [.otherTriggers])
+        XCTAssertEqual(book.changes([key], groups: [group], force: true), Set(TriggerCategory.inputCategories))
+    }
 }
