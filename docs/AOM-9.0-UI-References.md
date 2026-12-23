@@ -241,6 +241,12 @@ third pass undoes something the second one did, the third wins.
 | 9.0-s marks | N002, N006, N012 | No ✓, ✗, ⚠, •, ❚❚ typed into a string: symbols with words, "REC paused 04m" in the menu bar, the steps of a linked automation as a list with the risky ones first. The lint keeps it. |
 | 9.0-t honest states | Ghidra report `AOM-40-Ghidra-REA-20261214.md` (AlDente, Audio Hijack, Homerow, TextSniper) | Behaviour only, no code: asked-for and in-force values side by side for the charge limit and a display's brightness; what a recording is missing beside Record, before an area is drawn; one way for a window to come up over another app and to give the keys back; an empty text result leaves the clipboard alone. |
 
+Each step before and after, Light and Dark, as it is, with Increase Contrast and with Reduce Transparency, taken on the
+CI Mac: [n, contrast](images/AOM-9.0-n-contrast.jpg) · [o, Capture](images/AOM-9.0-o-capture.jpg) and
+[Audio](images/AOM-9.0-o-audio.jpg) · [p, Today](images/AOM-9.0-p-today.jpg) · [q, panel](images/AOM-9.0-q-panel.jpg) ·
+[r, launcher](images/AOM-9.0-r-launcher.jpg) · [t, states](images/AOM-9.0-t-states.jpg). Step s has none: the marks it
+replaced stand in a running recording's title and in questions, which these pictures don't show.
+
 **F14, a card in a card** (N012, N022), was looked for on the runner's own pictures: the thirteen pages at 980 × 652 and
 1320 × 860, Settings, the panel, the launcher, the setup guide and the tool windows, Light and Dark. One was found:
 Focus's last seven days stood in a card inside the clock's card; a line sets them apart since 9.1. The pictures in
