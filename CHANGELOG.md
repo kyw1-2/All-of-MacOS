@@ -40,6 +40,7 @@
 **Audio**
 
 - The level beside an app in Signal Path moves with its sound. It stood at zero.
+- AI tools that ask AOM about an app’s sound hear whether it plays when it plays on a HomePod too. It was always given as silent there.
 
 **Captures**
 

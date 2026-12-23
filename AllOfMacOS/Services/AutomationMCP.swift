@@ -212,6 +212,8 @@ enum AutomationMCP {
     private static func audioSnapshot(of pid: pid_t, fallback: AppAudioEngine.AppState? = nil) -> [String: Any] {
         let state = AppAudioEngine.shared.runningAudioApps().first(where: { $0.pid == pid }) ?? fallback
         guard let state else { return ["pid": Int(pid)] }
+        // 9.2: a stream to a HomePod has no transport, and was called silent.
+        let sound = AppAudioEngine.shared.session(pid: pid)?.capture?.activity
         return [
             "pid": Int(state.pid),
             "name": state.name,
@@ -225,8 +227,8 @@ enum AutomationMCP {
             "error": state.error ?? "",
             "appEQGainsDB": AppAudioEngine.appEQ(bundleID: state.bundleID).gains.map(Double.init),
             "masterEQGainsDB": AppAudioEngine.masterEQ().gains.map(Double.init),
-            "captureRecent": AppAudioEngine.shared.session(pid: pid)?.transport?.activity.recent ?? false,
-            "renderRecent": AppAudioEngine.shared.session(pid: pid)?.transport?.activity.rendering ?? false
+            "captureRecent": sound?.recent ?? false,
+            "renderRecent": sound?.rendering ?? false
         ]
     }
 
