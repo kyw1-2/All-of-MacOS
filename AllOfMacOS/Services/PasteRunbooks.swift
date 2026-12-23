@@ -100,8 +100,9 @@ struct PasteRunbookRun: Equatable {
     let runbookID: UUID
     let name: String
     let total: Int
-    let labels: [UUID: String]
-    let hints: [UUID: String]
+    /// Each item's steps, in order: two steps with the same text share one
+    /// history item. 9.2 (re-review 04-31): the second was left out, unsaid.
+    let steps: [UUID: [PasteRunbook.Step]]
 
     /// "Receipt intake · 2 of 5": the step that is next. `total` counts
     /// what was pasted and what is still queued, so a copy collected during
@@ -112,8 +113,14 @@ struct PasteRunbookRun: Equatable {
         return "\(name)\(AOMMeta.separator)\(min(completed + 1, total)) of \(total)"
     }
 
-    func label(for entryID: UUID) -> String? { labels[entryID] }
-    func hint(for entryID: UUID) -> String? { hints[entryID].flatMap { $0.isEmpty ? nil : $0 } }
+    /// `left`: how often the item still comes in the stack, this time included.
+    func label(for entryID: UUID, left: Int = 1) -> String? { step(entryID, left)?.label }
+    func hint(for entryID: UUID, left: Int = 1) -> String? { step(entryID, left).flatMap { $0.hint.isEmpty ? nil : $0.hint } }
+
+    private func step(_ entryID: UUID, _ left: Int) -> PasteRunbook.Step? {
+        guard let steps = steps[entryID], let last = steps.indices.last else { return nil }
+        return steps[min(max(0, steps.count - left), last)]
+    }
 }
 
 /// Where each step of a run comes from. Text steps reuse an identical item
@@ -281,8 +288,7 @@ extension ClipboardPanelController {
     @discardableResult
     func run(_ runbook: PasteRunbook) -> [String] {
         var ids: [UUID] = []
-        var labels: [UUID: String] = [:]
-        var hints: [UUID: String] = [:]
+        var steps: [UUID: [PasteRunbook.Step]] = [:]
         var missing: [String] = []
         for step in runbook.steps {
             let resolution = PasteRunbookResolution.resolve(step, matchingText: { text in
@@ -294,17 +300,14 @@ extension ClipboardPanelController {
             case .create(let text): id = store.createTextItem(text)?.id
             case .missing(let label): missing.append(label); id = nil
             }
-            // One history item used by two steps keeps the first label.
-            guard let id, !ids.contains(id) else { continue }
+            guard let id else { continue }
             ids.append(id)
-            labels[id] = step.label
-            hints[id] = step.hint
+            steps[id, default: []].append(step)
         }
         state.stackMode = false
         state.stack = []
         state.stack = state.stackReversed ? ids.reversed() : ids
-        state.stackRunbook = PasteRunbookRun(runbookID: runbook.id, name: runbook.name, total: ids.count,
-                                             labels: labels, hints: hints)
+        state.stackRunbook = PasteRunbookRun(runbookID: runbook.id, name: runbook.name, total: ids.count, steps: steps)
         state.stackNotice = missing.isEmpty ? "" : "Not in history: \(missing.joined(separator: ", "))"
         showStack(startCollecting: false)
         return missing

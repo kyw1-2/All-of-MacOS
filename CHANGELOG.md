@@ -42,6 +42,11 @@
 - AOM’s questions and file pickers come up over the app you are in without bringing AOM’s window along, and the keyboard goes back to that app after them.
 - Started at login, AOM stays in the menu bar. Its window came up at every login; now it opens when you ask for it.
 
+**Clipboard**
+
+- File Matching Copies looks through the whole history, not just the newest 200 copies, and pins what it finds at once.
+- A runbook with two steps that paste the same text keeps both, each with its own label.
+
 **Audio**
 
 - The level beside an app in Signal Path moves with its sound. It stood at zero.
@@ -238,7 +243,6 @@
 - A snippet's form makes its preview once a letter, and reads the clipboard again only after a new copy.
 - Convert Media draws a file's progress a hundred times at most, not for every piece of sound it reads.
 - Smart Rules and paste recipes keep their patterns ready, and count a copy only as far as a rule asks.
-- File Matching Copies looks through the whole history, not just the newest 200 copies, and pins what it finds at once.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

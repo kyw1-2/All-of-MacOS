@@ -32,7 +32,8 @@ struct ClipboardStackView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.paletteID) { ordinal, row in
-                            stackRow(row, ordinal: ordinal, count: rows.count, order: order)
+                            stackRow(row, label: state.stackRunbook?.label(for: row.entry.id, left: timesLeft(ordinal, in: rows)),
+                                     ordinal: ordinal, count: rows.count, order: order)
                             if ordinal < rows.count - 1 {
                                 AOMRowDivider(inset: AOMSpace.x2 + AOMIcon.headerBadge + AOMSpace.x2, trailingInset: AOMSpace.x2)
                             }
@@ -102,7 +103,7 @@ struct ClipboardStackView: View {
                     .progressViewStyle(.linear).controlSize(.small).accessibilityHidden(true)
             }
             if let run = state.stackRunbook, let next = rows.first {
-                runbookStep(run, next: next.entry)
+                runbookStep(run, next: next.entry, left: timesLeft(0, in: rows))
             }
             HStack(spacing: AOMSpace.x2) {
                 Button { state.stackReversed.toggle() } label: {
@@ -128,19 +129,25 @@ struct ClipboardStackView: View {
     }
 
     /// 8.16 (N06): the step that is next, large, with its hint under it.
-    private func runbookStep(_ run: PasteRunbookRun, next entry: ClipboardEntry) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+    private func runbookStep(_ run: PasteRunbookRun, next entry: ClipboardEntry, left: Int) -> some View {
+        let label = run.label(for: entry.id, left: left) ?? ClipboardSecretDisplay.title(entry)
+        return VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
             Text("Next step").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-            Text(run.label(for: entry.id) ?? ClipboardSecretDisplay.title(entry))
+            Text(label)
                 .font(AOMFont.title).foregroundStyle(AOMColor.text).lineLimit(2)
-            if let hint = run.hint(for: entry.id) {
+            if let hint = run.hint(for: entry.id, left: left) {
                 Text(hint).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, AOMSpace.x1)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Next step, \(run.label(for: entry.id) ?? ClipboardSecretDisplay.title(entry))")
+        .accessibilityLabel("Next step, \(label)")
+    }
+
+    /// How often the row's item still comes, from this row on.
+    private func timesLeft(_ ordinal: Int, in rows: [ClipboardStackOrder.Row]) -> Int {
+        rows.dropFirst(ordinal).filter { $0.entry.id == rows[ordinal].entry.id }.count
     }
 
     /// Save the queue as a runbook, or load one.
@@ -180,7 +187,7 @@ struct ClipboardStackView: View {
         }
     }
 
-    private func stackRow(_ row: ClipboardStackOrder.Row, ordinal: Int, count: Int, order: ClipboardStackOrder) -> some View {
+    private func stackRow(_ row: ClipboardStackOrder.Row, label: String?, ordinal: Int, count: Int, order: ClipboardStackOrder) -> some View {
         let index = row.position
         let entry = row.entry
         let canSkip = ordinal + 1 < count
@@ -209,7 +216,7 @@ struct ClipboardStackView: View {
                 HStack(spacing: AOMSpace.x1) {
                     Text(ordinal == 0 ? "Next" : "\(ordinal + 1).").monospacedDigit()
                         .fontWeight(ordinal == 0 ? .semibold : .regular).fixedSize()
-                    Text(state.stackRunbook?.label(for: entry.id) ?? entry.sourceName ?? entry.kind.displayName).lineLimit(1)
+                    Text(label ?? entry.sourceName ?? entry.kind.displayName).lineLimit(1)
                 }.font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

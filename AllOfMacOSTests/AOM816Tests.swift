@@ -41,12 +41,26 @@ final class AOM816Tests: XCTestCase {
     func testRunTitleCountsTheNextStep() {
         let id = UUID()
         let run = PasteRunbookRun(runbookID: UUID(), name: "Receipt intake", total: 5,
-                                  labels: [id: "Invoice number"], hints: [id: ""])
+                                  steps: [id: [.init(label: "Invoice number", text: "42")]])
         XCTAssertEqual(run.title(completed: 1, total: 5), "Receipt intake · 2 of 5")
         XCTAssertEqual(run.title(completed: 5, total: 5), "Receipt intake · Done")
         XCTAssertEqual(run.title(completed: 0, total: 6), "Receipt intake · 1 of 6", "a copy collected during the run is counted")
         XCTAssertEqual(run.label(for: id), "Invoice number")
         XCTAssertNil(run.hint(for: id), "an empty hint is not shown")
+    }
+
+    /// Re-review 04-31: two steps that paste the same text are two steps, each with its own label.
+    func testStepsWithTheSameTextKeepTheirLabels() {
+        let id = UUID()
+        let run = PasteRunbookRun(runbookID: UUID(), name: "Sign up", total: 2, steps: [id: [
+            .init(label: "Email", text: "me@example.org", hint: "Tab after it"), .init(label: "Email again", text: "me@example.org")
+        ]])
+        XCTAssertEqual(run.label(for: id, left: 2), "Email")
+        XCTAssertEqual(run.hint(for: id, left: 2), "Tab after it")
+        XCTAssertEqual(run.label(for: id, left: 1), "Email again")
+        XCTAssertNil(run.hint(for: id, left: 1))
+        XCTAssertEqual(run.label(for: id, left: 3), "Email", "a copy collected during the run")
+        XCTAssertNil(run.label(for: UUID()))
     }
 
     func testResolutionReusesTextAndReportsMissingPictures() {
