@@ -1,3 +1,4 @@
+import Accelerate
 import AOMCore
 import Foundation
 import NaturalLanguage
@@ -134,7 +135,7 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
            !isSecret(entry) {
             let language = Self.language(of: text)
             if let model = embedding(for: language), let vector = model.vector(for: String(text.prefix(1_000))) {
-                value = (language, vector.map { Float($0) })
+                value = (language, Self.unit(vector))
             }
         }
         vectors[entry.id] = (entry.contentVersion, value)
@@ -148,16 +149,51 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
         return na > 0 && nb > 0 ? dot / (na.squareRoot() * nb.squareRoot()) : 0
     }
 
-    /// `cosine` for the cached single-precision vectors.
-    private static func similarity(_ a: [Float], _ b: [Float]) -> Double {
-        guard a.count == b.count, !a.isEmpty else { return 0 }
-        var dot = 0.0, na = 0.0, nb = 0.0
-        for i in a.indices {
-            let x = Double(a[i]), y = Double(b[i])
-            dot += x * y; na += x * x; nb += y * y
-        }
-        return na > 0 && nb > 0 ? dot / (na.squareRoot() * nb.squareRoot()) : 0
+    /// A vector at length one, as they are kept (9.2): comparing two is one
+    /// product then, not the length of both over again for every item.
+    static func unit(_ vector: [Double]) -> [Float] {
+        let length = vDSP.sumOfSquares(vector).squareRoot()
+        guard length > 0 else { return [Float](repeating: 0, count: vector.count) }
+        return vDSP.doubleToFloat(vDSP.divide(vector, length))
     }
+
+    /// `cosine` of two unit vectors.
+    static func similarity(_ a: [Float], _ b: [Float]) -> Double {
+        guard a.count == b.count, !a.isEmpty else { return 0 }
+        return Double(vDSP.dot(a, b))
+    }
+
+    /// 9.2: the vectors, about 2 KB an item, and the language models go after
+    /// five minutes without such a search, or when memory runs short. They
+    /// stayed until AOM quit after a single one.
+    static let idleSeconds: TimeInterval = 300
+    private var release: DispatchWorkItem?
+    private lazy var pressure: DispatchSourceMemoryPressure = {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global(qos: .utility))
+        source.setEventHandler { [weak self] in self?.forget() }
+        source.activate()
+        return source
+    }()
+
+    func forget() {
+        lock.lock(); defer { lock.unlock() }
+        release?.cancel()
+        release = nil
+        vectors.removeAll()
+        embeddings.removeAll()
+    }
+
+    /// Under the lock, with every ranking.
+    private func releaseLater() {
+        _ = pressure
+        release?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.forget() }
+        release = work
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.idleSeconds, execute: work)
+    }
+
+    /// How many items have a vector at hand (tests).
+    var kept: Int { lock.lock(); defer { lock.unlock() }; return vectors.count }
 
     /// Pure: 0.6 × meaning + 0.4 × text match.
     static func blended(cosine: Double, lexical: Bool) -> Double { 0.6 * cosine + (lexical ? 0.4 : 0) }
@@ -179,9 +215,9 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 else { return entries }
         lock.lock()
-        defer { lock.unlock() }
+        defer { releaseLater(); lock.unlock() }
         let language = Self.language(of: trimmed)
-        guard let model = embedding(for: language), let wanted = model.vector(for: trimmed)?.map({ Float($0) }) else { return [] }
+        guard let model = embedding(for: language), let wanted = model.vector(for: trimmed).map(Self.unit) else { return [] }
         let compared = entries.prefix(Self.compared)
         var scored: [(ClipboardEntry, Double)] = []
         for (offset, entry) in compared.enumerated() {
