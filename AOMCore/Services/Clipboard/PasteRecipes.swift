@@ -320,6 +320,8 @@ public enum PasteRecipeEngine {
         var trace: [PasteRecipeTrace] = []
         var failed = false
         for step in recipe.steps {
+            // A newer edit asks for another one.
+            if Task.isCancelled { return (nil, trace) }
             guard step.isEnabled else { trace.append(.init(stepID: step.id, status: .off)); continue }
             guard !failed else { trace.append(.init(stepID: step.id, status: .unchanged)); continue }
             do {

@@ -32,6 +32,17 @@ final class PasteRecipeStore: ObservableObject {
     var recipes: [PasteRecipe] { library.recipes }
     var all: [PasteRecipe] { library.all }
 
+    private var checked: [UUID: (recipe: PasteRecipe, problem: PasteRecipeError?)] = [:]
+
+    /// What keeps a recipe from being used, worked out once for as long as it
+    /// stays as it is: its patterns were compiled for every clip's menu.
+    func problem(in recipe: PasteRecipe) -> PasteRecipeError? {
+        if let known = checked[recipe.id], known.recipe == recipe { return known.problem }
+        let problem = PasteRecipeEngine.problem(in: recipe)
+        checked[recipe.id] = (recipe, problem)
+        return problem
+    }
+
     func load() {
         guard let fileURL, FileManager.default.fileExists(atPath: fileURL.path) else { return }
         do {

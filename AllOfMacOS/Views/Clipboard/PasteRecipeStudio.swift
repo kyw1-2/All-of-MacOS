@@ -15,7 +15,7 @@ struct PasteRecipeMenuSection: View {
             Divider()
             Section("My Recipes") {
                 ForEach(own) { recipe in
-                    let problem = PasteRecipeEngine.problem(in: recipe)
+                    let problem = store.problem(in: recipe)
                     Button(recipe.name) { choose(recipe) }
                         .disabled(problem != nil)
                         .help(problem.map { "Can't be used: \($0.localizedDescription)" } ?? recipe.note)
@@ -280,7 +280,7 @@ struct PasteRecipeStudio: View {
                     Text("Result").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     ScrollView {
                         if let output {
-                            VStack(alignment: .leading, spacing: 0) {
+                            LazyVStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(output.components(separatedBy: "\n").enumerated()), id: \.offset) { index, line in
                                     Text(line.isEmpty ? " " : line)
                                         .font(AOMFont.callout.monospaced())
@@ -354,13 +354,16 @@ struct PasteRecipeStudio: View {
         select(recipe.id)
     }
 
-    /// The preview runs off the main thread; a newer edit cancels an older one.
+    /// The preview runs off the main thread, once typing rests; a newer edit
+    /// ends an older one. 9.2: that one ran on to its end beside the new one.
     private func recompute() {
         previewTask?.cancel()
         guard let recipe = draft else { preview = (nil, []); return }
         let input = sample
         previewTask = Task {
-            let result = await Task.detached(priority: .userInitiated) { PasteRecipeEngine.preview(recipe, input: input) }.value
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            let work = Task.detached(priority: .userInitiated) { PasteRecipeEngine.preview(recipe, input: input) }
+            let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled else { return }
             preview = result
         }
