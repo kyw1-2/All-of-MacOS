@@ -1446,7 +1446,10 @@ class TrackpadMonitor {
         Self.log.debug("Detected gesture \(gesture.rawValue, privacy: .public)")
 
         // Record every detected gesture for statistics (always, even when paused)
-        if systemMonitoringEnabled { GestureStatistics.shared.recordDetectionFromAnyThread(gesture.rawValue) }
+        let matching = targets ?? matchingTriggers(for: gesture)
+        if systemMonitoringEnabled {
+            GestureStatistics.shared.recordDetectionFromAnyThread(gesture.rawValue, isBound: !matching.isEmpty)
+        }
 
         // Check global toggle — detect but don't fire when disabled
         let globalEnabled = AutomationGate.isOn
@@ -1456,7 +1459,7 @@ class TrackpadMonitor {
         }
 
         // Value-bound triggers never run their actions; their input drives a value.
-        let toFire = (targets ?? matchingTriggers(for: gesture)).filter { valueBindings[$0.id] == nil }
+        let toFire = matching.filter { valueBindings[$0.id] == nil }
         // A two-finger gesture on a title bar the snap captured is the snap's
         // (3.3.2 review: both used to act on the same pinch or double tap).
         if !toFire.isEmpty, TitleBarWindowSnap.claimsNow(gesture) {

@@ -42,6 +42,25 @@ final class MainWindowResponsivenessTests: XCTestCase {
         XCTAssertEqual(GestureStatistics(defaults: defaults).totalFired, 2)
     }
 
+    /// 07-7: a gesture nothing listens to is counted, and written with the
+    /// next one that matters.
+    func testAGestureNothingListensToWritesNothing() throws {
+        let suite = "com.kyw.allofmacos.tests.statistics.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let stats = GestureStatistics(defaults: defaults)
+        for _ in 0..<3 { stats.recordDetection("Two-Finger Tap", isBound: false) }
+        XCTAssertFalse(stats.hasSaveScheduled)
+        XCTAssertEqual(stats.totalGestures, 3)
+        XCTAssertEqual(stats.events.count, 3)
+        stats.recordDetection("Three-Finger Tap")
+        XCTAssertTrue(stats.hasSaveScheduled)
+        XCTAssertGreaterThanOrEqual(GestureStatistics.saveInterval, 30)
+        stats.flushPendingWrites()
+        XCTAssertFalse(stats.hasSaveScheduled)
+        XCTAssertEqual(GestureStatistics(defaults: defaults).totalGestures, 4)
+    }
+
     /// 3.4.44: the key-remap give-back at quit stored the owned pairs with
     /// `UserDefaults.set` on its own queue while main waited in `queue.sync`,
     /// the same shape as the 3.4.42 hang. The store must now run on main,

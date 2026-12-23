@@ -144,7 +144,7 @@ class GestureStatistics: ObservableObject {
         summary[event.gesture] = entry
     }
 
-    private func record(_ gesture: String, fired: Bool, triggerID: UUID?) {
+    private func record(_ gesture: String, fired: Bool, triggerID: UUID?, isWorthAWrite: Bool = true) {
         let name = triggerID.flatMap { id in AppState.current?.currentPreset.triggers.first { $0.id == id }?.displayName }
         let event = GestureEvent(gesture: gesture, timestamp: Date(), fired: fired, triggerID: triggerID, triggerName: name)
         aggregate(event)
@@ -160,12 +160,15 @@ class GestureStatistics: ObservableObject {
         invalidateEvents()
         if fired, let triggerID { lastRunByTrigger[triggerID] = event.timestamp }
         if runsChanged { firedEventsChanged.send() }
-        scheduleSave()
+        if isWorthAWrite { scheduleSave() }
     }
 
-    func recordDetection(_ gesture: String, triggerID: UUID? = nil) {
+    /// `isBound`: whether an automation listens to it. A gesture none does is
+    /// written with the next one that is, or at quit: every two-finger tap to
+    /// open a menu wrote the file (9.2, re-review 07-7).
+    func recordDetection(_ gesture: String, triggerID: UUID? = nil, isBound: Bool = true) {
         totalGestures += 1
-        record(gesture, fired: false, triggerID: triggerID)
+        record(gesture, fired: false, triggerID: triggerID, isWorthAWrite: isBound)
     }
 
     func recordFire(_ gesture: String, triggerID: UUID? = nil) {
@@ -173,8 +176,8 @@ class GestureStatistics: ObservableObject {
         record(gesture, fired: true, triggerID: triggerID)
     }
 
-    nonisolated func recordDetectionFromAnyThread(_ gesture: String, triggerID: UUID? = nil) {
-        Task { @MainActor in self.recordDetection(gesture, triggerID: triggerID) }
+    nonisolated func recordDetectionFromAnyThread(_ gesture: String, triggerID: UUID? = nil, isBound: Bool = true) {
+        Task { @MainActor in self.recordDetection(gesture, triggerID: triggerID, isBound: isBound) }
     }
 
     nonisolated func recordFireFromAnyThread(_ gesture: String, triggerID: UUID? = nil) {
@@ -221,16 +224,22 @@ class GestureStatistics: ObservableObject {
         [lastRunByTrigger[triggerID], sharedInput ? nil : lastFired(input)].compactMap { $0 }.max()
     }
 
+    /// 9.2 (re-review 07-7): the whole log, up to 400 KB, was written again
+    /// each second there was input. Quitting writes what is left.
+    static let saveInterval: TimeInterval = 30
+
+    var hasSaveScheduled: Bool { scheduledSave != nil }
+
     private func scheduleSave() {
         guard defaults != nil, scheduledSave == nil else { return }
         // Throttle, rather than restarting a debounce on every gesture: sustained
-        // input still reaches storage once per second.
+        // input still reaches storage.
         let work = DispatchWorkItem { [weak self] in
             self?.scheduledSave = nil
             self?.persistSnapshot()
         }
         scheduledSave = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveInterval, execute: work)
     }
 
     private var currentSnapshot: Snapshot {
