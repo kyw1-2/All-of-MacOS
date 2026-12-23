@@ -191,7 +191,24 @@ enum TrackpadGesture: String, CaseIterable, Identifiable, Codable {
              .cornerForceClickTopLeft, .cornerForceClickTopRight,
              .cornerForceClickBottomLeft, .cornerForceClickBottomRight:
             return true
-        default:
+        // Every other one by name, not `default` (9.2, re-review 08-24): a new
+        // gesture doesn't compile until it says where it belongs.
+        case .twoFingerSwipeUp, .twoFingerSwipeDown, .twoFingerSwipeLeft, .twoFingerSwipeRight, .twoFingerPinchIn,
+             .twoFingerPinchOut, .threeFingerPinchIn, .threeFingerPinchOut, .fourFingerPinchIn, .fourFingerPinchOut,
+             .fiveFingerPinchIn, .fiveFingerPinchOut, .twoFingerRotateLeft, .twoFingerRotateRight,
+             .threeFingerRotateLeft, .threeFingerRotateRight, .fourFingerRotateLeft, .fourFingerRotateRight,
+             .fiveFingerRotateLeft, .fiveFingerRotateRight, .twoFingerTap, .twoFingerDoubleTap, .twoFingerClick,
+             .twoFingerPressDragLeft, .twoFingerPressDragRight, .threeFingerSwipeUp, .threeFingerSwipeDown,
+             .threeFingerSwipeLeft, .threeFingerSwipeRight, .threeFingerTap, .threeFingerDoubleTap, .threeFingerClick,
+             .fourFingerSwipeUp, .fourFingerSwipeDown, .fourFingerSwipeLeft, .fourFingerSwipeRight, .fourFingerTap,
+             .fourFingerClick, .fourFingerDoubleTap, .fiveFingerTap, .fiveFingerClick, .fiveFingerSwipeUp,
+             .fiveFingerSwipeDown, .fiveFingerSwipeLeft, .fiveFingerSwipeRight, .forceClickTwoFinger,
+             .forceClickThreeFinger, .twoFingerTouchStart, .threeFingerTouchStart, .fourFingerTouchStart,
+             .fiveFingerTouchStart, .twoFingerLongTouch, .threeFingerLongTouch, .fourFingerLongTouch,
+             .fiveFingerLongTouch, .releaseLastFingerAfter1, .releaseLastFingerAfter2, .releaseLastFingerAfter3,
+             .releaseLastFingerAfter4, .releaseLastFingerAfter5, .releaseLastFingerRegardless,
+             .twoFingerSwipeFromLeftEdge, .twoFingerSwipeFromRightEdge, .twoFingerSwipeFromTopEdge,
+             .twoFingerSwipeFromBottomEdge, .threeFingerTapTop, .threeFingerTapBottom, .scrollUp, .scrollDown:
             return false
         }
     }
