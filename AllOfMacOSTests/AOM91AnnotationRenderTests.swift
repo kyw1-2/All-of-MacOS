@@ -281,4 +281,32 @@ final class AOM91AnnotationRenderTests: XCTestCase {
         XCTAssertFalse(document.background.isExpanded)
         XCTAssertEqual(try difference(document.render(scale: scale), document.renderFlat(objects: document.objects, scale: scale)), 0)
     }
+
+    /// 9.2: while a slider of the background moves, the canvas is drawn as
+    /// large as it is shown, on one picture of the screenshot.
+    func testABackgroundSliderDrawsTheCanvasAsLargeAsItIsShown() throws {
+        let cache = AnnotationRenderCache()
+        var document = try document()
+        document.background.padding = 40
+        document.background.shadow = 0.6
+        document.background.cornerRadius = 12
+        let canvas = document.backgroundLayout(scale: scale).canvasSize
+        let whole = try XCTUnwrap(document.render(scale: scale))
+        let step = cache.picture(of: document, scale: scale, backgroundWithin: canvas)
+        XCTAssertLessThan(try difference(step, whole), 0.01)
+        document.background.padding = 48
+        let small = try XCTUnwrap(cache.picture(of: document, scale: scale, backgroundWithin: CGSize(width: canvas.width / 2, height: canvas.height / 2)))
+        XCTAssertLessThan(small.width, whole.width * 2 / 3)
+        let exact = try XCTUnwrap(cache.picture(of: document, scale: scale))
+        XCTAssertEqual(CGFloat(exact.width), document.backgroundLayout(scale: scale).canvasSize.width)
+        XCTAssertEqual(try difference(exact, document.render(scale: scale)), 0)
+    }
+
+    func testTheSwatchIsMadeOnceForAPicture() throws {
+        let cache = AnnotationRenderCache(), image = try base()
+        let swatch = try XCTUnwrap(cache.thumbnail(of: image))
+        XCTAssertEqual(max(swatch.width, swatch.height), 96)
+        XCTAssertTrue(cache.thumbnail(of: image) === swatch)
+        XCTAssertFalse(cache.thumbnail(of: try base()) === swatch)
+    }
 }

@@ -50,24 +50,66 @@ public final class AnnotationRenderCache {
         }
     }
 
+    /// The screenshot with every object on it, while the background changes.
+    private struct Flat {
+        var image: CGImage
+        var objects: [AnnotationObject]
+        var scale: CGFloat
+        var picture: CGImage
+    }
+
+    private var flat: Flat?
+    private var small: (image: CGImage, picture: CGImage?)?
     private var shown: (key: Key, picture: CGImage?, exact: Bool)?
     private var below: (what: Below, picture: CGImage)?
     private let backdrop = AnnotationBackdropStore()
 
     public init() {}
 
-    /// `draft` is a redaction being drawn, `moving` the objects a drag changes
-    /// with every event.
+    /// `draft` is a redaction being drawn, `moving` the objects a drag, a
+    /// slider or a key changes with every event, and `backgroundWithin` the
+    /// pixels there are for the canvas while a slider of the background moves.
     public func picture(of document: AnnotationDocument, scale: CGFloat, draft: AnnotationObject? = nil,
-                        moving: Set<UUID> = []) -> CGImage? {
+                        moving: Set<UUID> = [], backgroundWithin pixels: CGSize? = nil) -> CGImage? {
         let key = Key(revision: document.revision, scale: scale, draft: draft)
-        let live = draft != nil || !moving.isEmpty
+        let live = draft != nil || !moving.isEmpty || pixels != nil
         if let shown, shown.key == key, shown.exact || live { return shown.picture }
-        let quick = live ? step(of: document, scale: scale, draft: draft, moving: moving) : nil
-        if !live { below = nil }
+        let quick = !live ? nil : pixels.map { backgroundStep(of: document, scale: scale, within: $0) }
+            ?? step(of: document, scale: scale, draft: draft, moving: moving)
+        if !live { below = nil; flat = nil }
         let picture = quick ?? document.render(scale: scale, draft: draft, backdrop: backdrop)
         shown = (key, picture, quick == nil)
         return picture
+    }
+
+    /// 9.2: one step of a background slider. What it changes lies around the
+    /// screenshot, so that is drawn once, and the canvas no larger than it is
+    /// shown: with every step the whole document was drawn at full size, its
+    /// shadow included.
+    private func backgroundStep(of document: AnnotationDocument, scale: CGFloat, within pixels: CGSize) -> CGImage? {
+        guard document.background.isExpanded else { return nil }
+        if flat.map({ $0.image !== document.croppedImage || $0.scale != scale || $0.objects != document.objects }) ?? true {
+            flat = document.renderFlat(objects: document.objects, scale: scale).map {
+                Flat(image: document.croppedImage, objects: document.objects, scale: scale, picture: $0)
+            }
+        }
+        guard let flat else { return nil }
+        let canvas = document.backgroundLayout(scale: scale).canvasSize
+        let factor = min(1, max(pixels.width / max(1, canvas.width), pixels.height / max(1, canvas.height)))
+        return document.render(scale: scale, draft: nil, backdrop: backdrop, flat: flat.picture, factor: factor)
+    }
+
+    /// A small copy of the screenshot for a swatch, made once for each.
+    public func thumbnail(of image: CGImage, side: Int = 96) -> CGImage? {
+        if let small, small.image === image { return small.picture }
+        let factor = CGFloat(side) / CGFloat(max(image.width, image.height, 1))
+        let width = max(1, Int(CGFloat(image.width) * factor)), height = max(1, Int(CGFloat(image.height) * factor))
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)
+        context?.interpolationQuality = .medium
+        context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        small = (image, context?.makeImage())
+        return small?.picture
     }
 
     /// One step of a drag, or nil when it takes the whole picture.

@@ -149,6 +149,7 @@ extension AnnotationEditorView {
         for object in document.objects where selectedIDs.contains(object.id) {
             document.update(object.offsetBy(dx: delta.x, dy: delta.y))
         }
+        changedByKey(selectedIDs)
         return true
     }
 
@@ -280,18 +281,6 @@ extension AnnotationEditorView {
         guard alert.runModal() == .alertFirstButtonReturn, document.flattenRedactions(scale: scale) else { return }
         selectedID = nil
         status = "Redactions flattened into the image. What they covered is gone."
-    }
-
-    /// Small screenshot copy for the Background Tool's Blurred swatch.
-    var backgroundThumbnail: CGImage? {
-        let image = document.croppedImage
-        let side = 96
-        let factor = CGFloat(side) / CGFloat(max(image.width, image.height, 1))
-        let w = max(1, Int(CGFloat(image.width) * factor)), h = max(1, Int(CGFloat(image.height) * factor))
-        guard let ctx = AOMBitmap.context(width: w, height: h, alpha: .premultipliedFirst) else { return nil }
-        ctx.interpolationQuality = .medium
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-        return ctx.makeImage()
     }
 
     func saveStylePreset() {

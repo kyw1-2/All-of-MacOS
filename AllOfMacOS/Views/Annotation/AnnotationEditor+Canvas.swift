@@ -66,10 +66,23 @@ extension AnnotationEditorView {
         return draft
     }
 
-    /// What the drag under way changes with every event.
+    /// What the drag, the slider or the keys under way change with every event.
     private var movingIDs: Set<UUID> {
         if let resizeOriginal { return [resizeOriginal.id] }
-        return moveHasChanged ? Set(moveOriginals.map(\.id)) : []
+        if moveHasChanged { return Set(moveOriginals.map(\.id)) }
+        return sliding ? selectedIDs : typedIDs
+    }
+
+    /// 9.2: a key changed these: they alone are drawn until it rests, as with
+    /// a drag. Every letter and every step of an arrow key drew the whole
+    /// document at full size.
+    func changedByKey(_ ids: Set<UUID>) {
+        typedIDs = ids
+        settling?.cancel()
+        settling = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { typedIDs = [] }
+        }
     }
 
     var canvas: some View {
@@ -82,7 +95,8 @@ extension AnnotationEditorView {
             let origin = document.imageOrigin(scale: scale).scaled(by: fit)
             ScrollView([.horizontal, .vertical]) {
                 ZStack(alignment: .topLeading) {
-                    if let rendered = renderCache.picture(of: document, scale: scale, draft: privacyDraft, moving: movingIDs) {
+                    if let rendered = renderCache.picture(of: document, scale: scale, draft: privacyDraft, moving: movingIDs,
+                                                          backgroundWithin: backgroundHeld ? drawn.scaled(by: displayScale) : nil) {
                         Image(decorative: rendered, scale: scale).resizable()
                             .frame(width: drawn.width, height: drawn.height)
                     }

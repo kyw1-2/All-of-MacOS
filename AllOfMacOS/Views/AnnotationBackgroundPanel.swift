@@ -9,6 +9,8 @@ struct AnnotationBackgroundPanel: View {
     @Binding var background: AnnotationBackground
     /// Opens one undo step before a discrete change (or a slider drag).
     let beginChange: () -> Void
+    /// A slider was taken or let go.
+    let held: (Bool) -> Void
     /// A small copy of the screenshot for the "Blurred" swatch.
     let screenshotThumbnail: CGImage?
     let onClose: () -> Void
@@ -406,6 +408,7 @@ struct AnnotationBackgroundPanel: View {
             Slider(value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = CGFloat($0) }),
                    in: Double(range.lowerBound)...Double(range.upperBound)) { editing in
                 if editing { beginChange() }
+                held(editing)
             }
             .controlSize(.small)
             .accessibilityLabel(title)

@@ -292,6 +292,12 @@ struct AnnotationEditorView: View {
     @State var moveHasChanged = false
     /// A slider of the selection's is held.
     @State var sliding = false
+    /// One of the background's is.
+    @State var backgroundHeld = false
+    /// Objects that keys change, until they rest for a moment.
+    @State var typedIDs: Set<UUID> = []
+    @State var settling: Task<Void, Never>?
+    @Environment(\.displayScale) var displayScale
     @State var resizeOriginal: AnnotationObject?
     @State var cropHandleOriginal: CGRect?
     @State var cropAspect: CGFloat = 0
@@ -373,7 +379,8 @@ struct AnnotationEditorView: View {
                 if backgroundPanelOpen && !cropMode {
                     AnnotationBackgroundPanel(background: $document.background,
                                               beginChange: { document.beginChange() },
-                                              screenshotThumbnail: backgroundThumbnail,
+                                              held: { backgroundHeld = $0 },
+                                              screenshotThumbnail: renderCache.thumbnail(of: document.croppedImage),
                                               onClose: { backgroundPanelOpen = false })
                         .transition(.aomSlide(.leading, fading: false))
                     Divider()

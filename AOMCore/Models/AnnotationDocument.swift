@@ -318,8 +318,11 @@ public struct AnnotationDocument {
     }
 
     /// `backdrop` keeps the blurred copy behind an expanded canvas between two
-    /// pictures of the same screenshot.
-    func render(scale: CGFloat, draft: AnnotationObject?, backdrop: AnnotationBackdropStore?) -> CGImage? {
+    /// pictures of the same screenshot. `flat` is the screenshot with every
+    /// object on it, when that is there already, and `factor` makes the
+    /// picture smaller: what a slider of the background shows while it moves.
+    func render(scale: CGFloat, draft: AnnotationObject?, backdrop: AnnotationBackdropStore?,
+                flat: CGImage? = nil, factor: CGFloat = 1) -> CGImage? {
         guard scale.isFinite, scale > 0 else { return nil }
         let image = croppedImage
         var renderedObjects = objects
@@ -329,13 +332,15 @@ public struct AnnotationDocument {
         let width = Int(layout.canvasSize.width)
         let height = Int(layout.canvasSize.height)
         guard width > 0, height > 0, width <= 32768, height <= 32768,
-              Int64(width) * Int64(height) <= 200_000_000,
-              let context = CGContext(data: nil, width: width, height: height,
+              Int64(width) * Int64(height) <= 200_000_000 else { return nil }
+        let pixels = (width: max(1, Int((CGFloat(width) * factor).rounded())), height: max(1, Int((CGFloat(height) * factor).rounded())))
+        guard let context = CGContext(data: nil, width: pixels.width, height: pixels.height,
                                       bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
 
-        context.interpolationQuality = .high
+        context.interpolationQuality = factor < 1 ? .medium : .high
+        if factor < 1 { context.scaleBy(x: CGFloat(pixels.width) / CGFloat(width), y: CGFloat(pixels.height) / CGFloat(height)) }
         let expanded = background.isExpanded
         let canvasRect = CGRect(x: 0, y: 0, width: width, height: height)
 
@@ -352,7 +357,8 @@ public struct AnnotationDocument {
         context.saveGState()
         if expanded, background.shadow > 0 {
             let amount = min(1, max(0, background.shadow))
-            context.setShadow(offset: CGSize(width: 0, height: -20 * amount * scale), blur: 40 * amount * scale,
+            // A shadow doesn't follow the context's own scale.
+            context.setShadow(offset: CGSize(width: 0, height: -20 * amount * scale * factor), blur: 40 * amount * scale * factor,
                               color: NSColor.black.withAlphaComponent(0.7 * amount).cgColor)
         }
         // 9.2: nothing to round off and nothing behind it: straight onto the
@@ -372,8 +378,8 @@ public struct AnnotationDocument {
             context.setFillColor(decoration.edge ?? NSColor.gray.cgColor)
             context.fill(blockRect)
         }
-        context.draw(image, in: imageRect)
-        drawObjects(renderedObjects, in: context, imageRect: imageRect, scale: scale, base: image)
+        context.draw(flat ?? image, in: imageRect)
+        if flat == nil { drawObjects(renderedObjects, in: context, imageRect: imageRect, scale: scale, base: image) }
         context.restoreGState()
         context.endTransparencyLayer()
         context.restoreGState()

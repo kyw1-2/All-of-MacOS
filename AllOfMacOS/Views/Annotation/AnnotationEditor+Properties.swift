@@ -199,6 +199,7 @@ extension AnnotationEditorView {
         var updated = object
         updated.text = text
         document.update(fittedText(updated))
+        changedByKey([object.id])
     }
 
     // MARK: - 3.3.3 text styles, eraser, image layers
