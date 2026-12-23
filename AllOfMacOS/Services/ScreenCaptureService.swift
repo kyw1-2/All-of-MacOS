@@ -390,29 +390,42 @@ final class ScreenCaptureService {
             let scale = displays.map { backingScale(for: $0) }.max() ?? 1
             let width = Int((globalRect.width * scale).rounded())
             let height = Int((globalRect.height * scale).rounded())
-            guard width > 0, height > 0, Int64(width) * Int64(height) <= 150_000_000,
-                  let canvas = AOMBitmap.context(width: width, height: height) else {
+            guard width > 0, height > 0, Int64(width) * Int64(height) <= 150_000_000 else {
                 throw CaptureError.captureFailed("The selected canvas is too large.")
             }
-            canvas.interpolationQuality = .high
             let excluded = Self.excludedWindows(in: content, passiveHUDs: passiveHUDs, explicit: excludingWindowIDs)
+            var parts: [(image: CGImage, area: CGRect)] = []
             for display in displays {
                 let intersection = globalRect.intersection(display.frame)
                 let local = intersection.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
                 let filter = SCContentFilter(display: display, excludingWindows: excluded)
                 let config = configuration(sourceRect: local, scale: backingScale(for: display),
                     showsCursor: showsCursor, pixelSnap: pixelSnap, hidesShadow: true)
-                let image = try await capture(filter: filter, config: config)
-                let left = ((intersection.minX - globalRect.minX) * scale).rounded()
-                let right = ((intersection.maxX - globalRect.minX) * scale).rounded()
-                let top = ((intersection.minY - globalRect.minY) * scale).rounded()
-                let bottom = ((intersection.maxY - globalRect.minY) * scale).rounded()
-                canvas.draw(image, in: CGRect(x: left, y: CGFloat(height) - bottom,
-                    width: right - left, height: bottom - top))
+                parts.append((try await capture(filter: filter, config: config), intersection))
             }
-            guard let image = canvas.makeImage() else { throw CaptureError.encodeFailed }
+            guard let image = Self.composed(parts, over: globalRect, scale: scale) else { throw CaptureError.encodeFailed }
             return CaptureResult(image: image, globalRect: globalRect, scale: scale, kind: .area)
         }
+    }
+
+    /// The parts of an area, one for each display it touches, as one picture.
+    /// 9.2: an area within one display is that display's picture as it came:
+    /// drawn into a canvas it took the memory twice and lost its wide gamut to
+    /// the canvas's colours. Several displays share the first one's.
+    static func composed(_ parts: [(image: CGImage, area: CGRect)], over globalRect: CGRect, scale: CGFloat) -> CGImage? {
+        let width = Int((globalRect.width * scale).rounded()), height = Int((globalRect.height * scale).rounded())
+        if parts.count == 1, parts[0].area == globalRect, parts[0].image.width == width, parts[0].image.height == height { return parts[0].image }
+        let space = parts.first?.image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB()
+        guard let canvas = AOMBitmap.context(width: width, height: height, space: space) else { return nil }
+        canvas.interpolationQuality = .high
+        for (image, intersection) in parts {
+            let left = ((intersection.minX - globalRect.minX) * scale).rounded()
+            let right = ((intersection.maxX - globalRect.minX) * scale).rounded()
+            let top = ((intersection.minY - globalRect.minY) * scale).rounded()
+            let bottom = ((intersection.maxY - globalRect.minY) * scale).rounded()
+            canvas.draw(image, in: CGRect(x: left, y: CGFloat(height) - bottom, width: right - left, height: bottom - top))
+        }
+        return canvas.makeImage()
     }
 
     // MARK: - Window

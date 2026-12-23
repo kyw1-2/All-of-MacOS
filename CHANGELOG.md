@@ -30,6 +30,7 @@
 - A recording with your voice and the Mac’s sound is ready sooner after Stop, and keeps the picture as it was recorded. Mixing the two encoded the whole video again.
 - A recording goes on while one of AOM’s menus is open or a slider is dragged. The picture stood still for as long.
 - A recording with hundreds of shortcuts or cut silences opens and edits without a delay: eight rows show at once and the rest scroll.
+- An area within one display is that display’s picture as it came, with its wide colours, and takes half the memory it did.
 
 **Permissions**
 
