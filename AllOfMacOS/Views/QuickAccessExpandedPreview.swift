@@ -48,6 +48,10 @@ struct CapturePreviewContent: View {
     var onClose: () -> Void = {}
     @State private var zoom: CGFloat? = nil
     @State private var player: AVPlayer?
+    /// The full picture, held while the window is open (9.2). The view asked
+    /// the history for it with every size and zoom, and an older one that had
+    /// been let go was unpacked again on the main thread each time.
+    @State private var picture: CGImage?
     private var isVideo: Bool { entry.kind == .videoRecording }
 
     var body: some View {
@@ -143,6 +147,9 @@ struct CapturePreviewContent: View {
         .onAppear {
             if let url = entry.playableVideoURL { player = AVPlayer(url: url) }
         }
+        .task(id: entry.thumbnailKey) {
+            if !isVideo { picture = await entry.loadImage() }
+        }
         .onDisappear { player?.pause(); player = nil }
     }
 
@@ -208,9 +215,14 @@ struct CapturePreviewContent: View {
     }
 
     private var captureImage: some View {
-        Image(decorative: entry.image, scale: entry.scale)
-            .resizable().interpolation(.high)
-            .aomElevation(.raised)
+        Group {
+            if let picture {
+                Image(decorative: picture, scale: entry.scale).resizable().interpolation(.high)
+            } else {
+                CaptureThumbnailView(entry: entry, interpolation: .high)
+            }
+        }
+        .aomElevation(.raised)
     }
 }
 
@@ -252,8 +264,9 @@ struct CaptureReviewFolderButton: View {
 
 @MainActor
 enum CapturePreviewActions {
-    private static func result(_ entry: CaptureHistoryEntry) -> CaptureResult {
-        CaptureResult(image: entry.image, globalRect: .zero, scale: entry.scale,
+    /// Unpacked off the main thread when the history let the picture go.
+    private static func result(_ entry: CaptureHistoryEntry) async -> CaptureResult {
+        CaptureResult(image: await entry.loadImage(), globalRect: .zero, scale: entry.scale,
                       kind: entry.kind, windowTitle: entry.windowTitle, capturedAt: entry.capturedAt)
     }
 
@@ -330,10 +343,9 @@ enum CapturePreviewActions {
         let revision = entry.imageRevision
         let file = entry.fileURL
         let fileIdentity = entry.fileIdentity
-        let capture = result(entry)
         Task { @MainActor in
             do {
-                let item = try await clipboard.prepare(capture)
+                let item = try await clipboard.prepare(await result(entry))
                 // The file may have been replaced while the PNG was encoding.
                 // Keep only the history pixels in that case, never the new URL.
                 if includeVerifiedFile, let url = entry.currentCaptureURL {
@@ -395,11 +407,10 @@ enum CapturePreviewActions {
         }
         // F-04B: write the never-saved capture off the main thread, then run
         // the caller's completion exactly once on every path.
-        let capture = result(entry)
         let target = CaptureHistory.shared.exportTarget(for: entry)
         Task { @MainActor in
             do {
-                let url = try await ScreenCaptureService.shared.writeToDiskAsync(capture)
+                let url = try await ScreenCaptureService.shared.writeToDiskAsync(await result(entry))
                 finishImageExport(url, target: target, completion: completion)
             } catch {
                 GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
@@ -445,15 +456,14 @@ enum CapturePreviewActions {
                 }
                 return
             }
-            // F-04D: snapshot the pixels, format and export target on the main actor,
+            // F-04D: snapshot the format and export target on the main actor,
             // then encode and atomically write to the panel's URL off it. The
             // completion runs exactly once, after the write resolves.
-            let capture = result(entry)
             let format = CaptureSettings.format
             let target = CaptureHistory.shared.exportTarget(for: entry)
             Task { @MainActor in
                 do {
-                    try await ScreenCaptureService.shared.writeToURLAsync(capture, to: destination, format: format)
+                    try await ScreenCaptureService.shared.writeToURLAsync(await result(entry), to: destination, format: format)
                     finishImageExport(destination, target: target, completion: completion)
                 } catch {
                     GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
