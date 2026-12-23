@@ -5,11 +5,13 @@ import Foundation
 public enum ScreenRulerFormat {
     /// "120", "60.5", "33.33": whole numbers stay whole, fractions keep up to
     /// two decimals. Always a "." decimal point, which CSS needs.
+    private static let posix = Locale(identifier: "en_US_POSIX")
+
     public static func number(_ value: Double) -> String {
         guard value.isFinite else { return "0" }
         let rounded = (value * 100).rounded() / 100
         if rounded == rounded.rounded() { return String(Int(rounded)) }
-        var text = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), rounded)
+        var text = String(format: "%.2f", locale: posix, rounded)
         while text.hasSuffix("0") { text.removeLast() }
         if text.hasSuffix(".") { text.removeLast() }
         return text

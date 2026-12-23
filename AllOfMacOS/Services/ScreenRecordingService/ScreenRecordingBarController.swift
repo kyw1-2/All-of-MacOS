@@ -72,5 +72,7 @@ final class ScreenRecordingBarController: NSObject {
     func hide() {
         hideRegionBorder()
         panel?.orderOut(nil)
+        // 9.2: the bar follows the recorder for as long as it is there.
+        panel = nil
     }
 }

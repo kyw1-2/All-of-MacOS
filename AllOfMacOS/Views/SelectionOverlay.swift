@@ -1080,9 +1080,13 @@ private struct SelectionView: View {
                     return
                 }
                 let mouse = NSEvent.mouseLocation
-                state.optionDown = NSEvent.modifierFlags.contains(.option)
-                state.current = state.snapping(CGPoint(x: mouse.x, y: (NSScreen.screens.first?.frame.height ?? 0) - mouse.y))
-                state.isDragging = true
+                // 9.2: told when they change; each one told draws the overlay
+                // of every display.
+                let option = NSEvent.modifierFlags.contains(.option)
+                if state.optionDown != option { state.optionDown = option }
+                let point = state.snapping(CGPoint(x: mouse.x, y: (NSScreen.screens.first?.frame.height ?? 0) - mouse.y))
+                if state.current != point { state.current = point }
+                if !state.isDragging { state.isDragging = true }
                 pointer = value.location
             }
             .onEnded { _ in

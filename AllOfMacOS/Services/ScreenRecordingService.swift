@@ -845,7 +845,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         alert.messageText = "Recover interrupted recordings?"
         alert.informativeText = "AOM found \(recordings.count) interrupted recording(s). Recover the saved video fragments, keep them for later, or move them to the Trash. The last few seconds may be unavailable."
         alert.addButton(withTitle: "Recover"); alert.addButton(withTitle: "Later"); alert.addButton(withTitle: "Discard")
-        let response = alert.runModal()
+        let response = AOMOverlayActivation.runModal(alert)
         if response == .alertThirdButtonReturn {
             // 7.59 (line audit W09): the list holds paths, not file identities,
             // so Discard moves what is there now to the Trash, never deletes it.
