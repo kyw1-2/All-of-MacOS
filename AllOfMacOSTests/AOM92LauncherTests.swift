@@ -177,4 +177,20 @@ final class AOM92LauncherTests: XCTestCase {
         try "#!/bin/bash\n# @raycast.title one\nrm -rf nothing\n".write(to: scripts[0].url, atomically: true, encoding: .utf8)
         XCTAssertEqual(PaletteScripts.approved(scripts, defaults: defaults), [scripts[1].id], "an edited one asks again")
     }
+
+    /// Re-review 06-4: a search in a big folder makes few rows, the best
+    /// first, and says how many it found.
+    func testASearchInAFolderKeepsTheBestNames() {
+        func hit(_ name: String) -> PaletteFileHit {
+            PaletteFileHit(url: URL(fileURLWithPath: "/tmp/" + name, isDirectory: false), date: nil, isFolder: false)
+        }
+        let photos = (1...3_000).map { hit("IMG_\($0).heic") }
+        let items = photos + [hit("Old img.png"), hit("img.txt"), hit("Images"), hit("In My Garden.md"), hit("notes.md")]
+        let found = PaletteLauncherData.folderMatches(items, query: "img", limit: 50)
+        XCTAssertEqual(found.hits.count, 50)
+        XCTAssertEqual(found.total, 3_004, "the photos, two with the word in the name and two with its letters")
+        XCTAssertEqual(found.hits.prefix(2).map(\.name), ["img.txt", "IMG_1.heic"])
+        XCTAssertEqual(PaletteLauncherData.folderMatches(items, query: "in gard").hits.map(\.name), ["In My Garden.md"])
+        XCTAssertEqual(PaletteLauncherData.folderMatches(items, query: "  ", limit: 3).hits.count, 3)
+    }
 }

@@ -342,11 +342,9 @@ extension QuickCommandPalette {
         }
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
         // 7.3: typing searches every item; the list without a search draws a page at a time.
-        let candidates = search.isEmpty ? Array(folder.items.prefix(folder.shown))
-            : folder.items.count > 2_000 ? PaletteLauncherData.folderMatches(folder.items, query: search) : folder.items
-        for hit in candidates.prefix(search.isEmpty ? .max : 2_000) {
-            items.append(fileRow(hit, group: hit.isFolder ? "Folders" : "Files"))
-        }
+        let found = search.isEmpty ? (hits: Array(folder.items.prefix(folder.shown)), total: folder.shown)
+            : PaletteLauncherData.folderMatches(folder.items, query: search)
+        for hit in found.hits { items.append(fileRow(hit, group: hit.isFolder ? "Folders" : "Files")) }
         // 7.3: this folder (and the filter typed) as a launcher favorite.
         var favorite = screenRow("folder.favorite", search.isEmpty ? "Save Folder as Favorite" : "Save Folder and “\(search)” as Favorite",
                                  "Opens again from the launcher's search", icon: "star", group: "Folder",
@@ -366,6 +364,12 @@ extension QuickCommandPalette {
                                  primary: PaletteAction(title: "Show More", effect: .stay) { data.showMoreOfFolder() })
             more.placement = .fallback
             items.append(more)
+        } else if !search.isEmpty, found.total > found.hits.count {
+            var rest = screenRow("folder.rest", "\(found.total - found.hits.count) More Match", "Type more of the name to see them",
+                                 icon: "ellipsis.circle", group: "\(found.total) found",
+                                 primary: PaletteAction(title: "Show More", effect: .stay) {}, dimmed: true)
+            rest.placement = .fallback
+            items.append(rest)
         }
         return items
     }

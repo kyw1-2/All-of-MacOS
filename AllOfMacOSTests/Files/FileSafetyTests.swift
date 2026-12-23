@@ -558,7 +558,7 @@ final class AOM73Tests: XCTestCase {
     func testExactNamesComeFirstAndFavoritesSayWhatMadeRoom() {
         let hits = (1...2_000).map { PaletteFileHit(url: folder.appendingPathComponent("A-report-\($0).txt"), date: nil, isFolder: false) }
             + [PaletteFileHit(url: folder.appendingPathComponent("report"), date: nil, isFolder: false)]
-        XCTAssertEqual(PaletteLauncherData.folderMatches(hits, query: "report").first?.name, "report")
+        XCTAssertEqual(PaletteLauncherData.folderMatches(hits, query: "report").hits.first?.name, "report")
         let favorites = PaletteFolderFavorites(defaults: UserDefaults(suiteName: "AOM73-\(UUID().uuidString)")!)
         for index in 1...30 { XCTAssertNil(favorites.add(folder.appendingPathComponent("Fav\(index)"), query: "")) }
         XCTAssertEqual(favorites.add(folder.appendingPathComponent("Fav31"), query: "")?.name, "Fav1")

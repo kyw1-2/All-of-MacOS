@@ -187,28 +187,37 @@ final class PaletteLauncherData: ObservableObject {
         }
     }
 
-    /// Pure: the hits whose names hold every word of `query` (a first cut
-    /// before the launcher's ranking, for folders too big to rank whole).
-    nonisolated static func folderMatches(_ items: [PaletteFileHit], query: String) -> [PaletteFileHit] {
-        let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !words.isEmpty else { return items }
-        let matching = items.filter { hit in
-            let name = hit.name.lowercased()
-            return words.allSatisfy { name.contains($0) }
-        }
-        // The name itself, then names that start with it, then the rest —
-        // so an exact name survives the 2,000-row cut (7.3, Codex probe).
+    /// As many rows as a search in a folder makes.
+    nonisolated static let folderMatchLimit = 200
+
+    /// Pure: the items a search finds by their names, the best `limit` of
+    /// them, and how many it found: the name itself, names that start with the
+    /// search, those that hold every word of it, then the ones the launcher's
+    /// matcher finds ("qr" in "Quarterly Report"). Each name is read once
+    /// (9.2, re-review 06-4: rows were made for up to 2,000 items at each
+    /// letter, and their names read again for every comparison).
+    nonisolated static func folderMatches(_ items: [PaletteFileHit], query: String,
+                                          limit: Int = folderMatchLimit) -> (hits: [PaletteFileHit], total: Int) {
         let whole = query.lowercased().trimmingCharacters(in: .whitespaces)
-        func rank(_ hit: PaletteFileHit) -> Int {
+        let words = whole.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return (Array(items.prefix(limit)), items.count) }
+        let letters = PaletteFuzzy.Query(whole)
+        var ranked: [[PaletteFileHit]] = [[], [], []]
+        var close: [(offset: Int, score: Int)] = []
+        var total = 0
+        for (offset, hit) in items.enumerated() {
             let name = hit.name.lowercased()
-            let base = (name as NSString).deletingPathExtension
-            if name == whole || base == whole { return 0 }
-            return name.hasPrefix(whole) ? 1 : 2
+            if words.allSatisfy({ name.contains($0) }) {
+                total += 1
+                let rank = name == whole || (name as NSString).deletingPathExtension == whole ? 0 : name.hasPrefix(whole) ? 1 : 2
+                if ranked[rank].count < limit { ranked[rank].append(hit) }
+            } else if let letters, let score = PaletteFuzzy.score(letters, text: hit.name), score >= PaletteFuzzy.subsequenceFloor + 40 {
+                total += 1
+                close.append((offset, score))
+            }
         }
-        return matching.enumerated().sorted { a, b in
-            let (ra, rb) = (rank(a.element), rank(b.element))
-            return ra != rb ? ra < rb : a.offset < b.offset
-        }.map(\.element)
+        close.sort { $0.score != $1.score ? $0.score > $1.score : $0.offset < $1.offset }
+        return (Array((ranked.joined() + close.prefix(limit).map { items[$0.offset] }).prefix(limit)), total)
     }
 
     /// Pure: folders first, then names in Finder's order.

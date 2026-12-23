@@ -1250,9 +1250,9 @@ extension QuickCommandPalette {
                 // 7.3: loading, error and "Show More" rows stay while typing.
                 case .folder(let url):
                     let rows = folderItems(url)
-                    let fixed: Set<String> = ["folder.loading", "folder.error"]
+                    let fixed: Set<String> = ["folder.loading", "folder.error"], last: Set<String> = ["folder.more", "folder.rest"]
                     items = rows.contains { fixed.contains($0.id) } ? rows
-                        : PaletteSearch.filtered(rows.filter { $0.id != "folder.more" }, query: query) + rows.filter { $0.id == "folder.more" && query.isEmpty }
+                        : PaletteSearch.filtered(rows.filter { !last.contains($0.id) }, query: query) + rows.filter { last.contains($0.id) }
                 default: items = PaletteSearch.filtered(routeItems(route), query: query)
                 }
             } else {
