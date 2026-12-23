@@ -77,6 +77,7 @@
 - AOM starts without waiting for up to 128 kept menu bar icons, and the lane behind them no longer changes its shade from launch to launch.
 - On a Mac that hides its menu bar, AOM no longer checks every three seconds whether its own hide arrow is still there.
 - While hidden menu bar icons are shown, AOM reads the list of all windows when it is time to hide them again, not twice a second. A pointer move that isn’t on the menu bar costs it next to nothing.
+- A rule that switches menu bar presets watches only what it is about, and one for a time of day waits for that time instead of looking every minute.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

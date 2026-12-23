@@ -43,4 +43,27 @@ final class AOM92MenuBarTests: XCTestCase {
         XCTAssertFalse(MenuBarLayoutModel.samePixels(try icon(white), try icon(grey)))
         XCTAssertFalse(MenuBarLayoutModel.samePixels(try icon(white), nil))
     }
+
+    func testRulesReadOnlyWhatTheyAskAbout() {
+        func scene(_ trigger: MenuBarScene.Trigger, on: Bool = true) -> MenuBarScene { MenuBarScene(presetName: "P", trigger: trigger, isEnabled: on) }
+        XCTAssertEqual(MenuBarSceneMonitor.needs(of: [scene(.schedule(days: [], start: 540, end: 1080)), scene(.onBattery, on: false)]), [.clock])
+        XCTAssertEqual(MenuBarSceneMonitor.needs(of: [scene(.batteryAtMost(20)), scene(.app(bundleID: "a", name: "A")), scene(.externalDisplay)]),
+                       [.power, .app, .displays])
+        let context = MenuBarSceneMonitor.currentContext(needs: [.clock])
+        XCTAssertNil(context.onBattery)
+        XCTAssertNil(context.frontBundleID)
+        XCTAssertEqual(context.externalDisplays, 0)
+    }
+
+    func testAScheduleWaitsForItsNextEdge() {
+        func scene(_ start: Int, _ end: Int, on: Bool = true) -> MenuBarScene {
+            MenuBarScene(presetName: "P", trigger: .schedule(days: [2], start: start, end: end), isEnabled: on)
+        }
+        XCTAssertNil(MenuBarSceneMonitor.minutesToNextEdge([scene(540, 1080, on: false)], minute: 0))
+        XCTAssertEqual(MenuBarSceneMonitor.minutesToNextEdge([scene(540, 1080)], minute: 500), 40)
+        XCTAssertEqual(MenuBarSceneMonitor.minutesToNextEdge([scene(540, 1080)], minute: 540), 540, "it has begun: until it ends")
+        XCTAssertEqual(MenuBarSceneMonitor.minutesToNextEdge([scene(540, 1080)], minute: 1_100), 880, "tomorrow")
+        XCTAssertEqual(MenuBarSceneMonitor.minutesToNextEdge([scene(1_320, 420)], minute: 1_400), 460)
+        XCTAssertEqual(MenuBarSceneMonitor.minutesToNextEdge([scene(600, 600)], minute: 1_430), 10, "all day ends with the day")
+    }
 }

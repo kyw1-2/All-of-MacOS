@@ -539,10 +539,17 @@ enum MenuBarPresets {
     /// The default layout kept while a preset is applied.
     static let baseKey = "AOMMenuBar.presetBase"
 
+    /// Read again only when the stored list is another one (9.2): the rules
+    /// ask for the names with every change of the app in front.
     static var all: [Preset] {
         guard let data = UserDefaults.standard.data(forKey: listKey) else { return [] }
-        return (try? JSONDecoder().decode([Preset].self, from: data)) ?? []
+        if let known = known.value, known.data == data { return known.list }
+        let list = (try? JSONDecoder().decode([Preset].self, from: data)) ?? []
+        known.value = (data, list)
+        return list
     }
+
+    private static let known = AOMLocked<(data: Data, list: [Preset])?>(nil)
 
     private static func save(_ list: [Preset]) {
         UserDefaults.standard.set(try? JSONEncoder().encode(list), forKey: listKey)

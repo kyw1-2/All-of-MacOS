@@ -104,6 +104,7 @@ final class MenuBarSceneMonitor: ObservableObject {
     @Published private(set) var activeSceneID: UUID?
     private let defaults: UserDefaults
     private var powerToken: UUID?
+    private var watched: Set<Need> = []
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
     private var pending: DispatchWorkItem?
@@ -139,50 +140,92 @@ final class MenuBarSceneMonitor: ObservableObject {
     func start() {
         let wanted = scenes.contains { $0.isEnabled }
         guard wanted else { stop(); takeBack(); return }
-        if powerToken == nil {
-            powerToken = AOMPowerSourceMonitor.shared.add { [weak self] in
-                MainActor.assumeIsolated { self?.schedule() }
-            }
-        }
-        if observers.isEmpty {
-            let center = NotificationCenter.default
-            observers.append(center.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                                object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.schedule() }
-            })
-            observers.append(NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.schedule() }
-            })
-        }
-        let needsClock = scenes.contains { scene in
-            guard scene.isEnabled else { return false }
-            if case .schedule = scene.trigger { return true }
-            if case .batteryAtMost = scene.trigger { return true }
-            return false
-        }
-        if needsClock, timer == nil {
-            let clock = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.evaluate() }
-            }
-            clock.tolerance = 10
-            RunLoop.main.add(clock, forMode: .common)
-            timer = clock
-        } else if !needsClock {
-            timer?.invalidate(); timer = nil
+        let needs = Self.needs(of: scenes)
+        if needs != watched {
+            stopWatching()
+            watch(needs)
         }
         schedule()
     }
 
+    /// 9.2: what the enabled rules ask about. Only that is watched and read:
+    /// one rule about the time had the battery and the displays read with
+    /// every change of the app in front.
+    enum Need: Hashable { case power, displays, app, clock }
+
+    static func needs(of scenes: [MenuBarScene]) -> Set<Need> {
+        Set(scenes.filter(\.isEnabled).map { scene in
+            switch scene.trigger {
+            case .onBattery, .onPowerAdapter, .batteryAtMost: return .power
+            case .externalDisplay: return .displays
+            case .app: return .app
+            case .schedule: return .clock
+            }
+        })
+    }
+
+    private func watch(_ needs: Set<Need>) {
+        watched = needs
+        if needs.contains(.power) {
+            // The level too: macOS says so with each percent.
+            powerToken = AOMPowerSourceMonitor.shared.add { [weak self] in
+                MainActor.assumeIsolated { self?.schedule() }
+            }
+        }
+        func on(_ center: NotificationCenter, _ name: Notification.Name) {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.schedule() }
+            })
+        }
+        if needs.contains(.displays) { on(.default, NSApplication.didChangeScreenParametersNotification) }
+        if needs.contains(.app) { on(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification) }
+        if needs.contains(.clock) {
+            // A timer stands still while the Mac sleeps, and doesn't know of
+            // another time zone.
+            on(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification)
+            on(.default, .NSSystemClockDidChange)
+            on(.default, .NSSystemTimeZoneDidChange)
+        }
+    }
+
+    /// Pure: minutes until the next time a schedule can begin or end.
+    static func minutesToNextEdge(_ scenes: [MenuBarScene], minute: Int) -> Int? {
+        let edges = scenes.filter(\.isEnabled).flatMap { scene -> [Int] in
+            guard case .schedule(_, let start, let end) = scene.trigger else { return [] }
+            // All day changes with the day.
+            return start == end ? [0] : [min(max(start, 0), 1439), min(max(end, 0), 1439)]
+        }
+        return edges.map { ($0 - minute + 1440 - 1) % 1440 + 1 }.min()
+    }
+
+    /// One timer for the next edge; a rule about the time had one tick a minute.
+    private func armClock(now: Date = Date()) {
+        timer?.invalidate()
+        timer = nil
+        let parts = Calendar.current.dateComponents([.hour, .minute, .second], from: now)
+        guard let minutes = Self.minutesToNextEdge(scenes, minute: (parts.hour ?? 0) * 60 + (parts.minute ?? 0)) else { return }
+        let clock = Timer(timeInterval: Double(minutes * 60 - (parts.second ?? 0)) + 1, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.evaluate() }
+        }
+        clock.tolerance = 5
+        RunLoop.main.add(clock, forMode: .common)
+        timer = clock
+    }
+
     func stop() {
+        stopWatching()
+        pending?.cancel(); pending = nil
+        activeSceneID = nil
+        lastWinner = nil
+    }
+
+    private func stopWatching() {
+        watched = []
         AOMPowerSourceMonitor.shared.remove(powerToken)
         powerToken = nil
         observers.forEach { NotificationCenter.default.removeObserver($0); NSWorkspace.shared.notificationCenter.removeObserver($0) }
         observers = []
         timer?.invalidate(); timer = nil
-        pending?.cancel(); pending = nil
-        activeSceneID = nil
-        lastWinner = nil
     }
 
     /// The situation that chose the preset ended, or no rule is left to say so:
@@ -202,25 +245,26 @@ final class MenuBarSceneMonitor: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
     }
 
-    static func currentContext(now: Date = Date()) -> MenuBarSceneContext {
-        let power = SystemConditions.current()
-        let calendar = Calendar.current
-        let parts = calendar.dateComponents([.weekday, .hour, .minute], from: now)
-        let builtIn = NSScreen.screens.filter { screen in
-            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
-            return CGDisplayIsBuiltin(id) != 0
+    /// Only what `needs` asks for is read; the rest stays unknown.
+    static func currentContext(now: Date = Date(), needs: Set<Need>) -> MenuBarSceneContext {
+        let power = needs.contains(.power) ? SystemConditions.current() : nil
+        let parts = Calendar.current.dateComponents([.weekday, .hour, .minute], from: now)
+        let external = !needs.contains(.displays) ? 0 : NSScreen.screens.filter { screen in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return true }
+            return CGDisplayIsBuiltin(id) == 0
         }.count
-        return MenuBarSceneContext(onBattery: power.powerSource.map { $0 == "battery" },
-                                   batteryPercent: power.batteryPercent,
-                                   externalDisplays: NSScreen.screens.count - builtIn,
-                                   frontBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+        return MenuBarSceneContext(onBattery: power?.powerSource.map { $0 == "battery" },
+                                   batteryPercent: power?.batteryPercent,
+                                   externalDisplays: external,
+                                   frontBundleID: needs.contains(.app) ? NSWorkspace.shared.frontmostApplication?.bundleIdentifier : nil,
                                    weekday: parts.weekday ?? 1,
                                    minute: (parts.hour ?? 0) * 60 + (parts.minute ?? 0))
     }
 
     func evaluate() {
+        if watched.contains(.clock) { armClock() }
         let presets = Set(MenuBarPresets.all.map(\.name))
-        let winner = MenuBarSceneEngine.winner(scenes, context: Self.currentContext(), presets: presets)
+        let winner = MenuBarSceneEngine.winner(scenes, context: Self.currentContext(needs: Self.needs(of: scenes)), presets: presets)
         guard lastWinner != .some(winner?.id) else { return }
         lastWinner = .some(winner?.id)
         activeSceneID = winner?.id
