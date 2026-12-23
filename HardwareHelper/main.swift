@@ -19,6 +19,20 @@ final class HelperState {
     var timer: DispatchSourceTimer?
     var failure: String?
     var sleeping = false
+    private var idle: DispatchWorkItem?
+
+    /// Ends the helper five minutes after the last request, unless a policy
+    /// is held or its end is still being tried.
+    func endWhenIdle() {
+        idle?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            guard self.owner == nil, self.failure == nil, self.timer == nil, !self.sleeping else { return self.endWhenIdle() }
+            exit(0)
+        }
+        idle = item
+        queue.asyncAfter(deadline: .now() + 300, execute: item)
+    }
 
     func prepare() throws {
         if controller == nil {
@@ -73,6 +87,7 @@ final class HelperSession: NSObject, HardwareHelperProtocol {
 
     func configure(battery: String, fan: String, reply: @escaping (String?) -> Void) {
         state.queue.async {
+            self.state.endWhenIdle()
             let curve = FanCurve(wireValue: fan)
             guard let parsed = BatteryCareMode.parse(battery),
                   let fan = curve == nil ? FanPreset(rawValue: fan) : .curve,
@@ -105,6 +120,7 @@ final class HelperSession: NSObject, HardwareHelperProtocol {
 
     func renew(reply: @escaping (String?) -> Void) {
         state.queue.async {
+            self.state.endWhenIdle()
             guard consoleUserID() == self.uid, self.state.owner == self.id else {
                 reply(self.state.failure ?? "Hardware control ended; select the policy again")
                 return
@@ -116,6 +132,7 @@ final class HelperSession: NSObject, HardwareHelperProtocol {
 
     func releaseControl(reply: @escaping (String?) -> Void) {
         state.queue.async {
+            self.state.endWhenIdle()
             if self.state.owner == self.id { self.state.stop() }
             reply(self.state.failure)
         }
@@ -192,22 +209,9 @@ let listener = NSXPCListener(machServiceName: HardwareHelperIdentity.name)
 listener.delegate = delegate
 listener.resume()
 
-// 6.10: an AOM update replaces this binary inside the app bundle, but launchd
-// keeps the old process running. While no policy is held, the helper exits
-// when its file on disk changed; the next request launches the new one.
-private func executableStamp() -> String? {
-    var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-    guard proc_pidpath(getpid(), &buffer, UInt32(buffer.count)) > 0 else { return nil }
-    var info = stat()
-    guard stat(buffer, &info) == 0 else { return nil }
-    return "\(info.st_ino)-\(info.st_mtimespec.tv_sec)-\(info.st_size)"
-}
-let launchedStamp = executableStamp()
-let updateCheck = DispatchSource.makeTimerSource(queue: state.queue)
-updateCheck.schedule(deadline: .now() + 60, repeating: 60, leeway: .seconds(10))
-updateCheck.setEventHandler {
-    guard state.owner == nil, state.failure == nil, let launchedStamp, let now = executableStamp(), now != launchedStamp else { return }
-    exit(0)
-}
-updateCheck.resume()
+// Without a policy there is nothing to do: after five minutes of that the
+// helper ends, and launchd starts it again with the next request, from the
+// file an update of AOM may have put in its place meanwhile. 9.2 (re-review
+// 13-21): it stayed for good and looked at that file every minute (6.10).
+state.queue.async { state.endWhenIdle() }
 RunLoop.main.run()
