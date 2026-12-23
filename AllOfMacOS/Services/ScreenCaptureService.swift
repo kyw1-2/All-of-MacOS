@@ -215,6 +215,9 @@ final class ScreenCaptureService {
         return try await shareableContent()
     }
 
+    /// The displays, for a caller that has to choose one first.
+    func displays() async throws -> [SCDisplay] { try await displayContent().displays }
+
     /// 9.2: the same for a capture that leaves some of AOM's windows out. The
     /// list is asked for again only when one of them isn't on it: a scrolling
     /// capture leaves out its two for hours, and had every window of the system
@@ -379,9 +382,9 @@ final class ScreenCaptureService {
 
     func captureFullscreen(display: SCDisplay? = nil, showsCursor: Bool = CaptureSettings.showsCursor) async throws -> CaptureResult {
         try await Self.withPrivacyDeadline(seconds: 20) { [self] passiveHUDs in
-            let content = try await shareableContent()
+            let content = try await displayContent(leavingOut: passiveHUDs)
             guard let target = display ?? content.displays.first else { throw CaptureError.noDisplays }
-            return try await captureDisplay(target, sourceRect: target.frame, scale: 1,
+            return try await captureDisplay(target, in: content, sourceRect: target.frame, scale: 1,
                                             showsCursor: showsCursor, kind: .fullscreen, passiveHUDs: passiveHUDs)
         }
     }
@@ -390,22 +393,21 @@ final class ScreenCaptureService {
     /// relative arrangement the user sees.
     func captureAllDisplays(showsCursor: Bool = CaptureSettings.showsCursor) async throws -> [CaptureResult] {
         try await Self.withPrivacyDeadline(seconds: 30) { [self] passiveHUDs in
-            let content = try await shareableContent()
+            let content = try await displayContent(leavingOut: passiveHUDs)
             guard !content.displays.isEmpty else { throw CaptureError.noDisplays }
             var results: [CaptureResult] = []
             for display in content.displays {
-                results.append(try await captureDisplay(display, sourceRect: display.frame, scale: 1,
+                results.append(try await captureDisplay(display, in: content, sourceRect: display.frame, scale: 1,
                                                         showsCursor: showsCursor, kind: .fullscreen, passiveHUDs: passiveHUDs))
             }
             return results
         }
     }
 
-    private func captureDisplay(_ display: SCDisplay, sourceRect: CGRect, scale: CGFloat,
+    private func captureDisplay(_ display: SCDisplay, in content: SCShareableContent, sourceRect: CGRect, scale: CGFloat,
                                 showsCursor: Bool, kind: CaptureKind,
                                 passiveHUDs: Set<CGWindowID>,
                                 hidesShadow: Bool = true, pixelSnap: Bool = CaptureSettings.pixelSnap) async throws -> CaptureResult {
-        let content = try await shareableContent()
         // The requested display may have disconnected since selection. Never
         // substitute another display for a capture using the old screen's crop.
         guard let fresh = content.displays.first(where: { $0.displayID == display.displayID }) else {

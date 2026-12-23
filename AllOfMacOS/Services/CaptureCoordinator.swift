@@ -260,7 +260,7 @@ final class CaptureCoordinator {
 
     func captureFullscreen(completion: ((Bool) -> Void)? = nil) {
         run(kind: .fullscreen, completion: completion) {
-            let displays = try await ScreenCaptureService.shared.shareableContentDisplays()
+            let displays = try await ScreenCaptureService.shared.displays()
             guard let target = ScreenCaptureService.displayUnderPointer(in: displays) ?? displays.first else {
                 throw CaptureError.noDisplays
             }
@@ -287,7 +287,7 @@ final class CaptureCoordinator {
     /// the one under the pointer). Never pass it to bestDisplay() directly: a
     /// secondary display can have the same local coordinates.
     private static func previousAreaOnScreen(_ rect: CGRect) async throws -> CGRect {
-        let displays = try await ScreenCaptureService.shared.shareableContentDisplays()
+        let displays = try await ScreenCaptureService.shared.displays()
         guard let display = displays.first(where: { $0.displayID == CaptureSettings.lastAreaDisplayID })
                 ?? ScreenCaptureService.displayUnderPointer(in: displays) ?? displays.first else {
             throw CaptureError.noDisplays
@@ -861,13 +861,6 @@ struct CaptureOverlaySelection {
             // All-In-One handles its other explicit tool modes separately.
             throw CaptureError.cancelled
         }
-    }
-}
-
-extension ScreenCaptureService {
-    /// Displays only, for callers that need the list before choosing a filter.
-    func shareableContentDisplays() async throws -> [SCDisplay] {
-        try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true).displays
     }
 }
 

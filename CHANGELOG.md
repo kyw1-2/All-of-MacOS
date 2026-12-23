@@ -63,6 +63,7 @@
 - The steps of Undo in the annotation editor keep 256 MB of earlier pictures at most. Resizing, turning and combining a large capture many times could take gigabytes.
 - After a crop, a turn or a resize, objects in the annotation editor align with the lines of text where they are now.
 - The text on the large color of Color Studio is black or white, whichever reads better on it.
+- A capture of the whole display, of all displays or of the last area is taken sooner: the windows of the system are listed once at most, not two or three times.
 
 **Permissions**
 
