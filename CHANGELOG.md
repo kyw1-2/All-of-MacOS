@@ -263,6 +263,7 @@
 - An answer of the AI no longer gets slower the longer it is: only its last paragraph is read and drawn again as words arrive, about 14 times a second, and the earlier questions and answers are left alone.
 - Holding ⌘ to see an app's shortcuts: AOM hears keys, clicks and scrolling only while ⌘ is down. With the option on it woke at every key and scroll in every app, all day.
 - The launcher reads the installed apps again only when an Applications folder changed, not at the first opening of each minute.
+- Opening the launcher no longer reads each Chrome-family browser's profile list again when it hasn't changed.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

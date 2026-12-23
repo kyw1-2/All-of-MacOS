@@ -129,14 +129,20 @@ public enum PaletteBookmarkParser {
     /// `Local State` (`profile.info_cache.<folder>.name`). Guest and System
     /// profiles are left out.
     public static func chromeProfiles(localState: Data?, folders: [String]) -> [(directory: String, name: String?)] {
-        var names: [String: String] = [:]
-        if let localState, let root = try? JSONSerialization.jsonObject(with: localState) as? [String: Any],
-           let cache = (root["profile"] as? [String: Any])?["info_cache"] as? [String: Any] {
-            for (folder, info) in cache {
-                if let name = (info as? [String: Any])?["name"] as? String, !name.isEmpty { names[folder] = name }
-            }
+        chromeProfiles(names: localState.map(chromeProfileNames) ?? [:], folders: folders)
+    }
+
+    /// Each profile folder's name in `Local State`.
+    static func chromeProfileNames(_ localState: Data) -> [String: String] {
+        guard let root = try? JSONSerialization.jsonObject(with: localState) as? [String: Any],
+              let cache = (root["profile"] as? [String: Any])?["info_cache"] as? [String: Any] else { return [:] }
+        return cache.compactMapValues { info in
+            (info as? [String: Any])?["name"].flatMap { $0 as? String }.flatMap { $0.isEmpty ? nil : $0 }
         }
-        return folders
+    }
+
+    static func chromeProfiles(names: [String: String], folders: [String]) -> [(directory: String, name: String?)] {
+        folders
             .filter { $0 == "Default" || $0.hasPrefix("Profile ") }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             .map { ($0, names[$0]) }
@@ -177,14 +183,23 @@ public final class PaletteBookmarkLoader: @unchecked Sendable {
         public var safari: SafariAccess
     }
 
-    private struct CacheEntry {
+    /// A file as it was when it was read.
+    private struct Stamp: Equatable {
         let modified: Date?
         let size: Int?
-        let bookmarks: [PaletteBookmark]
+
+        init(_ file: URL) {
+            let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
+            modified = attributes?[.modificationDate] as? Date
+            size = (attributes?[.size] as? NSNumber)?.intValue
+        }
     }
 
     private let lock = NSLock()
-    private var cache: [String: CacheEntry] = [:]
+    private var cache: [String: (stamp: Stamp, bookmarks: [PaletteBookmark])] = [:]
+    /// The profiles' names in each `Local State`, a file of many megabytes
+    /// that Chrome keeps for much else.
+    private var profileNames: [String: (stamp: Stamp, names: [String: String])] = [:]
     /// Files larger than this are not bookmarks worth parsing.
     public static let maximumFileSize = 32 * 1024 * 1024
     /// The bookmark files of a Chromium profile.
@@ -197,12 +212,12 @@ public final class PaletteBookmarkLoader: @unchecked Sendable {
     public func load() -> Snapshot {
         var all: [PaletteBookmark] = []
         let support = home.appendingPathComponent("Library/Application Support", isDirectory: true)
-        for browser in PaletteBrowser.chromiumFamily where isInstalled(browser.bundleID) {
+        for browser in PaletteBrowser.chromiumFamily {
             guard let directory = browser.dataDirectory else { continue }
             let root = support.appendingPathComponent(directory, isDirectory: true)
-            let folders = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-            let localState = try? BoundedFileData.read(from: root.appendingPathComponent("Local State"), maximumBytes: Self.maximumFileSize)
-            let profiles = PaletteBookmarkParser.chromeProfiles(localState: localState, folders: folders)
+            // Most of the nine have no folder here: Launch Services is asked only about the others.
+            guard let folders = try? FileManager.default.contentsOfDirectory(atPath: root.path), isInstalled(browser.bundleID) else { continue }
+            let profiles = PaletteBookmarkParser.chromeProfiles(names: names(in: root.appendingPathComponent("Local State")), folders: folders)
             for profile in profiles {
                 let folder = root.appendingPathComponent(profile.directory, isDirectory: true)
                 let name = profiles.count > 1 ? profile.name ?? profile.directory : nil
@@ -233,21 +248,33 @@ public final class PaletteBookmarkLoader: @unchecked Sendable {
         return Snapshot(bookmarks: all, safari: safari)
     }
 
+    private func names(in localState: URL) -> [String: String] {
+        let stamp = Stamp(localState)
+        lock.lock()
+        let known = profileNames[localState.path]
+        lock.unlock()
+        if let known, known.stamp == stamp { return known.names }
+        guard let data = try? BoundedFileData.read(from: localState, maximumBytes: Self.maximumFileSize) else { return [:] }
+        let names = PaletteBookmarkParser.chromeProfileNames(data)
+        lock.lock()
+        profileNames[localState.path] = (stamp, names)
+        lock.unlock()
+        return names
+    }
+
     private func cached(_ file: URL, parse: (Data) throws -> [PaletteBookmark]) -> [PaletteBookmark]? {
         try? cachedThrowing(file, parse: parse)
     }
 
     private func cachedThrowing(_ file: URL, parse: (Data) throws -> [PaletteBookmark]) throws -> [PaletteBookmark] {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
-        let modified = attributes?[.modificationDate] as? Date
-        let size = (attributes?[.size] as? NSNumber)?.intValue
+        let stamp = Stamp(file)
         lock.lock()
-        if let entry = cache[file.path], entry.modified == modified, entry.size == size {
+        if let entry = cache[file.path], entry.stamp == stamp {
             lock.unlock()
             return entry.bookmarks
         }
         lock.unlock()
-        if let size, size > Self.maximumFileSize { return [] }
+        if let size = stamp.size, size > Self.maximumFileSize { return [] }
         let data: Data
         do {
             data = try BoundedFileData.read(from: file, maximumBytes: Self.maximumFileSize)
@@ -267,7 +294,7 @@ public final class PaletteBookmarkLoader: @unchecked Sendable {
         }
         let bookmarks = try parse(data)
         lock.lock()
-        cache[file.path] = CacheEntry(modified: modified, size: size, bookmarks: bookmarks)
+        cache[file.path] = (stamp, bookmarks)
         lock.unlock()
         return bookmarks
     }
