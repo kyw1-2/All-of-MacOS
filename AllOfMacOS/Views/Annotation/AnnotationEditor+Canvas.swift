@@ -313,13 +313,15 @@ extension AnnotationEditorView {
 
     // MARK: - Gestures
 
-    /// 8.16 (N11): reads where text sits in the picture, once, for baseline guides.
+    /// 8.16 (N11): reads where text sits in the picture, once, for baseline
+    /// guides. 9.2: of this picture; after a crop, a turn or a resize objects
+    /// still caught on the lines of the one before.
     private func readTextBaselines(imageSize: CGSize) {
-        textBaselines = []
         let image = document.croppedImage
+        textBaselines = (image, [])
         Task { @MainActor in
-            guard let lines = try? await TextRecognitionService.recognizeWithLayout(image) else { return }
-            textBaselines = AnnotationSmartGuides.baselines(fromNormalized: lines.prefix(200).map { $0.box }, imageHeight: imageSize.height)
+            guard let lines = try? await TextRecognitionService.recognizeWithLayout(image), textBaselines?.image === image else { return }
+            textBaselines?.lines = AnnotationSmartGuides.baselines(fromNormalized: lines.prefix(200).map { $0.box }, imageHeight: imageSize.height)
         }
     }
 
@@ -380,10 +382,10 @@ extension AnnotationEditorView {
                             let moving = moveOriginals.dropFirst().reduce(moveOriginals[0].rect) { $0.union($1.rect) }
                             let movingIDs = Set(moveOriginals.map(\.id))
                             let others = document.objects.filter { !movingIDs.contains($0.id) }.map(\.rect)
-                            if textBaselines == nil { readTextBaselines(imageSize: imageSize) }
+                            if textBaselines?.image !== document.croppedImage { readTextBaselines(imageSize: imageSize) }
                             let guided = AnnotationSmartGuides.snap(moving: moving.offsetBy(dx: dx, dy: dy), others: others,
                                                                     canvas: imageSize, tolerance: 6 / fit, scale: scale,
-                                                                    baselines: textBaselines ?? [])
+                                                                    baselines: textBaselines?.lines ?? [])
                             dx += guided.offset.width
                             dy += guided.offset.height
                             smartGuides = guided

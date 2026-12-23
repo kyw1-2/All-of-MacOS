@@ -311,8 +311,8 @@ struct AnnotationEditorView: View {
     /// 8.16 (N11): smart guides while moving objects (⌘ places freely).
     @AppStorage("AOMAnnotationSmartGuides") var smartGuidesEnabled = true
     @State var smartGuides: AnnotationSmartGuides.Result?
-    /// Text baselines in the picture, read once on the first guided move.
-    @State var textBaselines: [CGFloat]?
+    /// Text baselines in a picture, read once on the first guided move.
+    @State var textBaselines: (image: CGImage, lines: [CGFloat])?
 
     /// Replacing the draft also invalidates the live freehand bounds.
     @State var canvasDraft = AnnotationCanvasDraft()

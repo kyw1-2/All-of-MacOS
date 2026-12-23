@@ -61,6 +61,7 @@
 - Annotate and Pin open at once on a fresh capture. They waited until its file was written.
 - One drag of a slider in the annotation editor is one step of Undo, and so is a text you type. A single drag took all 50 steps, and nothing before it could be undone.
 - The steps of Undo in the annotation editor keep 256 MB of earlier pictures at most. Resizing, turning and combining a large capture many times could take gigabytes.
+- After a crop, a turn or a resize, objects in the annotation editor align with the lines of text where they are now.
 
 **Permissions**
 
