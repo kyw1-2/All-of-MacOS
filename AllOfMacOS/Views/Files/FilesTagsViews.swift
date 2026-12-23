@@ -20,7 +20,7 @@ enum FilesRecentTags {
     }
 
     /// Finder's standard tags (coloured), then the ones used lately.
-    static var known: [String] { Array(NSWorkspace.shared.fileLabels.dropFirst()) + list }
+    static var known: [String] { FinderTags.standard.names + list }
 }
 
 /// A tag as Finder draws it: a dot in its colour (or an outline) and its name.
@@ -33,7 +33,7 @@ struct FinderTagChip: View {
 
     var body: some View {
         HStack(spacing: AOMSpace.x1) {
-            if let color = FinderTags.color(for: tag) {
+            if let color = FinderTags.standard.color(of: tag) {
                 Circle().fill(Color(nsColor: color)).frame(width: 8, height: 8).accessibilityHidden(true)
             } else {
                 Circle().strokeBorder(AOMColor.textGuide, lineWidth: 1).frame(width: 8, height: 8).accessibilityHidden(true)

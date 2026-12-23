@@ -904,4 +904,15 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertFalse(settings.isFavorite(real.path))
         XCTAssertEqual(FilesFolderEntry(path: real.path, source: .recent).name, "Real")
     }
+
+    /// 10-40: a tag's colour is found by its name, without case, and "None" has none.
+    func testFindersTagsHaveTheirColors() {
+        let tags = FinderTags.Standard(labels: ["None", "Gray", "Rot"], colors: [.clear, .gray, .red])
+        XCTAssertEqual(tags.names, ["Gray", "Rot"])
+        XCTAssertEqual(tags.color(of: " rot "), .red)
+        XCTAssertEqual(tags.color(of: "GRAY"), .gray)
+        XCTAssertNil(tags.color(of: "None"))
+        XCTAssertNil(tags.color(of: "Work"))
+        XCTAssertEqual(FinderTags.standard.names, Array(NSWorkspace.shared.fileLabels.dropFirst()))
+    }
 }

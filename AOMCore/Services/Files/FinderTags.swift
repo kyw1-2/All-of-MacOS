@@ -124,13 +124,38 @@ public enum FinderTags {
         return counts.sorted { $0.count != $1.count ? $0.count > $1.count : $0.tag.localizedStandardCompare($1.tag) == .orderedAscending }
     }
 
-    /// The colour Finder gives a tag of that name (its seven standard tags),
-    /// or nil for a tag with no colour.
-    public static func color(for tag: String, labels: [String] = NSWorkspace.shared.fileLabels,
-                             colors: [NSColor] = NSWorkspace.shared.fileLabelColors) -> NSColor? {
-        // fileLabels[0] is "None"; the rest are the coloured standard tags.
-        guard let index = labels.firstIndex(where: { same($0, tag) }), index > 0, index < colors.count else { return nil }
-        return colors[index]
+    /// Finder's seven standard tags, in its order, and their colours.
+    public struct Standard {
+        public let names: [String]
+        private let colors: [String: NSColor]
+
+        public init(labels: [String], colors: [NSColor]) {
+            // labels[0] is "None"; the rest are the coloured standard tags.
+            names = Array(labels.dropFirst())
+            self.colors = Dictionary(zip(labels, colors).dropFirst().map { (Self.key($0), $1) }, uniquingKeysWith: { first, _ in first })
+        }
+
+        /// Nil for a tag with no colour.
+        public func color(of tag: String) -> NSColor? { colors[Self.key(tag)] }
+
+        private static func key(_ tag: String) -> String {
+            tag.trimmingCharacters(in: .whitespaces).folding(options: .caseInsensitive, locale: nil)
+        }
+    }
+
+    private static let known = AOMLocked<Standard?>(nil)
+    /// They can be renamed in Finder's settings.
+    private static let renamed = NSWorkspace.shared.notificationCenter.addObserver(
+        forName: NSWorkspace.didChangeFileLabelsNotification, object: nil, queue: nil) { _ in known.value = nil }
+
+    /// 9.2 (re-review 10-40): read once, and again when Finder says they
+    /// changed. Every chip asked the workspace for the names and the colours.
+    public static var standard: Standard {
+        _ = renamed
+        if let read = known.value { return read }
+        let read = Standard(labels: NSWorkspace.shared.fileLabels, colors: NSWorkspace.shared.fileLabelColors)
+        known.value = read
+        return read
     }
 
     /// Suggestions for a half-typed tag: Finder's standard tags, then tags
