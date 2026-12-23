@@ -71,6 +71,40 @@ struct PDFCompareSync: Equatable {
     }
 }
 
+/// A PDF's text, page by page, read away from the main thread and kept. It has
+/// a document of its own: the one on screen belongs to its view.
+actor PDFPageTexts {
+    private let url: URL
+    private var password: String?
+    private var document: PDFDocument?
+    private var isOpen = false
+    private var known: [Int: String?] = [:]
+
+    init(_ url: URL, password: String? = nil) {
+        self.url = url
+        self.password = password
+    }
+
+    private func text(of page: Int) -> String? {
+        if let text = known[page] { return text }
+        if !isOpen {
+            isOpen = true
+            document = PDFDocument(url: url)
+            if let password { document?.unlock(withPassword: password) }
+            password = nil
+        }
+        let text = document?.page(at: page)?.string
+        known.updateValue(text, forKey: page)
+        return text
+    }
+
+    /// Nil when one of the two pages has no text.
+    func isSame(_ page: Int, as other: PDFPageTexts, _ otherPage: Int) async -> Bool? {
+        guard !Task.isCancelled else { return nil }
+        return PDFCompareSync.sameText(text(of: page), await other.text(of: otherPage))
+    }
+}
+
 @MainActor
 final class PDFCompareModel: ObservableObject {
     struct Pane {
@@ -78,10 +112,17 @@ final class PDFCompareModel: ObservableObject {
         var document: PDFDocument?
         var locked = false
         var problem: String?
+        var texts: PDFPageTexts?
     }
 
     @Published private(set) var panes: [PDFCompareSync.Side: Pane] = [.left: Pane(), .right: Pane()]
-    @Published var sync = PDFCompareSync()
+    @Published var sync = PDFCompareSync() {
+        didSet { if sync.pages != oldValue.pages { compareText() } }
+    }
+    /// What the two pages' text says, read when a page is turned to. The last
+    /// answer stays until the next one is there.
+    @Published private var textAnswer: TextVerdict?
+    private var reading: Task<Void, Never>?
 
     func pane(_ side: PDFCompareSync.Side) -> Pane { panes[side] ?? Pane() }
 
@@ -101,9 +142,19 @@ final class PDFCompareModel: ObservableObject {
         // empty grey pane, and a locked one PDFKit then couldn't reopen
         // showed a password field no password could satisfy.
         pane = Self.checked(pane)
+        show(pane, side: side, texts: PDFPageTexts(url))
+    }
+
+    /// Another document on this side, at its first page.
+    private func show(_ pane: Pane, side: PDFCompareSync.Side, texts: PDFPageTexts?) {
+        var pane = pane
+        let isReadable = pane.document != nil && !pane.locked
+        pane.texts = isReadable ? texts : nil
         panes[side] = pane
-        sync.counts[side] = pane.locked ? nil : pane.document?.pageCount
+        sync.counts[side] = isReadable ? pane.document?.pageCount : nil
         sync.pages[side] = 0
+        if textAnswer != nil { textAnswer = nil }
+        compareText()
     }
 
     func choose(_ side: PDFCompareSync.Side) {
@@ -115,10 +166,7 @@ final class PDFCompareModel: ObservableObject {
     func unlock(_ side: PDFCompareSync.Side, password: String) -> Bool {
         guard var pane = panes[side], let document = pane.document, document.unlock(withPassword: password) else { return false }
         pane.locked = false
-        pane = Self.checked(pane)
-        panes[side] = pane
-        sync.counts[side] = pane.document?.pageCount
-        sync.pages[side] = 0
+        show(Self.checked(pane), side: side, texts: pane.url.map { PDFPageTexts($0, password: password) })
         return true
     }
 
@@ -155,13 +203,22 @@ final class PDFCompareModel: ObservableObject {
     enum TextVerdict: Equatable { case same, differs, noMatchingPage, noText }
 
     var textVerdict: (verdict: TextVerdict, linked: Bool)? {
-        guard let left = pane(.left).document, let right = pane(.right).document, !pane(.left).locked, !pane(.right).locked else { return nil }
+        guard pane(.left).texts != nil, pane(.right).texts != nil else { return nil }
         if sync.linked, sync.missingPage(on: .left) != nil || sync.missingPage(on: .right) != nil { return (.noMatchingPage, true) }
-        guard let l = left.page(at: sync.pages[.left] ?? 0), let r = right.page(at: sync.pages[.right] ?? 0) else { return nil }
-        switch PDFCompareSync.sameText(l.string, r.string) {
-        case true?: return (.same, sync.linked)
-        case false?: return (.differs, sync.linked)
-        case nil: return (.noText, sync.linked)
+        return textAnswer.map { ($0, sync.linked) }
+    }
+
+    /// 9.2 (re-review 11-17): both pages were read on the main thread, twice,
+    /// each time anything in the window was drawn.
+    private func compareText() {
+        reading?.cancel()
+        guard let left = pane(.left).texts, let right = pane(.right).texts else { return }
+        let pages = (left: sync.pages[.left] ?? 0, right: sync.pages[.right] ?? 0)
+        reading = Task { [weak self] in
+            let same = await left.isSame(pages.left, as: right, pages.right)
+            guard let self, !Task.isCancelled else { return }
+            let answer = same.map { $0 ? TextVerdict.same : .differs } ?? .noText
+            if answer != self.textAnswer { self.textAnswer = answer }
         }
     }
 }

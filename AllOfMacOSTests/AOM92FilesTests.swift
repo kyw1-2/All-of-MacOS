@@ -1039,4 +1039,23 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertTrue(store.load(key, connection: other).isEmpty, "one not used for a year goes")
         XCTAssertEqual(files(), 1)
     }
+
+    /// 11-17: the two pages' text is read away from the main thread, when a page or a document changes.
+    @MainActor func testComparedPagesAreReadInTheBackground() async throws {
+        let root = try folder()
+        let files = ["a.pdf", "b.pdf", "c.pdf"].map { root.appendingPathComponent($0) }
+        for (file, text) in zip(files, ["Invoice 7", "Invoice 7", "Letter"]) { try pdf(text, at: file, age: 0) }
+        let model = PDFCompareModel()
+        model.open(files[0], side: .left)
+        model.open(files[1], side: .right)
+        XCTAssertNil(model.textVerdict, "not read yet")
+        try await wait { model.textVerdict != nil }
+        XCTAssertEqual(model.textVerdict?.verdict, .same)
+        model.swap()
+        XCTAssertEqual(model.textVerdict?.verdict, .same)
+        model.open(files[2], side: .right)
+        XCTAssertNil(model.textVerdict, "another document: not the earlier answer")
+        try await wait { model.textVerdict != nil }
+        XCTAssertEqual(model.textVerdict?.verdict, .differs)
+    }
 }

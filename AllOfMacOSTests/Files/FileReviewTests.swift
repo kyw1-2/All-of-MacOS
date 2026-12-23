@@ -157,7 +157,7 @@ final class AOM76Tests: XCTestCase {
         XCTAssertTrue(document.write(to: url))
     }
 
-    func testF07aBadgeSaysNoMatchingPageWhenLinkedPagesDontLineUp() throws {
+    func testF07aBadgeSaysNoMatchingPageWhenLinkedPagesDontLineUp() async throws {
         let three = scratch.appendingPathComponent("three.pdf"), one = scratch.appendingPathComponent("one.pdf")
         try pdf(pages: 3, at: three)
         try pdf(pages: 1, at: one)
@@ -167,6 +167,7 @@ final class AOM76Tests: XCTestCase {
         model.sync.move(.left, to: 2)
         XCTAssertEqual(model.textVerdict?.verdict, .noMatchingPage)
         model.sync.linked = false
+        for _ in 0..<1_000 where model.textVerdict == nil { try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertEqual(model.textVerdict?.verdict, .noText, "unlinked: the two pages on screen (image pages have no text)")
         XCTAssertEqual(model.textVerdict?.linked, false)
     }
