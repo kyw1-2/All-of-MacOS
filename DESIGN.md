@@ -435,6 +435,13 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   `begin` for a file picker. A nonactivating panel takes the keys and leaves the app at work in front; an ordinary
   window brings AOM forward. Closing either, Esc included, gives the keys back to the app they came from. Don't call
   `NSApp.activate` or `activateForOverlay` for a new window.
+- since 9.2 the main window never comes up by itself. It opens from Finder, Spotlight, AOM's menu or a button that
+  names a page. An overlay, an editor, a question, a file picker and a start at login leave it where it is:
+  `AOMStandIn` takes the place macOS would give it, and `scripts/test_app_activation.py` finds a call that goes round it.
+- since 9.2 a control shows its value at once and saves it when it rests: a slider when it is let go, a text 0.3 s after
+  the last letter and before any click or key command (`AOMTypingSave`). A list that grows with a person's files is
+  worked out in the background and says "Reading…" meanwhile, never that it is empty. What nobody can see rests: a page
+  behind another, a covered window, a closed panel, everything while the screen is locked.
 
 ## Retired rules (and why)
 
