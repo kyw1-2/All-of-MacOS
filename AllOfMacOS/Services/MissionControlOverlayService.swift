@@ -176,25 +176,36 @@ final class MissionControlOverlayService: ObservableObject {
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         // Thumbnails too small for a button keep none (as in 3.3.2).
         let shown = thumbnails.filter { $0.frame.width > 120 && $0.frame.height > 90 }
-        for (index, thumbnail) in shown.enumerated() {
+        // 9.2 (re-review 09-17): a button stays with its window (its closure
+        // holds that window), whatever its place in the list. One window closed
+        // or opened made the buttons of all that follow anew.
+        let old = tiles
+        let places = Self.places(of: shown.map(Self.key), in: old.map { Self.key($0.thumbnail) })
+        let kept = Set(places.compactMap { $0 })
+        for index in old.indices where !kept.contains(index) { old[index].panel.orderOut(nil) }
+        tiles = zip(shown, places).map { thumbnail, place in
             let frame = CGRect(x: thumbnail.frame.minX, y: top - thumbnail.frame.maxY,
                                width: thumbnail.frame.width, height: thumbnail.frame.height)
-            if index < tiles.count {
-                let old = tiles[index]
-                if old.thumbnail.identifier == thumbnail.identifier, old.thumbnail.title == thumbnail.title {
-                    if old.panel.frame != frame { old.panel.setFrame(frame, display: true) }
-                    tiles[index].thumbnail = thumbnail
-                    continue
-                }
-                // Another window can take the same place. Its ✕ must not keep
-                // the previous window captured in a closure.
-                old.panel.orderOut(nil)
-                tiles[index] = (makeCloseButton(frame: frame, thumbnail: thumbnail), thumbnail)
-            } else {
-                tiles.append((makeCloseButton(frame: frame, thumbnail: thumbnail), thumbnail))
+            guard let panel = place.map({ old[$0].panel }) else {
+                return (makeCloseButton(frame: frame, thumbnail: thumbnail), thumbnail)
             }
+            if panel.frame != frame { panel.setFrame(frame, display: true) }
+            return (panel, thumbnail)
         }
-        while tiles.count > shown.count { tiles.removeLast().panel.orderOut(nil) }
+    }
+
+    /// The window a thumbnail stands for, as far as Mission Control tells.
+    nonisolated static func key(_ thumbnail: MissionControlThumbnail) -> [String?] { [thumbnail.identifier, thumbnail.title] }
+
+    /// Pure: where each of `wanted` is in `old`; equal ones are paired in their
+    /// order, and nil is a new one.
+    nonisolated static func places<Key: Hashable>(of wanted: [Key], in old: [Key]) -> [Int?] {
+        var left = Dictionary(grouping: old.indices) { old[$0] }
+        return wanted.map { key in
+            guard let first = left[key]?.first else { return nil }
+            left[key]?.removeFirst()
+            return first
+        }
     }
 
     private func makeCloseButton(frame: CGRect, thumbnail: MissionControlThumbnail) -> NSPanel {

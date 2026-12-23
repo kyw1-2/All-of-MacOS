@@ -55,6 +55,7 @@
 - With Swipe on Title Bars on, scrolling asks macOS which window is under the pointer at most once a second instead of each time two fingers touch.
 - Saving, previewing and restoring Saved Windows, Gather Windows and Side by Side ask all apps for their windows at the same time, away from the main thread. One app that hangs no longer holds up AOM for seconds.
 - Changing a display's resolution reads its list of modes once instead of three times; the Displays menu reads it once for all its entries.
+- Closing or opening a window in Mission Control leaves the ✕ buttons of the others as they are. All that came after it in the list were made anew.
 
 **Clipboard**
 

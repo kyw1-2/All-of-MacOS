@@ -204,4 +204,14 @@ final class AOM92WindowTests: XCTestCase {
         XCTAssertEqual(AXMenuSearch.firstEnabled(items, titles: names), 3)
         XCTAssertNil(AXMenuSearch.firstEnabled(Array(items.prefix(3)), titles: names), "off, or without a name")
     }
+
+    /// 09-17: a window closed in Mission Control leaves the other buttons alone.
+    func testMissionControlButtonsStayWithTheirWindows() {
+        XCTAssertEqual(MissionControlOverlayService.places(of: ["b", "c"], in: ["a", "b", "c"]), [1, 2])
+        XCTAssertEqual(MissionControlOverlayService.places(of: ["new", "a", "b"], in: ["a", "b"]), [nil, 0, 1])
+        XCTAssertEqual(MissionControlOverlayService.places(of: ["x", "x", "x"], in: ["x", "y", "x"]), [0, 2, nil], "the same title twice")
+        let one = MissionControlThumbnail(title: "Notes", identifier: "com.example.notes.space.1", frame: .zero)
+        let moved = MissionControlThumbnail(title: "Notes", identifier: "com.example.notes.space.1", frame: CGRect(x: 9, y: 9, width: 9, height: 9))
+        XCTAssertEqual(MissionControlOverlayService.key(one), MissionControlOverlayService.key(moved))
+    }
 }
