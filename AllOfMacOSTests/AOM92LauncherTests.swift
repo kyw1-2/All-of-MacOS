@@ -1,0 +1,40 @@
+import AppKit
+import XCTest
+@testable import AOMCore
+@testable import AllOfMacOS
+
+/// 9.2 (re-review 06, 07): what the launcher asked the disk and other apps
+/// for while someone typed.
+@MainActor
+final class AOM92LauncherTests: XCTestCase {
+    private func folder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM92Launcher-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock {
+            chmod(folder.path, 0o755)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        return folder
+    }
+
+    func testAFolderSaysWhyItCantBeSearched() throws {
+        let folder = try folder()
+        XCTAssertNil(PaletteLauncherData.unavailability(of: folder))
+        XCTAssertTrue(try XCTUnwrap(PaletteLauncherData.unavailability(of: folder.appendingPathComponent("gone"))).hasSuffix("isn't there any more"))
+        XCTAssertEqual(chmod(folder.path, 0), 0)
+        XCTAssertTrue(try XCTUnwrap(PaletteLauncherData.unavailability(of: folder)).contains("isn't allowed to read"))
+    }
+
+    func testMenusOfALauncherThatClosedAreNotKeptInPart() async {
+        let index = PaletteMenuIndex()
+        index.isTrusted = { true }
+        index.reader = { _ in
+            while !Task.isCancelled { usleep(1_000) }
+            return [PaletteMenuNode(title: "File", children: [PaletteMenuNode(title: "New")])]
+        }
+        let read = Task.detached { index.snapshot(pid: 1, appName: "App", bundleID: nil, version: nil) }
+        read.cancel()
+        guard case .failure(.unreadable) = await read.value else { return XCTFail("a read that was given up on isn't an answer") }
+        XCTAssertNil(index.cached(pid: 1, maxAge: 60))
+    }
+}

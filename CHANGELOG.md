@@ -80,6 +80,7 @@
 - A rule that switches menu bar presets watches only what it is about, and one for a time of day waits for that time instead of looking every minute.
 - Choosing a menu item from the shortcut sheet no longer holds AOM while a slow app answers.
 - Opening the launcher reads nothing until you type or press ↓: the front app’s menus, your bookmarks and three Spotlight searches ran with every opening, and the whole list of rows was made for a launcher that shows only its search line.
+- Searching files in one folder (in:) no longer lists that whole folder with every letter, and the last results stay until the new ones are there.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

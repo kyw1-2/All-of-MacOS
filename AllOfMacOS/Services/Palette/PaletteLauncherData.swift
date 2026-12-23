@@ -35,7 +35,8 @@ final class PaletteLauncherData: ObservableObject {
     private(set) var fileTerm = ""
 
     /// Names that contain `term`, anywhere in the home folder, newest first;
-    /// 180 ms after the last keystroke.
+    /// 180 ms after the last keystroke. The rows of the last search stay until
+    /// the new ones are there (9.2: each letter emptied the list first).
     func searchFiles(_ term: String) {
         let text = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text != fileTerm || fileStatus == .idle else { return }
@@ -43,27 +44,24 @@ final class PaletteLauncherData: ObservableObject {
         stopFileSearch()
         fileTicket &+= 1
         let ticket = fileTicket
-        files = []
         let parsed = PaletteFileQuery.parse(text)
         fileQuery = parsed
-        guard !parsed.isEmpty else { fileStatus = .idle; return }
+        guard !parsed.isEmpty else { files = []; fileStatus = .idle; return }
         if PresetManager.isUIPreview { files = Self.sampleFiles(); fileStatus = .done(total: files.count); return }
-        // 7.12: a folder that's gone or closed to AOM says so instead of "no file".
-        if let folder = parsed.folderURL {
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-                fileStatus = .unavailable("\((folder.path as NSString).abbreviatingWithTildeInPath) isn't there any more")
-                return
-            }
-            guard FileManager.default.isReadableFile(atPath: folder.path),
-                  (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil else {
-                fileStatus = .unavailable("All of MacOS isn't allowed to read \((folder.path as NSString).abbreviatingWithTildeInPath)")
-                return
-            }
-        }
         fileStatus = .searching
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(180))
             guard let self, self.fileTicket == ticket else { return }
+            // 7.12: a folder that's gone or closed to AOM says so instead of "no file".
+            if let folder = parsed.folderURL {
+                let problem = await Task.detached(priority: .userInitiated) { Self.unavailability(of: folder) }.value
+                guard self.fileTicket == ticket else { return }
+                if let problem {
+                    self.files = []
+                    self.fileStatus = .unavailable(problem)
+                    return
+                }
+            }
             let query = NSMetadataQuery()
             query.searchScopes = parsed.folderURL.map { [$0] } ?? [NSMetadataQueryUserHomeScope]
             query.predicate = parsed.predicate()
@@ -86,8 +84,22 @@ final class PaletteLauncherData: ObservableObject {
                     self.stopFileSearch()
                 }
             }
-            if !query.start() { self.fileStatus = .failed; self.stopFileSearch() }
+            if !query.start() { self.files = []; self.fileStatus = .failed; self.stopFileSearch() }
         }
+    }
+
+    /// Why a folder can't be searched, or nil. 9.2: opening it says whether
+    /// AOM may read it; every name in it was listed for that, on the main
+    /// thread and with each letter, so a slow network folder stopped the typing.
+    nonisolated static func unavailability(of folder: URL) -> String? {
+        let name = (folder.path as NSString).abbreviatingWithTildeInPath
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return "\(name) isn't there any more"
+        }
+        guard let opened = opendir(folder.path) else { return "All of MacOS isn't allowed to read \(name)" }
+        closedir(opened)
+        return nil
     }
 
     func stopFileSearch() {
