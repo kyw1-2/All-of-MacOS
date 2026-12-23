@@ -1058,4 +1058,42 @@ final class AOM92FilesTests: XCTestCase {
         try await wait { model.textVerdict != nil }
         XCTAssertEqual(model.textVerdict?.verdict, .differs)
     }
+
+    /// 11-20: what the ZIP window says is counted when the archive, the search or a pick changes.
+    @MainActor func testTheZipWindowCountsWhatChanged() async throws {
+        let root = try folder(), source = root.appendingPathComponent("Papers", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        for name in ["계약 1.txt", "Report.txt", "notes.txt"] { try Data(name.utf8).write(to: source.appendingPathComponent(name)) }
+        let zip = root.appendingPathComponent("papers.zip"), ditto = Process()
+        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        ditto.arguments = ["-c", "-k", "--keepParent", source.path, zip.path]
+        try ditto.run(); ditto.waitUntilExit()
+
+        let model = ZipExtractModel(archive: zip)
+        model.query = "txt re"
+        model.load()
+        try await wait { !model.loading }
+        XCTAssertNil(model.problem)
+        XCTAssertEqual(model.list.files.count, 3)
+        XCTAssertTrue(model.list.summary.hasPrefix("3 files"))
+        XCTAssertEqual(model.list.shown.map(\.name), ["Report.txt"], "words typed while it was read count")
+        model.pickShown()
+        XCTAssertEqual(model.list.pickedSize, 10)
+        model.query = "계약"
+        XCTAssertEqual(model.list.shown.count, 1)
+        XCTAssertEqual(model.list.hidden, 1, "a picked file the search hides")
+        model.pickShown()
+        XCTAssertEqual([model.list.picked.count, model.list.hidden], [2, 1])
+        model.query = ""
+        XCTAssertEqual([model.list.shown.count, model.list.picked.count, model.list.hidden], [3, 2, 0])
+        model.picked = []
+        XCTAssertEqual(model.list.pickedSize, 0)
+
+        var changes = 0
+        let token = model.objectWillChange.sink { changes += 1 }
+        model.query = ""
+        model.picked = []
+        XCTAssertEqual(changes, 2, "nothing is counted anew for the same words and picks")
+        token.cancel()
+    }
 }

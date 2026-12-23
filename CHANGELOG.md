@@ -157,6 +157,7 @@
 - The Folder Rules activity looks for its files in the background when it changes, not on the disk for every line each time something is drawn.
 - What Sync remembers of each pair of folders is a file of its own and goes with its connection. It stayed in the app's settings, which are read whole at each launch.
 - Compare PDFs reads the two pages' text in the background, once for each page you turn to. It read both twice whenever anything in the window was drawn.
+- The Extract from ZIP window counts its files when a search or a pick changes, not several times for each step of the progress bar.
 
 **Lighter**
 
