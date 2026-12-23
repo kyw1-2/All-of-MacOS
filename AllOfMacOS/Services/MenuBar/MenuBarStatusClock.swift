@@ -1,10 +1,12 @@
 import AOMCore
+import Combine
 import Foundation
 
 /// 9.0 (survey 11-2): when the words beside AOM's icon have to be read again.
 /// A pinned system reading ticks every two seconds. A volume or a battery
 /// percentage comes with its change, and a count of minutes at the moment it
 /// moves; a timer used to rebuild the whole title every 20 seconds for each.
+/// While the screen is locked or off nothing is read (9.2, re-review 05-16).
 @MainActor
 final class MenuBarStatusClock {
     /// What the title shows now that moves on its own.
@@ -21,11 +23,18 @@ final class MenuBarStatusClock {
     private var timer: Timer?
     private var volume: AudioLevelListener?
     private var power: UUID?
+    private var screenUse: AnyCancellable?
+    private var screenInUse = true
 
     init(tick: @escaping @MainActor (_ stats: Bool) -> Void) { self.tick = tick }
 
     func follow(_ next: Needs) {
         guard next != needs else { return }
+        if next == Needs() {
+            screenUse = nil
+        } else if screenUse == nil {
+            screenUse = AOMScreenUse.shared.$isInUse.removeDuplicates().sink { [weak self] in self?.screen(isInUse: $0) }
+        }
         if next.stats != needs.stats || next.next != needs.next { schedule(next) }
         if next.volume != needs.volume {
             volume?.stop()
@@ -42,9 +51,19 @@ final class MenuBarStatusClock {
 
     func stop() { follow(Needs()) }
 
+    /// Back at the screen: a reading at once. A count of minutes that moved
+    /// meanwhile has its moment behind it, so its timer fires by itself.
+    private func screen(isInUse: Bool) {
+        guard isInUse != screenInUse else { return }
+        screenInUse = isInUse
+        schedule(needs)
+        if isInUse, needs.stats { tick(true) }
+    }
+
     private func schedule(_ next: Needs) {
         timer?.invalidate()
         timer = nil
+        guard screenInUse else { return }
         if next.stats {
             start(Timer(timeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick(true) } }, tolerance: 0.4)
         } else if let date = next.next {
