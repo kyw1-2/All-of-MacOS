@@ -847,12 +847,12 @@ struct AOMLogEntry: Identifiable, Equatable {
 /// detail line and source, and one trailing action (Undo, Show in Finder).
 struct AOMLogRow<Trailing: View>: View {
     let entry: AOMLogEntry
-    var showsDivider = true
-    @ViewBuilder var trailing: Trailing
+    let now: Date
+    let trailing: Trailing
 
-    init(_ entry: AOMLogEntry, showsDivider: Bool = true, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
+    init(_ entry: AOMLogEntry, now: Date, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
         self.entry = entry
-        self.showsDivider = showsDivider
+        self.now = now
         self.trailing = trailing()
     }
 
@@ -883,19 +883,17 @@ struct AOMLogRow<Trailing: View>: View {
                     .truncationMode(.middle)
                     .frame(maxWidth: 160, alignment: .trailing)
             }
-            AOMPageTimeline(every: 30) { context in
-                Text(AOMRelativeTime.string(entry.date, now: context.date))
-                    .aomText(AOMFont.timestamp, AOMColor.textGuide)
-                    .lineLimit(1)
-                    .help(entry.date.formatted(date: .abbreviated, time: .standard))
-            }
+            Text(AOMRelativeTime.string(entry.date, now: now))
+                .aomText(AOMFont.timestamp, AOMColor.textGuide)
+                .lineLimit(1)
+                .help(entry.date.formatted(date: .abbreviated, time: .standard))
             trailing
                 .controlSize(.small)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.rowPadding)
         .frame(minHeight: AOMSize.logRow)
-        .overlay(alignment: .top) { if showsDivider { AOMRowDivider(inset: AOMSpace.rowSymbolInset) } }
+        .overlay(alignment: .top) { AOMRowDivider(inset: AOMSpace.rowSymbolInset) }
         .contextMenu {
             Button("Copy") {
                 AOMPlainText.write([entry.message, entry.detail, entry.source].compactMap { $0 }
@@ -949,9 +947,14 @@ struct AOMLogSection<Trailing: View>: View {
             if entries.isEmpty {
                 AOMInlineEmpty(symbol: emptySymbol, message: emptyMessage)
             } else {
-                ForEach(visible) { entry in
-                    AOMLogRow(entry) { trailing(entry) }
-                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                // One clock for all of them (9.2); every row had its own.
+                AOMPageTimeline(every: 30) { context in
+                    VStack(spacing: 0) {
+                        ForEach(visible) { entry in
+                            AOMLogRow(entry, now: context.date) { trailing(entry) }
+                                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                        }
+                    }
                 }
             }
         }
