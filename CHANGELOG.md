@@ -449,6 +449,7 @@
 - Turning the volume with a scroll, a MIDI knob or Force Touch asks for the output device once instead of five times for every step.
 - A row of an inspector measures its label once instead of up to three times for each pass of the layout.
 - A MIDI device's clock and signs of life no longer wake AOM's main thread, and its name is read when it is connected instead of for every message.
+- A gamepad's stick has only its own four directions looked at when it moves, not all 24 controls, and what an HID device is gets read once.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

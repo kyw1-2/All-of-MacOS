@@ -170,41 +170,93 @@ final class GamepadInputMonitor {
             if controller.extendedGamepad == nil, let micro = controller.microGamepad {
                 micro.reportsAbsoluteDpadValues = true
                 let name = controller.vendorName ?? "Remote"
-                var previous: [String: Bool] = [:]
-                micro.valueChangedHandler = { [weak self] pad, _ in
-                    let controls = [("a", pad.buttonA.isPressed), ("x", pad.buttonX.isPressed),
-                                    ("up", pad.dpad.up.isPressed), ("down", pad.dpad.down.isPressed),
-                                    ("left", pad.dpad.left.isPressed), ("right", pad.dpad.right.isPressed)]
-                    for (control, pressed) in controls where pressed != (previous[control] ?? false) {
-                        previous[control] = pressed
+                var controls = GamepadControls([.button("a", micro.buttonA), .button("x", micro.buttonX), .pad(micro.dpad)])
+                micro.valueChangedHandler = { [weak self] _, part in
+                    for (control, pressed) in controls.changes(of: part) {
                         DispatchQueue.main.async { self?.emit(.gamepad(device: name, control: control, pressed: pressed)) }
                     }
                 }
             }
             guard let pad = controller.extendedGamepad else { continue }
             let name = controller.vendorName ?? "Gamepad"
-            var previous: [String: Bool] = [:]
-            pad.valueChangedHandler = { [weak self] pad, _ in
-                let controls: [(String, Bool)] = [
-                    ("a", pad.buttonA.isPressed), ("b", pad.buttonB.isPressed),
-                    ("x", pad.buttonX.isPressed), ("y", pad.buttonY.isPressed),
-                    ("leftShoulder", pad.leftShoulder.isPressed), ("rightShoulder", pad.rightShoulder.isPressed),
-                    ("leftTrigger", pad.leftTrigger.value >= 0.5), ("rightTrigger", pad.rightTrigger.value >= 0.5),
-                    ("up", pad.dpad.up.isPressed), ("down", pad.dpad.down.isPressed),
-                    ("left", pad.dpad.left.isPressed), ("right", pad.dpad.right.isPressed),
-                    ("menu", pad.buttonMenu.isPressed), ("options", pad.buttonOptions?.isPressed ?? false),
-                    ("leftThumbstick", pad.leftThumbstickButton?.isPressed ?? false),
-                    ("rightThumbstick", pad.rightThumbstickButton?.isPressed ?? false),
-                    ("leftStickUp", pad.leftThumbstick.yAxis.value >= 0.5), ("leftStickDown", pad.leftThumbstick.yAxis.value <= -0.5),
-                    ("leftStickLeft", pad.leftThumbstick.xAxis.value <= -0.5), ("leftStickRight", pad.leftThumbstick.xAxis.value >= 0.5),
-                    ("rightStickUp", pad.rightThumbstick.yAxis.value >= 0.5), ("rightStickDown", pad.rightThumbstick.yAxis.value <= -0.5),
-                    ("rightStickLeft", pad.rightThumbstick.xAxis.value <= -0.5), ("rightStickRight", pad.rightThumbstick.xAxis.value >= 0.5)]
-                for (control, pressed) in controls where pressed != (previous[control] ?? false) {
-                    previous[control] = pressed
+            var parts: [GamepadControls.Part] = [
+                .button("a", pad.buttonA), .button("b", pad.buttonB), .button("x", pad.buttonX), .button("y", pad.buttonY),
+                .button("leftShoulder", pad.leftShoulder), .button("rightShoulder", pad.rightShoulder),
+                .trigger("leftTrigger", pad.leftTrigger), .trigger("rightTrigger", pad.rightTrigger),
+                .pad(pad.dpad), .button("menu", pad.buttonMenu),
+                .stick("leftStick", pad.leftThumbstick), .stick("rightStick", pad.rightThumbstick)]
+            for (name, button) in [("options", pad.buttonOptions), ("leftThumbstick", pad.leftThumbstickButton),
+                                   ("rightThumbstick", pad.rightThumbstickButton)] {
+                if let button { parts.append(.button(name, button)) }
+            }
+            var controls = GamepadControls(parts)
+            pad.valueChangedHandler = { [weak self] _, part in
+                for (control, pressed) in controls.changes(of: part) {
                     DispatchQueue.main.async { self?.emit(.gamepad(device: name, control: control, pressed: pressed)) }
                 }
             }
         }
+    }
+}
+
+/// The controls of a gamepad by the part they are read from. 9.2 (re-review
+/// 15-22): a stick tells of each hair's breadth it moves, and each made a list
+/// of all 24 controls. Only the part that moved is looked at.
+struct GamepadControls {
+    typealias Control = (name: String, isPressed: () -> Bool)
+
+    struct Part {
+        /// What GameController may name when this part moves.
+        let elements: [AnyObject]
+        let controls: [Control]
+
+        static func button(_ name: String, _ button: GCControllerButtonInput) -> Part {
+            Part(elements: [button], controls: [(name, { button.isPressed })])
+        }
+
+        /// Pressed from half way down.
+        static func trigger(_ name: String, _ trigger: GCControllerButtonInput) -> Part {
+            Part(elements: [trigger], controls: [(name, { trigger.value >= 0.5 })])
+        }
+
+        static func pad(_ pad: GCControllerDirectionPad) -> Part {
+            Part(elements: [pad, pad.xAxis, pad.yAxis, pad.up, pad.down, pad.left, pad.right],
+                 controls: [("up", { pad.up.isPressed }), ("down", { pad.down.isPressed }),
+                            ("left", { pad.left.isPressed }), ("right", { pad.right.isPressed })])
+        }
+
+        static func stick(_ name: String, _ stick: GCControllerDirectionPad) -> Part {
+            Part(elements: [stick, stick.xAxis, stick.yAxis, stick.up, stick.down, stick.left, stick.right],
+                 controls: [(name + "Up", { stick.yAxis.value >= 0.5 }), (name + "Down", { stick.yAxis.value <= -0.5 }),
+                            (name + "Left", { stick.xAxis.value <= -0.5 }), (name + "Right", { stick.xAxis.value >= 0.5 })])
+        }
+    }
+
+    private var pressed: [[Bool]]
+    private let parts: [Part]
+    private let indices: [ObjectIdentifier: Int]
+
+    init(_ parts: [Part]) {
+        self.parts = parts
+        pressed = parts.map { Array(repeating: false, count: $0.controls.count) }
+        indices = Dictionary(parts.enumerated().flatMap { index, part in part.elements.map { (ObjectIdentifier($0), index) } },
+                             uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The controls pressed or let go since the last look. A part nobody
+    /// knows has them all looked at.
+    mutating func changes(of element: AnyObject) -> [(name: String, pressed: Bool)] {
+        let moved = indices[ObjectIdentifier(element)].map { $0..<$0 + 1 } ?? parts.indices
+        var found: [(name: String, pressed: Bool)] = []
+        for part in moved {
+            for (index, control) in parts[part].controls.enumerated() {
+                let now = control.isPressed()
+                guard now != pressed[part][index] else { continue }
+                pressed[part][index] = now
+                found.append((control.name, now))
+            }
+        }
+        return found
     }
 }
 

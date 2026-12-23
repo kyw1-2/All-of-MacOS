@@ -11,7 +11,10 @@ struct GenericHIDFilter: Hashable {
 /// generic binding from duplicating the ordinary keyboard/mouse monitors.
 final class GenericHIDInputMonitor {
     private var manager: IOHIDManager?
-    private var lastValues: [String: Int] = [:]
+    private var values = HIDValueMemory()
+    /// What each device is, read when it is connected; nil for a keyboard or
+    /// a mouse. A device is held for as long as it is a key here.
+    private var devices: [IOHIDDevice: GenericHIDFilter?] = [:]
     private let filters: Set<GenericHIDFilter>
     private let emit: (SystemSignal) -> Void
     init(filters: Set<GenericHIDFilter>, emit: @escaping (SystemSignal) -> Void) { self.filters = filters; self.emit = emit }
@@ -27,6 +30,10 @@ final class GenericHIDInputMonitor {
             guard result == kIOReturnSuccess, let context else { return }
             Unmanaged<GenericHIDInputMonitor>.fromOpaque(context).takeUnretainedValue().receive(value)
         }, Unmanaged.passUnretained(self).toOpaque())
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, { context, _, _, device in
+            guard let context else { return }
+            Unmanaged<GenericHIDInputMonitor>.fromOpaque(context).takeUnretainedValue().forget(device)
+        }, Unmanaged.passUnretained(self).toOpaque())
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         guard IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else {
             IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue); return
@@ -37,21 +44,51 @@ final class GenericHIDInputMonitor {
         guard let manager else { return }
         IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         IOHIDManagerRegisterInputValueCallback(manager, nil, nil)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
         IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone)); self.manager = nil
-        lastValues.removeAll()
+        values = HIDValueMemory()
+        devices.removeAll()
     }
     deinit { stop() }
-    private func receive(_ value: IOHIDValue) {
-        let element = IOHIDValueGetElement(value)
-        let device = IOHIDElementGetDevice(element)
+    private func forget(_ device: IOHIDDevice) {
+        devices[device] = nil
+        values.forget(device: ObjectIdentifier(device))
+    }
+    private static func filter(of device: IOHIDDevice) -> GenericHIDFilter? {
         guard !IOHIDDeviceConformsTo(device, UInt32(kHIDPage_GenericDesktop), UInt32(kHIDUsage_GD_Keyboard)),
               !IOHIDDeviceConformsTo(device, UInt32(kHIDPage_GenericDesktop), UInt32(kHIDUsage_GD_Mouse)),
               let vendor = IOHIDDeviceGetProperty(device, kIOHIDVendorIDKey as CFString) as? NSNumber,
-              let product = IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? NSNumber else { return }
-        let usagePage = Int(IOHIDElementGetUsagePage(element)), usage = Int(IOHIDElementGetUsage(element))
-        let integer = IOHIDValueGetIntegerValue(value)
-        let key = "\(IOHIDDeviceGetService(device)):\(IOHIDElementGetCookie(element))"
-        guard lastValues[key] != integer else { return }; lastValues[key] = integer
-        emit(.hid(vendorID: vendor.intValue, productID: product.intValue, usagePage: usagePage, usage: usage, value: integer))
+              let product = IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? NSNumber else { return nil }
+        return GenericHIDFilter(vendorID: vendor.intValue, productID: product.intValue)
     }
+    private func receive(_ value: IOHIDValue) {
+        let element = IOHIDValueGetElement(value)
+        let device = IOHIDElementGetDevice(element)
+        let known: GenericHIDFilter?
+        if let kept = devices[device] { known = kept } else {
+            known = Self.filter(of: device)
+            devices.updateValue(known, forKey: device)
+        }
+        let integer = IOHIDValueGetIntegerValue(value)
+        guard let known, values.isNew(integer, device: ObjectIdentifier(device), element: IOHIDElementGetCookie(element)) else { return }
+        emit(.hid(vendorID: known.vendorID, productID: known.productID, usagePage: Int(IOHIDElementGetUsagePage(element)),
+                  usage: Int(IOHIDElementGetUsage(element)), value: integer))
+    }
+}
+
+/// The last value of each part of each device: most of what a device sends is
+/// what it sent before. 9.2 (re-review 15-22): that was found out after the
+/// device's kind, vendor and product had been read again and put in a string.
+struct HIDValueMemory {
+    private struct Part: Hashable {
+        let device: ObjectIdentifier
+        let element: IOHIDElementCookie
+    }
+    private var last: [Part: Int] = [:]
+
+    mutating func isNew(_ value: Int, device: ObjectIdentifier, element: IOHIDElementCookie) -> Bool {
+        last.updateValue(value, forKey: Part(device: device, element: element)) != value
+    }
+
+    mutating func forget(device: ObjectIdentifier) { last = last.filter { $0.key.device != device } }
 }

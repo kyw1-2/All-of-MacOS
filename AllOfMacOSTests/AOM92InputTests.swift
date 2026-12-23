@@ -532,4 +532,37 @@ final class AOM92InputTests: XCTestCase {
                        [MIDIInputMessage(status: 0xB0, channel: 1, number: 7, value: 100),
                         MIDIInputMessage(status: 0xB0, channel: 1, number: 8, value: 64)])
     }
+
+    /// 15-22: only the part of a gamepad that moved is looked at.
+    func testAStickThatMovesLeavesTheButtonsAlone() {
+        final class Element {}
+        let button = Element(), stick = Element(), axis = Element(), unknown = Element()
+        var held: Set<String> = [], looks: [String] = []
+        func control(_ name: String) -> GamepadControls.Control { (name, { looks.append(name); return held.contains(name) }) }
+        var controls = GamepadControls([.init(elements: [button], controls: [control("a")]),
+                                        .init(elements: [stick, axis], controls: [control("up"), control("down")])])
+        XCTAssertTrue(controls.changes(of: stick).isEmpty)
+        XCTAssertEqual(looks, ["up", "down"])
+        held = ["a", "up"]
+        XCTAssertEqual(controls.changes(of: axis).map(\.name), ["up"])
+        XCTAssertTrue(controls.changes(of: stick).isEmpty, "told once")
+        held = ["a"]
+        let changes = controls.changes(of: unknown)
+        XCTAssertEqual(changes.map(\.name), ["a", "up"], "a part nobody knows")
+        XCTAssertEqual(changes.map(\.pressed), [true, false])
+    }
+
+    func testADevicesOwnRepeatsAreNoNews() {
+        final class Device {}
+        let pedal = Device(), knob = Device()
+        var values = HIDValueMemory()
+        XCTAssertTrue(values.isNew(0, device: ObjectIdentifier(pedal), element: 3), "the first is news, a zero too")
+        XCTAssertFalse(values.isNew(0, device: ObjectIdentifier(pedal), element: 3))
+        XCTAssertTrue(values.isNew(0, device: ObjectIdentifier(pedal), element: 4))
+        XCTAssertTrue(values.isNew(0, device: ObjectIdentifier(knob), element: 3))
+        XCTAssertTrue(values.isNew(1, device: ObjectIdentifier(pedal), element: 3))
+        values.forget(device: ObjectIdentifier(pedal))
+        XCTAssertTrue(values.isNew(1, device: ObjectIdentifier(pedal), element: 3))
+        XCTAssertFalse(values.isNew(0, device: ObjectIdentifier(knob), element: 3))
+    }
 }
