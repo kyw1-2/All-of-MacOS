@@ -182,6 +182,22 @@ final class AudioEngineLifecycleTests: XCTestCase {
         XCTAssertFalse(snapshot.isCurrent(identity: 4, devices: 9))
     }
 
+    /// 9.2: a process object is asked for its PID once, for as long as it is listed.
+    @available(macOS 14.2, *)
+    func testAProcessObjectIsAskedOnceForItsPID() {
+        var asked: [AudioObjectID] = []
+        func pids(_ objects: [AudioObjectID]) -> [AudioObjectID: pid_t] {
+            AppAudioEngine.processIDs(of: objects) { asked.append($0); return $0 == 903 ? nil : pid_t($0 + 1) }
+        }
+        XCTAssertEqual(pids([901, 902, 903]), [901: 902, 902: 903])
+        XCTAssertEqual(pids([901, 902, 903]), [901: 902, 902: 903])
+        XCTAssertEqual(asked, [901, 902, 903, 903], "one that didn't answer is asked again")
+        XCTAssertEqual(pids([902]), [902: 903])
+        XCTAssertEqual(pids([901, 902]), [901: 902, 902: 903])
+        XCTAssertEqual(asked.last, 901, "it left the list and came back")
+        _ = pids([])
+    }
+
     @available(macOS 14.2, *)
     func testProcessReadRejectsMalformedSizesAndHonorsShrink() {
         let bytes = UInt32(MemoryLayout<AudioObjectID>.stride)

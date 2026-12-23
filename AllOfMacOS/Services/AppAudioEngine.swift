@@ -447,7 +447,8 @@ final class AppAudioEngine {
     private func startGather() {
         guard let sequence = syncGate.beginBackground() else { return }
         let request = makeGatherRequest(sequence: sequence)
-        controlQueue.async { [weak self] in
+        // A sweep nobody asked for is no hurry.
+        controlQueue.async(qos: request.announce ? .userInitiated : .utility, flags: .enforceQoS) { [weak self] in
             let snapshot = AudioControlSnapshot.gather(request)
             DispatchQueue.main.async { self?.finishGather(snapshot) }
         }

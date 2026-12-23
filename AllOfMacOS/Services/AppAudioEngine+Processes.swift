@@ -176,6 +176,20 @@ extension AppAudioEngine {
         return NSRunningApplication(processIdentifier: ownerPID)?.processIdentifier
     }
 
+    /// 9.2: the PID of a process object stays the same for as long as the
+    /// object is in the list. Half of what an idle sweep read was this.
+    private static let processPIDs = OSAllocatedUnfairLock(initialState: [AudioObjectID: pid_t]())
+
+    static func processIDs(of objects: [AudioObjectID],
+                           read: (AudioObjectID) -> pid_t? = { property($0, selector: kAudioProcessPropertyPID, as: pid_t.self) }) -> [AudioObjectID: pid_t] {
+        let known = processPIDs.withLock { $0 }
+        var pids: [AudioObjectID: pid_t] = [:]
+        for object in objects { pids[object] = known[object] ?? read(object) }
+        let listed = pids
+        processPIDs.withLock { $0 = listed }
+        return pids
+    }
+
     /// One pass over the process-object list with owner resolution memoised.
     /// Callers used to re-read the whole list, and re-scan every running app, once
     /// per pid, which is what made the once-a-second sweep expensive. Safe on
@@ -207,9 +221,10 @@ extension AppAudioEngine {
             fallbackSnapshot = apps
             return apps
         }
-        for obj in objects ?? processObjectList() {
-            guard let rawPID = property(obj, selector: kAudioProcessPropertyPID, as: pid_t.self), rawPID > 0,
-                  rawPID != ProcessInfo.processInfo.processIdentifier else { continue }
+        let objects = objects ?? processObjectList()
+        let pids = processIDs(of: objects)
+        for obj in objects {
+            guard let rawPID = pids[obj], rawPID > 0, rawPID != ProcessInfo.processInfo.processIdentifier else { continue }
             let ownerPID: pid_t
             if let cached = ownerCache[rawPID] { ownerPID = cached }
             else {
