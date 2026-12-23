@@ -1750,8 +1750,21 @@ final class ClipboardStore: ObservableObject {
         return leaving
     }
 
-    var pinnedBytes: Int { entries.filter { !$0.pinboardIDs.isEmpty }.reduce(0) { $0 + $1.byteCount } }
-    var historyBytes: Int { entries.filter { $0.pinboardIDs.isEmpty }.reduce(0) { $0 + $1.byteCount } }
+    var pinnedBytes: Int { sizes.pinned }
+    var historyBytes: Int { sizes.history }
+
+    /// What the pinboards and the rest take. 9.2: added up once for each state
+    /// of the history; the settings page asked with every drawing.
+    private var sizes: (pinned: Int, history: Int) {
+        if let sizeCache, sizeCache.revision == revision { return (sizeCache.pinned, sizeCache.history) }
+        var pinned = 0, history = 0
+        for entry in entries {
+            if entry.pinboardIDs.isEmpty { history += entry.byteCount } else { pinned += entry.byteCount }
+        }
+        sizeCache = (revision, pinned, history)
+        return (pinned, history)
+    }
+    private var sizeCache: (revision: Int, pinned: Int, history: Int)?
 
     /// Finish pending copy transactions before a native stack paste chooses its
     /// next item. This does not force a disk write or change the clipboard.
