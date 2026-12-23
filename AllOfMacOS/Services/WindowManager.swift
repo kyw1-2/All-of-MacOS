@@ -9,7 +9,7 @@ final class WindowManager: ObservableObject {
         let pid: pid_t
         init(window: AXUIElement, pid: pid_t) { self.window = window; self.pid = pid }
     }
-    private struct Saved { let target: Target; let frame: CGRect }
+    struct Saved { let target: Target; let frame: CGRect }
     private var saved: [Saved] = []
     @Published private var history = PlacementHistory<Saved>()
     @Published private var moving = Set<String>()
@@ -261,30 +261,54 @@ final class WindowManager: ObservableObject {
         return AOMAX.frame(position: fields[0], size: fields[1])
     }
 
+    /// 9.2: the windows of one app one after the other, and the apps side by
+    /// side. One that places its windows slowly doesn't hold up the others.
     private func applyBatch(_ changes: [Saved], recordUndo: Bool, completion: @escaping (Int, Int) -> Void) {
         history.invalidate()
         layoutBusy = true
         var before: [Saved] = []; var successes = 0; var failures = 0
-        func step(_ index: Int) {
-            guard index < changes.count else {
-                if recordUndo { self.history.append(before) }
-                self.layoutBusy = false; completion(successes, failures); return
+        let apps = Self.byApp(changes)
+        var working = apps.count
+        func finish() {
+            if recordUndo { self.history.append(before) }
+            self.layoutBusy = false; completion(successes, failures)
+        }
+        func step(_ items: ArraySlice<Saved>) {
+            guard let item = items.first else {
+                working -= 1
+                if working == 0 { finish() }
+                return
             }
-            let item = changes[index]
+            // Each window is a few requests to its app: the main thread gets a
+            // turn between two of them.
+            func next(ok: Bool) {
+                if ok { successes += 1 } else { failures += 1 }
+                DispatchQueue.main.async { step(items.dropFirst()) }
+            }
             guard let original = self.frame(of: item.target), NSRunningApplication(processIdentifier: item.target.pid) != nil else {
-                failures += 1; step(index + 1); return
+                next(ok: false); return
             }
             // Do not restore to a monitor that disappeared since this undo was recorded.
             guard self.screens().contains(where: { $0.visible.intersects(item.frame) }) else {
-                failures += 1; step(index + 1); return
+                next(ok: false); return
             }
             self.applyFrame(item.frame, target: item.target) { ok in
                 if let actual = self.frame(of: item.target), !WindowGeometry.close(original, actual) { before.append(Saved(target: item.target, frame: original)) }
-                if ok { successes += 1 } else { failures += 1 }
-                step(index + 1)
+                next(ok: ok)
             }
         }
-        step(0)
+        guard working > 0 else { finish(); return }
+        for app in apps { step(app[...]) }
+    }
+
+    /// The windows to place, each app's together and in their order.
+    static func byApp(_ changes: [Saved]) -> [[Saved]] {
+        var order: [pid_t] = [], windows: [pid_t: [Saved]] = [:]
+        for change in changes {
+            if windows[change.target.pid] == nil { order.append(change.target.pid) }
+            windows[change.target.pid, default: []].append(change)
+        }
+        return order.compactMap { windows[$0] }
     }
 
     func captureTarget(pid: pid_t? = nil) -> Target? {
@@ -658,7 +682,7 @@ final class WindowManager: ObservableObject {
             completion(success)
         }
     }
-    private func applyFrame(_ desired: CGRect, target: Target, anchorIn anchor: CGRect? = nil, immediate: Bool = false,
+    private func applyFrame(_ desired: CGRect, target: Target, anchorIn anchor: CGRect? = nil,
                             completion: @escaping (Bool) -> Void) {
         let key = "\(target.pid):\(CFHash(target.window))"
         guard moving.insert(key).inserted else { completion(false); return }
@@ -746,24 +770,24 @@ final class WindowManager: ObservableObject {
         // Swish's own commit is immediate: size → position → size in one go,
         // read back at once (FUN_1000329c8). Most apps apply AX writes
         // synchronously, so the window lands in one run-loop turn instead of
-        // after four 50 ms settle polls (3.3.2: the gesture felt slow). Only an
-        // app whose frame does not read back as written (it animates, or is
-        // still moving) falls through to the staged, polled path below.
-        if immediate {
-            _ = write(kAXSizeAttribute, s)
-            _ = write(kAXPositionAttribute, p)
-            _ = write(kAXSizeAttribute, s)
-            if let actual = self.frame(of: target) {
-                if WindowGeometry.close(actual, desired) { completion(true); return }
-                if let anchor, abs(actual.width - desired.width) > 3 || abs(actual.height - desired.height) > 3 {
-                    let anchored = WindowGeometry.anchoredFrame(desired: desired, actualSize: actual.size, visible: anchor)
-                    var origin = anchored.origin
-                    if let value = AXValueCreate(.cgPoint, &origin), write(kAXPositionAttribute, value),
-                       let settled = self.frame(of: target),
-                       abs(settled.minX - anchored.minX) <= 3, abs(settled.minY - anchored.minY) <= 3,
-                       abs(settled.width - actual.width) <= 3, abs(settled.height - actual.height) <= 3 {
-                        completion(true); return
-                    }
+        // after four 50 ms settle polls (3.3.2: the gesture felt slow; 9.2: so
+        // did every shortcut, menu command, drop on a zone and saved layout,
+        // 0.4 s for each window). Only an app whose frame does not read back
+        // as written (it animates, or is still moving) falls through to the
+        // staged, polled path.
+        _ = write(kAXSizeAttribute, s)
+        _ = write(kAXPositionAttribute, p)
+        _ = write(kAXSizeAttribute, s)
+        if let actual = self.frame(of: target) {
+            if WindowGeometry.close(actual, desired) { completion(true); return }
+            if let anchor, abs(actual.width - desired.width) > 3 || abs(actual.height - desired.height) > 3 {
+                let anchored = WindowGeometry.anchoredFrame(desired: desired, actualSize: actual.size, visible: anchor)
+                var origin = anchored.origin
+                if let value = AXValueCreate(.cgPoint, &origin), write(kAXPositionAttribute, value),
+                   let settled = self.frame(of: target),
+                   abs(settled.minX - anchored.minX) <= 3, abs(settled.minY - anchored.minY) <= 3,
+                   abs(settled.width - actual.width) <= 3, abs(settled.height - actual.height) <= 3 {
+                    completion(true); return
                 }
             }
         }
@@ -798,7 +822,7 @@ final class WindowManager: ObservableObject {
             saved.append(Saved(target: target, frame: current))
             if saved.count > 100 { saved.removeFirst() }
         }
-        applyFrame(desired, target: target, anchorIn: visible, immediate: true) { success in
+        applyFrame(desired, target: target, anchorIn: visible) { success in
             let actual = self.frame(of: target)
             if let actual, !WindowGeometry.close(current, actual) {
                 self.history.append([Saved(target: target, frame: current)],

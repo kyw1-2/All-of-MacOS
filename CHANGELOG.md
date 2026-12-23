@@ -96,6 +96,7 @@
 - Switching between 한 and English, dictating and a snippet with fields no longer wait on the main thread for where the text cursor is, and an app that hangs can’t hold AOM with it.
 - Scrolling with no trackpad automation set looks for none: every frame was measured for pinches, turns and swipes that nothing would have used.
 - Reversed and smooth scrolling keep going while AOM itself is busy. Every scroll of every app waited for its main thread.
+- Tiling by shortcut, menu or Drag to Snap lands at once, and a saved layout, a scene or Undo places its windows together. Each window took 0.4 seconds, one after the other, and a shortcut pressed meanwhile did nothing.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
