@@ -814,4 +814,36 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertTrue(third.folderStates.isEmpty, "no run without the list")
         XCTAssertEqual(third.activity.count, 1)
     }
+
+    /// 10-45: the memory of before 9.2 still tells what was handled.
+    func testTheMemoryOfBeforeKeepsItsItems() throws {
+        let (watched, rule) = try rulesFolder(["probe.txt"])
+        let file = watched.url.appendingPathComponent("probe.txt")
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-3_600)], ofItemAtPath: file.path)
+        XCTAssertTrue(FolderRule.isSignature(rule.conditionSignature))
+        XCTAssertFalse(FolderRule.isSignature(rule.conditionText))
+        var edited = rule
+        edited.conditions = [.name(.contains, ["prob"])]
+        XCTAssertNotEqual(edited.conditionSignature, rule.conditionSignature)
+
+        let key = FolderRuleMemory.key(rule: rule.id, try XCTUnwrap(FolderRuleFileReader.read(file)))
+        var before = FolderRuleMemory()
+        before.entries[key] = .init(signature: rule.conditionText, handled: true, failures: 0, lastSeen: Date())
+        let store = FolderRulesStore(directory: try folder())
+        try store.save(memory: before)
+        let old = store.loadMemoryReport()
+        XCTAssertFalse(old.isSaved)
+        XCTAssertEqual(old.memory.entries[key]?.signature, rule.conditionSignature)
+
+        let runner = runner(at: Date())
+        runner.adopt(old.memory)
+        let config = FolderRulesConfig(isEnabled: true, folders: [watched], rules: [rule])
+        XCTAssertTrue(runner.pass(.init(config: config, folderIDs: nil)).runs.isEmpty, "handled before the update")
+        runner.adopt(FolderRuleMemory())
+        XCTAssertEqual(runner.pass(.init(config: config, folderIDs: nil)).runs.count, 1)
+
+        try store.save(memory: old.memory)
+        XCTAssertTrue(store.loadMemoryReport().isSaved)
+        XCTAssertLessThan(try Data(contentsOf: store.stateURL).count, 320)
+    }
 }

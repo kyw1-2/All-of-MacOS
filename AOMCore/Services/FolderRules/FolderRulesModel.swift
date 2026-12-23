@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 // The Folder Rules data model (3.4.0, Hazel-style folder automation). Every
@@ -159,7 +160,20 @@ public struct FolderRule: Codable, Equatable, Identifiable, Sendable {
 
     /// What changes whether an item matches. Hazel re-checks items a rule
     /// already handled when its conditions change; the memory keys on this.
-    public var conditionSignature: String {
+    /// 9.2 (re-review 10-45): 16 bytes of its SHA-256. The memory kept the
+    /// conditions themselves, whole, beside each item.
+    public var conditionSignature: String { Self.signature(ofConditions: conditionText) }
+
+    static func signature(ofConditions text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).prefix(16).hex
+    }
+
+    /// Whether `text` is such a signature, not the conditions of before 9.2.
+    static func isSignature(_ text: String) -> Bool {
+        text.utf8.count == 32 && text.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
+    var conditionText: String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let parts = conditions.map { condition -> String in

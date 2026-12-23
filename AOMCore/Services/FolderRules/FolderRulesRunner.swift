@@ -50,6 +50,18 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
         key(rule: rule, device: info.device, inode: info.inode, created: info.dateCreated)
     }
 
+    /// Before 9.2 an entry held the rule's conditions, not their signature.
+    /// Returns whether one did.
+    mutating func shortenSignatures() -> Bool {
+        var known: [String: String] = [:]
+        for (key, entry) in entries where !FolderRule.isSignature(entry.signature) {
+            let short = known[entry.signature] ?? FolderRule.signature(ofConditions: entry.signature)
+            known[entry.signature] = short
+            entries[key]?.signature = short
+        }
+        return !known.isEmpty
+    }
+
     /// The rule is done with the item: handled, or out of retries.
     func isSettled(_ key: String, signature: String) -> Bool {
         guard let entry = entries[key], entry.signature == signature else { return false }
@@ -710,9 +722,11 @@ public final class FolderRulesRunner: @unchecked Sendable {
         }
     }
 
-    /// The memory that was read from the disk (on `queue`).
-    public func adopt(_ memory: FolderRuleMemory) {
+    /// The memory that was read from the disk (on `queue`), written again only
+    /// when it differs from what is there.
+    public func adopt(_ memory: FolderRuleMemory, isSaved: Bool = false) {
         self.memory = memory
+        savedMemory = isSaved ? memory : nil
     }
 
     /// Forgets what a rule did, so it runs on everything that matches again.

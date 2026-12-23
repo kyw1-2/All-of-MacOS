@@ -182,6 +182,8 @@ public final class FolderRulesStore: Sendable {
     public struct LoadedMemory {
         public var memory: FolderRuleMemory
         public var problem: String?
+        /// The file holds it as it is.
+        var isSaved = false
     }
 
     func loadMemoryReport() -> LoadedMemory {
@@ -193,7 +195,9 @@ public final class FolderRulesStore: Sendable {
                                 problem: "Folder Rules can't read which files it already handled (state.json), so automatic runs wait until it can.")
         }
         do {
-            return LoadedMemory(memory: try Self.decoder().decode(FolderRuleMemory.self, from: data))
+            var memory = try Self.decoder().decode(FolderRuleMemory.self, from: data)
+            let isSaved = !memory.shortenSignatures()
+            return LoadedMemory(memory: memory, isSaved: isSaved)
         } catch {
             let stamp = AOMFormatters.iso8601.string(from: Date()).replacingOccurrences(of: ":", with: "-")
             let copy = directory.appendingPathComponent("state.damaged-\(stamp).json")
@@ -203,8 +207,12 @@ public final class FolderRulesStore: Sendable {
         }
     }
 
+    /// Nobody reads this file by eye, and it is written after most runs: no
+    /// line and indent for each value.
     public func save(memory: FolderRuleMemory) throws {
-        try write(Self.encoder().encode(memory), to: stateURL)
+        let encoder = Self.encoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try write(encoder.encode(memory), to: stateURL)
     }
 
     private func write(_ data: Data, to url: URL) throws {

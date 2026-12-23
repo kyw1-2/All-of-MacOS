@@ -150,7 +150,7 @@ public final class FolderRulesEngine: ObservableObject {
         // What is asked of the runner after this finds the items there.
         runner.queue.async { [weak self] in
             let memory = store.loadMemoryReport()
-            runner.adopt(memory.memory)
+            runner.adopt(memory.memory, isSaved: memory.isSaved)
             let lines = store.loadActivity()
             AOMMain.async { self?.recordsAreRead(lines, memoryProblem: memory.problem) }
         }
