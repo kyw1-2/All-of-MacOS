@@ -221,10 +221,14 @@ final class DictationController: ObservableObject {
                 guard self.id == id, !Task.isCancelled else { return }
                 if anchor?.isBlocked == true { cancel(); return }
                 target = anchor?.isTextTarget == true ? anchor?.element : nil
-                let engine = AVAudioEngine()
+                let (engine, format) = try await Self.onEngineQueue { () throws -> (AVAudioEngine, AVAudioFormat) in
+                    let engine = AVAudioEngine()
+                    let format = engine.inputNode.outputFormat(forBus: 0)
+                    guard format.sampleRate > 0, format.channelCount > 0 else { throw DictationError.noInput }
+                    return (engine, format)
+                }
+                guard self.id == id, !Task.isCancelled else { return }
                 let input = engine.inputNode
-                let format = input.outputFormat(forBus: 0)
-                guard format.sampleRate > 0, format.channelCount > 0 else { throw DictationError.noInput }
                 let update: (String, Bool) -> Void = { [weak self] in self?.update($0, final: $1, id: id) }
                 let failed: (Error) -> Void = { [weak self] in self?.failed($0, id: id) }
                 let locale = DictationSettings.locale
@@ -246,13 +250,14 @@ final class DictationController: ObservableObject {
                     speech.cancel()
                     return
                 }
-                self.engine = engine
                 configurationObserver = NotificationCenter.default.addObserver(
                     forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
                         MainActor.assumeIsolated { self?.failed(DictationError.inputChanged, id: id) }
                 }
-                try engine.start()
-                if self.id == id, !stopping { showHUD(latest.isEmpty ? "Listening…" : latest) }
+                try await Self.onEngineQueue { try engine.start() }
+                guard self.id == id, !Task.isCancelled else { Self.stop(engine); return }
+                self.engine = engine
+                if !stopping { showHUD(latest.isEmpty ? "Listening…" : latest) }
             } catch { failed(error, id: id) }
         }
         return true
@@ -268,8 +273,11 @@ final class DictationController: ObservableObject {
             return true
         }
         stopping = true
-        stopCapture()
-        session?.finish()
+        // What was said is all there once the microphone is let go.
+        stopCapture { [weak self] in
+            guard let self, self.id == id else { return }
+            self.session?.finish()
+        }
         showHUD(latest.isEmpty ? "Finishing…" : latest)
         deadline = Task {
             do { try await Task.sleep(for: .milliseconds(1400)) } catch { return }
@@ -345,13 +353,31 @@ final class DictationController: ObservableObject {
         GestureHUD.shared.show(title: "Dictation", detail: error.localizedDescription)
     }
 
-    private func stopCapture() {
+    /// 9.2: an audio engine waits for Core Audio while it is made, started and
+    /// stopped, with a Bluetooth microphone for a good part of a second; AOM
+    /// waited with it.
+    private static let engineQueue = DispatchQueue(label: "com.kyw.allofmacos.dictation-engine", qos: .userInitiated)
+
+    private static func onEngineQueue<T>(_ work: @escaping () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            engineQueue.async { continuation.resume(with: Result(catching: work)) }
+        }
+    }
+
+    private static func stop(_ engine: AVAudioEngine, then: (@MainActor () -> Void)? = nil) {
+        engineQueue.async {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            if let then { AOMMain.async(then) }
+        }
+    }
+
+    private func stopCapture(then: (@MainActor () -> Void)? = nil) {
         if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
         configurationObserver = nil
-        guard let engine else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        guard let engine else { then?(); return }
         self.engine = nil
+        Self.stop(engine, then: then)
     }
 
     func cancel() {
