@@ -193,4 +193,12 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertEqual(PaletteLauncherData.folderMatches(items, query: "in gard").hits.map(\.name), ["In My Garden.md"])
         XCTAssertEqual(PaletteLauncherData.folderMatches(items, query: "  ", limit: 3).hits.count, 3)
     }
+
+    /// Re-review 06-25: texts that name no meeting service aren't searched for
+    /// links; those that do still are, with or without "https://".
+    func testAMeetingLinkIsFoundInWhateverCase() {
+        XCTAssertEqual(PaletteSchedule.meetingLink(in: ["Room 301", "Join at Zoom.US/j/42"])?.host?.lowercased(), "zoom.us")
+        XCTAssertNil(PaletteSchedule.meetingLink(in: ["See https://example.com/agenda", "zoom.us.example.com"]))
+        XCTAssertNil(PaletteSchedule.meetingLink(in: [nil, ""]))
+    }
 }

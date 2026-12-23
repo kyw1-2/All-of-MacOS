@@ -119,6 +119,11 @@ final class PaletteSchedule: ObservableObject {
             }
     }
 
+    private nonisolated static let meetingHosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com",
+                                                   "facetime.apple.com", "whereby.com"]
+    /// One for the app (9.2, re-review 06-25): one was made for each event read.
+    private nonisolated static let links = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
     /// Pure: a Zoom, Meet, Teams, Webex or FaceTime link in the event's texts.
     ///
     /// 7.29 security review (S4): a web link, or the meeting apps' own
@@ -128,10 +133,11 @@ final class PaletteSchedule: ObservableObject {
     /// link: its path is a local one, whatever the host says) or
     /// `ssh://zoom.us` passed for a meeting.
     nonisolated static func meetingLink(in texts: [String?]) -> URL? {
-        let hosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com", "facetime.apple.com", "whereby.com"]
+        let hosts = meetingHosts
         let schemes: Set<String> = ["https", "http", "zoommtg", "zoomus", "msteams"]
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
-        for text in texts.compactMap({ $0 }) {
+        // Most invitations name none of them: no need to look for links there.
+        for text in texts.compactMap({ $0 }) where hosts.contains(where: { text.range(of: $0, options: .caseInsensitive) != nil }) {
+            guard let detector = links else { return nil }
             for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 guard let url = match.url, let scheme = url.scheme?.lowercased(), schemes.contains(scheme),
                       let host = url.host?.lowercased() else { continue }
