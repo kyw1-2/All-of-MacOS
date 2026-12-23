@@ -246,6 +246,7 @@
 - Smart Rules and paste recipes keep their patterns ready, and count a copy only as far as a rule asks.
 - The Type Text editor asks the Keychain about its item when the item changes, not each time it is drawn.
 - A right-click on AOM's menu bar icon no longer reads every display's modes: the Displays menu is filled when it opens, with one reading for each display.
+- A gesture on the menu bar or the Dock that needs every window (minimize all, restore all, move a display's windows) asks all apps at the same time, with one request for each window; one slow app no longer makes the others wait.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

@@ -102,6 +102,26 @@ public enum AOMAX {
         return CGRect(origin: origin, size: extent)
     }
 
+    /// What tells one window from another, asked in one request.
+    public struct WindowFacts: Equatable, Sendable {
+        public var isMinimized = false
+        public var isFullScreen = false
+        public var isStandard = false
+        public var frame: CGRect?
+    }
+
+    private static let windowFactNames = [kAXMinimizedAttribute, "AXFullScreen", kAXSubroleAttribute,
+                                          kAXPositionAttribute, kAXSizeAttribute] as CFArray
+
+    public static func windowFacts(_ window: AXUIElement) -> WindowFacts? {
+        var values: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(window, windowFactNames, [], &values) == .success,
+              let answers = values as? [AnyObject], answers.count == 5 else { return nil }
+        return WindowFacts(isMinimized: answers[0] as? Bool == true, isFullScreen: answers[1] as? Bool == true,
+                           isStandard: answers[2] as? String == kAXStandardWindowSubrole as String,
+                           frame: frame(position: answers[3], size: answers[4]))
+    }
+
     /// Position and size in one request (9.2: two).
     public static func frame(of element: AXUIElement) -> CGRect? {
         var values: CFArray?

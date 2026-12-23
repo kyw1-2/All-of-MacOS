@@ -662,27 +662,40 @@ final class SystemGestureDesktop: GestureDesktop {
     func frontmostPID() -> pid_t? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
 
     func minimizedWindows() -> [(window: GestureWindow, frame: CGRect?)] {
-        // Bounded like `visibleWindows`: 0.5 s per request, 1 s in all.
+        // A minimized window keeps the frame it had on its display.
+        windowsOfEveryApp("minimized windows") { $0.isMinimized }
+    }
+
+    /// The standard windows of every visible regular app but AOM and the apps
+    /// AOM is paused for, 100 at most: 0.5 s a request, 1 s in all; a hung app
+    /// is skipped, not waited for (3.3.2 review). 9.2 (re-review 05-8): the
+    /// apps answer at the same time, with one request a window. They were asked
+    /// one after another, four requests a window, and the gesture waited for
+    /// all of them.
+    private func windowsOfEveryApp(_ what: String, _ wanted: @escaping @Sendable (AOMAX.WindowFacts) -> Bool)
+        -> [(window: GestureWindow, frame: CGRect?)] {
+        let apps = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && !$0.isHidden && !$0.isTerminated && $0.processIdentifier != own
+                && !TriggerSuppression.shared.isPaused(forApp: $0.bundleIdentifier)
+        }.map(\.processIdentifier)
         let limit = AXDeadline(perRequest: timeout, budget: enumerationBudget)
-        var result: [(window: GestureWindow, frame: CGRect?)] = []
-        for app in NSWorkspace.shared.runningApplications
-        where app.activationPolicy == .regular && !app.isHidden && !app.isTerminated && app.processIdentifier != own
-            && !TriggerSuppression.shared.isPaused(forApp: app.bundleIdentifier) {
-            guard !limit.isSpent else { logBudgetSpent("minimized windows"); break }
-            let element = AXUIElementCreateApplication(app.processIdentifier)
-            guard limit.allow(element), let list = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { continue }
-            for window in list {
-                guard limit.allow(window), AX.bool(window, kAXMinimizedAttribute) == true,
-                      limit.allow(window), AX.string(window, kAXSubroleAttribute) == kAXStandardWindowSubrole as String,
-                      limit.allow(window) else { continue }
-                // A minimized window keeps the frame it had on its display.
-                let frame = WindowManager.shared.frame(of: WindowManager.Target(window: window, pid: app.processIdentifier))
-                AXUIElementSetMessagingTimeout(window, timeout)
-                result.append((GestureWindow(element: window, pid: app.processIdentifier), frame))
-                if result.count >= 100 { return result }
+        let found = AOMLocked([Int: [(AXUIElement, CGRect?)]]())
+        DispatchQueue.concurrentPerform(iterations: apps.count) { index in
+            let element = AXUIElementCreateApplication(apps[index])
+            guard limit.allow(element), let list = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { return }
+            let windows = list.compactMap { window -> (AXUIElement, CGRect?)? in
+                guard limit.allow(window), let facts = AOMAX.windowFacts(window), facts.isStandard, wanted(facts) else { return nil }
+                return (window, facts.frame)
             }
+            found.withValue { $0[index] = windows }
         }
-        return result
+        if limit.isSpent { logBudgetSpent(what) }
+        let windows = found.value
+        return apps.indices.lazy.flatMap { index in (windows[index] ?? []).map { (index, $0) } }.prefix(100).map { index, window in
+            // Later requests on this window (minimize, raise, move) keep a bounded wait.
+            AXUIElementSetMessagingTimeout(window.0, timeout)
+            return (GestureWindow(element: window.0, pid: apps[index]), window.1)
+        }
     }
 
     func close(_ window: GestureWindow) -> Bool {
@@ -760,33 +773,9 @@ final class SystemGestureDesktop: GestureDesktop {
     }
 
     func visibleWindows() -> [(window: GestureWindow, frame: CGRect)] {
-        // 3.3.2 review: the menu-bar gestures listed every app's windows on
-        // main with unbounded requests (four or more per window; 6 s each
-        // against a hung app). Each request is bounded now, and the walk
-        // stops after `enumerationBudget`: a hung app is skipped, not waited for.
-        let limit = AXDeadline(perRequest: timeout, budget: enumerationBudget)
-        var result: [(window: GestureWindow, frame: CGRect)] = []
-        for app in NSWorkspace.shared.runningApplications
-        where app.activationPolicy == .regular && !app.isHidden && !app.isTerminated && app.processIdentifier != own
-            // An app AOM is paused for keeps its windows, in front or not.
-            && !TriggerSuppression.shared.isPaused(forApp: app.bundleIdentifier) {
-            guard !limit.isSpent else { logBudgetSpent("visible windows"); break }
-            let element = AXUIElementCreateApplication(app.processIdentifier)
-            guard limit.allow(element), let list = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { continue }
-            for window in list {
-                guard limit.allow(window), AX.bool(window, kAXMinimizedAttribute) != true,
-                      limit.allow(window), AX.bool(window, "AXFullScreen") != true,
-                      limit.allow(window), AX.string(window, kAXSubroleAttribute) == kAXStandardWindowSubrole as String,
-                      limit.allow(window) else { continue }
-                let target = WindowManager.Target(window: window, pid: app.processIdentifier)
-                guard let frame = WindowManager.shared.frame(of: target), frame.width > 0, frame.height > 0 else { continue }
-                // Later requests on this window (minimize, raise, move) keep a bounded wait.
-                AXUIElementSetMessagingTimeout(window, timeout)
-                result.append((GestureWindow(element: window, pid: app.processIdentifier), frame))
-                if result.count >= 100 { return result }
-            }
-        }
-        return result
+        windowsOfEveryApp("visible windows") {
+            !$0.isMinimized && !$0.isFullScreen && ($0.frame.map { $0.width > 0 && $0.height > 0 } ?? false)
+        }.compactMap { item in item.frame.map { (item.window, $0) } }
     }
 
     /// The most an enumeration of windows may take on main, in all.
