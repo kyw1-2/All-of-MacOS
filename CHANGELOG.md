@@ -375,6 +375,7 @@
 - The Focus page writes its memory sizes with one formatter instead of making one for each.
 - Hotspot Saver looks its apps up when the list changes, not three times a row with each drawing.
 - The processor's chart goes through its readings once for each new one, without sorting them again.
+- Hotspot Saver counts from the start when the connection moves to another interface, where it could add the other's whole count, and saves its numbers only when they change.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

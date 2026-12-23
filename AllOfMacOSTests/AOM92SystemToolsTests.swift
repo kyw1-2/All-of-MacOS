@@ -204,4 +204,14 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertEqual(points.map(\.run), [0, 1, 1, 1, 2])
         XCTAssertEqual(points.map(\.isAlone), [true, false, false, false, true])
     }
+
+    /// 12-19: the hotspot's usage is written when bytes came or a day began, and old days go then.
+    func testHotspotUsageIsKeptOnlyWhenItChanged() {
+        let kept: [String: UInt64] = ["2026-11-20": 5, "2026-12-23": 7, "2026-12-24": 100]
+        XCTAssertNil(HotspotSaverLogic.usage(kept, adding: 0, on: "2026-12-24", oldest: "2026-11-24"))
+        XCTAssertEqual(HotspotSaverLogic.usage(kept, adding: 20, on: "2026-12-24", oldest: "2026-11-24"),
+                       ["2026-11-20": 5, "2026-12-23": 7, "2026-12-24": 120])
+        XCTAssertEqual(HotspotSaverLogic.usage(kept, adding: 0, on: "2026-12-25", oldest: "2026-11-25"),
+                       ["2026-12-23": 7, "2026-12-24": 100, "2026-12-25": 0])
+    }
 }

@@ -38,6 +38,22 @@ enum HotspotSaverLogic {
         return wrapped <= maxStep ? wrapped : min(current, maxStep)
     }
 
+    /// Pure: the usage by day with `added` bytes on `day`, nil when there is
+    /// nothing to keep. A new day drops what is older than `oldest`. 9.2
+    /// (re-review 12-19): the same numbers were written every ten seconds.
+    static func usage(_ usage: [String: UInt64], adding added: UInt64, on day: String, oldest: @autoclosure () -> String) -> [String: UInt64]? {
+        guard let before = usage[day] else {
+            let oldest = oldest()
+            var next = usage.filter { $0.key >= oldest }
+            next[day] = added
+            return next
+        }
+        guard added > 0 else { return nil }
+        var next = usage
+        next[day] = before + added
+        return next
+    }
+
     /// Pure (7.28): whether a launched app is one to keep closed. AOM itself never is.
     static func keepsClosed(_ bundleID: String, listed: [String], own: String? = Bundle.main.bundleIdentifier) -> Bool {
         bundleID != own && listed.contains(bundleID)
@@ -128,10 +144,14 @@ final class HotspotSaver: ObservableObject {
         // 7.27: the last stretch is counted while the hotspot's state and
         // interface are still current; count() returned at once once
         // `isCostly` had been set to false, dropping the final seconds.
-        if case .left = transition { stopCounting() }
+        // 9.2 (re-review 12-19): another interface counts from its own number,
+        // which was taken for bytes sent since the last look.
+        let moves = isCostly && costly && interface != interfaceName
+        if case .left = transition { stopCounting() } else if moves { count() }
         isCostly = costly
         isConstrained = constrained
         interfaceName = interface
+        if moves { lastCounter = interface.flatMap(Self.counter) }
         switch transition {
         case .joined:
             pauseApps()
@@ -220,13 +240,10 @@ final class HotspotSaver: ObservableObject {
         // Each 32-bit counter wraps on its own.
         let added = HotspotSaverLogic.delta(previous: previous.received, current: current.received)
             + HotspotSaverLogic.delta(previous: previous.sent, current: current.sent)
-        var usage = usage()
-        let day = Self.dayKey()
-        let before = usage[day] ?? 0
-        let after = before + added
-        usage = usage.filter { $0.key >= Self.dayKey(daysAgo: 30) }
-        usage[day] = after
-        UserDefaults.standard.set(usage.mapValues { NSNumber(value: $0) }, forKey: Key.usage)
+        let day = Self.dayKey(), kept = usage()
+        guard let next = HotspotSaverLogic.usage(kept, adding: added, on: day, oldest: Self.dayKey(daysAgo: 30)) else { return }
+        let before = kept[day] ?? 0, after = next[day] ?? 0
+        UserDefaults.standard.set(next.mapValues { NSNumber(value: $0) }, forKey: Key.usage)
         todayBytes = after
         for level in HotspotSaverLogic.crossed(before: before, after: after, budget: budgetBytes) {
             let used = ByteCountFormatter.string(fromByteCount: Int64(after), countStyle: .file)
