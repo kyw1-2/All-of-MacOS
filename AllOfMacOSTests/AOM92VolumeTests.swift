@@ -18,7 +18,7 @@ final class AOM92VolumeTests: XCTestCase {
 
     /// A monitor's own volume is no Core Audio property: AOM says it itself.
     func testALevelCoreAudioDoesNotTellIsHeard() {
-        let listener = AudioLevelListener(followsInput: false)
+        let listener = AudioLevelListener(.output)
         var heard = 0
         listener.start { heard += 1 }
         let before = heard

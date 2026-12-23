@@ -3,24 +3,44 @@ import Combine
 import CoreAudio
 import Foundation
 
-/// The default devices' volume and mute, told as they change: Core Audio's own
-/// listeners, nothing polled. System Tools follows both directions; the volume
-/// pinned beside AOM's menu bar icon and the panel's Volume tile only the
-/// output. A monitor's own volume and AOM's software volume are no Core Audio
-/// property: AudioOutputService says when it set one.
+/// The default output's or input's volume and mute, told as they change: Core
+/// Audio's own listeners, nothing polled. A monitor's own volume and AOM's
+/// software volume are no Core Audio property: AudioOutputService says when it
+/// set one.
 @MainActor
 final class AudioLevelListener {
-    private let followsInput: Bool
+    enum Side { case output, input }
+    private let side: Side
     private var changed: (() -> Void)?
     private var listeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     private var quietChanges: NSObjectProtocol?
 
-    init(followsInput: Bool) { self.followsInput = followsInput }
+    init(_ side: Side) { self.side = side }
+
+    /// A value at once and one after each change, for as long as it is read.
+    static func changes(of side: Side) -> AsyncStream<Void> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let listener = AudioLevelListener(side)
+            // One turn of the volume is told by the mute and by each channel.
+            var isTelling = false
+            listener.start {
+                guard !isTelling else { return }
+                isTelling = true
+                AOMMain.async {
+                    isTelling = false
+                    continuation.yield()
+                }
+            }
+            continuation.yield()
+            continuation.onTermination = { _ in Task { @MainActor in listener.stop() } }
+        }
+    }
 
     func start(_ changed: @escaping () -> Void) {
         guard self.changed == nil else { return }
         self.changed = changed
         bind()
+        guard side == .output else { return }
         quietChanges = NotificationCenter.default.addObserver(forName: AudioOutputService.didSetQuietLevel, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.changed?() }
         }
@@ -36,17 +56,15 @@ final class AudioLevelListener {
     private func bind() {
         removeAll()
         let system = AudioObjectID(kAudioObjectSystemObject)
-        listen(system, AudioOutputService.address(kAudioHardwarePropertyDefaultOutputDevice), rebinds: true)
         listen(system, AudioOutputService.address(kAudioHardwarePropertyDevices), rebinds: true)
-        if followsInput { listen(system, AudioOutputService.address(kAudioHardwarePropertyDefaultInputDevice), rebinds: true) }
-        var devices = [(AudioOutputService.currentDeviceID(), kAudioDevicePropertyScopeOutput)]
-        if followsInput { devices.append((AudioOutputService.defaultInputDeviceID(), kAudioDevicePropertyScopeInput)) }
-        for (device, scope) in devices {
-            guard let device else { continue }
-            for selector in [kAudioDevicePropertyMute, kAudioDevicePropertyVolumeScalar] {
-                for element: AudioObjectPropertyElement in [kAudioObjectPropertyElementMain, 1, 2] {
-                    listen(device, AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element))
-                }
+        listen(system, AudioOutputService.address(side == .output ? kAudioHardwarePropertyDefaultOutputDevice
+                                                                  : kAudioHardwarePropertyDefaultInputDevice), rebinds: true)
+        guard let device = side == .output ? AudioOutputService.currentDeviceID() : AudioOutputService.defaultInputDeviceID() else { return }
+        for selector in [kAudioDevicePropertyMute, kAudioDevicePropertyVolumeScalar] {
+            for element: AudioObjectPropertyElement in [kAudioObjectPropertyElementMain, 1, 2] {
+                listen(device, AudioObjectPropertyAddress(mSelector: selector,
+                                                          mScope: side == .output ? kAudioDevicePropertyScopeOutput : kAudioDevicePropertyScopeInput,
+                                                          mElement: element))
             }
         }
     }
@@ -57,7 +75,10 @@ final class AudioLevelListener {
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             MainActor.assumeIsolated {
                 guard let self, let changed = self.changed else { return }
-                if rebinds { self.bind() }
+                if rebinds {
+                    AudioOutputService.invalidateDeviceCache()
+                    self.bind()
+                }
                 changed()
             }
         }
@@ -92,7 +113,7 @@ final class AOMOutputLevel: ObservableObject {
     static let shared = AOMOutputLevel()
     @Published private(set) var device: AudioOutputDevice?
     @Published private(set) var reading = AudioOutputReadback()
-    private let listener = AudioLevelListener(followsInput: false)
+    private let listener = AudioLevelListener(.output)
     private var viewers = 0
     private var readsSoon = false
 

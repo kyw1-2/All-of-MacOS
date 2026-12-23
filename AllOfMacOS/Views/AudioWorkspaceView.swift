@@ -1230,14 +1230,8 @@ struct AudioMasterLine: View {
         .aomVisibleTask(id: floating ? service.isShowing : scenePhase == .active) {
             if PresetManager.isUIPreview { refresh(); return }
             guard floating ? service.isShowing : scenePhase == .active else { return }
-            refresh()
-            do {
-                while !Task.isCancelled {
-                    try await Task.sleep(nanoseconds: 2_000_000_000)
-                    try Task.checkCancellation()
-                    refresh()
-                }
-            } catch { /* Hidden or inactive audio controls stop polling hardware. */ }
+            // 9.2: when it changed; every output was read every two seconds.
+            for await _ in AudioLevelListener.changes(of: .output) { refresh() }
         }
     }
 
@@ -1724,14 +1718,7 @@ private struct InputDeviceRow: View {
         .onDisappear { gesture.end() }
         .aomVisibleTask(id: scenePhase) {
             guard !PresetManager.isUIPreview, scenePhase == .active else { return }
-            refresh()
-            do {
-                while !Task.isCancelled {
-                    try await Task.sleep(nanoseconds: 2_000_000_000)
-                    try Task.checkCancellation()
-                    refresh()
-                }
-            } catch { /* Hidden or inactive audio controls stop polling hardware. */ }
+            for await _ in AudioLevelListener.changes(of: .input) { refresh() }
         }
     }
 

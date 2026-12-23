@@ -29,7 +29,7 @@ final class MenuBarStatusClock {
         if next.stats != needs.stats || next.next != needs.next { schedule(next) }
         if next.volume != needs.volume {
             volume?.stop()
-            volume = next.volume ? AudioLevelListener(followsInput: false) : nil
+            volume = next.volume ? AudioLevelListener(.output) : nil
             volume?.start { [weak self] in self?.tick(false) }
         }
         if next.battery != needs.battery {
