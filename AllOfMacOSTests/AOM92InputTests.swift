@@ -70,4 +70,57 @@ final class AOM92InputTests: XCTestCase {
         let rest = Array(repeating: fingers(2), count: 80) + [[]]
         XCTAssertEqual(gestures(rest) { $0 < 20 ? [] : [.twoFingerLongTouch] }, [.twoFingerLongTouch])
     }
+
+    private func wheel(_ lines: Int32) throws -> CGEvent {
+        try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0))
+    }
+
+    /// The tap's own thread, and its answer.
+    private func onInputThread<Value>(_ work: @escaping () -> Value) -> Value? {
+        let answer = AOMLocked<Value?>(nil)
+        let done = expectation(description: "input thread")
+        AOMInputThread.shared.perform { answer.value = work(); done.fulfill() }
+        wait(for: [done], timeout: 5)
+        return answer.value
+    }
+
+    func testAWheelIsTurnedOverUnlessItsAppIsLeftOut() throws {
+        let tap = ScrollTap(plan: ScrollTapPlan(reverse: true, policy: ScrollAppPolicy(reverseExceptions: ["com.example.map"])))
+        tap.isAllowed = { true }
+        tap.post = { _ in XCTFail("nothing is smoothed") }
+        let event = try wheel(3)
+        let lines = CGEventField.scrollWheelEventDeltaAxis1
+        XCTAssertEqual(onInputThread { tap.takes(event) }, false)
+        XCTAssertEqual(event.getIntegerValueField(lines), -3)
+        tap.observe(.init(pid: 1, bundleID: "com.example.map"))
+        XCTAssertEqual(onInputThread { tap.takes(event) }, false)
+        XCTAssertEqual(event.getIntegerValueField(lines), -3, "left as it is")
+        tap.follow(ScrollTapPlan(reverse: true))
+        XCTAssertEqual(onInputThread { tap.takes(event) }, false)
+        XCTAssertEqual(event.getIntegerValueField(lines), 3)
+    }
+
+    func testASmoothedTickIsSentOnWhole() throws {
+        let tap = ScrollTap(plan: ScrollTapPlan(smooth: true))
+        tap.isAllowed = { true }
+        let sent = AOMLocked<[Int64]>([])
+        tap.post = { event in sent.withValue { $0.append(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)) } }
+        let event = try wheel(4)
+        let points = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
+        let whole = points != 0 ? points : 40
+        XCTAssertEqual(onInputThread { tap.takes(event) }, false, "no app is known to be in front")
+        tap.observe(.init(pid: 1, bundleID: "com.example.editor"))
+        XCTAssertEqual(onInputThread { tap.takes(event) }, true)
+        let all = expectation(for: NSPredicate { _, _ in sent.value.reduce(0, +) == whole }, evaluatedWith: nil)
+        wait(for: [all], timeout: 5)
+        XCTAssertGreaterThan(sent.value.count, 1)
+        // A tail ends with the app it belongs to.
+        sent.value = []
+        XCTAssertEqual(onInputThread { tap.takes(event) }, true)
+        tap.observe(.init(pid: 2, bundleID: "com.example.player"))
+        _ = onInputThread {}
+        let count = sent.value.count
+        usleep(60_000)
+        XCTAssertEqual(sent.value.count, count)
+    }
 }

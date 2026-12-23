@@ -257,9 +257,8 @@ public final class KeyTap: @unchecked Sendable {
         }
         self.port = port
         self.source = source
-        CFRunLoopAddSource(InputThread.shared.runLoop, source, .commonModes)
+        AOMInputThread.shared.add(source)
         CGEvent.tapEnable(tap: port, enable: true)
-        CFRunLoopWakeUp(InputThread.shared.runLoop)
     }
 
     /// Ends the tap; its owner calls it before letting go. A key may be on its
@@ -267,14 +266,12 @@ public final class KeyTap: @unchecked Sendable {
     public func invalidate() {
         guard let port, let source else { return }
         CGEvent.tapEnable(tap: port, enable: false)
-        let loop = InputThread.shared.runLoop
-        CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { [self] in
+        AOMInputThread.shared.perform { [self] in
             withExtendedLifetime(self) {
                 CFMachPortInvalidate(port)
-                CFRunLoopRemoveSource(loop, source, .commonModes)
+                AOMInputThread.shared.remove(source)
             }
         }
-        CFRunLoopWakeUp(loop)
     }
 
     private func receive(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -347,10 +344,26 @@ public final class KeyTap: @unchecked Sendable {
     }
 }
 
-/// The thread and run loop of the key tap, running from the first tap on.
-private final class InputThread {
-    static let shared = InputThread()
-    let runLoop: CFRunLoop
+/// The thread and run loop of the taps every app's input goes through, running
+/// from the first of them on: a busy main thread doesn't hold them up. What
+/// runs here runs between two keys, so it is short and reads what is its own
+/// or behind a lock.
+public final class AOMInputThread {
+    public static let shared = AOMInputThread()
+    public let runLoop: CFRunLoop
+
+    public func add(_ source: CFRunLoopSource) {
+        CFRunLoopAddSource(runLoop, source, .commonModes)
+        CFRunLoopWakeUp(runLoop)
+    }
+
+    public func remove(_ source: CFRunLoopSource) { CFRunLoopRemoveSource(runLoop, source, .commonModes) }
+
+    /// In the order asked.
+    public func perform(_ work: @escaping () -> Void) {
+        CFRunLoopPerformBlock(runLoop, CFRunLoopMode.commonModes.rawValue) { autoreleasepool(invoking: work) }
+        CFRunLoopWakeUp(runLoop)
+    }
 
     private init() {
         final class Box: @unchecked Sendable { var loop: CFRunLoop? }

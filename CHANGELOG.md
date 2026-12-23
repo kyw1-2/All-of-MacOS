@@ -94,6 +94,7 @@
 - Typing in the launcher no longer asks the disk for each folder favorite and each copied file: a network drive that was away stopped every letter.
 - Switching between 한 and English, dictating and a snippet with fields no longer wait on the main thread for where the text cursor is, and an app that hangs can’t hold AOM with it.
 - Scrolling with no trackpad automation set looks for none: every frame was measured for pinches, turns and swipes that nothing would have used.
+- Reversed and smooth scrolling keep going while AOM itself is busy. Every scroll of every app waited for its main thread.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
