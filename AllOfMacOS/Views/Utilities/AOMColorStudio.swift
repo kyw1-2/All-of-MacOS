@@ -100,7 +100,10 @@ struct AOMColorStudioView: View {
     }
 
     private var hero: some View {
-        let ink = AOMColorMath.contrast(AOMRGB(1, 1, 1), current) >= 3 ? Color.white : Color.black
+        // 9.2: whichever reads better. White was taken from 3:1 on, too little
+        // for the small line of numbers.
+        let white = AOMColorMath.contrast(AOMRGB(1, 1, 1), current), black = AOMColorMath.contrast(AOMRGB(0, 0, 0), current)
+        let ink = white >= black ? Color.white : Color.black
         return HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(current.hex).font(AOMFont.greeting).textSelection(.enabled)
