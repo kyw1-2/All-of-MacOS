@@ -78,6 +78,15 @@ public struct AOMLiveActivity: Identifiable, Equatable {
         self.since = since
     }
 
+    /// The detail beside the header row's large figure, without what the
+    /// figure says already: "Terminal 2" next to "Waiting", nothing next to
+    /// "12m" for "Starts in 12 min".
+    public var headerDetail: String {
+        detail.components(separatedBy: AOMMetaSeparator.value)
+            .filter { $0 != trailing && !(kind == .classSoon && $0.hasPrefix("Starts in ")) }
+            .joined(separator: AOMMetaSeparator.value)
+    }
+
     /// "Claude Code, Approval, Terminal 2" for VoiceOver.
     public var spoken: String {
         [leading, trailing, detail].filter { !$0.isEmpty }.joined(separator: ", ")

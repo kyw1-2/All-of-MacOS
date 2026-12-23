@@ -19,6 +19,20 @@ final class AOM92IslandTests: XCTestCase {
         XCTAssertEqual(AOMIslandModel.pointer(.expanded, activities: working), .open)
     }
 
+    /// Re-review 04-36: the header row says its detail too, and nothing twice.
+    func testTheHeaderSaysWhatItsFigureDoesNot() {
+        func detail(_ kind: AOMLiveActivity.Kind, _ trailing: String, _ detail: String) -> String {
+            AOMLiveActivity(id: "x", kind: kind, symbol: "circle", leading: "x", trailing: trailing, detail: detail).headerDetail
+        }
+        XCTAssertEqual(detail(.agentWaiting, "Waiting", "Waiting · Terminal 2"), "Terminal 2")
+        XCTAssertEqual(detail(.agentWorking, "", "Working · Terminal 2"), "Working · Terminal 2")
+        XCTAssertEqual(detail(.recording, "03:12", "03:12"), "")
+        XCTAssertEqual(detail(.classSoon, "12m", "Starts in 12 min"), "")
+        XCTAssertEqual(detail(.classSoon, "Now", "Now"), "")
+        XCTAssertEqual(detail(.focus, "42:10", "Round 3 of 4 · paused"), "Round 3 of 4 · paused")
+        XCTAssertEqual(detail(.timer, "9:58", ""), "")
+    }
+
     func testNothingToOpenListensToNothing() {
         XCTAssertEqual(AOMIslandModel.pointer(.hidden, activities: []), .none)
         XCTAssertEqual(AOMIslandModel.pointer(.transient, activities: []), .none, "a value change alone opens nothing")

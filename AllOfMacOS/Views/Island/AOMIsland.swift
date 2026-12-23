@@ -262,8 +262,9 @@ private struct AOMIslandOpens: ViewModifier {
     }
 }
 
-/// One expanded row. The first row is the header: its figure large on the
-/// right. The others say what and how, with at most one button.
+/// One expanded row: what, how, and the button for what a click on it does.
+/// The first row is the header, with its figure large. 9.2 (re-review 04-36):
+/// the header had neither its detail nor its button.
 struct AOMIslandRow: View {
     let activity: AOMLiveActivity
     let header: Bool
@@ -286,8 +287,10 @@ struct AOMIslandRow: View {
                         .font(header ? AOMFont.headline : AOMFont.body)
                         .foregroundStyle(AOMColor.islandInk)
                         .lineLimit(1)
-                    if !header, !activity.detail.isEmpty {
-                        Text(activity.detail)
+                        .layoutPriority(1)
+                    let detail = header ? activity.headerDetail : activity.detail
+                    if !detail.isEmpty {
+                        Text(detail)
                             .font(AOMFont.callout)
                             .foregroundStyle(AOMColor.islandInkSecondary)
                             .lineLimit(1)
@@ -299,6 +302,7 @@ struct AOMIslandRow: View {
                             .font(activity.trailing.contains(where: \.isNumber) ? AOMFont.boardValue : AOMFont.islandCompact)
                             .foregroundStyle(AOMIslandBody.color(activity.tone))
                             .lineLimit(1)
+                            .fixedSize()
                     }
                 }
                 .contentShape(Rectangle())
@@ -307,14 +311,15 @@ struct AOMIslandRow: View {
             .help(activity.actions.first?.title ?? activity.leading)
             .accessibilityLabel(activity.spoken)
             .accessibilityHint(activity.actions.first?.title ?? "")
-            if !header, let action = activity.actions.first {
+            if let action = activity.actions.first {
                 Button(action.title) { activate(activity, action.id) }
                     .buttonStyle(AOMIslandCapsuleStyle())
                     .accessibilityLabel("\(action.title), \(activity.leading)")
             }
             if activity.actions.count > 1, let second = activity.actions.last {
                 Button { activate(activity, second.id) } label: {
-                    Image(systemName: "xmark").font(AOMFont.badge).foregroundStyle(AOMColor.islandInkSecondary)
+                    Image(systemName: second.id == "repeat" ? "arrow.clockwise" : "xmark")
+                        .font(AOMFont.badge).foregroundStyle(AOMColor.islandInkSecondary)
                         .frame(width: AOMSpace.x5, height: AOMSpace.x5).contentShape(Rectangle())
                 }
                 .buttonStyle(AOMIslandButtonStyle())

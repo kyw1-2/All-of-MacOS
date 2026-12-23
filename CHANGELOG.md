@@ -21,6 +21,7 @@
 **Island**
 
 - The island takes only what fits it: the volume, the brightness, a snap, a copy and a capture. What failed, what needs a permission and anything with a second line is in its own window again, on the display and at the place chosen in Settings; in the island it was cut to one line of 160 points.
+- The first row of the open island has its button too: Stop for a recording, Join for a meeting, Pause for a timer. It also says which round or which terminal, and Repeat no longer looks like a close button.
 
 **Keys**
 
