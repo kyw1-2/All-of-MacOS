@@ -88,7 +88,12 @@ public enum RemoteError: LocalizedError {
 
 public protocol RemoteClient {
     func list(_ path: String) async throws -> [RemoteItem]
+    /// One level, each row checked to be a child of the folder.
     func listDirectory(_ path: String) async throws -> RemoteDirectoryListing
+    /// Every file under `path`, keyed by its path relative to it.
+    func listRecursively(_ path: String, limit: Int) async throws -> RemoteListing
+    /// How many folders are asked for at a time.
+    var simultaneousListings: Int { get }
     func download(_ path: String, to local: URL) async throws
     func upload(_ local: URL, to path: String) async throws
     func delete(_ path: String) async throws
@@ -97,7 +102,7 @@ public protocol RemoteClient {
 
 /// A one-level listing with evidence about entries that could not be trusted.
 /// Counts never include server-provided names or paths.
-public struct RemoteDirectoryListing {
+public struct RemoteDirectoryListing: Sendable {
     public var items: [RemoteItem]
     public var skippedUnsafeCount: Int
     public var complete: Bool
@@ -156,45 +161,128 @@ extension RemoteClient {
         return RemoteDirectoryListing(items: try await list(folder)).checked(in: folder)
     }
 
+    public var simultaneousListings: Int { 1 }
+
+    public func listRecursively(_ path: String) async throws -> RemoteListing { try await listRecursively(path, limit: 20_000) }
+
     /// Every file under `path`, recursively, keyed by path relative to it.
     /// 7.35 (P0-01): at the limit it stops and says which folders it left,
-    /// instead of returning a list that looks whole.
-    public func listRecursively(_ path: String, limit: Int = 20_000) async throws -> RemoteListing {
+    /// instead of returning a list that looks whole. 9.2: several folders at a
+    /// time where the server takes it; each was waited for before the next.
+    public func listRecursively(_ path: String, limit: Int) async throws -> RemoteListing {
         guard let root = RemotePath.canonicalFolder(path),
               let rootParts = RemotePath.absoluteSegments(root, allowsFolderSuffix: false) else { throw RemoteError.invalidPath }
         var listing = RemoteListing()
         var folders = [root]
         var visited = 0
-        while let folder = folders.popLast() {
+        while !folders.isEmpty {
             if listing.items.count >= limit || visited >= limit {
-                listing.unlisted += [folder] + folders
+                listing.unlisted += folders.reversed()
                 break
             }
-            visited += 1
-            let page: RemoteDirectoryListing
-            do { page = try await listDirectory(folder).checked(in: folder) } catch RemoteError.notFound where folder == root {
+            let next = Array(folders.suffix(min(max(1, simultaneousListings), limit - visited)).reversed())
+            folders.removeLast(next.count)
+            visited += next.count
+            let pages: [RemoteDirectoryListing]
+            do { pages = try await listDirectories(next) } catch RemoteError.notFound where next == [root] {
                 // A missing or inaccessible root isn't evidence that both
                 // sides should mirror emptiness. Explicit upload can seed it.
                 listing.unlisted.append(root)
                 return listing
             }
-            listing.skippedUnsafeCount += page.skippedUnsafeCount
-            if !page.complete { listing.unlisted.append(folder) }
             var descendants: [String] = []
-            for item in page.items {
-                guard let parts = RemotePath.absoluteSegments(item.path, allowsFolderSuffix: false),
-                      parts.count > rootParts.count, RemotePath.starts(parts, with: rootParts),
-                      let relative = RemotePath.syncRelativePath(parts.dropFirst(rootParts.count).joined(separator: "/")) else {
-                    listing.skippedUnsafeCount += 1
-                    continue
+            for (folder, page) in zip(next, pages) {
+                listing.skippedUnsafeCount += page.skippedUnsafeCount
+                if !page.complete { listing.unlisted.append(folder) }
+                for item in page.items {
+                    guard let parts = RemotePath.absoluteSegments(item.path, allowsFolderSuffix: false),
+                          parts.count > rootParts.count, RemotePath.starts(parts, with: rootParts),
+                          let relative = RemotePath.syncRelativePath(parts.dropFirst(rootParts.count).joined(separator: "/")) else {
+                        listing.skippedUnsafeCount += 1
+                        continue
+                    }
+                    if item.isFolder { descendants.append(item.path); continue }
+                    guard listing.items.count < limit else { listing.unlisted.append(folder); break }
+                    listing.items[relative] = item
                 }
-                if item.isFolder { descendants.append(item.path); continue }
-                guard listing.items.count < limit else { listing.unlisted.append(folder); break }
-                listing.items[relative] = item
             }
             folders += descendants.reversed()
         }
         return listing
+    }
+
+    /// One listing for each folder, in their order.
+    private func listDirectories(_ folders: [String]) async throws -> [RemoteDirectoryListing] {
+        if folders.count == 1 { return [try await listDirectory(folders[0])] }
+        return try await withThrowingTaskGroup(of: (Int, RemoteDirectoryListing).self) { group in
+            for (index, folder) in folders.enumerated() {
+                group.addTask { (index, try await self.listDirectory(folder)) }
+            }
+            var pages = [RemoteDirectoryListing?](repeating: nil, count: folders.count)
+            for try await (index, page) in group { pages[index] = page }
+            return pages.compactMap { $0 }
+        }
+    }
+}
+
+extension RemoteListing {
+    /// 9.2: a tree from one flat list of its files, held to what the walk
+    /// from folder to folder holds it to: a name that is a file in one row and
+    /// a folder in another, or a folder spelled in two ways, is left out with
+    /// all that is in it, and the listing says that it isn't whole.
+    init(flat files: [RemoteItem], under root: String, skipped: Int = 0, complete: Bool = true) {
+        self.init()
+        skippedUnsafeCount = skipped
+        if !complete { unlisted.append(root) }
+        guard let rootParts = RemotePath.absoluteSegments(root, allowsFolderSuffix: true) else { unlisted.append(root); return }
+        var accepted: [String: RemoteItem] = [:]
+        var ambiguous = Set<String>()
+        for file in files {
+            guard !file.isFolder, let parts = RemotePath.absoluteSegments(file.path, allowsFolderSuffix: false),
+                  parts.count > rootParts.count, RemotePath.starts(parts, with: rootParts),
+                  let relative = RemotePath.syncRelativePath(parts.dropFirst(rootParts.count).joined(separator: "/")) else {
+                skippedUnsafeCount += 1
+                continue
+            }
+            if ambiguous.contains(relative) { skippedUnsafeCount += 1; continue }
+            if let known = accepted[relative] {
+                if known.path.utf8.elementsEqual(file.path.utf8), known == file { continue }
+                accepted[relative] = nil
+                ambiguous.insert(relative)
+                skippedUnsafeCount += 2
+                continue
+            }
+            accepted[relative] = file
+        }
+        // The folders the files are in, each with the bytes it was spelled in.
+        var folders: [String: String] = [:]
+        var refused = Set<String>()
+        func folder(of relative: String) -> String? {
+            relative.utf8.lastIndex(of: 47).map { String(relative[..<$0]) }
+        }
+        for relative in accepted.keys {
+            var next = folder(of: relative)
+            while let name = next {
+                if let known = folders[name] {
+                    if known.utf8.elementsEqual(name.utf8) { break }
+                    refused.insert(name)
+                } else {
+                    folders[name] = name
+                    if accepted[name] != nil { refused.insert(name) }
+                }
+                next = folder(of: name)
+            }
+        }
+        skippedUnsafeCount += 2 * refused.count
+        items = refused.isEmpty ? accepted : accepted.filter { relative, _ in
+            if refused.contains(relative) { return false }
+            var next = folder(of: relative)
+            while let name = next {
+                if refused.contains(name) { return false }
+                next = folder(of: name)
+            }
+            return true
+        }
     }
 }
 
@@ -312,6 +400,7 @@ public struct WebDAVClient: RemoteClient {
     public let user: String
     public let password: String
     private var session: URLSession { RemoteHTTPPolicy.session(for: base, kind: .webdav) }
+    public var simultaneousListings: Int { 5 }
 
     public func url(_ path: String) -> URL {
         validatedURL(path) ?? base
@@ -586,6 +675,37 @@ public struct S3Client: RemoteClient {
     let secretKey: String
     private var session: URLSession { RemoteHTTPPolicy.session(for: endpoint, kind: .s3) }
     public var now: () -> Date = Date.init
+
+    /// 9.2: the whole tree from one flat list, a thousand files to a request.
+    /// It was asked for folder by folder, each with a request of its own.
+    public func listRecursively(_ path: String, limit: Int) async throws -> RemoteListing {
+        guard let root = RemotePath.canonicalFolder(path) else { throw RemoteError.invalidPath }
+        let prefix = Self.key(RemotePath.folder(root))
+        var files: [RemoteItem] = []
+        var token: String?
+        var seen = Set<String>()
+        var skipped = 0
+        var complete = true
+        repeat {
+            var query = [("list-type", "2"), ("prefix", prefix)]
+            if let token { query.append(("continuation-token", token)) }
+            let (data, response) = try await session.data(for: signed("GET", key: "", query: query))
+            do { try check(response, data) } catch RemoteError.notFound {
+                return RemoteListing(flat: [], under: root, complete: false)
+            }
+            let page = S3ListParser.listing(data)
+            files += page.listing.items
+            skipped += page.listing.skippedUnsafeCount
+            complete = complete && page.listing.complete
+            token = page.next
+            if let token, !seen.insert(token).inserted || files.count >= limit || seen.count >= limit / 100 + 100 {
+                complete = false
+                break
+            }
+        } while token != nil
+        if files.count > limit { files.removeLast(files.count - limit); complete = false }
+        return RemoteListing(flat: files, under: root, skipped: skipped, complete: complete)
+    }
 
     /// Path-style: endpoint/bucket/key — works with AWS and S3-compatible stores.
     public func url(key: String, query: [(String, String)] = []) -> URL {

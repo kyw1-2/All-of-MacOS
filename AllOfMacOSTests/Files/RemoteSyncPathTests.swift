@@ -344,6 +344,75 @@ final class RemoteSyncPathTests: XCTestCase {
         XCTAssertEqual(plan.held, ["keep.txt"])
     }
 
+    // MARK: 9.2 (re-review 11-10): fewer steps, the same listing
+
+    func testAFlatListIsHeldToWhatTheWalkIsHeldTo() async throws {
+        let tree = ["/chosen": [item("/chosen/b", folder: true), item("/chosen/a.txt")],
+                    "/chosen/b": [item("/chosen/b/c", folder: true), item("/chosen/b/d.txt")],
+                    "/chosen/b/c": [item("/chosen/b/c/e.txt")]]
+        let walked = try await ListingStub(tree: tree, reads: Reads()).listRecursively("/chosen")
+        let files = tree.values.joined().filter { !$0.isFolder }
+        let flat = RemoteListing(flat: Array(files), under: "/chosen")
+        XCTAssertEqual(Set(flat.items.keys), Set(walked.items.keys))
+        XCTAssertTrue(flat.complete)
+        XCTAssertFalse(RemoteListing(flat: Array(files), under: "/chosen", complete: false).complete)
+
+        // A name that is a file and a folder, and a folder spelled in two ways.
+        let mixed = RemoteListing(flat: [item("/chosen/a"), item("/chosen/a/b"), item("/chosen/c/d")], under: "/chosen")
+        XCTAssertEqual(Array(mixed.items.keys), ["c/d"])
+        XCTAssertEqual(mixed.skippedUnsafeCount, 2)
+        XCTAssertFalse(mixed.complete)
+        let spelled = RemoteListing(flat: [item("/chosen/e\u{301}/x"), item("/chosen/\u{e9}/y"), item("/chosen/z")], under: "/chosen")
+        XCTAssertEqual(Array(spelled.items.keys), ["z"])
+        XCTAssertFalse(spelled.complete)
+        // Two rows of one file that say different things, one outside, one unsafe.
+        var other = item("/chosen/f")
+        other.size = 9
+        let rows = RemoteListing(flat: [item("/chosen/f"), other, item("/elsewhere/g"), item("/chosen/../h"), item("/chosen/i")], under: "/chosen")
+        XCTAssertEqual(Array(rows.items.keys), ["i"])
+        XCTAssertEqual(rows.skippedUnsafeCount, 4)
+    }
+
+    func testSeveralFoldersAreAskedForAtATime() async throws {
+        let names = (0..<12).map { "f\($0)" }
+        var tree = ["/chosen": names.map { item("/chosen/\($0)", folder: true) }]
+        for name in names { tree["/chosen/\(name)"] = [item("/chosen/\(name)/file")] }
+        let crowd = Crowd()
+        let client = CrowdedStub(tree: tree, crowd: crowd)
+        let listing = try await client.listRecursively("/chosen")
+        XCTAssertEqual(listing.items.count, 12)
+        XCTAssertTrue(listing.complete)
+        let most = await crowd.most
+        XCTAssertEqual(most, 4)
+        let cut = try await client.listRecursively("/chosen", limit: 5)
+        XCTAssertEqual(cut.items.count, 5)
+        XCTAssertFalse(cut.complete)
+    }
+
+    private actor Crowd {
+        private(set) var most = 0
+        private var inside = 0
+        func enter() { inside += 1; most = max(most, inside) }
+        func leave() { inside -= 1 }
+    }
+
+    private struct CrowdedStub: RemoteClient {
+        let tree: [String: [RemoteItem]]
+        let crowd: Crowd
+        var simultaneousListings: Int { 4 }
+
+        func list(_ path: String) async throws -> [RemoteItem] {
+            await crowd.enter()
+            try await Task.sleep(for: .milliseconds(30))
+            await crowd.leave()
+            return tree[path] ?? []
+        }
+        func download(_ path: String, to local: URL) async throws {}
+        func upload(_ local: URL, to path: String) async throws {}
+        func delete(_ path: String) async throws {}
+        func makeFolder(_ path: String) async throws {}
+    }
+
     private func item(_ path: String, folder: Bool = false) -> RemoteItem {
         RemoteItem(path: path, name: "ignored display name", isFolder: folder, size: 1, modified: nil)
     }
