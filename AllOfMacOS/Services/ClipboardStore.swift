@@ -1824,16 +1824,19 @@ final class ClipboardStore: ObservableObject {
         return await ClipboardImageText.recognize(imageData: data)
     }
 
+    private var nextImageToIndex: ClipboardEntry? {
+        entries.first { $0.kind == .image && $0.recognizedImageDigest == nil && imageWork[$0.id]?.attempted != true }
+    }
+
+    /// 9.2: only when a picture waits. Every copied text told the history's
+    /// views twice that pictures are, and aren't, being read.
     private func scheduleImageIndexing() {
-        guard indexingTask == nil else { return }
+        guard indexingTask == nil, nextImageToIndex != nil else { return }
         indexingTask = Task { [weak self] in
             guard let self else { return }
             indexingImages = true
             defer { indexingImages = false; indexingTask = nil }
-            while !Task.isCancelled,
-                  let entry = entries.first(where: {
-                      $0.kind == .image && $0.recognizedImageDigest == nil && self.imageWork[$0.id]?.attempted != true
-                  }) {
+            while !Task.isCancelled, let entry = nextImageToIndex {
                 let work = workForImage(entry)
                 work.attempted = true
                 guard let recognition = await recognizeImage(entry, work: work),

@@ -194,6 +194,7 @@
 - Saving a recording under another name copies it in the background.
 - The clipboard is looked at every three seconds while nobody uses the Mac or its screen is off or locked, not twice a second. A copy with ⌘C is still read at once.
 - A clipboard setting is saved by itself; the whole encrypted history was written again with each one. Excluded Apps are kept when you leave the field, and Return begins a new line in it.
+- Copying a text draws the clipboard’s views once, not three times.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
