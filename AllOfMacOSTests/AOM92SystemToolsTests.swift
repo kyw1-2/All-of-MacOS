@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import AllOfMacOS
 @testable import AOMCore
@@ -22,5 +23,27 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertEqual(result(1, "0:58: execution error: mdutil: no index on /. (3)\n"), .failed("mdutil: no index on /."))
         XCTAssertEqual(result(1, ""), .failed("macOS refused the request."))
         XCTAssertEqual(result(15, "", timedOut: true), .failed("Stopped after an hour without an answer."))
+    }
+
+    /// 11-14: the list of connections is published for an open window only, and once.
+    @MainActor func testConnectionsArePublishedForAnOpenWindow() {
+        let map = ConnectionMap()
+        let row = ConnectionMap.ProcessRow(name: "Safari", pid: 7, connections: [.init(proto: "tcp4", local: "a", remoteHost: "1.2.3.4", remotePort: "443", state: "")])
+        var changes = 0
+        let token = map.objectWillChange.sink { changes += 1 }
+        map.take([row])
+        XCTAssertTrue(map.processes.isEmpty)
+        XCTAssertEqual(changes, 0)
+        map.startViewing()
+        defer { map.stopViewing() }
+        map.take([row])
+        map.take([row])
+        XCTAssertEqual(map.processes, [row])
+        XCTAssertEqual(changes, 1)
+        map.take(nil)
+        map.take(nil)
+        XCTAssertEqual(changes, 2, "a problem is said once")
+        XCTAssertEqual(map.processes, [row])
+        token.cancel()
     }
 }

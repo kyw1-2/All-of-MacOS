@@ -343,6 +343,7 @@
 - A typed key costs less when you use text expansion or key sequences: AOM knows which kinds there are, and asks once which app is in front.
 - Linear mouse motion hears a mouse being plugged in or out. AOM looked at every input device, and saved what it found twice, each time it came to the front.
 - Finding a menu item by its name, for tab gestures and Emoji & Symbols, prepares the names in all languages once a menu instead of once an item.
+- Alert When an App Connects Somewhere New looks every 30 seconds instead of every 10 and draws nothing while its window is closed.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

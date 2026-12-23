@@ -9,12 +9,14 @@ import AppKit
 /// lists and alerts instead, and quits the app on request.
 ///
 /// The window refreshes every 3 s while open. "Alert on new connections"
-/// reads every 10 s and shows a HUD for a process reaching an address it
+/// reads every 30 s and shows a HUD for a process reaching an address it
 /// hadn't reached since watching began; it is off by default.
 @MainActor
 final class ConnectionMap: ObservableObject {
     static let shared = ConnectionMap()
     static let watchKey = "AOMConnectionAlerts"
+    /// 9.2 (re-review 11-14): it was 10 s, a new process 8,640 times a day.
+    static let watchInterval: TimeInterval = 30
 
     struct Connection: Hashable, Identifiable {
         var proto: String
@@ -43,6 +45,7 @@ final class ConnectionMap: ObservableObject {
         let remote: String
     }
 
+    /// Kept up to date while the window is open.
     @Published private(set) var processes: [ProcessRow] = []
     @Published private(set) var events: [Event] = []
     @Published private(set) var problem: String?
@@ -73,8 +76,13 @@ final class ConnectionMap: ObservableObject {
         if watches, !PresetManager.isRunningTests, !PresetManager.isUIPreview {
             guard watchTimer == nil else { return }
             known = nil
-            let timer = Timer(timeInterval: 10, repeats: true) { _ in MainActor.assumeIsolated { ConnectionMap.shared.refresh() } }
-            timer.tolerance = 2
+            let timer = Timer(timeInterval: Self.watchInterval, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    // The open window reads more often than this.
+                    if ConnectionMap.shared.viewTimer == nil { ConnectionMap.shared.refresh() }
+                }
+            }
+            timer.tolerance = 5
             RunLoop.main.add(timer, forMode: .common)
             watchTimer = timer
             refresh()
@@ -104,19 +112,26 @@ final class ConnectionMap: ObservableObject {
             await MainActor.run {
                 let map = ConnectionMap.shared
                 map.reading = false
-                guard let parsed else { map.problem = "nettop didn't answer"; return }
-                map.problem = nil
-                map.processes = parsed.map { process in
+                map.take(parsed?.map { process in
                     var named = process
                     if let app = NSRunningApplication(processIdentifier: pid_t(process.pid)), let name = app.localizedName { named.name = name }
                     return named
-                }
-                map.noticeNew()
+                })
             }
         }
     }
 
-    private func noticeNew() {
+    /// What was read; nil when nettop didn't answer. The list is published for
+    /// an open window only, and nothing when it is the same.
+    func take(_ read: [ProcessRow]?) {
+        let problem = read == nil ? "nettop didn't answer" : nil
+        if problem != self.problem { self.problem = problem }
+        guard let read else { return }
+        if viewTimer != nil, read != processes { processes = read }
+        noticeNew(read)
+    }
+
+    private func noticeNew(_ processes: [ProcessRow]) {
         guard watchTimer != nil else { return }
         let pairs = Self.pairs(processes)
         guard let known else { self.known = pairs; return }

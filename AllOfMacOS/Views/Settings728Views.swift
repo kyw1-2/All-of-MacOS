@@ -108,7 +108,7 @@ struct ConnectionAlertsSettingsView: View {
                 Button("2FA Codes…") { AOMFileToolsLauncher.twoFactorCodes() }
                 Button("Linked Items…") { AOMFileToolsLauncher.linkedItems() }
             }
-            AOMFootnote("Checked every 10 s; AOM shows the app and offers Quit", detail: "Checked every 10 seconds with nettop. AOM can't block a connection; it shows the app and offers Quit.")
+            AOMFootnote("Checked every 30 s; AOM shows the app and offers Quit", detail: "Checked every 30 seconds with nettop. AOM can't block a connection; it shows the app and offers Quit.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
         .padding()
