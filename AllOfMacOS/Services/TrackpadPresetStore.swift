@@ -128,10 +128,23 @@ final class TrackpadPresetStore {
             catch { self.context.rollback(); trackpadStoreLog.error("Trackpad database save failed: \(error.localizedDescription, privacy: .public)") }
         }
     }
+    /// Saved with the graph it is of, in the store's own metadata.
+    private static let digestKey = "AOMPresetDigest"
+    /// How often the graph was written (tests).
+    private(set) var replacements = 0
+
     private func replace(_ preset: Preset) throws {
+        let data = try PresetCodec.encode(preset)
+        // 9.2: the preset that is in there already, as it is at every launch.
+        let digest = data.sha256Hex
+        guard let coordinator = context.persistentStoreCoordinator, let store = coordinator.persistentStores.first else { return }
+        let kept = coordinator.metadata(for: store)
+        let gestures = preset.triggers.filter { if case .trackpadGesture = $0.input { return true } else { return false } }.count
+        if kept[Self.digestKey] as? String == digest,
+           (try? context.count(for: NSFetchRequest<NSManagedObject>(entityName: "GestureBinding"))) == gestures { return }
         // Validate before changing the existing graph. A transaction either
         // replaces all app/gesture/action rows or keeps the previous snapshot.
-        _ = try PresetCodec.decode(PresetCodec.encode(preset))
+        _ = try PresetCodec.decode(data)
         do {
             for old in try context.fetch(NSFetchRequest<NSManagedObject>(entityName: "TrackpadPreset")) { context.delete(old) }
             func insert(_ name: String) -> NSManagedObject { NSEntityDescription.insertNewObject(forEntityName: name, into: context) }
@@ -160,11 +173,16 @@ final class TrackpadPresetStore {
                     action.setValue(try encoder.encode(params), forKey: "parameters")
                 }
             }
+            coordinator.setMetadata(kept.merging([Self.digestKey: digest]) { $1 }, for: store)
             try context.save()
+            replacements += 1
             // 7.27: the saved objects leave the context's row cache (each save
             // kept another full copy of every gesture and action in memory).
             context.reset()
-        } catch { context.rollback(); context.reset(); throw error }
+        } catch {
+            coordinator.setMetadata(kept, for: store)
+            context.rollback(); context.reset(); throw error
+        }
     }
     func load() throws -> Preset? {
         try context.performAndWait {

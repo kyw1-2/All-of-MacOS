@@ -134,6 +134,7 @@
 - Folder Sizes keeps far less in memory: what is too small to see in the map is summed as it is read, each item holds its name and not a whole address, and closing the sheet lets go of the map.
 - An automation that presses a button in another app no longer stops AOM until the dialog that button opens is closed.
 - An automation with a condition on the window’s title waits a fifth of a second at most for an app that hangs, not several seconds for each step.
+- AOM starts sooner: it waited for its trackpad database to be written anew at every launch, with what was in it already. The database is written when an automation changed.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

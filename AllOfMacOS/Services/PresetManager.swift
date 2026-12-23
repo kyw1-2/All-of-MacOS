@@ -133,10 +133,13 @@ class PresetManager {
     private var saveGeneration = 0
 
     private let presetsDirectory: URL
+    /// Opened by the first save, or by a launch that can't read the preset.
     private lazy var trackpadStore: TrackpadPresetStore? = {
+        opensStore = true
         do { return try TrackpadPresetStore(url: presetsDirectory.appendingPathComponent("trackpad-v1.sqlite")) }
         catch { presetLog.error("Trackpad database unavailable: \(error.localizedDescription, privacy: .public)"); return nil }
     }()
+    private var opensStore = false
     private var masterPresetURL: URL {
         presetsDirectory.appendingPathComponent("master_preset.json")
     }
@@ -661,11 +664,7 @@ class PresetManager {
         return report
     }
 
-    static func loadPreset() -> Preset? {
-        let manager = PresetManager()
-        defer { manager.flushPendingWrites() }
-        return manager.loadPreset()
-    }
+    static func loadPreset() -> Preset? { PresetManager().loadPreset() }
 
     func loadPreset() -> Preset? {
         flushPendingWrites()
@@ -685,10 +684,10 @@ class PresetManager {
     }
 
     private func readPreset() -> Preset? {
-        if let data = try? Data(contentsOf: masterPresetURL), let preset = try? PresetCodec.decode(data) {
-            trackpadStore?.saveAsync(preset)
-            return preset
-        }
+        // 9.2: reading is reading. The trackpad database was written anew from
+        // the preset just read, and launch waited for it on the main thread;
+        // the save that follows a launch does that, in the background.
+        if let data = try? Data(contentsOf: masterPresetURL), let preset = try? PresetCodec.decode(data) { return preset }
         // 3.4.0 audit: a master preset that exists but cannot be read (a newer
         // AOM's file, or damage) is copied aside before anything else is
         // tried. Until then it was kept only when the database had a copy;
@@ -736,7 +735,7 @@ class PresetManager {
         pendingLock.unlock()
         persistenceQueue.sync {
             if let pending { persist(pending.preset, createBackup: pending.backup) }
-            trackpadStore?.flushPendingWrites()
+            if opensStore { trackpadStore?.flushPendingWrites() }
         }
     }
 

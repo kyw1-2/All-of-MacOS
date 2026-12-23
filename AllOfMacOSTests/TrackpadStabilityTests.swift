@@ -41,6 +41,39 @@ final class TrackpadStabilityTests: XCTestCase {
         let reopened = try TrackpadPresetStore(url: url)
         XCTAssertEqual(try reopened.load()?.triggers, preset.triggers)
     }
+    /// 9.2 (re-review 14-1).
+    func testAnUnchangedPresetIsNotWrittenAgain() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("trackpad.sqlite")
+        let preset = fixture()
+        var store: TrackpadPresetStore? = try TrackpadPresetStore(url: url)
+        try store?.save(preset)
+        try store?.save(preset)
+        XCTAssertEqual(store?.replacements, 1)
+        store = nil
+        // The next launch, with the preset as it was read back.
+        let again = try PresetCodec.decode(PresetCodec.encode(preset))
+        let reopened = try TrackpadPresetStore(url: url)
+        try reopened.save(again)
+        XCTAssertEqual(reopened.replacements, 0)
+        XCTAssertEqual(try reopened.load()?.triggers, preset.triggers)
+        var changed = again
+        changed.triggers.removeFirst()
+        try reopened.save(changed)
+        XCTAssertEqual(reopened.replacements, 1)
+        XCTAssertEqual(try reopened.load()?.triggers, changed.triggers)
+    }
+    func testReadingThePresetOpensNoDatabase() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let preset = fixture()
+        try PresetCodec.encode(preset).write(to: dir.appendingPathComponent("master_preset.json"))
+        XCTAssertEqual(PresetManager(directory: dir).loadPreset()?.triggers, preset.triggers)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["master_preset.json"])
+    }
     func testMalformedDatabasePositionsAndShortcutCodesThrowInsteadOfCrashing() throws {
         for statement in ["UPDATE ZGESTUREBINDING SET ZPOSITION = -1",
                           "UPDATE ZACTIONSHORTCUT SET ZKEYCODE = 65536",
