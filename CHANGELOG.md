@@ -197,6 +197,7 @@
 - Copying a text draws the clipboard’s views once, not three times.
 - Tagging, untagging and undoing it for many clips draws the clipboard once, not once for each clip.
 - Reading the text of a copied picture for the clipboard’s search leaves the fast cores to what you are doing, and doesn’t work out where every word is.
+- Reading the text of a copied picture file unpacks it in the background.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

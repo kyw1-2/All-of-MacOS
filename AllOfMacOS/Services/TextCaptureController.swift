@@ -171,28 +171,13 @@ final class TextCaptureController {
 
     // MARK: - Clipboard image
 
-    /// The first image on `pasteboard`: image data, or an image file URL.
-    static func clipboardImage(from pasteboard: NSPasteboard) -> CGImage? {
-        if let urls = pasteboard.readObjects(forClasses: [NSURL.self],
-                                             options: [.urlReadingFileURLsOnly: true]) as? [URL] {
-            for url in urls {
-                // 7.27: at most 200 MB and 100 MP, and decoded no larger than
-                // OCR needs (8192 px), so a huge file cannot exhaust memory.
-                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-                guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image),
-                      values?.isRegularFile == true, (values?.fileSize ?? .max) <= 200_000_000,
-                      let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-                      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                      let width = properties[kCGImagePropertyPixelWidth] as? Int,
-                      let height = properties[kCGImagePropertyPixelHeight] as? Int,
-                      width > 0, height > 0, Int64(width) * Int64(height) <= 100_000_000,
-                      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceThumbnailMaxPixelSize: min(8192, max(width, height)),
-                        kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { continue }
-                return image
-            }
+    /// The first image on `pasteboard`: image data, or an image file URL. The
+    /// pasteboard is read here, a file and its picture off the main thread
+    /// (9.2: up to 100 megapixels were unpacked on it).
+    static func clipboardImage(from pasteboard: NSPasteboard) async -> CGImage? {
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        if !urls.isEmpty, let image = await Task.detached(priority: .userInitiated, operation: { urls.lazy.compactMap(fileImage).first }).value {
+            return image
         }
         if let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
            let image = images.first {
@@ -206,10 +191,28 @@ final class TextCaptureController {
         return nil
     }
 
+    private nonisolated static func fileImage(_ url: URL) -> CGImage? {
+        // 7.27: at most 200 MB and 100 MP, and decoded no larger than OCR
+        // needs (8192 px), so a huge file cannot exhaust memory.
+        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image),
+              values?.isRegularFile == true, (values?.fileSize ?? .max) <= 200_000_000,
+              let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, Int64(width) * Int64(height) <= 100_000_000 else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: min(8192, max(width, height)),
+            kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+    }
+
     /// "Capture Text from Clipboard Image".
     func captureFromClipboardImage(revision: Int) async {
         guard !ScreenLock.isLocked, clipboardUnchanged(since: revision) else { return }
-        guard let image = Self.clipboardImage(from: pasteboard) else {
+        guard let image = await Self.clipboardImage(from: pasteboard) else {
             GestureHUD.shared.show(title: "No Image on Clipboard", detail: "Copy an image or an image file first.")
             return
         }
