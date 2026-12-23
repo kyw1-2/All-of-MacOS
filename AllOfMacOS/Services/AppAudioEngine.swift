@@ -622,8 +622,11 @@ final class AppAudioEngine {
         // The direct path has no shared AirPlay sender: none is kept for it.
         let direct = AirPlayDirectStream.isEnabled()
         defer {
+            // 9.2: for a session, or an app that plays; any running app kept
+            // the sender of its output, with its 10 ms clock, for good.
+            let playing = apps.filter { snapshot.playingOwners.contains($0.pid) }.compactMap { snapshot.targetOutputUID(for: $0.bundleID) }
             let requested = Self.airPlayProcessingEnabled && !direct
-                ? Set(apps.compactMap { snapshot.targetOutputUID(for: $0.bundleID) })
+                ? Set(playing).union(sessions.values.map(\.outputUID))
                 : Set<String>()
             MainActor.assumeIsolated { SharedOutputRenderer.shared.releaseUnusedAirPlayOutputs(keeping: requested) }
         }

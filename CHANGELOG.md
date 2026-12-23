@@ -156,6 +156,7 @@
 - The panel, Today and Free Up Space share one reading of the Mac’s status and are drawn again when a figure they show changes. Each read the Mac for itself and was laid out anew every two seconds, for a second more of uptime.
 - A step of the volume and a mute ask the speaker off the main thread. It took some 30 questions for each step, and AOM waited while a HomePod or a Bluetooth headset answered.
 - Playing on a HomePod does less with each hundredth of a second of sound: some 20 counts that nothing had read since the diagnostics file went, and a record of the last 256 wake-ups for each output.
+- Without Direct Stream, what sends sound to a HomePod stops when no app of the mixer uses it. It kept its clock of a hundredth of a second going for as long as any app ran.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
