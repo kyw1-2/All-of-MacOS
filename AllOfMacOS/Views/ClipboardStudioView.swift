@@ -2264,7 +2264,7 @@ private struct ClipboardStudioCard: View, Equatable {
         .background(AOMColor.sunken)
     }
 
-    fileprivate static func isLikelyCode(_ text: String) -> Bool {
+    nonisolated fileprivate static func isLikelyCode(_ text: String) -> Bool {
         ["func ", "struct ", "class ", "import ", "const ", "var ", "let ", "def ", "return ", "{", "}"].contains { text.contains($0) }
     }
 }
@@ -2316,14 +2316,14 @@ extension ClipboardStudioCard {
             }
         }
 
-        private func textPreview(_ snippet: String, full: String, code: Bool) -> Text {
+        private func textPreview(_ snippet: ClipboardSnippet) -> Text {
             if !large, !query.isEmpty, !ClipboardPanelState.asksForMeaning(query) {
                 let search = ClipboardSearchQuery(query)
                 if !search.highlightValues.isEmpty {
-                    return Text(search.highlighted(full, limit: 280))
+                    return Text(search.highlighted(entry.text ?? entry.previewText, limit: 280))
                 }
             }
-            return code ? Text(ClipboardCodeHighlighter.attributed(snippet)) : Text(verbatim: snippet)
+            return snippet.isCode ? Text(snippet.colored) : Text(verbatim: snippet.text)
         }
 
         @ViewBuilder private var kindContent: some View {
@@ -2395,20 +2395,19 @@ extension ClipboardStudioCard {
                 .padding(AOMSpace.x2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .text:
-                let full = entry.text ?? entry.previewText
-                let text = String(full.prefix(large ? 16000 : 280))
-                let code = ClipboardStudioCard.isLikelyCode(text)
-                let prominent = !large && !code && ClipboardCardSnippet.isShort(text)
+                let snippet = ClipboardSnippet.of(entry, limit: large ? 16_000 : 280)
+                let code = snippet.isCode
+                let prominent = !large && !code && snippet.isShort
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     if prominent {
-                        textPreview(text, full: full, code: false)
+                        textPreview(snippet)
                             .font(AOMFont.title)
                             .lineLimit(3)
                             .multilineTextAlignment(.center)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        textPreview(text, full: full, code: code)
+                        textPreview(snippet)
                             .aomText(code ? (large ? AOMFont.body : AOMFont.callout).monospaced() : AOMFont.body, AOMColor.text)
                             .lineSpacing(AOMSpace.x0_5)
                             .lineLimit(large ? nil : 6)
@@ -2423,7 +2422,7 @@ extension ClipboardStudioCard {
                                 }
                             }
                     }
-                    if large, full.prefix(16001).count > 16000 {
+                    if large, snippet.isCut {
                         Text("Preview shortened. Copy includes the full text.")
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
@@ -2433,6 +2432,41 @@ extension ClipboardStudioCard {
             }
         }
 
+    }
+}
+
+/// The start of a text clip as a card or the detail shows it: cut, told from
+/// code and colored once for each content. 9.2 (re-review 04-15): the detail
+/// did that for 16,000 characters at every pass of the page.
+@MainActor
+final class ClipboardSnippet {
+    let text: String
+    let isCut: Bool
+    let isCode: Bool
+    let isShort: Bool
+    private(set) lazy var colored = ClipboardCodeHighlighter.attributed(text)
+
+    init(_ full: String, limit: Int) {
+        let end = full.index(full.startIndex, offsetBy: limit, limitedBy: full.endIndex) ?? full.endIndex
+        text = String(full[..<end])
+        isCut = end < full.endIndex
+        isCode = ClipboardStudioCard.isLikelyCode(text)
+        isShort = ClipboardCardSnippet.isShort(text)
+    }
+
+    private static let known: NSCache<NSString, ClipboardSnippet> = {
+        let cache = NSCache<NSString, ClipboardSnippet>()
+        cache.countLimit = 300
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
+
+    static func of(_ entry: ClipboardEntry, limit: Int) -> ClipboardSnippet {
+        let key = "\(entry.contentVersion.uuidString):\(limit)" as NSString
+        if let snippet = known.object(forKey: key) { return snippet }
+        let snippet = ClipboardSnippet(entry.text ?? entry.previewText, limit: limit)
+        known.setObject(snippet, forKey: key, cost: snippet.text.utf8.count)
+        return snippet
     }
 }
 

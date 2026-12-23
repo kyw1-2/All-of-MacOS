@@ -51,6 +51,22 @@ final class ClipboardBoardChromeTests: XCTestCase {
         XCTAssertTrue(ClipboardStudioDrag.provider(for: entry).registeredTypeIdentifiers.isEmpty)
     }
 
+    /// Re-review 04-15: a clip's preview is cut and told from code once.
+    func testASnippetIsMadeOncePerContent() {
+        var entry = ClipboardEntry(title: "Code", text: "let a = 1\nreturn a", items: [])
+        let first = ClipboardSnippet.of(entry, limit: 280)
+        XCTAssertTrue(first.isCode)
+        XCTAssertFalse(first.isCut)
+        XCTAssertTrue(ClipboardSnippet.of(entry, limit: 280) === first)
+        XCTAssertFalse(ClipboardSnippet.of(entry, limit: 9) === first)
+        XCTAssertTrue(ClipboardSnippet.of(entry, limit: 9).isCut)
+        entry.text = "Hello"
+        entry.contentRevision = UUID()
+        XCTAssertEqual(ClipboardSnippet.of(entry, limit: 280).text, "Hello")
+        XCTAssertTrue(ClipboardSnippet.of(entry, limit: 280).isShort)
+        XCTAssertFalse(ClipboardSnippet("한글과 글", limit: 5).isCut, "exactly as long")
+    }
+
     func testDefaultTitlesDescribeTheKindWithoutOverwritingUserLabels() {
         var entry = ClipboardEntry(title: "Hello", text: "Hello\nworld", items: [])
         XCTAssertEqual(ClipboardCardTitle.header(entry, concealed: false), "Text")
