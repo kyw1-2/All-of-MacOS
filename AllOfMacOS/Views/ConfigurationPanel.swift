@@ -454,6 +454,7 @@ struct ActionConfigView: View {
     @State private var applicationName: String
     @State private var recordedShortcut: KeyboardShortcut?
     @State private var showsLabel: Bool
+    @State private var typing = AOMTypingSave()
 
     init(keyboardMonitor: KeyboardMonitor, trigger: Trigger, action: TriggerAction, runStep: @escaping () -> Void) {
         self.runStep = runStep
@@ -487,6 +488,7 @@ struct ActionConfigView: View {
             runButton
             Spacer(minLength: 0)
         }
+        .onDisappear { typing.now() }
     }
 
     @ViewBuilder
@@ -695,7 +697,7 @@ struct ActionConfigView: View {
                 TextEditor(text: $text)
                     .font(AOMFont.mono)
                     .aomTextWell()
-                    .onChange(of: text) { _, newValue in saveAction { $0.parameters.text = newValue } }
+                    .onChange(of: text) { _, newValue in typing.soon { saveAction { $0.parameters.text = newValue } } }
                     .aomRowInset()
             }
             TypeTextKeychainEditor(trigger: trigger, action: action, typedText: $text) { modify in saveAction(modify) }
@@ -724,7 +726,7 @@ struct ActionConfigView: View {
                 .font(AOMFont.mono)
                 .aomTextWell(minHeight: AOMSize.rowDetail * 2 + AOMSpace.x4)
                 .onChange(of: scriptContent) { _, newValue in
-                    saveAction { $0.parameters.scriptContent = newValue }
+                    typing.soon { saveAction { $0.parameters.scriptContent = newValue } }
                 }
                 .aomRowInset()
             AOMSettingRow("Output variable", detail: "Optional, up to 55 characters") {
@@ -989,6 +991,8 @@ struct ActionConfigView: View {
         }
     }
     private func saveAction(_ modify: (inout TriggerAction) -> Void) {
+        // What was typed comes first: text moved to the Keychain must not return.
+        typing.now()
         var updated = ActionTree.rows(appState.currentPreset.triggers.first { $0.id == trigger.id }?.actions ?? []).first { $0.id == action.id }?.action ?? action
         modify(&updated)
         appState.updateAction(in: trigger, action: updated)

@@ -62,10 +62,7 @@ struct ParityActionForm: View {
             }
             note("Lists the input sources enabled in Keyboard settings.")
         case .setSoundInput:
-            AOMPopUp("Input", selection: string(\.audioInputUID, default: "")) {
-                Text("Choose…").tag("")
-                ForEach(AudioOutputService.inputDevices()) { Text($0.name).tag($0.uid) }
-            }
+            ActionDevicePicker(title: "Input", none: "Choose…", isInput: true, uid: string(\.audioInputUID, default: ""))
         case .toggleDisplayMirroring:
             note("Mirrors every display to the main display, or turns mirroring off. Needs two or more displays.")
         case .setDisplayInputSource:

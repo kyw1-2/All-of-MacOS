@@ -502,7 +502,10 @@ class AppState: ObservableObject {
 
     /// Edits that still wait for that moment take effect now. A test run asks
     /// for it: an automation that changes is stopped where it is.
-    func applyEdits() { if monitorRefresh != nil { refreshMonitors() } }
+    func applyEdits() {
+        AOMTypingSave.allNow()
+        if monitorRefresh != nil { refreshMonitors() }
+    }
 
     func refreshMonitors(force: Bool = false) {
         monitorRefresh?.cancel()
@@ -691,6 +694,8 @@ class AppState: ObservableObject {
     /// is returned, when the snapshot cannot be written.
     private func replaceCurrentPreset(with preset: Preset, reason: String, rollingBackup: Bool, failure: String,
                                       settings defaults: UserDefaults = .standard, protecting: URL? = nil) -> URL? {
+        // What is being typed belongs to the preset that goes.
+        AOMTypingSave.allNow()
         guard let kept = presetManager.snapshotBeforeReplacing(currentPreset, reason: reason, settings: defaults,
                                                                protecting: protecting) else {
             presetOperationReporter(failure, "A copy of the current automations could not be kept in the backup folder "

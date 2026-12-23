@@ -134,6 +134,8 @@
 - While you edit an automation, its triggers are registered once, a moment after the last change. Each letter and each step of a slider had all automations sorted, copied and compared six times.
 - Save Clipboard Contents and the steps that read a selection by pressing ⌘C copy the clipboard in the background, so a large picture on it, or an app that makes its data late, no longer holds AOM. A copy over 16 MB is let go once it was restored.
 - Adding an action to the favorites, or removing it, shows in Browse Actions at once.
+- Typing a long text or script into a step stays quick: it is saved 0.3 seconds after the last letter, and before any click, ⌘ key, test run or change of preset. A step's slider is saved when you let it go. The voice, output and input menus say "Not connected" or "Not installed" for a choice this Mac doesn't have now, where they were blank.
+- After you turn a Mission Control shortcut on in System Settings, the step that needs it says so when you come back.
 
 **Files**
 

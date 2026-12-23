@@ -95,4 +95,29 @@ final class AOM92AutomationTests: XCTestCase {
         }
         XCTAssertEqual(builder.tally, MacroRecording.Tally(clicks: 2, keys: 1, texts: 2))
     }
+
+    // MARK: 13-14: typing is saved when it rests
+
+    func testTypingIsSavedOnceWhenItRests() async {
+        var saved: [String] = []
+        let typing = AOMTypingSave()
+        for text in ["h", "he", "hey"] { typing.soon(after: 0.02) { saved.append(text) } }
+        XCTAssertTrue(AOMTypingSave.isWaiting)
+        XCTAssertEqual(saved, [])
+        for _ in 0..<100 where saved.isEmpty { try? await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(saved, ["hey"])
+        XCTAssertFalse(AOMTypingSave.isWaiting)
+    }
+
+    func testWhateverComesNextFindsTheText() {
+        var saved: [String] = []
+        let typing = AOMTypingSave()
+        typing.soon(after: 60) { saved.append("one"); typing.now() }
+        AOMTypingSave.allNow()
+        XCTAssertEqual(saved, ["one"], "saved at once, and once")
+        AOMTypingSave().soon(after: 60) { saved.append("two") }
+        AOMTypingSave.allNow()
+        XCTAssertEqual(saved, ["one", "two"], "also of an editor that is gone")
+        XCTAssertFalse(AOMTypingSave.isWaiting)
+    }
 }

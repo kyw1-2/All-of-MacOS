@@ -211,12 +211,9 @@ struct ActionParameterForm: View {
 
     @ViewBuilder
     private var levelForm: some View {
-        let p = action.parameters
         let isVolume = action.actionType == .setVolume
-        Slider(value: doubleBinding(\.levelPercent, default: isVolume ? 50 : 70), in: 0...100, step: 1) {
-            Text(isVolume ? "Volume" : "Brightness")
-        } minimumValueLabel: { Text("0") } maximumValueLabel: { Text("100") }
-        Text("\(Int(p.levelPercent ?? (isVolume ? 50 : 70))) %").font(AOMFont.callout.monospacedDigit())
+        ActionSlider(title: isVolume ? "Volume" : "Brightness", saved: action.parameters.levelPercent ?? (isVolume ? 50 : 70),
+                     range: 0...100, step: 1, ends: (low: "0", high: "100"), words: { "\(Int($0)) %" }) { value in save { $0.parameters.levelPercent = value } }
         footnote(isVolume ? "Unmutes the output when raising from 0."
                           : "Uses the display under the pointer. Displays without a hardware control get a software dim that never goes fully black.")
     }
@@ -229,10 +226,7 @@ struct ActionParameterForm: View {
             numberRow("Volume (%)", \.levelPercent, default: 100, range: 0...200)
         }
         if action.actionType == .setAppAudioOutput {
-            AOMPopUp("Output", selection: stringBinding(\.audioOutputUID, default: "")) {
-                Text("System Default").tag("")
-                ForEach(AudioOutputService.devices()) { Text($0.name).tag($0.uid) }
-            }
+            ActionDevicePicker(title: "Output", none: "System Default", uid: stringBinding(\.audioOutputUID, default: ""))
         }
         footnote("Settings are saved by application and also apply the next time the app plays audio.")
     }
@@ -339,21 +333,7 @@ struct ActionParameterForm: View {
     }
 
     private var hotKeyStatus: some View {
-        let number = action.parameters.desktopNumber ?? 1
-        let id = action.actionType.requiredHotKeyID(desktop: number)
-        let key = id.flatMap { SymbolicHotKeys.hotKey(id: $0, in: SymbolicHotKeys.load()) }
-        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            if let key {
-                AOMEditorNote(key.isEnabled ? "The system shortcut for this is on." : "The system shortcut for this is OFF, so this step will do nothing.",
-                              tone: key.isEnabled ? .success : .warning)
-                if !key.isEnabled {
-                    Button("Open Keyboard Settings") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
-                    }.controlSize(.small).help("Turn on the shortcut under Keyboard Shortcuts › Mission Control")
-                }
-            }
-            footnote("AOM presses the shortcut you set in System Settings › Keyboard › Keyboard Shortcuts › Mission Control, so it has to be enabled there.")
-        }
+        ActionHotKeyStatus(id: action.actionType.requiredHotKeyID(desktop: action.parameters.desktopNumber ?? 1))
     }
 
     private var customClick: some View {
@@ -397,10 +377,10 @@ struct ActionParameterForm: View {
                     in: 1...10_000, step: (p.scrollUnit ?? "lines") == "pixels" ? 10 : 1) {
                 Text("Amount \(abs(p.scrollAmount ?? 3)) \((p.scrollUnit ?? "lines") == "pixels" ? "px" : "lines")")
             }.accessibilityLabel("Scroll amount")
-            Slider(value: Binding(get: { Double(p.scrollDurationMs ?? 0) }, set: { value in save { $0.parameters.scrollDurationMs = Int(value) } }),
-                   in: 0...5000, step: 50) { Text("Duration") }
-            Text((p.scrollDurationMs ?? 0) == 0 ? "Instant" : "Spread over \(p.scrollDurationMs ?? 0) ms (speed)")
-                .font(AOMFont.callout.monospacedDigit())
+            ActionSlider(title: "Duration", saved: Double(p.scrollDurationMs ?? 0), range: 0...5000, step: 50,
+                         words: { $0 == 0 ? "Instant" : "Spread over \(Int($0)) ms (speed)" }) { value in
+                save { $0.parameters.scrollDurationMs = Int(value) }
+            }
         }
     }
 
@@ -421,8 +401,8 @@ struct ActionParameterForm: View {
                 AOMEditorNote("Nothing exists at this path.", tone: .warning)
             }
             if type == .playSoundFile {
-                Slider(value: doubleBinding(\.levelPercent, default: 100), in: 0...100, step: 1) { Text("Volume") }
-                Text("Volume \(Int(action.parameters.levelPercent ?? 100)) %").font(AOMFont.callout.monospacedDigit())
+                ActionSlider(title: "Volume", saved: action.parameters.levelPercent ?? 100, range: 0...100, step: 1,
+                             words: { "Volume \(Int($0)) %" }) { value in save { $0.parameters.levelPercent = value } }
             }
             footnote("A leading ~ is expanded. Missing files fail the step.")
         }
@@ -433,15 +413,9 @@ struct ActionParameterForm: View {
             ActionTextEditor(initial: action.parameters.text ?? "", label: "Text to speak") { value in
                 save { $0.parameters.text = value.isEmpty ? nil : value }
             }.id(action.id)
-            Slider(value: doubleBinding(\.speechRate, default: Double(AVSpeechUtteranceDefaultSpeechRate)), in: 0.1...1, step: 0.05) { Text("Rate") }
-            Text("Rate \(String(format: "%.2f", action.parameters.speechRate ?? Double(AVSpeechUtteranceDefaultSpeechRate)))")
-                .font(AOMFont.callout.monospacedDigit())
-            AOMPopUp("Voice", selection: stringBinding(\.speechVoiceID, default: "")) {
-                Text("System default").tag("")
-                ForEach(AVSpeechSynthesisVoice.speechVoices().sorted { $0.name < $1.name }, id: \.identifier) { voice in
-                    Text("\(voice.name) (\(voice.language))").tag(voice.identifier)
-                }
-            }
+            ActionSlider(title: "Rate", saved: action.parameters.speechRate ?? Double(AVSpeechUtteranceDefaultSpeechRate), range: 0.1...1,
+                         step: 0.05, words: { "Rate \(String(format: "%.2f", $0))" }) { value in save { $0.parameters.speechRate = value } }
+            ActionVoicePicker(voiceID: stringBinding(\.speechVoiceID, default: ""))
             footnote("Up to 5,000 characters.")
         }
     }
@@ -574,10 +548,11 @@ struct ActionParameterForm: View {
     }
 }
 
-/// A text editor that saves as you type without being rebuilt from the model on
-/// every keystroke (which would move the cursor).
+/// A text editor that saves when the typing rests, without being rebuilt from
+/// the model on every keystroke (which would move the cursor).
 struct ActionTextEditor: View {
     @State private var text: String
+    @State private var typing = AOMTypingSave()
     let label: String
     var monospaced = false
     let onChange: (String) -> Void
@@ -589,6 +564,7 @@ struct ActionTextEditor: View {
             .font(monospaced ? AOMFont.mono : AOMFont.body)
             .aomTextWell()
             .accessibilityLabel(label)
-            .onChange(of: text) { _, value in onChange(value) }
+            .onChange(of: text) { _, value in typing.soon { onChange(value) } }
+            .onDisappear { typing.now() }
     }
 }
