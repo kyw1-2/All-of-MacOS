@@ -71,22 +71,45 @@ final class BluetoothBatteries: ObservableObject {
     }
 
     enum Reason { case manual, connected(String), periodic }
+    /// A device that connected while the last one was being read about.
+    private var waiting: Reason?
 
     func refresh(reason: Reason = .manual) {
-        guard !reading, !PresetManager.isRunningTests else { return }
+        guard !PresetManager.isRunningTests else { return }
+        guard !reading else {
+            if case .connected = reason { waiting = reason }
+            return
+        }
+        // 9.2: with nothing connected there is no battery to read; the tool
+        // was started every ten minutes all the same.
+        if case .periodic = reason, !Self.isAnyConnected {
+            if devices.contains(where: \.connected) { devices = [] }
+            return
+        }
         reading = true
         Task.detached(priority: .utility) {
             let result = await AOMProcessRunner.run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"],
                                               timeout: 20, outputLimit: 4 << 20)
-            let parsed = result.succeeded ? Self.parse(result.stdout) : []
+            let parsed = result.succeeded ? Self.parse(result.stdout) : nil
             await MainActor.run {
                 let shared = BluetoothBatteries.shared
                 shared.reading = false
-                shared.lastRead = Date()
-                shared.devices = parsed
-                shared.react(to: reason)
+                // One that failed says nothing about the devices.
+                if let parsed {
+                    shared.lastRead = Date()
+                    shared.devices = parsed
+                    shared.react(to: reason)
+                }
+                if let next = shared.waiting {
+                    shared.waiting = nil
+                    shared.refresh(reason: next)
+                }
             }
         }
+    }
+
+    private static var isAnyConnected: Bool {
+        (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []).contains { $0.isConnected() }
     }
 
     private func react(to reason: Reason) {

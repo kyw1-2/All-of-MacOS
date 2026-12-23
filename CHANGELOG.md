@@ -177,6 +177,7 @@
 - A long dictation stays as quick as a short one: its capsule measures the words it shows, not all that was said, 10 to 30 times a second.
 - With dictation on fn, AOM hears of other keys only while you dictate and for 0.4 seconds after an fn. Every key pressed in any app woke it.
 - An app that plays through AOM costs less with each sample: where it goes is worked out once for a buffer, not for every one of 48,000 frames a second.
+- The batteries of Bluetooth devices are read every ten minutes while one is connected, and a device that connects during a reading gets its own.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
