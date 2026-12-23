@@ -419,6 +419,19 @@ enum CapturePreviewActions {
         }
     }
 
+    /// Beside the destination first, so that one that fails leaves what was there.
+    private nonisolated static func copy(_ source: URL, to destination: URL) throws {
+        guard source.standardizedFileURL != destination.standardizedFileURL else { return }
+        let temporary = destination.deletingLastPathComponent().appendingPathComponent(".aom-export-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try FileManager.default.copyItem(at: source, to: temporary)
+        if FileManager.default.fileExists(atPath: destination.path) {
+            _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
+        } else {
+            try FileManager.default.moveItem(at: temporary, to: destination)
+        }
+    }
+
     static func saveAs(_ entry: CaptureHistoryEntry, completion: @escaping (Bool) -> Void = { _ in }) {
         let panel = NSSavePanel()
         let isVideo = entry.kind == .videoRecording
@@ -432,27 +445,22 @@ enum CapturePreviewActions {
                 return
             }
             if isVideo {
-                do {
-                    guard let source = entry.playableVideoURL else {
-                        throw CaptureError.captureFailed("The recording is missing or could not be verified.")
-                    }
-                    if source.standardizedFileURL != destination.standardizedFileURL {
-                        let temporary = destination.deletingLastPathComponent()
-                            .appendingPathComponent(".aom-export-\(UUID().uuidString).mp4")
-                        defer { try? FileManager.default.removeItem(at: temporary) }
-                        try FileManager.default.copyItem(at: source, to: temporary)
-                        if FileManager.default.fileExists(atPath: destination.path) {
-                            _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
-                        } else {
-                            try FileManager.default.moveItem(at: temporary, to: destination)
+                let source = entry.playableVideoURL, id = entry.id
+                Task { @MainActor in
+                    do {
+                        guard let source else {
+                            throw CaptureError.captureFailed("The recording is missing or could not be verified.")
                         }
+                        // 9.2: off the main thread. A long recording saved to
+                        // another disk held AOM until it was copied.
+                        try await Task.detached(priority: .userInitiated) { try copy(source, to: destination) }.value
+                        CaptureHistory.shared.attachFile(destination, to: id)
+                        GestureHUD.shared.show(title: "Saved", detail: destination.lastPathComponent)
+                        completion(true)
+                    } catch {
+                        GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
+                        completion(false)
                     }
-                    CaptureHistory.shared.attachFile(destination, to: entry.id)
-                    GestureHUD.shared.show(title: "Saved", detail: destination.lastPathComponent)
-                    completion(true)
-                } catch {
-                    GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
-                    completion(false)
                 }
                 return
             }

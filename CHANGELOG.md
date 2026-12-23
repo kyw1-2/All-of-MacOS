@@ -191,6 +191,7 @@
 - Dragging a capture at 100 % moves the picture and nothing else on the Capture page.
 - The menu of a capture card opens without reading the apps for Open With and their icons; they are read when you open that submenu.
 - Editing a paste recipe tries it on the sample when you pause, not with every letter, and a clip’s menu doesn’t check the patterns of all your recipes each time.
+- Saving a recording under another name copies it in the background.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

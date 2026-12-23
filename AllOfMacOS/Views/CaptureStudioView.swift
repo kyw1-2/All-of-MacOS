@@ -2297,15 +2297,20 @@ private struct CaptureCard: View {
 
 /// A button on the card's hover plate: a soft fill on hover and press.
 private struct CaptureHoverActionStyle: ButtonStyle {
-    @State private var hovering = false
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(AOMColor.text.opacity(configuration.isPressed ? 0.12 : (hovering ? 0.07 : 0)),
-                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .aomPressDip(configuration.isPressed)
-            .onHover { hovering = $0 }
-            .aomAnimation(.hover, value: hovering)
+    private struct Face: View {
+        let configuration: Configuration
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .background(AOMColor.text.opacity(configuration.isPressed ? 0.12 : (hovering ? 0.07 : 0)),
+                            in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .aomPressDip(configuration.isPressed)
+                .onHover { hovering = $0 }
+                .aomAnimation(.hover, value: hovering)
+        }
     }
 
     /// "Quick Look (Space)" → "Quick Look".
