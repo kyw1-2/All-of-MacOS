@@ -45,6 +45,13 @@ final class AppAudioEngine {
         /// 7.28 (audio review P0-2): a muted app on the direct path: its
         /// `.muted` tap and nothing else (no aggregate, no IOProc).
         var muteOnly = false
+        /// 9.2: a local session with nothing to play: its app is muted, or
+        /// silent for a minute. No output is held for it; the tap stays, so
+        /// the app is never heard at its own level.
+        var isResting = false
+        /// Whether the capture's IO is started. A muted app needs none; for
+        /// a silent one macOS holds it until the app makes a sound.
+        var captures = false
         /// Direct path: when the app last played (idle detach).
         var lastPlayingAt = ProcessInfo.processInfo.systemUptime
         /// 8.10: sweeps in a row whose system tap list lacked this mute-only tap.
@@ -346,7 +353,7 @@ final class AppAudioEngine {
     /// What a session list looks like to the mixer: which apps, and on which
     /// path (7.28: whether a sweep changed anything worth a reload).
     static func sessionSignature(_ sessions: [pid_t: Session]) -> Set<String> {
-        Set(sessions.map { "\($0.key):\($0.value.isDirect ? "d" : ($0.value.muteOnly ? "m" : "q")):\($0.value.muted)" })
+        Set(sessions.map { "\($0.key):\($0.value.isDirect ? "d" : ($0.value.muteOnly ? "m" : ($0.value.isResting ? "r" : "q"))):\($0.value.muted)" })
     }
 
     /// Seconds between backstop sweeps. Playback edges and process-list
@@ -382,7 +389,7 @@ final class AppAudioEngine {
     private func runWatchdog(now: TimeInterval) {
         let running = controlSnapshot.runningOutput
         for session in Array(sessions.values) {
-            guard let capture = session.capture else { continue }
+            guard let capture = session.capture, !session.isResting else { continue }
             let playing = session.processIDs.contains { running.contains($0) }
             let activity = capture.activity
             guard let failure = session.watchdog.failure(playing: playing, capturing: activity.recent,
@@ -628,7 +635,7 @@ final class AppAudioEngine {
                 failAirPlay(session, message: message)
                 continue
             }
-            if let capture = session.capture {
+            if let capture = session.capture, !session.isResting {
                 // A live sender alone does not prove the tap can capture this
                 // app (for example, offloaded playback). Restore direct audio
                 // if an actively playing producer has no capture callbacks.
@@ -829,6 +836,18 @@ final class AppAudioEngine {
                 // A direct session renders on its device's clock: no output
                 // to move or restart, and an AirPlay device has no software gain.
                 if session.isDirect || session.muteOnly { continue }
+                if AudioEffectsIdlePolicy.shouldRest(local: localRoute, muted: muted, playing: appPlaying,
+                                                     idleSeconds: snapshot.takenAt - session.lastPlayingAt) {
+                    rest(session)
+                } else if session.isResting, appPlaying || !localRoute {
+                    // Its output comes back below, on the route it has now.
+                    wake(session)
+                }
+                if session.isResting {
+                    setCapture(session, on: !muted)
+                    if let route { session.outputUID = route.uid }
+                    continue
+                }
                 // A tap created after this snapshot was gathered is read here
                 // once; the next gather covers it.
                 let format = snapshot.queriedTaps.contains(session.tapID)
@@ -937,11 +956,64 @@ final class AppAudioEngine {
             }
         }
         for id in live where processListeners[id] == nil {
-            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.scheduleSync() }
+            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.playbackChanged(id) }
             if AudioObjectAddPropertyListenerBlock(id, &playingAddress, DispatchQueue.main, block) == noErr {
                 processListeners[id] = block
             }
         }
+    }
+
+    /// An app started or stopped playing. 9.2: a resting session's output comes
+    /// back at once: a short sound would be over before the sweep that a sync
+    /// waits for. Its capture has the sound from the start meanwhile.
+    private func playbackChanged(_ object: AudioObjectID) {
+        if let session = sessions.values.first(where: { $0.isResting && !$0.muted && $0.processIDs.contains(object) }),
+           Self.property(object, selector: kAudioProcessPropertyIsRunningOutput, as: UInt32.self) == 1 {
+            resume(session)
+        }
+        scheduleSync()
+    }
+
+    /// Lets go of the output; it stops 15 seconds after its last source, and
+    /// the Mac may sleep again.
+    private func rest(_ session: Session) {
+        guard !session.isResting else { return }
+        session.isResting = true
+        if let source = session.sourceToken {
+            MainActor.assumeIsolated { SharedOutputRenderer.shared.removeSource(source) }
+            session.sourceToken = nil
+        }
+        session.transport?.rest()
+        // Started again, the capture waits for the app's next sound.
+        setCapture(session, on: false)
+        setCapture(session, on: !session.muted)
+    }
+
+    private func wake(_ session: Session) {
+        guard session.isResting else { return }
+        session.isResting = false
+        session.watchdog = AudioActivityWatchdog()
+        session.transport?.wake()
+        setCapture(session, on: true)
+    }
+
+    /// Wakes a session now, on the output it had; the next sync puts right
+    /// what has changed since.
+    func resume(_ session: Session) {
+        guard session.isResting, let device = controlSnapshot.device(uid: session.outputUID),
+              controlSnapshot.knownTransport(of: device) != nil, !controlSnapshot.isAirPlay(device) else { return }
+        session.lastPlayingAt = ProcessInfo.processInfo.systemUptime
+        wake(session)
+        _ = moveOutput(session, device: device, isAirPlay: false)
+    }
+
+    /// Starts or stops the capture's IO, in order with its teardown.
+    private func setCapture(_ session: Session, on: Bool) {
+        guard session.captures != on, let procID = session.procID else { return }
+        if on { startCapture(session); return }
+        session.captures = false
+        let aggregateID = session.aggregateID
+        LocalAudioCapture.queue.async { AudioDeviceStop(aggregateID, procID) }
     }
 
     /// Playing and recording owners from the last sweep if it is at most
@@ -960,7 +1032,10 @@ final class AppAudioEngine {
         return nil
     }
 
-    func level(pid: pid_t) -> Float { sessions[pid]?.box.takeUnretainedValue().peakLevel ?? 0 }
+    func level(pid: pid_t) -> Float {
+        guard let session = sessions[pid], !session.isResting else { return 0 }
+        return session.box.takeUnretainedValue().peakLevel
+    }
 
     /// The bundle identifier the engine knows for a PID, from its session or
     /// the identity list; no LaunchServices lookup.
@@ -993,8 +1068,9 @@ final class AppAudioEngine {
             return needsProcessing(bundleID ?? "", in: controlSnapshot)
                 ? (.idle, "Waiting for app audio") : (.native, "Native playback — no effects applied")
         }
+        if session.isResting, session.muted { return (.applied(session.outputUID), "Muted") }
         let activity = transport.activity
-        if activity.captured == 0 || !activity.recent {
+        if session.isResting || activity.captured == 0 || !activity.recent {
             return (.idle, "Ready — waiting for app playback")
         }
         if !activity.rendering { return (.connecting, "Waiting for output device…") }
@@ -1217,13 +1293,17 @@ final class AppAudioEngine {
             if session == nil { capture.discard() }
         }
         settle(session, pid: pid, bundleID: bundleID, ids: ids, snapshot: snapshot, direct: false)
-        if let session { startCapture(session) }
+        if let session {
+            if session.muted, AudioEffectsIdlePolicy.shouldRest(local: !isAirPlay, muted: true, playing: true, idleSeconds: 0) { rest(session) }
+            else { startCapture(session) }
+        }
         rearmBackstop()
         NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
     }
 
     private func startCapture(_ session: Session) {
         guard let procID = session.procID else { return }
+        session.captures = true
         let aggregateID = session.aggregateID
         LocalAudioCapture.queue.async { [weak self, weak session] in
             let status = AudioDeviceStart(aggregateID, procID)

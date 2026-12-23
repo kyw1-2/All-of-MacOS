@@ -126,6 +126,25 @@ final class AppAudioTransport {
         captureGeneration.add()
         queue.requestClear()
     }
+
+    // MARK: Resting (9.2)
+
+    /// No output plays this stream for now. Silence is not kept, so the app's
+    /// next sound is the first thing in the queue.
+    private let waitsForSound = AudioAtomicCounter()
+    /// The output came back a moment after the sound: what was captured
+    /// meanwhile is played late, not skipped, until the queue is at its level.
+    private let keepsBacklog = AudioAtomicCounter()
+    /// How late, at most.
+    static let backlogSeconds = 0.3
+
+    func rest() { waitsForSound.store(1) }
+
+    func wake() {
+        waitsForSound.store(0)
+        keepsBacklog.store(1)
+    }
+
     /// The level the queue steers to.
     ///
     /// AirPlay: 80 ms, or two capture packets and a margin when the tap
@@ -199,6 +218,7 @@ final class AppAudioTransport {
         // Empty or incomplete packets are not evidence of a healthy tap.
         let generation = captureGeneration.load()
         guard let tap = AudioTapInput(input, requiresPlanarPair: expectsStereo.load() == 1) else { return }
+        if waitsForSound.load() == 1, !tap.hasSound { return }
         let frames = tap.frames
         let rate = Double(bitPattern: rateBits.load())
         let airPlay = remote.load() == 1
@@ -342,9 +362,13 @@ final class AppAudioTransport {
         pulledFrames.add(UInt64(frames))
         let rate = Double(bitPattern: rateBits.load())
         let airPlay = remote.load() == 1
+        var trimFloor = Self.trimFloorFrames(rate: rate, airPlay: airPlay)
+        if keepsBacklog.load() == 1 {
+            if queue.queuedFrames <= targetFrames * 2 { keepsBacklog.store(0) } else { trimFloor = max(trimFloor, Int(rate * Self.backlogSeconds)) }
+        }
         let filled = queue.render(into: scratch, frames: frames,
                                   ratio: rate / SharedOutputRenderer.sampleRate, targetFrames: targetFrames,
-                                  trimFloorFrames: Self.trimFloorFrames(rate: rate, airPlay: airPlay),
+                                  trimFloorFrames: trimFloor,
                                   startFrames: Self.startFrames(rate: rate, airPlay: airPlay,
                                                                 largestPacket: Int(largestPacket.load()), capacity: capacity))
         if filled > 0 {

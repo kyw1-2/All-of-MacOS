@@ -19,6 +19,16 @@ public enum AudioEffectsIdlePolicy {
         effectsOnly && !playing && idleSeconds >= detachSeconds && !defaults.bool(forKey: keepKey)
     }
 
+    /// 9.2: whether a local session lets go of its output: the app is muted,
+    /// or makes no sound for a minute. An app you muted or turned down kept
+    /// the speakers running through a graph that played silence, all day, and
+    /// the Mac awake. The tap stays, so the app is never heard at its own
+    /// level, and its next sound brings the output back.
+    public static func shouldRest(local: Bool, muted: Bool, playing: Bool, idleSeconds: TimeInterval,
+                                  defaults: UserDefaults = .standard) -> Bool {
+        local && (muted || !playing && idleSeconds >= detachSeconds) && !defaults.bool(forKey: keepKey)
+    }
+
     public static func mayAttach(effectsOnly: Bool, playing: Bool, defaults: UserDefaults = .standard) -> Bool {
         !effectsOnly || playing || defaults.bool(forKey: keepKey)
     }

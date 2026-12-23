@@ -426,9 +426,16 @@ extension AppAudioEngine {
             session.muted = muted
             session.box.takeUnretainedValue().gain = gain
             session.box.takeUnretainedValue().muted = muted
+            hearAgain(session)
         }
         // Mute moves a session to its tap alone and back.
         if changesKind || lacksSession(bundleID) { scheduleSync() }
+    }
+
+    /// Unmuted while its app plays: a resting session is heard at once, not
+    /// after the next sweep.
+    private func hearAgain(_ session: Session) {
+        if session.isResting, !session.muted, controlSnapshot.playingOwners.contains(session.pid) { resume(session) }
     }
 
     /// Starts (or retunes) the tap session for a pid.
@@ -439,11 +446,13 @@ extension AppAudioEngine {
         if let session = sessions[pid] {
             session.box.takeUnretainedValue().gain = clamped
             session.box.takeUnretainedValue().muted = muted
-            let changesKind = (session.muteOnly && !muted) || (session.isDirect && muted)
+            let changesKind = session.muted != muted
             session.gain = clamped
             session.muted = muted
             sessions[pid] = session
-            // 7.28: mute moves a direct session to its tap alone and back.
+            hearAgain(session)
+            // 7.28: mute moves a direct session to its tap alone and back;
+            // 9.2: a local one lets go of its output, too.
             if changesKind { scheduleSync() }
             return true
         }

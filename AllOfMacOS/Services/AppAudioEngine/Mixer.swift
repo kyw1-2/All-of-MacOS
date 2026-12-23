@@ -48,6 +48,11 @@ nonisolated struct AudioTapInput {
         self.frames = frames; stereo = true
     }
 
+    /// Whether any frame is more than digital silence.
+    var hasSound: Bool {
+        (0..<frames).contains { left[$0 * stride] != 0 || right[$0 * stride] != 0 }
+    }
+
     @inline(__always) func sample(_ frame: Int) -> (Float, Float) {
         let index = frame * stride
         return (left[index], right[index])
