@@ -733,12 +733,16 @@ struct MenuBarScriptsPane: View {
         }
     }
 
+    private static let interval: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.maximumUnitCount = 1
+        return formatter
+    }()
+
     private func detail(_ script: MenuBarScripts.Script) -> String {
-        let cadence = script.isStreamable ? "Streams until stopped" : (script.interval.map { interval -> String in
-            let formatter = DateComponentsFormatter()
-            formatter.unitsStyle = .full
-            formatter.maximumUnitCount = 1
-            return "Every " + (formatter.string(from: interval) ?? "\(Int(interval)) seconds")
+        let cadence = script.isStreamable ? "Streams until stopped" : (script.interval.map {
+            "Every " + (Self.interval.string(from: $0) ?? "\(Int($0)) seconds")
         } ?? "On load and on Refresh")
         switch scripts.statuses[script.id] ?? .needsApproval {
         case .needsApproval: return "Not approved · \(cadence)"

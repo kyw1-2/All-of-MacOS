@@ -46,11 +46,7 @@ struct MenuBarScenesSheet: View {
                         Button("On Power Adapter") { add(.onPowerAdapter) }
                         Button("Low Battery") { add(.batteryAtMost(20)) }
                         Button("External Display Connected") { add(.externalDisplay) }
-                        Menu("App in Front") {
-                            ForEach(Self.runningApps) { app in
-                                Button(app.name) { add(.app(bundleID: app.bundleID, name: app.name)) }
-                            }
-                        }
+                        Menu("App in Front") { RunningAppItems { add(.app(bundleID: $0.bundleID, name: $0.name)) } }
                         Button("Work Hours") { add(.schedule(days: [2, 3, 4, 5, 6], start: 9 * 60, end: 18 * 60)) }
                     } label: {
                         Label("Add Rule", systemImage: "plus")
@@ -198,6 +194,15 @@ struct MenuBarScenesSheet: View {
             let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
             set((parts.hour ?? 0) * 60 + (parts.minute ?? 0))
         })
+    }
+
+    /// A view of its own, so the apps are listed with the menu that shows
+    /// them, not each time a rule is edited (9.2, re-review 05-30).
+    private struct RunningAppItems: View {
+        let add: (RunningApp) -> Void
+        var body: some View {
+            ForEach(MenuBarScenesSheet.runningApps) { app in Button(app.name) { add(app) } }
+        }
     }
 
     struct RunningApp: Identifiable, Hashable {

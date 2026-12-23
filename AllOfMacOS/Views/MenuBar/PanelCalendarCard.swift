@@ -179,15 +179,19 @@ struct PanelCalendarSettingsView: View {
     @AppStorage(PanelCalendar.enabledKey) private var enabled = false
     @State private var zones = PanelCalendar.clocks
     @State private var adding = ""
+    @State private var mayRead = PaletteSchedule.shared.access == .granted
 
     private static let suggestions = ["America/Los_Angeles", "America/New_York", "Europe/London", "Europe/Paris",
                                       "Asia/Seoul", "Asia/Tokyo", "Asia/Shanghai", "Asia/Singapore", "Australia/Sydney", "UTC"]
+    private static let others = TimeZone.knownTimeZoneIdentifiers.filter { !suggestions.contains($0) }
+
+    private func look() { mayRead = PaletteSchedule.shared.access == .granted }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Month and world clocks in the menu bar panel", isOn: $enabled)
-            if PaletteSchedule.shared.access != .granted {
-                Button("Allow Calendar Access…") { Task { _ = await PaletteSchedule.shared.requestAccess() } }
+            if !mayRead {
+                Button("Allow Calendar Access…") { Task { _ = await PaletteSchedule.shared.requestAccess(); look() } }
                 Text("Without it the month shows no event dots.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             ForEach(zones, id: \.self) { zone in
@@ -203,7 +207,7 @@ struct PanelCalendarSettingsView: View {
                     Text("Choose…").tag("")
                     ForEach(Self.suggestions.filter { !zones.contains($0) }, id: \.self) { Text(PanelCalendar.city($0)).tag($0) }
                     Divider()
-                    ForEach(TimeZone.knownTimeZoneIdentifiers.filter { !zones.contains($0) && !Self.suggestions.contains($0) }, id: \.self) {
+                    ForEach(Self.others.filter { !zones.contains($0) }, id: \.self) {
                         Text($0).tag($0)
                     }
                 }
@@ -216,5 +220,7 @@ struct PanelCalendarSettingsView: View {
             }
         }
         .padding()
+        .onAppear(perform: look)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in look() }
     }
 }
