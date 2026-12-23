@@ -396,6 +396,38 @@ struct CleanupReviewContent: View {
     @State private var selected: Set<String>
     /// 8.11 (spec UX-12, R-211): the row the keyboard is on; Space checks it.
     @State private var cursor: String?
+    private let listing: Listing
+
+    /// What the rows and the total need of the whole list, gone through once
+    /// for it. 9.2 (re-review 12-20): every row went through all of it for its
+    /// place, and each check for the sections and the size.
+    struct Listing {
+        let ids: [String]
+        /// Each item's place in the list, from 0.
+        let places: [String: Int]
+        let sizes: [String: Int64]
+        /// Sections in first-seen order of their note (the uninstaller lists
+        /// the app, then Application Support, Caches, Preferences …).
+        let sections: [(title: String, items: [CleanupCandidate])]
+
+        init(_ candidates: [CleanupCandidate], inSections: Bool) {
+            ids = candidates.map(\.id)
+            places = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+            sizes = Dictionary(zip(ids, candidates.map(\.size)), uniquingKeysWith: { first, _ in first })
+            var order: [String] = []
+            var grouped: [String: [CleanupCandidate]] = [:]
+            for item in inSections ? candidates : [] {
+                if grouped[item.note] == nil { order.append(item.note) }
+                grouped[item.note, default: []].append(item)
+            }
+            sections = order.map { ($0, grouped[$0] ?? []) }
+        }
+
+        func size(of selected: Set<String>) -> Int64 { selected.reduce(0) { $0 + (sizes[$1] ?? 0) } }
+
+        /// VoiceOver: "3 of 12".
+        func position(of id: String) -> String { places[id].map { "\($0 + 1) of \(ids.count)" } ?? "" }
+    }
 
     init(review: CleanupReview, onTrash: @escaping (CleanupReview) -> Void, onCancel: @escaping () -> Void,
          onIgnore: ((CleanupCandidate) -> Void)? = nil) {
@@ -403,23 +435,8 @@ struct CleanupReviewContent: View {
         self.onTrash = onTrash
         self.onCancel = onCancel
         self.onIgnore = onIgnore
+        listing = Listing(review.candidates, inSections: review.groupsByNote)
         _selected = State(initialValue: review.selected)
-    }
-
-    private var selectedSize: Int64 {
-        review.candidates.filter { selected.contains($0.id) }.reduce(0) { $0 + $1.size }
-    }
-
-    /// Sections in first-seen order of their note (the uninstaller lists the
-    /// app, then Application Support, Caches, Preferences …).
-    private var sections: [(title: String, items: [CleanupCandidate])] {
-        var order: [String] = []
-        var grouped: [String: [CleanupCandidate]] = [:]
-        for item in review.candidates {
-            if grouped[item.note] == nil { order.append(item.note) }
-            grouped[item.note, default: []].append(item)
-        }
-        return order.map { ($0, grouped[$0] ?? []) }
     }
 
     @ViewBuilder
@@ -430,7 +447,7 @@ struct CleanupReviewContent: View {
                                                                  set: { if $0 { selected.insert(item.id) } else { selected.remove(item.id) } }))
                     .toggleStyle(.checkbox)
                     .labelsHidden()
-                    .accessibilityHint(Self.position(of: item.id, in: review.candidates.map(\.id)))
+                    .accessibilityHint(listing.position(of: item.id))
             }
             Image(nsImage: AOMIconCache.file(item.url.path))
                 .resizable().frame(width: AOMIcon.row - 4, height: AOMIcon.row - 4)
@@ -491,7 +508,7 @@ struct CleanupReviewContent: View {
             }
             List(selection: $cursor) {
                 if review.groupsByNote {
-                    ForEach(sections, id: \.title) { section in
+                    ForEach(listing.sections, id: \.title) { section in
                         Section(section.title) {
                             ForEach(section.items) { row($0) }
                         }
@@ -512,9 +529,9 @@ struct CleanupReviewContent: View {
             }
             HStack(spacing: AOMSpace.x2) {
                 if review.allowsTrash {
-                    Button("Select All") { selected = Set(review.candidates.map(\.id)) }
+                    Button("Select All") { selected = Set(listing.ids) }
                     Button("Select None") { selected = [] }
-                    Text("\(selected.count) of \(review.candidates.count) · \(SystemStatus.size(selectedSize))")
+                    Text("\(selected.count) of \(review.candidates.count) · \(SystemStatus.size(listing.size(of: selected)))")
                         .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
                         .contentTransition(.numericText())
                     Spacer()
@@ -527,7 +544,7 @@ struct CleanupReviewContent: View {
                         Button("Cancel", role: .cancel, action: onCancel).keyboardShortcut(.cancelAction)
                         Button("Move \(selected.count) to Trash") { trash() }
                             .keyboardShortcut(Self.runShortcut).aomPrimaryButton()
-                            .disabled(!Self.canRun(selected: selected, listed: review.candidates.map(\.id)))
+                            .disabled(!Self.canRun(selected: selected, listed: listing.ids))
                             .help("Move the checked items to the Trash (⌘↩)")
                     }
                 } else {
@@ -544,7 +561,7 @@ struct CleanupReviewContent: View {
     private func trash() {
         var chosen = review
         // Only rows still listed run, whatever was checked before.
-        chosen.selected = selected.intersection(review.candidates.map(\.id))
+        chosen.selected = selected.intersection(listing.ids)
         onTrash(chosen)
     }
 
@@ -560,12 +577,6 @@ struct CleanupReviewContent: View {
     /// Runs only with at least one checked row that is still listed.
     static func canRun(selected: Set<String>, listed: [String]) -> Bool {
         !selected.isDisjoint(with: listed)
-    }
-
-    /// VoiceOver: "3 of 12".
-    static func position(of id: String, in listed: [String]) -> String {
-        guard let index = listed.firstIndex(of: id) else { return "" }
-        return "\(index + 1) of \(listed.count)"
     }
 }
 

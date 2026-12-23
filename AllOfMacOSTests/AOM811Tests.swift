@@ -225,7 +225,12 @@ final class AOM811Tests: XCTestCase {
         XCTAssertFalse(CleanupReviewContent.canRun(selected: [], listed: ["a"]))
         XCTAssertFalse(CleanupReviewContent.canRun(selected: ["gone"], listed: ["a"]), "a row no longer listed does not count")
         XCTAssertTrue(CleanupReviewContent.canRun(selected: ["a", "gone"], listed: ["a"]))
-        XCTAssertEqual(CleanupReviewContent.position(of: "b", in: ["a", "b", "c"]), "2 of 3")
-        XCTAssertEqual(CleanupReviewContent.position(of: "x", in: ["a"]), "")
+        let listed = ["a", "b", "c"].map { CleanupCandidate(url: URL(fileURLWithPath: "/tmp/\($0)"), size: 2, note: $0 == "b" ? "Caches" : "App") }
+        let listing = CleanupReviewContent.Listing(listed, inSections: true)
+        XCTAssertEqual(listing.position(of: "/tmp/b"), "2 of 3")
+        XCTAssertEqual(listing.position(of: "/tmp/x"), "")
+        XCTAssertEqual(listing.size(of: ["/tmp/a", "/tmp/c", "/tmp/gone"]), 4)
+        XCTAssertEqual(listing.sections.map(\.title), ["App", "Caches"])
+        XCTAssertEqual(listing.sections.map(\.items.count), [2, 1])
     }
 }
