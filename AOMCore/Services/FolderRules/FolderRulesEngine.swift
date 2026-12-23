@@ -45,7 +45,9 @@ public struct FolderRulesMessage: Equatable {
 public final class FolderRulesEngine: ObservableObject {
     public static let shared = FolderRulesEngine(store: FolderRulesStore(), environment: .live, publishesStatus: true)
 
-    @Published public private(set) var config: FolderRulesConfig
+    @Published public private(set) var config: FolderRulesConfig {
+        didSet { if config.rules != oldValue.rules || config.folders != oldValue.folders { sortRules() } }
+    }
     @Published public private(set) var activity: [FolderRuleActivity]
     @Published public private(set) var approvals: [FolderRuleApproval] = []
     @Published public private(set) var folderStates: [UUID: FolderRuleFolderState] = [:]
@@ -127,6 +129,7 @@ public final class FolderRulesEngine: ObservableObject {
         runner = FolderRulesRunner(environment: environment, memory: memory.memory)
         memoryProblem = memory.problem
         if !loaded.existed, loaded.savesBlocked == nil { saveConfig(immediately: true) }
+        sortRules()
         refreshStatus()
     }
 
@@ -163,11 +166,18 @@ public final class FolderRulesEngine: ObservableObject {
     /// and a folder has a rule that can run.
     public var isActive: Bool { moduleOn && config.isEnabled && gateIsOpen() && !activeRules.isEmpty }
 
-    public var activeRules: [FolderRule] { config.rules.filter { $0.isEnabled && $0.problems.isEmpty } }
+    /// The rules that are on and can run, and their folders. 9.2 (re-review
+    /// 10-33): worked out when the rules or folders change; the one line of
+    /// status checked every rule three times each time it was written.
+    public private(set) var activeRules: [FolderRule] = []
+    private(set) var watchedFolders: [FolderRuleFolder] = []
+    private var watchedNames: [String] = []
 
-    private var watchedFolders: [FolderRuleFolder] {
+    private func sortRules() {
+        activeRules = config.rules.filter { $0.isEnabled && $0.problems.isEmpty }
         let ids = Set(activeRules.map(\.folderID))
-        return config.folders.filter { ids.contains($0.id) }
+        watchedFolders = config.folders.filter { ids.contains($0.id) }
+        watchedNames = watchedFolders.map(\.name)
     }
 
     /// Watches and sweeps only while active: no stream and no timer otherwise.
@@ -961,9 +971,9 @@ public final class FolderRulesEngine: ObservableObject {
 
     /// Successful runs today.
     public var filesToday: Int {
-        let calendar = Calendar.current
-        let now = runner.environment.now()
-        return activity.filter { $0.result == .succeeded && calendar.isDate($0.date, inSameDayAs: now) }.count
+        // The newest line is first.
+        let morning = Calendar.current.startOfDay(for: runner.environment.now())
+        return activity.prefix { $0.date >= morning }.reduce(0) { $0 + ($1.result == .succeeded ? 1 : 0) }
     }
 
     public var waitingCount: Int { approvals.reduce(0) { $0 + $1.requests.count } }
@@ -997,7 +1007,7 @@ public final class FolderRulesEngine: ObservableObject {
         }
         if !gateIsOpen() { return "Paused with AOM" }
         if let installing { return "Installing \(installing)…" }
-        let watched = watchedFolders.map(\.name)
+        let watched = watchedNames
         guard !watched.isEmpty else { return "No rules turned on" }
         let names = watched.count <= 2 ? watched.joined(separator: ", ") : "\(watched.count) folders"
         let today = filesToday

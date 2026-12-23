@@ -765,4 +765,25 @@ final class AOM92FilesTests: XCTestCase {
         try await wait { engine.folderStates[watched.id] == .ok(items: 2) }
         XCTAssertEqual(changes, 1)
     }
+
+    /// 10-33: which rules can run follows each change of the rules.
+    @MainActor func testTheRulesThatCanRunFollowTheirChanges() throws {
+        let (first, rule) = try rulesFolder([]), (second, other) = try rulesFolder([])
+        var off = other
+        off.isEnabled = false
+        let engine = try rulesEngine(FolderRulesConfig(isEnabled: true, folders: [first, second], rules: [rule, off]))
+        XCTAssertEqual(engine.activeRules.map(\.id), [rule.id])
+        XCTAssertEqual(engine.watchedFolders.map(\.id), [first.id])
+        engine.setRule(off.id, enabled: true)
+        XCTAssertEqual(engine.activeRules.map(\.id), [rule.id, off.id])
+        XCTAssertEqual(engine.watchedFolders.map(\.id), [first.id, second.id])
+        var broken = rule
+        broken.actions = []
+        engine.update(broken)
+        XCTAssertEqual(engine.activeRules.map(\.id), [off.id], "a rule without an action can't run")
+        XCTAssertNotNil(engine.removeFolder(second.id))
+        XCTAssertTrue(engine.activeRules.isEmpty)
+        XCTAssertTrue(engine.watchedFolders.isEmpty)
+        XCTAssertEqual(engine.statusDetail, "No rules turned on")
+    }
 }
