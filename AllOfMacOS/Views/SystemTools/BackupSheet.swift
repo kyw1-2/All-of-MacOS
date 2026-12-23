@@ -44,7 +44,7 @@ struct BackupSheet: View {
         .frame(width: 620)
         .aomSheet(item: $editing) { set in
             BackupSetEditor(set: set) { saved in
-                if let index = model.sets.firstIndex(where: { $0.id == saved.id }) { model.sets[index] = saved } else { model.sets.append(saved) }
+                model.store(saved)
                 editing = nil
             } cancel: { editing = nil }
         }
@@ -54,6 +54,12 @@ struct BackupSheet: View {
         } message: { set in
             Text("Everything in \(set.source) is copied to \(set.destination). Later runs copy only what changed." + (set.mode == .mirror ? " Files already in the destination that aren't in the source are moved to its SafetyNet folder." : ""))
         }
+    }
+
+    /// When a scheduled set that didn't run is tried again.
+    private func nextTry(of set: BackupSet) -> String? {
+        guard set.schedule != .manual, let date = set.waitsUntil, date > Date() else { return nil }
+        return "Runs again \(date.formatted(.relative(presentation: .named)))"
     }
 
     private func row(_ set: BackupSet) -> some View {
@@ -71,7 +77,7 @@ struct BackupSheet: View {
                         .progressViewStyle(.linear)
                 } else {
                     Text([set.mode.title, set.schedule.title, set.lastRun.map { "Last \($0.formatted(.relative(presentation: .named)))" } ?? "Never run"]
-                        .aomMetaLine() + (set.lastSummary.map { ". \($0)" } ?? ""))
+                        .aomMetaLine() + (set.lastSummary.map { ". \($0)" } ?? "") + (nextTry(of: set).map { ". \($0)" } ?? ""))
                         .aomText(AOMFont.caption, set.lastFailed ? AOMColor.dangerText : AOMColor.textGuide)
                         .lineLimit(2)
                 }

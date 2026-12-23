@@ -52,16 +52,45 @@ struct BackupSet: Codable, Identifiable, Equatable {
     var lastRun: Date?
     var lastSummary: String?
     var lastFailed = false
+    /// 9.2: scheduled runs that ended without a backup, and how long the next
+    /// one waits. Optional: sets saved before have neither.
+    var failuresInARow: Int?
+    var waitsUntil: Date?
 
-    /// Pure: whether a scheduled set should run now.
-    func isDue(now: Date, destinationAvailable: Bool) -> Bool {
-        guard destinationAvailable else { return false }
+    /// Pure: whether a scheduled set should run now. The disk is asked for
+    /// only when the time has come.
+    func isDue(now: Date, destinationAvailable: @autoclosure () -> Bool) -> Bool {
+        if let waitsUntil, now < waitsUntil { return false }
         switch schedule {
         case .manual: return false
-        case .onConnect: return lastRun.map { now.timeIntervalSince($0) > 3600 } ?? true
+        case .onConnect: guard lastRun.map({ now.timeIntervalSince($0) > 3600 }) ?? true else { return false }
         case .daily, .weekly:
-            guard let interval = schedule.interval else { return false }
-            return lastRun.map { now.timeIntervalSince($0) >= interval } ?? true
+            guard let interval = schedule.interval, lastRun.map({ now.timeIntervalSince($0) >= interval }) ?? true else { return false }
+        }
+        return destinationAvailable()
+    }
+
+    enum End { case finished, stopped, failed }
+
+    /// How long after a failed run a scheduled set is tried again: an hour,
+    /// then four, then once a day.
+    static let retries: [TimeInterval] = [3_600, 4 * 3_600, 86_400]
+
+    /// Notes how a run ended. 9.2: one that failed or was stopped stayed due,
+    /// so it read both folders in full again every quarter of an hour. A
+    /// stopped one waits for its next turn.
+    mutating func ended(_ end: End, at now: Date) {
+        switch end {
+        case .finished:
+            lastRun = now
+            failuresInARow = nil
+            waitsUntil = nil
+        case .stopped:
+            waitsUntil = now.addingTimeInterval(schedule.interval ?? 3_600)
+        case .failed:
+            let failures = (failuresInARow ?? 0) + 1
+            failuresInARow = failures
+            waitsUntil = now.addingTimeInterval(Self.retries[min(failures, Self.retries.count) - 1])
         }
     }
 }
@@ -170,6 +199,25 @@ enum BackupPlanner {
     /// too; the older copy may be the only good one left.
     static func mayPruneSafetyNet(after result: BackupResult) -> Bool {
         !result.cancelled && !result.failed && result.unreadable.isEmpty
+    }
+
+    /// Whether the disk a folder is on is there; the folder itself may be
+    /// new. 9.2: asked of the mounted volumes. The folder above a disk's own
+    /// top folder is /Volumes, which is always there, so a backup to a whole
+    /// disk counted as possible with the disk unplugged.
+    static func isConnected(_ folder: String, volumes: Set<String>? = mountedVolumes(),
+                            exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Bool {
+        let path = canonical(folder)
+        let parts = path.split(separator: "/", maxSplits: 2)
+        if let volumes, parts.count >= 2, parts[0] == "Volumes" {
+            guard volumes.contains("/Volumes/\(parts[1])") else { return false }
+            if parts.count == 2 { return true }
+        }
+        return exists(RemotePath.parent(path))
+    }
+
+    static func mountedVolumes() -> Set<String>? {
+        FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil).map { Set($0.map(\.path)) }
     }
 
     /// Room for the copy with 20 % to spare.
@@ -297,7 +345,7 @@ enum BackupEngine {
         let destination = URL(fileURLWithPath: set.destination, isDirectory: true)
         guard fm.fileExists(atPath: source.path) else { throw Failure.missing(set.source) }
         // The destination's disk must be there; the folder itself may be new.
-        guard fm.fileExists(atPath: destination.deletingLastPathComponent().path) else { throw Failure.missing(set.destination) }
+        guard BackupPlanner.isConnected(set.destination) else { throw Failure.missing(set.destination) }
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
 
         let sourceScan = scanReport(source), destinationScan = scanReport(destination, skipping: safetyNetFolder)
@@ -523,12 +571,18 @@ final class BackupModel: ObservableObject {
 
     func runDue(now: Date = Date()) {
         guard running == nil else { return }
-        let parentExists = { (path: String) in
-            FileManager.default.fileExists(atPath: URL(fileURLWithPath: path).deletingLastPathComponent().path)
-        }
-        if let due = sets.first(where: { $0.isDue(now: now, destinationAvailable: parentExists($0.destination)) }) {
+        if let due = sets.first(where: { $0.isDue(now: now, destinationAvailable: BackupPlanner.isConnected($0.destination)) }) {
             run(due.id)
         }
+    }
+
+    /// A set from the editor: what failed before says nothing about a folder
+    /// or a schedule that was changed.
+    func store(_ edited: BackupSet) {
+        var set = edited
+        set.failuresInARow = nil
+        set.waitsUntil = nil
+        if let index = sets.firstIndex(where: { $0.id == set.id }) { sets[index] = set } else { sets.append(set) }
     }
 
     func run(_ id: UUID) {
@@ -562,12 +616,13 @@ final class BackupModel: ObservableObject {
         guard let index = sets.firstIndex(where: { $0.id == id }) else { return }
         switch outcome {
         case .success(let result):
-            // 7.27: a stopped run is not a run: a scheduled set stays due.
-            if !result.cancelled { sets[index].lastRun = Date() }
-            sets[index].lastSummary = result.summary
             // 7.35 (P0-01): a partial read is a problem to see, not a success.
             let problems = result.failed || result.partial
-            sets[index].lastFailed = problems
+            var set = sets[index]
+            set.ended(result.cancelled ? .stopped : .finished, at: Date())
+            set.lastSummary = result.summary
+            set.lastFailed = problems
+            sets[index] = set
             GestureHUD.shared.show(title: problems ? "Backup finished with problems" : "Backup finished",
                                    detail: "\(sets[index].name): \(result.summary)",
                                    icon: problems ? "exclamationmark.triangle.fill" : "externaldrive.badge.checkmark")
@@ -575,8 +630,11 @@ final class BackupModel: ObservableObject {
                 GestureLog.shared.logFromAnyThread("Backup \(sets[index].name): verification failed for \(result.verifyFailures.prefix(20).joined(separator: ", "))", level: .error)
             }
         case .failure(let error):
-            sets[index].lastSummary = error.localizedDescription
-            sets[index].lastFailed = true
+            var set = sets[index]
+            set.ended(.failed, at: Date())
+            set.lastSummary = error.localizedDescription
+            set.lastFailed = true
+            sets[index] = set
             GestureHUD.shared.show(title: "Backup didn't run", detail: "\(sets[index].name): \(error.localizedDescription)",
                                    icon: "exclamationmark.triangle.fill")
         }
