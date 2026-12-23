@@ -187,6 +187,7 @@
 - While you record, the Capture page draws its clock each second and not the whole gallery, and a capture you looked at large is let go when you leave the page.
 - Coming back to AOM no longer waits for how much disk space there is for recordings.
 - Dragging a capture at 100 % moves the picture and nothing else on the Capture page.
+- The menu of a capture card opens without reading the apps for Open With and their icons; they are read when you open that submenu.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

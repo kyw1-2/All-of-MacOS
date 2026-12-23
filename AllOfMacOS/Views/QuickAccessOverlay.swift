@@ -747,7 +747,17 @@ final class QuickAccessOverlayController {
     private func openWithMenuItem() -> NSMenuItem {
         let root = NSMenuItem(title: QuickAccessMenuCommand.openWith.title, action: nil, keyEquivalent: "")
         root.image = NSImage(systemSymbolName: QuickAccessMenuCommand.openWith.symbol, accessibilityDescription: nil)
+        // 9.2: filled when it opens. The apps, their names and up to 12 icons
+        // were read before the card's menu could show.
+        let filler = AOMMenuFiller { [weak self] in self?.fillOpenWith($0) }
         let submenu = NSMenu(title: root.title)
+        submenu.delegate = filler
+        root.representedObject = filler
+        root.submenu = submenu
+        return root
+    }
+
+    private func fillOpenWith(_ submenu: NSMenu) {
         let type: UTType = isVideo ? .mpeg4Movie : CaptureSettings.format.contentType
         let workspace = NSWorkspace.shared
         let defaultApp = workspace.urlForApplication(toOpen: type)
@@ -774,8 +784,6 @@ final class QuickAccessOverlayController {
             none.isEnabled = false
             submenu.addItem(none)
         }
-        root.submenu = submenu
-        return root
     }
 
     private func open(withApplicationAt appURL: URL) {
@@ -1265,6 +1273,19 @@ private struct QuickAccessOverlayView: View {
         .help(hint)
         .accessibilityLabel(label)
         .accessibilityHint(hint)
+    }
+}
+
+/// Fills a submenu when it opens, once. Its item holds this.
+@MainActor
+final class AOMMenuFiller: NSObject, NSMenuDelegate {
+    private var fill: ((NSMenu) -> Void)?
+
+    init(_ fill: @escaping (NSMenu) -> Void) { self.fill = fill }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        fill?(menu)
+        fill = nil
     }
 }
 
