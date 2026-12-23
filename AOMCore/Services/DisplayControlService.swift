@@ -220,6 +220,8 @@ public enum DisplayControlService {
 
     // Preserve the calibrated table, including nonlinear color profiles.
     private struct Gamma {
+        /// The monitor it is of: a display number can go to another one.
+        let monitor: String?
         var red: [Float]
         var green: [Float]
         var blue: [Float]
@@ -232,6 +234,7 @@ public enum DisplayControlService {
             var count: UInt32 = 0
             guard CGGetDisplayTransferByTable(id, capacity, &r, &g, &b, &count) == .success,
                   count > 0, count <= capacity else { return nil }
+            monitor = displayUUID(id)
             red = Array(r.prefix(Int(count)))
             green = Array(g.prefix(Int(count)))
             blue = Array(b.prefix(Int(count)))
@@ -287,6 +290,28 @@ public enum DisplayControlService {
         currentWarmth.removeAll()
     }
 
+    /// Dims again what was dimmed. macOS puts its own tables back when the
+    /// displays wake or change; the screen was bright while AOM showed, and
+    /// stepped from, the dimmed level (9.2). A tinted display is written by
+    /// Display Warmth, dim included.
+    public static func reapplyDims() {
+        gammaLock.lock(); defer { gammaLock.unlock() }
+        for (id, gain) in currentDim where currentWarmth[id] == nil {
+            guard let base = originalGamma[id], base.monitor == displayUUID(id) else { continue }
+            _ = base.apply(to: id, gain: gain)
+        }
+    }
+
+    /// Follows wakes and changes from the first dimmed display on.
+    private static let dimFollower: [NSObjectProtocol] = {
+        let again: @Sendable (Notification) -> Void = { _ in DispatchQueue.global(qos: .userInitiated).async { reapplyDims() } }
+        let workspace = NSWorkspace.shared.notificationCenter
+        return [workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil, using: again),
+                workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: nil, using: again),
+                NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil,
+                                                       queue: nil, using: again)]
+    }()
+
     public static func softwareDim(_ id: CGDirectDisplayID) -> Float? {
         gammaLock.lock(); defer { gammaLock.unlock() }
         return currentDim[id]
@@ -300,6 +325,7 @@ public enum DisplayControlService {
               base.apply(to: id, gain: gain, kelvin: currentWarmth[id] ?? DisplayWarmth.neutralKelvin) else { return false }
         originalGamma[id] = base
         currentDim[id] = gain
+        _ = dimFollower
         return true
     }
 
