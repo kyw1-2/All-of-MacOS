@@ -62,13 +62,19 @@ public final class FilesDialogTracker: @unchecked Sendable {
     /// The last focused window that wasn't a dialog (not read again until focus moves).
     private var lastRejected: AXUIElement?
     private var scheduled = false
+    /// Looks still to come after a window appeared, and when the last one is.
+    private var laterLooks: [DispatchWorkItem] = []
+    private var looksUntil: TimeInterval = 0
     private var jumping = false
     private var liveness: DispatchSourceTimer?
 
     private static let appNotifications = [kAXFocusedWindowChangedNotification, kAXWindowCreatedNotification,
-                                           kAXSheetCreatedNotification, kAXWindowMovedNotification,
-                                           kAXWindowResizedNotification, kAXFocusedUIElementChangedNotification,
+                                           kAXSheetCreatedNotification, kAXFocusedUIElementChangedNotification,
                                            kAXMainWindowChangedNotification]
+    /// Heard only while a dialog is attached. 9.2 (re-review 10-11): the app in
+    /// front was asked for its focused window at each step of any window that
+    /// was dragged, some 60 times a second, dialog or not.
+    private static let appWindowMoves = [kAXWindowMovedNotification, kAXWindowResizedNotification]
     private static let dialogNotifications = [kAXUIElementDestroyedNotification, kAXMovedNotification, kAXResizedNotification]
 
     // MARK: Control (any thread)
@@ -98,19 +104,38 @@ public final class FilesDialogTracker: @unchecked Sendable {
             // A new window or sheet may not answer yet when its notification
             // arrives (the panel's remote content is still loading); look again
             // shortly after.
-            let appeared = [kAXWindowCreatedNotification, kAXSheetCreatedNotification, kAXFocusedWindowChangedNotification]
-                .contains { $0 as String == name }
-            if appeared {
-                self.lastRejected = nil
-                // Measured on macOS 27.2: the focused window can still be the
-                // old one, or answer slowly, while a panel or sheet appears.
-                for delay in [0.25, 0.6, 1.2] {
-                    self.queue.asyncAfter(deadline: .now() + delay) {
-                        self.lastRejected = nil
-                        self.schedule(after: 0)
-                    }
-                }
+            let delays = Self.laterLooks(after: name)
+            guard !delays.isEmpty else { return }
+            self.lastRejected = nil
+            self.lookAgain(after: delays)
+        }
+    }
+
+    /// Measured on macOS 27.2: the focused window can still be the old one, or
+    /// answer slowly, while a panel or sheet appears. A change of windows alone
+    /// may be a panel the app kept from before: one more look.
+    static func laterLooks(after notification: String) -> [TimeInterval] {
+        switch notification {
+        case kAXWindowCreatedNotification, kAXSheetCreatedNotification: return [0.25, 0.6, 1.2]
+        case kAXFocusedWindowChangedNotification: return [0.25]
+        default: return []
+        }
+    }
+
+    /// Newer looks take the place of those still to come, unless those go on
+    /// for longer.
+    private func lookAgain(after delays: [TimeInterval]) {
+        let until = ProcessInfo.processInfo.systemUptime + (delays.last ?? 0)
+        guard until > looksUntil else { return }
+        looksUntil = until
+        laterLooks.forEach { $0.cancel() }
+        laterLooks = delays.map { delay in
+            let look = DispatchWorkItem { [weak self] in
+                self?.lastRejected = nil
+                self?.schedule(after: 0)
             }
+            queue.asyncAfter(deadline: .now() + delay, execute: look)
+            return look
         }
     }
 
@@ -135,7 +160,7 @@ public final class FilesDialogTracker: @unchecked Sendable {
     private func teardownObserver() {
         stopLiveness()
         if let observer {
-            if let observedDialog { for name in Self.dialogNotifications { AXObserverRemoveNotification(observer, observedDialog, name as CFString) } }
+            observeDialog(nil)
             if let appElement { for name in Self.appNotifications { AXObserverRemoveNotification(observer, appElement, name as CFString) } }
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         }
@@ -236,9 +261,15 @@ public final class FilesDialogTracker: @unchecked Sendable {
 
     private func observeDialog(_ element: AXUIElement?) {
         guard let observer else { observedDialog = nil; return }
-        if let observedDialog { for name in Self.dialogNotifications { AXObserverRemoveNotification(observer, observedDialog, name as CFString) } }
+        if let observedDialog {
+            for name in Self.dialogNotifications { AXObserverRemoveNotification(observer, observedDialog, name as CFString) }
+            if let appElement { for name in Self.appWindowMoves { AXObserverRemoveNotification(observer, appElement, name as CFString) } }
+        }
         observedDialog = element
-        if let element { for name in Self.dialogNotifications { _ = AXObserverAddNotification(observer, element, name as CFString, nil) } }
+        if let element {
+            for name in Self.dialogNotifications { _ = AXObserverAddNotification(observer, element, name as CFString, nil) }
+            if let appElement { for name in Self.appWindowMoves { _ = AXObserverAddNotification(observer, appElement, name as CFString, nil) } }
+        }
     }
 
     /// A once-a-second check while attached, for apps that don't send every

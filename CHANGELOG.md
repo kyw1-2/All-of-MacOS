@@ -125,6 +125,7 @@
 - Compare Files reads Windows line endings as one. Every line had an empty one after it, and all of those counted as differences from the same text with Mac line endings.
 - **An app or script out of an archive opens.** Archives kept neither the right to run nor the links inside: every file came out as a plain document, and packing dropped both without a word. Both are kept now, in ZIP, 7z and tar.xz, and the ZIP sheet keeps the right to run. A link that leads outside the folder is still left out and named.
 - Folder Rules read only the files that changed, and look at a folder again after five minutes only where a rule asks for a date. Each change, and each five minutes, had the whole folder read.
+- With the helper for Open and Save dialogs on, dragging a window no longer has AOM look at the app in front some 60 times a second. Window moves are heard only while a dialog is attached.
 
 **Lighter**
 

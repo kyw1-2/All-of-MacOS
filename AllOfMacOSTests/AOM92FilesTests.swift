@@ -484,4 +484,13 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: out.appendingPathComponent("Tool/run").path))
         XCTAssertFalse(FileManager.default.isExecutableFile(atPath: out.appendingPathComponent("Tool/note.txt").path))
     }
+
+    /// 10-11: a window that appears may be a dialog still loading; one that only
+    /// comes to the front is looked at once more, and a moved one not at all.
+    func testTheDialogHelperLooksAgainOnlyForWhatMayBeADialog() {
+        XCTAssertEqual(FilesDialogTracker.laterLooks(after: kAXWindowCreatedNotification), [0.25, 0.6, 1.2])
+        XCTAssertEqual(FilesDialogTracker.laterLooks(after: kAXSheetCreatedNotification), [0.25, 0.6, 1.2])
+        XCTAssertEqual(FilesDialogTracker.laterLooks(after: kAXFocusedWindowChangedNotification), [0.25])
+        XCTAssertEqual(FilesDialogTracker.laterLooks(after: kAXWindowMovedNotification), [])
+    }
 }
