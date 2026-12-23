@@ -29,4 +29,18 @@ final class AOM92MenuBarTests: XCTestCase {
         XCTAssertEqual(MenuBarPresets.applied, "Travel")
         XCTAssertNil(defaults.string(forKey: MenuBarSceneMonitor.appliedKey))
     }
+
+    func testAnIconThatLooksTheSameIsNotWrittenAgain() throws {
+        func icon(_ color: CGColor) throws -> CGImage {
+            let context = try XCTUnwrap(CGContext(data: nil, width: 20, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.setFillColor(color)
+            context.fillEllipse(in: CGRect(x: 2, y: 2, width: 16, height: 16))
+            return try XCTUnwrap(context.makeImage())
+        }
+        let white = CGColor(gray: 1, alpha: 1), grey = CGColor(gray: 0.5, alpha: 1)
+        XCTAssertTrue(MenuBarLayoutModel.samePixels(try icon(white), try icon(white)))
+        XCTAssertFalse(MenuBarLayoutModel.samePixels(try icon(white), try icon(grey)))
+        XCTAssertFalse(MenuBarLayoutModel.samePixels(try icon(white), nil))
+    }
 }

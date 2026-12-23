@@ -103,7 +103,7 @@ enum MenuBarHotkeys {
             // leaves it out): let its app back first — the key starts with
             // its bundle id — then read the menu bar and try once more.
             let bundle = String(key.prefix { $0 != "|" })
-            let read = { if !model.busy { model.refresh(quietly: true, reveal: false) } }
+            let read = { if !model.busy { model.refresh(quietly: true, reveal: false, onlyMissingPictures: true) } }
             if MenuBarHider.shared.native, MenuBarNativeHiding.shared.isHolding, !bundle.isEmpty {
                 MenuBarNativeHiding.shared.showTemporarily(bundle) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { read() } }
             } else {

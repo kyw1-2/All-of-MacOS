@@ -95,7 +95,7 @@ final class MenuBarHider: NSObject {
         // (the clock hand-off and item hotkeys need them; Gemini 7.10).
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             let model = MenuBarLayoutModel.shared
-            if AXIsProcessTrusted(), model.items.isEmpty { model.refresh(quietly: true, reveal: false) }
+            if AXIsProcessTrusted(), model.items.isEmpty { model.refresh(quietly: true, reveal: false, onlyMissingPictures: true) }
         }
         isCollapsed = false
         updateAppearance()
@@ -276,7 +276,7 @@ final class MenuBarHider: NSObject {
         }
         arrangingBefore = nil
         if before.collapsed { collapse(quiet: true) } else { expand(all: before.showsAll) }
-        MenuBarLayoutModel.shared.refresh(quietly: true, reveal: false)
+        MenuBarLayoutModel.shared.refresh(quietly: true, reveal: false, onlyMissingPictures: true)
     }
 
     // MARK: 7.9 — Bartender Bar, hover, layout inspection

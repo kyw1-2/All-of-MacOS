@@ -13,6 +13,7 @@
 - A menu bar item you keep in AOM’s menu opens at once. Up to 90 apps were asked for their items first, for two seconds.
 - With hidden menu bar icons, the first click on the menu bar no longer cuts every window move AOM makes to a quarter second, until AOM is opened again. A busy app’s window didn’t follow a snap then.
 - A menu bar preset that a rule applied goes when the rule no longer holds, also when AOM was opened again in between, and when you turn off or delete the last rule.
+- The Bar with your hidden menu bar icons opens without photographing every display first.
 
 **Island**
 

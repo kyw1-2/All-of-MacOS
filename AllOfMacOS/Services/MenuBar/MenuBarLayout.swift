@@ -380,20 +380,30 @@ final class MenuBarLayoutModel: ObservableObject {
     static let pictureLimit = 128
     private static let diskQueue = DispatchQueue(label: "com.kyw.aom.menubar-pictures", qos: .utility)
 
-    private func store(_ pictures: [String: NSImage]) {
+    /// Whether two pictures of an icon are the same, pixel by pixel.
+    nonisolated static func samePixels(_ a: CGImage?, _ b: CGImage?) -> Bool {
+        guard let a, let b, a.width == b.width, a.height == b.height, a.bytesPerRow == b.bytesPerRow, a.bitsPerPixel == b.bitsPerPixel,
+              let left = a.dataProvider?.data, let right = b.dataProvider?.data else { return false }
+        return CFEqual(left, right)
+    }
+
+    /// `earlier`: the pictures these replace. 9.2: one that hasn't changed is
+    /// not written again.
+    private func store(_ pictures: [String: NSImage], replacing earlier: [String: NSImage]) {
         guard let folder = Self.cacheFolder, !pictures.isEmpty else { return }
         // The index lists only the keys still pictured (no endless growth).
         let index = Dictionary(images.keys.map { (Self.file(forKey: $0), $0) }, uniquingKeysWith: { a, _ in a })
         let indexData = try? JSONEncoder().encode(index)
-        let sources: [(URL, CGImage, NSSize)] = pictures.compactMap { key, image in
+        let sources: [(URL, CGImage, NSSize, CGImage?)] = pictures.compactMap { key, image in
             guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-            return (folder.appendingPathComponent(Self.file(forKey: key)), cg, image.size)
+            return (folder.appendingPathComponent(Self.file(forKey: key)), cg, image.size,
+                    earlier[key]?.cgImage(forProposedRect: nil, context: nil, hints: nil))
         }
         // 7.27: PNG encoding off the main thread, and files no longer in the
         // index are deleted (the folder only ever grew). One serial queue, so
         // an older write's clean-up never removes a newer write's picture.
         Self.diskQueue.async {
-            for (url, cg, size) in sources {
+            for (url, cg, size, before) in sources where !Self.samePixels(cg, before) {
                 // The point size goes into the PNG's resolution, so it loads at its size.
                 let rep = NSBitmapImageRep(cgImage: cg)
                 rep.size = size
@@ -419,9 +429,17 @@ final class MenuBarLayoutModel: ObservableObject {
         PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-menubar-sample")
     }
 
+    /// Icons a picture was tried of without one coming back (behind the
+    /// notch, off the screen); the next full read tries them again.
+    private var pictureless = Set<String>()
+
     /// Shows everything for a moment if the Hider has items hidden, reads
     /// every item's place, takes their pictures and puts the Hider back.
-    func refresh(quietly: Bool = false, reveal allowReveal: Bool = true) {
+    ///
+    /// `onlyMissingPictures` (9.2): for a read that is about places. The Bar
+    /// photographed every display for the icons that aren't in it, each time
+    /// it opened, and wrote the same pictures to disk again.
+    func refresh(quietly: Bool = false, reveal allowReveal: Bool = true, onlyMissingPictures: Bool = false) {
         // Gemini 7.9: one read at a time — a second one used to end the first's
         // reveal while it was still reading, and could cut into a move.
         guard !isSample, !busy, !Self.showsSample else { return }
@@ -448,7 +466,7 @@ final class MenuBarLayoutModel: ObservableObject {
         if reveal { lastReveal = Date() }
         if reveal { hider.revealForInspection() }
         DispatchQueue.main.asyncAfter(deadline: .now() + (reveal ? (hider.native ? 0.9 : 0.45) : 0)) { [weak self] in
-            self?.scan(ticket: ticket) { [weak self] current in
+            self?.scan(ticket: ticket, onlyMissingPictures: onlyMissingPictures) { [weak self] current in
                 // The Hider is put back whichever read this was; busy and the
                 // time are the current read's (7.38 review: a read the sample
                 // had replaced still cleared them).
@@ -463,7 +481,7 @@ final class MenuBarLayoutModel: ObservableObject {
     /// Reads the menu bar; `done(current)` runs once, `current` false when a
     /// newer read or the sample took over (`generation` moved on), in which
     /// case the read changed nothing.
-    private func scan(ticket: Int, then done: @escaping @MainActor (_ current: Bool) -> Void) {
+    private func scan(ticket: Int, onlyMissingPictures: Bool = false, then done: @escaping @MainActor (_ current: Bool) -> Void) {
         let apps = AOMMenuShelfPolicy.orderedApps(NSWorkspace.shared.runningApplications)
         let hiderFrames = MenuBarHider.shared.axFrames()
         let screens = MenuBarPositionReview.currentScreens()
@@ -519,23 +537,28 @@ final class MenuBarLayoutModel: ObservableObject {
                 // While anything is hidden only the Shown items are where they look.
                 let collapsed = MenuBarHider.shared.isRunning
                     && (native ? MenuBarNativeHiding.shared.isHolding : MenuBarHider.shared.isCollapsed)
+                if !onlyMissingPictures { self.pictureless = [] }
                 for entry in laid where !collapsed || entry.section == .shown {
-                    if let frame = entry.item.frame { frames[entry.imageKey] = frame }
+                    let key = entry.imageKey
+                    if onlyMissingPictures, self.images[key] != nil || self.pictureless.contains(key) { continue }
+                    if let frame = entry.item.frame { frames[key] = frame }
                 }
                 let displays = MenuBarItemImager.displays()
                 Task { @MainActor [weak self] in
                     let pictures = await MenuBarItemImager.capture(frames, displays: displays)
                     guard let self, ticket == self.generation else { done(false); return }
+                    self.pictureless.formUnion(Set(frames.keys).subtracting(pictures.images.keys))
                     // Pictures stay from earlier reads (an item behind the notch keeps its last one).
-                    var merged = self.images.merging(pictures.images) { _, new in new }
+                    let earlier = self.images
+                    var merged = earlier.merging(pictures.images) { _, new in new }
                     // 7.27: bounded. Past the limit only today's items and
                     // fresh pictures stay (removed apps' pictures piled up).
                     if merged.count > Self.pictureLimit {
                         let keep = Set(laid.map(\.imageKey)).union(pictures.images.keys)
                         merged = merged.filter { keep.contains($0.key) }
                     }
-                    self.images = merged
-                    self.store(pictures.images)
+                    if !pictures.images.isEmpty { self.images = merged }
+                    self.store(pictures.images, replacing: earlier)
                     if let color = pictures.background {
                         self.barColor = color
                         MenuBarLaneColor.store(color)

@@ -285,7 +285,7 @@ struct MenuBarHotkeysPane: View {
             .padding(.horizontal, 12).padding(.vertical, 9)
             .overlay(alignment: .top) { Rectangle().fill(AOMColor.hairline).frame(height: 0.5) }
         }
-        .onAppear { if model.lastRefresh == nil, AXIsProcessTrusted() { model.refresh(quietly: true, reveal: false) } }
+        .onAppear { if model.lastRefresh == nil, AXIsProcessTrusted() { model.refresh(quietly: true, reveal: false, onlyMissingPictures: true) } }
     }
 
     private func entry(for key: String) -> MenuBarLayoutItem? {

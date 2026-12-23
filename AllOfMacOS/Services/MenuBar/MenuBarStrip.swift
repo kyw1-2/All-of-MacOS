@@ -106,7 +106,7 @@ final class MenuBarStripController: NSObject, ObservableObject, NSWindowDelegate
         // The pictures come from the last full read (the Layout page); a
         // quick read here keeps the list current without revealing anything.
         if !model.isSample, !model.busy, Date().timeIntervalSince(model.lastRefresh ?? .distantPast) > 20 {
-            model.refresh(reveal: false)
+            model.refresh(reveal: false, onlyMissingPictures: true)
         }
         observer = model.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { if let panel = self?.panel, panel.isVisible { self?.place(panel) } }
