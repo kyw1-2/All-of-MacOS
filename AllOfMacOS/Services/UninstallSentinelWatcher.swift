@@ -114,10 +114,11 @@ final class UninstallSentinelWatcher: ObservableObject {
         let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library", isDirectory: true)
         work.async {
             let name = (try? CleanupTools.uninstallIdentity(for: app).name) ?? app.deletingPathExtension().lastPathComponent
-            let signed = Self.signatureIsValid(app)
             let scan = CleanupTools.leftoverScan(bundleID: bundleID, appName: name, library: library)
             let bytes = scan.matches.reduce(Int64(0)) { $0 + $1.candidate.size }
-            let outcome: UninstallSentinel.Offer.Outcome = !signed ? .unsigned : scan.matches.isEmpty ? .nothingLeft : .offered
+            // 9.2 (re-review 11-26): checking the signature reads the whole
+            // app, gigabytes for some; not for one that left nothing.
+            let outcome: UninstallSentinel.Offer.Outcome = scan.matches.isEmpty ? .nothingLeft : Self.signatureIsValid(app) ? .offered : .unsigned
             let offer = UninstallSentinel.Offer(bundleID: bundleID, name: name, trashedPath: app.path, date: Date(),
                                                 fileCount: scan.matches.count, bytes: bytes, outcome: outcome)
             DispatchQueue.main.async { MainActor.assumeIsolated { self.offer(offer) } }

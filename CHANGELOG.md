@@ -353,6 +353,7 @@
 - Idle app rules rest while nothing can change: an app that stays open to ask about saving, or a pause, had every listed app looked at once or twice a minute. The end of a pause counts at once now, not after up to five minutes.
 - The Focus page reads the listed apps, their sound, memory and the memory pressure together every 10 seconds; three loops of its own did, one of them every 5.
 - Recap counts the week when something was added or a minute passed, and draws an hour of its heat map only when that hour changed. It went through every run, capture and copy whenever the page was drawn.
+- An app put in the Trash that left nothing behind isn't read through any more to check its signature.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
