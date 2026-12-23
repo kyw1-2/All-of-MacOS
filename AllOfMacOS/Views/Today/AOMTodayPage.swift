@@ -9,7 +9,7 @@ import SwiftUI
 /// turned on in Customize Today. Reading order, Tab order and screen order
 /// are the same.
 struct AOMTodaySection<Live: View, Folded: View>: View {
-    let width: CGFloat
+    let listsSideBySide: Bool
     /// Whether `live` draws a line: a recording, Keep Awake, a muted mic.
     let hasLive: Bool
     /// Why AOM isn't doing its work, first among what waits.
@@ -39,7 +39,7 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
         let rows = source.board(now: clock)
         VStack(alignment: .leading, spacing: Self.gap) {
             AOMSkyBand(now: clock, greeting: greeting)
-            if AOMTodayLayout.listsSideBySide(width: width) {
+            if listsSideBySide {
                 HStack(alignment: .top, spacing: Self.gap) {
                     board(rows)
                     waiting(rows).frame(maxWidth: AOMSize.todayWaiting)
@@ -167,9 +167,17 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
 }
 
 /// How Today shares its width.
-enum AOMTodayLayout {
-    /// Pure: the two lists side by side, or what is next over what waits.
-    static func listsSideBySide(width: CGFloat) -> Bool { width >= AOMSize.todayTwoColumns }
-    /// Pure: Focus beside This Mac.
-    static func cardsSideBySide(width: CGFloat) -> Bool { width >= AOMSize.todayPair }
+struct AOMTodayLayout: Equatable {
+    /// The two lists side by side, or what is next over what waits.
+    let listsSideBySide: Bool
+    /// Focus beside This Mac.
+    let cardsSideBySide: Bool
+    /// The quick actions in one row.
+    let actionColumns: Int
+
+    nonisolated init(width: CGFloat) {
+        listsSideBySide = width >= AOMSize.todayTwoColumns
+        cardsSideBySide = width >= AOMSize.todayPair
+        actionColumns = AOMTodayActionGrid.columns(width: width)
+    }
 }

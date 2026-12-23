@@ -108,4 +108,16 @@ final class AOM92ShellTests: XCTestCase {
         XCTAssertEqual(changes, 2)
         XCTAssertEqual(state.snapping.isOn, appState.currentPreset.snappingEnabled)
     }
+
+    /// 15-19: resizing the window a little is no news for Today.
+    func testTodaysLayoutChangesOnlyAtItsSteps() {
+        var seen: [AOMTodayLayout] = []
+        for width in stride(from: 420, through: 1_400, by: 1) {
+            let layout = AOMTodayLayout(width: CGFloat(width))
+            if layout != seen.last { seen.append(layout) }
+        }
+        XCTAssertLessThan(seen.count, 10, "980 widths")
+        XCTAssertEqual(seen.last?.actionColumns, 6)
+        XCTAssertEqual(seen.last?.listsSideBySide, true)
+    }
 }

@@ -10,10 +10,10 @@ final class AOM90TodayTests: XCTestCase {
     func testTheTwoListsFoldWithTheWidth() {
         let margins = AOMSize.sidebarIdeal + 2 * AOMSpace.pageMargin
         XCTAssertEqual(AOMSize.skyBand, 120)
-        XCTAssertTrue(AOMTodayLayout.listsSideBySide(width: 1_320 - margins))
-        XCTAssertFalse(AOMTodayLayout.listsSideBySide(width: AOMSize.windowMinWidth - margins))
-        XCTAssertTrue(AOMTodayLayout.cardsSideBySide(width: AOMSize.windowMinWidth - margins))
-        XCTAssertFalse(AOMTodayLayout.cardsSideBySide(width: 420))
+        XCTAssertTrue(AOMTodayLayout(width: 1_320 - margins).listsSideBySide)
+        XCTAssertFalse(AOMTodayLayout(width: AOMSize.windowMinWidth - margins).listsSideBySide)
+        XCTAssertTrue(AOMTodayLayout(width: AOMSize.windowMinWidth - margins).cardsSideBySide)
+        XCTAssertFalse(AOMTodayLayout(width: 420).cardsSideBySide)
     }
 
     /// Everything on now, then three things to come; what waits has a list of

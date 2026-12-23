@@ -434,6 +434,7 @@
 - A change of context, such as going to a developer tool, redraws only the sidebar's context button. It redrew the whole sidebar.
 - Today, the sidebar's badge and the Automation page look at AOM's permissions together, every five seconds while one of them can be seen. Each did it on a clock of its own.
 - Today is told of pauses, the microphone, modules and a clipboard manager's shortcut instead of asking every four seconds, and rests while another page is open. Every letter typed into an automation used to draw it again, also behind other pages.
+- Resizing the main window draws Today and the sidebar again only when their arrangement changes, not for every point.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

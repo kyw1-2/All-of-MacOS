@@ -35,8 +35,8 @@ struct AOMHomeView: View {
     @State private var directoryQuery = ""
     @State private var directoryScope: AOMDirectoryScope = .all
     @State private var focusDirectorySearch = false
-    /// Measured width of the content column.
-    @State private var contentWidth: CGFloat = 1000
+    /// What the measured width of the content column allows.
+    @State private var fit = AOMTodayLayout(width: 1000)
     /// Today or All Tools; remembered.
     @AppStorage("AOMWorkspaceShowsNow") private var savedToday = true
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -78,17 +78,9 @@ struct AOMHomeView: View {
                 if showsToday { today(hero) } else { allTools }
             }
             .frame(maxWidth: AOMSize.contentMaxWidth, alignment: .leading)
-            // 7.37 (B1 profile): the width is read where it is measured; as a
-            // preference it was combined through the whole page on every update.
-            .background {
-                GeometryReader { proxy in
-                    Color.clear
-                        .onAppear { if abs(proxy.size.width - contentWidth) > 1 { contentWidth = proxy.size.width } }
-                        .onChange(of: proxy.size.width) { _, width in
-                            if abs(width - contentWidth) > 1 { contentWidth = width }
-                        }
-                }
-            }
+            // Only what the width decides (9.2, re-review 15-19): as a number
+            // it drew the page again for every point of a window resize.
+            .onGeometryChange(for: AOMTodayLayout.self, of: { AOMTodayLayout(width: $0.size.width) }) { fit = $0 }
             .padding(.horizontal, AOMSpace.pageMargin)
             .padding(.top, AOMSpace.pageTop)
             .padding(.bottom, AOMSpace.x6)
@@ -187,7 +179,7 @@ struct AOMHomeView: View {
 
     private func today(_ hero: WorkspaceHeroState) -> some View {
         let running = sessions
-        return AOMTodaySection(width: contentWidth, hasLive: stores.value.recording || !running.isEmpty,
+        return AOMTodaySection(listsSideBySide: fit.listsSideBySide, hasLive: stores.value.recording || !running.isEmpty,
                                blocker: blocker(hero), fixes: fixes(hero), customizeTitle: layout.customizeTitle,
                                openPage: { appState.selectedMainTab = $0 }, customize: { showsCustomize = true }) {
             if stores.value.recording { AOMTodayRecordingLine(stop: stopRecording) }
@@ -215,7 +207,7 @@ struct AOMHomeView: View {
 
     @ViewBuilder private var focusAndMac: some View {
         let focus = layout.shows(.focus), mac = layout.shows(.thisMac)
-        if focus, mac, AOMTodayLayout.cardsSideBySide(width: contentWidth) {
+        if focus, mac, fit.cardsSideBySide {
             // Cards in one row share its height.
             HStack(alignment: .top, spacing: AOMSpace.x4) { focusCard; macCard }.fixedSize(horizontal: false, vertical: true)
         } else {
@@ -383,7 +375,7 @@ struct AOMHomeView: View {
         let pins = state.automations.pinned
         let kinds = layout.visibleQuickActions
         let total = pins.count + kinds.count
-        let columns = AOMTodayActionGrid.columns(width: contentWidth)
+        let columns = fit.actionColumns
         let folded = AOMTodayActionGrid.foldedCount(columns: columns)
         let shown = showsAllActions ? total : min(total, folded)
         return AOMTodayActions(total: total, columns: columns, expanded: total > folded ? $showsAllActions : nil) {
