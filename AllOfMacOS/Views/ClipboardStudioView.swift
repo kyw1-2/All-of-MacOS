@@ -1554,7 +1554,7 @@ struct ClipboardStudioView: View {
     }
 
     private func libraryCard(_ entry: ClipboardEntry, side: CGFloat) -> some View {
-        ClipboardStudioCard(entry: entry, revision: store.revision, cardSide: side,
+        ClipboardStudioCard(entry: entry, age: AOMRelativeTime.string(entry.lastCopiedAt), cardSide: side,
             concealed: ClipboardSecretDisplay.conceals(entry), query: search.query,
             isSelected: target.selected == entry.id, keyboardHere: galleryFocused, boards: store.boards,
             onCopy: { copy(ClipboardLibraryIntent(entry), fromRow: true) },
@@ -2061,7 +2061,7 @@ private struct ClipboardRowLead: View {
 
 private struct ClipboardStudioCard: View, Equatable {
     let entry: ClipboardEntry
-    let revision: Int
+    let age: String
     let cardSide: CGFloat
     let concealed: Bool
     let query: String
@@ -2078,13 +2078,15 @@ private struct ClipboardStudioCard: View, Equatable {
     let onDelete: () -> Void
     private var appIcon: NSImage? { AppMetadataCache.shared.icon(for: entry.sourceBundleID) }
 
-    /// A store revision includes edits to content, metadata and boards.
-    /// The actions revalidate by ID. Changing focus redraws the selected
-    /// card without comparing any image payloads.
+    /// What the card shows and what its actions check a clip against; no
+    /// payload is compared. Changing focus redraws the selected card. 9.2
+    /// (re-review 04-14): the store's revision stood for all of it, so one more
+    /// copy, or one pin, drew every card on the page again.
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.entry.id == rhs.entry.id && lhs.revision == rhs.revision &&
+        lhs.entry.looksLike(rhs.entry) && lhs.age == rhs.age &&
         lhs.cardSide == rhs.cardSide && lhs.query == rhs.query && lhs.concealed == rhs.concealed &&
-        lhs.isSelected == rhs.isSelected && (!lhs.isSelected || lhs.keyboardHere == rhs.keyboardHere)
+        lhs.isSelected == rhs.isSelected && (!lhs.isSelected || lhs.keyboardHere == rhs.keyboardHere) &&
+        lhs.boards.elementsEqual(rhs.boards) { $0.id == $1.id && $0.name == $1.name && $0.color == $1.color }
     }
 
     /// 7.46 (Paste's card): a square object, a header line with the source and
@@ -2180,7 +2182,6 @@ private struct ClipboardStudioCard: View, Equatable {
     /// one hue across a board of one app's clips.
     private var headerStrip: some View {
         let title = ClipboardCardTitle.header(entry, concealed: concealed)
-        let age = AOMRelativeTime.string(entry.lastCopiedAt)
         let origin = [entry.sourceName, age].compactMap { $0 }.aomMetaLine()
         return HStack(spacing: AOMSpace.x2) {
             Group {
