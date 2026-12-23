@@ -1299,28 +1299,42 @@ private struct QuickAccessAccessibilityActions: ViewModifier {
     }
 }
 
+/// The hover lives in a view: a style is no view, and its own state isn't
+/// kept from one drawing to the next (9.2).
 private struct QuickAccessIconStyle: ButtonStyle {
-    @State private var hovering = false
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(AOMFeatureColor.mediaControl(pressed: configuration.isPressed, hovering: hovering), in: Circle())
-            .overlay(Circle().strokeBorder(AOMFeatureColor.mediaControlEdge(hovering: hovering), lineWidth: 0.5))
-            .contentShape(Circle())
-            .aomPressDip(configuration.isPressed)
-            .onHover { hovering = $0 }
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
+
+    private struct Face: View {
+        let configuration: Configuration
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .background(AOMFeatureColor.mediaControl(pressed: configuration.isPressed, hovering: hovering), in: Circle())
+                .overlay(Circle().strokeBorder(AOMFeatureColor.mediaControlEdge(hovering: hovering), lineWidth: 0.5))
+                .contentShape(Circle())
+                .aomPressDip(configuration.isPressed)
+                .onHover { hovering = $0 }
+        }
     }
 }
 
 private struct QuickAccessPillStyle: ButtonStyle {
-    @State private var hovering = false
-    func makeBody(configuration: Configuration) -> some View {
-        // 8.4: the fill deepens (mediaPill) and the button dips (DESIGN.md §6).
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-        configuration.label
-            .background(AOMFeatureColor.mediaPill(pressed: configuration.isPressed, hovering: hovering), in: shape)
-            .overlay(shape.strokeBorder(AOMFeatureColor.mediaPillEdge(hovering: hovering), lineWidth: 0.5))
-            .aomPressDip(configuration.isPressed)
-            .onHover { hovering = $0 }
-            .aomAnimation(.quick, value: hovering)
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
+
+    private struct Face: View {
+        let configuration: Configuration
+        @State private var hovering = false
+
+        var body: some View {
+            // 8.4: the fill deepens (mediaPill) and the button dips (DESIGN.md §6).
+            let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+            configuration.label
+                .background(AOMFeatureColor.mediaPill(pressed: configuration.isPressed, hovering: hovering), in: shape)
+                .overlay(shape.strokeBorder(AOMFeatureColor.mediaPillEdge(hovering: hovering), lineWidth: 0.5))
+                .aomPressDip(configuration.isPressed)
+                .onHover { hovering = $0 }
+                .aomAnimation(.quick, value: hovering)
+        }
     }
 }
