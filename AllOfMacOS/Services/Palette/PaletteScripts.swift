@@ -91,9 +91,10 @@ enum PaletteScripts {
 
     /// The contents' SHA-256: what was approved, so an edited script asks again.
     static func fingerprint(_ url: URL) -> String? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return SHA256.hash(data: data).hex
+        (try? Data(contentsOf: url)).map(fingerprint)
     }
+
+    static func fingerprint(_ data: Data) -> String { SHA256.hash(data: data).hex }
 
     static let trustKey = "AOMScriptCommandsTrusted"
 

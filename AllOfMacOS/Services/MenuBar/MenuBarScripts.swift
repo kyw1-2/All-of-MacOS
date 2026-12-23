@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import OSLog
 
 /// What a menu bar script printed, in the format SwiftBar and xbar plugins
@@ -262,6 +263,9 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     private var shown: [String: Shown] = [:]
     private var timers: [String: Timer] = [:]
+    private var lastRun: [String: Date] = [:]
+    private var screenUse: AnyCancellable?
+    private var screenInUse = true
     private var inFlight: Set<String> = []
     private var afterIntervalRun: [String: Script] = [:]
     @MainActor private final class LiveScript {
@@ -303,6 +307,9 @@ final class MenuBarScripts: NSObject, ObservableObject {
     func refresh() {
         guard isEnabled, !AOMSupportDirectory.isRunningTests else { stop(); return }
         watch()
+        if screenUse == nil {
+            screenUse = AOMScreenUse.shared.$isInUse.removeDuplicates().sink { [weak self] in self?.screen(isInUse: $0) }
+        }
         let found = Self.scan(Self.folder)
         if found != scripts { scripts = found }
         let recognized = Dictionary(grouping: found, by: \.id)
@@ -326,8 +333,9 @@ final class MenuBarScripts: NSObject, ObservableObject {
                 }
                 continue
             }
-            if let interval = script.interval, timers[script.id] == nil {
-                let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            if screenInUse, let interval = script.interval, timers[script.id] == nil {
+                let now = Date(), due = lastRun[script.id, default: now].addingTimeInterval(interval)
+                let timer = Timer(fire: max(due, now), interval: interval, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.run(script) }
                 }
                 timer.tolerance = interval * 0.1
@@ -338,6 +346,16 @@ final class MenuBarScripts: NSObject, ObservableObject {
         }
     }
 
+    /// Nobody sees the menu bar of a locked or dark screen: the timers rest,
+    /// and a run that came due meanwhile comes at once.
+    private func screen(isInUse: Bool) {
+        guard isInUse != screenInUse else { return }
+        screenInUse = isInUse
+        timers.values.forEach { $0.invalidate() }
+        timers = [:]
+        if isInUse { refresh() }
+    }
+
     func approval(for script: Script) -> Approval? {
         guard let fingerprint = PaletteScripts.fingerprint(script.url) else { return nil }
         return Approval(script: script, fingerprint: fingerprint)
@@ -345,8 +363,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     func approve(_ review: Approval) {
         let script = review.script
-        guard PaletteScripts.fingerprint(script.url) == review.fingerprint,
-              MenuBarStreamBuffer.isStreamable(header: Self.header(script.url)) == script.isStreamable else {
+        guard let now = Contents(script.url), now.fingerprint == review.fingerprint, now.isStreamable == script.isStreamable else {
             revokeChanged(script)
             return
         }
@@ -369,7 +386,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
     func run(_ script: Script) {
         guard isEnabled, script.isStreamable || !inFlight.contains(script.id) else { return }
         // Do not use a UI fingerprint cache as execution authorization.
-        guard trusted(script, fresh: true) else { revokeChanged(script); return }
+        guard let contents = approved(script) else { revokeChanged(script); return }
         if let previous = streams[script.id] {
             // Cancel is asynchronous. Start a replacement only after this
             // exact command reports termination and drains its pipes.
@@ -380,10 +397,11 @@ final class MenuBarScripts: NSObject, ObservableObject {
             if script.isStreamable { afterIntervalRun[script.id] = script }
             return
         }
-        if script.isStreamable { startStream(script); return }
+        if script.isStreamable { startStream(script, contents); return }
         inFlight.insert(script.id)
+        lastRun[script.id] = Date()
         if shown[script.id] == nil { setStatus(.running, script) }
-        let command = Self.command(script.url, arguments: [], timeout: 60)
+        let command = Self.command(script.url, firstLine: contents.firstLine, arguments: [], timeout: 60)
         Task { @MainActor in
             let result: StreamingCommand.Result
             do { result = try await command.run(onLine: nil) }
@@ -399,11 +417,11 @@ final class MenuBarScripts: NSObject, ObservableObject {
         }
     }
 
-    private func startStream(_ script: Script) {
+    private func startStream(_ script: Script, _ contents: Contents) {
         guard let fingerprint = trustTable[script.approvalKey] else { return }
         attemptedStreams[script.id] = fingerprint
         let inbox = MenuBarStreamInbox()
-        let command = Self.command(script.url, arguments: [], timeout: Self.streamTimeout,
+        let command = Self.command(script.url, firstLine: contents.firstLine, arguments: [], timeout: Self.streamTimeout,
                                    captureLimit: MenuBarStreamInbox.captureLimit, captureStdout: false,
                                    liveLineLimit: MenuBarStreamInbox.lineLimit, onOutputLimit: { limit in
             switch limit {
@@ -418,7 +436,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
             setStatus(.failed("Could not watch the script for changes."), script)
             return
         }
-        guard trusted(script, fresh: true) else {
+        guard approved(script) != nil else {
             session.cancelWatch()
             revokeChanged(script)
             return
@@ -483,7 +501,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
             return
         }
         guard !session.retirement.isRetiring, !result.cancelled else { return }
-        guard trusted(script, fresh: true) else { revokeChanged(script); return }
+        guard approved(script) != nil else { revokeChanged(script); return }
         if result.succeeded {
             // EOF can arrive before the live draw; do not drop its
             // final menu or leave Settings marked Running indefinitely.
@@ -571,11 +589,12 @@ final class MenuBarScripts: NSObject, ObservableObject {
         let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey],
                                                                  options: [.skipsHiddenFiles])) ?? []
         return urls.compactMap { url -> Script? in
-            guard (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
-                  FileManager.default.isExecutableFile(atPath: url.path) || firstLine(url).hasPrefix("#!") else { return nil }
+            guard (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { return nil }
+            let head = head(url)
+            guard FileManager.default.isExecutableFile(atPath: url.path) || firstLine(head).hasPrefix("#!") else { return nil }
             let parsed = nameAndInterval(url.lastPathComponent)
             return Script(url: url, name: parsed.name, interval: parsed.interval,
-                          isStreamable: MenuBarStreamBuffer.isStreamable(header: header(url)))
+                          isStreamable: MenuBarStreamBuffer.isStreamable(header: header(head)))
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -586,11 +605,31 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     /// Approved, and unchanged since (the hash is kept per inode, size and
     /// modification time, so an unedited file isn't read again).
-    private func trusted(_ script: Script, fresh: Bool = false) -> Bool {
-        guard let approved = trustTable[script.approvalKey] else { return false }
-        let fingerprint = fresh ? PaletteScripts.fingerprint(script.url) : PaletteScripts.cachedFingerprint(script.url)
-        if fresh, MenuBarStreamBuffer.isStreamable(header: Self.header(script.url)) != script.isStreamable { return false }
-        return fingerprint == approved
+    private func trusted(_ script: Script) -> Bool {
+        trustTable[script.approvalKey].map { $0 == PaletteScripts.cachedFingerprint(script.url) } ?? false
+    }
+
+    /// A script's file, read once for all that a run asks of it (9.2, re-review
+    /// 05-12: every run opened it three times).
+    private struct Contents {
+        let fingerprint: String
+        let isStreamable: Bool
+        let firstLine: String
+
+        init?(_ url: URL) {
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            fingerprint = PaletteScripts.fingerprint(data)
+            isStreamable = MenuBarStreamBuffer.isStreamable(header: MenuBarScripts.header(data))
+            firstLine = MenuBarScripts.firstLine(data)
+        }
+    }
+
+    /// What is in the file now, if it is still what was approved. Read anew
+    /// each time: this is what lets a script run.
+    private func approved(_ script: Script) -> Contents? {
+        guard let approval = trustTable[script.approvalKey], let now = Contents(script.url),
+              now.fingerprint == approval, now.isStreamable == script.isStreamable else { return nil }
+        return now
     }
 
     private func trustStatus(_ script: Script) -> Status {
@@ -604,25 +643,24 @@ final class MenuBarScripts: NSObject, ObservableObject {
     // MARK: Running
 
     /// The first 4 KB, where SwiftBar keeps a plugin's metadata.
-    nonisolated static func header(_ url: URL) -> String {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
-        defer { try? handle.close() }
-        return String(decoding: (try? handle.read(upToCount: 4_096)) ?? Data(), as: UTF8.self)
+    nonisolated static func header(_ data: Data) -> String { String(decoding: data.prefix(4_096), as: UTF8.self) }
+
+    nonisolated static func firstLine(_ data: Data) -> String {
+        String(decoding: data.prefix(512), as: UTF8.self).split(separator: "\n").first.map(String.init) ?? ""
     }
 
-    nonisolated static func firstLine(_ url: URL) -> String {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
+    private nonisolated static func head(_ url: URL) -> Data {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return Data() }
         defer { try? handle.close() }
-        let head = (try? handle.read(upToCount: 512)) ?? Data()
-        return String(decoding: head, as: UTF8.self).split(separator: "\n").first.map(String.init) ?? ""
+        return (try? handle.read(upToCount: 4_096)) ?? Data()
     }
 
     /// A script or a menu line's `bash=` command, in the script's folder with
     /// Homebrew on the PATH and the appearance the plugins of both apps read.
-    static func command(_ url: URL, arguments: [String], timeout: TimeInterval,
+    static func command(_ url: URL, firstLine: String, arguments: [String], timeout: TimeInterval,
                         captureLimit: Int = StreamingCommand.storedLimit, captureStdout: Bool = true, liveLineLimit: Int? = nil,
                         onOutputLimit: (@Sendable (StreamingCommand.OutputLimit) -> Void)? = nil) -> StreamingCommand {
-        let start = PaletteScripts.invocation(for: url, firstLine: firstLine(url),
+        let start = PaletteScripts.invocation(for: url, firstLine: firstLine,
                                               isExecutable: FileManager.default.isExecutableFile(atPath: url.path))
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
@@ -730,7 +768,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     private func canUseMenu(_ script: Script, revision: UUID) -> Bool {
         guard isEnabled, shown[script.id]?.menuRevision == revision else { return false }
-        guard trusted(script, fresh: true) else { revokeChanged(script); return false }
+        guard approved(script) != nil else { revokeChanged(script); return false }
         return true
     }
 
@@ -781,7 +819,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
     /// default, or in the background with the HUD only when it fails.
     private static func launch(_ executable: URL, arguments: [String], inTerminal: Bool, then done: (() -> Void)?) {
         guard inTerminal else {
-            let command = Self.command(executable, arguments: arguments, timeout: 120)
+            let command = Self.command(executable, firstLine: firstLine(head(executable)), arguments: arguments, timeout: 120)
             Task { @MainActor in
                 let result = try? await command.run(onLine: nil)
                 if result?.status != 0 || result?.timedOut != false {
@@ -848,6 +886,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
         timers.removeValue(forKey: path)?.invalidate()
         attemptedStreams[path] = nil
         afterIntervalRun[path] = nil
+        lastRun[path] = nil
         if let session = streams[path] { retire(session) }
         removeShown(path)
     }
@@ -863,6 +902,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
     private func stop() {
         for path in Set(shown.keys).union(timers.keys).union(streams.keys).union(afterIntervalRun.keys) { remove(path) }
         attemptedStreams.removeAll()
+        screenUse = nil
         if !scripts.isEmpty { scripts = [] }
         if !statuses.isEmpty { statuses = [:] }
         watcher?.cancel()
