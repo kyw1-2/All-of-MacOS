@@ -212,7 +212,12 @@ public final class ClipboardLinkMetadataStore {
     public static let capacity = 200
 
     private var cards: [URL: ClipboardLinkCard] = [:]
-    private var images: [URL: CGImage] = [:]
+    /// 9.2: 20 MB of them, and none when memory runs short.
+    private let images: NSCache<NSURL, CGImage> = {
+        let cache = NSCache<NSURL, CGImage>()
+        cache.totalCostLimit = 20 * 1_024 * 1_024
+        return cache
+    }()
     /// 7.27: when each URL last failed; forgotten after `failureLifetime`
     /// (a page that was offline is tried again) and bounded in number.
     private var failures: [URL: Date] = [:]
@@ -262,7 +267,7 @@ public final class ClipboardLinkMetadataStore {
 
     public func image(for card: ClipboardLinkCard, enabled: Bool) async -> CGImage? {
         guard enabled, let url = card.imageURL, ClipboardLinkPolicy.fetchableURL(url.absoluteString) != nil else { return nil }
-        if let image = images[url] { return image }
+        if let image = images.object(forKey: url as NSURL) { return image }
         if recentlyFailed(url) { return nil }
         if let task = imageTasks[url] { return await task.value }
         let loader = loader
@@ -273,7 +278,7 @@ public final class ClipboardLinkMetadataStore {
         let image = await task.value
         guard ticket == generation else { return nil }
         imageTasks[url] = nil
-        if let image { remember(url) { images[url] = image } } else if !task.isCancelled { noteFailure(url) }
+        if let image { remember(url) { images.setObject(image, forKey: url as NSURL, cost: image.bytesPerRow * image.height) } } else if !task.isCancelled { noteFailure(url) }
         return image
     }
 
@@ -283,7 +288,7 @@ public final class ClipboardLinkMetadataStore {
         for task in imageTasks.values { task.cancel() }
         generation += 1
         inFlight.removeAll(); imageTasks.removeAll()
-        cards.removeAll(); images.removeAll(); failures.removeAll(); recent.removeAll()
+        cards.removeAll(); images.removeAllObjects(); failures.removeAll(); recent.removeAll()
     }
 
     private func remember(_ url: URL, store: () -> Void) {
@@ -293,7 +298,7 @@ public final class ClipboardLinkMetadataStore {
         while recent.count > Self.capacity {
             let old = recent.removeFirst()
             cards[old] = nil
-            images[old] = nil
+            images.removeObject(forKey: old as NSURL)
         }
     }
 
