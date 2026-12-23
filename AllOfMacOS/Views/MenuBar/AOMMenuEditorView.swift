@@ -184,6 +184,7 @@ struct AOMMenuEditorLibrary {
 @MainActor
 enum AOMMenuEditorNavigation {
     private static var window: NSWindow?
+    private static var closing: NSObjectProtocol?
 
     static let selectTarget = Notification.Name("AOMMenuEditorSelectTarget")
 
@@ -204,7 +205,20 @@ enum AOMMenuEditorNavigation {
         window.setContentSize(NSSize(width: 960, height: 600))
         window.center()
         self.window = window
+        closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+            MainActor.assumeIsolated { Self.letGo() }
+        }
         AOMOverlayActivation.present(window)
+    }
+
+    /// 9.2: a closed editor stayed in memory with all its views.
+    private static func letGo() {
+        if let closing { NotificationCenter.default.removeObserver(closing) }
+        closing = nil
+        let closed = window
+        window = nil
+        // Once AppKit is done closing it.
+        DispatchQueue.main.async { closed?.contentViewController = nil }
     }
 }
 
