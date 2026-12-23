@@ -22,7 +22,8 @@ struct FloatingMenuView: View {
                       spacing: AOMSpace.x2) {
                 ForEach(menu.items) { item in
                     switch item.kind {
-                    case "clock": TimelineView(.periodic(from: .now, by: 1)) { context in
+                    // It shows minutes (9.2, re-review 15-13: it woke every second).
+                    case "clock": TimelineView(.everyMinute) { context in
                         VStack(spacing: AOMSpace.x0_5) {
                             Text(item.title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                             Text(context.date, style: .time).font(AOMFont.metric)

@@ -440,6 +440,7 @@
 - Dragging a slider in Settings tells the rest of AOM once, when the slider rests, instead of at every step, and no longer draws the whole window again. The window also makes its rows once as it opens, not twice.
 - Small views (the diagnostics drawer, Recap's lists of automations, the highlight color, theme and appearance rows, the notices of Text Actions, a folder rule's automation, the activation groups) are drawn again only when what they show changes, not for every change in AOM.
 - The activation groups editor and Pause AOM's menu look up an app's name once, and the editor lists the open apps again only when one starts or quits.
+- The clock of a floating menu wakes once a minute, as it shows minutes; it woke every second.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
