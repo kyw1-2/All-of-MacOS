@@ -483,7 +483,14 @@ final class WindowManager: ObservableObject {
         return screens.map { (WindowGeometry.accessibilityFrame($0.frame, primaryTop: top),
                               WindowGeometry.accessibilityFrame($0.visibleFrame, primaryTop: top)) }
     }
-    func execute(_ type: ActionType, target: Target?, parameters: ActionParameters = ActionParameters(), referenceFrame: CGRect? = nil, completion: @escaping (Bool) -> Void) {
+    /// The actions on the window under the pointer, as what they do to it.
+    static let underPointer: [ActionType: ActionType] = [
+        .maximizeWindowUnderCursor: .maximizeWindow, .minimizeWindowUnderCursor: .minimizeWindow,
+        .closeWindowUnderCursor: .closeWindow,
+    ]
+
+    func execute(_ requested: ActionType, target: Target?, parameters: ActionParameters = ActionParameters(), referenceFrame: CGRect? = nil, completion: @escaping (Bool) -> Void) {
+        let type = Self.underPointer[requested] ?? requested
         if type == .undoWindowPlacement { undoLastPlacement(completion: completion); return }
         if type == .saveWindowLayout { completion(saveLayout(name: parameters.windowLayoutName ?? "")); return }
         if type == .restoreWindowLayout { restoreLayout(name: parameters.windowLayoutName ?? "", completion: completion); return }
@@ -495,9 +502,13 @@ final class WindowManager: ObservableObject {
             return
         }
         var chosen = target
-        if parameters.windowTarget == "underCursor",
-           [.moveResizeWindow, .zoomWindow, .closeWindow, .toggleFullscreenWindow].contains(type) {
-            guard let under = captureTarget(atMousePoint: NSEvent.mouseLocation) else {
+        // 9.2: a window of any app. The three that name the window under the
+        // cursor took only one of the app in front, which is what they are not for.
+        if type != requested || parameters.windowTarget == "underCursor"
+            && [.moveResizeWindow, .zoomWindow, .closeWindow, .toggleFullscreenWindow].contains(type) {
+            guard let under = captureTarget(atMousePoint: NSEvent.mouseLocation),
+                  under.pid != ProcessInfo.processInfo.processIdentifier || NSApp.isActive,
+                  !TriggerSuppression.shared.isPaused(forApp: NSRunningApplication(processIdentifier: under.pid)?.bundleIdentifier) else {
                 fail("No window under the cursor", completion); return
             }
             chosen = under
@@ -622,30 +633,6 @@ final class WindowManager: ObservableObject {
             // forward. A true always-on-top level has no public API, so this
             // raises rather than pins.
             completion(AXUIElementPerformAction(target.window, kAXRaiseAction as CFString) == .success)
-            return
-        case .maximizeWindowUnderCursor, .minimizeWindowUnderCursor, .closeWindowUnderCursor:
-            // These act on the window under the pointer, not the focused one.
-            guard let under = captureTarget(atMousePoint: NSEvent.mouseLocation), under.pid == target.pid else {
-                fail("No window under the cursor", completion); return
-            }
-            if type == .closeWindowUnderCursor {
-                guard let button = AOMAX.element(under.window, kAXCloseButtonAttribute) else {
-                    fail("No close button on the window under the cursor", completion); return
-                }
-                completion(AXUIElementPerformAction(button, kAXPressAction as CFString) == .success)
-                return
-            }
-            if type == .minimizeWindowUnderCursor {
-                // Minimize, as the action says — it used to centre the window instead.
-                completion(AXUIElementSetAttributeValue(under.window, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success)
-                return
-            }
-            guard let underFrame = frame(of: under) else { fail("No frame for the window under the cursor", completion); return }
-            let underVisible = displays[WindowGeometry.screenIndex(for: underFrame, screens: displays.map(\.frame)) ?? chosenIndex].visible
-            desired = underVisible
-            applyFrame(desired, target: under, anchorIn: underVisible) { success in
-                completion(success)
-            }
             return
         default: completion(false); return
         }

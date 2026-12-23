@@ -80,8 +80,9 @@ extension ActionType {
              .startMovingWindow, .stopMovingWindow, .toggleMovingWindow,
              .startResizingWindow, .stopResizingWindow, .toggleResizingWindow:
             return false
-        // These find their own windows by title, app or z-order.
-        case .activateWindowByTitle, .minimizeAppWindows, .gatherWindowsToPointerDisplay, .tileFrontWindowsSideBySide:
+        // These find their own windows by title, app, z-order or the pointer.
+        case .maximizeWindowUnderCursor, .minimizeWindowUnderCursor, .closeWindowUnderCursor,
+             .activateWindowByTitle, .minimizeAppWindows, .gatherWindowsToPointerDisplay, .tileFrontWindowsSideBySide:
             return false
         default: return true
         }
