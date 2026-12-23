@@ -107,7 +107,7 @@ final class AOM92WindowTests: XCTestCase {
         let display = CGRect(x: 0, y: 0, width: 1000, height: 600)
         for origin in [CGPoint(x: 300, y: 200), CGPoint(x: -140, y: -140), CGPoint(x: 860, y: 460), CGPoint(x: 400, y: 460)] {
             let hole = CGRect(origin: origin, size: CGSize(width: 280, height: 280))
-            let parts = PresenterEffect.around(hole, in: display) + [hole.intersection(display)]
+            let parts = DarkScreen.around(hole, in: display) + [hole.intersection(display)]
             XCTAssertEqual(parts.map { $0.width * $0.height }.reduce(0, +), 600_000, accuracy: 0.1)
             for (index, one) in parts.enumerated() {
                 for other in parts.dropFirst(index + 1) {
@@ -116,7 +116,25 @@ final class AOM92WindowTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(PresenterEffect.around(CGRect(x: 5000, y: 0, width: 10, height: 10), in: display), [display, .zero, .zero, .zero])
+        XCTAssertEqual(DarkScreen.around(CGRect(x: 5000, y: 0, width: 10, height: 10), in: display), [display, .zero, .zero, .zero])
+        XCTAssertEqual(DarkScreen.around(.null, in: display), [display, .zero, .zero, .zero], "no hole: all dark")
+    }
+
+    /// 09-9: each corner is dark outside the arc and open towards the hole.
+    func testTheHolesCornersAreRound() {
+        for right in [false, true] {
+            for top in [false, true] {
+                let path = DarkScreen.corner(12, right: right, top: top)
+                func at(_ x: CGFloat, _ y: CGFloat) -> Bool { path.contains(CGPoint(x: right ? 12 - x : x, y: top ? 12 - y : y)) }
+                XCTAssertTrue(at(1, 1), "the outer corner")
+                XCTAssertFalse(at(11, 11), "towards the hole")
+                XCTAssertFalse(at(4, 4), "just inside the arc")
+                let box = path.boundingBoxOfPath
+                for (side, wanted) in [(box.minX, 0), (box.minY, 0), (box.maxX, 12), (box.maxY, 12)] {
+                    XCTAssertEqual(side, CGFloat(wanted), accuracy: 0.001)
+                }
+            }
+        }
     }
 
     func testAStrokeStaysOrFades() {

@@ -82,7 +82,7 @@ final class AOM728Tests: XCTestCase {
     func testFrontWindowIsTheAppsFirstNormalWindow() {
         func info(pid: Int32, layer: Int, rect: CGRect, alpha: Double = 1) -> [String: Any] {
             [kCGWindowOwnerPID as String: NSNumber(value: pid), kCGWindowLayer as String: NSNumber(value: layer),
-             kCGWindowAlpha as String: NSNumber(value: alpha),
+             kCGWindowAlpha as String: NSNumber(value: alpha), kCGWindowNumber as String: NSNumber(value: rect.width),
              kCGWindowBounds as String: rect.dictionaryRepresentation as NSDictionary]
         }
         let list = [
@@ -92,8 +92,9 @@ final class AOM728Tests: XCTestCase {
             info(pid: 7, layer: 0, rect: CGRect(x: 5, y: 5, width: 300, height: 300), alpha: 0),
             info(pid: 7, layer: 0, rect: CGRect(x: 100, y: 80, width: 640, height: 480)),
         ]
-        XCTAssertEqual(WindowDimmer.frontWindowRect(list, pid: 7), CGRect(x: 100, y: 80, width: 640, height: 480))
-        XCTAssertNil(WindowDimmer.frontWindowRect(list, pid: 3))
+        XCTAssertEqual(WindowDimmer.frontWindow(list, pid: 7)?.frame, CGRect(x: 100, y: 80, width: 640, height: 480))
+        XCTAssertEqual(WindowDimmer.frontWindow(list, pid: 7)?.id, 640)
+        XCTAssertNil(WindowDimmer.frontWindow(list, pid: 3))
     }
 
     // MARK: Scratchpad (SideNotes)

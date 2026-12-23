@@ -51,6 +51,7 @@
 - Spotlight, Highlight Pointer and the Magnifier cost next to nothing while the pointer stands still. Every display was drawn anew 30 times a second, and the Magnifier took as many pictures of a screen that didn't change.
 - A display connected while you present can be drawn on and shows the pointer effects. It had neither until everything was started again.
 - Moving or resizing a window with the pointer sends it only to new places, and a slow app no longer holds up AOM: it goes to the newest place and skips those in between.
+- Dim Behind Front Window follows the front window as you drag it, and no longer lists every window on the screen three times a second. The app in front tells when its window moves; an overlay for a 4K display took 33 MB and takes none now.
 
 **Clipboard**
 

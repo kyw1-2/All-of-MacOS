@@ -357,7 +357,7 @@ final class PresenterCanvasView: NSView {
     private var effect: PresenterEffect?
 
     var showsBoard = false {
-        didSet { Self.atOnce { layer?.backgroundColor = showsBoard ? CGColor(gray: 0.98, alpha: 0.96) : nil } }
+        didSet { DarkScreen.atOnce { layer?.backgroundColor = showsBoard ? CGColor(gray: 0.98, alpha: 0.96) : nil } }
     }
 
     override init(frame: NSRect) {
@@ -371,13 +371,6 @@ final class PresenterCanvasView: NSView {
     override var acceptsFirstResponder: Bool { true }
     override var isOpaque: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    static func atOnce(_ change: () -> Void) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        change()
-        CATransaction.commit()
-    }
 
     // MARK: The effect
 
@@ -409,7 +402,7 @@ final class PresenterCanvasView: NSView {
         path.addLine(to: CGPoint(x: point.x + 0.1, y: point.y))
         strokes.append(Stroke(layer: layer, path: path, start: point))
         isStroking = true
-        Self.atOnce {
+        DarkScreen.atOnce {
             layer.path = path
             ink.addSublayer(layer)
         }
@@ -424,7 +417,7 @@ final class PresenterCanvasView: NSView {
             strokes[last].path.move(to: strokes[last].start)
         }
         strokes[last].path.addLine(to: point)
-        Self.atOnce { strokes[last].layer.path = strokes[last].path }
+        DarkScreen.atOnce { strokes[last].layer.path = strokes[last].path }
     }
 
     /// `fade`: seconds until it starts to go; 0 lets it stay.
@@ -507,7 +500,7 @@ final class PresenterCanvasView: NSView {
 }
 
 /// What goes with the pointer on one display: a ring, a lens, or a dark screen
-/// with a hole. A few small layers that are only moved.
+/// with a hole. Its layers are only moved.
 @MainActor
 final class PresenterEffect {
     private struct Place: Equatable {
@@ -519,90 +512,56 @@ final class PresenterEffect {
 
     static let ring: CGFloat = 56
     let kind: PresenterOverlay.Pointer
-    let root = CALayer()
-    /// The ring, the square around the hole, or the lens.
+    var root: CALayer { dark?.root ?? mark }
+    /// The ring or the lens.
     private let mark: CALayer
-    /// The dark parts beside, below and above the hole.
-    private let sides: [CALayer]
+    private let dark: DarkScreen?
     private var place: Place?
 
     init(_ kind: PresenterOverlay.Pointer, scale: CGFloat) {
         self.kind = kind
-        let dark = CGColor(gray: 0, alpha: 0.6)
-        switch kind {
-        case .spotlight:
-            let hole = CAShapeLayer()
-            hole.fillRule = .evenOdd
-            hole.fillColor = dark
-            mark = hole
-            sides = (0..<4).map { _ in
-                let side = CALayer()
-                side.backgroundColor = dark
-                return side
-            }
-        case .magnifier:
+        dark = kind == .spotlight ? DarkScreen(alpha: 0.6, scale: scale) : nil
+        if kind == .magnifier {
             mark = CALayer()
             mark.backgroundColor = CGColor(gray: 0, alpha: 1)
             mark.masksToBounds = true
             mark.contentsGravity = .resize
             mark.borderColor = CGColor(gray: 1, alpha: 0.9)
             mark.borderWidth = 3
-            sides = []
-        case .highlight, .none:
+        } else {
             let ring = CAShapeLayer()
             ring.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: Self.ring, height: Self.ring), transform: nil)
             ring.fillColor = NSColor.systemYellow.withAlphaComponent(0.35).cgColor
             ring.strokeColor = NSColor.systemYellow.withAlphaComponent(0.8).cgColor
             ring.lineWidth = 2
             mark = ring
-            sides = []
         }
         mark.contentsScale = scale
-        (sides + [mark]).forEach(root.addSublayer)
     }
 
     /// `pointer`: nil while it is on another display.
     func place(at pointer: CGPoint?, radius: CGFloat, darkens: Bool, in bounds: CGRect) {
         let next = Place(pointer: pointer, radius: radius, darkens: darkens, bounds: bounds)
         guard next != place else { return }
-        let resized = place?.radius != radius
         place = next
-        PresenterCanvasView.atOnce {
-            root.frame = bounds
-            mark.isHidden = pointer == nil
-            guard let pointer else {
-                for (index, side) in sides.enumerated() { side.frame = darkens && index == 0 ? bounds : .zero }
-                return
-            }
+        DarkScreen.atOnce {
+            root.isHidden = pointer == nil && !darkens
             let reach = kind == .highlight ? Self.ring / 2 : radius
             // Whole points: no seam shows between the dark parts.
-            mark.frame = CGRect(x: (pointer.x - reach).rounded(), y: (pointer.y - reach).rounded(), width: reach * 2, height: reach * 2)
-            if resized { shape(reach) }
-            for (side, frame) in zip(sides, Self.around(mark.frame, in: bounds)) { side.frame = frame }
+            let around = pointer.map {
+                CGRect(x: ($0.x - reach).rounded(), y: ($0.y - reach).rounded(), width: reach * 2, height: reach * 2)
+            }
+            if let dark {
+                dark.show(hole: around, radius: reach, in: bounds)
+            } else if let around {
+                mark.frame = around
+                if kind == .magnifier { mark.cornerRadius = reach }
+            }
         }
-    }
-
-    private func shape(_ radius: CGFloat) {
-        if kind == .magnifier { mark.cornerRadius = radius }
-        guard kind == .spotlight, let hole = mark as? CAShapeLayer else { return }
-        let square = CGRect(x: 0, y: 0, width: radius * 2, height: radius * 2)
-        let path = CGMutablePath(rect: square, transform: nil)
-        path.addEllipse(in: square)
-        hole.path = path
     }
 
     func show(_ image: CGImage) {
         guard kind == .magnifier else { return }
-        PresenterCanvasView.atOnce { mark.contents = image }
-    }
-
-    /// Pure: what is left of `bounds` around `hole`: left, right, below, above.
-    nonisolated static func around(_ hole: CGRect, in bounds: CGRect) -> [CGRect] {
-        let hole = hole.intersection(bounds)
-        guard !hole.isNull else { return [bounds, .zero, .zero, .zero] }
-        return [CGRect(x: bounds.minX, y: bounds.minY, width: hole.minX - bounds.minX, height: bounds.height),
-                CGRect(x: hole.maxX, y: bounds.minY, width: bounds.maxX - hole.maxX, height: bounds.height),
-                CGRect(x: hole.minX, y: bounds.minY, width: hole.width, height: hole.minY - bounds.minY),
-                CGRect(x: hole.minX, y: hole.maxY, width: hole.width, height: bounds.maxY - hole.maxY)]
+        DarkScreen.atOnce { mark.contents = image }
     }
 }
