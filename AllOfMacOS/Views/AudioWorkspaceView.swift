@@ -2158,9 +2158,14 @@ private struct AudioIdentityIcon: View {
     let app: AppAudioState
     let size: CGFloat
 
+    private var icon: NSImage? {
+        app.bundlePath.map { AppMetadataCache.shared.fileIcon(for: URL(fileURLWithPath: $0)) }
+            ?? (app.bundleID.hasPrefix("pid-") ? nil : AppMetadataCache.shared.icon(for: app.bundleID))
+    }
+
     var body: some View {
         Group {
-            if let icon = app.icon ?? (app.bundleID.hasPrefix("pid-") ? nil : AppMetadataCache.shared.icon(for: app.bundleID)) {
+            if let icon {
                 Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit)
             } else if let initial = app.name.first(where: { $0.isLetter || $0.isNumber }) {
                 // Use the actual app name, including Hangul, rather than

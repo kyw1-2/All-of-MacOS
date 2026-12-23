@@ -195,7 +195,6 @@ final class AppAudioEngine {
     private var bundleIDsByPID: [pid_t: String] = [:]
     /// App launch/exit invalidates in-flight PID ownership as well as the list.
     private var identityGeneration: UInt64 = 0
-    private var iconCache: [String: NSImage] = [:]
     /// The last applied snapshot. The periodic path reads CoreAudio and
     /// LaunchServices facts only from here, never directly on main.
     var controlSnapshot = AudioControlSnapshot.empty
@@ -921,22 +920,16 @@ final class AppAudioEngine {
         }
     }
 
-    /// Adopts a gathered identity list. Icons load once per bundle path, and
-    /// only when the list changed. True when the list changed.
+    /// Adopts a gathered identity list. True when the list changed. 9.2: the
+    /// icons are read where a row is drawn. Those of every running app were
+    /// read here, on the main thread, at launch and with each app that opened.
     private func applyIdentities(_ identities: [AudioAppIdentity]) -> Bool {
         guard identities != appIdentities else { return false }
         appIdentities = identities
-        var icons: [String: NSImage] = [:]
         appIdentitySnapshot = identities.map { identity in
-            let icon = identity.bundlePath.map { path -> NSImage in
-                let image = iconCache[path] ?? NSWorkspace.shared.icon(forFile: path)
-                icons[path] = image
-                return image
-            }
-            return AppState(pid: identity.pid, name: identity.name, bundleID: identity.bundleID, icon: icon,
-                            gain: 1, muted: false, tapped: false)
+            AppState(pid: identity.pid, name: identity.name, bundleID: identity.bundleID, bundlePath: identity.bundlePath,
+                     gain: 1, muted: false, tapped: false)
         }
-        iconCache = icons
         bundleIDsByPID = Dictionary(identities.filter { $0.pid > 0 }.map { ($0.pid, $0.bundleID) },
                                     uniquingKeysWith: { first, _ in first })
         return true

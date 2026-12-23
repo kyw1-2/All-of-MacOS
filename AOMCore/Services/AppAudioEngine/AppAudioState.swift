@@ -13,7 +13,8 @@ public struct AppAudioState: Identifiable, Equatable {
     public let pid: pid_t
     public let name: String
     public var bundleID: String = ""
-    public var icon: NSImage? = nil
+    /// Where its icon is read from when a row is drawn.
+    public var bundlePath: String? = nil
     public var gain: Float // 0...2, 1 = unity
     public var muted: Bool
     public var tapped: Bool
@@ -49,11 +50,11 @@ public struct AppAudioState: Identifiable, Equatable {
         lhs.processing == rhs.processing && lhs.processingStatus == rhs.processingStatus
     }
 
-    public init(pid: pid_t, name: String, bundleID: String = "", icon: NSImage? = nil, gain: Float, muted: Bool,
+    public init(pid: pid_t, name: String, bundleID: String = "", bundlePath: String? = nil, gain: Float, muted: Bool,
                 tapped: Bool, outputDeviceUID: String? = nil, magicBoost: Bool = false, overdrive: Float = 1,
                 balance: Float = 0, isPlaying: Bool = false, error: String? = nil,
                 processingStatus: String = "Ready", processing: Processing = .idle) {
-        self.pid = pid; self.name = name; self.bundleID = bundleID; self.icon = icon; self.gain = gain
+        self.pid = pid; self.name = name; self.bundleID = bundleID; self.bundlePath = bundlePath; self.gain = gain
         self.muted = muted; self.tapped = tapped; self.outputDeviceUID = outputDeviceUID; self.magicBoost = magicBoost
         self.overdrive = overdrive; self.balance = balance; self.isPlaying = isPlaying; self.error = error
         self.processingStatus = processingStatus; self.processing = processing

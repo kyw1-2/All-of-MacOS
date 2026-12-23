@@ -191,7 +191,7 @@ final class KeepAwakeRulesTests: XCTestCase {
 
 final class MixerHiddenAppsTests: XCTestCase {
     private func app(_ id: String, _ name: String) -> AppAudioState {
-        AppAudioState(pid: 1, name: name, bundleID: id, icon: nil, gain: 1, muted: false, tapped: false)
+        AppAudioState(pid: 1, name: name, bundleID: id, gain: 1, muted: false, tapped: false)
     }
 
     func testHiddenAppsLeaveTheListButSearchStillFindsThem() {
