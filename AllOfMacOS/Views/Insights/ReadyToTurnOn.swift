@@ -9,6 +9,16 @@ import SwiftUI
 struct ReadyToTurnOnSection: View {
     @State private var items: [DormantFeature] = []
     @State private var showsOn = false
+    /// What may have turned one on or off. 9.2: heard only while Recap is on
+    /// screen, and once for a slider that is dragged. Working the list out
+    /// asks for the default browser and decodes the plans and rules, and each
+    /// step of a slider on any page did so once Recap had been opened.
+    @StateObject private var changes = AOMPageObservation([
+        NotificationCenter.default.publisher(for: .aomSettingChanged)
+            .merge(with: NotificationCenter.default.publisher(for: FocusSession.didChange))
+            .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
+            .map { _ in () }.eraseToAnyPublisher(),
+    ])
 
     var body: some View {
         let off = items.filter { !$0.isOn }
@@ -26,8 +36,8 @@ struct ReadyToTurnOnSection: View {
             }
         }
         .onAppear(perform: reload)
-        .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in reload() }
-        .onReceive(NotificationCenter.default.publisher(for: FocusSession.didChange)) { _ in reload() }
+        .onReceive(changes.objectWillChange) { reload() }
+        .aomObserving(changes)
     }
 
     private func row(_ item: DormantFeature) -> some View {

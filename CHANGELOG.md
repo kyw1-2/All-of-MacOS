@@ -128,6 +128,7 @@
 - A ZIP with many files opens without stopping its window while the list is sorted.
 - A charge limit that macOS doesn’t take back after a Top Up is asked for again after 1, 5, 15 and 30 minutes, and then AOM says so. It asked without a pause, for as long as macOS refused.
 - Network Info reads the traffic with a twentieth of the work, and stops while its window can’t be seen. It asked nettop for the names of addresses it doesn’t show; where those are slow to come, the list said that nettop didn’t answer.
+- Recap’s Ready to Turn On list is worked out again when Recap is on screen, and once for a slider. Every step of any slider did it, on every page, once Recap had been opened.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
