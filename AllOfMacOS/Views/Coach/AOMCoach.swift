@@ -173,6 +173,9 @@ private struct AOMCoachProbe: NSViewRepresentable {
     }
 
     func updateNSView(_ view: AOMCoachProbeView, context: Context) {
+        // It is listed when it gets its window; a page that is drawn again
+        // listed all its controls again (9.2, re-review 06-29).
+        guard view.anchorID != id || view.enabled != enabled else { return }
         view.anchorID = id
         view.enabled = enabled
         AOMCoachRegistry.shared.register(view)
@@ -205,7 +208,7 @@ final class AOMCoachRegistry {
     /// size, not hidden, and not moved out of its window (a kept page).
     func visibleView(_ id: String) -> AOMCoachProbeView? {
         (probes[id] ?? []).compactMap(\.view).last { view in
-            guard let window = view.window, window.isVisible, !view.isHiddenOrHasHiddenAncestor,
+            guard view.anchorID == id, let window = view.window, window.isVisible, !view.isHiddenOrHasHiddenAncestor,
                   view.bounds.width > 1, view.bounds.height > 1,
                   let content = window.contentView else { return false }
             // A kept page hidden by offset sits 100 000 pt outside its window;
@@ -388,6 +391,7 @@ final class AOMCoachController: ObservableObject {
                 self.place(current.spot, view: view)
             }
         }
+        followTimer?.tolerance = 0.1
     }
 
     private func installKeys() {
