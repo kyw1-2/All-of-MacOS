@@ -364,6 +364,7 @@
 - The hardware helper writes its safety journal when it takes a fan or gives it back, not again every five seconds while Quiet rests.
 - The battery's percentage in the menu bar reads the battery only. It read every temperature sensor and fan too, asked macOS for the charge limit each time, and copied the whole of the battery's record twice.
 - Temperature and fan alerts read the sensors every 8 seconds only near the alert's temperature or while a fan is set by hand, and every 30 seconds otherwise. A sensor in the menu bar rests while nobody is at the screen, and the graphs of a hidden page aren't drawn.
+- Network Info opens at once: the address, Wi-Fi and DNS servers are read together in the background, where the window waited for them and asked for the Wi-Fi details again with every line.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

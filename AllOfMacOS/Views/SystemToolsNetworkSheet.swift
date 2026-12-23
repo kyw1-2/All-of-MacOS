@@ -5,18 +5,34 @@ import SwiftUI
 /// the sheet opens or the user refreshes), Wi-Fi details and DNS servers,
 /// each one line that copies itself.
 struct NetworkInfoSheet: View {
-    @ObservedObject var model: SystemToolsModel
+    let model: SystemToolsModel
     @Environment(\.dismiss) private var dismiss
     @State private var publicIP: String?
     @State private var publicIPError: String?
     @State private var fetchingPublicIP = false
-    @State private var dnsServers: [String] = []
+    @State private var facts: Facts?
 
-    private var localAddress: SystemStatus.InterfaceAddress? {
-        SystemStatus.preferredAddress(SystemStatus.ipv4Addresses())
+    /// What the sheet shows of this Mac, read together in the background. 9.2
+    /// (re-review 12-2): opening it waited for scutil, and each drawing asked
+    /// for the Wi-Fi details once more for every line of them.
+    struct Facts: Equatable {
+        let address: SystemStatus.InterfaceAddress?
+        let wifi: [String]
+        let dns: [String]
+
+        static func read() -> Facts {
+            Facts(address: SystemStatus.preferredAddress(SystemStatus.ipv4Addresses()),
+                  wifi: NetworkTools.wifiDetails()?.lines ?? ["This Mac has no Wi-Fi interface."],
+                  dns: NetworkTools.dnsServers())
+        }
     }
 
-    private var wifi: NetworkTools.WiFiDetails? { NetworkTools.wifiDetails() }
+    private static let reading = "Reading…"
+
+    private var localAddress: String {
+        guard let facts else { return Self.reading }
+        return facts.address.map { "\($0.address) · \($0.interface)" } ?? "No IPv4 address"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
@@ -37,9 +53,9 @@ struct NetworkInfoSheet: View {
                         AppTrafficList()
                     }
                     AOMSection("This Mac") {
-                        AOMSettingRow("Local address", detail: localAddress.map { "\($0.address) · \($0.interface)" } ?? "No IPv4 address") {
-                            Button("Copy") { copy(localAddress?.address) }
-                                .disabled(localAddress == nil)
+                        AOMSettingRow("Local address", detail: localAddress) {
+                            Button("Copy") { copy(facts?.address?.address) }
+                                .disabled(facts?.address == nil)
                         }
                         AOMSettingRow("Public address", detail: fetchingPublicIP ? "Asking api64.ipify.org…"
                                       : (publicIP ?? publicIPError ?? "Not checked")) {
@@ -47,19 +63,23 @@ struct NetworkInfoSheet: View {
                         }
                     }
                     AOMSection("Wi-Fi", footer: "macOS shows the network name only with Location permission.") {
-                        ForEach(wifi?.lines ?? ["This Mac has no Wi-Fi interface."], id: \.self) { line in
-                            AOMSettingRow(line, showsDivider: line != wifi?.lines.first) { EmptyView() }
+                        let lines = facts?.wifi ?? [Self.reading]
+                        ForEach(lines, id: \.self) { line in
+                            AOMSettingRow(line, showsDivider: line != lines.first) { EmptyView() }
                         }
                     }
-                    AOMSection("DNS Servers", detail: dnsServers.isEmpty ? nil : "\(dnsServers.count)") {
-                        if dnsServers.isEmpty {
+                    let servers = facts?.dns ?? []
+                    AOMSection("DNS Servers", detail: servers.isEmpty ? nil : "\(servers.count)") {
+                        if facts == nil {
+                            AOMSettingRow(Self.reading) { EmptyView() }
+                        } else if servers.isEmpty {
                             AOMSettingRow("No DNS servers reported", detail: "The Mac may be offline") { EmptyView() }
                         } else {
-                            ForEach(Array(dnsServers.enumerated()), id: \.element) { index, server in
+                            ForEach(Array(servers.enumerated()), id: \.element) { index, server in
                                 AOMSettingRow(server, showsDivider: index > 0) { EmptyView() }
                             }
                             AOMSettingRow("Copy All", showsDivider: true) {
-                                Button("Copy") { copy(dnsServers.joined(separator: "\n")) }
+                                Button("Copy") { copy(servers.joined(separator: "\n")) }
                             }
                         }
                     }
@@ -75,7 +95,10 @@ struct NetworkInfoSheet: View {
     }
 
     private func refresh() {
-        dnsServers = NetworkTools.dnsServers()
+        Task {
+            let found = await Task.detached(priority: .userInitiated) { Facts.read() }.value
+            if facts != found { facts = found }
+        }
         guard !fetchingPublicIP else { return }
         fetchingPublicIP = true
         publicIPError = nil
