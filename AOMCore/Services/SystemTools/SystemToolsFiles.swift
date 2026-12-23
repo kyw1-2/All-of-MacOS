@@ -22,7 +22,7 @@ public enum FileTools {
             hasher.update(data: chunk)
             return true
         }) {}
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return hasher.finalize().hex
     }
 
     static let edge = 64 * 1024
@@ -36,7 +36,7 @@ public enum FileTools {
         let size = try handle.seekToEnd()
         try handle.seek(toOffset: size > UInt64(edge) ? size - UInt64(edge) : 0)
         if let end = try handle.read(upToCount: edge) { hasher.update(data: end) }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return hasher.finalize().hex
     }
 
     /// A 64-character hex SHA-256 found in the text, for "matches the

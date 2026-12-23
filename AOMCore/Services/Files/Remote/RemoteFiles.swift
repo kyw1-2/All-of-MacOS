@@ -877,7 +877,7 @@ public enum S3Signer {
     }
 
     public static func hex<D: Sequence>(_ bytes: D) -> String where D.Element == UInt8 {
-        bytes.map { String(format: "%02x", $0) }.joined()
+        bytes.hex
     }
 }
 
@@ -1036,7 +1036,7 @@ public struct SFTPClient: RemoteClient {
     /// that died in a sleep is noticed within half a minute.
     static func sharing(destination: String, port: Int, in temporary: URL) -> [String] {
         let folder = temporary.appendingPathComponent("aom-ssh", isDirectory: true)
-        let name = SHA256.hash(data: Data("\(destination):\(port)".utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        let name = SHA256.hash(data: Data("\(destination):\(port)".utf8)).prefix(6).hex
         let socket = folder.appendingPathComponent(name).path
         // macOS takes 103 bytes for a socket's path, and ssh adds 17 at first.
         guard socket.utf8.count <= 86, !socket.contains("%"), !socket.contains(" "),

@@ -80,7 +80,21 @@ public enum AOMFormatters {
     public static var rfc1123: DateFormatter { date("EEE, dd MMM yyyy HH:mm:ss zzz", timeZone: TimeZone(identifier: "GMT")!) }
 }
 
+extension Sequence where Element == UInt8 {
+    /// The bytes as lower-case hex (9.2: without a format string for each).
+    public var hex: String {
+        let digits = Array("0123456789abcdef".utf8)
+        var text: [UInt8] = []
+        text.reserveCapacity(underestimatedCount * 2)
+        for byte in self {
+            text.append(digits[Int(byte >> 4)])
+            text.append(digits[Int(byte & 15)])
+        }
+        return String(decoding: text, as: UTF8.self)
+    }
+}
+
 extension Data {
     /// Lower-case hex SHA-256.
-    public var sha256Hex: String { SHA256.hash(data: self).map { String(format: "%02x", $0) }.joined() }
+    public var sha256Hex: String { SHA256.hash(data: self).hex }
 }

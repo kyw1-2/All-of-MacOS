@@ -191,7 +191,12 @@ final class ClipboardStore: ObservableObject {
         return options
     }
 
-    @Published private(set) var entries: [ClipboardEntry] = [] { didSet { revision &+= 1 } }
+    @Published private(set) var entries: [ClipboardEntry] = [] {
+        didSet {
+            revision &+= 1
+            if entries.count < oldValue.count { sweepDue = true }
+        }
+    }
     /// Bumped on every change to `entries` or `boards`; lets views memoise
     /// filtered results instead of re-filtering per card per frame.
     private(set) var revision = 0
@@ -1674,17 +1679,17 @@ final class ClipboardStore: ObservableObject {
         let encrypt = !isolated
         let written = QuitWrite()
         let finished = Self.run(on: queue, waitingAtMost: Self.quitWait) {
-            written.success = Self.writeIndex(document, directory: directory, encrypt: encrypt)
+            written.payloads = Self.writeIndex(document, directory: directory, encrypt: encrypt)
         }
-        if !finished || !written.success { pendingSave = true; return }
-        releaseWrittenPayloads()
+        guard finished, let payloads = written.payloads else { pendingSave = true; return }
+        releaseWrittenPayloads(payloads)
     }
 
     /// How long quitting waits for the storage queue.
     nonisolated static let quitWait: TimeInterval = 3
 
     /// The quit write's result, set on the storage queue.
-    private final class QuitWrite: @unchecked Sendable { var success = false }
+    private final class QuitWrite: @unchecked Sendable { var payloads: [PayloadPlace: String]? }
 
     /// Runs `work` on `queue` and waits for it at most `seconds`: true when
     /// it finished in time. Work still queued runs if the process lives on.
@@ -1788,6 +1793,7 @@ final class ClipboardStore: ObservableObject {
             return .failure(error)
         }
         entries[index] = updated
+        sweepDue = true
         pendingLayouts[entryID] = nil
         imageWork[entryID] = nil
         digests[entryID] = nil
@@ -1984,8 +1990,12 @@ final class ClipboardStore: ObservableObject {
     /// `retained`: blobs an Undo Delete can still bring back (7.59, line
     /// audit W04). Deleted items keep only a reference to their payload, so
     /// sweeping those blobs made Undo restore an empty marker.
+    /// `sweeps`: whether blobs nothing refers to are looked for and removed.
+    /// Nil when it couldn't be written; else the blobs of the payloads that
+    /// were in memory (9.2: they were hashed again on the main thread).
     nonisolated private static func writeIndex(_ document: Document, directory: URL, encrypt: Bool,
-                                               retaining retained: Set<String> = []) -> Bool {
+                                               retaining retained: Set<String> = [], sweeps: Bool = true) -> [PayloadPlace: String]? {
+        var written: [PayloadPlace: String] = [:]
         do {
             try Self.prepare(directory: directory)
             let blobs = directory.appendingPathComponent("blobs", isDirectory: true)
@@ -1997,8 +2007,11 @@ final class ClipboardStore: ObservableObject {
                 for itemIndex in index.entries[entryIndex].items.indices {
                     for (type, data) in index.entries[entryIndex].items[itemIndex] {
                         // 7.29: a payload still in its blob is written as its reference.
+                        // 9.2: one the vault knows is there; the disk was asked
+                        // for each of them with every save.
                         if let lazy = ClipboardBlobVault.parse(data),
-                           FileManager.default.fileExists(atPath: blobs.appendingPathComponent(lazy.name).path) {
+                           ClipboardBlobVault.shared.isRegistered(lazy.name)
+                            || FileManager.default.fileExists(atPath: blobs.appendingPathComponent(lazy.name).path) {
                             referenced.insert(lazy.name)
                             index.entries[entryIndex].items[itemIndex][type] = Self.indexValue(for: data, blobName: lazy.name)
                             continue
@@ -2019,6 +2032,7 @@ final class ClipboardStore: ObservableObject {
                             }
                         }
                         ClipboardBlobVault.shared.register(name: name, file: file, encrypted: encrypt)
+                        written[PayloadPlace(version: index.entries[entryIndex].contentVersion, item: itemIndex, type: type, size: data.count)] = name
                         index.entries[entryIndex].items[itemIndex][type] = Self.indexValue(for: data, blobName: name)
                     }
                 }
@@ -2030,13 +2044,27 @@ final class ClipboardStore: ObservableObject {
             try data.write(to: file, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
             // Payloads no entry, and no undoable deletion, refers to any more.
-            referenced.formUnion(retained)
-            for name in (try? FileManager.default.contentsOfDirectory(atPath: blobs.path)) ?? [] where !referenced.contains(name) {
-                try? FileManager.default.removeItem(at: blobs.appendingPathComponent(name))
+            if sweeps {
+                referenced.formUnion(retained)
+                for name in (try? FileManager.default.contentsOfDirectory(atPath: blobs.path)) ?? [] where !referenced.contains(name) {
+                    try? FileManager.default.removeItem(at: blobs.appendingPathComponent(name))
+                }
             }
-            return true
-        } catch { return false }
+            return written
+        } catch { return nil }
     }
+
+    /// One payload of one state of an item.
+    private struct PayloadPlace: Hashable {
+        let version: UUID
+        let item: Int
+        let type: String
+        let size: Int
+    }
+    /// Something left the history or changed since blobs were last swept, or
+    /// it is ten minutes ago.
+    private var sweepDue = true
+    private var sweptAt = Date.distantPast
 
     private func persist() async {
         _ = await writePendingHistory()
@@ -2050,23 +2078,32 @@ final class ClipboardStore: ObservableObject {
         let encrypt = !isolated
         let retained = Set(deletionHistory.lazy.flatMap(\.entries).flatMap(\.items).flatMap(\.values)
             .compactMap { ClipboardBlobVault.parse($0)?.name })
-        let success = await onQueue { Self.writeIndex(document, directory: directory, encrypt: encrypt, retaining: retained) }
-        if !success { pendingSave = true; lastError = StoreError.storageUnavailable.localizedDescription; return false }
-        releaseWrittenPayloads()
+        let sweeps = sweepDue || Date().timeIntervalSince(sweptAt) > 600
+        if sweeps { sweepDue = false; sweptAt = Date() }
+        let written = await onQueue { Self.writeIndex(document, directory: directory, encrypt: encrypt, retaining: retained, sweeps: sweeps) }
+        guard let written else {
+            pendingSave = true
+            sweepDue = true
+            lastError = StoreError.storageUnavailable.localizedDescription
+            return false
+        }
+        releaseWrittenPayloads(written)
         return true
     }
 
     /// 7.29 (audit §2.1): payloads now safe in their blobs leave memory; the
     /// entries keep lazy references (`ClipboardBlobVault`). Entries edited
     /// meanwhile are left for the next save.
-    private func releaseWrittenPayloads() {
+    private func releaseWrittenPayloads(_ written: [PayloadPlace: String]) {
+        guard !written.isEmpty else { return }
         var changed = entries
         var any = false
         for entryIndex in changed.indices where changed[entryIndex].hasResidentPayload(over: Self.blobThreshold) {
+            let version = changed[entryIndex].contentVersion
             for itemIndex in changed[entryIndex].items.indices {
                 for (type, data) in changed[entryIndex].items[itemIndex] where data.count > Self.blobThreshold && ClipboardBlobVault.parse(data) == nil {
-                    let name = data.sha256Hex
-                    guard ClipboardBlobVault.shared.isRegistered(name) else { continue }
+                    guard let name = written[PayloadPlace(version: version, item: itemIndex, type: type, size: data.count)],
+                          ClipboardBlobVault.shared.isRegistered(name) else { continue }
                     changed[entryIndex].items[itemIndex][type] = ClipboardBlobVault.reference(name: name, size: data.count)
                     any = true
                 }

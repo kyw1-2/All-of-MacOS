@@ -379,7 +379,7 @@ final class MenuBarLayoutModel: ObservableObject {
 
     /// A fixed-length file name for a key (SHA-256, hex).
     nonisolated static func file(forKey key: String) -> String {
-        SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined() + ".png"
+        SHA256.hash(data: Data(key.utf8)).hex + ".png"
     }
 
     static let pictureLimit = 128

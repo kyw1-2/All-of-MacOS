@@ -145,7 +145,7 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
                 append(Data("\(size):\(name)".utf8))
             }
         }
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+        return hash.finalize().hex
     }
 
     public static func captured(items: [[String: Data]], sourceName: String?, sourceBundleID: String?, at date: Date) -> ClipboardEntry {
