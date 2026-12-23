@@ -396,20 +396,33 @@ final class FileToolsModel: ObservableObject {
         guard let url = pickFiles(types: [UTType.image], multiple: false, message: nil)?.first else { return }
         let menu = NSMenu()
         for format in MacMagicSystemToolService.ImageFormat.allCases {
-            menu.addItem(SystemToolMenuItem(title: "→ \(format.rawValue.uppercased())") {
-                do {
-                    let output = try self.service.convertImage(url: url, to: format)
+            menu.addItem(SystemToolMenuItem(title: "→ \(format.rawValue.uppercased())") { self.convert(url, to: format) })
+        }
+        popUp(menu)
+    }
+
+    /// 9.2: off the main thread, as the other tools. A large photo as HEIC or
+    /// WebP takes seconds, and all of AOM waited for it.
+    private func convert(_ url: URL, to format: MacMagicSystemToolService.ImageFormat) {
+        guard !running.contains(.convertImage) else { return }
+        running.insert(.convertImage)
+        let service = service
+        Task.detached(priority: .userInitiated) {
+            let outcome = Swift.Result { try service.convertImage(url: url, to: format) }
+            await MainActor.run {
+                self.running.remove(.convertImage)
+                switch outcome {
+                case .success(let output):
                     self.succeed("Saved \(output.lastPathComponent)")
                     FilesActivityLog.shared.record("Converted \(url.lastPathComponent) to \(output.lastPathComponent)", tool: "Convert Image",
                                                    files: [output], failures: [])
-                } catch {
+                case .failure(let error):
                     self.fail("Image Not Converted", error.localizedDescription)
                     FilesActivityLog.shared.record("Couldn't convert \(url.lastPathComponent) to \(format.rawValue.uppercased())", tool: "Convert Image",
                                                    files: [], failures: [.init(url: url, reason: error.localizedDescription)])
                 }
-            })
+            }
         }
-        popUp(menu)
     }
 
     private func convertVideo() {
