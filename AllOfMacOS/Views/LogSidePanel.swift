@@ -47,7 +47,9 @@ struct LogSidePanel: View {
                     }
                     .padding(.vertical, AOMSpace.x1)
                 }.scrollIndicators(.aomQuiet)
-                .onChange(of: entries.count) { _, _ in
+                // Not their count: that stays at 50 once the log is full
+                // (9.2, re-review 07-31).
+                .onChange(of: entries.last?.id) { _, _ in
                     DispatchQueue.main.async {
                         withAnimation(AOMMotion.quick) {
                             proxy.scrollTo("bottom", anchor: .bottom)

@@ -35,6 +35,7 @@
 - Renaming an activation group no longer stops automations that are running or registers every shortcut and gesture again with each letter.
 - Going from a Screen Text automation to another one keeps the other one chosen. The next step you added went into the one you had left.
 - A drawing gesture counts to its end however slowly it is drawn. After two to four seconds the rest was left out and joined by a straight line, so a slow M, Circle or Rectangle was not recognized. The pad in the editor had the same limit.
+- The Console keeps following new lines after the fiftieth.
 
 **Windows and displays**
 
