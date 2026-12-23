@@ -302,15 +302,7 @@ public enum ZipArchive {
             produced += Int64(bytes.count)
             guard produced <= entry.size else { throw Failure.damaged("\(entry.name) holds more than its listed size") }
             crc = crc32(crc, bytes.bindMemory(to: Bytef.self).baseAddress, uInt(bytes.count))
-            // The throwing write: a full disk or a removed drive is an error here, not an exception.
-            // 7.27: straight from the buffer with write(2) (no Data copy per chunk).
-            var offset = 0
-            while offset < bytes.count {
-                let written = Darwin.write(output.fileDescriptor, bytes.baseAddress! + offset, bytes.count - offset)
-                if written < 0, errno == EINTR { continue }
-                guard written > 0 else { throw Failure.unsupported(String(cString: strerror(errno))) }
-                offset += written
-            }
+            if let reason = AOMFileBytes.write(bytes, to: output.fileDescriptor) { throw Failure.unsupported(reason) }
             wrote(Int64(bytes.count))
         }
         var remaining = entry.compressedSize

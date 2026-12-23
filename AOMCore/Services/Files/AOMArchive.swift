@@ -303,25 +303,21 @@ public enum AOMArchive {
                 let reason = String(cString: strerror(errno))
                 result.skipped.append("\(path): \(reason)"); archive_read_data_skip(reader); continue
             }
-            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-            defer { try? handle.close() }
+            defer { Darwin.close(descriptor) }
+            /// What was written of it goes.
+            func leaving(_ failure: Failure) -> Failure { try? FileManager.default.removeItem(at: unique); return failure }
             while true {
-                if isCancelled() { try? handle.close(); try? FileManager.default.removeItem(at: unique); throw Failure.cancelled }
+                if isCancelled() { throw leaving(.cancelled) }
                 let read = archive_read_data(reader, buffer, 256 * 1024)
                 if read == 0 { break }
                 guard read > 0 else {
-                    try? handle.close(); try? FileManager.default.removeItem(at: unique)
                     let reason = errorString(reader)
-                    throw isPasswordError(reason) ? Failure.needsPassword : Failure.read(reason)
+                    throw leaving(isPasswordError(reason) ? .needsPassword : .read(reason))
                 }
                 written += Int64(read)
-                if let allowance, written > allowance {
-                    try? handle.close(); try? FileManager.default.removeItem(at: unique)
-                    throw Failure.noRoom(root.lastPathComponent)
-                }
-                do { try handle.write(contentsOf: Data(bytes: buffer, count: read)) } catch {
-                    try? handle.close(); try? FileManager.default.removeItem(at: unique)
-                    throw Failure.write("\(unique.lastPathComponent): \(error.localizedDescription)")
+                if let allowance, written > allowance { throw leaving(.noRoom(root.lastPathComponent)) }
+                if let reason = AOMFileBytes.write(UnsafeRawBufferPointer(start: buffer, count: read), to: descriptor) {
+                    throw leaving(.write("\(unique.lastPathComponent): \(reason)"))
                 }
             }
             AOMQuarantine.apply(mark, to: unique)

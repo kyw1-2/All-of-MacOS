@@ -543,12 +543,8 @@ extension RemoteSyncLocalRoot {
             let n = bytes.withUnsafeMutableBytes { Darwin.read(source, $0.baseAddress!, requested) }
             if n < 0 && errno == EINTR { continue }
             guard n > 0 else { throw n == 0 ? Failure.fileChanged : Failure.pathUnavailable }
-            var sent = 0
-            while sent < n {
-                let written = bytes.withUnsafeBytes { Darwin.write(destination, $0.baseAddress!.advanced(by: sent), n - sent) }
-                if written < 0 && errno == EINTR { continue }
-                guard written > 0 else { throw Failure.privateStageUnavailable }
-                sent += written
+            guard bytes.withUnsafeBytes({ AOMFileBytes.write(UnsafeRawBufferPointer(rebasing: $0.prefix(n)), to: destination) }) == nil else {
+                throw Failure.privateStageUnavailable
             }
             remaining -= Int64(n)
         }
