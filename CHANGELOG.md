@@ -26,6 +26,7 @@
 - An older capture is unpacked away from the main thread when you open it. It was only read there; the unpacking waited for the first draw.
 - Saving an annotation project and adding a picture to one no longer stop the editor while their PNGs are made, and copying an object draws that object, not the whole canvas.
 - A recording with a background plays and exports with less work: the wallpaper and the shadow are drawn once, not for every frame.
+- A cut without effects exports straight to the encoder instead of drawing every frame first.
 
 **Permissions**
 

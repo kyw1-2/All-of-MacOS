@@ -139,20 +139,24 @@ public enum RecordingExportService {
         }
         defer { AOMStudioRenderer.forgetPlates() }
         let camera = studio.showCamera ? AOMStudioCameraFrames(source: source) : nil
-        let effect = studio
-        let naturalSize = try await sourceVideo.load(.naturalSize)
-        let transform = try await sourceVideo.load(.preferredTransform)
-        let transformed = CGRect(origin: .zero, size: naturalSize).applying(transform).size
-        let sourceSize = CGSize(width: abs(transformed.width), height: abs(transformed.height))
-        let filters = AVMutableVideoComposition(asset: composition, applyingCIFiltersWithHandler: { request in
-            let outputTime = CMTimeGetSeconds(request.compositionTime)
-            let sourceTime = AOMStudioClip.sourceTime(at: outputTime, clips: selected) ?? selected.last!.end
-            let result = AOMStudioRenderer.frame(request.sourceImage, time: sourceTime, settings: effect,
-                cameraImage: camera?.frame(at: sourceTime))
-            request.finish(with: result, context: nil)
-        })
-        filters.renderSize = studio.outputSize(source: sourceSize)
-        exporter.videoComposition = filters
+        // 9.2: a plain trim has nothing to draw, so its frames go straight to
+        // the encoder, as a GIF's do.
+        if studio.isActive || camera != nil {
+            let effect = studio
+            let naturalSize = try await sourceVideo.load(.naturalSize)
+            let transform = try await sourceVideo.load(.preferredTransform)
+            let transformed = CGRect(origin: .zero, size: naturalSize).applying(transform).size
+            let sourceSize = CGSize(width: abs(transformed.width), height: abs(transformed.height))
+            let filters = AVMutableVideoComposition(asset: composition, applyingCIFiltersWithHandler: { request in
+                let outputTime = CMTimeGetSeconds(request.compositionTime)
+                let sourceTime = AOMStudioClip.sourceTime(at: outputTime, clips: selected) ?? selected.last!.end
+                let result = AOMStudioRenderer.frame(request.sourceImage, time: sourceTime, settings: effect,
+                    cameraImage: camera?.frame(at: sourceTime))
+                request.finish(with: result, context: nil)
+            })
+            filters.renderSize = studio.outputSize(source: sourceSize)
+            exporter.videoComposition = filters
+        }
         do {
             try await withCheckedThrowingContinuation {
                 (continuation: CheckedContinuation<Void, Error>) in
