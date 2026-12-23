@@ -315,7 +315,7 @@ extension QuickCommandPalette {
         }
         var row = screenRow("file.\(hit.url.path)", hit.name, folder, icon: hit.isFolder ? "folder" : "doc", group: group,
                             section: .files, primary: primary, secondaries: secondaries,
-                            accessory: hit.date.map { AOMRelativeTime.string($0) }, image: session.icon(forPath: hit.url.path))
+                            accessory: hit.date.map { AOMRelativeTime.string($0) }, iconPath: hit.url.path)
         row.sendText = hit.url.path
         row.previewURL = hit.url
         return row
@@ -479,7 +479,7 @@ extension QuickCommandPalette {
                                 primary: PaletteAction(title: "Show in Finder", symbol: "folder") {
                                     NSWorkspace.shared.activateFileViewerSelecting([item.info.url])
                                 },
-                                image: session.icon(forPath: item.info.url.path))
+                                iconPath: item.info.url.path)
             row.sendText = item.info.url.path
             return row
         }

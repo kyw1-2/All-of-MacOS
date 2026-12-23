@@ -50,9 +50,9 @@ extension QuickCommandPalette {
 
     func screenRow(_ id: String, _ title: String, _ subtitle: String, icon: String, group: String?,
                      section: Section = .commands, primary: PaletteAction, secondaries: [PaletteAction] = [],
-                     accessory: String? = nil, image: NSImage? = nil, dimmed: Bool = false) -> PaletteItem {
+                     accessory: String? = nil, image: NSImage? = nil, iconPath: String? = nil, dimmed: Bool = false) -> PaletteItem {
         var item = PaletteItem(id: id, title: title, subtitle: subtitle, icon: icon, section: section,
-                               primary: primary, secondaries: secondaries, accessory: accessory, image: image,
+                               primary: primary, secondaries: secondaries, accessory: accessory, image: image, iconPath: iconPath,
                                isDimmed: dimmed, secondaryLimit: .max)
         item.group = group
         return item
@@ -70,7 +70,7 @@ extension QuickCommandPalette {
         guard let entries = screens.processes else { return [] }
         let quittable = entries.filter { !$0.isProtected }.count
         return entries.map { entry in
-            let image = entry.kind == .process ? nil : entry.path.flatMap(Self.bundlePath).map { session.icon(forPath: $0) }
+            let bundle = entry.kind == .process ? nil : entry.path.flatMap(Self.bundlePath)
             // 7.36 (UX-10): "Helper of Safari", "Process from Xcode" — one part.
             let origin = entry.owner.map { "\(entry.kind.label) \(entry.kind == .process ? "from" : "of") \($0)" } ?? entry.kind.label
             let place = entry.kind == .process ? entry.path.map { ($0 as NSString).abbreviatingWithTildeInPath } : nil
@@ -78,7 +78,7 @@ extension QuickCommandPalette {
             if entry.isProtected {
                 return screenRow(entry.id, entry.name, subtitle + " · keeps your session running",
                                  icon: "lock", group: "Not ended from here", primary: PaletteAction(title: "Protected") {},
-                                 image: image, dimmed: true)
+                                 iconPath: bundle, dimmed: true)
             }
             let asking = screens.killConfirmation.armed == entry.id
             var item = screenRow(entry.id, entry.name, subtitle,
@@ -114,7 +114,7 @@ extension QuickCommandPalette {
                                      }
                                  },
                                  accessory: asking ? "↩ again · unsaved work is lost" : PaletteKillApps.memoryDescription(entry.memory),
-                                 image: image)
+                                 iconPath: bundle)
             item.keywords = PaletteProcesses.keywords(entry)
             return item
         }
@@ -139,11 +139,10 @@ extension QuickCommandPalette {
         let now = Date()
         for entry in entries {
             let path = entry.path
-            let image = path.map { session.icon(forPath: $0) }
             guard !entry.isProtected else {
                 items.append(screenRow(entry.id, entry.name, "AOM doesn't quit itself, Finder or the system's own hosts from here",
                                  icon: "lock", group: "Can't quit from here", primary: PaletteAction(title: "Protected") {},
-                                 image: image, dimmed: true))
+                                 iconPath: path, dimmed: true))
                 continue
             }
             let state = PaletteKillApps.quitState(askedAt: screens.quitting[entry.pid], now: now)
@@ -175,7 +174,7 @@ extension QuickCommandPalette {
                            group: "Running · \(quittable.count)",
                            primary: PaletteAction(title: state == .stillRunning ? "Ask Again" : "Quit", symbol: "xmark.circle",
                                                   effect: .stay) { quit(entry) },
-                           secondaries: secondaries, accessory: accessory.isEmpty ? nil : accessory, image: image)
+                           secondaries: secondaries, accessory: accessory.isEmpty ? nil : accessory, iconPath: path)
             item.keywords = entry.bundleID ?? ""
             items.append(item)
         }
@@ -273,7 +272,7 @@ extension QuickCommandPalette {
                            secondaries: [PaletteAction(title: "Show in Finder", symbol: "folder") {
                                NSWorkspace.shared.activateFileViewerSelecting([app.url])
                            }],
-                           accessory: runningKeys.contains(key) ? "Running" : nil, image: session.icon(forPath: app.url.path))
+                           accessory: runningKeys.contains(key) ? "Running" : nil, iconPath: app.url.path)
             item.keywords = PaletteApplications.bundleID(for: app.url) ?? ""
             return item
         }
@@ -340,7 +339,7 @@ extension QuickCommandPalette {
                                    PaletteAction(title: "Untick All", symbol: "checklist.unchecked", effect: .stay) { flow.selectNone() },
                                ],
                                accessory: SystemStatus.size(candidate.size),
-                               image: candidate.note == "App" ? session.icon(forPath: candidate.url.path) : nil)
+                               iconPath: candidate.note == "App" ? candidate.url.path : nil)
                 item.checked = ticked
                 return item
             }

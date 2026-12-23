@@ -37,4 +37,17 @@ final class AOM92LauncherTests: XCTestCase {
         guard case .failure(.unreadable) = await read.value else { return XCTFail("a read that was given up on isn't an answer") }
         XCTAssertNil(index.cached(pid: 1, maxAge: 60))
     }
+
+    func testARowFetchesItsIconWhenItIsDrawn() {
+        AOMIconCache.removeAll()
+        var row = QuickCommandPalette.PaletteItem(id: "a", title: "Finder", subtitle: "", icon: "app", section: .applications,
+                                                  primary: .init(title: "Open") {}, iconPath: "/System/Library/CoreServices/Finder.app")
+        XCTAssertNotNil(row.image)
+        XCTAssertTrue(row.image === row.image, "from the cache the second time")
+        row.iconPath = nil
+        XCTAssertNil(row.image)
+        XCTAssertEqual(PaletteKillApps.memoryDescription(300 << 20), "300 MB")
+        XCTAssertTrue(PaletteKillApps.memoryDescription(3 << 30)?.hasSuffix("GB") == true)
+        XCTAssertNil(PaletteKillApps.memoryDescription(0))
+    }
 }

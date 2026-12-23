@@ -181,8 +181,14 @@ struct QuickCommandPalette: View {
         var placement: Placement = .ranked
         /// Short trailing text: a folder, a time, a profile.
         var accessory: String?
-        /// An app or file icon instead of the symbol.
-        var image: NSImage?
+        /// An app or file icon instead of the symbol. 9.2: one that is macOS's
+        /// for `iconPath` is fetched when the row is drawn. A list of 500
+        /// processes or all installed apps fetched every icon before its first
+        /// row showed, and again with each letter from a cache.
+        var image: NSImage? { ownImage ?? iconPath.map(AOMIconCache.file) }
+        private var ownImage: NSImage?
+        /// The app or file whose icon the row shows.
+        var iconPath: String?
         var sourceIntent: SourceIntent?
         var latestFile: PaletteLatestFile? {
             guard case .latest(let file)? = sourceIntent else { return nil }
@@ -229,8 +235,8 @@ struct QuickCommandPalette: View {
 
         init(id: String, title: String, subtitle: String, icon: String, section: Section,
              shortcut: String? = nil, primary: PaletteAction, secondaries: [PaletteAction] = [],
-             placement: Placement = .ranked, accessory: String? = nil, image: NSImage? = nil, isDimmed: Bool = false,
-             secondaryLimit: Int = PaletteItem.secondaryLimit) {
+             placement: Placement = .ranked, accessory: String? = nil, image: NSImage? = nil, iconPath: String? = nil,
+             isDimmed: Bool = false, secondaryLimit: Int = PaletteItem.secondaryLimit) {
             self.id = id
             self.title = title
             self.subtitle = subtitle
@@ -243,7 +249,8 @@ struct QuickCommandPalette: View {
             // 7.18 (D32): a dimmed row says why on the row itself, not only
             // in the footer once it is selected.
             self.accessory = accessory
-            self.image = image
+            ownImage = image
+            self.iconPath = iconPath
             self.isDimmed = isDimmed
             if isDimmed, accessory == nil { self.accessory = disabledLabel }
         }

@@ -952,7 +952,7 @@ extension QuickCommandPalette {
         var item = PaletteItem(id: id, title: title ?? file.name,
                            subtitle: title == nil ? folder : file.name, icon: "doc", section: .recentFiles,
                            primary: primary, secondaries: reviewOnly ? [copy] : [reveal, copy],
-                           accessory: AOMRelativeTime.string(file.date), image: session.icon(forPath: file.url.path))
+                           accessory: AOMRelativeTime.string(file.date), iconPath: file.url.path)
         item.sourceIntent = file.latest.map(SourceIntent.latest)
         item.sendText = file.url.path
         // A recent file that may have been replaced is only shown in Finder.
@@ -1070,7 +1070,7 @@ extension QuickCommandPalette {
                                close(); NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
                            },
                            secondaries: secondaries, accessory: isRunning ? "Running" : nil,
-                           image: session.icon(forPath: app.url.path), secondaryLimit: .max)
+                           iconPath: app.url.path, secondaryLimit: .max)
     }
 
     /// 6.7: Force Quit… asks in the panel and Uninstall… opens the review in

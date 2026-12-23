@@ -81,6 +81,7 @@
 - Choosing a menu item from the shortcut sheet no longer holds AOM while a slow app answers.
 - Opening the launcher reads nothing until you type or press ↓: the front app’s menus, your bookmarks and three Spotlight searches ran with every opening, and the whole list of rows was made for a launcher that shows only its search line.
 - Searching files in one folder (in:) no longer lists that whole folder with every letter, and the last results stay until the new ones are there.
+- Kill Process, Quit App and Uninstall App show and filter their lists sooner: an icon is fetched when its row is drawn.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

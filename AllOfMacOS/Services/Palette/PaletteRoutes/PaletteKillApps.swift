@@ -56,10 +56,16 @@ enum PaletteKillApps {
 
     static func memoryDescription(_ bytes: UInt64?) -> String? {
         guard let bytes, bytes > 0 else { return nil }
+        return (bytes >= 1 << 30 ? gigabytes : megabytes).string(fromByteCount: Int64(bytes))
+    }
+
+    /// Two for the app (9.2): one was made for each of 500 processes.
+    private static let gigabytes = formatter(.useGB), megabytes = formatter(.useMB)
+    private static func formatter(_ units: ByteCountFormatter.Units) -> ByteCountFormatter {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .memory
-        formatter.allowedUnits = bytes >= 1 << 30 ? [.useGB] : [.useMB]
-        return formatter.string(fromByteCount: Int64(bytes))
+        formatter.allowedUnits = units
+        return formatter
     }
 
     /// The instance the row named, again: same PID and the same copy. A
