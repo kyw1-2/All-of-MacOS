@@ -287,7 +287,33 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         requestReload()
     }
 
+    // MARK: Who shows the list
+
+    /// The views that show the apps now. 9.2: with none on screen a change is
+    /// noted and the list is made when one opens. Each sweep of the engine
+    /// made it, with eight settings read for every app, whatever AOM showed.
+    private let surfaces = NSHashTable<AnyObject>.weakObjects()
+    private var isStale = false
+    var isListed: Bool { !surfaces.allObjects.isEmpty }
+
+    func setListed(_ listed: Bool, by surface: AnyObject) {
+        guard listed else { surfaces.remove(surface); return }
+        surfaces.add(surface)
+        if isStale { reloadApps() }
+    }
+
     private func requestReload() {
+        guard isListed else {
+            isStale = true
+            if #available(macOS 14.2, *) {
+                let engine = AppAudioEngine.shared
+                mirrorState(of: engine)
+                // Apps that played within the last minute are listed too.
+                let now = ProcessInfo.processInfo.systemUptime
+                for app in engine.appIdentitySnapshot where engine.playingPIDs.contains(app.pid) { lastActive[Self.activityKey(app)] = now }
+            }
+            return
+        }
         guard !reloadScheduled else { return }
         reloadScheduled = true
         DispatchQueue.main.async { [weak self] in
@@ -300,6 +326,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     private func reloadApps() {
         // Previews are seeded once in init and never consult a live engine.
         guard !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return }
+        isStale = false
         let engine = AppAudioEngine.shared
         let updated = engine.runningAudioApps()
         if apps != updated {
@@ -308,13 +335,19 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         }
         let error = updated.compactMap(\.error).first
         if lastError != error { lastError = error }
+        mirrorState(of: engine)
+        let now = ProcessInfo.processInfo.systemUptime
+        lastActive = lastActive.filter { AudioMixerScope.isRecent(last: $0.value, now: now) }
+        for app in updated where app.isPlaying { lastActive[Self.activityKey(app)] = now }
+    }
+
+    /// What the sidebar shows beside Audio too.
+    @available(macOS 14.2, *)
+    private func mirrorState(of engine: AppAudioEngine) {
         if airPlayBypassed != engine.airPlayBypassed { airPlayBypassed = engine.airPlayBypassed }
         if airPlayProcessingActive != engine.airPlayProcessingActive { airPlayProcessingActive = engine.airPlayProcessingActive }
         if airPlayPreparing != engine.airPlayPreparing { airPlayPreparing = engine.airPlayPreparing }
         if airPlayRecovering != engine.airPlayRecovering { airPlayRecovering = engine.airPlayRecovering }
-        let now = ProcessInfo.processInfo.systemUptime
-        lastActive = lastActive.filter { AudioMixerScope.isRecent(last: $0.value, now: now) }
-        for app in updated where app.isPlaying { lastActive[Self.activityKey(app)] = now }
     }
 
     /// Process existence changes on workspace events, not on every playback
@@ -637,7 +670,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
             }
         }
         refresh()
-        return !apps.contains { $0.bundleID == bundleID && $0.error != nil }
+        return !engine.runningAudioApps().contains { $0.bundleID == bundleID && $0.error != nil }
     }
 
     func start() { refresh() }
@@ -704,6 +737,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         panel.isMovableByWindowBackground = true
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        if isStale { reloadApps() }
         panel.contentView = NSHostingView(rootView: AppAudioMixerView(service: self))
         if let screen = NSScreen.underPointer {
             let size = CGSize(width: 640, height: 700)
@@ -842,6 +876,11 @@ final class AppAudioMeters {
     }
 }
 
+/// A model that is told which views show it.
+@MainActor
+protocol AudioListed: AnyObject { func setListed(_ listed: Bool, by surface: AnyObject) }
+extension AppAudioMixerService: AudioListed {}
+
 /// A retained Audio page and a transient Floating Mixer share one service,
 /// not one refresh lifetime. Forwarding changes per surface also means every
 /// child (including menus and the inspector) sees the same live model. The
@@ -857,10 +896,13 @@ final class AudioSurfaceUpdates<Service: ObservableObject>: ObservableObject {
         let changes = AOMPageObservation([service.aomChanges])
         self.changes = changes
         objectWillChange = changes.objectWillChange
-        changes.setActive(visible)
+        setVisible(visible)
     }
 
-    func setVisible(_ visible: Bool) { changes.setActive(visible) }
+    func setVisible(_ visible: Bool) {
+        (service as? AudioListed)?.setListed(visible, by: self)
+        changes.setActive(visible)
+    }
 
     func binding<Value>(_ path: ReferenceWritableKeyPath<Service, Value>) -> Binding<Value> {
         Binding(get: { [service] in service[keyPath: path] }, set: { [service] in service[keyPath: path] = $0 })
@@ -888,6 +930,8 @@ private struct AppAudioMixerView: View {
     @State private var filter = ""
     @State private var selectedBundleID: String?
     @State private var expiry: TimeInterval = 0
+    /// Not behind other windows or on another Space.
+    @State private var isSeen = true
     /// The filter takes focus only when clicked (HIG Focus: don't move focus
     /// without people's interaction), not when the panel opens.
     @FocusState private var filterFocused: Bool
@@ -933,7 +977,8 @@ private struct AppAudioMixerView: View {
         .environmentObject(toast)
         .aomToast(toast)
         .background(Color(nsColor: .windowBackgroundColor))
-        .onChange(of: needsMetering(listing.all), initial: true) { _, needed in service.setPanelMetering(needed) }
+        .onChange(of: isSeen && needsMetering(listing.all), initial: true) { _, needed in service.setPanelMetering(needed) }
+        .aomOnWindowVisibilityChange { isSeen = $0; updates.setVisible($0) }
         .modifier(AudioRecentExpiry(deadline: service.isShowing && filter.isEmpty
                                     ? service.nextRecentExpiry(at: now) : nil) { expiry = $0 })
     }

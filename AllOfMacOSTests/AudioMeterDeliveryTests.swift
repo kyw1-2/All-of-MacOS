@@ -185,6 +185,31 @@ final class AudioMeterDeliveryTests: XCTestCase {
         XCTAssertEqual(floating, 1)
     }
 
+    /// 9.2: the list of apps is made only while a view shows it.
+    @MainActor
+    func testAModelIsToldWhichViewsShowIt() {
+        let model = ListedModel()
+        let page = AudioSurfaceUpdates(model, visible: false)
+        XCTAssertEqual(model.count, 0)
+        autoreleasepool {
+            let panel = AudioSurfaceUpdates(model)
+            XCTAssertEqual(model.count, 1)
+            withExtendedLifetime(panel) { page.setVisible(true) }
+            XCTAssertEqual(model.count, 2)
+        }
+        XCTAssertEqual(model.count, 1, "a closed panel no longer shows it")
+        page.setVisible(false)
+        XCTAssertEqual(model.count, 0)
+    }
+
+    private final class ListedModel: ObservableObject, AudioListed {
+        private let surfaces = NSHashTable<AnyObject>.weakObjects()
+        var count: Int { surfaces.allObjects.count }
+        func setListed(_ listed: Bool, by surface: AnyObject) {
+            if listed { surfaces.add(surface) } else { surfaces.remove(surface) }
+        }
+    }
+
     private final class SurfaceModel: ObservableObject {
         @Published var level = 0
     }

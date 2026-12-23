@@ -566,11 +566,12 @@ final class AppAudioEngine {
             // it causes would ask again.
             // 7.28 (audio review P1-1): a backstop sweep that changed nothing
             // posts nothing (it used to, every 2 s, and the mixer then read
-            // every app's status on main); while an AOM window is on screen
-            // the mixer's live status still refreshes with each sweep.
+            // every app's status on main); while the mixer is on screen its
+            // live status still refreshes with each sweep (9.2: any window
+            // of AOM's was enough).
             let changed = listChanged || wasBypassed != airPlayBypassed || hadSessions != !sessions.isEmpty ||
                 sessionsBefore != Self.sessionSignature(sessions) || errorsBefore != errors
-            let watched = isEnabled && !systemSleeping && MainActor.assumeIsolated { AOMUIVisibility.shared.anyWindowVisible }
+            let watched = isEnabled && !systemSleeping && MainActor.assumeIsolated { AppAudioMixerService.shared.isListed }
             if snapshot.announce || changed || watched {
                 NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
             }
