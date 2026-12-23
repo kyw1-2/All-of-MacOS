@@ -22,7 +22,7 @@ enum AOMPreviewSnapshot {
         guard folder.path.hasPrefix(temporary) else { return }
         var delay: TimeInterval = 4
         if let i = args.firstIndex(of: "--aom-preview-snapshot-delay"), args.indices.contains(i + 1),
-           let value = Double(args[i + 1]), (0.5...60).contains(value) { delay = value }
+           let value = Double(args[i + 1]), (0.5...300).contains(value) { delay = value }
         say("in \(start + delay) s")
         DispatchQueue.main.asyncAfter(deadline: .now() + start + delay) {
             MainActor.assumeIsolated {

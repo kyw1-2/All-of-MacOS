@@ -39,7 +39,8 @@ LAUNCHER_PROBES = ("launcher-inactive",)
 DESIGN_LAUNCHER_STATES = ("launcher-actions-filter", "launcher-actions-hotkey", "launcher-actions-alias")
 HUD_PROBE = ("feedback-hud", "feedback-hud-textedit")
 # 9.2: everything that comes up over another app, AOM's main window open behind it and closed.
-OVERLAY_PROBE = ("overlay-raise",)
+# And AOM started by macOS at login, which shows no window.
+OVERLAY_PROBE = ("overlay-raise", "login-start")
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"
 
 # Tab IDs are AOMMainTab.allCases, not the user's reordered sidebar. Extras

@@ -147,7 +147,55 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     private var enabledObserver: AnyCancellable?
     private var featureSettingsObserver: AnyCancellable?
 
+    /// 9.2: macOS opened AOM at login, not the person: it stays in the menu
+    /// bar, and its window waits until it is asked for. The event that opens an
+    /// app says so, and is there only while the app finishes launching.
+    private var startedAtLogin = false
+
+    private static func opensAtLogin() -> Bool {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if PresetManager.isUIPreview { return ProcessInfo.processInfo.arguments.contains("--aom-preview-login-start") }
+#endif
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == AEEventID(kAEOpenApplication)
+            && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+    }
+
+    /// The window SwiftUI made before it is known who opened AOM: not seen until then.
+    private static weak var windowAtLaunch: NSWindow?
+
+    /// The main window exists, and isn't on the screen yet.
+    @MainActor
+    static func mainWindowIsMade(_ window: NSWindow) {
+        if let current {
+            current.putAwayMainWindowAtLogin(window)
+        } else if !AOMSupportDirectory.isRunningTests {
+            window.alphaValue = 0
+            windowAtLaunch = window
+        }
+    }
+
+    /// The window that opens with the app is put away before it is drawn;
+    /// veiled, it stays away if SwiftUI shows it once more.
+    @MainActor
+    private func putAwayMainWindowAtLogin(_ made: NSWindow? = nil) {
+        guard startedAtLogin, mainWindow == nil,
+              let window = made ?? NSApp.windows.first(where: { !($0 is NSPanel) && $0.styleMask.contains(.titled) }) else { return }
+        mainWindow = window
+        AOMOverlayActivation.registerMainWindow(window)
+        window.alphaValue = 0
+        window.orderOut(nil)
+        AOMOverlayActivation.veilClosedMainWindow(window)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        startedAtLogin = Self.opensAtLogin()
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        MainActor.assumeIsolated { AOMOverlayPreviewReplay.shared.watchLoginStartIfRequested() }
+#endif
+        MainActor.assumeIsolated {
+            if startedAtLogin { putAwayMainWindowAtLogin() } else { Self.windowAtLaunch?.alphaValue = 1 }
+        }
         AOMKeyWindowState.start() // 7.27
         AppDelegate.current = self
         // A capture that hid the desktop icons and never finished (crash, force quit) left them hidden.
@@ -386,7 +434,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             // 6.5: a window that can be main — the status item's own window is
             // visible too, and was taken for the main window after a launch
             // with the main window hidden, so Open All of MacOS did nothing.
-            if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }) {
+            MainActor.assumeIsolated { putAwayMainWindowAtLogin() } // one that came late
+            if let window = mainWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }) {
                 // The minimum size comes from the SwiftUI scene alone
                 // (AOMSize.windowMinWidth/Height); a second AppKit minimum
                 // here used to make the window's limit depend on launch timing.

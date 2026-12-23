@@ -40,6 +40,7 @@
 - AOM’s window no longer jumps in front of what you are doing. Open behind other apps, it came up with the launcher, after a capture, when the capture editor or Settings closed and when a link was followed. It stays where it is now, and the app you came from has the keyboard again. Opening AOM from Finder or Spotlight always brings its window up.
 - The launcher opens over the app of a pinned window as over any other. There it brought AOM to the front, and its window with it.
 - AOM’s questions and file pickers come up over the app you are in without bringing AOM’s window along, and the keyboard goes back to that app after them.
+- Started at login, AOM stays in the menu bar. Its window came up at every login; now it opens when you ask for it.
 
 **Audio**
 

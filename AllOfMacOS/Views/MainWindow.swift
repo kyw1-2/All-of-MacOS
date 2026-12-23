@@ -129,7 +129,11 @@ struct AOMMainWindowChrome: NSViewRepresentable {
     private final class Probe: NSView {
         var appearanceChoice = "system"
         private var sizedForPreview = false
-        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); configure() }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { AppDelegate.mainWindowIsMade(window) }
+            configure()
+        }
         func configure() {
             guard let window else { return }
             let selected: NSAppearance? = appearanceChoice == "dark" ? NSAppearance(named: .darkAqua)

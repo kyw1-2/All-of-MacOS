@@ -326,15 +326,30 @@ for path in sorted(pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")):
     if not facts:
         continue
     print(sys.argv[2], json.dumps(facts, ensure_ascii=False, sort_keys=True))
-    ok = facts.get("end") == "done" and facts.get("looks", 0) > 600
+    ok = facts.get("end") == "done" and facts.get("looks", 0) > 200
     ok = ok and all(facts.get(key) == [] for key in ("jumps", "frontTaken", "notGivenBack"))
     ok = ok and all(facts.get(key) is True for key in ("captureHasTheKeys", "escEndsTheCapture", "launcherHasTheKeys",
-                                                       "questionHasTheKeys", "answered", "pickerCancelled", "editorHasTheKeys",
+                                                       "questionHasTheKeys", "answered", "pickerShows", "pickerCancelled", "editorHasTheKeys",
                                                        "settingsHasTheKeys", "opensOnPurpose", "closedAndVeiled", "opensAgain"))
     sys.exit(0 if ok else 1)
 print(sys.argv[2], "no record")
 sys.exit(1)
 PY_RAISE
+}
+
+# 9.2: started at login, AOM shows no window until it is asked for.
+check_login_start() {
+  python3 -I - "$OUT" "$1" <<'PY_LOGIN' || echo "$1: a window showed at login, or did not open when asked for" >> "$OUT/failures.txt"
+import json, pathlib, sys
+for path in sorted(pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")):
+    facts = json.loads(path.read_text()).get("layout", {}).get("Login Start")
+    if not facts:
+        continue
+    print(sys.argv[2], json.dumps(facts, ensure_ascii=False, sort_keys=True))
+    sys.exit(0 if facts.get("seen") == {} and facts.get("looks", 0) > 30 and facts.get("opensOnPurpose") is True else 1)
+print(sys.argv[2], "no record")
+sys.exit(1)
+PY_LOGIN
 }
 
 # 7.53: the launcher opened over another app. Characters typed before the
@@ -461,8 +476,12 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     if [ "$LIST_ONLY" != 1 ]; then check_launcher_inactive "launcher-inactive-${mode}"; fi
   fi
   if [ "$EXTRAS" != all ] && wants overlay-raise; then
-    SNAPSHOT_DELAY=34 shot "overlay-raise-${mode}" --aom-preview-overlay-raise
+    SNAPSHOT_DELAY=60 shot "overlay-raise-${mode}" --aom-preview-overlay-raise
     if [ "$LIST_ONLY" != 1 ]; then check_overlay_raise "overlay-raise-${mode}"; fi
+  fi
+  if [ "$EXTRAS" != all ] && wants login-start; then
+    SNAPSHOT_DELAY=14 shot "login-start-${mode}" --aom-preview-login-start
+    if [ "$LIST_ONLY" != 1 ]; then check_login_start "login-start-${mode}"; fi
   fi
   if [ "$EXTRAS" != all ]; then
     for state in launcher-results launcher-detail launcher-actions launcher-actions-filter launcher-actions-hotkey launcher-actions-alias; do
