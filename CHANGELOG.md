@@ -19,6 +19,10 @@
 
 - Running a numbered launcher row is ⌥1–⌥9 (hold ⌥ to see the numbers), and choosing Class, Build or Everyday in the main window is ⌃⌥1–⌃⌥3. Both used ⌃1–⌃9, which macOS keeps for "Switch to Desktop"; with those on, they never reached AOM.
 
+**Captures**
+
+- Flatten Redactions asks first and says what it does: what the redactions cover is gone for good. It promised that Undo would bring it back.
+
 **Permissions**
 
 - macOS's camera and microphone questions name Mirror, which uses both while its window is open and records nothing. They said that AOM used them for screen recordings and dictation only.

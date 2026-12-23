@@ -188,7 +188,7 @@ extension AnnotationEditorView {
             Button("Duplicate Object (⌘D)") { duplicateObjects() }.disabled(selectedID == nil)
             Button("Select All Objects (⌘A)") { selectAllObjects() }.disabled(document.objects.isEmpty)
             Button("Delete Selected") { deleteSelection() }.disabled(selectedID == nil).keyboardShortcut(.delete, modifiers: [])
-            Button("Flatten Redactions into Image") { flattenRedactions() }
+            Button("Flatten Redactions into Image…") { flattenRedactions() }
                 .disabled(!document.objects.contains { $0.kind.isRedaction })
                 .help("Burn redactions into the pixels, even in saved projects")
             Divider()

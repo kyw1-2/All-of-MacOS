@@ -267,11 +267,16 @@ extension AnnotationEditorView {
                                      window: NSApp.keyWindow)
     }
 
+    /// Asks first (9.2): what the redactions cover goes for good, with the
+    /// undo history that still held it. The status promised an Undo.
     func flattenRedactions() {
-        if document.flattenRedactions(scale: scale) {
-            selectedID = nil
-            status = "Redactions flattened into the image. Undo restores them."
-        }
+        let alert = NSAlert()
+        alert.messageText = "Flatten the redactions into the image?"
+        alert.informativeText = "What they cover is removed for good, here and in a project you save. This can’t be undone."
+        alert.addButton(withTitle: "Flatten"); alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn, document.flattenRedactions(scale: scale) else { return }
+        selectedID = nil
+        status = "Redactions flattened into the image. What they covered is gone."
     }
 
     /// Small screenshot copy for the Background Tool's Blurred swatch.
