@@ -211,17 +211,10 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
 
     var isVisible: Bool { panel?.isVisible == true && !hiding }
 
+    /// The way back to an AOM that comes forward with its launcher. The panel
+    /// takes the keys by itself, over a pinned window's app too (9.2): a pin no
+    /// longer brings its app forward while the launcher is up.
     static var activatesApp: Bool { UserDefaults.standard.bool(forKey: "AOMLauncherActivatesApp") }
-
-    /// 7.42.3: AOM becomes the active app as well when the app in front is a
-    /// pinned window's — a window AOM itself raised and activated — so the
-    /// typing comes to the launcher and not to that app (KakaoTalk pinned).
-    static func activates(setting: Bool, frontIsPinnedApp: Bool) -> Bool { setting || frontIsPinnedApp }
-
-    private var activatesForShow: Bool {
-        Self.activates(setting: Self.activatesApp,
-                       frontIsPinnedApp: invocationApp.map { WindowPinningService.shared.pinsApp(pid: $0.processIdentifier) } ?? false)
-    }
 
     /// 7.42.3: one level above `.floating`, where pinned windows float, so a
     /// pin that appears while the launcher is open never covers it.
@@ -311,11 +304,10 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         }
 #endif
         // 7.53: the nonactivating panel takes the keys without activating
-        // AOM (Raycast, Alfred). Activation stays only where the policy asks
-        // for it (a pinned app in front, the legacy setting), and never decides
-        // whether the launcher appears.
+        // AOM (Raycast, Alfred). Activation stays only behind the legacy
+        // setting, and never decides whether the launcher appears.
         // Isolated previews activate so their window state is deterministic.
-        if entry.requestsTyping && !NSApp.isActive && (activatesForShow || (PresetManager.isUIPreview && !Self.previewKeepsAppInactive)) {
+        if entry.requestsTyping && !NSApp.isActive && (Self.activatesApp || (PresetManager.isUIPreview && !Self.previewKeepsAppInactive)) {
             AOMOverlayActivation.activateForOverlay(holdsReopen: false)
         }
         let panel = panelForOpen(entry: entry)
@@ -364,9 +356,9 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
             acquireKeyboard(panel, origin: origin?.processIdentifier, kept: false, entry: entry)
             return
         }
-        // Preserve the legacy activation preference and pinned-app policy for
-        // a hidden result hotkey. It never waits for, or probes, a text field.
-        if !NSApp.isActive && (activatesForShow || PresetManager.isUIPreview) {
+        // Preserve the legacy activation preference for a hidden result
+        // hotkey. It never waits for, or probes, a text field.
+        if !NSApp.isActive && (Self.activatesApp || PresetManager.isUIPreview) {
             AOMOverlayActivation.activateForOverlay(holdsReopen: false)
         }
         panel.makeKeyAndOrderFront(nil)

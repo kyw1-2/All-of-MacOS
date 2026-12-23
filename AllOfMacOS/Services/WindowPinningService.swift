@@ -208,9 +208,6 @@ final class WindowPinningService: NSObject, ObservableObject {
     /// 7.42.3: an AOM overlay that takes typing is on screen.
     static var overlayHoldsKeys: Bool { AOMOverlayCoordinator.shared.activeSurface != nil }
 
-    /// Whether `pid` is the app of a live pinned window.
-    func pinsApp(pid: pid_t) -> Bool { pins.contains { !$0.isClosed && $0.target.pid == pid } }
-
     func activate(_ pin: LivePinnedWindow, byHover: Bool = false) {
         guard !pin.isClosed, !pin.isPaused, AXIsProcessTrusted(), !ScreenLock.isLocked else { return }
         let before = NSWorkspace.shared.frontmostApplication
@@ -250,6 +247,8 @@ final class WindowPinningService: NSObject, ObservableObject {
     private func returnFocusAfterHover(from pin: LivePinnedWindow) {
         guard let hover = hoverReturn, hover.pinID == pin.id else { return }
         hoverReturn = nil
+        // The launcher has the keys now: another app coming forward would close it.
+        guard !Self.overlayHoldsKeys else { return }
         let since = ProcessInfo.processInfo.systemUptime - hover.since
         func idle(_ type: CGEventType) -> TimeInterval { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type) }
         guard Self.returnsFocus(secondsSinceHover: since,
