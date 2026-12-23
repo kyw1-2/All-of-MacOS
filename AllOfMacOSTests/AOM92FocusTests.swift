@@ -16,4 +16,16 @@ final class AOM92FocusTests: XCTestCase {
         run.round = 2
         XCTAssertEqual(FocusSessionSection.spoken(run, now: now, awaits: true), "Break over. Round 2 waits for its start")
     }
+
+    func testAPauseIsAMomentOfItsOwn() {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        var run = FocusRun(plan: FocusSessionPlan(), start: start, minutes: 25)
+        XCTAssertEqual(run.nextMoment(after: start), run.phaseEnd)
+        let until = start.addingTimeInterval(600)
+        run.pausedUntil = until
+        XCTAssertEqual(run.nextMoment(after: start.addingTimeInterval(300)), until)
+        XCTAssertEqual(run.nextMoment(after: until), run.phaseEnd, "it is over")
+        run.pausedUntil = run.phaseEnd.addingTimeInterval(60)
+        XCTAssertEqual(run.nextMoment(after: start), run.phaseEnd, "a pause ends with its round")
+    }
 }

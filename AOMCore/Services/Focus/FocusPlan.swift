@@ -131,6 +131,12 @@ public struct FocusRun: Equatable {
 
     public func isPaused(at now: Date) -> Bool { pausedUntil.map { $0 > now } ?? false }
 
+    /// When something next happens to it: its pause is over, or its phase.
+    public func nextMoment(after now: Date) -> Date {
+        guard let pausedUntil, pausedUntil > now, pausedUntil < phaseEnd else { return phaseEnd }
+        return pausedUntil
+    }
+
     /// What follows this phase; nil when the plan is done.
     public func next(at now: Date) -> FocusRun? {
         var run = self

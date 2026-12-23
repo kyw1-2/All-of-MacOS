@@ -38,7 +38,7 @@ final class FocusSession {
     private(set) var run: FocusRun?
     /// A break ended and the plan waits for the next round to be started.
     private(set) var awaitsNextRound = false
-    private var observer: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
 
     /// The end of the running phase (nil while none runs or a round waits).
@@ -76,11 +76,14 @@ final class FocusSession {
         run = newRun
         awaitsNextRound = false
         hideBlockedApps()
-        observer = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
+        let center = NSWorkspace.shared.notificationCenter
+        observers = [center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated { FocusSession.shared.activated(app) }
-        }
+        }, center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            // The timer's clock stands still while the Mac sleeps.
+            MainActor.assumeIsolated { FocusSession.shared.reached() }
+        }]
         schedule()
         let minutes = newRun.plan.focusMinutes
         FocusEnvironment.shared.system.showHUD(
@@ -104,6 +107,7 @@ final class FocusSession {
         guard var current = run, canInterrupt, !current.phase.isBreak else { return }
         current.pausedUntil = Date().addingTimeInterval(TimeInterval(Self.pauseMinutes * 60))
         run = current
+        schedule()
         FocusEnvironment.shared.system.showHUD(symbol: "pause.circle", title: "Focus Paused for \(Self.pauseMinutes) Minutes",
                                                detail: "Every app opens; the round keeps counting", seconds: 1.6)
         changed()
@@ -118,8 +122,8 @@ final class FocusSession {
             return
         }
         let wasRunning = run != nil
-        if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
-        observer = nil
+        for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        observers = []
         timer?.invalidate()
         timer = nil
         run = nil
@@ -151,12 +155,26 @@ final class FocusSession {
     private func schedule() {
         timer?.invalidate()
         guard let current = run, !awaitsNextRound else { timer = nil; return }
-        let timer = Timer(fire: current.phaseEnd, interval: 0, repeats: false) { _ in
-            MainActor.assumeIsolated { FocusSession.shared.phaseEnded() }
+        let timer = Timer(fire: current.nextMoment(after: Date()), interval: 0, repeats: false) { _ in
+            MainActor.assumeIsolated { FocusSession.shared.reached() }
         }
         timer.tolerance = 1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+
+    /// The phase is over, or the pause inside it. 9.2: a pause that ended was
+    /// noticed by nothing: what was opened in those five minutes stayed until
+    /// the end of the round, and the menu bar went on saying Paused.
+    private func reached(now: Date = Date()) {
+        guard let current = run, !awaitsNextRound else { return }
+        guard current.phaseEnd > now else { phaseEnded(); return }
+        if current.pausedUntil != nil, !current.isPaused(at: now) {
+            run?.pausedUntil = nil
+            hideBlockedApps()
+            changed()
+        }
+        schedule()
     }
 
     private func phaseEnded() {
