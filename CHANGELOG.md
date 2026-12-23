@@ -37,6 +37,10 @@
 - Maximize, Minimize and Close Window Under Cursor work on a window of any app. Over a window of an app that wasn’t in front they always said there was none.
 - A monitor AOM dims in software, one without brightness controls of its own or one turned below its lowest step, stays dimmed after a wake. It came back bright while AOM still showed the dimmed level.
 
+**Audio**
+
+- The level beside an app in Signal Path moves with its sound. It stood at zero.
+
 **Captures**
 
 - Flatten Redactions asks first and says what it does: what the redactions cover is gone for good. It promised that Undo would bring it back.

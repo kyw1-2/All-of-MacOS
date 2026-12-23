@@ -380,7 +380,7 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
 
     /// The existing playback observations are the sole source of recency.
     func isActive(_ app: AppAudioState, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-        if app.isPlaying || app.tapped && app.peakLevel > 0 { return true }
+        if app.isPlaying { return true }
         if let last = lastActive[Self.activityKey(app)], AudioMixerScope.isRecent(last: last, now: now) { return true }
         return false
     }

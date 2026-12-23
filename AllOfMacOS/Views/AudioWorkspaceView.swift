@@ -248,7 +248,7 @@ struct AudioWorkspaceView: View {
             }
             // 8.16 (N04): what the sound passes through, in order, read only.
             AOMInspectorSection("Signal Path") {
-                AudioSignalStripView(input: signalInput(app, mix: mix), level: mix.showsMeter ? app.peakLevel : nil) { id in
+                AudioSignalStripView(input: signalInput(app, mix: mix), level: mix.showsMeter ? service.meters.reading(for: app) : nil) { id in
                     withAnimation(AOMMotion.standard) { proxy.scrollTo(id, anchor: .center) }
                 }
                 .aomCoachAnchor("audio.signal")

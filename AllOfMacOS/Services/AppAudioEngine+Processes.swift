@@ -284,9 +284,6 @@ extension AppAudioEngine {
             state.error = status.phase == .error ? status.detail : nil
             state.processing = status.phase
             state.processingStatus = status.detail
-            // Meters have their own observable model. Do not invalidate an
-            // entire application list for a changing sample peak.
-            state.peakLevel = 0
             return state
         }
     }

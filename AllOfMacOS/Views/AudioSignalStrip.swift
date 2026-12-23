@@ -128,7 +128,8 @@ enum AudioSignalStrip {
 
 struct AudioSignalStripView: View {
     let input: AudioSignalStrip.Input
-    var level: Float?
+    /// The app's meter; only the bar follows it.
+    var level: AppAudioMeters.Reading?
     let reveal: (String) -> Void
 
     var body: some View {
@@ -178,7 +179,7 @@ struct AudioSignalStripView: View {
             }
             Spacer(minLength: AOMSpace.x1)
             if block.kind == .source, let level, block.state == .applied {
-                AudioSignalLevel(level: level).frame(width: AOMSpace.x8, height: AOMSpace.x1)
+                AudioSignalLevel(reading: level).frame(width: AOMSpace.x8, height: AOMSpace.x1)
             }
             if block.showsState || block.state == .unavailable { AudioSignalStateTag(state: block.state) }
         }
@@ -203,14 +204,14 @@ private struct AudioSignalStateTag: View {
 
 /// The app's existing peak meter, small.
 private struct AudioSignalLevel: View {
-    let level: Float
+    @ObservedObject var reading: AppAudioMeters.Reading
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(AOMColor.track)
                 Capsule().fill(AOMColor.textSecondary)
-                    .frame(width: proxy.size.width * CGFloat(min(max(level, 0), 1)))
+                    .frame(width: proxy.size.width * CGFloat(reading.level))
             }
         }
         .accessibilityHidden(true)
