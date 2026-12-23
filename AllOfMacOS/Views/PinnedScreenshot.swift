@@ -545,8 +545,7 @@ private struct PinnedScreenshotView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var chrome: AOMApproachChrome.Level {
-        AOMApproachChrome.level(pointer: approach.pointer, size: size, idle: approach.idle,
-                                focused: voiceOver, locked: interaction.clickThrough)
+        approach.level(focused: voiceOver, locked: interaction.clickThrough)
     }
 
     var body: some View {
@@ -589,8 +588,8 @@ private struct PinnedScreenshotView: View {
         })
         .onContinuousHover { phase in
             switch phase {
-            case .active(let point): approach.moved(to: point)
-            case .ended: approach.moved(to: nil)
+            case .active(let point): approach.moved(to: point, in: size)
+            case .ended: approach.moved(to: nil, in: size)
             }
         }
         .aomAnimation(.quick, value: interaction.zoomBadgeVisible)

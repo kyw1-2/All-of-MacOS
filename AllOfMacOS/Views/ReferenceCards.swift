@@ -145,22 +145,39 @@ enum AOMApproachChrome {
     }
 }
 
-/// Tracks the pointer and the 2 s rest with one pending work item, never a
-/// repeating timer, so an idle card costs nothing.
+/// Tracks how near the pointer is and the 2 s rest with one pending work item,
+/// never a repeating timer, so an idle card costs nothing.
+///
+/// 9.2: told when the controls look different, a few times for a visit. Every
+/// move of the pointer drew the card or the pinned picture again and put off
+/// the rest with a new work item.
 @MainActor
 final class AOMApproachTracker: ObservableObject {
-    @Published private(set) var pointer: CGPoint?
-    @Published private(set) var idle = false
-    private var restWork: DispatchWorkItem?
+    @Published private var near = AOMApproachChrome.Level.hidden
+    private var movedAt: TimeInterval = 0
+    private var rest: DispatchWorkItem?
 
-    func moved(to point: CGPoint?) {
-        pointer = point
-        if idle { idle = false }
-        restWork?.cancel()
-        guard point != nil else { restWork = nil; return }
-        let work = DispatchWorkItem { [weak self] in self?.idle = true; self?.restWork = nil }
-        restWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + AOMApproachChrome.idleDelay, execute: work)
+    func moved(to point: CGPoint?, in size: CGSize) {
+        let next = AOMApproachChrome.level(pointer: point, size: size, idle: false, focused: false, locked: false)
+        if near != next { near = next }
+        movedAt = ProcessInfo.processInfo.systemUptime
+        guard point != nil else { rest?.cancel(); rest = nil; return }
+        if rest == nil { restAfter(AOMApproachChrome.idleDelay) }
+    }
+
+    private func restAfter(_ delay: TimeInterval) {
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.rest = nil
+            let left = AOMApproachChrome.idleDelay - (ProcessInfo.processInfo.systemUptime - self.movedAt)
+            if left > 0.05 { self.restAfter(left) } else if self.near != .hidden { self.near = .minimal }
+        }
+        rest = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    func level(focused: Bool, locked: Bool = false) -> AOMApproachChrome.Level {
+        locked ? .hidden : (focused ? .full : near)
     }
 }
 
@@ -352,8 +369,7 @@ struct ReferenceCardView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     private var level: AOMApproachChrome.Level {
-        AOMApproachChrome.level(pointer: approach.pointer, size: size, idle: approach.idle,
-                                focused: focused || voiceOver, locked: false)
+        approach.level(focused: focused || voiceOver)
     }
 
     var body: some View {
@@ -371,8 +387,8 @@ struct ReferenceCardView: View {
         .background(GeometryReader { proxy in Color.clear.onAppear { size = proxy.size }.onChange(of: proxy.size) { _, new in size = new } })
         .onContinuousHover { phase in
             switch phase {
-            case .active(let point): approach.moved(to: point)
-            case .ended: approach.moved(to: nil)
+            case .active(let point): approach.moved(to: point, in: size)
+            case .ended: approach.moved(to: nil, in: size)
             }
         }
         .focusable()

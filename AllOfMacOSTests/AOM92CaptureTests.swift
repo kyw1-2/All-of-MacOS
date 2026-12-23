@@ -96,4 +96,22 @@ final class AOM92CaptureTests: XCTestCase {
         XCTAssertGreaterThan(PinnedGeometry.lockedPinWait(distance: 200), 0.1)
         XCTAssertGreaterThanOrEqual(PinnedGeometry.lockedPinWait(distance: 2_000), 0.5)
     }
+
+    @MainActor
+    func testTheControlsAreToldOnlyWhenTheyLookDifferent() {
+        let tracker = AOMApproachTracker(), size = CGSize(width: 400, height: 300)
+        var told = 0
+        let watching = tracker.objectWillChange.sink { told += 1 }
+        defer { watching.cancel() }
+        for x in 100..<200 { tracker.moved(to: CGPoint(x: x, y: 150), in: size) }
+        XCTAssertEqual(told, 1)
+        XCTAssertEqual(tracker.level(focused: false), .near)
+        tracker.moved(to: CGPoint(x: 10, y: 150), in: size)
+        XCTAssertEqual(tracker.level(focused: false), .full)
+        XCTAssertEqual(tracker.level(focused: true, locked: true), .hidden)
+        tracker.moved(to: nil, in: size)
+        XCTAssertEqual(tracker.level(focused: false), .hidden)
+        XCTAssertEqual(tracker.level(focused: true), .full)
+        XCTAssertEqual(told, 3)
+    }
 }
