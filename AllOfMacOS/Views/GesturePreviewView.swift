@@ -1,6 +1,7 @@
 import AOMCore
 import SwiftUI
 
+/// The highlight color, from the window's `AOMAccentRoot`.
 private struct ThemeColorKey: EnvironmentKey {
     static let defaultValue: Color = .accentColor
 }
@@ -26,7 +27,6 @@ struct GesturePreviewView: View {
 private struct GesturePreviewContent: View {
     let gesture: TrackpadGesture
     @ObservedObject var activity: AOMPageActivity
-    @EnvironmentObject var appState: AppState
     /// 3.4.33 audit: this preview looped forever at 30 fps. On an otherwise
     /// idle machine the Gestures page measured 30 % CPU against 7 % on Home,
     /// purely from that loop. It now plays for a few seconds and then rests,
@@ -91,7 +91,6 @@ private struct GesturePreviewContent: View {
                 .aomText(AOMFont.caption, AOMColor.textGuide)
         }
         .padding(8)
-        .environment(\.themeColor, appState.accentColorChoice.color)
     }
 
     /// Leading digit of the gesture name is its finger count.

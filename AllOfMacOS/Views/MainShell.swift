@@ -892,6 +892,7 @@ struct AOMAccentRoot<Content: View>: View {
         content()
             .accentColor(shell.accent.color)
             .tint(shell.accent.color)
+            .environment(\.themeColor, shell.accent.color)
     }
 }
 

@@ -291,6 +291,7 @@
 - A trackpad frame with two or more fingers makes no sets or tables of its own any more.
 - The app lists of Click Hints look each app up once, not four times per draw.
 - The input source rows list the running apps when Add App opens, not at every draw.
+- A gesture's preview redraws for its gesture and the highlight color only, not for every change in AOM.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
