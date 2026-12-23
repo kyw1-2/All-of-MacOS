@@ -379,6 +379,7 @@
 - Memory Watch hears of memory pressure from macOS at once, and looks at swap every 2 minutes; it asked for both every 30 seconds.
 - A cleanup list goes through its items once. Every row went through all of them to say its place, and every check to add up the size.
 - The Focus plan is decoded once for what is saved, not with every drawing of the page around it.
+- During a focus round only the clock and its ring are drawn each second, not the buttons, the rounds and the week's chart beside them.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

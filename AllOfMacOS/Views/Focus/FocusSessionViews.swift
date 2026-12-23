@@ -15,13 +15,7 @@ struct FocusSessionSection: View {
     var body: some View {
         let session = FocusSession.shared
         Group {
-            if let run = session.run, isVisible {
-                TimelineView(.periodic(from: .now, by: 1)) { running(run, now: $0.date, awaits: session.awaitsNextRound) }
-            } else if let run = session.run {
-                running(run, now: Date(), awaits: session.awaitsNextRound)
-            } else {
-                idle
-            }
+            if let run = session.run { running(run, awaits: session.awaitsNextRound) } else { idle }
         }
         .onReceive(NotificationCenter.default.publisher(for: FocusSession.didChange)) { _ in
             plan = FocusSession.plan
@@ -61,8 +55,10 @@ struct FocusSessionSection: View {
 
     private var idle: some View {
         let done = "Done at " + Self.finish(plan, from: Date()).formatted(date: .omitted, time: .shortened)
-        return card(progress: 0, isBreak: false, clock: AOMIslandModel.clock(plan.focusMinutes * 60), under: done,
-                    spoken: "\(FocusDurationFormat.spoken(TimeInterval(plan.focusMinutes * 60))) of focus. \(done)") {
+        return card {
+            face(progress: 0, isBreak: false, clock: AOMIslandModel.clock(plan.focusMinutes * 60), under: done,
+                 spoken: "\(FocusDurationFormat.spoken(TimeInterval(plan.focusMinutes * 60))) of focus. \(done)")
+        } side: {
             VStack(alignment: .leading, spacing: AOMSpace.x4) {
                 choice("Focus", [25, 45, 50, 60, 90, 120], unit: "min", binding(\.focusMinutes))
                 choice("Break", [5, 10, 15, 20], unit: "min", binding(\.breakMinutes))
@@ -77,13 +73,26 @@ struct FocusSessionSection: View {
         }
     }
 
-    private func running(_ run: FocusRun, now: Date, awaits: Bool) -> some View {
+    /// The clock of a round as it stands at `now`.
+    private func face(_ run: FocusRun, now: Date, awaits: Bool) -> some View {
+        face(progress: awaits ? 1 : run.progress(at: now), isBreak: run.phase.isBreak,
+             clock: awaits ? "0:00" : AOMIslandModel.clock(Int(run.remaining(at: now).rounded(.up))),
+             under: run.isPaused(at: now) ? "Paused, apps open" : "Until " + run.phaseEnd.formatted(date: .omitted, time: .shortened),
+             spoken: Self.spoken(run, now: now, awaits: awaits))
+    }
+
+    private func running(_ run: FocusRun, awaits: Bool) -> some View {
         let session = FocusSession.shared
-        let paused = run.isPaused(at: now)
-        return card(progress: awaits ? 1 : run.progress(at: now), isBreak: run.phase.isBreak,
-                    clock: awaits ? "0:00" : AOMIslandModel.clock(Int(run.remaining(at: now).rounded(.up))),
-                    under: paused ? "Paused, apps open" : "Until " + run.phaseEnd.formatted(date: .omitted, time: .shortened),
-                    spoken: Self.spoken(run, now: now, awaits: awaits)) {
+        let paused = run.isPaused(at: Date())
+        return card {
+            // The clock alone goes with the seconds. 9.2 (re-review 12-16): the
+            // buttons and the week's chart were made again with each of them.
+            if isVisible, !awaits {
+                TimelineView(.periodic(from: .now, by: 1)) { face(run, now: $0.date, awaits: false) }
+            } else {
+                face(run, now: Date(), awaits: awaits)
+            }
+        } side: {
             VStack(alignment: .leading, spacing: AOMSpace.x4) {
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     Text(awaits ? "Break over" : run.phase.title).aomText(AOMFont.focus, AOMColor.text)
@@ -120,22 +129,26 @@ struct FocusSessionSection: View {
         }
     }
 
-    private func card<Side: View>(progress: Double, isBreak: Bool, clock: String, under: String, spoken: String,
-                                  @ViewBuilder side: () -> Side) -> some View {
-        let clockAndChoices = HStack(alignment: .center, spacing: AOMSpace.x8) {
-            ZStack {
-                FocusRing(progress: progress, lineWidth: 16, isBreak: isBreak)
-                VStack(spacing: AOMSpace.x0_5) {
-                    Text(clock).aomText(AOMFont.ringClock, AOMColor.text).lineLimit(1).minimumScaleFactor(0.6)
-                        .contentTransition(.numericText(countsDown: true))
-                    Text(under).aomText(AOMFont.body, AOMColor.textGuide)
-                }
-                .padding(.horizontal, AOMSpace.x6)
+    /// The ring with its clock.
+    private func face(progress: Double, isBreak: Bool, clock: String, under: String, spoken: String) -> some View {
+        ZStack {
+            FocusRing(progress: progress, lineWidth: 16, isBreak: isBreak)
+            VStack(spacing: AOMSpace.x0_5) {
+                Text(clock).aomText(AOMFont.ringClock, AOMColor.text).lineLimit(1).minimumScaleFactor(0.6)
+                    .contentTransition(.numericText(countsDown: true))
+                Text(under).aomText(AOMFont.body, AOMColor.textGuide)
             }
-            .frame(width: AOMSize.focusRing, height: AOMSize.focusRing)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken)
-            .accessibilityAddTraits(.updatesFrequently)
+            .padding(.horizontal, AOMSpace.x6)
+        }
+        .frame(width: AOMSize.focusRing, height: AOMSize.focusRing)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    private func card<Face: View, Side: View>(@ViewBuilder face: () -> Face, @ViewBuilder side: () -> Side) -> some View {
+        let clockAndChoices = HStack(alignment: .center, spacing: AOMSpace.x8) {
+            face()
             side()
         }
         // The week stands beside the clock where there is room for it.
