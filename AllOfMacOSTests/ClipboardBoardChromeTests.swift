@@ -67,6 +67,14 @@ final class ClipboardBoardChromeTests: XCTestCase {
         XCTAssertFalse(ClipboardSnippet("한글과 글", limit: 5).isCut, "exactly as long")
     }
 
+    /// Re-review 04-16: the editor counts once the typing rests, not at every letter.
+    func testTheClipEditorsCount() {
+        XCTAssertEqual(ClipboardPreviewCache.summary(of: "one two\r\nthree").line, "13 characters · 3 words · 2 lines")
+        XCTAssertEqual(ClipboardPreviewCache.summary(of: "").line, "0 characters · 0 words · 0 lines")
+        XCTAssertTrue(ClipboardRichTextModel.isSavable("한"))
+        XCTAssertFalse(ClipboardRichTextModel.isSavable(" \n\t"))
+    }
+
     func testDefaultTitlesDescribeTheKindWithoutOverwritingUserLabels() {
         var entry = ClipboardEntry(title: "Hello", text: "Hello\nworld", items: [])
         XCTAssertEqual(ClipboardCardTitle.header(entry, concealed: false), "Text")

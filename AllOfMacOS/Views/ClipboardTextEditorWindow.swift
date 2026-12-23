@@ -94,13 +94,19 @@ struct ClipboardTextEditorPresenter: NSViewRepresentable {
 @MainActor
 final class ClipboardRichTextModel: NSObject, ObservableObject, NSTextViewDelegate {
     enum Formatting { case bold, italic, underline, strike }
-    @Published private(set) var value: NSAttributedString
+    /// What the line under the text says and whether there is something to
+    /// save, counted off the main thread once the typing rests. 9.2 (re-review
+    /// 04-16): each letter copied the whole document and counted its words.
+    @Published private(set) var summary = ""
+    @Published private(set) var canSave = false
     @Published private(set) var bold = false
     @Published private(set) var italic = false
     @Published private(set) var underline = false
     @Published private(set) var strike = false
     let original: NSAttributedString
     weak var textView: NSTextView?
+    private var isEdited = false
+    private var counting: Task<Void, Never>?
 
     init(request: ClipboardEditorRequest, store: ClipboardStore) {
         var initial: NSAttributedString?
@@ -113,24 +119,31 @@ final class ClipboardRichTextModel: NSObject, ObservableObject, NSTextViewDelega
             .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black
         ])
         original = attributed
-        value = attributed
         super.init()
+        count(after: .zero)
     }
 
-    var hasChanges: Bool { !value.isEqual(to: original) }
-    var canSave: Bool {
-        !value.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        value.string.utf8.count <= ClipboardStore.maximumEntryBytes
+    /// A copy of the text as it stands, for saving and for asking before it is lost.
+    var value: NSAttributedString { textView.map { NSAttributedString(attributedString: $0.attributedString()) } ?? original }
+    var hasChanges: Bool { isEdited && !value.isEqual(to: original) }
+
+    nonisolated static func isSavable(_ text: String) -> Bool {
+        text.contains { !$0.isWhitespace } && text.utf8.count <= ClipboardStore.maximumEntryBytes
     }
-    var summary: String {
-        let text = value.string
-        let words = text.split(whereSeparator: \.isWhitespace).count
-        let lines = text.isEmpty ? 0 : text.components(separatedBy: .newlines).count
-        return [ClipboardPreviewCache.counted(text.count, "character"), ClipboardPreviewCache.counted(words, "word"),
-                ClipboardPreviewCache.counted(lines, "line")].aomMetaLine()
-    }
-    func rtfData() throws -> Data {
-        try value.data(from: NSRange(location: 0, length: value.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+
+    private func count(after delay: Duration) {
+        counting?.cancel()
+        counting = Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled, let self else { return }
+            let text = textView?.string ?? original.string
+            let (line, savable) = await Task.detached(priority: .userInitiated) {
+                (ClipboardPreviewCache.summary(of: text).line, Self.isSavable(text))
+            }.value
+            guard !Task.isCancelled else { return }
+            if summary != line { summary = line }
+            if canSave != savable { canSave = savable }
+        }
     }
     func textDidChange(_ notification: Notification) { synchronize() }
 
@@ -144,7 +157,11 @@ final class ClipboardRichTextModel: NSObject, ObservableObject, NSTextViewDelega
     func textViewDidChangeSelection(_ notification: Notification) { synchronizeFormatting() }
     private func synchronize() {
         guard let textView else { return }
-        value = NSAttributedString(attributedString: textView.attributedString())
+        isEdited = true
+        // The first letter turns Save on at once; the count comes after a rest.
+        let hasText = textView.textStorage?.length != 0
+        if !hasText || !canSave { canSave = hasText }
+        count(after: .milliseconds(200))
         synchronizeFormatting()
     }
     private func synchronizeFormatting() {
@@ -155,10 +172,13 @@ final class ClipboardRichTextModel: NSObject, ObservableObject, NSTextViewDelega
             attrs = textView.attributedString().attributes(at: selection.location, effectiveRange: nil)
         } else { attrs = textView.typingAttributes }
         let traits = NSFontManager.shared.traits(of: attrs[.font] as? NSFont ?? .systemFont(ofSize: 14))
-        bold = traits.contains(.boldFontMask)
-        italic = traits.contains(.italicFontMask)
-        underline = (attrs[.underlineStyle] as? NSNumber)?.intValue != nil && (attrs[.underlineStyle] as? NSNumber)?.intValue != 0
-        strike = (attrs[.strikethroughStyle] as? NSNumber)?.intValue != nil && (attrs[.strikethroughStyle] as? NSNumber)?.intValue != 0
+        func set(_ button: ReferenceWritableKeyPath<ClipboardRichTextModel, Bool>, _ on: Bool) {
+            if self[keyPath: button] != on { self[keyPath: button] = on }
+        }
+        set(\.bold, traits.contains(.boldFontMask))
+        set(\.italic, traits.contains(.italicFontMask))
+        set(\.underline, ((attrs[.underlineStyle] as? NSNumber)?.intValue ?? 0) != 0)
+        set(\.strike, ((attrs[.strikethroughStyle] as? NSNumber)?.intValue ?? 0) != 0)
     }
 
     func toggle(_ formatting: Formatting) {
@@ -283,20 +303,23 @@ private struct ClipboardRichTextEditor: View {
     }
     private func save() {
         do {
-            let rtf = try model.rtfData()
-            guard rtf.count + model.value.string.utf8.count <= ClipboardStore.maximumEntryBytes else {
+            let value = model.value, text = value.string
+            guard text.contains(where: { !$0.isWhitespace }) else { return }
+            let rtf = try value.data(from: NSRange(location: 0, length: value.length),
+                                     documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+            guard rtf.count + text.utf8.count <= ClipboardStore.maximumEntryBytes else {
                 error = "Text exceeds the item size limit"; return
             }
             switch request.operation {
             case .newText:
-                guard store.createTextItem(model.value.string, rtfData: rtf) != nil else {
+                guard store.createTextItem(text, rtfData: rtf) != nil else {
                     error = store.lastError ?? "Could not create this clipboard item."; return
                 }
             case .editEntry(let id):
                 guard store.entries.contains(where: { $0.id == id }) else {
                     error = "This clipboard item is no longer available."; return
                 }
-                store.editText(entryID: id, text: model.value.string, rtfData: rtf)
+                store.editText(entryID: id, text: text, rtfData: rtf)
             default: return
             }
             dismiss()
