@@ -101,4 +101,39 @@ final class AOM92WindowTests: XCTestCase {
         let wider = CGRect(x: 100, y: 100, width: 900, height: 600)
         XCTAssertNotEqual(title.verdict(wider, pointer: CGPoint(x: 500, y: 110), at: 10.4), .moved, "an edge was pulled")
     }
+
+    /// 09-8: the dark parts cover the display around the hole, each place once.
+    func testASpotlightsDarkPartsCoverTheRestOfTheDisplay() {
+        let display = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        for origin in [CGPoint(x: 300, y: 200), CGPoint(x: -140, y: -140), CGPoint(x: 860, y: 460), CGPoint(x: 400, y: 460)] {
+            let hole = CGRect(origin: origin, size: CGSize(width: 280, height: 280))
+            let parts = PresenterEffect.around(hole, in: display) + [hole.intersection(display)]
+            XCTAssertEqual(parts.map { $0.width * $0.height }.reduce(0, +), 600_000, accuracy: 0.1)
+            for (index, one) in parts.enumerated() {
+                for other in parts.dropFirst(index + 1) {
+                    let both = one.intersection(other)
+                    XCTAssertTrue(both.isNull || both.width * both.height == 0)
+                }
+            }
+        }
+        XCTAssertEqual(PresenterEffect.around(CGRect(x: 5000, y: 0, width: 10, height: 10), in: display), [display, .zero, .zero, .zero])
+    }
+
+    func testAStrokeStaysOrFades() {
+        let view = PresenterCanvasView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        view.beginStroke(at: CGPoint(x: 10, y: 10), color: .systemRed, width: 4)
+        view.extendStroke(to: CGPoint(x: 100, y: 10), straight: false)
+        view.extendStroke(to: CGPoint(x: 100, y: 80), straight: false)
+        XCTAssertEqual(view.strokes[0].layer.path?.boundingBox, CGRect(x: 10, y: 10, width: 90, height: 70))
+        view.extendStroke(to: CGPoint(x: 10, y: 80), straight: true)
+        XCTAssertEqual(view.strokes[0].layer.path?.boundingBox, CGRect(x: 10, y: 10, width: 0, height: 70), "Shift draws a straight line")
+        XCTAssertTrue(view.endStroke(fade: 0))
+        XCTAssertNil(view.strokes[0].fadesAt)
+        XCTAssertFalse(view.endStroke(fade: 2), "it ended before")
+        view.beginStroke(at: CGPoint(x: 50, y: 50), color: .systemBlue, width: 4)
+        XCTAssertTrue(view.endStroke(fade: 2))
+        XCTAssertNotNil(view.strokes[1].fadesAt)
+        view.removeLastStroke()
+        XCTAssertEqual(view.strokes.count, 1)
+    }
 }

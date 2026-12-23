@@ -13,6 +13,10 @@ import ScreenCaptureKit
 /// under the pointer, twice as large, in a circle the size of the
 /// spotlight. ScreenCaptureKit takes one picture at a time, at most 30 a
 /// second, with these panels left out so the lens never shows itself.
+///
+/// 9.2 (re-review 09-8): strokes and effects are layers. An effect that
+/// follows the pointer only moves them, and nothing is drawn while the pointer
+/// stands still; every display was drawn anew 30 times a second.
 @MainActor
 final class PresenterOverlay {
     static let shared = PresenterOverlay()
@@ -30,17 +34,22 @@ final class PresenterOverlay {
 
     private(set) var drawing = false
     private(set) var pointer: Pointer = .none
-    var whiteboard = false { didSet { views.forEach { $0.needsDisplay = true } } }
+    var whiteboard = false { didSet { views.forEach { $0.showsBoard = whiteboard } } }
     var colorIndex = 0
     var lineWidth: CGFloat = 4
 
     private var panels: [PresenterPanel] = []
     private var views: [PresenterCanvasView] { panels.compactMap { $0.contentView as? PresenterCanvasView } }
-    private var timer: Timer?
     private var escapeMonitor: Any?
-    /// The lens's latest picture of the screen under the pointer.
-    fileprivate private(set) var lensImage: CGImage?
+    /// While an effect is on: the pointer's moves, and a slow look for those
+    /// nobody tells of, over AOM's own windows.
+    private var moves: [Any] = []
+    private var look: Timer?
+    private var lastMouse = CGPoint.zero
+    private var fades: Timer?
     private var lensTask: Task<Void, Never>?
+    /// The lens's rest between two pictures that were the same.
+    private var lensNap: Task<Void, Never>?
 
     var fadeSeconds: Double {
         let stored = UserDefaults.standard.double(forKey: Self.fadeKey)
@@ -49,7 +58,7 @@ final class PresenterOverlay {
 
     var spotlightRadius: CGFloat {
         let stored = UserDefaults.standard.double(forKey: Self.spotlightRadiusKey)
-        return CGFloat(stored == 0 ? 140 : min(400, max(60, stored)))
+        return CGFloat(stored == 0 ? 140 : min(400, max(60, stored))).rounded()
     }
 
     var color: NSColor { Self.colors[colorIndex % Self.colors.count] }
@@ -84,14 +93,13 @@ final class PresenterOverlay {
     }
 
     func clear() {
-        views.forEach { $0.strokes.removeAll(); $0.needsDisplay = true }
+        views.forEach { $0.removeStrokes() }
         settle()
     }
 
     func undo() {
         let mouse = NSEvent.mouseLocation
-        let view = panels.first { $0.frame.contains(mouse) }?.contentView as? PresenterCanvasView
-        if let view, !view.strokes.isEmpty { view.strokes.removeLast(); view.needsDisplay = true }
+        (panels.first { $0.frame.contains(mouse) }?.contentView as? PresenterCanvasView)?.removeLastStroke()
         settle()
     }
 
@@ -100,11 +108,11 @@ final class PresenterOverlay {
         drawing = false
         pointer = .none
         whiteboard = false
-        views.forEach { $0.strokes.removeAll() }
+        views.forEach { $0.removeStrokes() }
         settle()
     }
 
-    // MARK: Panels and timer
+    // MARK: Panels
 
     private func ensurePanels() {
         guard panels.isEmpty else { return }
@@ -137,46 +145,97 @@ final class PresenterOverlay {
         }
     }
 
-    /// Starts or stops the frame timer, and closes the panels when nothing
-    /// is left to show.
+    /// Shows what is on, and closes the panels when nothing is left to show.
     private func settle() {
         runLens()
-        views.forEach { $0.needsDisplay = true }
-        let needsFrames = pointer != .none || (fadeSeconds > 0 && views.contains { !$0.strokes.isEmpty })
-        if needsFrames, timer == nil {
-            let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { _ in
-                MainActor.assumeIsolated { PresenterOverlay.shared.tick() }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
-        } else if !needsFrames {
-            timer?.invalidate(); timer = nil
-        }
-        if !isActive && !whiteboard { tearDown() }
+        guard isActive || whiteboard else { tearDown(); return }
+        followPointer(pointer != .none)
+        placeEffect()
+        planFades()
     }
 
-    private func tick() {
-        let now = ProcessInfo.processInfo.systemUptime
-        let fade = fadeSeconds
-        var changed = false
-        for view in views {
-            if fade > 0 {
-                let before = view.strokes.count
-                view.strokes.removeAll { stroke in
-                    guard let ended = stroke.endedAt else { return false }
-                    return now - ended > fade + PresenterCanvasView.fadeOut
-                }
-                if view.strokes.count != before { changed = true }
-            }
-            view.needsDisplay = true
-        }
-        if changed || pointer == .none { settle() }
+    private func tearDown() {
+        followPointer(false)
+        fades?.invalidate(); fades = nil
+        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+        escapeMonitor = nil
+        panels.forEach { $0.orderOut(nil) }
+        panels.removeAll()
     }
+
+    // MARK: The effect around the pointer
+
+    private func followPointer(_ on: Bool) {
+        if on, moves.isEmpty {
+            let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+            let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: mask) { _ in
+                MainActor.assumeIsolated { PresenterOverlay.shared.placeEffect() }
+            }
+            let here = NSEvent.addLocalMonitorForEvents(matching: mask) { event in
+                MainActor.assumeIsolated { PresenterOverlay.shared.placeEffect() }
+                return event
+            }
+            moves = [elsewhere, here].compactMap { $0 }
+            let look = Timer(timeInterval: 0.1, repeats: true) { _ in
+                MainActor.assumeIsolated { PresenterOverlay.shared.placeEffect() }
+            }
+            look.tolerance = 0.03
+            RunLoop.main.add(look, forMode: .common)
+            self.look = look
+        } else if !on, !moves.isEmpty {
+            moves.forEach(NSEvent.removeMonitor)
+            moves.removeAll()
+            look?.invalidate(); look = nil
+        }
+    }
+
+    private func placeEffect() {
+        let mouse = NSEvent.mouseLocation
+        if mouse != lastMouse {
+            lastMouse = mouse
+            lensNap?.cancel()
+        }
+        let radius = spotlightRadius
+        // 7.29 (DeepSeek D10): other displays stay as they are unless
+        // "Darken other displays" is on.
+        let darkens = pointer == .spotlight && UserDefaults.standard.bool(forKey: Self.dimOthersKey)
+        for panel in panels {
+            // The pointer's topmost place is the display's upper edge itself.
+            let here = NSMouseInRect(mouse, panel.frame, false)
+            (panel.contentView as? PresenterCanvasView)?.show(
+                pointer, at: here ? CGPoint(x: mouse.x - panel.frame.minX, y: mouse.y - panel.frame.minY) : nil,
+                radius: radius, darkens: darkens)
+        }
+    }
+
+    // MARK: Strokes that fade
+
+    fileprivate func strokeEnded() { settle() }
+
+    /// One timer for the next stroke that starts to fade.
+    private func planFades() {
+        fades?.invalidate(); fades = nil
+        guard let next = views.flatMap(\.strokes).compactMap(\.fadesAt).min() else { return }
+        let timer = Timer(timeInterval: max(0.02, next - ProcessInfo.processInfo.systemUptime), repeats: false) { _ in
+            MainActor.assumeIsolated { PresenterOverlay.shared.fadeStrokes() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        fades = timer
+    }
+
+    private func fadeStrokes() {
+        let now = ProcessInfo.processInfo.systemUptime
+        views.forEach { $0.fadeStrokes(dueAt: now) { PresenterOverlay.shared.settle() } }
+        planFades()
+    }
+
+    // MARK: The lens
 
     /// Starts or stops reading the screen for the magnifier.
     private func runLens() {
         guard pointer == .magnifier else {
-            lensTask?.cancel(); lensTask = nil; lensImage = nil
+            lensTask?.cancel(); lensTask = nil
+            lensNap?.cancel()
             return
         }
         guard lensTask == nil else { return }
@@ -189,6 +248,8 @@ final class PresenterOverlay {
         }
         lensTask = Task {
             var content: SCShareableContent?
+            var last: Data?
+            var same = 0
             while !Task.isCancelled, pointer == .magnifier {
                 let started = ContinuousClock.now
                 if content == nil { content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
@@ -196,12 +257,21 @@ final class PresenterOverlay {
                 if let current = content { image = try? await lensPicture(current) }
                 guard !Task.isCancelled else { break }
                 if let image {
-                    lensImage = image
+                    let pixels = image.dataProvider?.data as Data?
+                    same = pixels != nil && pixels == last ? same + 1 : 0
+                    last = pixels
+                    if same == 0 { views.forEach { $0.showInLens(image) } }
                 } else {
                     content = nil   // a display came or went, or the panels aren't listed yet
                     try? await Task.sleep(for: .milliseconds(250))
                 }
                 try? await Task.sleep(until: started + .milliseconds(33), clock: .continuous)
+                // 9.2: the same picture over and over. Five looks a second are
+                // enough until it changes or the pointer moves.
+                guard same >= 3, !Task.isCancelled else { continue }
+                let nap = Task { _ = try? await Task.sleep(for: .milliseconds(170)) }
+                lensNap = nap
+                await nap.value
             }
         }
     }
@@ -227,146 +297,158 @@ final class PresenterOverlay {
         let filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { overlay.contains($0.windowID) })
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
-
-    private func tearDown() {
-        timer?.invalidate(); timer = nil
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        escapeMonitor = nil
-        panels.forEach { $0.orderOut(nil) }
-        panels.removeAll()
-    }
-
-    fileprivate func strokeEnded() { settle() }
 }
 
 final class PresenterPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
-/// One display's strokes and the pointer effect, drawn in AppKit.
+/// One display's strokes and the pointer effect.
 final class PresenterCanvasView: NSView {
     struct Stroke {
-        var points: [CGPoint]
-        var color: NSColor
-        var width: CGFloat
-        var endedAt: TimeInterval?
+        let layer: CAShapeLayer
+        var path: CGMutablePath
+        let start: CGPoint
+        /// When a stroke that doesn't stay starts to fade.
+        var fadesAt: TimeInterval?
     }
 
     static let fadeOut: TimeInterval = 0.5
     weak var owner: PresenterOverlay?
-    var strokes: [Stroke] = []
+    private(set) var strokes: [Stroke] = []
+    private var isStroking = false
+    private let ink = CALayer()
+    private var effect: PresenterEffect?
+
+    var showsBoard = false {
+        didSet { Self.atOnce { layer?.backgroundColor = showsBoard ? CGColor(gray: 0.98, alpha: 0.96) : nil } }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(ink)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var acceptsFirstResponder: Bool { true }
     override var isOpaque: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.clear.setFill()
-        bounds.fill()
-        MainActor.assumeIsolated {
-            guard let owner else { return }
-            if owner.whiteboard {
-                NSColor(white: 0.98, alpha: 0.96).setFill()
-                bounds.fill()
-            }
-            let now = ProcessInfo.processInfo.systemUptime
-            let fade = owner.fadeSeconds
-            for stroke in strokes {
-                var alpha: CGFloat = 1
-                if fade > 0, let ended = stroke.endedAt, now - ended > fade {
-                    alpha = CGFloat(max(0, 1 - (now - ended - fade) / Self.fadeOut))
-                }
-                Self.path(stroke).stroke(color: stroke.color.withAlphaComponent(alpha), width: stroke.width)
-            }
-            drawPointer(owner.pointer, radius: owner.spotlightRadius)
+    static func atOnce(_ change: () -> Void) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        change()
+        CATransaction.commit()
+    }
+
+    // MARK: The effect
+
+    @MainActor
+    func show(_ kind: PresenterOverlay.Pointer, at pointer: CGPoint?, radius: CGFloat, darkens: Bool) {
+        if effect?.kind != kind, effect != nil || kind != .none {
+            effect?.root.removeFromSuperlayer()
+            effect = kind == .none ? nil : PresenterEffect(kind, scale: window?.backingScaleFactor ?? 2)
+            if let effect { layer?.addSublayer(effect.root) }
+        }
+        effect?.place(at: pointer, radius: radius, darkens: darkens, in: bounds)
+    }
+
+    @MainActor
+    func showInLens(_ image: CGImage) { effect?.show(image) }
+
+    // MARK: Strokes
+
+    func beginStroke(at point: CGPoint, color: NSColor, width: CGFloat) {
+        let layer = CAShapeLayer()
+        effectiveAppearance.performAsCurrentDrawingAppearance { layer.strokeColor = color.cgColor }
+        layer.fillColor = nil
+        layer.lineWidth = width
+        layer.lineCap = .round
+        layer.lineJoin = .round
+        layer.contentsScale = window?.backingScaleFactor ?? 2
+        let path = CGMutablePath()
+        path.move(to: point)
+        path.addLine(to: CGPoint(x: point.x + 0.1, y: point.y))
+        strokes.append(Stroke(layer: layer, path: path, start: point))
+        isStroking = true
+        Self.atOnce {
+            layer.path = path
+            ink.addSublayer(layer)
         }
     }
 
-    private func drawPointer(_ pointer: PresenterOverlay.Pointer, radius: CGFloat) {
-        guard pointer != .none, let window else { return }
-        let mouse = NSEvent.mouseLocation
-        let local = CGPoint(x: mouse.x - window.frame.minX, y: mouse.y - window.frame.minY)
-        let here = bounds.contains(local)
-        switch pointer {
-        case .spotlight:
-            // 7.29 (DeepSeek D10): other displays stay as they are unless
-            // "Darken other displays" is on.
-            guard here || UserDefaults.standard.object(forKey: PresenterOverlay.dimOthersKey) as? Bool ?? false else { return }
-            let path = NSBezierPath(rect: bounds)
-            if here {
-                path.append(NSBezierPath(ovalIn: NSRect(x: local.x - radius, y: local.y - radius, width: radius * 2, height: radius * 2)))
-                path.windingRule = .evenOdd
-            }
-            NSColor.black.withAlphaComponent(0.6).setFill()
-            path.fill()
-        case .highlight:
-            guard here else { return }
-            let ring = NSRect(x: local.x - 28, y: local.y - 28, width: 56, height: 56)
-            NSColor.systemYellow.withAlphaComponent(0.35).setFill()
-            NSBezierPath(ovalIn: ring).fill()
-            NSColor.systemYellow.withAlphaComponent(0.8).setStroke()
-            let outline = NSBezierPath(ovalIn: ring)
-            outline.lineWidth = 2
-            outline.stroke()
-        case .magnifier:
-            guard here else { return }
-            let lens = NSRect(x: local.x - radius, y: local.y - radius, width: radius * 2, height: radius * 2)
-            let circle = NSBezierPath(ovalIn: lens)
-            NSGraphicsContext.saveGraphicsState()
-            circle.addClip()
-            NSColor.black.setFill()
-            lens.fill()
-            if let image = owner?.lensImage { NSGraphicsContext.current?.cgContext.draw(image, in: lens) }
-            NSGraphicsContext.restoreGraphicsState()
-            NSColor.white.withAlphaComponent(0.9).setStroke()
-            circle.lineWidth = 3
-            circle.stroke()
-        case .none:
-            break
+    /// `straight`: Shift, a line from where the stroke began.
+    func extendStroke(to point: CGPoint, straight: Bool) {
+        guard isStroking, !strokes.isEmpty else { return }
+        let last = strokes.count - 1
+        if straight {
+            strokes[last].path = CGMutablePath()
+            strokes[last].path.move(to: strokes[last].start)
         }
+        strokes[last].path.addLine(to: point)
+        Self.atOnce { strokes[last].layer.path = strokes[last].path }
     }
 
-    static func path(_ stroke: Stroke) -> NSBezierPath {
-        let path = NSBezierPath()
-        path.lineCapStyle = .round
-        path.lineJoinStyle = .round
-        guard let first = stroke.points.first else { return path }
-        path.move(to: first)
-        if stroke.points.count == 1 {
-            path.line(to: CGPoint(x: first.x + 0.1, y: first.y))
-        } else {
-            for point in stroke.points.dropFirst() { path.line(to: point) }
+    /// `fade`: seconds until it starts to go; 0 lets it stay.
+    func endStroke(fade: Double) -> Bool {
+        guard isStroking, !strokes.isEmpty else { return false }
+        isStroking = false
+        if fade > 0 { strokes[strokes.count - 1].fadesAt = ProcessInfo.processInfo.systemUptime + fade }
+        return true
+    }
+
+    func removeStrokes() {
+        isStroking = false
+        strokes.forEach { $0.layer.removeFromSuperlayer() }
+        strokes.removeAll()
+    }
+
+    func removeLastStroke() {
+        isStroking = false
+        strokes.popLast()?.layer.removeFromSuperlayer()
+    }
+
+    /// Core Animation fades them; `gone` comes when they are.
+    @MainActor
+    func fadeStrokes(dueAt now: TimeInterval, gone: @escaping @MainActor () -> Void) {
+        var leaving: [CAShapeLayer] = []
+        for index in strokes.indices where strokes[index].fadesAt.map({ $0 <= now + 0.02 }) ?? false {
+            strokes[index].fadesAt = nil
+            leaving.append(strokes[index].layer)
         }
-        return path
+        guard !leaving.isEmpty else { return }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(Self.fadeOut)
+        CATransaction.setCompletionBlock { [weak self] in
+            // Core Animation calls back on the thread that committed.
+            MainActor.assumeIsolated {
+                self?.strokes.removeAll { stroke in leaving.contains { $0 === stroke.layer } }
+                leaving.forEach { $0.removeFromSuperlayer() }
+                gone()
+            }
+        }
+        leaving.forEach { $0.opacity = 0 }
+        CATransaction.commit()
     }
 
     override func mouseDown(with event: NSEvent) {
         MainActor.assumeIsolated {
             guard let owner, owner.drawing else { return }
             window?.makeKey()
-            strokes.append(Stroke(points: [convert(event.locationInWindow, from: nil)], color: owner.color,
-                                  width: owner.lineWidth, endedAt: nil))
+            beginStroke(at: convert(event.locationInWindow, from: nil), color: owner.color, width: owner.lineWidth)
         }
-        needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard !strokes.isEmpty, strokes[strokes.count - 1].endedAt == nil else { return }
-        let point = convert(event.locationInWindow, from: nil)
-        // Shift: a straight line from where the stroke began.
-        if event.modifierFlags.contains(.shift), let first = strokes[strokes.count - 1].points.first {
-            strokes[strokes.count - 1].points = [first, point]
-        } else {
-            strokes[strokes.count - 1].points.append(point)
-        }
-        needsDisplay = true
+        extendStroke(to: convert(event.locationInWindow, from: nil), straight: event.modifierFlags.contains(.shift))
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard !strokes.isEmpty, strokes[strokes.count - 1].endedAt == nil else { return }
-        strokes[strokes.count - 1].endedAt = ProcessInfo.processInfo.systemUptime
-        MainActor.assumeIsolated { owner?.strokeEnded() }
-        needsDisplay = true
+        MainActor.assumeIsolated {
+            if let owner, endStroke(fade: owner.fadeSeconds) { owner.strokeEnded() }
+        }
     }
 
     override func keyDown(with event: NSEvent) {
@@ -388,10 +470,103 @@ final class PresenterCanvasView: NSView {
     }
 }
 
-private extension NSBezierPath {
-    func stroke(color: NSColor, width: CGFloat) {
-        lineWidth = width
-        color.setStroke()
-        stroke()
+/// What goes with the pointer on one display: a ring, a lens, or a dark screen
+/// with a hole. A few small layers that are only moved.
+@MainActor
+final class PresenterEffect {
+    private struct Place: Equatable {
+        let pointer: CGPoint?
+        let radius: CGFloat
+        let darkens: Bool
+        let bounds: CGRect
+    }
+
+    static let ring: CGFloat = 56
+    let kind: PresenterOverlay.Pointer
+    let root = CALayer()
+    /// The ring, the square around the hole, or the lens.
+    private let mark: CALayer
+    /// The dark parts beside, below and above the hole.
+    private let sides: [CALayer]
+    private var place: Place?
+
+    init(_ kind: PresenterOverlay.Pointer, scale: CGFloat) {
+        self.kind = kind
+        let dark = CGColor(gray: 0, alpha: 0.6)
+        switch kind {
+        case .spotlight:
+            let hole = CAShapeLayer()
+            hole.fillRule = .evenOdd
+            hole.fillColor = dark
+            mark = hole
+            sides = (0..<4).map { _ in
+                let side = CALayer()
+                side.backgroundColor = dark
+                return side
+            }
+        case .magnifier:
+            mark = CALayer()
+            mark.backgroundColor = CGColor(gray: 0, alpha: 1)
+            mark.masksToBounds = true
+            mark.contentsGravity = .resize
+            mark.borderColor = CGColor(gray: 1, alpha: 0.9)
+            mark.borderWidth = 3
+            sides = []
+        case .highlight, .none:
+            let ring = CAShapeLayer()
+            ring.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: Self.ring, height: Self.ring), transform: nil)
+            ring.fillColor = NSColor.systemYellow.withAlphaComponent(0.35).cgColor
+            ring.strokeColor = NSColor.systemYellow.withAlphaComponent(0.8).cgColor
+            ring.lineWidth = 2
+            mark = ring
+            sides = []
+        }
+        mark.contentsScale = scale
+        (sides + [mark]).forEach(root.addSublayer)
+    }
+
+    /// `pointer`: nil while it is on another display.
+    func place(at pointer: CGPoint?, radius: CGFloat, darkens: Bool, in bounds: CGRect) {
+        let next = Place(pointer: pointer, radius: radius, darkens: darkens, bounds: bounds)
+        guard next != place else { return }
+        let resized = place?.radius != radius
+        place = next
+        PresenterCanvasView.atOnce {
+            root.frame = bounds
+            mark.isHidden = pointer == nil
+            guard let pointer else {
+                for (index, side) in sides.enumerated() { side.frame = darkens && index == 0 ? bounds : .zero }
+                return
+            }
+            let reach = kind == .highlight ? Self.ring / 2 : radius
+            // Whole points: no seam shows between the dark parts.
+            mark.frame = CGRect(x: (pointer.x - reach).rounded(), y: (pointer.y - reach).rounded(), width: reach * 2, height: reach * 2)
+            if resized { shape(reach) }
+            for (side, frame) in zip(sides, Self.around(mark.frame, in: bounds)) { side.frame = frame }
+        }
+    }
+
+    private func shape(_ radius: CGFloat) {
+        if kind == .magnifier { mark.cornerRadius = radius }
+        guard kind == .spotlight, let hole = mark as? CAShapeLayer else { return }
+        let square = CGRect(x: 0, y: 0, width: radius * 2, height: radius * 2)
+        let path = CGMutablePath(rect: square, transform: nil)
+        path.addEllipse(in: square)
+        hole.path = path
+    }
+
+    func show(_ image: CGImage) {
+        guard kind == .magnifier else { return }
+        PresenterCanvasView.atOnce { mark.contents = image }
+    }
+
+    /// Pure: what is left of `bounds` around `hole`: left, right, below, above.
+    nonisolated static func around(_ hole: CGRect, in bounds: CGRect) -> [CGRect] {
+        let hole = hole.intersection(bounds)
+        guard !hole.isNull else { return [bounds, .zero, .zero, .zero] }
+        return [CGRect(x: bounds.minX, y: bounds.minY, width: hole.minX - bounds.minX, height: bounds.height),
+                CGRect(x: hole.maxX, y: bounds.minY, width: bounds.maxX - hole.maxX, height: bounds.height),
+                CGRect(x: hole.minX, y: bounds.minY, width: hole.width, height: hole.minY - bounds.minY),
+                CGRect(x: hole.minX, y: hole.maxY, width: hole.width, height: bounds.maxY - hole.maxY)]
     }
 }
