@@ -10,6 +10,7 @@
 - "Actions per row" in Edit Panel is followed again, its preview draws what the Tools page draws, and a command that already runs with a row of its own is not offered twice.
 - A page taller than the screen scrolls between the page bar and the footer; its foot was cut off.
 - The panel has no search of its own since 9.0. What you type in its field opens the launcher, which finds everything the panel's search did.
+- A menu bar item you keep in AOM’s menu opens at once. Up to 90 apps were asked for their items first, for two seconds.
 
 **Island**
 

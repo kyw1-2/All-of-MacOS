@@ -533,9 +533,23 @@ final class AOMMenuShelfController: ObservableObject {
             return
         }
         pendingOpen = key
-        refresh()
+        // 9.2: the key names its app, so that one alone is read. Up to 90 apps
+        // were, for two seconds, to open one item; now only when it isn't there.
+        let owner = NSRunningApplication.runningApplications(withBundleIdentifier: String(key.prefix { $0 != "|" }))
+        guard !owner.isEmpty else { refresh(); return }
+        let apps = AOMMenuShelfPolicy.orderedApps(owner)
+        worker.async { [weak self] in
+            let found = AOMMenuShelfProbe.snapshot(apps: apps).items.filter { $0.stableKey == key }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.pendingOpen == key else { return }
+                guard found.count == 1 else { self.refresh(); return }
+                self.pendingOpen = nil
+                self.activate(found[0], retry: Self.keptItemRetry)
+            }
+        }
     }
 
+    private static let keptItemRetry = "Check it in Menu Bar › Menu bar items."
     private var pendingOpen: String?
 
     private func finishPendingOpen() {
@@ -543,7 +557,7 @@ final class AOMMenuShelfController: ObservableObject {
         pendingOpen = nil
         let matches = items.filter { $0.stableKey == key }
         if matches.count == 1 {
-            activate(matches[0], retry: "Check it in Menu Bar › Menu bar items.")
+            activate(matches[0], retry: Self.keptItemRetry)
         } else {
             let name = AOMMenuBarAliasStore.shared.alias(for: key)?.name ?? "The item"
             GestureHUD.shared.show(title: "Menu Bar Item Not Found",
