@@ -567,7 +567,7 @@ final class CaptureCoordinator {
         if CaptureSettings.playsSound { playCaptureSound() }
 
         let action = actionOverride ?? CaptureSettings.afterCapture
-        let result = Self.applyingAutomaticBackground(captured, action: action)
+        let result = await Self.applyingAutomaticBackground(captured, action: action)
         let stored = CaptureHistory.shared.add(result, url: nil)
 
         switch action {
@@ -634,12 +634,14 @@ final class CaptureCoordinator {
     /// Holding ⇧ while capturing skips it; the editor applies it itself, so
     /// screenshots opened straight into Annotate are left untouched here.
     static func applyingAutomaticBackground(_ result: CaptureResult, action: AfterCaptureAction,
-                                            shiftHeld: Bool = NSEvent.modifierFlags.contains(.shift)) -> CaptureResult {
+                                            shiftHeld: Bool = NSEvent.modifierFlags.contains(.shift)) async -> CaptureResult {
         guard action != .openAnnotate, result.kind != .videoRecording, !shiftHeld,
               let background = AnnotationBackgroundPresetStore.automaticBackground() else { return result }
         var document = AnnotationDocument(baseImage: result.image)
         document.background = background
-        guard let rendered = document.render(scale: result.scale) else { return result }
+        // 9.2: a shadow around a whole display takes a while; not on main.
+        let ready = document, scale = result.scale
+        guard let rendered = await Task.detached(priority: .userInitiated, operation: { ready.render(scale: scale) }).value else { return result }
         return CaptureResult(image: rendered, globalRect: result.globalRect, scale: result.scale, kind: result.kind,
                              windowTitle: result.windowTitle, capturedAt: result.capturedAt)
     }
