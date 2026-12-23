@@ -97,6 +97,7 @@
 - The buttons on a capture card light up under the pointer each time.
 - Asking whether to recover an interrupted recording comes to the front like AOM’s other questions.
 - A result of Capture Text that comes while the last one fades stays on screen.
+- The picker for the window to pin takes one picture of each window, and a new one each second only of the window under the pointer. It took one of every window in sight each second.
 
 **Permissions**
 

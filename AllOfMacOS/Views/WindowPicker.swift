@@ -155,9 +155,21 @@ private struct WindowCell: View {
     /// icon is looked up from the installed application. A window whose owner has
     /// no discoverable bundle (a helper process) falls back to a generic symbol.
     private var appIcon: NSImage? {
-        guard let bundleID = window.owningApplication?.bundleIdentifier,
-              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
-        return AOMIconCache.file(url.path)
+        window.owningApplication.flatMap { AOMIconCache.app($0.bundleIdentifier) }
+    }
+
+    /// The window as it looks now, 400 pt wide at most.
+    private func takePicture() async {
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        let configuration = SCStreamConfiguration()
+        let scale = min(1, 400 / max(1, window.frame.width))
+        configuration.width = max(2, Int(window.frame.width * scale))
+        configuration.height = max(2, Int(window.frame.height * scale))
+        configuration.showsCursor = false
+        configuration.ignoreShadowsSingleWindow = true
+        guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration),
+              !Task.isCancelled else { return }
+        thumbnail = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 
     var body: some View {
@@ -199,21 +211,17 @@ private struct WindowCell: View {
         .accessibilityLabel("\(actionLabel) window \(title) from \(appName)")
         .task(id: window.windowID) {
             thumbnail = nil
-            guard showsThumbnail else { return }
-            // Visible cells refresh at one Hz; cancellation releases each task
-            // as the picker closes or the cell leaves the lazy grid.
-            while !Task.isCancelled {
-                let filter = SCContentFilter(desktopIndependentWindow: window)
-                let configuration = SCStreamConfiguration()
-                let scale = min(1, 400 / max(1, window.frame.width))
-                configuration.width = max(2, Int(window.frame.width * scale))
-                configuration.height = max(2, Int(window.frame.height * scale))
-                configuration.showsCursor = false
-                configuration.ignoreShadowsSingleWindow = true
-                if let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration), !Task.isCancelled {
-                    thumbnail = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
-                }
-                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { break }
+            if showsThumbnail { await takePicture() }
+        }
+        // 9.2 (re-review 09-16): a new picture each second only of the window the
+        // pointer is on. Every one in sight was taken again each second for as
+        // long as the picker was open.
+        .task(id: isHovering) {
+            guard showsThumbnail, isHovering else { return }
+            var wait = Duration.milliseconds(200) // passing by takes none
+            while (try? await Task.sleep(for: wait)) != nil {
+                await takePicture()
+                wait = .seconds(1)
             }
         }
     }
