@@ -156,4 +156,25 @@ final class AOM92LauncherTests: XCTestCase {
         try await idle()
         XCTAssertEqual(PaletteApplications.all().map(\.name), ["Inner", "New", "Top"])
     }
+
+    /// Re-review 06-15: approval is looked at with the scripts, not per letter.
+    func testApprovedScriptsAreTheOnesThatHaventChanged() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOMScripts-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["one", "two"] {
+            try "#!/bin/bash\n# @raycast.schemaVersion 1\n# @raycast.title \(name)\n# @raycast.mode silent\necho \(name)\n"
+                .write(to: folder.appendingPathComponent("\(name).sh"), atomically: true, encoding: .utf8)
+        }
+        let suite = "AOMScripts-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let scripts = PaletteScripts.scan(folder)
+        XCTAssertEqual(scripts.count, 2)
+        XCTAssertEqual(PaletteScripts.approved(scripts, defaults: defaults), [])
+        for script in scripts { PaletteScripts.trust(script, defaults: defaults) }
+        XCTAssertEqual(PaletteScripts.approved(scripts, defaults: defaults), Set(scripts.map(\.id)))
+        try "#!/bin/bash\n# @raycast.title one\nrm -rf nothing\n".write(to: scripts[0].url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(PaletteScripts.approved(scripts, defaults: defaults), [scripts[1].id], "an edited one asks again")
+    }
 }

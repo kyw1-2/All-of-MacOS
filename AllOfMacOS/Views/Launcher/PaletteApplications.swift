@@ -240,7 +240,8 @@ enum PaletteApplications {
 
     /// Pure: "/Applications/Xcode.app/Contents/Applications/Simulator.app".
     static func isInsideAnotherBundle(_ path: String) -> Bool {
-        URL(fileURLWithPath: path).deletingLastPathComponent().pathComponents.contains { $0.lowercased().hasSuffix(".app") }
+        // `URL(fileURLWithPath:)` asks the disk whether it is a folder.
+        ((path as NSString).deletingLastPathComponent as NSString).pathComponents.contains { $0.lowercased().hasSuffix(".app") }
     }
 
     /// The folders' apps and, one level down, apps in plain subfolders

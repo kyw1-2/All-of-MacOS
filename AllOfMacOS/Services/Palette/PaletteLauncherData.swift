@@ -292,10 +292,41 @@ final class PaletteLauncherData: ObservableObject {
     }
 
     @Published private(set) var scripts: [PaletteScript] = []
+    /// The ids of those approved as they are now.
+    private(set) var approvedScripts: Set<String> = []
+    private var scriptsTicket = 0
     @Published private(set) var scriptRun: ScriptRun?
     private var scriptCommand: StreamingCommand?
 
-    func loadScripts() { scripts = PaletteScripts.scan() }
+    /// Reads the folder and what was approved, in the background: opening the
+    /// launcher read each script on the main thread, and each letter typed
+    /// asked the disk about all of them (9.2, re-review 06-15).
+    func loadScripts(atOnce: Bool = false) {
+        scriptsTicket &+= 1
+        let ticket = scriptsTicket
+        if atOnce { keep(Self.readScripts()); return }
+        Task { [weak self] in
+            let read = await Task.detached(priority: .userInitiated) { Self.readScripts() }.value
+            guard let self, self.scriptsTicket == ticket else { return }
+            self.keep(read)
+        }
+    }
+
+    private nonisolated static func readScripts() -> (scripts: [PaletteScript], approved: Set<String>) {
+        let scripts = PaletteScripts.scan()
+        return (scripts, PaletteScripts.approved(scripts))
+    }
+
+    private func keep(_ read: (scripts: [PaletteScript], approved: Set<String>)) {
+        guard read.scripts != scripts || read.approved != approvedScripts else { return }
+        approvedScripts = read.approved
+        scripts = read.scripts
+    }
+
+    func approve(_ script: PaletteScript) {
+        PaletteScripts.trust(script)
+        approvedScripts.insert(script.id)
+    }
 
     func run(_ script: PaletteScript, argument: String?, done: @escaping (PaletteScripts.Outcome) -> Void) {
         scriptCommand?.cancel()

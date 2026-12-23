@@ -265,6 +265,7 @@
 - The launcher reads the installed apps again only when an Applications folder changed, not at the first opening of each minute.
 - Opening the launcher no longer reads each Chrome-family browser's profile list again when it hasn't changed.
 - Searching menus and bookmarks in the launcher makes no new text per item at each letter.
+- Typing in the launcher no longer asks the disk about every script and running app at each letter, and opening it reads the script folder in the background.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

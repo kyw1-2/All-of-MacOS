@@ -407,7 +407,8 @@ extension QuickCommandPalette {
 
     /// Read when the launcher opens: cheap, and only what access allows.
     func appear72() {
-        data.loadScripts()
+        // A script's own hotkey looks for its row right away.
+        data.loadScripts(atOnce: runItem?.itemID.hasPrefix("script.") == true)
         if schedule.access == .granted, schedule.loadedAt.map({ Date().timeIntervalSince($0) > 300 }) ?? true { schedule.load() }
     }
 

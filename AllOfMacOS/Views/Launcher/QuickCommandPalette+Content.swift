@@ -329,7 +329,7 @@ extension QuickCommandPalette {
     // MARK: Script commands (report 05 §3-H)
 
     func scriptRow(_ script: PaletteScript, section: Section = .scripts, group: String?) -> PaletteItem {
-        let trusted = PaletteScripts.isTrusted(script) && !script.needsConfirmation
+        let trusted = data.approvedScripts.contains(script.id) && !script.needsConfirmation
         let effect: PaletteAction.Effect = script.argument != nil ? .push(.scriptArgument(script.id))
             : (!trusted || script.mode == .fullOutput) ? .stay : .close
         var row = screenRow(script.id, script.title, script.description ?? script.packageName ?? script.url.lastPathComponent,
@@ -363,13 +363,13 @@ extension QuickCommandPalette {
                                primary: PaletteAction(title: "Create", effect: .stay) {
                                    do {
                                        let url = try PaletteScripts.createExample()
-                                       data.loadScripts()
+                                       data.loadScripts(atOnce: true)
                                        NSWorkspace.shared.activateFileViewerSelecting([url])
                                        screens.show("Created \(url.lastPathComponent)")
                                    } catch { screens.show("Couldn't create it: \(error.localizedDescription)") }
                                }))
         items.append(screenRow("scripts.reload", "Reload Scripts", "Read the folder again", icon: "arrow.clockwise", group: "More",
-                               primary: PaletteAction(title: "Reload", effect: .stay) { data.loadScripts(); screens.show("\(data.scripts.count) script commands") }))
+                               primary: PaletteAction(title: "Reload", effect: .stay) { data.loadScripts(atOnce: true); screens.show("\(data.scripts.count) script commands") }))
         return items
     }
 
@@ -386,7 +386,7 @@ extension QuickCommandPalette {
             guard let name = names.first(where: { lowered.hasPrefix($0 + " ") }) else { continue }
             let argument = String(trimmed.dropFirst(name.count)).trimmingCharacters(in: .whitespaces)
             guard !argument.isEmpty else { continue }
-            let asks = !PaletteScripts.isTrusted(script) || script.needsConfirmation || script.mode == .fullOutput
+            let asks = !data.approvedScripts.contains(script.id) || script.needsConfirmation || script.mode == .fullOutput
             return [PaletteItem(id: "script.run.\(script.id)", title: "Run \(script.title) with “\(argument)”",
                                 subtitle: script.argument?.placeholder ?? "Argument", icon: "terminal", section: .scripts,
                                 primary: PaletteAction(title: "Run Script", symbol: "play", effect: asks ? .stay : .close) {
@@ -406,10 +406,16 @@ extension QuickCommandPalette {
         }
         // Checked against the file as it is right now, not the cached hash.
         guard PaletteScripts.isTrusted(script, fresh: true), !script.needsConfirmation else {
+            // Edited since the launcher looked: it has closed for a script it took for approved.
+            if host == .launcher, !AOMLauncherController.shared.isVisible {
+                data.loadScripts()
+                GestureHUD.shared.show(title: "Script Changed", detail: "Run “\(script.title)” again to allow it.")
+                return
+            }
             confirm(PaletteConfirmation(title: "Run “\(script.title)”?",
                                         message: "\((script.url.path as NSString).abbreviatingWithTildeInPath) runs as you, with access to your files and the network. AOM asks again if the script changes.",
                                         confirmTitle: "Run Script", symbol: "terminal.fill", destructive: false) {
-                PaletteScripts.trust(script)
+                data.approve(script)
                 execute(script, argument: argument)
             })
             return
@@ -462,7 +468,7 @@ extension QuickCommandPalette {
         guard let script = data.scripts.first(where: { $0.id == id }) else { return [] }
         let argument = trimmed
         let ready = !argument.isEmpty || script.argument?.optional == true
-        let effect: PaletteAction.Effect = (PaletteScripts.isTrusted(script) && !script.needsConfirmation && script.mode != .fullOutput) ? .close : .stay
+        let effect: PaletteAction.Effect = (data.approvedScripts.contains(script.id) && !script.needsConfirmation && script.mode != .fullOutput) ? .close : .stay
         let secure = script.argument?.secure == true
         let title = argument.isEmpty || secure ? "Run “\(script.title)”" : "Run “\(script.title)” with “\(argument)”"
         let detail = secure && !argument.isEmpty ? "\(script.argument?.placeholder ?? "Password") · \(argument.count) characters, hidden"

@@ -128,6 +128,14 @@ enum PaletteScripts {
         return (defaults.dictionary(forKey: trustKey) as? [String: String])?[script.url.path] == print
     }
 
+    /// The ids of the scripts approved as they are now.
+    static func approved(_ scripts: [PaletteScript], defaults: UserDefaults = .standard) -> Set<String> {
+        let table = defaults.dictionary(forKey: trustKey) as? [String: String] ?? [:]
+        return Set(scripts.filter { script in
+            table[script.url.path].map { $0 == cachedFingerprint(script.url) } ?? false
+        }.map(\.id))
+    }
+
     static func trust(_ script: PaletteScript, defaults: UserDefaults = .standard) {
         guard let print = fingerprint(script.url) else { return }
         var table = defaults.dictionary(forKey: trustKey) as? [String: String] ?? [:]
