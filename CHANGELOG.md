@@ -378,6 +378,7 @@
 - Hotspot Saver counts from the start when the connection moves to another interface, where it could add the other's whole count, and saves its numbers only when they change.
 - Memory Watch hears of memory pressure from macOS at once, and looks at swap every 2 minutes; it asked for both every 30 seconds.
 - A cleanup list goes through its items once. Every row went through all of them to say its place, and every check to add up the size.
+- The Focus plan is decoded once for what is saved, not with every drawing of the page around it.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

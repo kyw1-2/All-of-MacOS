@@ -44,11 +44,21 @@ final class FocusSession {
     /// The end of the running phase (nil while none runs or a round waits).
     var endsAt: Date? { awaitsNextRound ? nil : run?.phaseEnd }
 
+    /// The plan last read and what it was read from. 9.2 (re-review 12-22):
+    /// the Focus page decoded it whenever something around it was drawn.
+    private static var planRead: (data: Data, plan: FocusSessionPlan)?
+
     /// The saved plan (the 90/15 plan saved before 7.58 is its first value).
     static var plan: FocusSessionPlan {
         get {
             let defaults = UserDefaults.standard
-            if let stored = defaults.decoded(FocusSessionPlan.self, forKey: FocusSessionPlan.storageKey) { return stored }
+            if let data = defaults.data(forKey: FocusSessionPlan.storageKey) {
+                if let planRead, planRead.data == data { return planRead.plan }
+                if let stored = try? JSONDecoder().decode(FocusSessionPlan.self, from: data) {
+                    planRead = (data, stored)
+                    return stored
+                }
+            }
             if let old = defaults.data(forKey: FocusSettingsStore.defaultsKey), let legacy = FocusSessionPlan.legacy(fromFocusSettings: old) {
                 return legacy
             }

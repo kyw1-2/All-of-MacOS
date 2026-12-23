@@ -93,4 +93,18 @@ final class AOM92FocusTests: XCTestCase {
         XCTAssertNil(idle.shownRows.first?.app)
         token.cancel()
     }
+
+    /// 12-22: the plan is decoded once for what is saved, and a plan saved by something else is seen.
+    @MainActor func testTheSavedPlanIsReadAgainOnlyWhenItChanged() {
+        let defaults = UserDefaults.standard, key = FocusSessionPlan.storageKey, before = defaults.object(forKey: key)
+        defer { defaults.set(before, forKey: key) }
+        var plan = FocusSessionPlan()
+        plan.focusMinutes = 45
+        FocusSession.plan = plan
+        XCTAssertEqual(FocusSession.plan.focusMinutes, 45)
+        XCTAssertEqual(FocusSession.plan, plan)
+        plan.focusMinutes = 60
+        defaults.setEncoded(plan, forKey: key)
+        XCTAssertEqual(FocusSession.plan.focusMinutes, 60, "a restored backup writes the defaults directly")
+    }
 }
