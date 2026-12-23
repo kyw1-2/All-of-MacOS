@@ -65,8 +65,8 @@ final class AOM90TodayTests: XCTestCase {
                     let sky = AOMDaySky.at(hour: hour, daylight: daylight, cover: cover)
                     XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, sky.plain), 7, "plain at \(hour), cover \(cover)")
                     for share in stride(from: 0, through: AOMDaySky.wordsReach, by: 0.1) {
-                        // The light high up in the middle is at most a tenth.
-                        let ground = under(sky.ground(at: share), 1, share < 0.4 ? 0.10 : 0)
+                        // The light at its strongest, all the way down.
+                        let ground = under(sky.ground(at: share), 1, AOMDaySky.light)
                         XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(white, ground), 4.5, "words at \(hour), \(share) down, cover \(cover)")
                     }
                 }

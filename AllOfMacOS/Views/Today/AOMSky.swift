@@ -227,7 +227,7 @@ private struct AOMSkyBackdrop: View {
             LinearGradient(stops: Self.stops.map { .init(color: color(sky.ground(at: $0)), location: $0 / AOMDaySky.wordsReach) },
                            startPoint: .top, endPoint: .bottom)
                 .overlay {
-                    RadialGradient(colors: [.white.opacity(sky.isSun ? 0.10 : 0.07), .clear], center: UnitPoint(x: 0.5, y: 0),
+                    RadialGradient(colors: [.white.opacity(AOMDaySky.light), .clear], center: UnitPoint(x: 0.5, y: 0),
                                    startRadius: 0, endRadius: 420)
                 }
                 .overlay { if sky.starlight > 0 { stars } }

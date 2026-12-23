@@ -8,6 +8,7 @@
 - The weather in Today and the panel has a switch of its own (Menu Bar, Weather). With it and the menu bar's weather off, AOM asks Open-Meteo for nothing.
 - Every event under Now and Next opens: its call from two hours before until it is over, the event in Calendar at any other time. Only the next one did anything.
 - A day whose events are over says "Nothing more today", not "Nothing planned today", on Today and in the menu bar panel.
+- White words keep their contrast on the whole of the day's sky: its light was a little too strong low in a short card.
 
 **Menu bar panel**
 

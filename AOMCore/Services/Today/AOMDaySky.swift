@@ -93,6 +93,10 @@ public struct AOMDaySky: Equatable, Sendable {
     /// sky a card shows.
     public static let wordsReach = 0.7
 
+    /// The light high up in the middle of the sky, where it is strongest. White
+    /// type keeps 4.5:1 on it anywhere, however tall the card (9.2, 11-38).
+    public static let light = 0.07
+
     /// Where `ground` bends: the stops of its gradient.
     public static let bends: [Double] = [0, 0.15, 0.42, 0.75, 1]
 
