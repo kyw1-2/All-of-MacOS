@@ -1,9 +1,12 @@
 import AOMCore
 import AppKit
+import Combine
 import SwiftUI
 
 struct MainWindow: View {
-    @EnvironmentObject var appState: AppState
+    /// Not observed (9.2): what this window's frame shows of it is in `shellModel`.
+    let appState: AppState
+    @ObservedObject private var shellModel: AOMShellModel
     @AppStorage("AOMShowLog") private var showLog = false
     @AppStorage("AOMShowTouchVisualizer") private var showTouchVisualizer = false
     @State private var showTutorial = !UserDefaults.hasSeenTutorial
@@ -11,6 +14,11 @@ struct MainWindow: View {
     @Environment(\.openSettings) private var openSettings
     /// Not observed: the page change itself is recorded by `AOMNavigation`.
     private let history = AOMNavigationHistory.shared
+
+    init(appState: AppState) {
+        self.appState = appState
+        shellModel = appState.shell
+    }
 
     /// The last page, restored at launch (HIG Launching: restore the previous
     /// state). Isolated previews and tests share no state with the app, so
@@ -29,14 +37,8 @@ struct MainWindow: View {
                         .environmentObject(appState)
                 }
             }
-            .overlay {
-                if appState.showingCommandPalette {
-                    QuickCommandPalette(isPresented: $appState.showingCommandPalette)
-                        .environmentObject(appState)
-                        .transition(.opacity)
-                }
-            }
-            .animation(AOMMotion.quick, value: appState.showingCommandPalette)
+            // Only an isolated preview shows it here; else the launcher opens.
+            .overlay { if PresetManager.isUIPreview { AOMWindowPalette(appState: appState) } }
             // The master switch and the diagnostics drawer, for Controls › Pause
             // AOM and the Window menu (they left the sidebar footer in 3.3.3).
             .focusedSceneValue(\.aomShellCommands, shellCommands)
@@ -54,16 +56,17 @@ struct MainWindow: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { openSettings() }
                 }
             }
-            .onChange(of: appState.showTutorialRequested) { _, requested in
-                if requested {
-                    showTutorial = true
-                    appState.showTutorialRequested = false
-                }
+            // On the next turn, once the request is stored.
+            .onReceive(appState.$showTutorialRequested.filter { $0 }.receive(on: DispatchQueue.main)) { _ in
+                guard appState.showTutorialRequested else { return }
+                showTutorial = true
+                appState.showTutorialRequested = false
             }
     }
 
     private var shell: some View {
-        AOMMainShell(showingCommandPalette: $appState.showingCommandPalette,
+        AOMMainShell(appState: appState,
+                     showingCommandPalette: Binding(get: { appState.showingCommandPalette }, set: { appState.showingCommandPalette = $0 }),
                      showLog: $showLog,
                      showTouchVisualizer: $showTouchVisualizer,
                      appearance: appearance) {
@@ -76,7 +79,7 @@ struct MainWindow: View {
 
     private var shellCommands: AOMShellCommandActions {
         AOMShellCommandActions(
-            engineOn: appState.globalEnabled,
+            engineOn: shellModel.engineOn,
             toggleEngine: { appState.toggleGlobalEnabled() },
             showLog: showLog,
             setShowLog: { showLog = $0 },
@@ -103,6 +106,21 @@ struct MainWindow: View {
         case .focus: FocusPage()
         case .menuBar: MenuBarControlPage()
         }
+    }
+}
+
+private struct AOMWindowPalette: View {
+    @ObservedObject var appState: AppState
+
+    var body: some View {
+        ZStack {
+            if appState.showingCommandPalette {
+                QuickCommandPalette(isPresented: $appState.showingCommandPalette)
+                    .environmentObject(appState)
+                    .transition(.opacity)
+            }
+        }
+        .animation(AOMMotion.quick, value: appState.showingCommandPalette)
     }
 }
 

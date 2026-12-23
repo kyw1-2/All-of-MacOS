@@ -223,6 +223,7 @@
 - The island counts seconds only while a clock on it runs. A paused timer or recording, or a Focus round waiting to be started, had everything read again each second.
 - macOS tells AOM when a trackpad is connected or taken away. AOM asked every two seconds, all day.
 - A pinned window is looked at when its app says that it moved, and otherwise once a second. That was almost seven times a second for as long as anything was pinned, and the window being worked in was asked about on the main thread.
+- The main window, its sidebar and toolbar are no longer built again for every letter typed into an automation.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

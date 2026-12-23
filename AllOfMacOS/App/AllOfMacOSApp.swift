@@ -127,14 +127,11 @@ struct AllOfMacOSApp: App {
     var body: some Scene {
         WindowGroup {
             AOMAccentRoot(appState: appState) {
-                MainWindow()
+                MainWindow(appState: appState)
                     .aomAccessibilityPreview()
                     .environmentObject(appState)
                     .frame(minWidth: AOMSize.windowMinWidth, minHeight: AOMSize.windowMinHeight)
-                    .task {
-                        appDelegate.appState = appState
-                        AOMPaletteShortcutModel.shared.follow(appState)
-                    }
+                    .task { appDelegate.appState = appState }
             }
         }
         .windowStyle(.titleBar)

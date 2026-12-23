@@ -25,6 +25,26 @@ final class AOMNavigationTests: XCTestCase {
         XCTAssertEqual(navigationChanges, 2)
     }
 
+    /// Re-review 15-9: the window's frame isn't built again for an edit it doesn't show.
+    func testTheWindowsFrameHearsOnlyOfWhatItShows() {
+        let state = AppState(navigation: AOMNavigation(history: nil, persistsLastPage: false))
+        let shell = state.shell
+        var told = 0
+        let token = shell.objectWillChange.sink { told += 1 }
+        defer { token.cancel() }
+
+        state.currentPreset.name = "Renamed"
+        state.showingAddTrigger = true
+        state.accentColorChoice = shell.accent
+        XCTAssertEqual(told, 0)
+
+        state.accentColorChoice = shell.accent == .pink ? .green : .pink
+        XCTAssertEqual(shell.accent, state.accentColorChoice)
+        state.currentPreset.snappingEnabled.toggle()
+        XCTAssertEqual(shell.snappingOn, state.currentPreset.snappingEnabled)
+        XCTAssertEqual(told, 2)
+    }
+
     func testNavigationRecordsHistoryBeforeViewsRender() {
         let history = AOMNavigationHistory()
         let navigation = AOMNavigation(history: history, persistsLastPage: false)

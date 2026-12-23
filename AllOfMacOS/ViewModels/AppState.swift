@@ -62,6 +62,9 @@ class AppState: ObservableObject {
         return .blue
     }()
 
+    /// What the window's frame, its commands and the highlight color show.
+    private(set) lazy var shell = AOMShellModel(of: self)
+
     @Published private(set) var displayIDs = DisplayTopology.currentIDs
     @Published private(set) var snapMonitoring = false
     private var screenObserver: NSObjectProtocol?
@@ -179,7 +182,8 @@ class AppState: ObservableObject {
                 self.screenRefresh?.cancel()
                 let item = DispatchWorkItem { [weak self] in
                     guard let self else { return }
-                    self.displayIDs = DisplayTopology.currentIDs
+                    let ids = DisplayTopology.currentIDs
+                    if self.displayIDs != ids { self.displayIDs = ids }
                     self.refreshMonitors()
                 }
                 self.screenRefresh = item
@@ -512,7 +516,8 @@ class AppState: ObservableObject {
             snapZoneMonitor.registerZones(snap.zones, requiresOption: snap.requiresOption, showsPreview: snap.showsPreview)
             snapSettings = snap
         }
-        snapMonitoring = snapZoneMonitor.isMonitoring
+        // Asked after every edit; the same answer is no news for the window (9.2).
+        if snapMonitoring != snapZoneMonitor.isMonitoring { snapMonitoring = snapZoneMonitor.isMonitoring }
     }
 
     deinit {

@@ -7,7 +7,9 @@ import Combine
 /// toolbar float over the content on macOS 26+. The legacy window backdrop
 /// is limited to older macOS; it must not sit behind the new chrome.
 struct AOMMainShell<Content: View>: View {
-    @EnvironmentObject var appState: AppState
+    let appState: AppState
+    @ObservedObject private var shell: AOMShellModel
+    @ObservedObject private var palette = AOMPaletteShortcutModel.shared
     @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
     @Binding var showingCommandPalette: Bool
     @Binding var showLog: Bool
@@ -23,11 +25,14 @@ struct AOMMainShell<Content: View>: View {
     @AppStorage(AOMSidebarDensity.key) private var compactSidebar = false
     @AppStorage(AOMSidebarDensity.railKey) private var railSidebar = false
 
-    init(showingCommandPalette: Binding<Bool>,
+    init(appState: AppState,
+         showingCommandPalette: Binding<Bool>,
          showLog: Binding<Bool>,
          showTouchVisualizer: Binding<Bool>,
          appearance: String,
          @ViewBuilder content: () -> Content) {
+        self.appState = appState
+        shell = appState.shell
         self._showingCommandPalette = showingCommandPalette
         self._showLog = showLog
         self._showTouchVisualizer = showTouchVisualizer
@@ -52,12 +57,11 @@ struct AOMMainShell<Content: View>: View {
     }
 
     var body: some View {
-        let launcherKeys = hotKeys.registeredLauncher?.displayString
-            ?? AOMPaletteShortcut.current(appState.currentPreset).displayString
+        let launcherKeys = hotKeys.registeredLauncher?.displayString ?? palette.shortcut.displayString
         NavigationSplitView(columnVisibility: columnVisibility) {
             AOMSidebarHost(appState: appState,
-                           engineOn: appState.globalEnabled,
-                           snappingOn: appState.currentPreset.snappingEnabled,
+                           engineOn: shell.engineOn,
+                           snappingOn: shell.snappingOn,
                            paletteKeys: launcherKeys)
                 .navigationSplitViewColumnWidth(min: railSidebar ? AOMSize.sidebarRail : AOMSidebarDensity.minimum(compact: compactSidebar),
                                                 ideal: railSidebar ? AOMSize.sidebarRail : AOMSidebarDensity.ideal(compact: compactSidebar),
@@ -874,15 +878,42 @@ final class AOMNavigationHistory: ObservableObject {
 /// View ▸ Back and Forward. Its own view, so the App's scene body does not
 /// observe the history.
 /// 7.21: the window root that applies the chosen highlight colour; the one
-/// place that observes AppState for it (the App body no longer does).
+/// place that follows it (the App body no longer does).
 struct AOMAccentRoot<Content: View>: View {
-    @ObservedObject var appState: AppState
-    @ViewBuilder var content: () -> Content
+    @ObservedObject private var shell: AOMShellModel
+    private let content: () -> Content
+
+    init(appState: AppState, @ViewBuilder content: @escaping () -> Content) {
+        shell = appState.shell
+        self.content = content
+    }
 
     var body: some View {
         content()
-            .accentColor(appState.accentColorChoice.color)
-            .tint(appState.accentColorChoice.color)
+            .accentColor(shell.accent.color)
+            .tint(shell.accent.color)
+    }
+}
+
+/// The little of AppState that a window's frame shows, republished only when
+/// it changes. 9.2 (re-review 15-9): the main window, its shell and the
+/// highlight color observed all of AppState, so each letter typed into an
+/// automation's name built them again, and looked for the launcher's shortcut
+/// in the whole table of shortcuts.
+@MainActor
+final class AOMShellModel: ObservableObject {
+    @Published private(set) var accent: AccentColorChoice
+    @Published private(set) var engineOn: Bool
+    @Published private(set) var snappingOn: Bool
+
+    init(of appState: AppState) {
+        accent = appState.accentColorChoice
+        engineOn = appState.globalEnabled
+        snappingOn = appState.currentPreset.snappingEnabled
+        appState.$accentColorChoice.removeDuplicates().assign(to: &$accent)
+        appState.$globalEnabled.removeDuplicates().assign(to: &$engineOn)
+        appState.$currentPreset.map(\.snappingEnabled).removeDuplicates().assign(to: &$snappingOn)
+        AOMPaletteShortcutModel.shared.follow(appState)
     }
 }
 
