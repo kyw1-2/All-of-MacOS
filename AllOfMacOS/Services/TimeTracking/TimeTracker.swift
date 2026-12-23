@@ -45,7 +45,8 @@ struct TimeProject: Codable, Equatable, Identifiable {
 struct TimeLedger: Equatable {
     /// How often the tracker samples.
     static let sampleInterval: TimeInterval = 5
-    /// Shorter segments are dropped when saved (a glance at another app).
+    /// The shortest time with an app that counts (less is a glance at it), and
+    /// the shortest one with a window title that gets a row of its own.
     static let minimumSegment: TimeInterval = 10
 
     private(set) var segments: [TimeSegment] = []
@@ -55,25 +56,56 @@ struct TimeLedger: Equatable {
     /// One sample: the front app at `now`, or idle. A sample within two
     /// intervals of the last one, same app and title, extends it; anything
     /// else starts a new segment. Idle samples end the current segment.
+    ///
+    /// 9.2: a title that is gone within ten seconds doesn't take its time with
+    /// it. An app with the time played, a percentage or a spinner in its title
+    /// had a new segment with every sample, none of them long enough to keep:
+    /// hours in a player were missing from the report, and the day's list of
+    /// what would be dropped grew by one every five seconds.
     mutating func record(bundleID: String?, app: String, title: String?, at now: Date, idle: Bool) {
-        guard !idle, let bundleID else { open = false; return }
-        if open, var last = segments.last, last.bundleID == bundleID, last.title == title,
-           now.timeIntervalSince(last.end) <= Self.sampleInterval * 2 {
-            last.end = now
-            segments[segments.count - 1] = last
-        } else {
-            // A new segment starts one interval back: the app has been in
-            // front since about the previous sample.
-            let start = open ? (segments.last?.end ?? now) : now
-            segments.append(TimeSegment(start: start, end: now, bundleID: bundleID, app: app, title: title))
+        guard !idle, let bundleID else { settle(); sampled = nil; return }
+        // A new segment starts one interval back: the app has been in front
+        // since about the previous sample, unless the Mac slept in between.
+        let since = sampled.flatMap { now.timeIntervalSince($0) <= Self.sampleInterval * 2 ? $0 : nil }
+        sampled = now
+        if let since, let last = segments.last, last.bundleID == bundleID, last.end == since {
+            if last.title == title { segments[segments.count - 1].end = now; return }
+            if last.duration < Self.minimumSegment, !followsItsApp {
+                // The first of the app: its time goes to the title that follows.
+                segments[segments.count - 1].title = title
+                segments[segments.count - 1].end = now
+                return
+            }
         }
-        open = true
+        settle()
+        segments.append(TimeSegment(start: since ?? now, end: now, bundleID: bundleID, app: app, title: title))
     }
 
-    private var open = false
+    /// The last sample's time, while the app in front is followed.
+    private var sampled: Date?
+
+    /// Whether the last segment goes on from one of the same app.
+    private var followsItsApp: Bool {
+        guard segments.count > 1, let last = segments.last else { return false }
+        let before = segments[segments.count - 2]
+        return before.bundleID == last.bundleID && before.end == last.start
+    }
+
+    /// The last segment has ended: a short one goes with the segment of its
+    /// app right before it, and a glance at another app is let go.
+    private mutating func settle() {
+        guard let last = segments.last, last.duration < Self.minimumSegment else { return }
+        let joins = followsItsApp
+        segments.removeLast()
+        if joins { segments[segments.count - 1].end = last.end }
+    }
 
     /// The segments worth keeping.
-    var kept: [TimeSegment] { segments.filter { $0.duration >= Self.minimumSegment } }
+    var kept: [TimeSegment] {
+        var copy = self
+        copy.settle()
+        return copy.segments
+    }
 }
 
 /// Pure: reports over segments.

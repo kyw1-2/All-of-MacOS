@@ -57,6 +57,7 @@
 
 **Time report**
 
+- An app whose window title keeps changing, such as a player that shows the time played, is counted. All of its time was missing from the report. Time while the Mac slept is no longer given to the app that was in front.
 - The report keeps the days it read while its window is covered or minimized; each time it threw them away and read up to 89 files again. While days are being read it says so instead of showing a sum without them.
 
 **Files**
