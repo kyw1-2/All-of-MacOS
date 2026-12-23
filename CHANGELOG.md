@@ -441,6 +441,7 @@
 - Small views (the diagnostics drawer, Recap's lists of automations, the highlight color, theme and appearance rows, the notices of Text Actions, a folder rule's automation, the activation groups) are drawn again only when what they show changes, not for every change in AOM.
 - The activation groups editor and Pause AOM's menu look up an app's name once, and the editor lists the open apps again only when one starts or quits.
 - The clock of a floating menu wakes once a minute, as it shows minutes; it woke every second.
+- AOM's menu bar icon is drawn again only when it looks different; every copy and each change of a reading beside it used to draw it.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

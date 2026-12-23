@@ -990,12 +990,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             return view
         }()
         let rgb = kind.rgb
-        dot.layer?.backgroundColor = NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: alpha).cgColor
-        dot.isHidden = alpha == 0 || button.image == nil
+        let color = NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: alpha).cgColor
+        if dot.layer?.backgroundColor != color { dot.layer?.backgroundColor = color }
+        let hidden = alpha == 0 || button.image == nil
+        if dot.isHidden != hidden { dot.isHidden = hidden }
         let mark = button.image?.size ?? .zero
         let left: CGFloat = button.imagePosition == .imageOnly ? (button.bounds.width - mark.width) / 2 : AOMSize.menuContextDotInset
-        dot.frame = CGRect(x: left + mark.width - AOMSize.menuContextDot, y: AOMSize.menuContextDotInset,
+        let frame = CGRect(x: left + mark.width - AOMSize.menuContextDot, y: AOMSize.menuContextDotInset,
                            width: AOMSize.menuContextDot, height: AOMSize.menuContextDot)
+        if dot.frame != frame { dot.frame = frame }
     }
 
     /// Builds the status menu fresh for each click (state, frontmost app).
@@ -1424,6 +1427,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     }
     @objc private func resumeTriggers() { TriggerSuppression.shared.resume() }
 
+    /// What AOM's mark shows. It is drawn and set again only for another one
+    /// (9.2, re-review 15-16): every copy and each change of a live reading
+    /// drew the same one.
+    private struct StatusMark: Equatable {
+        let state: AOMMenuBarIcon.State
+        let expiring: Int
+    }
+    private var statusMark: StatusMark?
+
     private func updateStatusIcon() {
         guard let button = statusItem?.button else { return }
         let enabled = MainActor.assumeIsolated { appState?.globalEnabled ?? true }
@@ -1433,12 +1445,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         // count drawn into the template image, so the menu bar tints them like
         // the mark; "⏳" in the title stayed in colour on every background.
         let expiring = MainActor.assumeIsolated { ClipboardStore.shared.expiringSoonCount(within: 3_600) }
-        button.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-        button.image = AOMMenuBarIcon.image(!enabled ? .disabled : (paused ? .paused : .active), expiring: expiring)
+        let mark = StatusMark(state: !enabled ? .disabled : (paused ? .paused : .active), expiring: expiring)
+        if mark != statusMark || button.image == nil {
+            statusMark = mark
+            button.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+            button.image = AOMMenuBarIcon.image(mark.state, expiring: expiring)
+        }
         // 7.40.1: the combined weather keeps the separate item's contrast
         // (MenuBarWeather sets the same); a disabled-looking button washes
         // the temperature out.
-        button.appearsDisabled = false
+        if button.appearsDisabled { button.appearsDisabled = false }
         statusExpiryTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
         MainActor.assumeIsolated {
             updateStatusTitle()
