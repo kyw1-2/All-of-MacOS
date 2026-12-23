@@ -193,4 +193,15 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertTrue(model.log.lines.isEmpty)
         following.cancel()
     }
+
+    /// 12-38: a reading between two gaps is a dot of its own; the others are on a line.
+    func testAReadingBetweenGapsStandsAlone() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func sample(_ endAgo: Double) -> SystemStatusMonitor.CPUSample {
+            .init(start: now.addingTimeInterval(-endAgo - 2), end: now.addingTimeInterval(-endAgo), percent: 10)
+        }
+        let points = SystemCPUChart.points([sample(40), sample(20), sample(18), sample(16), sample(0)], now: now)
+        XCTAssertEqual(points.map(\.run), [0, 1, 1, 1, 2])
+        XCTAssertEqual(points.map(\.isAlone), [true, false, false, false, true])
+    }
 }

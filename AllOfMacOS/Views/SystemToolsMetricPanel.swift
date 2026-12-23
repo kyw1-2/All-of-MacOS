@@ -142,7 +142,6 @@ struct SystemMetricPanel: View {
     @ViewBuilder private func cpu(_ points: [SystemCPUChart.Point]) -> some View {
         let span = SystemCPUChart.visibleSpan(points)
         let ticks: [Double] = [-span, -span * 2 / 3, -span / 3, 0]
-        let runLengths = Dictionary(points.map { ($0.run, 1) }, uniquingKeysWith: +)
         if points.isEmpty {
             HStack(spacing: AOMSpace.x3) {
                 ProgressView().controlSize(.small)
@@ -158,7 +157,7 @@ struct SystemMetricPanel: View {
                     LineMark(x: .value("Seconds ago", point.secondsAgo), y: .value("Processor", point.percent),
                              series: .value("Run", "run \(point.run)"))
                         .foregroundStyle(AOMModule.systemTools.hue)
-                    if runLengths[point.run] == 1 || point.secondsAgo == 0 {
+                    if point.isAlone || point.secondsAgo == 0 {
                         // A reading alone between gaps is a dot, not a line.
                         PointMark(x: .value("Seconds ago", point.secondsAgo), y: .value("Processor", point.percent))
                             .symbolSize(32)
@@ -238,21 +237,27 @@ enum SystemCPUChart {
         /// Readings that follow each other without a gap share a run; the
         /// line is drawn per run.
         let run: Int
+        /// The only one of its run.
+        var isAlone = false
     }
 
-    /// The readings within `window` of `now`, oldest first, each at the time
-    /// it ended. A reading that does not start where the previous one ended
-    /// (within `tolerance`) starts a new run.
+    /// The readings within `window` of `now`, each at the time it ended and in
+    /// the order they were taken, which is how the monitor keeps them. A
+    /// reading that does not start where the previous one ended (within
+    /// `tolerance`) starts a new run. 9.2 (re-review 12-38): one pass; they
+    /// were sorted and their runs counted in a dictionary at every reading.
     static func points(_ samples: [SystemStatusMonitor.CPUSample], now: Date,
                        window: TimeInterval = SystemStatusMonitor.cpuWindow, tolerance: TimeInterval = 1) -> [Point] {
         var points: [Point] = []
+        points.reserveCapacity(samples.count)
         var run = 0
         var previousEnd: Date?
-        for sample in samples.sorted(by: { $0.end < $1.end }) {
+        for sample in samples {
             let age = now.timeIntervalSince(sample.end)
             guard age >= 0, age <= window else { continue }
-            if let previousEnd, abs(sample.start.timeIntervalSince(previousEnd)) > tolerance { run += 1 }
-            points.append(Point(secondsAgo: -age, percent: min(100, max(0, sample.percent)), run: run))
+            let follows = previousEnd.map { abs(sample.start.timeIntervalSince($0)) <= tolerance } ?? false
+            if follows { points[points.count - 1].isAlone = false } else if previousEnd != nil { run += 1 }
+            points.append(Point(secondsAgo: -age, percent: min(100, max(0, sample.percent)), run: run, isAlone: !follows))
             previousEnd = sample.end
         }
         return points

@@ -374,6 +374,7 @@
 - The list of local snapshots waits for its command's end instead of looking every 50 ms.
 - The Focus page writes its memory sizes with one formatter instead of making one for each.
 - Hotspot Saver looks its apps up when the list changes, not three times a row with each drawing.
+- The processor's chart goes through its readings once for each new one, without sorting them again.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
