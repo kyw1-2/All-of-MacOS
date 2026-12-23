@@ -112,35 +112,46 @@ private struct AOMPanelSessionRow: View {
 
 // MARK: - Now
 
+/// The field the panel opens with. 9.2 (re-review 04-19): it keeps its own
+/// text; each letter worked out the day's board and ribbon again.
+private struct AOMPanelEntryField: View {
+    let submit: (String) -> Void
+    @State private var entry = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
+            TextField("Type: timer 10, focus 90, capture", text: $entry)
+                .textFieldStyle(.plain)
+                .font(AOMFont.entry)
+                .focused($isFocused)
+                .onSubmit {
+                    let text = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+                    entry = ""
+                    submit(text)
+                }
+                .accessibilityLabel("Quick entry")
+        }
+        .padding(.horizontal, AOMSpace.x3)
+        .frame(height: AOMMenuBarPanelStyle.fieldHeight)
+        .aomPanelTile(radius: AOMMenuBarPanelStyle.fieldHeight / 2)
+        .onAppear { DispatchQueue.main.async { isFocused = true } }
+    }
+}
+
 struct AOMNowPage: View {
     let model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
     @ObservedObject private var source = AOMTodaySource.shared
     @ObservedObject private var weather = MenuBarWeather.shared
-    @State private var entry = ""
-    @FocusState private var entryFocused: Bool
     @AppStorage(PanelCalendar.enabledKey) private var showsMonth = false
 
     var body: some View {
         let now = Date()
         let board = AOMTodayBoard.shown(source.board(now: now).filter { $0.status != .past }, limit: AOMTodayBoard.panelLimit)
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
-                TextField("Type: timer 10, focus 90, capture", text: $entry)
-                    .textFieldStyle(.plain)
-                    .font(AOMFont.entry)
-                    .focused($entryFocused)
-                    .onSubmit {
-                        let text = entry.trimmingCharacters(in: .whitespacesAndNewlines)
-                        entry = ""
-                        actions.openLauncher(text)
-                    }
-                    .accessibilityLabel("Quick entry")
-            }
-            .padding(.horizontal, AOMSpace.x3)
-            .frame(height: AOMMenuBarPanelStyle.fieldHeight)
-            .aomPanelTile(radius: AOMMenuBarPanelStyle.fieldHeight / 2)
+            AOMPanelEntryField(submit: actions.openLauncher)
             AOMSkyTile(now: now, nowHour: source.nowHour(now)) { open(.home) }
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 if board.rows.isEmpty {
@@ -168,7 +179,6 @@ struct AOMNowPage: View {
         .onAppear {
             source.refresh()
             if PresetManager.isUIPreview { weather.loadSample() } else { weather.refreshForToday() }
-            DispatchQueue.main.async { entryFocused = true }
         }
         .onChange(of: weather.current == nil) { _, _ in DispatchQueue.main.async { actions.resized() } }
     }

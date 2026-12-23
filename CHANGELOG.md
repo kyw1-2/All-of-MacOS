@@ -230,6 +230,7 @@
 - Writing in a long clip's editor stays quick: the text is copied when you save and counted once you pause.
 - Dragging a picture out of the Clipboard page starts at once; the picture is read when the other app takes it.
 - The menu bar panel is no longer built again for a battery reading or a copy, and its quick commands are made only on Tools.
+- Typing in the menu bar panel no longer works out the day again at every letter.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
