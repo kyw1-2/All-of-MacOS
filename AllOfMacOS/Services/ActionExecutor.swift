@@ -259,7 +259,7 @@ class ActionExecutor {
                 appName: app?.localizedName ?? "")
         })
         sequences[key] = Invocation(triggerID: triggerID, context: context, runner: runner)
-        runner.run(actions) { ok in sequences.removeValue(forKey: key); completion?(ok) }
+        runner.run(actions, isChecked: true) { ok in sequences.removeValue(forKey: key); completion?(ok) }
     }
 
     /// The front window's title for a step's condition, for a moment: several

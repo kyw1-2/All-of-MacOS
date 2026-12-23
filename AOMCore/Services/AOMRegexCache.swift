@@ -9,6 +9,7 @@ public enum AOMRegexCache {
     private struct Key: Hashable { let pattern: String; let options: UInt }
     private static let lock = NSLock()
     nonisolated(unsafe) private static var cache: [Key: NSRegularExpression?] = [:]
+    nonisolated(unsafe) private static var risky: [String: Bool] = [:]
 
     public static func regex(_ pattern: String, options: NSRegularExpression.Options = []) -> NSRegularExpression? {
         let key = Key(pattern: pattern, options: options.rawValue)
@@ -34,7 +35,22 @@ public enum AOMRegexCache {
     /// alternation (`(a|aa)+`). A repeated group is risky when anything inside
     /// it, at any depth, repeats, or when it offers alternatives that overlap
     /// (one a prefix of another, or empty): `(a|b)+` stays allowed.
+    ///
+    /// 9.2: worked out once for each pattern, not for every title and file.
     public static func isRisky(_ pattern: String) -> Bool {
+        lock.lock()
+        let known = risky[pattern]
+        lock.unlock()
+        if let known { return known }
+        let answer = repeatsARepeat(pattern)
+        lock.lock()
+        if risky.count >= 256 { risky.removeAll(keepingCapacity: true) }
+        risky[pattern] = answer
+        lock.unlock()
+        return answer
+    }
+
+    private static func repeatsARepeat(_ pattern: String) -> Bool {
         let chars = Array(pattern.unicodeScalars)
         // Per open group: where it opens, and whether it holds a repeat (or
         // overlapping alternatives) at any depth.

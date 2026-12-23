@@ -32,8 +32,9 @@ final class ActionSequenceRunner {
     }
     func cancel() { cancelled = true; complete(false) }
     private func complete(_ ok: Bool) { let callback = finish; finish = nil; callback?(ok) }
-    func run(_ actions: [TriggerAction], completion: @escaping (Bool) -> Void) {
-        guard ActionTree.problem(actions) == nil else { completion(false); return }
+    /// `isChecked`: the caller looked for a problem in the steps already.
+    func run(_ actions: [TriggerAction], isChecked: Bool = false, completion: @escaping (Bool) -> Void) {
+        guard isChecked || ActionTree.problem(actions) == nil else { completion(false); return }
         finish = completion
         sequence(actions, index: 0) { [weak self] ok in self?.complete(ok) }
     }

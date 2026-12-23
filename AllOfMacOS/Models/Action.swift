@@ -791,7 +791,7 @@ enum ActionTree {
                     guard WindowGeometry.normalizedRect(x: p.snapX ?? 0, y: p.snapY ?? 0, width: p.snapWidth ?? 0.5, height: p.snapHeight ?? 1) != nil,
                         ["current", "primary", "next", "pointer"].contains(p.snapDisplay ?? "current") else { return "Custom snap area must fit within display (0–100%)." }
                 }
-                if let pattern = p.windowTitleRegex, !pattern.isEmpty, (pattern.count > 256 || (try? NSRegularExpression(pattern: pattern)) == nil) { return "Invalid window title regex." }
+                if let pattern = p.windowTitleRegex, !pattern.isEmpty, (pattern.count > 256 || AOMRegexCache.regex(pattern) == nil) { return "Invalid window title regex." }
                 if let pattern = p.windowTitleRegex, AOMRegexCache.isRisky(pattern) { return "This window title regex repeats a repeated group, which can take very long to match; simplify it." }
             }
             return nil
