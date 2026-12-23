@@ -117,6 +117,16 @@ struct ActivationGroupsEditor: View {
 /// One group's settings, as a grouped form.
 private struct ActivationGroupForm: View {
     @Binding var group: ActivationGroup
+    /// The name as it is typed; kept on Return and when the field is left
+    /// (9.2: every letter saved the automations).
+    @State private var name = ""
+    @FocusState private var isNaming: Bool
+
+    private func keepName() {
+        let typed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(128))
+        guard !typed.isEmpty else { name = group.name; return }
+        if typed != group.name { group.name = typed }
+    }
 
     private var conditions: Binding<ActivationConditions> {
         Binding(get: { group.conditions ?? ActivationConditions() },
@@ -126,7 +136,10 @@ private struct ActivationGroupForm: View {
     var body: some View {
         Form {
             Section {
-                TextField("Name", text: $group.name)
+                TextField("Name", text: $name)
+                    .focused($isNaming)
+                    .onSubmit(keepName)
+                    .onChange(of: isNaming) { _, naming in if !naming { keepName() } }
                 Toggle("Enabled", isOn: $group.isEnabled)
             }
             Section {
@@ -146,6 +159,8 @@ private struct ActivationGroupForm: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { name = group.name }
+        .onDisappear(perform: keepName)
     }
 }
 

@@ -34,6 +34,13 @@ struct ActivationGroup: Identifiable, Codable, Hashable {
     /// Extra conditions (time, power, displays, an app's window). nil = none.
     var conditions: ActivationConditions?
 
+    /// What the group does, whatever it is called.
+    var unnamed: ActivationGroup {
+        var group = self
+        group.name = ""
+        return group
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, name, includedBundleIDs, excludedBundleIDs, disableGlobalTriggers, isEnabled, appliesToAllApps, conditions
     }

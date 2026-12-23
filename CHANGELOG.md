@@ -29,6 +29,7 @@
 - Adding an automation while its keys were still being recorded ends the recording. All shortcuts were off after it, and the next key pressed in any app was lost.
 - Show Emoji & Symbols and Start Dictation find their menu items in a Mac set to Korean, or any other language, and look for them in the background.
 - Editing automations no longer runs the one of that minute again with each letter, and an automation for every so many minutes goes on counting while you edit and when AOM is turned off and on.
+- Renaming an activation group no longer stops automations that are running or registers every shortcut and gesture again with each letter.
 
 **Windows and displays**
 

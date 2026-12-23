@@ -63,7 +63,7 @@ class ActionExecutor {
         inactiveTriggerIDs.formUnion(registeredTriggers.map(\.id))
         inactiveTriggerIDs.formUnion(triggers.map(\.id))
         inactiveTriggerIDs.subtract(next.map(\.id))
-        let groupsChanged = activationGroups != groups
+        let groupsChanged = activationGroups.map(\.unnamed) != groups.map(\.unnamed)
         // Registration changes invalidate delayed starts and ordinary sequences,
         // not only repeat-while-held loops.
         // One dictionary per side (Codex F19): the two linear searches per
