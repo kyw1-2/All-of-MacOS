@@ -108,15 +108,27 @@ public enum PaletteSymbols {
 
     /// The search: every word must be in the name, the Unicode name or the
     /// keywords; a pasted character finds itself.
-    public static func matches(_ query: String, in symbols: [PaletteSymbol] = all, limit: Int = 80) -> [PaletteSymbol] {
+    public static func matches(_ query: String, limit: Int = 80) -> [PaletteSymbol] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !trimmed.isEmpty else { return Array(symbols.prefix(limit)) }
-        if let exact = symbols.first(where: { $0.glyph == trimmed }) { return [exact] }
+        guard !trimmed.isEmpty else { return Array(all.prefix(limit)) }
+        if let exact = byGlyph[trimmed] { return [exact] }
         let words = trimmed.split(separator: " ").map(String.init)
-        return symbols.filter { symbol in
-            let haystack = "\(symbol.name.lowercased()) \(symbol.unicodeName) \(symbol.keywords.lowercased()) \(symbol.category.title.lowercased())"
-            return words.allSatisfy { haystack.contains($0) }
-        }.prefix(limit).map { $0 }
+        return all.indices.lazy.filter { index in words.allSatisfy { searchTexts[index].contains($0) } }.prefix(limit).map { all[$0] }
+    }
+
+    /// What each of `all` is found by. 9.2 (re-review 07-16): put together
+    /// again for every symbol at each letter, and the list of recent ones was
+    /// read from the settings once a symbol.
+    private static let searchTexts = all.map { symbol in
+        [symbol.name, symbol.unicodeName, symbol.keywords, symbol.category.title].joined(separator: " ").lowercased()
+    }
+
+    private static let byGlyph = Dictionary(all.map { ($0.glyph, $0) }, uniquingKeysWith: { first, _ in first })
+
+    /// The recently used ones, latest first, and the rest in their order.
+    public static func split(recent glyphs: [String]) -> (recent: [PaletteSymbol], rest: [PaletteSymbol]) {
+        let used = Set(glyphs)
+        return (glyphs.compactMap { byGlyph[$0] }, all.filter { !used.contains($0.glyph) })
     }
 }
 

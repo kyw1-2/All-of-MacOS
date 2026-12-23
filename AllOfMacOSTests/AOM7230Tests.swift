@@ -74,6 +74,12 @@ final class AOM7230QuickEntryTests: XCTestCase {
         XCTAssertTrue(PaletteSymbols.matches("화살표").contains { $0.glyph == "→" })
         XCTAssertTrue(PaletteSymbols.matches("box drawings light horizontal").contains { $0.glyph == "─" }, "Unicode names")
         XCTAssertEqual(PaletteRecentSymbols.recorded("→", in: ["₩", "→"]), ["→", "₩"])
+        XCTAssertEqual(PaletteSymbols.matches("LIGHT Horizontal").first?.glyph, "─", "capitals don't matter")
+        XCTAssertLessThanOrEqual(PaletteSymbols.matches("a", limit: 5).count, 5)
+        let (recent, rest) = PaletteSymbols.split(recent: ["₩", "→", "gone"])
+        XCTAssertEqual(recent.map(\.glyph), ["₩", "→"], "latest first")
+        XCTAssertEqual(rest.count, PaletteSymbols.all.count - 2)
+        XCTAssertFalse(rest.contains { ["₩", "→"].contains($0.glyph) })
         XCTAssertEqual(Set(PaletteSymbols.all.map(\.glyph)).count, PaletteSymbols.all.count, "no duplicates")
     }
 }

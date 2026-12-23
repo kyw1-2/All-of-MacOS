@@ -284,6 +284,7 @@
 - The record of gestures and runs is written every 30 seconds while there is input, not every second, and never for a two-finger tap that only opens a menu.
 - The check mark of a chosen launcher row goes by the row, not by the word at its end.
 - The launcher makes a row's right-click menu when it opens, not for every row at every letter.
+- The launcher's symbol search keeps what each symbol is found by, and reads the recent ones once.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

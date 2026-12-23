@@ -524,8 +524,7 @@ extension QuickCommandPalette {
 
     func symbolItems() -> [PaletteItem] {
         guard isSearching else {
-            let recent = PaletteRecentSymbols.all.compactMap { glyph in PaletteSymbols.all.first { $0.glyph == glyph } }
-            let rest = PaletteSymbols.all.filter { !PaletteRecentSymbols.all.contains($0.glyph) }
+            let (recent, rest) = PaletteSymbols.split(recent: PaletteRecentSymbols.all)
             return recent.map { symbolRow($0, group: "Recently used") } + rest.map { symbolRow($0, group: $0.category.title) }
         }
         return PaletteSymbols.matches(trimmed).map { symbolRow($0, group: nil) }
