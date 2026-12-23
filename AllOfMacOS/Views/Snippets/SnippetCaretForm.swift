@@ -122,8 +122,21 @@ final class SnippetCaretForm: ObservableObject {
     /// The text the snippet would insert with the answers so far.
     var preview: String {
         guard let request, case .success(let render) = SnippetTemplate.render(
-            text: request.text, syntax: request.syntax, context: .init(arguments: values)) else { return "" }
+            text: request.text, syntax: request.syntax,
+            context: .init(clipboard: { [weak self] in self?.clipboardText() }, arguments: values)) else { return "" }
         return render.text
+    }
+
+    /// The clipboard for the preview, read again only after a new copy. 9.2
+    /// (re-review 04-27): each letter in a field read it up to three times.
+    private var clipboard: (change: Int, text: String?)?
+
+    private func clipboardText() -> String? {
+        let board = NSPasteboard.general
+        if let clipboard, clipboard.change == board.changeCount { return clipboard.text }
+        let text = board.string(forType: .string)
+        clipboard = (board.changeCount, text)
+        return text
     }
 
     private func installKeys() {
@@ -189,6 +202,7 @@ final class SnippetCaretForm: ObservableObject {
         panel?.orderOut(nil)
         panel = nil
         request = nil
+        clipboard = nil
     }
 }
 
@@ -235,12 +249,13 @@ struct SnippetCaretFormView: View {
             ForEach(Array((form.request?.fields ?? []).enumerated()), id: \.offset) { index, field in
                 fieldRow(field, first: index == 0)
             }
-            if !form.preview.isEmpty {
-                Text(form.preview)
+            let preview = form.preview
+            if !preview.isEmpty {
+                Text(preview)
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .lineLimit(3).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel("Preview, \(form.preview)")
+                    .accessibilityLabel("Preview, \(preview)")
             }
         }
         .padding(AOMSpace.x3)
