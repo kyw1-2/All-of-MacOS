@@ -79,6 +79,23 @@ public enum FilesDualPanePlan {
     static func isNoOp(_ source: URL, into folder: URL) -> Bool {
         firstObstacle([source], into: folder) != nil
     }
+
+    /// Questions to the disk before a transfer, in turn and away from the main
+    /// thread. 9.2 (re-review 10-19): on a server each file is one, and AOM
+    /// stood still until all were answered. They block, so they don't take one
+    /// of Swift's few threads.
+    static let disk = DispatchQueue(label: "AOM.FilesPane.plan", qos: .userInitiated)
+
+    /// The names in `sources` taken in `folder`, and what has each of them now.
+    public static func lookUp(_ sources: [URL], in folder: URL,
+                              _ answer: @escaping @MainActor (_ taken: [String], _ reviewed: [String: String]) -> Void) {
+        disk.async {
+            let taken = conflicts(sources, in: folder) { FileManager.default.fileExists(atPath: $0.path) }
+            var reviewed: [String: String] = [:]
+            for name in Set(taken) { reviewed[name] = FileTools.anyIdentity(folder.appendingPathComponent(name)) }
+            AOMMain.async { [reviewed] in answer(taken, reviewed) }
+        }
+    }
 }
 
 /// One row of the transfer queue.
@@ -178,10 +195,14 @@ public final class FilesTransferQueue: ObservableObject {
 
     public func enqueue(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
                         reviewed: [String: String] = [:]) {
-        let planned = Self.batch(sources, to: folder, move: move, choice: choice, reviewed: reviewed)
-        guard !planned.isEmpty else { return }
-        jobs.append(contentsOf: planned)
-        runNext()
+        FilesDualPanePlan.disk.async {
+            let planned = Self.batch(sources, to: folder, move: move, choice: choice, reviewed: reviewed)
+            guard !planned.isEmpty else { return }
+            AOMMain.async {
+                self.jobs.append(contentsOf: planned)
+                self.runNext()
+            }
+        }
     }
 
     /// Only the same rows Clear Finished can remove count toward the history
@@ -201,11 +222,16 @@ public final class FilesTransferQueue: ObservableObject {
     }
 
     public func retry(_ id: UUID, choice: FilesConflictChoice?, reviewed: [String: String] = [:]) {
-        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
-        let name = jobs[index].source.lastPathComponent
-        guard jobs[index].retry(choice: choice, reviewedDestination: reviewed[name],
-                                sourceIdentity: FileTools.anyIdentity(jobs[index].source)) else { return }
-        runNext()
+        guard let source = jobs.first(where: { $0.id == id })?.source else { return }
+        FilesDualPanePlan.disk.async {
+            let identity = FileTools.anyIdentity(source)
+            AOMMain.async {
+                guard let index = self.jobs.firstIndex(where: { $0.id == id }),
+                      self.jobs[index].retry(choice: choice, reviewedDestination: reviewed[source.lastPathComponent],
+                                             sourceIdentity: identity) else { return }
+                self.runNext()
+            }
+        }
     }
 
     public func clearFinished() {

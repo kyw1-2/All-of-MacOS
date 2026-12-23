@@ -11,6 +11,10 @@ struct FilesDualPaneView: View {
     @StateObject private var right = FilesPaneModel(side: "right")
     @ObservedObject private var queue = FilesTransferQueue.shared
     @State private var pending: PendingDrop?
+    /// Questions that came up while `pending` was being asked.
+    @State private var waiting: [PendingDrop] = []
+    /// Drops whose names are being looked up in the destination.
+    @State private var looking = 0
     @State private var showsQueue = false
     @State private var failuresOnly = false
     @StateObject private var toast = AOMToastModel()
@@ -61,6 +65,13 @@ struct FilesDualPaneView: View {
             Text(drop.names.count == 1 ? "“\(drop.names[0])” is already in \(path). Replace moves the old one to the Trash."
                  : "\(drop.names.count) items are already in \(path). Replace moves the old ones to the Trash.")
         }
+        .onChange(of: pending?.id) { _, id in
+            guard id == nil, !waiting.isEmpty else { return }
+            // Once this question's sheet has gone.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                if pending == nil, !waiting.isEmpty { pending = waiting.removeFirst() }
+            }
+        }
         .onChange(of: queue.failed) { _, failed in
             if failed == 0 { failuresOnly = false }
         }
@@ -93,20 +104,20 @@ struct FilesDualPaneView: View {
             toast.show(issue.message, tone: .warning)
             return false
         }
-        let names = FilesDualPanePlan.conflicts(sources, in: folder) { FileManager.default.fileExists(atPath: $0.path) }
-        if names.isEmpty {
-            if let retryID { queue.retry(retryID, choice: nil) }
-            else { queue.enqueue(sources, to: folder, move: move, choice: nil) }
-        } else {
-            var reviewed: [String: String] = [:]
-            for name in Set(names) {
-                reviewed[name] = FileTools.anyIdentity(folder.appendingPathComponent(name))
+        looking += 1
+        FilesDualPanePlan.lookUp(sources, in: folder) { names, reviewed in
+            looking -= 1
+            if names.isEmpty {
+                if let retryID { queue.retry(retryID, choice: nil) }
+                else { queue.enqueue(sources, to: folder, move: move, choice: nil) }
+            } else {
+                let drop = PendingDrop(sources: sources, folder: folder, move: move, names: names,
+                                       reviewed: reviewed, retryID: retryID)
+                if pending == nil { pending = drop } else { waiting.append(drop) }
             }
-            pending = PendingDrop(sources: sources, folder: folder, move: move, names: names,
-                                  reviewed: reviewed, retryID: retryID)
+            if retryID == nil { failuresOnly = false }
+            showsQueue = true
         }
-        if retryID == nil { failuresOnly = false }
-        showsQueue = true
         return true
     }
 
@@ -140,7 +151,7 @@ struct FilesDualPaneView: View {
                     .accessibilityIdentifier("FilesReviewFailedTransfers")
                 }
                 Spacer(minLength: AOMSpace.x2)
-                if queue.active > 0 { ProgressView().controlSize(.small) }
+                if queue.active > 0 || looking > 0 { ProgressView().controlSize(.small) }
                 Text("Drag to copy · ⌘ while dropping moves")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
@@ -171,6 +182,7 @@ struct FilesDualPaneView: View {
     }
 
     private var queueTitle: String {
+        if looking > 0, queue.active == 0 { return "Checking the destination…" }
         if queue.jobs.isEmpty { return "Transfers" }
         if showsQueue && failuresOnly && queue.failed > 0 { return "Failed · \(queue.failed)" }
         let remaining = queue.active

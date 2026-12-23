@@ -133,6 +133,7 @@
 - Dragging many pictures from Safari or Photos onto the Drop Shelf puts them there in groups as they arrive, instead of going through the whole shelf and saving it for each one.
 - Moving the pointer over the Drop Shelf no longer checks every file on it for each row the pointer passes. The files are looked at when the shelf opens or changes and when the pointer comes in, and a closed shelf isn't drawn.
 - Choosing all files in a big folder in the two-pane browser is quick: what is chosen and whether it may go to the other side is worked out once, not again for each row in view.
+- Dropping many files into the other pane, or onto a server, no longer stops AOM while it looks for names that are taken.
 
 **Lighter**
 

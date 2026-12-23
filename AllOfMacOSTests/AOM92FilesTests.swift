@@ -572,4 +572,23 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertTrue(model.selectedURLs.isEmpty)
         XCTAssertNil(model.obstacle(into: model.folder))
     }
+
+    /// 10-19: what is in the way is looked up away from the main thread.
+    @MainActor func testTakenNamesAreLookedUpAndAnsweredLater() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let there = folder.appendingPathComponent("a.txt")
+        try Data("a".utf8).write(to: there)
+        let answered = expectation(description: "answered")
+        var isAnswered = false
+        FilesDualPanePlan.lookUp(["a.txt", "b.txt"].map { URL(fileURLWithPath: "/from/\($0)") }, in: folder) { taken, reviewed in
+            XCTAssertEqual(taken, ["a.txt"])
+            XCTAssertEqual(reviewed, ["a.txt": FileTools.anyIdentity(there) ?? "none"])
+            isAnswered = true
+            answered.fulfill()
+        }
+        XCTAssertFalse(isAnswered)
+        await fulfillment(of: [answered], timeout: 10)
+    }
 }
