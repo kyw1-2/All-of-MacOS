@@ -8,8 +8,11 @@ import UniformTypeIdentifiers
 extension AnnotationEditorView {
     // MARK: - Output
 
+    /// The document at full size. 9.2: the picture the editor shows is that
+    /// one, so Copy, Save, Pin and the rest take it instead of drawing the
+    /// whole document again.
     func renderedImage() -> CGImage? {
-        document.render(scale: scale)
+        renderCache.picture(of: document, scale: scale)
     }
 
     /// F-04C: the editor's own encode/write queue. `ScreenCaptureService.writeToDiskAsync`

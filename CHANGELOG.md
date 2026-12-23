@@ -22,6 +22,7 @@
 **Captures**
 
 - Flatten Redactions asks first and says what it does: what the redactions cover is gone for good. It promised that Undo would bring it back.
+- Copy, Save, Print, Pin and Share in the annotation editor take the picture that is on show. Each drew the whole document again first, blurred backdrop included.
 
 **Permissions**
 
