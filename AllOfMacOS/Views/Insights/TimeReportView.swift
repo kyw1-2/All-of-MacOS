@@ -37,7 +37,7 @@ struct TimeReportView: View {
                                   : total > 0 ? "\(TimeReport.duration(total)) tracked" : "Nothing tracked yet",
                           subtitle: enabled ? "\(period.rawValue) · idle after \(Int(idleMinutes)) min is left out"
                                             : "Turn it on to see which apps your time goes to. It stays on this Mac.",
-                          help: "Every 5 seconds AOM notes the app in front (and its window title, if you allow it). Idle time, the lock screen and apps you exclude are left out. Files live in Application Support › All of MacOS › TimeTracking; 90 days are kept.") {
+                          help: "AOM notes which app is in front (and its window title every 10 seconds, if you allow it). Idle time, the lock screen and apps you exclude are left out. Files live in Application Support › All of MacOS › TimeTracking; 90 days are kept.") {
                 if enabled {
                     Button { tracker.isPaused.toggle() } label: {
                         Label(tracker.isPaused ? "Resume" : "Pause",

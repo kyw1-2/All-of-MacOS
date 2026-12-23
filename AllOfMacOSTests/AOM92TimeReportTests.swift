@@ -54,4 +54,48 @@ final class AOM92TimeReportTests: XCTestCase {
         let night = ledger((0...6).map { (Double($0) * 5, "editor", nil) } + [(28_800, "editor", nil), (28_805, "editor", nil), (28_810, "editor", nil)])
         XCTAssertEqual(TimeReport.total(night.kept), 40)
     }
+
+    // MARK: Re-review 13-7
+
+    func testTheAppBeforeWasInFrontUntilAnotherCame() {
+        var ledger = TimeLedger()
+        func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
+        ledger.record(bundleID: "editor", app: "Editor", title: "doc", at: at(0), idle: false)
+        ledger.record(bundleID: "editor", app: "Editor", title: "doc", at: at(10), idle: false)
+        ledger.switched(to: "mail", app: "Mail", at: at(17), idle: false)
+        ledger.record(bundleID: "mail", app: "Mail", title: "Inbox", at: at(17.1), idle: false)
+        ledger.record(bundleID: "mail", app: "Mail", title: "Inbox", at: at(27), idle: false)
+        ledger.switched(to: "bank", app: "Bank", at: at(40), idle: true) // an excluded app
+        ledger.record(bundleID: nil, app: "", title: nil, at: at(70), idle: true)
+        XCTAssertEqual(ledger.kept.map(\.bundleID), ["editor", "mail"])
+        XCTAssertEqual(ledger.kept.map(\.duration), [17, 23], "to the second, whenever the samples were")
+        XCTAssertEqual(ledger.kept.last?.title, "Inbox")
+    }
+
+    func testAnAppThatComesToTheFrontAgainGoesOn() {
+        var ledger = TimeLedger()
+        ledger.record(bundleID: "a", app: "A", title: "doc", at: start, idle: false)
+        ledger.record(bundleID: "a", app: "A", title: "doc", at: start.addingTimeInterval(10), idle: false)
+        ledger.switched(to: "a", app: "A", at: start.addingTimeInterval(12), idle: false)
+        ledger.record(bundleID: "a", app: "A", title: "doc", at: start.addingTimeInterval(22), idle: false)
+        XCTAssertEqual(ledger.segments.count, 1)
+        XCTAssertEqual(ledger.kept.first?.duration, 22)
+    }
+
+    func testATitleOnlyOneSampleSawHasNoRow() {
+        let day = ledger((0...4).map { (Double($0) * 10, "a", "Report") } + [(50, "a", "Loading")] + (6...9).map { (Double($0) * 10, "a", "Report") })
+        XCTAssertEqual(TimeReport.total(day.kept), 90)
+        XCTAssertEqual(day.kept.map(\.title), ["Report"], "one row, not one before and one after")
+        // Song after song, ten seconds apart: one row, and all of the time.
+        let player = ledger(stride(from: 0.0, through: 3_600, by: 10).map { ($0, "player", "\($0)") })
+        XCTAssertEqual(TimeReport.total(player.kept), 3_600)
+        XCTAssertLessThanOrEqual(player.segments.count, 2)
+    }
+
+    func testNobodyThereIsLookedForLessOften() {
+        XCTAssertEqual(TimeTracker.nextLook(idle: false, titles: true), 10)
+        XCTAssertEqual(TimeTracker.nextLook(idle: true, titles: true), 30)
+        XCTAssertEqual(TimeTracker.nextLook(idle: false, titles: false), 30, "macOS says when the app changes")
+        XCTAssertLessThan(TimeTracker.nextLook(idle: true, titles: false) * 1.2 * 2, TimeLedger.longestGap, "a look may be late")
+    }
 }

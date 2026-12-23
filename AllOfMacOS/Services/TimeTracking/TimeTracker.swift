@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import ApplicationServices
+import Combine
 import Darwin
 
 /// 7.25 (DeepSeek 2026-11-28 §5.3, Qbserve): automatic time tracking — which
@@ -43,8 +44,9 @@ struct TimeProject: Codable, Equatable, Identifiable {
 
 /// Pure: samples → segments.
 struct TimeLedger: Equatable {
-    /// How often the tracker samples.
-    static let sampleInterval: TimeInterval = 5
+    /// Two samples further apart than this say nothing about the time between
+    /// them: the Mac slept.
+    static let longestGap: TimeInterval = 75
     /// The shortest time with an app that counts (less is a glance at it), and
     /// the shortest one with a window title that gets a row of its own.
     static let minimumSegment: TimeInterval = 10
@@ -53,36 +55,68 @@ struct TimeLedger: Equatable {
 
     init(segments: [TimeSegment] = []) { self.segments = segments }
 
-    /// One sample: the front app at `now`, or idle. A sample within two
-    /// intervals of the last one, same app and title, extends it; anything
-    /// else starts a new segment. Idle samples end the current segment.
+    /// One sample: the front app at `now`, or idle. A sample soon after the
+    /// last one, same app and title, extends it; anything else starts a new
+    /// segment. Idle samples end the current segment.
     ///
-    /// 9.2: a title that is gone within ten seconds doesn't take its time with
-    /// it. An app with the time played, a percentage or a spinner in its title
-    /// had a new segment with every sample, none of them long enough to keep:
-    /// hours in a player were missing from the report, and the day's list of
-    /// what would be dropped grew by one every five seconds.
+    /// 9.2: a title that is gone within ten seconds, or that only one sample
+    /// has seen, doesn't take its time with it. An app with the time played, a
+    /// percentage or a spinner in its title had a new segment with every
+    /// sample, none of them long enough to keep: hours in a player were missing
+    /// from the report, and the day's list of what would be dropped grew by one
+    /// every five seconds.
     mutating func record(bundleID: String?, app: String, title: String?, at now: Date, idle: Bool) {
         guard !idle, let bundleID else { settle(); sampled = nil; return }
         // A new segment starts one interval back: the app has been in front
         // since about the previous sample, unless the Mac slept in between.
-        let since = sampled.flatMap { now.timeIntervalSince($0) <= Self.sampleInterval * 2 ? $0 : nil }
+        let since = lastSample(before: now)
         sampled = now
         if let since, let last = segments.last, last.bundleID == bundleID, last.end == since {
-            if last.title == title { segments[segments.count - 1].end = now; return }
-            if last.duration < Self.minimumSegment, !followsItsApp {
+            if last.title == title {
+                segments[segments.count - 1].end = now
+                sightings += 1
+                return
+            }
+            if last.duration < Self.minimumSegment || sightings < 2, !followsItsApp {
                 // The first of the app: its time goes to the title that follows.
                 segments[segments.count - 1].title = title
                 segments[segments.count - 1].end = now
+                sightings = 1
                 return
             }
         }
         settle()
+        if let since, let last = segments.last, last.bundleID == bundleID, last.title == title, last.end == since {
+            // Back to the title there was before one that didn't stay.
+            segments[segments.count - 1].end = now
+            sightings = 2
+            return
+        }
         segments.append(TimeSegment(start: since ?? now, end: now, bundleID: bundleID, app: app, title: title))
+        sightings = 1
+    }
+
+    /// macOS says that an app came to the front at `now`: the one before was
+    /// there until then. Its title is told with the next sample. `idle`: its
+    /// time isn't recorded.
+    mutating func switched(to bundleID: String?, app: String, at now: Date, idle: Bool) {
+        if let since = lastSample(before: now), segments.last?.end == since { segments[segments.count - 1].end = now }
+        guard !idle, let bundleID else { settle(); sampled = nil; return }
+        sampled = now
+        if let last = segments.last, last.bundleID == bundleID, last.end == now { return }
+        settle()
+        segments.append(TimeSegment(start: now, end: now, bundleID: bundleID, app: app, title: nil))
+        sightings = 0
     }
 
     /// The last sample's time, while the app in front is followed.
     private var sampled: Date?
+    /// How many samples have seen the last segment's title.
+    private var sightings = 0
+
+    private func lastSample(before now: Date) -> Date? {
+        sampled.flatMap { now.timeIntervalSince($0) <= Self.longestGap ? $0 : nil }
+    }
 
     /// Whether the last segment goes on from one of the same app.
     private var followsItsApp: Bool {
@@ -94,8 +128,9 @@ struct TimeLedger: Equatable {
     /// The last segment has ended: a short one goes with the segment of its
     /// app right before it, and a glance at another app is let go.
     private mutating func settle() {
-        guard let last = segments.last, last.duration < Self.minimumSegment else { return }
+        guard let last = segments.last else { return }
         let joins = followsItsApp
+        guard last.duration < Self.minimumSegment || joins && sightings < 2 else { return }
         segments.removeLast()
         if joins { segments[segments.count - 1].end = last.end }
     }
@@ -187,7 +222,7 @@ final class TimeTracker: ObservableObject {
     }
 
     @Published private(set) var today: [TimeSegment] = []
-    @Published var isPaused = false
+    @Published var isPaused = false { didSet { if isPaused != oldValue, isEnabled { look() } } }
     @Published var projects: [TimeProject] = [] { didSet { saveProjects() } }
     @Published var categories: [String: TimeCategory] = [:] { didSet { saveCategories() } }
 
@@ -199,7 +234,12 @@ final class TimeTracker: ObservableObject {
     private var ledger = TimeLedger()
     private var ledgerDay = ""
     private var timer: Timer?
-    private var samplesSinceSave = 0
+    private var activations: NSObjectProtocol?
+    private var screenUse: AnyCancellable?
+    private var screenInUse = true
+    /// The day on disk isn't the one in memory, and when it last was.
+    private var isUnsaved = false
+    private var lastSave = Date.distantPast
 
     private init() {
         if let data = UserDefaults.standard.data(forKey: Key.projects),
@@ -209,21 +249,37 @@ final class TimeTracker: ObservableObject {
         }
     }
 
-    /// Starts or stops sampling to match the setting.
+    /// How long until the next look. macOS says when another app comes to the
+    /// front; in between it is for the window's title, and for when the person
+    /// has gone, or is back.
+    nonisolated static func nextLook(idle: Bool, titles: Bool) -> TimeInterval { idle || !titles ? 30 : 10 }
+
+    /// Starts or stops following the app in front, to match the setting.
+    /// 9.2: it looked every five seconds, all day and all night, and wrote the
+    /// whole day to disk every minute, also when nobody was there.
     func refresh() {
         guard isEnabled else {
             timer?.invalidate(); timer = nil
+            if let activations { NSWorkspace.shared.notificationCenter.removeObserver(activations) }
+            activations = nil
+            screenUse = nil
             save()
             return
         }
+        guard activations == nil else { return }
         loadDay(Self.dayKey(Date()))
-        guard timer == nil else { return }
-        let timer = Timer(timeInterval: TimeLedger.sampleInterval, repeats: true) { _ in
-            MainActor.assumeIsolated { TimeTracker.shared.sample() }
+        activations = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { TimeTracker.shared.look(at: app) }
         }
-        timer.tolerance = 1
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        // Tells the current value at once, so this is the first look too.
+        screenUse = AOMScreenUse.shared.$isInUse.removeDuplicates().sink { [weak self] inUse in
+            guard let self else { return }
+            screenInUse = inUse
+            look()
+            if !inUse { save(synchronously: false) }
+        }
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -232,40 +288,68 @@ final class TimeTracker: ObservableObject {
         objectWillChange.send()
     }
 
-    private func sample() {
+    /// One look at what is in front. `newcomer`: the app that just came there.
+    private func look(at newcomer: NSRunningApplication? = nil) {
+        timer?.invalidate(); timer = nil
         let now = Date()
         let day = Self.dayKey(now)
         if day != ledgerDay { save(synchronously: false); loadDay(day) }
-        let front = NSWorkspace.shared.frontmostApplication
-        let idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        let front = newcomer ?? NSWorkspace.shared.frontmostApplication
         let bundleID = front?.bundleIdentifier
-        let idle = isPaused || ScreenLock.isLocked || idleSeconds >= idleThreshold
-            || bundleID.map(excluded.contains) == true
+        let away = isPaused || !screenInUse
+        let idle = away || ScreenLock.isLockedForPolling || bundleID.map(excluded.contains) == true
+            || CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) >= idleThreshold
         let app = front?.localizedName ?? bundleID ?? ""
-        // 7.27: the window title (an Accessibility round trip, up to 100 ms
-        // a slow app) is read off the main thread, then recorded on main.
-        guard !idle, recordsTitles, let pid = front?.processIdentifier else {
-            record(bundleID: bundleID, app: app, title: nil, at: now, idle: idle)
-            return
+        let titles = recordsTitles
+        if newcomer != nil {
+            generation &+= 1 // a title still being read is the last app's
+            ledger.switched(to: bundleID, app: app, at: now, idle: idle)
+            publish()
+        } else if idle || !titles {
+            ledger.record(bundleID: bundleID, app: app, title: nil, at: now, idle: idle)
+            publish()
         }
-        let generation = self.generation
-        Self.ioQueue.async {
-            let title = Self.windowTitle(pid: pid)
-            AOMMain.async {
-                TimeTracker.shared.record(bundleID: bundleID, app: app, title: title, at: now, idle: false, generation: generation)
+        if !idle, titles, let bundleID, let pid = front?.processIdentifier {
+            // 7.27: the window title (an Accessibility round trip, up to 100 ms
+            // a slow app) is read off the main thread, then recorded on main.
+            let generation = self.generation
+            Self.ioQueue.async {
+                let title = Self.windowTitle(pid: pid)
+                AOMMain.async { TimeTracker.shared.record(bundleID: bundleID, app: app, title: title, generation: generation) }
             }
         }
+        // Nobody there, or paused: whatever ends that looks again.
+        guard !away else { return }
+        let next = Timer(timeInterval: Self.nextLook(idle: idle, titles: titles), repeats: false) { _ in
+            MainActor.assumeIsolated { TimeTracker.shared.look() }
+        }
+        next.tolerance = next.timeInterval / 5
+        RunLoop.main.add(next, forMode: .common)
+        timer = next
     }
 
-    private func record(bundleID: String?, app: String, title: String?, at now: Date, idle: Bool, generation: Int? = nil) {
+    private func record(bundleID: String, app: String, title: String?, generation: Int) {
+        // 7.35 (P1-13): a title read before Erase belongs to the erased
+        // records; 9.2: and one read before another app came, to the last app.
+        guard generation == self.generation else { return }
+        let now = Date()
         guard Self.dayKey(now) == ledgerDay else { return } // the day turned while the title was read
-        // 7.35 (P1-13): a title read before Erase belongs to the erased records.
-        if let generation, generation != self.generation { return }
-        ledger.record(bundleID: bundleID, app: app, title: title, at: now, idle: idle)
-        today = ledger.kept
-        samplesSinceSave += 1
-        if samplesSinceSave >= 12 { save(synchronously: false) }
+        ledger.record(bundleID: bundleID, app: app, title: title, at: now, idle: false)
+        publish()
     }
+
+    /// Shows what changed, and saves it now and then.
+    private func publish() {
+        let kept = ledger.kept
+        guard kept != today else { return }
+        today = kept
+        isUnsaved = true
+        if Date().timeIntervalSince(lastSave) >= Self.saveInterval { save(synchronously: false) }
+    }
+
+    /// The day is written this often while it changes, and when the screen is
+    /// left, the day turns or AOM quits.
+    private static let saveInterval: TimeInterval = 300
 
     /// Writes and pruning, in order, off the main thread.
     nonisolated private static let ioQueue = DispatchQueue(label: "com.kyw.allofmacos.time-tracking", qos: .utility)
@@ -297,12 +381,16 @@ final class TimeTracker: ObservableObject {
         today = ledger.kept
     }
 
-    /// Saves the day. 7.27: on the I/O queue during the day; at quit (the
-    /// default) it waits for the write, so nothing is lost. The folder is
-    /// pruned at most once an hour instead of on every save.
+    /// Saves the day, if it changed. 7.27: on the I/O queue during the day; at
+    /// quit (the default) it waits for the write, so nothing is lost. The
+    /// folder is pruned at most once an hour instead of on every save.
     func save(synchronously: Bool = true) {
-        guard !ledgerDay.isEmpty else { return }
-        samplesSinceSave = 0
+        guard !ledgerDay.isEmpty, isUnsaved else {
+            if synchronously { Self.ioQueue.sync {} } // one that is still being written
+            return
+        }
+        isUnsaved = false
+        lastSave = Date()
         let url = Self.directory.appendingPathComponent("\(ledgerDay).json")
         let segments = ledger.kept
         let prunes = Date().timeIntervalSince(lastPrune) > 3600
@@ -312,6 +400,7 @@ final class TimeTracker: ObservableObject {
                 try AOMAtomicFileStore.write(JSONEncoder().encode(segments), to: url)
             } catch {
                 GestureLog.shared.logFromAnyThread("Time tracking: could not save \(url.lastPathComponent): \(error.localizedDescription)", level: .error)
+                AOMMain.async { TimeTracker.shared.isUnsaved = true }
             }
             if prunes { Self.prune(keepingDays: 90) }
         }
@@ -335,7 +424,7 @@ final class TimeTracker: ObservableObject {
     }
 
     /// Finished days as they were read. A day that is over never changes, and
-    /// the report asks for up to 90 of them every five seconds (survey 10-1);
+    /// the report asks for up to 90 of them with every sample (survey 10-1);
     /// it used to read and decode their files each time, on the main thread.
     private var pastDays: [String: [TimeSegment]] = [:]
 
@@ -387,7 +476,8 @@ final class TimeTracker: ObservableObject {
 
     private var pastDaysRelease: DispatchWorkItem?
 
-    /// Bumped by Erase; a window title read before it is dropped (P1-13).
+    /// Bumped by Erase (P1-13) and when another app comes to the front: a
+    /// window title read before is dropped.
     private var generation = 0
 
     /// Deletes everything recorded. 7.35 (P1-13): on the I/O queue, after
@@ -396,7 +486,7 @@ final class TimeTracker: ObservableObject {
     @discardableResult
     func eraseAll() -> String? {
         generation &+= 1
-        samplesSinceSave = 0
+        isUnsaved = false
         ledger = TimeLedger()
         today = []
         pastDays = [:]
