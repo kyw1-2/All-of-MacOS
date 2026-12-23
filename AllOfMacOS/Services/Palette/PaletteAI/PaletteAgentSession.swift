@@ -106,26 +106,35 @@ final class PaletteAgentSession {
     /// 7.27: a turn that shows no output for this long ends the session
     /// (it stayed busy forever behind a hung network call or MCP server).
     static let silentTurnLimit: TimeInterval = 120
-    private var watchdog: DispatchWorkItem?
+    /// One for the turn (9.2, re-review 06-17: each piece of an answer set up
+    /// another, and all of them came due two minutes later).
+    private var watchdog: Timer?
+    private var heardAt: TimeInterval = 0
 
-    private func armWatchdog() {
-        watchdog?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.isBusy else { return }
-                self.stop()
-                self.onExit?(-1, "Claude Code sent nothing for \(Int(Self.silentTurnLimit)) seconds and was stopped. Ask again to start a new session.")
-            }
-        }
-        watchdog = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.silentTurnLimit, execute: item)
+    private func heard() { heardAt = ProcessInfo.processInfo.systemUptime }
+
+    private func watch(for seconds: TimeInterval) {
+        watchdog?.invalidate()
+        let timer = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.checkSilence() } }
+        timer.tolerance = 5
+        RunLoop.main.add(timer, forMode: .common)
+        watchdog = timer
+    }
+
+    private func checkSilence() {
+        watchdog = nil
+        guard isBusy else { return }
+        let left = Self.silentTurnLimit - (ProcessInfo.processInfo.systemUptime - heardAt)
+        if left > 0 { watch(for: left + 1); return }
+        stop()
+        onExit?(-1, "Claude Code sent nothing for \(Int(Self.silentTurnLimit)) seconds and was stopped. Ask again to start a new session.")
     }
 
     private func deliver(_ events: [PaletteAIEvent]) {
-        if isBusy { armWatchdog() }
+        heard()
         if events.contains(where: { if case .done = $0 { return true }; if case .failure = $0 { return true }; return false }) {
             isBusy = false
-            watchdog?.cancel(); watchdog = nil
+            watchdog?.invalidate(); watchdog = nil
             armIdleTimer()
         }
         onEvents?(events)
@@ -135,7 +144,8 @@ final class PaletteAgentSession {
         guard let input, process?.isRunning == true else { onExit?(-1, "Claude Code isn't running"); return }
         isBusy = true
         idleTimer?.invalidate()
-        armWatchdog()
+        heard()
+        watch(for: Self.silentTurnLimit)
         // 9.2: a pipe takes 64 KB; past that a write waits until the CLI
         // reads, which it does only after a second or so of starting up.
         let line = Self.inputLine(text)
@@ -153,7 +163,7 @@ final class PaletteAgentSession {
     private let writer = DispatchQueue(label: "com.kyw.allofmacos.agent-input", qos: .userInitiated)
 
     func stop() {
-        watchdog?.cancel(); watchdog = nil
+        watchdog?.invalidate(); watchdog = nil
         idleTimer?.invalidate()
         idleTimer = nil
         isBusy = false
