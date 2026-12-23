@@ -74,6 +74,7 @@
 - Paste runbooks that couldn’t be opened, with a locked keychain for instance, are no longer replaced by the next one you save.
 - Text Actions, dictation and Paste String no longer stop AOM while a large picture on the clipboard is copied aside: past 16 MB the text is typed instead.
 - With Text Actions on, moving a window or a scroll bar no longer sends ⌘C to ChatGPT or, with “Use Copy”, to any app.
+- AOM starts without waiting for up to 128 kept menu bar icons, and the lane behind them no longer changes its shade from launch to launch.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

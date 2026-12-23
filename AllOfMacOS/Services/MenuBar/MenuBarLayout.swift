@@ -297,9 +297,7 @@ final class MenuBarLayoutModel: ObservableObject {
     static let shared = MenuBarLayoutModel()
 
     @Published private(set) var items: [MenuBarLayoutItem] = []
-    @Published private(set) var images: [String: NSImage] = [:] {
-        didSet { pictureLuminance = MenuBarLaneColor.iconLuminance(Array(images.values)) }
-    }
+    @Published private(set) var images: [String: NSImage] = [:]
     @Published private(set) var barColor: NSColor?
     /// 7.24: how bright the cached pictures are (see MenuBarLaneColor.lane).
     private(set) var pictureLuminance: Double?
@@ -352,16 +350,23 @@ final class MenuBarLayoutModel: ObservableObject {
         // pictures; without it, white icons from a dark bar were drawn on the
         // window's light grey until the next read.
         barColor = MenuBarLaneColor.stored()
-        guard let folder = Self.cacheFolder,
-              let data = try? Data(contentsOf: folder.appendingPathComponent("index.json")),
-              let index = try? JSONDecoder().decode([String: String].self, from: data) else { return }
+        guard let folder = Self.cacheFolder else { return }
         // Gemini 7.9: names are hashes (a long key overran the 255-byte limit);
-        // index.json maps them back. Read once, a few dozen small files.
-        for (file, key) in index {
-            if let image = NSImage(contentsOf: folder.appendingPathComponent(file)) { images[key] = image }
+        // index.json maps them back. 9.2: up to 128 files, read off the main
+        // thread; AOM's start waited for them.
+        Self.diskQueue.async { [weak self] in
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent("index.json")),
+                  let index = try? JSONDecoder().decode([String: String].self, from: data) else { return }
+            var kept: [String: NSImage] = [:]
+            for (file, key) in index { kept[key] = NSImage(contentsOf: folder.appendingPathComponent(file)) }
+            let luminance = MenuBarLaneColor.iconLuminance(kept)
+            AOMMain.async { [weak self] in
+                guard let self, !self.isSample else { return }
+                // One taken meanwhile is newer.
+                self.pictureLuminance = self.pictureLuminance ?? luminance
+                self.images = kept.merging(self.images) { _, new in new }
+            }
         }
-        // Observers don't run inside init.
-        pictureLuminance = MenuBarLaneColor.iconLuminance(Array(images.values))
     }
 
     /// Application Support/AllOfMacOS/MenuBarImages (never in previews or tests).
@@ -557,7 +562,10 @@ final class MenuBarLayoutModel: ObservableObject {
                         let keep = Set(laid.map(\.imageKey)).union(pictures.images.keys)
                         merged = merged.filter { keep.contains($0.key) }
                     }
-                    if !pictures.images.isEmpty { self.images = merged }
+                    if !pictures.images.isEmpty {
+                        self.pictureLuminance = MenuBarLaneColor.iconLuminance(merged)
+                        self.images = merged
+                    }
                     self.store(pictures.images, replacing: earlier)
                     if let color = pictures.background {
                         self.barColor = color
@@ -811,6 +819,7 @@ final class MenuBarLayoutModel: ObservableObject {
         positionReview = MenuBarPositionReview(items: laid, screens: [screen])
         scanNotice = nil
         lastScanComplete = true
+        pictureLuminance = MenuBarLaneColor.iconLuminance(pictures)
         images = pictures
         status = nil
         // 7.24: a dark slate bar with white icons (was a saturated blue that
@@ -876,6 +885,12 @@ enum MenuBarLaneColor {
     }
 
     static let slate = NSColor(srgbRed: 0.165, green: 0.192, blue: 0.251, alpha: 1)
+
+    /// Of the same icons each time (9.2): a dictionary's first 24 are others
+    /// at every launch, and the lane's shade changed with them.
+    static func iconLuminance(_ images: [String: NSImage]) -> Double? {
+        iconLuminance(images.sorted { $0.key < $1.key }.prefix(24).map(\.value))
+    }
 
     /// Mean luminance (0…1) of the opaque pixels of `images`, nil without any.
     static func iconLuminance(_ images: [NSImage]) -> Double? {
