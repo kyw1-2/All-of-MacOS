@@ -83,6 +83,7 @@
 - Searching files in one folder (in:) no longer lists that whole folder with every letter, and the last results stay until the new ones are there.
 - Kill Process, Quit App and Uninstall App show and filter their lists sooner: an icon is fetched when its row is drawn.
 - A question to DeepSeek Harness starts sooner: its app’s signature is checked in full once an hour, or when the app changed, not each time.
+- A long question or an attachment to Claude Code no longer stops AOM until the CLI has started and reads it.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

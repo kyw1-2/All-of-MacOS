@@ -136,15 +136,30 @@ final class PaletteAgentSession {
         isBusy = true
         idleTimer?.invalidate()
         armWatchdog()
-        do { try input.write(contentsOf: Self.inputLine(text)) } catch { onExit?(-1, error.localizedDescription) }
+        // 9.2: a pipe takes 64 KB; past that a write waits until the CLI
+        // reads, which it does only after a second or so of starting up.
+        let line = Self.inputLine(text)
+        writer.async { [weak self] in
+            do { try input.write(contentsOf: line) } catch {
+                AOMMain.async { [weak self] in
+                    guard let self, self.input === input else { return }
+                    self.onExit?(-1, error.localizedDescription)
+                }
+            }
+        }
     }
+
+    /// What goes into the pipe, in order, and its closing.
+    private let writer = DispatchQueue(label: "com.kyw.allofmacos.agent-input", qos: .userInitiated)
 
     func stop() {
         watchdog?.cancel(); watchdog = nil
         idleTimer?.invalidate()
         idleTimer = nil
         isBusy = false
-        try? input?.close()
+        // A write still waiting ends with the process that reads it, and the
+        // pipe closes after that.
+        if let input { writer.async { try? input.close() } }
         input = nil
         if let process, process.isRunning { process.terminate() }
         process = nil
