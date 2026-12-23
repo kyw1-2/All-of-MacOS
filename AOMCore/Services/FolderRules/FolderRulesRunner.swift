@@ -710,12 +710,12 @@ public final class FolderRulesRunner: @unchecked Sendable {
         }
     }
 
-    /// Forgets what a rule did, so it runs on everything that matches again.
-    /// 7.35 (P1-04): a memory read again after it couldn't be (on `queue`).
+    /// The memory that was read from the disk (on `queue`).
     public func adopt(_ memory: FolderRuleMemory) {
         self.memory = memory
     }
 
+    /// Forgets what a rule did, so it runs on everything that matches again.
     public func forget(rule: UUID) {
         memory.entries = memory.entries.filter { !$0.key.hasPrefix(rule.uuidString + "|") }
         limiter.reset(rule)

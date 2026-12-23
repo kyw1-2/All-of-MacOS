@@ -143,6 +143,7 @@
 - A Folder Rules question that gains files keeps its place and your tick at “Don't ask again for this rule”, and VoiceOver reads it once.
 - Folder Rules looking at a folder where nothing happened no longer redraws its page; “Working” shows for runs longer than a third of a second.
 - Folder Rules checks its rules when they change, not each time it writes its line of status.
+- AOM starts without reading Folder Rules' activity and list of handled files; they are read in the background when the rules are on or the page opens.
 
 **Lighter**
 

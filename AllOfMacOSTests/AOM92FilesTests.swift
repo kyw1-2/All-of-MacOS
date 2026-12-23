@@ -786,4 +786,32 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertTrue(engine.watchedFolders.isEmpty)
         XCTAssertEqual(engine.statusDetail, "No rules turned on")
     }
+
+    /// 10-32: the records are read when they are needed, and no run comes before
+    /// what was handled already is known.
+    @MainActor func testFolderRulesKnowWhatWasHandledBeforeTheyRun() async throws {
+        let (watched, rule) = try rulesFolder(["probe.txt"]), directory = try folder()
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-3_600)],
+                                              ofItemAtPath: watched.url.appendingPathComponent("probe.txt").path)
+        let config = FolderRulesConfig(isEnabled: true, folders: [watched], rules: [rule])
+        let first = try rulesEngine(config, in: directory)
+        first.runNow()
+        try await wait { first.activity.count == 1 }
+        let files = ["activity.json", "state.json"].map { directory.appendingPathComponent($0) }
+        try await wait { files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) } }
+
+        let second = try rulesEngine(config, in: directory)
+        XCTAssertTrue(second.activity.isEmpty, "nothing asked for it yet")
+        second.runNow()
+        try await wait { second.folderStates[watched.id] == .ok(items: 1) }
+        XCTAssertEqual(second.activity.map(\.id), first.activity.map(\.id), "handled before: not again")
+
+        try Data("not json".utf8).write(to: files[1])
+        let third = try rulesEngine(config, in: directory)
+        third.runNow()
+        try await wait { third.memoryProblem != nil }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(third.folderStates.isEmpty, "no run without the list")
+        XCTAssertEqual(third.activity.count, 1)
+    }
 }

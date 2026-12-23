@@ -48,7 +48,8 @@ public final class FolderRulesEngine: ObservableObject {
     @Published public private(set) var config: FolderRulesConfig {
         didSet { if config.rules != oldValue.rules || config.folders != oldValue.folders { sortRules() } }
     }
-    @Published public private(set) var activity: [FolderRuleActivity]
+    /// Newest first; empty until `readRecords()`.
+    @Published public private(set) var activity: [FolderRuleActivity] = []
     @Published public private(set) var approvals: [FolderRuleApproval] = []
     @Published public private(set) var folderStates: [UUID: FolderRuleFolderState] = [:]
     /// A run is on. Set for one that takes longer than `showsRunsAfter`: 9.2
@@ -124,13 +125,47 @@ public final class FolderRulesEngine: ObservableObject {
         setAside = loaded.setAside
         savesBlocked = loaded.savesBlocked
         loadLosses = loaded.config.decodeLosses
-        activity = FolderRulesStore.trimmed(store.loadActivity(), now: environment.now())
-        let memory = store.loadMemoryReport()
-        runner = FolderRulesRunner(environment: environment, memory: memory.memory)
-        memoryProblem = memory.problem
+        runner = FolderRulesRunner(environment: environment)
         if !loaded.existed, loaded.savesBlocked == nil { saveConfig(immediately: true) }
         sortRules()
         refreshStatus()
+    }
+
+    // MARK: What was done before
+
+    private enum Records { case unread, reading, read }
+    private var records = Records.unread
+    /// Folders of a pass that came before the records: nil for all, empty for none.
+    private var foldersWaiting: Set<UUID>? = []
+
+    /// Reads the activity and which items were handled already, away from the
+    /// main thread: when the rules are on, and when the page or a preview asks.
+    /// 9.2 (re-review 10-32): both were read on the main thread at each launch,
+    /// with the rules off too.
+    public func readRecords() {
+        guard records == .unread else { return }
+        records = .reading
+        let runner = self.runner
+        let store = self.store
+        // What is asked of the runner after this finds the items there.
+        runner.queue.async { [weak self] in
+            let memory = store.loadMemoryReport()
+            runner.adopt(memory.memory)
+            let lines = store.loadActivity()
+            AOMMain.async { self?.recordsAreRead(lines, memoryProblem: memory.problem) }
+        }
+    }
+
+    private func recordsAreRead(_ lines: [FolderRuleActivity], memoryProblem problem: String?) {
+        records = .read
+        if memoryProblem != problem { memoryProblem = problem }
+        let added = activity
+        if !lines.isEmpty { activity = FolderRulesStore.trimmed(added + lines, now: runner.environment.now()) }
+        if !added.isEmpty { saveActivity() }
+        refreshStatus()
+        let folders = foldersWaiting
+        foldersWaiting = []
+        if folders != [] { schedulePass(folders, after: 0) }
     }
 
     // MARK: Start, watching, sweeps
@@ -184,6 +219,7 @@ public final class FolderRulesEngine: ObservableObject {
     private func updateActivity() {
         guard started else { refreshStatus(); return }
         if isActive {
+            readRecords()
             let deep = Set(activeRules.filter(\.looksIntoSubfolders).map(\.folderID))
             watcher.watch(watchedFolders.map(\.path), deep: Set(watchedFolders.filter { deep.contains($0.id) }.map(\.path)))
         } else {
@@ -293,6 +329,12 @@ public final class FolderRulesEngine: ObservableObject {
         // 7.3: a module switched off runs no pass (a timer or a late event included).
         guard moduleOn, config.isEnabled, !activeRules.isEmpty else { return }
         guard gateIsOpen() else { deferredWhilePaused = true; refreshStatus(); return }
+        // Not before it is known what was handled already.
+        guard records == .read else {
+            foldersWaiting = Self.merge(foldersWaiting, folders)
+            readRecords()
+            return
+        }
         // 7.35 (P1-04): no automatic pass while the memory isn't whole; a
         // memory that was merely unreadable is tried again first.
         guard memoryProblem == nil else {
@@ -542,6 +584,7 @@ public final class FolderRulesEngine: ObservableObject {
                 approvals[index] = remaining
             }
         }
+        readRecords()
         let runner = self.runner
         let store = self.store
         jobs += 1
@@ -764,6 +807,7 @@ public final class FolderRulesEngine: ObservableObject {
     /// Lets a rule act again on everything that matches (Hazel's "run rules
     /// on all items" after the person asks for it).
     public func forgetHandledItems(of id: UUID) {
+        readRecords()
         let runner = self.runner
         let store = self.store
         runner.queue.async { [self] in
@@ -775,6 +819,7 @@ public final class FolderRulesEngine: ObservableObject {
     // MARK: Preview, test, undo
 
     public func preview(_ rule: FolderRule) async -> FolderRulePreview {
+        readRecords()
         let config = self.config
         let runner = self.runner
         // The rules' passes wait for a preview on the same queue: one nobody
@@ -790,6 +835,7 @@ public final class FolderRulesEngine: ObservableObject {
     }
 
     public func test(_ rule: FolderRule, file: URL) async -> FolderRulePreviewItem? {
+        readRecords()
         let runner = self.runner
         return await withCheckedContinuation { continuation in
             runner.queue.async { continuation.resume(returning: runner.test(rule, file: file)) }
@@ -962,6 +1008,8 @@ public final class FolderRulesEngine: ObservableObject {
     }
 
     private func saveActivity() {
+        // The lines of earlier runs aren't here yet: saved together with them.
+        guard records == .read else { readRecords(); return }
         let snapshot = activity
         let store = self.store
         saveQueue.async { try? store.save(activity: snapshot) }

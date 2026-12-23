@@ -98,7 +98,10 @@ struct FolderRulesPage: View {
             if !FolderRulesPageSamples.enabled { model.removeSelection(undoManager: undoManager) }
         }
         // Rules can be added or removed while the page is hidden.
-        .aomPageLifecycle(onActivate: { model.selectDefault() })
+        .aomPageLifecycle(onActivate: {
+            model.selectDefault()
+            if !FolderRulesPageSamples.enabled { engine.readRecords() }
+        })
     }
 
     private var page: some View {
