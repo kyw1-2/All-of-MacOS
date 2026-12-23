@@ -44,10 +44,10 @@ enum WhatsNew {
              note: "Improved"),
         // 9.0.0
         Item(version: "9.0.0", symbol: "paintbrush.fill", title: "A New Look",
-             detail: "Round white cards on a page lit by its tool's color, the system's glass sidebar, and one icon for each tool wherever it appears. Settings › Appearance has the hue, the highlight color and the contrast.",
+             detail: "Round cards on a plain page, the system's glass sidebar, and one icon for each tool wherever it appears. Settings › Appearance has the hue, the highlight color and the contrast.",
              note: "New"),
         Item(version: "9.0.0", symbol: "sun.horizon.fill", title: "Today and Recap",
-             detail: "Today opens on the sky outside, with the weather of every hour under your day, what comes next and your quick actions. Recap is your week on one poster, against your own last week.",
+             detail: "Today opens on the sky outside, with what comes next and the weather of every hour under your day. Recap is your week on one poster, against your own last week.",
              note: "New"),
         Item(version: "9.0.0", symbol: "switch.2", title: "A Panel Like Control Center",
              detail: "Now, System and Tools pages in the menu bar panel. Resize, reorder, remove and add tiles with Edit Controls; each page can have its own menu bar icon.",
@@ -61,8 +61,8 @@ enum WhatsNew {
         Item(version: "9.0.0", symbol: "capsule.portrait.fill", title: "One Island",
              detail: "What's running, and the volume or capture you just changed, grows from the notch as one black island. Hover to open it; Settings › Menu Bar has separate HUD windows.",
              note: "New"),
-        Item(version: "9.0.0", symbol: "macwindow", title: "The Main Window Stays Closed",
-             detail: "Capturing, opening the launcher or closing a Quick Access card no longer brings AOM's window up. Quiet text is darker everywhere, and on Today's sky it reads at every hour.",
+        Item(version: "9.0.0", symbol: "textformat", title: "Quiet Text Reads Better",
+             detail: "Second lines and hints are darker on every page, and on Today's sky they read at every hour.",
              note: "Fixed"),
         // 8.18.0
         Item(version: "8.18.0", symbol: "capsule.portrait", title: "The Live Strip",
