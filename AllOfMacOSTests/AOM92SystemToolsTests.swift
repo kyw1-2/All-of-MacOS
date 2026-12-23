@@ -176,4 +176,21 @@ final class AOM92SystemToolsTests: XCTestCase {
             XCTAssertEqual(hits, key.hasPrefix("State:") ? 1 : 0)
         }
     }
+
+    /// 12-31: brew's output is an object of its own, so a line of it doesn't draw the lists again.
+    @MainActor
+    func testHomebrewsOutputDoesNotChangeItsLists() {
+        let model = HomebrewModel()
+        var redraws = 0
+        let following = model.objectWillChange.sink { redraws += 1 }
+        for index in 0..<700 { model.log.append("line \(index)", isError: index == 699) }
+        model.log.append("   ", isError: false)
+        model.log.flush()
+        XCTAssertEqual(redraws, 0)
+        XCTAssertEqual(model.log.lines.count, HomebrewLog.limit)
+        XCTAssertEqual(model.log.lines.last, .init(id: 699, text: "line 699", isError: true))
+        model.log.clear()
+        XCTAssertTrue(model.log.lines.isEmpty)
+        following.cancel()
+    }
 }

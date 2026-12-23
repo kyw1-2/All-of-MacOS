@@ -147,7 +147,7 @@ extension QuickCommandPalette {
             object(clipboardStore), object(captureHistory), object(quicklinks), object(session), object(recentFiles),
             object(appState), object(screens), object(data), object(hotkeys), object(aliasStore), object(quickKeys),
             object(schedule), object(contacts), object(KeepAwakeService.shared), object(GlobalHotKeyManager.shared),
-            object(brew, .brew), object(vpn, .vpn), object(ClipboardPanelController.shared.state, .pasteStack),
+            object(brew, .brew), object(brew.log, .brew), object(vpn, .vpn), object(ClipboardPanelController.shared.state, .pasteStack),
             object(PaletteAIChat.shared, .chat),
             PaletteCurrencyRates.shared.$rates.dropFirst().map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
             ClipboardPreferences.shared.$concealSecrets.dropFirst().removeDuplicates().map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),

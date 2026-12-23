@@ -58,7 +58,7 @@ extension QuickCommandPalette {
         }
         var items: [PaletteItem] = []
         if let job = brew.job {
-            items.append(screenRow("brew.cancel", "Cancel \(job.command.title)", brew.log.last?.text ?? "brew is running…",
+            items.append(screenRow("brew.cancel", "Cancel \(job.command.title)", brew.log.lines.last?.text ?? "brew is running…",
                                    icon: "stop.circle", group: "Running",
                                    primary: PaletteAction(title: "Cancel", effect: .stay, isDestructive: true) { brew.cancel() }))
         }
@@ -187,7 +187,7 @@ extension QuickCommandPalette {
         }
         if let job = brew.job {
             return RouteHeader(symbol: "mug.fill", tint: tint, title: "\(job.command.title)…",
-                               detail: brew.log.last?.text ?? "brew is running. Cancel stops it.", busy: true)
+                               detail: brew.log.lines.last?.text ?? "brew is running. Cancel stops it.", busy: true)
         }
         switch tab {
         case .outdated where brew.outdated == nil:

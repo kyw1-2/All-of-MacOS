@@ -2,6 +2,46 @@ import AOMCore
 import AppKit
 import SwiftUI
 
+/// What a brew run printed. An object of its own (9.2, re-review 12-31): each
+/// batch of lines, up to seven a second, drew the lists of packages again.
+@MainActor
+final class HomebrewLog: ObservableObject {
+    struct Line: Identifiable, Equatable {
+        let id: Int
+        let text: String
+        let isError: Bool
+    }
+
+    static let limit = 600
+    @Published private(set) var lines: [Line] = []
+    private var next = 0
+    private var waiting: [Line] = []
+    private var flushScheduled = false
+
+    func clear() {
+        waiting = []
+        lines = []
+    }
+
+    func append(_ text: String, isError: Bool) {
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        waiting.append(Line(id: next, text: text, isError: isError))
+        next += 1
+        guard !flushScheduled else { return }
+        flushScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            MainActor.assumeIsolated { self?.flush() }
+        }
+    }
+
+    func flush() {
+        flushScheduled = false
+        guard !waiting.isEmpty else { return }
+        lines = Array((lines + waiting).suffix(Self.limit))
+        waiting = []
+    }
+}
+
 /// Homebrew on the System Tools page (design-3.4.0 b.16): every brew run is
 /// started by a click, one at a time, with a live log and Cancel. Lists are
 /// kept from the last run; nothing polls in the background.
@@ -18,12 +58,6 @@ final class HomebrewModel: ObservableObject {
         let started: Date
     }
 
-    struct LogLine: Identifiable, Equatable {
-        let id: Int
-        let text: String
-        let isError: Bool
-    }
-
     @Published var isPresented = false
     @Published var tab: Tab = .outdated
     @Published private(set) var brew: URL? = Homebrew.locate()
@@ -35,16 +69,12 @@ final class HomebrewModel: ObservableObject {
     @Published private(set) var searchResults: [Homebrew.Package]?
     @Published var searchText = ""
     @Published private(set) var job: Job?
-    @Published private(set) var log: [LogLine] = []
+    let log = HomebrewLog()
     @Published private(set) var logTitle: String?
     @Published private(set) var activity: [AOMLogEntry] = []
     let toasts = AOMToastModel()
 
-    static let logLimit = 600
     private var command: StreamingCommand?
-    private var nextLine = 0
-    private var pendingLines: [LogLine] = []
-    private var flushScheduled = false
     private var upgradeAllAfterCheck = false
     private var idleQueue: [() -> Void] = []
 
@@ -91,32 +121,35 @@ final class HomebrewModel: ObservableObject {
     }
 
     func checkOutdated() {
-        run(.outdated, logs: false) { [weak self] result in
+        list(.outdated, { try Homebrew.parseOutdated($0) }) { [weak self] in
             guard let self else { return }
-            guard result.succeeded else { self.failed(.outdated, result); return }
-            do {
-                self.outdated = try Homebrew.parseOutdated(Data(result.stdout.utf8))
-                self.checkedAt = Date()
-                if self.upgradeAllAfterCheck { self.upgradeAllAfterCheck = false; self.requestUpgradeAll() }
-            } catch { self.report(.outdated, error.localizedDescription, tone: .danger) }
+            self.outdated = $0
+            self.checkedAt = Date()
+            if self.upgradeAllAfterCheck { self.upgradeAllAfterCheck = false; self.requestUpgradeAll() }
         }
     }
 
     func loadInstalled() {
-        run(.installed, logs: false) { [weak self] result in
-            guard let self else { return }
-            guard result.succeeded else { self.failed(.installed, result); return }
-            do { self.installed = try Homebrew.parseInstalled(Data(result.stdout.utf8)) }
-            catch { self.report(.installed, error.localizedDescription, tone: .danger) }
-        }
+        list(.installed, { try Homebrew.parseInstalled($0) }) { [weak self] in self?.installed = $0 }
     }
 
     func loadServices() {
-        run(.services, logs: false) { [weak self] result in
+        list(.services, { try Homebrew.parseServices($0) }) { [weak self] in self?.services = $0 }
+    }
+
+    /// A list brew prints as JSON.
+    private func list<Value: Sendable>(_ command: Homebrew.Command, _ parse: @escaping @Sendable (Data) throws -> Value,
+                                       then take: @escaping (Value) -> Void) {
+        run(command, logs: false, reading: { result -> Value? in
+            guard result.succeeded else { return nil }
+            return try parse(Data(result.stdout.utf8))
+        }) { [weak self] result, read in
             guard let self else { return }
-            guard result.succeeded else { self.failed(.services, result); return }
-            do { self.services = try Homebrew.parseServices(Data(result.stdout.utf8)) }
-            catch { self.report(.services, error.localizedDescription, tone: .danger) }
+            switch read {
+            case .success(let value?): take(value)
+            case .success(nil): self.failed(command, result)
+            case .failure(let error): self.report(command, error.localizedDescription, tone: .danger)
+            }
         }
     }
 
@@ -247,7 +280,16 @@ final class HomebrewModel: ObservableObject {
 
     // MARK: - Running brew (one job at a time)
 
-    private func run(_ commandKind: Homebrew.Command, logs: Bool, then done: @escaping (StreamingCommand.Result) -> Void) {
+    private func run(_ command: Homebrew.Command, logs: Bool, then done: @escaping (StreamingCommand.Result) -> Void) {
+        run(command, logs: logs, reading: { _ in }) { result, _ in done(result) }
+    }
+
+    /// `reading` makes of brew's answer what `done` takes, away from the main
+    /// thread, as part of the job: the packages installed are several
+    /// megabytes of JSON (9.2, re-review 12-23).
+    private func run<Value: Sendable>(_ commandKind: Homebrew.Command, logs: Bool,
+                                      reading: @escaping @Sendable (StreamingCommand.Result) throws -> Value,
+                                      then done: @escaping (StreamingCommand.Result, Result<Value, Error>) -> Void) {
         guard job == nil else {
             toasts.show("Homebrew is busy: \(job?.command.title ?? "a job") is running", tone: .warning)
             return
@@ -260,7 +302,7 @@ final class HomebrewModel: ObservableObject {
         self.brew = brew
         job = Job(command: commandKind, started: Date())
         if logs {
-            log = []
+            log.clear()
             logTitle = "brew " + commandKind.arguments.joined(separator: " ")
         }
         let environment = Homebrew.environment(base: ProcessInfo.processInfo.environment, brew: brew, autoUpdate: commandKind.autoUpdate)
@@ -268,7 +310,11 @@ final class HomebrewModel: ObservableObject {
         command = process
         let handler: (@Sendable (StreamingCommand.Stream, String) -> Void)?
         if logs {
-            handler = { [weak self] stream, line in self?.receive(line, isError: stream == .stderr) }
+            let log = log
+            // A line from the process's queue, handed to the main actor in order.
+            handler = { stream, line in
+                DispatchQueue.main.async { MainActor.assumeIsolated { log.append(line, isError: stream == .stderr) } }
+            }
         } else {
             handler = nil
         }
@@ -276,11 +322,12 @@ final class HomebrewModel: ObservableObject {
             let result: StreamingCommand.Result
             do { result = try await process.run(onLine: handler) }
             catch { result = StreamingCommand.Result(status: -1, stdout: "", stderr: error.localizedDescription, timedOut: false, cancelled: false) }
-            self.flushLog()
+            let read = await Task.detached(priority: .userInitiated) { Result { try reading(result) } }.value
+            if result.timedOut { self.log.append("Stopped after \(Int(commandKind.timeout / 60)) minutes without finishing.", isError: true) }
+            self.log.flush()
             self.job = nil
             self.command = nil
-            if result.timedOut { self.append("Stopped after \(Int(commandKind.timeout / 60)) minutes without finishing.", isError: true); self.flushLog() }
-            done(result)
+            done(result, read)
             self.drainIdleQueue()
         }
     }
@@ -296,33 +343,6 @@ final class HomebrewModel: ObservableObject {
         while !isBusy, !idleQueue.isEmpty {
             idleQueue.removeFirst()()
         }
-    }
-
-    /// A line from the process's queue, handed to the main actor in order.
-    nonisolated private func receive(_ line: String, isError: Bool) {
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated { self?.append(line, isError: isError) }
-        }
-    }
-
-    private func append(_ text: String, isError: Bool) {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        pendingLines.append(LogLine(id: nextLine, text: text, isError: isError))
-        nextLine += 1
-        guard !flushScheduled else { return }
-        flushScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            MainActor.assumeIsolated { self?.flushLog() }
-        }
-    }
-
-    private func flushLog() {
-        flushScheduled = false
-        guard !pendingLines.isEmpty else { return }
-        log.append(contentsOf: pendingLines)
-        pendingLines.removeAll()
-        if log.count > Self.logLimit { log.removeFirst(log.count - Self.logLimit) }
     }
 
     private func finished(_ command: Homebrew.Command, _ result: StreamingCommand.Result, success: String) {
@@ -396,7 +416,6 @@ final class HomebrewModel: ObservableObject {
 struct HomebrewSheet: View {
     @ObservedObject var model: HomebrewModel
     @State private var installedFilter = ""
-    @State private var showsOutput = true
     @FocusState private var searchFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -432,7 +451,7 @@ struct HomebrewSheet: View {
                         }
                         .aomCard(padding: 0)
                     }
-                    output
+                    if let title = model.logTitle { HomebrewOutput(title: title, log: model.log, copy: copy) }
                     if !model.activity.isEmpty {
                         AOMLogSection("Activity", entries: model.activity, limit: 3, clear: { model.clearActivity() })
                     }
@@ -651,53 +670,6 @@ struct HomebrewSheet: View {
         }
     }
 
-    // MARK: Output
-
-    @ViewBuilder private var output: some View {
-        if let title = model.logTitle {
-            VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                HStack(spacing: AOMSpace.x2) {
-                    Button { withAnimation(AOMMotion.standard) { showsOutput.toggle() } } label: {
-                        Label(title, systemImage: showsOutput ? "chevron.down" : "chevron.right")
-                            .font(AOMFont.callout.monospaced())
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(showsOutput ? "Hide output of \(title)" : "Show output of \(title)")
-                    Spacer()
-                    Text("\(model.log.count) line\(model.log.count == 1 ? "" : "s")")
-                        .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
-                    AOMIconButton("doc.on.doc", label: "Copy Output") {
-                        copy(model.log.map(\.text).joined(separator: "\n"))
-                    }
-                }
-                if showsOutput {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVStack(alignment: .leading, spacing: 1) {
-                                ForEach(model.log) { line in
-                                    Text(line.text)
-                                        .aomText(AOMFont.mono, line.isError ? AOMColor.warningText : AOMColor.text)
-                                        .textSelection(.enabled)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .id(line.id)
-                                }
-                            }
-                            .padding(AOMSpace.x2)
-                        }
-                        .frame(height: 150)
-                        .background(AOMColor.field, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).strokeBorder(AOMColor.hairline))
-                        .onChange(of: model.log.last?.id) { _, last in
-                            guard let last else { return }
-                            proxy.scrollTo(last, anchor: .bottom)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private func elapsed(since date: Date, now: Date) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(date)))
         return seconds < 60 ? "\(seconds) s" : "\(seconds / 60) min \(seconds % 60) s"
@@ -706,5 +678,54 @@ struct HomebrewSheet: View {
     private func copy(_ text: String) {
         AOMPlainText.write(text)
         model.toasts.show("Copied", tone: .success)
+    }
+}
+
+/// The output of the last run, live. It follows the log alone.
+private struct HomebrewOutput: View {
+    let title: String
+    @ObservedObject var log: HomebrewLog
+    let copy: (String) -> Void
+    @State private var isShown = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            HStack(spacing: AOMSpace.x2) {
+                Button { withAnimation(AOMMotion.standard) { isShown.toggle() } } label: {
+                    Label(title, systemImage: isShown ? "chevron.down" : "chevron.right")
+                        .font(AOMFont.callout.monospaced())
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isShown ? "Hide output of \(title)" : "Show output of \(title)")
+                Spacer()
+                Text("\(log.lines.count) line\(log.lines.count == 1 ? "" : "s")")
+                    .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
+                AOMIconButton("doc.on.doc", label: "Copy Output") { copy(log.lines.map(\.text).joined(separator: "\n")) }
+            }
+            if isShown {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 1) {
+                            ForEach(log.lines) { line in
+                                Text(line.text)
+                                    .aomText(AOMFont.mono, line.isError ? AOMColor.warningText : AOMColor.text)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .id(line.id)
+                            }
+                        }
+                        .padding(AOMSpace.x2)
+                    }
+                    .frame(height: 150)
+                    .background(AOMColor.field, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous).strokeBorder(AOMColor.hairline))
+                    .onChange(of: log.lines.last?.id) { _, last in
+                        guard let last else { return }
+                        proxy.scrollTo(last, anchor: .bottom)
+                    }
+                }
+            }
+        }
     }
 }
