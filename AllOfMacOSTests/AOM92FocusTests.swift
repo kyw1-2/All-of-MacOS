@@ -28,4 +28,21 @@ final class AOM92FocusTests: XCTestCase {
         run.pausedUntil = run.phaseEnd.addingTimeInterval(60)
         XCTAssertEqual(run.nextMoment(after: start), run.phaseEnd, "a pause ends with its round")
     }
+
+    /// 11-22: what macOS or AOM tells of isn't looked for.
+    @MainActor func testIdleAppsAreLookedAtOnlyForWhatNothingTells() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let app = FocusRunningApp(pid: 7, bundleID: "com.example.editor", name: "Editor")
+        let rule = FocusIdleRule(bundleID: app.bundleID, name: app.name)
+        func next(_ exclusion: FocusIdleExclusion?, due: Bool = true, at threshold: Date? = nil, from: Date? = nil, isAsking: Bool = false) -> TimeInterval? {
+            let decision = FocusIdleDecision(app: app, rule: rule, idleSeconds: 9_000, exclusion: exclusion, isDue: due, nextThreshold: threshold)
+            return FocusIdleAppsController.nextLook([decision], now: now, mayActFrom: from, isAsking: isAsking)?.timeIntervalSince(now)
+        }
+        XCTAssertEqual(next(.playingAudio), 60, "nothing tells when a sound ends")
+        for told in [FocusIdleExclusion.waitingToQuit, .aomPaused, .pausedForApp, .ruleOff] { XCTAssertNil(next(told)) }
+        XCTAssertEqual(next(.waitingToQuit, isAsking: true), 30, "asked a moment ago: said once that it is still open")
+        XCTAssertEqual(next(nil, due: false, at: now.addingTimeInterval(600)), 600)
+        XCTAssertEqual(next(.waitingToQuit, at: now.addingTimeInterval(600)), 600)
+        XCTAssertEqual(next(nil, from: now.addingTimeInterval(120)), 121)
+    }
 }

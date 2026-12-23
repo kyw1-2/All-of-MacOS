@@ -349,6 +349,7 @@
 - Linear mouse motion hears a mouse being plugged in or out. AOM looked at every input device, and saved what it found twice, each time it came to the front.
 - Finding a menu item by its name, for tab gestures and Emoji & Symbols, prepares the names in all languages once a menu instead of once an item.
 - Alert When an App Connects Somewhere New looks every 30 seconds instead of every 10 and draws nothing while its window is closed.
+- Idle app rules rest while nothing can change: an app that stays open to ask about saving, or a pause, had every listed app looked at once or twice a minute. The end of a pause counts at once now, not after up to five minutes.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

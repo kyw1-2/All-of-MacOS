@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 
 /// One rule as the page shows it: the app if it runs, how long it has been
 /// idle, what holds it back, what happens next, and its memory.
@@ -56,6 +57,8 @@ final class FocusIdleAppsController: ObservableObject {
 
     private(set) var tracker: FocusIdleTracker
     private var observers: [NSObjectProtocol] = []
+    private var pauses: AnyCancellable?
+    private var masterSwitch: NSKeyValueObservation?
     private var evaluationTimer: Timer?
     private var pressureSource: DispatchSourceMemoryPressure?
     /// Actions wait this long after wake or unlock, so the first minutes
@@ -137,6 +140,11 @@ final class FocusIdleAppsController: ObservableObject {
             self?.appTerminated(bundleID: app.bundleIdentifier, pid: app.processIdentifier)
         }
         observe(NSWorkspace.didUnhideApplicationNotification) { [weak self] _ in self?.scheduleEvaluation(after: 1) }
+        // AOM or an app paused, or no longer.
+        pauses = TriggerSuppression.shared.$pause.dropFirst().sink { [weak self] _ in
+            MainActor.assumeIsolated { self?.scheduleEvaluation(after: 1) }
+        }
+        masterSwitch = AutomationGate.observe { [weak self] in self?.scheduleEvaluation(after: 1) }
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
                      NSWorkspace.sessionDidResignActiveNotification] {
             observe(name) { [weak self] _ in self?.wentAway() }
@@ -153,6 +161,8 @@ final class FocusIdleAppsController: ObservableObject {
         isActive = false
         for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         observers.removeAll()
+        pauses = nil
+        masterSwitch = nil
         evaluationTimer?.invalidate()
         evaluationTimer = nil
         pendingQuits.removeAll()
@@ -241,19 +251,23 @@ final class FocusIdleAppsController: ObservableObject {
                 }
             }
         }
-        // The next look: the earliest threshold, a minute while something
-        // due is held back by audio, recording or the front, five minutes
-        // while AOM is paused, or the end of the wake grace.
-        var next = decisions.compactMap(\.nextThreshold).min()
-        if decisions.contains(where: { $0.isDue && ($0.exclusion?.isTransient ?? false) }) {
-            next = min(next ?? .distantFuture, now.addingTimeInterval(context.aomPaused ? 300 : 60))
-        }
-        if !mayAct, decisions.contains(where: \.isDue) {
-            next = min(next ?? .distantFuture, max(actionsAllowedAfter, now).addingTimeInterval(1))
-        }
-        if !pendingQuits.isEmpty { next = min(next ?? .distantFuture, now.addingTimeInterval(30)) }
+        let next = Self.nextLook(decisions, now: now, mayActFrom: mayAct ? nil : actionsAllowedAfter,
+                                 isAsking: pendingQuits.values.contains { !$0.reportedStillOpen })
         if let next { scheduleEvaluation(at: next) } else { evaluationTimer?.invalidate(); evaluationTimer = nil }
         onChange?()
+    }
+
+    /// Pure: when to look again: at the earliest threshold, after a minute
+    /// while a sound, a recording or the front holds something due back, at the
+    /// end of the wake grace, and while an app was just asked to quit
+    /// (`isAsking`). 9.2 (re-review 11-22): an app that stays open to ask about
+    /// saving, and a pause, had every listed app looked at each 30 or 60 seconds.
+    static func nextLook(_ decisions: [FocusIdleDecision], now: Date, mayActFrom: Date?, isAsking: Bool) -> Date? {
+        var looks = decisions.compactMap(\.nextThreshold)
+        if decisions.contains(where: { $0.isDue && $0.exclusion?.endsUntold == true }) { looks.append(now.addingTimeInterval(60)) }
+        if let mayActFrom, decisions.contains(where: \.isDue) { looks.append(max(mayActFrom, now).addingTimeInterval(1)) }
+        if isAsking { looks.append(now.addingTimeInterval(30)) }
+        return looks.min()
     }
 
     private func scheduleEvaluation(after seconds: TimeInterval) {

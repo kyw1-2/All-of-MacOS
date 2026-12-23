@@ -116,12 +116,12 @@ enum FocusIdleExclusion: String, Equatable {
         }
     }
 
-    /// The state can change by itself (audio stops, the app goes to the
-    /// back), so a waiting rule needs a later look.
-    var isTransient: Bool {
+    /// Nothing tells when it ends, so a waiting rule needs a later look. The
+    /// end of a pause, of an app and of a rule being off are told.
+    var endsUntold: Bool {
         switch self {
-        case .frontmost, .playingAudio, .recording, .aomPaused, .pausedForApp, .waitingToQuit: return true
-        case .finder, .aom, .audioUnknown, .ruleOff: return false
+        case .frontmost, .playingAudio, .recording: return true
+        case .finder, .aom, .audioUnknown, .pausedForApp, .aomPaused, .ruleOff, .waitingToQuit: return false
         }
     }
 }
