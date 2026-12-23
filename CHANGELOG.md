@@ -44,6 +44,7 @@
 - The launcher opens over the app of a pinned window as over any other. There it brought AOM to the front, and its window with it.
 - AOM’s questions and file pickers come up over the app you are in without bringing AOM’s window along, and the keyboard goes back to that app after them.
 - Started at login, AOM stays in the menu bar. Its window came up at every login; now it opens when you ask for it.
+- The window switcher opens at once also when an app is slow to answer, and lists the minimized windows of the apps after it. The apps were asked one after another, with five requests for each window.
 
 **Clipboard**
 

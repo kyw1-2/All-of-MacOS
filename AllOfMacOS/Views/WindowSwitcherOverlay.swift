@@ -120,12 +120,14 @@ final class WindowSwitcherController: NSObject, ObservableObject {
 
     /// The window list, off the main thread: the window server's windows
     /// plus Accessibility (titles, minimized windows, the Window menu for
-    /// windows in other Spaces), bounded to 0.8 s in all.
+    /// windows in other Spaces), bounded to 0.8 s in all. 9.2 (re-review
+    /// 07-8): the apps answer at the same time. One after another, a slow one
+    /// held up the panel, and the minimized windows of those after it were
+    /// left out.
     nonisolated private static func readEntries(running: [(pid: pid_t, name: String, bundleID: String?, hidden: Bool)],
                                                 recent: [pid_t]) -> [SwitcherEntry] {
         let server = SwitcherWindowReader.serverWindows()
         let limit = AXDeadline(perRequest: 0.15, budget: 0.8)
-        var apps: [pid_t: SwitcherApp] = [:]
         let candidates = server.filter {
             $0.layer == 0 && $0.frame.width >= SwitcherWindowList.minimumSize.width
                 && $0.frame.height >= SwitcherWindowList.minimumSize.height
@@ -133,12 +135,15 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         // Apps by recency first, so a short budget is spent where it matters.
         let order = Dictionary(recent.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         let offScreenTitled = Set(candidates.lazy.filter { !$0.isOnScreen && !$0.title.isEmpty }.map(\.pid))
-        for app in running.sorted(by: { (order[$0.pid] ?? Int.max) < (order[$1.pid] ?? Int.max) }) {
-            apps[app.pid] = SwitcherWindowReader.app(pid: app.pid, name: app.name, bundleID: app.bundleID,
-                                                     isHidden: app.hidden, readWindowMenu: offScreenTitled.contains(app.pid) && !app.hidden,
-                                                     limit: limit)
+        let ranked = running.sorted { (order[$0.pid] ?? Int.max) < (order[$1.pid] ?? Int.max) }
+        let apps = AOMLocked([pid_t: SwitcherApp]())
+        DispatchQueue.concurrentPerform(iterations: ranked.count) { index in
+            let app = ranked[index]
+            let read = SwitcherWindowReader.app(pid: app.pid, name: app.name, bundleID: app.bundleID, isHidden: app.hidden,
+                                                readWindowMenu: offScreenTitled.contains(app.pid) && !app.hidden, limit: limit)
+            apps.withValue { $0[app.pid] = read }
         }
-        return SwitcherWindowList.build(server: candidates, apps: apps, recentApps: recent)
+        return SwitcherWindowList.build(server: candidates, apps: apps.value, recentApps: recent)
     }
 
     private func present(entries: [SwitcherEntry], frontmost: pid_t?) {

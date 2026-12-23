@@ -106,28 +106,32 @@ public enum AOMAX {
     public struct WindowFacts: Equatable, Sendable {
         public var isMinimized = false
         public var isFullScreen = false
-        public var isStandard = false
+        public var subrole: String?
+        public var title = ""
         public var frame: CGRect?
+        public var isStandard: Bool { subrole == kAXStandardWindowSubrole as String }
     }
 
-    private static let windowFactNames = [kAXMinimizedAttribute, "AXFullScreen", kAXSubroleAttribute,
-                                          kAXPositionAttribute, kAXSizeAttribute] as CFArray
-
     public static func windowFacts(_ window: AXUIElement) -> WindowFacts? {
-        var values: CFArray?
-        guard AXUIElementCopyMultipleAttributeValues(window, windowFactNames, [], &values) == .success,
-              let answers = values as? [AnyObject], answers.count == 5 else { return nil }
+        guard let answers = values(window, [kAXMinimizedAttribute, "AXFullScreen", kAXSubroleAttribute, kAXTitleAttribute,
+                                            kAXPositionAttribute, kAXSizeAttribute]) else { return nil }
         return WindowFacts(isMinimized: answers[0] as? Bool == true, isFullScreen: answers[1] as? Bool == true,
-                           isStandard: answers[2] as? String == kAXStandardWindowSubrole as String,
-                           frame: frame(position: answers[3], size: answers[4]))
+                           subrole: answers[2] as? String, title: answers[3] as? String ?? "",
+                           frame: frame(position: answers[4], size: answers[5]))
+    }
+
+    /// Several attributes in one request, in the order asked. One the element
+    /// hasn't comes as an error value, which is none of the types looked for.
+    public static func values(_ element: AXUIElement, _ names: [String]) -> [AnyObject]? {
+        var values: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(element, names as CFArray, [], &values) == .success,
+              let answers = values as? [AnyObject], answers.count == names.count else { return nil }
+        return answers
     }
 
     /// Position and size in one request (9.2: two).
     public static func frame(of element: AXUIElement) -> CGRect? {
-        var values: CFArray?
-        let names = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
-        guard AXUIElementCopyMultipleAttributeValues(element, names, [], &values) == .success,
-              let pair = values as? [AnyObject], pair.count == 2 else { return nil }
+        guard let pair = values(element, [kAXPositionAttribute, kAXSizeAttribute]) else { return nil }
         return frame(position: pair[0], size: pair[1])
     }
 }

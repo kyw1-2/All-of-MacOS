@@ -244,13 +244,12 @@ enum SwitcherWindowReader {
         var app = SwitcherApp(pid: pid, name: name, bundleID: bundleID, isHidden: isHidden, axWindows: [], windowMenu: [])
         let element = AXUIElementCreateApplication(pid)
         guard limit.allow(element) else { return app }
+        // 9.2 (re-review 07-8): one request a window, not five.
         if let windows = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] {
-            for window in windows.prefix(40) {
-                guard limit.allow(window) else { break }
-                let role = AX.string(window, kAXSubroleAttribute)
-                guard role == nil || role == (kAXStandardWindowSubrole as String) || role == (kAXDialogSubrole as String) else { continue }
-                app.axWindows.append(SwitcherAXWindow(title: AX.string(window, kAXTitleAttribute) ?? "", frame: frame(window),
-                                                      isMinimized: AX.bool(window, kAXMinimizedAttribute) ?? false, element: window))
+            app.axWindows = windows.prefix(40).compactMap { window in
+                guard limit.allow(window), let facts = AOMAX.windowFacts(window),
+                      facts.subrole == nil || facts.isStandard || facts.subrole == kAXDialogSubrole as String else { return nil }
+                return SwitcherAXWindow(title: facts.title, frame: facts.frame, isMinimized: facts.isMinimized, element: window)
             }
         }
         if readWindowMenu { app.windowMenu = windowMenu(element, limit: limit) }
@@ -262,26 +261,25 @@ enum SwitcherWindowReader {
     /// ⌘M item, so it works in any language.
     static func windowMenu(_ application: AXUIElement, limit: AXDeadline) -> [(title: String, element: AXUIElement?)] {
         guard let menuBar = AOMAX.element(application, kAXMenuBarAttribute), limit.allow(menuBar) else { return [] }
+        /// Title, key and modifiers of an item, in one request.
+        func facts(_ item: AXUIElement) -> [AnyObject] {
+            guard limit.allow(item) else { return [] }
+            return AOMAX.values(item, [kAXTitleAttribute, "AXMenuItemCmdChar", "AXMenuItemCmdModifiers"]) ?? []
+        }
         for barItem in AX.children(menuBar).reversed() {
             guard limit.allow(barItem), let menu = AX.children(barItem).first, limit.allow(menu) else { continue }
             let items = AX.children(menu)
-            let hasMinimize = items.prefix(6).contains { item in
-                limit.allow(item) && AX.string(item, "AXMenuItemCmdChar")?.uppercased() == "M"
-                    && ((number(item, "AXMenuItemCmdModifiers") ?? 0) & 0x7) == 0
+            let first = items.prefix(6).map(facts)
+            let hasMinimize = first.contains { facts in
+                facts.count == 3 && (facts[1] as? String)?.uppercased() == "M" && (((facts[2] as? NSNumber)?.intValue ?? 0) & 0x7) == 0
             }
             guard hasMinimize else { continue }
-            return items.compactMap { item in
-                guard limit.allow(item), let title = AX.string(item, kAXTitleAttribute), !title.isEmpty else { return nil }
+            return zip(items, first + items.dropFirst(6).map(facts)).compactMap { item, facts in
+                guard let title = facts.first as? String, !title.isEmpty else { return nil }
                 return (title, item)
             }
         }
         return []
-    }
-
-    static func number(_ element: AXUIElement, _ attribute: String) -> Int? { (AOMAX.attribute(element, attribute) as? NSNumber)?.intValue }
-
-    static func frame(_ element: AXUIElement) -> CGRect? {
-        AOMAX.frame(of: element)
     }
 }
 
