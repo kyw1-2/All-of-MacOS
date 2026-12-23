@@ -8,8 +8,8 @@ import Foundation
 // +[BunchAudio setAudioDeviceForType:to:]).
 //
 // A scene sets up the Mac for one kind of work in one step, in this order:
-// open its apps and wait (8 s at most) for the first window of those that
-// have one → put the windows where a saved Window Tiling layout says, after
+// open its apps together and wait (8 s at most, for all of them) for the first
+// window of those that have one → put the windows where a saved Window Tiling layout says, after
 // that finishes → the sound output, the appearance, Keep Awake → last,
 // ask the apps to quit that the scene closes (their own
 // Save dialogs are left to answer). Each step reports done, already so,
@@ -93,6 +93,14 @@ enum SceneStep: Hashable, Identifiable {
         case .appearance(let mode): return "Appearance: \(mode.title)"
         case .keepAwake(let minutes): return minutes == 0 ? "Keep Awake until turned off" : "Keep Awake for \(minutes) min"
         case .quit(let app): return "Quit \(app.name)"
+        }
+    }
+
+    /// Pure: apps are opened together, and asked to quit together.
+    func runs(with other: SceneStep) -> Bool {
+        switch (self, other) {
+        case (.launch, .launch), (.quit, .quit): return true
+        default: return false
         }
     }
 
@@ -183,6 +191,15 @@ enum ScenePlanner {
         if let minutes = scene.keepAwakeMinutes { steps.append(.keepAwake(minutes)) }
         steps += scene.quitApps.map { .quit($0) }
         return steps
+    }
+
+    /// Pure: the steps in running order, those that run at the same time in
+    /// one group. 9.2: an app with no window cost eight seconds, and the next
+    /// one was opened after that.
+    static func groups(_ steps: [SceneStep]) -> [[SceneStep]] {
+        steps.reduce(into: []) { groups, step in
+            if let last = groups.last?.last, step.runs(with: last) { groups[groups.count - 1].append(step) } else { groups.append([step]) }
+        }
     }
 
     /// Pure (Codex recommended feature 6, the preview): each step and
@@ -286,14 +303,13 @@ final class SceneRunner: ObservableObject {
         let steps = ScenePlanner.steps(scene).filter { only?.contains($0.id) ?? true }
         task = Task { [weak self] in
             var out: [SceneStepResult] = []
-            for step in steps {
+            for group in ScenePlanner.groups(steps) {
                 guard let self else { return }
                 if Task.isCancelled {
-                    out.append(.init(step: step, outcome: .cancelled))
+                    out += group.map { .init(step: $0, outcome: .cancelled) }
                     continue
                 }
-                self.current = step
-                out.append(.init(step: step, outcome: await self.perform(step, scene: scene)))
+                out += await self.perform(group)
             }
             guard let self else { return }
             var merged = self.results[scene.id] ?? []
@@ -320,7 +336,23 @@ final class SceneRunner: ObservableObject {
 
     func cancel() { task?.cancel() }
 
-    private func perform(_ step: SceneStep, scene: SceneProfile) async -> SceneStepResult.Outcome {
+    private func perform(_ group: [SceneStep]) async -> [SceneStepResult] {
+        current = group.first
+        var results = [SceneStepResult?](repeating: nil, count: group.count)
+        await withTaskGroup(of: (Int, SceneStepResult.Outcome).self) { tasks in
+            for (index, step) in group.enumerated() {
+                tasks.addTask { @MainActor in (index, await self.perform(step)) }
+            }
+            for await (index, outcome) in tasks {
+                results[index] = .init(step: group[index], outcome: outcome)
+                // The one it still waits for.
+                current = results.firstIndex { $0 == nil }.map { group[$0] } ?? current
+            }
+        }
+        return results.compactMap { $0 }
+    }
+
+    private func perform(_ step: SceneStep) async -> SceneStepResult.Outcome {
         switch step {
         case .launch(let app): return await launch(app)
         case .layout(let name): return await arrange(name)
@@ -359,7 +391,10 @@ final class SceneRunner: ObservableObject {
         // (Safari or Terminal with every window closed): opening it again
         // sends the reopen event, which makes a new window, and the scene
         // waits for it like a launch (7.3 review; activate() alone didn't).
-        if let running, !app.waitsForWindow || Self.hasWindow(running.processIdentifier) { return .already }
+        if let running {
+            let isReady = app.waitsForWindow ? await windows.owners().contains(running.processIdentifier) : true
+            if isReady { return .already }
+        }
         guard let url = running?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) else {
             return .failed("\(app.name) isn't installed")
         }
@@ -375,7 +410,7 @@ final class SceneRunner: ObservableObject {
         let start = Date()
         while Date().timeIntervalSince(start) < 8 {
             if Task.isCancelled { return .done("opened; stopped waiting (cancelled)") }
-            if Self.hasWindow(opened.processIdentifier) {
+            if await windows.owners().contains(opened.processIdentifier) {
                 return .done(String(format: "window after %.1f s", Date().timeIntervalSince(start)))
             }
             try? await Task.sleep(for: .milliseconds(200))
@@ -406,13 +441,27 @@ final class SceneRunner: ObservableObject {
         return .done("asked to quit; it's still open (it may be asking to save)")
     }
 
-    /// A normal on-screen window of the process.
-    static func hasWindow(_ pid: pid_t) -> Bool {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
-        return list.contains { info in
-            (info[kCGWindowOwnerPID as String] as? pid_t) == pid && (info[kCGWindowLayer as String] as? Int) == 0
-                && ((info[kCGWindowBounds as String] as? [String: CGFloat])?["Height"] ?? 0) > 60
-        }
+    private let windows = SceneWindows()
+}
+
+/// The processes with a normal window on screen. 9.2: the list of every window
+/// is read off the main thread, and once for all the apps a scene waits for.
+actor SceneWindows {
+    private var known: (owners: Set<pid_t>, at: Date)?
+
+    func owners() -> Set<pid_t> {
+        if let known, Date().timeIntervalSince(known.at) < 0.15 { return known.owners }
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        let owners = Self.owners(in: list ?? [])
+        known = (owners, Date())
+        return owners
     }
 
+    static func owners(in list: [[String: Any]]) -> Set<pid_t> {
+        Set(list.compactMap { info in
+            guard (info[kCGWindowLayer as String] as? Int) == 0,
+                  ((info[kCGWindowBounds as String] as? [String: CGFloat])?["Height"] ?? 0) > 60 else { return nil }
+            return info[kCGWindowOwnerPID as String] as? pid_t
+        })
+    }
 }
