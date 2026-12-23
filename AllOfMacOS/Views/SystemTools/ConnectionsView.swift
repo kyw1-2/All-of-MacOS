@@ -87,6 +87,7 @@ struct BluetoothBatteriesView: View {
     @AppStorage(BluetoothBatteries.hudKey) private var hud = false
     @AppStorage(BluetoothBatteries.lowKey) private var low = false
     @AppStorage(MicrophonePin.uidKey) private var pinned = ""
+    @State private var inputs: [AudioOutputDevice]?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -129,7 +130,8 @@ struct BluetoothBatteriesView: View {
             Toggle("Warn when a connected device drops to 20 %", isOn: $low)
             AOMPopUp("Keep the microphone on", selection: $pinned) {
                 Text("Off (macOS decides)").tag("")
-                ForEach(AudioOutputService.inputDevices(), id: \.uid) { device in Text(device.name).tag(device.uid) }
+                ForEach(inputs ?? [], id: \.uid) { device in Text(device.name).tag(device.uid) }
+                if let inputs, !pinned.isEmpty, !inputs.contains(where: { $0.uid == pinned }) { Text("Not connected").tag(pinned) }
             }
             AOMFootnote("Keeps the Mac’s microphone when a headset takes over", detail: "When a Bluetooth headset takes over the input, AOM switches it back, so music keeps its quality during calls.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
@@ -142,6 +144,14 @@ struct BluetoothBatteriesView: View {
         .onChange(of: hud) { _, _ in batteries.start() }
         .onChange(of: low) { _, _ in batteries.start() }
         .onChange(of: pinned) { _, _ in MicrophonePin.shared.refresh() }
+        // 9.2 (re-review 11-30): asked of Core Audio when a device comes or
+        // goes, not whenever the window is drawn.
+        .task {
+            for await _ in AudioLevelListener.changes(of: .input) {
+                let found = AudioOutputService.inputDevices()
+                if found != inputs { inputs = found }
+            }
+        }
     }
 }
 
