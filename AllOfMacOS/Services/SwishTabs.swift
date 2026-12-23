@@ -89,10 +89,14 @@ enum AppKitMenuTitles {
     /// whitespace and a trailing "…" or "..." (items that open a dialog carry
     /// one); case-insensitive.
     static func matches(_ title: String?, _ titles: Set<String>) -> Bool {
-        guard let title else { return false }
-        let wanted = normalized(title)
-        guard !wanted.isEmpty else { return false }
-        return titles.contains { normalized($0) == wanted }
+        matcher(titles)(title)
+    }
+
+    /// `matches` for many titles: the names it looks for are put in order once
+    /// (9.2, re-review 09-20: some 40 languages for each item of a menu).
+    static func matcher(_ titles: Set<String>) -> (String?) -> Bool {
+        let wanted = Set(titles.map(normalized)).subtracting([""])
+        return { title in title.map { wanted.contains(normalized($0)) } ?? false }
     }
 
     private static func normalized(_ title: String) -> String {
@@ -196,7 +200,8 @@ private enum SwishTabAX {
 enum AXMenuSearch {
     /// Pure: the index of the first item whose title matches and is enabled.
     static func firstEnabled(_ items: [(title: String?, enabled: Bool)], titles: Set<String>) -> Int? {
-        items.firstIndex { $0.enabled && AppKitMenuTitles.matches($0.title, titles) }
+        let matches = AppKitMenuTitles.matcher(titles)
+        return items.firstIndex { $0.enabled && matches($0.title) }
     }
 
     /// The enabled menu item reached by `path` in the app's menu bar: path[0]

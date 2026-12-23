@@ -310,6 +310,7 @@
 - The automation screen filters its list and opens up the steps once for each drawing. It did so again for every step, and for every width while you dragged the window's edge.
 - A typed key costs less when you use text expansion or key sequences: AOM knows which kinds there are, and asks once which app is in front.
 - Linear mouse motion hears a mouse being plugged in or out. AOM looked at every input device, and saved what it found twice, each time it came to the front.
+- Finding a menu item by its name, for tab gestures and Emoji & Symbols, prepares the names in all languages once a menu instead of once an item.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

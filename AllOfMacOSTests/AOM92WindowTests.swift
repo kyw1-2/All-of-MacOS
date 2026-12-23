@@ -196,4 +196,12 @@ final class AOM92WindowTests: XCTestCase {
                                             normalizedFrame: CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)))
         XCTAssertNil(window.placement(screens: screens, displayIDs: ["one", ""]), "a display without an identity")
     }
+
+    /// 09-20: the menu search finds an item by any of its names.
+    func testAMenuItemIsFoundByAnyOfItsNames() {
+        let names: Set<String> = ["Move Tab to New Window", "탭을 새로운 윈도우로 이동", " "]
+        let items: [(title: String?, enabled: Bool)] = [(nil, true), ("", true), ("move tab to new window…", false), ("탭을 새로운 윈도우로 이동...", true)]
+        XCTAssertEqual(AXMenuSearch.firstEnabled(items, titles: names), 3)
+        XCTAssertNil(AXMenuSearch.firstEnabled(Array(items.prefix(3)), titles: names), "off, or without a name")
+    }
 }
