@@ -48,6 +48,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
     /// 7.11: whole minutes left on a timed Keep Awake (nil: off or until turned off).
     @Published var keepAwakeMinutesLeft: Int?
     @Published var clipboardExpiring = 0
+    @Published var clipboardIsEmpty = false
     private var updates = Set<AnyCancellable>()
     @Published var accessibilityTrusted = true
     let appState: AppState?
@@ -62,7 +63,8 @@ final class AOMMenuBarPanelModel: ObservableObject {
             MicMuteController.shared.$isMuted.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher(),
             ScreenRecordingService.shared.$isRecording.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher(),
             ScreenRecordingService.shared.$isPaused.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            KeepAwakeService.shared.$current.dropFirst().map { _ in () }.eraseToAnyPublisher()
+            KeepAwakeService.shared.$current.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            ClipboardStore.shared.$entries.dropFirst().map { _ in () }.eraseToAnyPublisher()
         ]
         if let appState {
             sources.append(appState.$globalEnabled.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher())
@@ -90,6 +92,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
         set(\.snapListening, appState?.snapMonitoring ?? false)
         // 7.23 (the 7.22 open item): items set to expire within the hour.
         set(\.clipboardExpiring, ClipboardStore.shared.expiringSoonCount(within: 3_600))
+        set(\.clipboardIsEmpty, ClipboardStore.shared.entries.isEmpty)
         set(\.accessibilityTrusted, AXIsProcessTrusted())
         if #available(macOS 14.2, *) { set(\.appAudio, AppAudioEngine.shared.isEnabled) }
         let awake = KeepAwakeService.shared
@@ -148,31 +151,16 @@ struct AOMMenuBarPanel: View {
     let actions: AOMMenuBarPanelActions
     /// 9.0-c: the page the clicked icon opens (Now for AOM's own icon).
     var startPage: AOMPanelPage = .now
-    /// 6.10: the battery line (AlDente's menu bar controls).
-    @ObservedObject private var battery = HardwareCareModel.shared
-
-    /// 7.8 (ME-02): the person's own quick commands and how many a row.
-    @ObservedObject private var menuStore = AOMStatusMenuStore.shared
-    /// 7.24: the recent copies strip.
-    @ObservedObject private var clipboard = ClipboardStore.shared
-    // Re-evaluate the lock label and search results immediately when privacy changes.
-    @ObservedObject private var clipboardPreferences = ClipboardPreferences.shared
-    @ObservedObject private var hotKeys = GlobalHotKeyManager.shared
+    /// Its own state and the timers; the pages follow what they show. 9.2
+    /// (re-review 04-18): a battery reading or a copy built the whole panel
+    /// again, with every quick command on any page.
     @ObservedObject private var timers = AOMTimers.shared
 
     /// The same actions power the live panel, the editor and the read-only
     /// layout preview. No status is inferred from a pinned command's title.
     var body: some View {
         AOMPanelPagesView(
-            model: model, actions: actions, page: startPage,
-            quickActions: menuStore.panelCommands(panel: model).map { command in
-                AOMPanelQuickAction(id: command.id, title: Self.shortTitle(command), symbol: command.symbol,
-                                                  fullTitle: Self.actionDescription(command), isEnabled: command.isEnabled) {
-                    closeThen(after: AOMMenuBarPanelStyle.captureDelay) { command.run() }
-                }
-            },
-            quickColumns: AOMPanelCommands.columns(menuStore.layout.effectivePanelColumns),
-            sessions: liveSessions)
+            model: model, actions: actions, page: startPage, quickActions: quickActions, sessions: liveSessions)
         .aomButtonDefaults()
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         .allowsHitTesting(!AOMMenuBarPanelModel.livePreview)
@@ -180,26 +168,33 @@ struct AOMMenuBarPanel: View {
             if AOMMenuBarPanelModel.livePreview {
                 AOMPreviewLayoutReport.note("Menu Bar Live", [
                     "sessions": liveSessions.map(\.id), "shelfCount": model.shelfCount,
-                    "clipboard": AOMPanelClipboardState.current(model, clipboard).detail
+                    "clipboard": AOMPanelClipboardState.current(model, .shared).detail
                 ])
             }
         }
         #endif
         // A new model already reads status synchronously on every open.
         // A second read here used to repeat output probes, AX and expiry work.
-        .onAppear { battery.refreshBattery() }
+        .onAppear { HardwareCareModel.shared.refreshBattery() }
         .onChange(of: model.hasActiveSessions) { _, _ in DispatchQueue.main.async { actions.resized() } }
         // 7.40: the paused line comes and goes with the master switch.
         .onChange(of: model.engineOn) { _, _ in DispatchQueue.main.async { actions.resized() } }
-        .onChange(of: clipboard.revision) { _, _ in
-            model.clipboardExpiring = clipboard.expiringSoonCount(within: 3_600)
-        }
-        .onChange(of: clipboard.entries.isEmpty) { _, _ in DispatchQueue.main.async { actions.resized() } }
+        .onChange(of: model.clipboardIsEmpty) { _, _ in DispatchQueue.main.async { actions.resized() } }
         // 7.30: only while something counts down or records (the timer used
         // to wake every 5 s with the panel open, and was rebuilt per redraw).
         // 7.42.2: each second while recording, so the clock under Stop and Save reads true.
         .aomEvery(model.recording ? 1 : 5, while: model.hasActiveSessions) { model.refresh() }
         .onChange(of: timers.timers.count) { _, _ in DispatchQueue.main.async { actions.resized() } }
+    }
+
+    /// 7.8 (ME-02): the person's own quick commands.
+    private func quickActions() -> [AOMPanelQuickAction] {
+        AOMStatusMenuStore.shared.panelCommands(panel: model).map { command in
+            AOMPanelQuickAction(id: command.id, title: Self.shortTitle(command), symbol: command.symbol,
+                                fullTitle: Self.actionDescription(command), isEnabled: command.isEnabled) {
+                closeThen(after: AOMMenuBarPanelStyle.captureDelay) { command.run() }
+            }
+        }
     }
 
     /// The panel goes first, then `work`: on the next turn of the run loop for

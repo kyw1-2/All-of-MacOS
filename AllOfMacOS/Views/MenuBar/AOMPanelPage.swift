@@ -13,9 +13,8 @@ struct AOMPanelPagesView: View {
     @ObservedObject var model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
     @State var page: AOMPanelPage
-    /// The person's own quick commands, shown on Tools, and how many a row.
-    let quickActions: [AOMPanelQuickAction]
-    let quickColumns: Int
+    /// The person's own quick commands, made only for Tools.
+    let quickActions: () -> [AOMPanelQuickAction]
     /// Live sessions (recording, Keep Awake, muted mic) with their Stop.
     let sessions: [AOMPanelSession]
 
@@ -29,8 +28,7 @@ struct AOMPanelPagesView: View {
                     case .now: AOMNowPage(model: model, actions: actions)
                     case .system: AOMSystemPage(actions: actions)
                     case .tools:
-                        AOMToolsPage(model: model, actions: actions, quickActions: quickActions, quickColumns: quickColumns,
-                                     sessionIDs: Set(sessions.map(\.id)))
+                        AOMToolsPage(model: model, actions: actions, commands: quickActions, sessionIDs: Set(sessions.map(\.id)))
                     }
                 }
             }
@@ -259,9 +257,10 @@ struct AOMTileState {
 struct AOMToolsPage: View {
     @ObservedObject var model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
-    let quickActions: [AOMPanelQuickAction]
-    let quickColumns: Int
+    let commands: () -> [AOMPanelQuickAction]
     let sessionIDs: Set<String>
+    /// 7.8 (ME-02): which quick commands, and how many a row.
+    @ObservedObject private var menuStore = AOMStatusMenuStore.shared
     @State private var layout = AOMTileLayout.load()
     @State private var editing = false
     @Environment(\.aomTilesEditing) private var startsEditing
@@ -273,6 +272,8 @@ struct AOMToolsPage: View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             grid
             if editing { gallery }
+            let quickActions = commands()
+            let quickColumns = AOMPanelCommands.columns(menuStore.layout.effectivePanelColumns)
             let shown = Set(AOMPanelCommands.shown(quickActions.map(\.id), tiles: layout, sessionIDs: sessionIDs))
             let more = quickActions.filter { shown.contains($0.id) }
             if !more.isEmpty, !editing {
