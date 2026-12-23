@@ -48,6 +48,11 @@ final class TwoFactorVault: ObservableObject {
     @Published private(set) var storageState: StorageState = .ok
 
     private var secrets: [UUID: Data] = [:]
+    /// Accounts whose secret couldn't be read since the unlock. 9.2 (re-review
+    /// 04-22): the keychain was asked again every second for each of them.
+    private var unreadable: Set<UUID> = []
+    /// Each account's code for the period it is good for.
+    private var codes: [UUID: (counter: UInt64, code: String)] = [:]
     private let fileURL: URL
     private let keychain: TwoFactorSecretStore
     private let writeFile: (Data, URL) throws -> Void
@@ -140,7 +145,7 @@ final class TwoFactorVault: ObservableObject {
         unlockContext = nil
         pending?.invalidate()
         unlockedUntil = nil
-        secrets.removeAll()
+        forgetSecrets()
         relockTask?.cancel(); relockTask = nil
     }
 
@@ -162,7 +167,13 @@ final class TwoFactorVault: ObservableObject {
     func expireIfNeeded(now: Date = Date()) {
         guard (unlockedUntil ?? .distantPast) <= now else { return }
         unlockedUntil = nil
+        forgetSecrets()
+    }
+
+    private func forgetSecrets() {
         secrets.removeAll()
+        unreadable.removeAll()
+        codes.removeAll()
     }
 
     /// Secrets held in memory (tests).
@@ -192,8 +203,12 @@ final class TwoFactorVault: ObservableObject {
 
     private func secret(for account: Account) -> Data? {
         if let cached = secrets[account.id] { return cached }
+        guard !unreadable.contains(account.id) else { return nil }
         let (status, data) = keychain.read(account.id.uuidString)
-        guard status == errSecSuccess, let data else { return nil }
+        guard status == errSecSuccess, let data else {
+            unreadable.insert(account.id)
+            return nil
+        }
         secrets[account.id] = data
         return data
     }
@@ -201,14 +216,20 @@ final class TwoFactorVault: ObservableObject {
     /// The current code, or nil while locked or when the keychain item is gone.
     func code(for account: Account, at date: Date = Date()) -> String? {
         guard isUnlocked else { expireIfNeeded(); return nil }
+        let counter = TOTP.counter(at: date, period: account.period)
+        if let known = codes[account.id], known.counter == counter { return known.code }
         guard let secret = secret(for: account) else { return nil }
-        return TOTP.code(secret: secret, at: date, period: account.period, digits: account.digits, algorithm: account.algorithm)
+        let code = TOTP.hotp(secret: secret, counter: counter, digits: account.digits, algorithm: account.algorithm)
+        codes[account.id] = (counter, code)
+        return code
     }
 
     /// Copies the code concealed and transient; cleared after 30 s if
     /// nothing else was copied since.
     @discardableResult
     func copy(_ account: Account) -> Bool {
+        // A click asks the keychain once more.
+        unreadable.remove(account.id)
         guard let code = code(for: account) else { return false }
         ClipboardMCPSettings.copyPrivately(code, seconds: Self.clipboardSeconds)
         GestureHUD.shared.show(title: "Code copied", detail: "\(account.title) · cleared in 30 s", icon: "lock.shield")

@@ -233,6 +233,7 @@
 - Typing in the menu bar panel no longer works out the day again at every letter.
 - The Mac's readings are taken for the panel's Tools page only while the Memory tile is on it, and draw that tile alone.
 - With CPU, memory or network pinned beside AOM's icon, only that figure is worked out every 2 seconds.
+- The 2FA Codes window draws only the codes and rings each second, and asks the keychain once for a secret it can't read.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

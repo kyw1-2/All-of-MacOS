@@ -36,8 +36,10 @@ final class AOM736Tests: XCTestCase {
 
     private final class FakeKeychain: TwoFactorSecretStore {
         var items: [String: Data] = [:]
+        private(set) var reads = 0
         func read(_ account: String) -> (OSStatus, Data?) {
-            items[account].map { (errSecSuccess, $0) } ?? (errSecItemNotFound, nil)
+            reads += 1
+            return items[account].map { (errSecSuccess, $0) } ?? (errSecItemNotFound, nil)
         }
         func set(_ data: Data?, account: String, label: String) -> OSStatus {
             items[account] = data
@@ -69,6 +71,30 @@ final class AOM736Tests: XCTestCase {
         XCTAssertEqual(reopened.accounts.map(\.issuer), ["GitHub"], "what was reported saved is still there")
         XCTAssertTrue(reopened.remove(reopened.accounts[0]))
         XCTAssertTrue(keychain.items.isEmpty)
+    }
+
+    /// Re-review 04-22: a secret that can't be read is asked for once an unlock, and at a click.
+    @MainActor
+    func testAMissingSecretIsAskedForOnce() async throws {
+        let keychain = FakeKeychain()
+        let url = temporary.appendingPathComponent("accounts.json")
+        let first = TwoFactorVault(fileURL: url, keychain: keychain)
+        let account = try first.add(link: "otpauth://totp/GitHub:me?secret=JBSWY3DPEHPK3PXP&issuer=GitHub")
+        let kept = keychain.items
+        keychain.items = [:]
+        let vault = TwoFactorVault(fileURL: url, keychain: keychain)
+        _ = await vault.unlock()
+        for _ in 0..<5 { XCTAssertNil(vault.code(for: account)) }
+        XCTAssertEqual(keychain.reads, 1)
+        keychain.items = kept
+        XCTAssertNil(vault.code(for: account))
+        vault.lock()
+        _ = await vault.unlock()
+        let date = Date(timeIntervalSince1970: 1_000_000_020)
+        let code = try XCTUnwrap(vault.code(for: account, at: date))
+        XCTAssertEqual(vault.code(for: account, at: date.addingTimeInterval(9)), code)
+        XCTAssertNotEqual(vault.code(for: account, at: date.addingTimeInterval(30)), code)
+        XCTAssertEqual(keychain.reads, 2)
     }
 
     @MainActor

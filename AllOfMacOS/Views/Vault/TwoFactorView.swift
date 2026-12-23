@@ -87,11 +87,9 @@ struct TwoFactorView: View {
                 .frame(maxHeight: .infinity)
             } else {
                 ScrollView {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        LazyVStack(spacing: AOMSpace.x2) { ForEach(shown) { row($0, now: context.date) } }
-                            .padding(.horizontal, AOMSpace.x4)
-                            .padding(.bottom, AOMSpace.x4)
-                    }
+                    LazyVStack(spacing: AOMSpace.x2) { ForEach(shown) { row($0) } }
+                        .padding(.horizontal, AOMSpace.x4)
+                        .padding(.bottom, AOMSpace.x4)
                 }
                 .scrollIndicators(.aomQuiet)
             }
@@ -131,11 +129,8 @@ struct TwoFactorView: View {
         return family[Int(hash % UInt32(family.count))]
     }
 
-    private func row(_ account: TwoFactorVault.Account, now: Date) -> some View {
-        let code = vault.code(for: account, at: now)
-        let remaining = TOTP.remaining(at: now, period: account.period)
-        let ending = remaining <= 5
-        return Button { copy(account) } label: {
+    private func row(_ account: TwoFactorVault.Account) -> some View {
+        Button { copy(account) } label: {
             HStack(spacing: AOMSpace.x3) {
                 Text(String(account.title.prefix(1)).uppercased())
                     .font(AOMFont.section)
@@ -149,18 +144,13 @@ struct TwoFactorView: View {
                         .aomText(AOMFont.callout, copied == account.id ? AOMColor.successText : AOMColor.textGuide).lineLimit(1)
                 }
                 Spacer(minLength: AOMSpace.x2)
-                Text(code.map(TOTP.grouped) ?? "missing")
-                    .aomText(AOMFont.focusCode, ending ? AOMColor.warningText : AOMColor.text)
-                    .contentTransition(.numericText())
-                AOMRing(fraction: Double(remaining) / Double(max(1, account.period)), tint: ending ? .amber : .blue, lineWidth: 3.5)
-                    .frame(width: AOMSpace.x6, height: AOMSpace.x6)
+                TwoFactorFigure(vault: vault, account: account)
             }
             .padding(.horizontal, AOMSpace.x3)
             .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
         }
         .buttonStyle(AOMCardButtonStyle())
-        .help("Copy; cleared from the clipboard after 30 seconds")
-        .accessibilityLabel("Copy code for \(account.title), \(remaining) seconds left")
+        .help("Copy the code; cleared from the clipboard after 30 seconds")
         .contextMenu {
             Button("Copy Code") { copy(account) }
             Button("Remove…", role: .destructive) { confirmRemoval = account }
@@ -194,6 +184,30 @@ struct TwoFactorView: View {
             adding = false
         } catch {
             status = error.localizedDescription
+        }
+    }
+}
+
+/// The code and the ring that empties: all that moves each second. 9.2
+/// (re-review 04-23): every row was drawn again with them.
+private struct TwoFactorFigure: View {
+    let vault: TwoFactorVault
+    let account: TwoFactorVault.Account
+
+    var body: some View {
+        // On the whole second, so all rows move together.
+        TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { context in
+            let remaining = TOTP.remaining(at: context.date, period: account.period)
+            let ending = remaining <= 5
+            HStack(spacing: AOMSpace.x3) {
+                Text(vault.code(for: account, at: context.date).map(TOTP.grouped) ?? "missing")
+                    .aomText(AOMFont.focusCode, ending ? AOMColor.warningText : AOMColor.text)
+                    .contentTransition(.numericText())
+                AOMRing(fraction: Double(remaining) / Double(max(1, account.period)), tint: ending ? .amber : .blue, lineWidth: 3.5)
+                    .frame(width: AOMSpace.x6, height: AOMSpace.x6)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(remaining) seconds left")
         }
     }
 }
