@@ -58,10 +58,13 @@ enum AppInputSourcesPolicy {
 
     /// The memory after the app that is being left used `source`: only apps
     /// without a rule are remembered, at most `limit` apps (oldest dropped).
+    /// 9.2 (re-review 07-19): an app among the newer half that used the same
+    /// source stays where it is, so going back and forth writes nothing.
     static func remembering(_ source: String?, for bundleID: String?, in memory: [String: String],
                             order: [String], rules: [AppInputSourcesRule], limit: Int = 200) -> (memory: [String: String], order: [String]) {
         guard let source, !source.isEmpty, let bundleID, !bundleID.isEmpty,
               !rules.contains(where: { $0.bundleID == bundleID }) else { return (memory, order) }
+        if memory[bundleID] == source, order.suffix(max(1, limit / 2)).contains(bundleID) { return (memory, order) }
         var memory = memory
         var order = order.filter { $0 != bundleID }
         memory[bundleID] = source
@@ -99,12 +102,19 @@ struct AppInputSourcesSettings {
     }
     var rules: [AppInputSourcesRule] {
         get {
-            guard let decoded = defaults.decoded([AppInputSourcesRule].self, forKey: Self.rulesKey) else { return [] }
+            // Read twice at each change of app: decoded once, until they are
+            // stored anew (9.2, re-review 07-19).
+            guard let stored = defaults.data(forKey: Self.rulesKey) else { return [] }
+            if let read = Self.lastRead.value, read.stored == stored { return read.rules }
+            guard let decoded = try? JSONDecoder().decode([AppInputSourcesRule].self, from: stored) else { return [] }
             var seen = Set<String>()
-            return decoded.filter { seen.insert($0.bundleID).inserted }
+            let rules = decoded.filter { seen.insert($0.bundleID).inserted }
+            Self.lastRead.value = (stored, rules)
+            return rules
         }
         nonmutating set { defaults.setEncoded(newValue, forKey: Self.rulesKey) }
     }
+    private static let lastRead = AOMLocked<(stored: Data, rules: [AppInputSourcesRule])?>(nil)
     var memory: [String: String] {
         get { defaults.dictionary(forKey: Self.memoryKey) as? [String: String] ?? [:] }
         nonmutating set { defaults.set(newValue, forKey: Self.memoryKey) }
@@ -196,20 +206,16 @@ final class AppInputSources: ObservableObject {
         // macOS may already have restored the new document's input source.
         // Keep the last source observed while the previous app was in front.
         if settings.remembers, let previous = activeBundleID, previous != bundleID, previous != Bundle.main.bundleIdentifier {
-            let next = AppInputSourcesPolicy.remembering(activeSource, for: previous, in: settings.memory,
-                                                         order: settings.memoryOrder, rules: settings.rules)
-            settings.memory = next.memory
-            settings.memoryOrder = next.order
+            let memory = settings.memory, order = settings.memoryOrder
+            let next = AppInputSourcesPolicy.remembering(activeSource, for: previous, in: memory, order: order, rules: settings.rules)
+            if next.memory != memory { settings.memory = next.memory }
+            if next.order != order { settings.memoryOrder = next.order }
         }
         activeBundleID = bundleID
         activeSource = current
         let activation = UUID()
         activationID = activation
-        guard mayAct(in: bundleID) else { holding = nil; return }
-        let enabled = Set(InputSources.enabled().map(\.id))
-        guard let wanted = AppInputSourcesPolicy.wanted(for: bundleID, rules: settings.rules, memory: settings.memory,
-                                                        remembers: settings.remembers, fallback: settings.fallback,
-                                                        enabled: enabled) else { holding = nil; return }
+        guard mayAct(in: bundleID), let wanted = wanted(for: bundleID) else { holding = nil; return }
         hold(bundleID, to: wanted, appName: app?.localizedName, activation: activation)
     }
 
@@ -278,15 +284,17 @@ final class AppInputSources: ObservableObject {
         // Another app coming forward is its activation's to handle (and the
         // launcher's English never counts as anyone's remembered source).
         guard bundleID == activeBundleID, mayAct(in: bundleID), InputSources.currentID() == english else { return }
-        let enabled = Set(InputSources.enabled().map(\.id))
-        guard let wanted = AppInputSourcesPolicy.wanted(for: bundleID, rules: settings.rules, memory: settings.memory,
-                                                        remembers: settings.remembers, fallback: settings.fallback,
-                                                        enabled: enabled),
-              wanted != english else { return }
+        guard let wanted = wanted(for: bundleID), wanted != english else { return }
         log.info("after the launcher: \(bundleID ?? "?", privacy: .public) → \(wanted, privacy: .public)")
         let next = UUID()
         activationID = next
         hold(bundleID, to: wanted, appName: front?.localizedName, activation: next)
+    }
+
+    private func wanted(for bundleID: String?) -> String? {
+        AppInputSourcesPolicy.wanted(for: bundleID, rules: settings.rules, memory: settings.memory,
+                                     remembers: settings.remembers, fallback: settings.fallback,
+                                     enabled: Set(InputSources.enabled().map(\.id)))
     }
 
     /// Pause AOM (everywhere or for this app) stops it; AOM's own windows and

@@ -286,6 +286,7 @@
 - The launcher makes a row's right-click menu when it opens, not for every row at every letter.
 - The launcher's symbol search keeps what each symbol is found by, and reads the recent ones once.
 - The launcher's clipboard screen makes each clip's row once while you type; up to 300 were made again for each letter.
+- Input sources by app: the rules are read once, and what an app typed in last is stored when it changes, not at every change of app.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

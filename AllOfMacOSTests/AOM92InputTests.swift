@@ -282,4 +282,45 @@ final class AOM92InputTests: XCTestCase {
         XCTAssertGreaterThan(try blue(1), 4, "the letter typed is marked")
         XCTAssertGreaterThan(try blue(0, highlighted: true), try blue(1))
     }
+
+    /// 07-19: what an app typed in last is stored when it changes, not at
+    /// each change of app.
+    func testGoingBackAndForthRemembersNothingNew() {
+        let abc = "com.apple.keylayout.ABC", korean = "com.apple.inputmethod.Korean.2SetKorean"
+        typealias Policy = AppInputSourcesPolicy
+        var (memory, order) = Policy.remembering(abc, for: "a", in: [:], order: [], rules: [])
+        (memory, order) = Policy.remembering(korean, for: "b", in: memory, order: order, rules: [])
+        XCTAssertEqual(order, ["a", "b"])
+        let again = Policy.remembering(abc, for: "a", in: memory, order: order, rules: [])
+        XCTAssertEqual(again.memory, memory)
+        XCTAssertEqual(again.order, order)
+        let changed = Policy.remembering(korean, for: "a", in: memory, order: order, rules: [])
+        XCTAssertEqual(changed.memory, ["a": korean, "b": korean])
+        XCTAssertEqual(changed.order, ["b", "a"])
+        // Past the limit the one used longest ago goes, not one in use.
+        var kept: (memory: [String: String], order: [String]) = ([:], [])
+        for name in ["1", "2", "3", "4", "1", "5"] {
+            kept = Policy.remembering(abc, for: name, in: kept.memory, order: kept.order, rules: [], limit: 4)
+        }
+        XCTAssertEqual(Set(kept.order), ["3", "4", "1", "5"])
+        XCTAssertEqual(Set(kept.memory.keys), Set(kept.order))
+    }
+
+    func testInputSourceRulesAreReadAgainWhenStoredAnew() throws {
+        let suite = "com.kyw.allofmacos.tests.inputsources.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppInputSourcesSettings(defaults: defaults), other = AppInputSourcesSettings(defaults: defaults)
+        XCTAssertEqual(settings.rules, [])
+        let terminal = AppInputSourcesRule(bundleID: "com.apple.Terminal", appName: "Terminal", inputSourceID: "abc")
+        settings.rules = [terminal, terminal]
+        XCTAssertEqual(other.rules, [terminal])
+        XCTAssertEqual(other.rules, [terminal])
+        var korean = terminal
+        korean.inputSourceID = "korean"
+        settings.rules = [korean]
+        XCTAssertEqual(other.rules, [korean])
+        defaults.removeObject(forKey: AppInputSourcesSettings.rulesKey)
+        XCTAssertEqual(other.rules, [])
+    }
 }
