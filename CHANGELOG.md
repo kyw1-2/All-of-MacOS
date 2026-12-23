@@ -114,6 +114,7 @@
 - Copy Missing in Compare Folders no longer stops AOM at the end when thousands of items were copied.
 - Copying many files in the two-pane browser reads the folder again twice a second, not after every file.
 - Convert Image converts in the background. A large photo stopped AOM until it was done.
+- Folder Rules read a folder again only when something in it changed. A build or a sync in one of its subfolders set it off every few seconds, also when no rule looks into subfolders.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

@@ -170,6 +170,10 @@ public struct FolderRule: Codable, Equatable, Identifiable, Sendable {
         return "\(match.rawValue)|\(includeSubfolders)|" + (recognizesScans ? "ocr|" : "") + parts.joined(separator: ";")
     }
 
+    /// Whether a change inside a subfolder can matter to the rule: it takes
+    /// items from there, or asks how large a folder is.
+    var looksIntoSubfolders: Bool { includeSubfolders || conditions.contains { $0.attribute == .size } }
+
     /// 7.12 (NEW-2): the rule reads a PDF's first page — a PDF Text condition,
     /// or {after:…} / {pdfdate} in a Rename. Only then is any PDF opened.
     public var readsPDFText: Bool {

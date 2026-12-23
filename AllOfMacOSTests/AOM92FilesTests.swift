@@ -201,4 +201,19 @@ final class AOM92FilesTests: XCTestCase {
         }
         XCTAssertEqual(try AOMArchive.listing(archive).entries.count, 5)
     }
+
+    // MARK: Folder Rules
+
+    func testAChangeInASubfolderMattersOnlyToARuleThatLooksThere() {
+        typealias Folder = FolderRulesWatcher.Folder
+        let plain = Folder(watched: "/Users/me/Downloads", real: "/Users/me/Downloads")
+        let deep = Folder(watched: "/link/Projects", real: "/Volumes/Work/Projects", isDeep: true)
+        let hits = { FolderRulesWatcher.hits($0, in: [plain, deep]) }
+        XCTAssertEqual(hits(["/Users/me/Downloads/"]), [plain.watched])
+        XCTAssertEqual(hits(["/Users/me/Downloads/repo/.build/debug/"]), [])
+        XCTAssertEqual(hits(["/Volumes/Work/Projects/a/b/"]), [deep.watched])
+        XCTAssertEqual(hits(["/Volumes/Work/"]), [deep.watched], "the folder above was moved")
+        XCTAssertEqual(hits(["/Users/me/Downloads 2/"]), [])
+        XCTAssertEqual(hits(["/Users/me/", "/Volumes/Work/Projects/"]), [plain.watched, deep.watched])
+    }
 }

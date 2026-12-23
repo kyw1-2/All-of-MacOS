@@ -163,7 +163,8 @@ public final class FolderRulesEngine: ObservableObject {
     private func updateActivity() {
         guard started else { refreshStatus(); return }
         if isActive {
-            watcher.watch(watchedFolders.map(\.path))
+            let deep = Set(activeRules.filter(\.looksIntoSubfolders).map(\.folderID))
+            watcher.watch(watchedFolders.map(\.path), deep: Set(watchedFolders.filter { deep.contains($0.id) }.map(\.path)))
             if sweepTimer == nil {
                 let timer = Timer(timeInterval: Self.sweepInterval, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.schedulePass(nil, after: 0) }

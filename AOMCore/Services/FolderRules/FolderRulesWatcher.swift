@@ -11,20 +11,36 @@ public final class FolderRulesWatcher {
     private var stream: FSEventStreamRef?
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.folder-rules.events", qos: .utility)
     public private(set) var paths: [String] = []
-    private var resolved: [(watched: String, real: String)] = []
+
+    /// A watched folder, as it is configured and as macOS names it, and
+    /// whether what happens inside its subfolders matters.
+    struct Folder: Equatable {
+        var watched: String
+        var real: String
+        var isDeep = false
+    }
+    private let folders = AOMLocked<[Folder]>([])
     /// Called on the main queue with the watched folder paths that changed.
     public var onChange: (([String]) -> Void)?
 
     deinit { stop() }
 
     /// Starts, restarts or stops the stream for exactly these folders.
-    public func watch(_ newPaths: [String]) {
+    /// `deep`: those with a rule that looks into subfolders.
+    public func watch(_ newPaths: [String], deep: Set<String> = []) {
         let sorted = Array(Set(newPaths)).sorted()
-        guard sorted != paths || (stream == nil && !sorted.isEmpty) else { return }
+        guard sorted != paths || (stream == nil && !sorted.isEmpty) else {
+            folders.withValue { list in
+                for index in list.indices { list[index].isDeep = deep.contains(list[index].watched) }
+            }
+            return
+        }
         stop()
         paths = sorted
         guard !sorted.isEmpty else { return }
-        resolved = sorted.map { ($0, URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path) }
+        folders.value = sorted.map {
+            Folder(watched: $0, real: URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path, isDeep: deep.contains($0))
+        }
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
                                            retain: nil, release: nil, copyDescription: nil)
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagWatchRoot
@@ -61,16 +77,26 @@ public final class FolderRulesWatcher {
         paths = []
     }
 
-    private func received(_ changed: [String], flags: [FSEventStreamEventFlags]) {
+    /// Pure: the watched folders a change matters to. macOS names the folder
+    /// whose contents changed. 9.2: one below a watched folder counts only if
+    /// a rule looks there. A build or a sync in some subfolder of Downloads had
+    /// every item of Downloads read again every few seconds.
+    static func hits(_ changed: [String], in folders: [Folder]) -> Set<String> {
         var hits: Set<String> = []
         for path in changed {
             let real = (path as NSString).standardizingPath
-            for pair in resolved where real == pair.real || real.hasPrefix(pair.real + "/") || real == pair.watched
-                || real.hasPrefix(pair.watched + "/") || pair.real.hasPrefix(real + "/") {
-                // The last case: a parent of the folder changed (WatchRoot: moved or deleted).
-                hits.insert(pair.watched)
+            for folder in folders where !hits.contains(folder.watched) {
+                let isOwn = real == folder.real || real == folder.watched
+                let isBelow = folder.isDeep && (real.hasPrefix(folder.real + "/") || real.hasPrefix(folder.watched + "/"))
+                // A parent of the folder changed (WatchRoot: moved or deleted).
+                if isOwn || isBelow || folder.real.hasPrefix(real + "/") { hits.insert(folder.watched) }
             }
         }
+        return hits
+    }
+
+    private func received(_ changed: [String], flags: [FSEventStreamEventFlags]) {
+        let hits = Self.hits(changed, in: folders.value)
         guard !hits.isEmpty else { return }
         let folders = Array(hits)
         DispatchQueue.main.async { [weak self] in self?.onChange?(folders) }
