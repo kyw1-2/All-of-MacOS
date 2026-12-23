@@ -427,7 +427,7 @@ struct FilesShelfItemRow: View {
     var body: some View {
         let exists = item.exists
         let name = item.name
-        let detail = exists ? FilesShelfView.detail(item) : "Original missing"
+        let detail = exists ? item.detail : "Original missing"
         VStack(spacing: AOMSpace.x1) {
             if exists {
                 FilesThumbnail(url: item.url, size: AOMFeatureSize.fileIconLarge)

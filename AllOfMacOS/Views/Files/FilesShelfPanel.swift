@@ -5,6 +5,41 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// What the disk says of the shelf's files. 9.2 (re-review 10-13): read away from
+/// the main thread, when the shelf opens or changes and when the pointer comes
+/// in. Each row the pointer passed had every file on the shelf asked about anew.
+struct FilesShelfFacts: Equatable {
+    struct File: Equatable {
+        var exists = true
+        var name: String
+        var isFolder = false
+    }
+
+    private(set) var files: [String: File] = [:]
+
+    /// What is known of `item`; until it was read, a file of its name that is there.
+    subscript(_ item: FilesShelfItem) -> File {
+        files[item.path] ?? File(name: (item.path as NSString).lastPathComponent)
+    }
+
+    /// From the cache once the file was read.
+    func icon(_ item: FilesShelfItem) -> NSImage {
+        files[item.path] == nil ? NSWorkspace.shared.icon(for: .data) : AOMIconCache.file(item.path)
+    }
+
+    static func read(_ paths: [String]) async -> FilesShelfFacts {
+        var facts = FilesShelfFacts()
+        for path in paths where !Task.isCancelled {
+            let exists = FileManager.default.fileExists(atPath: path)
+            let kind = exists ? try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]) : nil
+            if exists { _ = AOMIconCache.file(path) }
+            facts.files[path] = File(exists: exists, name: FileManager.default.displayName(atPath: path),
+                                     isFolder: kind?.isDirectory == true && kind?.isPackage != true)
+        }
+        return facts
+    }
+}
+
 /// The Drop Shelf's transient state: selection, drop highlight, progress and
 /// the last message (with Undo when the action can be undone).
 @MainActor
@@ -29,6 +64,18 @@ final class FilesShelfViewModel: ObservableObject {
     var undo: (() -> Void)?
     var cancelProgress: (() -> Void)?
     private var messageReset: DispatchWorkItem?
+    @Published private(set) var facts = FilesShelfFacts()
+    private var reading: Task<Void, Never>?
+
+    func readFacts(of items: [FilesShelfItem]) {
+        reading?.cancel()
+        let paths = items.map(\.path)
+        reading = Task(priority: .userInitiated) { [weak self] in
+            let facts = await FilesShelfFacts.read(paths)
+            guard let self, !Task.isCancelled, facts != self.facts else { return }
+            self.facts = facts
+        }
+    }
 
     func show(_ text: String, tone: AOMTone = .success, undoTitle: String? = nil, undo: (() -> Void)? = nil) {
         messageReset?.cancel()
@@ -98,6 +145,7 @@ final class FilesShelfPanelController: NSObject {
                     self.followActiveShelf()
                     let ids = Set(items.map(\.id))
                     if !self.model.selection.isSubset(of: ids) { self.model.selection.formIntersection(ids) }
+                    if self.panel?.isVisible == true { self.model.readFacts(of: items) }
                     self.resize()
                     FilesModule.publishStatus()
                 }
@@ -229,9 +277,12 @@ final class FilesShelfPanelController: NSObject {
             guard let panel = self?.panel, panel.isVisible else { return }
             panel.allowsKey = false
             panel.orderOut(nil)
+            self?.takeContentAway()
         }) { [weak self] in self?.overlay.hold($0) }
         let panel = self.panel ?? makePanel()
         self.panel = panel
+        putContent(in: panel)
+        model.readFacts(of: store.items)
         let size = CGSize(width: Self.width, height: currentHeight)
         let origin = point ?? NSEvent.mouseLocation
         let frame = FilesScreenGeometry.frame(at: origin, size: size, visibleFrames: NSScreen.screens.map(\.visibleFrame))
@@ -269,6 +320,7 @@ final class FilesShelfPanelController: NSObject {
             MainActor.assumeIsolated {
                 guard FilesShelfPanelController.shared.presentation == ticket else { return }
                 panel.orderOut(nil)
+                FilesShelfPanelController.shared.takeContentAway()
                 // 7.37 (C3): the showing ends after the fade (a reopen
                 // during it keeps the showing).
                 FilesShelfPanelController.shared.overlay.release()
@@ -316,7 +368,32 @@ final class FilesShelfPanelController: NSObject {
         let container = FilesShelfDropView()
         container.onTargeted = { [weak self] in self?.model.isTargeted = $0 }
         container.onDrop = { [weak self] urls, promises in self?.receive(urls: urls, promises: promises) ?? false }
+        panel.contentView = container
+        return panel
+    }
+
+    /// The shelf's view is there only while it shows (9.2): put away, it was
+    /// drawn again at each change of the shelf.
+    private weak var content: NSView?
+
+    private func takeContentAway() {
+        model.quickLookURL = nil
+        // A file still being dragged out of the shelf comes from this view.
+        guard NSEvent.pressedMouseButtons == 0 else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                MainActor.assumeIsolated {
+                    if self?.panel?.isVisible == false { self?.takeContentAway() }
+                }
+            }
+            return
+        }
+        content?.removeFromSuperview()
+    }
+
+    private func putContent(in panel: NSPanel) {
+        guard content == nil, let container = panel.contentView else { return }
         let hosting = FilesHostingView(rootView: FilesShelfView(controller: self, store: store, model: model))
+        content = hosting
         hosting.sizingOptions = []
         hosting.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(hosting)
@@ -326,8 +403,6 @@ final class FilesShelfPanelController: NSObject {
             hosting.topAnchor.constraint(equalTo: container.topAnchor),
             hosting.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
-        panel.contentView = container
-        return panel
     }
 
     // MARK: Drops
@@ -428,6 +503,9 @@ final class FilesShelfPanelController: NSObject {
     var targetItems: [FilesShelfItem] { requestedItems.filter(\.exists) }
 
     var targetURLs: [URL] { targetItems.map(\.url) }
+
+    /// The same as far as is known, for what only shows.
+    var knownTargets: [FilesShelfItem] { requestedItems.filter { model.facts[$0].exists } }
 
     func airDrop() {
         let urls = targetURLs
@@ -938,7 +1016,6 @@ struct FilesShelfView: View {
     let controller: FilesShelfPanelController
     @ObservedObject var store: FilesShelfStore
     @ObservedObject var model: FilesShelfViewModel
-    @State private var hoveredItem: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -962,6 +1039,8 @@ struct FilesShelfView: View {
         .aomDropTarget(model.isTargeted, radius: AOMRadius.panel)
         .aomFloatingSurface(.panel)
         .quickLookPreview($model.quickLookURL, in: model.quickLookURLs)
+        // A file may have been moved or deleted since.
+        .onHover { inside in if inside { model.readFacts(of: store.items) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Drop Shelf, \(FilesShelfPanelController.count(store.items.count))")
     }
@@ -974,7 +1053,7 @@ struct FilesShelfView: View {
                         .aomText(AOMFont.title, AOMColor.textSecondary)
                 } else {
                     ForEach(Array(store.items.prefix(3).enumerated().reversed()), id: \.element.id) { index, item in
-                        Image(nsImage: FilesIcons.icon(item.path))
+                        Image(nsImage: model.facts.icon(item))
                             .resizable()
                             .frame(width: 28, height: 28)
                             .offset(x: CGFloat(index) * 4, y: CGFloat(-index) * 3)
@@ -1073,7 +1152,11 @@ struct FilesShelfView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(store.items) { item in row(item).id(item.id) }
+                        ForEach(store.items) { item in
+                            FilesShelfRow(item: item, file: model.facts[item], icon: model.facts.icon(item),
+                                          selected: model.selection.contains(item.id), controller: controller)
+                                .id(item.id)
+                        }
                     }
                     .padding(.vertical, AOMSpace.x1)
                     .padding(.horizontal, AOMSpace.x1)
@@ -1084,111 +1167,6 @@ struct FilesShelfView: View {
             }
             .frame(maxHeight: .infinity)
         }
-    }
-
-    // 7.38: the row's content and its menu are methods of their own; as one
-    // method the row took 0.31 s to type-check.
-    private func row(_ item: FilesShelfItem) -> some View {
-        let selected = model.selection.contains(item.id)
-        let exists = item.exists
-        return shelfRowContent(item, selected: selected, exists: exists)
-            .onHover { inside in
-                if inside { hoveredItem = item.id } else if hoveredItem == item.id { hoveredItem = nil }
-            }
-            .contentShape(Rectangle())
-            .background { FilesFileDragSource(urls: { controller.dragURLs(from: item) }, onEnd: { controller.dragEnded(delivered: $0) }) }
-            .onTapGesture {
-                // One tap handler: a second click of a double-click opens, so a
-                // single click selects at once instead of waiting.
-                if NSApp.currentEvent?.clickCount == 2, item.exists { FilesFileActions.open([item.url]) }
-                else { controller.select(item, modifiers: NSEvent.modifierFlags) }
-            }
-            .help(item.path)
-            .contextMenu { shelfRowMenu(item, exists: exists) }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(item.name)
-            .accessibilityValue([item.isPinned ? "Pinned" : "", selected ? "Selected" : "", exists ? "" : "Original missing"]
-                .filter { !$0.isEmpty }.joined(separator: ", "))
-            .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
-            // 7.40: select and open without the pointer (both were click-only).
-            .accessibilityAction(.default) { controller.select(item, modifiers: []) }
-            .accessibilityActions { shelfRowMenu(item, exists: exists) }
-    }
-
-    private func shelfRowContent(_ item: FilesShelfItem, selected: Bool, exists: Bool) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            if exists {
-                Image(nsImage: FilesIcons.icon(item.path))
-                    .resizable().interpolation(.high)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-            } else {
-                Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(selected ? Color.white : AOMColor.warningText)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(item.name)
-                    .aomText(AOMFont.body, selected ? Color.white : AOMColor.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(exists ? FilesShelfView.detail(item) : "Original missing")
-                    .font(AOMFont.caption)
-                    .foregroundStyle(selected ? Color.white.opacity(0.85) : (exists ? AOMColor.textGuide : AOMColor.warningText))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            Spacer(minLength: 0)
-            if selected || hoveredItem == item.id {
-                rowButtons(item, exists: exists)
-            } else if item.isPinned {
-                Image(systemName: "pin.fill").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, AOMSpace.x2)
-        .frame(height: Self.rowHeight)
-        .background {
-            RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                .fill(selected ? AOMColor.selection : .clear)
-        }
-    }
-
-    private func rowButtons(_ item: FilesShelfItem, exists: Bool) -> some View {
-        HStack(spacing: 0) {
-            AOMIconButton(item.isPinned ? "pin.slash" : "pin", label: item.isPinned ? "Unpin" : "Pin") {
-                store.toggleItemPin(item.id)
-            }
-            AOMIconButton("eye", label: "Quick Look") {
-                guard item.exists else { return }
-                model.selection = [item.id]
-                controller.quickLook()
-            }.disabled(!exists)
-            AOMIconButton("minus.circle", label: "Remove from Shelf") { controller.remove([item.id]) }
-        }
-        .fixedSize()
-        .background(AOMColor.raised, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-    }
-
-    @ViewBuilder
-    private func shelfRowMenu(_ item: FilesShelfItem, exists: Bool) -> some View {
-        Button(item.isPinned ? "Unpin" : "Pin") { store.toggleItemPin(item.id) }
-        Button("Open") { if item.exists { FilesFileActions.open([item.url]) } }.disabled(!exists)
-        Button("Quick Look") { model.selection = [item.id]; controller.quickLook() }.disabled(!exists)
-        Button("Show in Finder") { FilesFileActions.reveal([item.url]) }.disabled(!exists)
-        Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
-        CopyPathAsMenu([item.url])
-        if item.url.pathExtension.lowercased() == "zip" {
-            Button("Extract Files…") { AOMFileToolsLauncher.openZip(item.url) }.disabled(!exists)
-        }
-        Divider()
-        Button(item.received ? "Remove from Shelf…" : "Remove from Shelf", role: .destructive) { controller.remove([item.id]) }
-    }
-
-    static func detail(_ item: FilesShelfItem) -> String {
-        let folder = FilesPath.abbreviated((item.path as NSString).deletingLastPathComponent)
-        if item.received { return "Received \(AOMRelativeTime.string(item.added).lowercased())" }
-        return folder
     }
 
     private func progressRow(_ text: String) -> some View {
@@ -1231,7 +1209,8 @@ struct FilesShelfView: View {
 
     private var actions: some View {
         let empty = store.items.isEmpty
-        let urls = controller.targetURLs
+        let targets = controller.knownTargets
+        let urls = targets.map(\.url)
         return HStack(spacing: AOMSpace.x1) {
             AOMIconButton("dot.radiowaves.left.and.right", label: "AirDrop") { controller.airDrop() }
                 .disabled(empty)
@@ -1261,10 +1240,7 @@ struct FilesShelfView: View {
                 // 7.5 (Codex F03, F07, F08): the selection (or the whole shelf) opened in a tool.
                 let pdfs = urls.filter { $0.pathExtension.lowercased() == "pdf" }
                 let zips = urls.filter { $0.pathExtension.lowercased() == "zip" }
-                let folders = urls.filter {
-                    let values = try? $0.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
-                    return values?.isDirectory == true && values?.isPackage != true
-                }
+                let folders = targets.filter { model.facts[$0].isFolder }.map(\.url)
                 // 7.29 (DeepSeek R1, R3, R4): the new tools from the same menu.
                 let archives = urls.filter { AOMArchive.isArchive($0) }
                 let media = urls.filter { MediaConverter.kind(of: $0) != nil }
@@ -1298,6 +1274,120 @@ struct FilesShelfView: View {
         }
         .padding(.horizontal, AOMSpace.x2)
         .frame(height: 52)
+    }
+}
+
+/// One file on the shelf. It alone is drawn again when the pointer passes it.
+private struct FilesShelfRow: View {
+    let item: FilesShelfItem
+    let file: FilesShelfFacts.File
+    let icon: NSImage
+    let selected: Bool
+    let controller: FilesShelfPanelController
+    @State private var isHovering = false
+
+    // 7.38: the row's content and its menu are methods of their own; as one
+    // method the row took 0.31 s to type-check.
+    var body: some View {
+        content
+            .onHover { isHovering = $0 }
+            .contentShape(Rectangle())
+            .background { FilesFileDragSource(urls: { controller.dragURLs(from: item) }, onEnd: { controller.dragEnded(delivered: $0) }) }
+            .onTapGesture {
+                // One tap handler: a second click of a double-click opens, so a
+                // single click selects at once instead of waiting.
+                if NSApp.currentEvent?.clickCount == 2, item.exists { FilesFileActions.open([item.url]) }
+                else { controller.select(item, modifiers: NSEvent.modifierFlags) }
+            }
+            .help(item.path)
+            .contextMenu { menu }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(file.name)
+            .accessibilityValue([item.isPinned ? "Pinned" : "", selected ? "Selected" : "", exists ? "" : "Original missing"]
+                .filter { !$0.isEmpty }.joined(separator: ", "))
+            .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
+            // 7.40: select and open without the pointer (both were click-only).
+            .accessibilityAction(.default) { controller.select(item, modifiers: []) }
+            .accessibilityActions { menu }
+    }
+
+    private var exists: Bool { file.exists }
+
+    private var content: some View {
+        HStack(spacing: AOMSpace.x2) {
+            if exists {
+                Image(nsImage: icon)
+                    .resizable().interpolation(.high)
+                    .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(selected ? Color.white : AOMColor.warningText)
+                    .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(file.name)
+                    .aomText(AOMFont.body, selected ? Color.white : AOMColor.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(exists ? item.detail : "Original missing")
+                    .font(AOMFont.caption)
+                    .foregroundStyle(selected ? Color.white.opacity(0.85) : (exists ? AOMColor.textGuide : AOMColor.warningText))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+            if selected || isHovering {
+                buttons
+            } else if item.isPinned {
+                Image(systemName: "pin.fill").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, AOMSpace.x2)
+        .frame(height: FilesShelfView.rowHeight)
+        .background {
+            RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                .fill(selected ? AOMColor.selection : .clear)
+        }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 0) {
+            AOMIconButton(item.isPinned ? "pin.slash" : "pin", label: item.isPinned ? "Unpin" : "Pin") {
+                controller.store.toggleItemPin(item.id)
+            }
+            AOMIconButton("eye", label: "Quick Look") {
+                guard item.exists else { return }
+                controller.model.selection = [item.id]
+                controller.quickLook()
+            }.disabled(!exists)
+            AOMIconButton("minus.circle", label: "Remove from Shelf") { controller.remove([item.id]) }
+        }
+        .fixedSize()
+        .background(AOMColor.raised, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button(item.isPinned ? "Unpin" : "Pin") { controller.store.toggleItemPin(item.id) }
+        Button("Open") { if item.exists { FilesFileActions.open([item.url]) } }.disabled(!exists)
+        Button("Quick Look") { controller.model.selection = [item.id]; controller.quickLook() }.disabled(!exists)
+        Button("Show in Finder") { FilesFileActions.reveal([item.url]) }.disabled(!exists)
+        Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
+        CopyPathAsMenu([item.url])
+        if item.url.pathExtension.lowercased() == "zip" {
+            Button("Extract Files…") { AOMFileToolsLauncher.openZip(item.url) }.disabled(!exists)
+        }
+        Divider()
+        Button(item.received ? "Remove from Shelf…" : "Remove from Shelf", role: .destructive) { controller.remove([item.id]) }
+    }
+}
+
+extension FilesShelfItem {
+    /// Where the file is, or when AOM received it.
+    var detail: String {
+        if received { return "Received \(AOMRelativeTime.string(added).lowercased())" }
+        return FilesPath.abbreviated((path as NSString).deletingLastPathComponent)
     }
 }
 

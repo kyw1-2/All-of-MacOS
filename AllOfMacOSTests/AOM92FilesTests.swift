@@ -523,4 +523,18 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(made.value, [0, 5])
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "5")
     }
+
+    /// 10-13: a row shows what was read of its file, away from the main thread.
+    func testTheShelfsFilesAreReadTogether() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("In"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("a".utf8).write(to: folder.appendingPathComponent("a.txt"))
+        let items = ["a.txt", "In", "gone.pdf"].map { FilesShelfItem(path: folder.appendingPathComponent($0).path, added: Date()) }
+        let facts = await FilesShelfFacts.read(items.map(\.path))
+        XCTAssertEqual(items.map { facts[$0].exists }, [true, true, false])
+        XCTAssertEqual(items.map { facts[$0].isFolder }, [false, true, false])
+        XCTAssertEqual(facts[items[2]].name, "gone.pdf")
+        XCTAssertTrue(FilesShelfFacts()[items[2]].exists, "until it was read")
+    }
 }
