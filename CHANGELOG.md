@@ -70,6 +70,7 @@
 - A Smart Rule refuses a pattern that could take forever, such as (a+)+$, and says why. Rules run on every copy, and one like it could freeze AOM.
 - Paste runbooks that couldn’t be opened, with a locked keychain for instance, are no longer replaced by the next one you save.
 - Text Actions, dictation and Paste String no longer stop AOM while a large picture on the clipboard is copied aside: past 16 MB the text is typed instead.
+- With Text Actions on, moving a window or a scroll bar no longer sends ⌘C to ChatGPT or, with “Use Copy”, to any app.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

@@ -290,7 +290,8 @@ final class TextActionsController {
             finalBounds: bounds, pointer: pointer, verifiedTextTarget: verifiedTextTarget,
             directTextSelection: TextActionsGate.textRoles.contains(read?.attributes.role ?? ""))
         let mayCopy = TextActionsGate.mayUseCopyFallback(automatic: automatic, gesture: gesture,
-            bundleID: app.bundleIdentifier, verifiedTextTarget: verifiedTextTarget) &&
+            bundleID: app.bundleIdentifier, verifiedTextTarget: verifiedTextTarget,
+            startedOnText: before?.isTextTarget == true, startRole: before?.role, optedIn: settings.readsWithCopy) &&
             TextActionsGate.mayReadWithCopy(read?.attributes, settings: settings, automatic: automatic, environment: environment)
         let blocked = read.map { TextActionsGate.isBlocked($0.attributes) } ?? false
         // An unselected native table at mouse-down is ambiguous, not a

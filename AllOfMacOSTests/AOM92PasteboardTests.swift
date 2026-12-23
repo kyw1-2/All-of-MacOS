@@ -26,4 +26,20 @@ final class AOM92PasteboardTests: XCTestCase {
         XCTAssertTrue(whole.restore(to: other))
         XCTAssertEqual(PasteboardSnapshot.capture(other), whole)
     }
+
+    func testOnlyADragThatBeganOnTextPressesCopy() {
+        func mayCopy(_ gesture: TextSelectionMonitor.Gesture.Kind?, automatic: Bool = true, text: Bool = false, role: String? = "AXWindow",
+                     optedIn: Bool = false) -> Bool {
+            TextActionsGate.mayUseCopyFallback(automatic: automatic, gesture: gesture, bundleID: "com.openai.codex",
+                                               startedOnText: text, startRole: role, optedIn: optedIn)
+        }
+        XCTAssertFalse(mayCopy(.drag), "a window was moved")
+        XCTAssertFalse(mayCopy(.drag, role: "AXScrollBar", optedIn: true))
+        XCTAssertTrue(mayCopy(.drag, text: true, role: "AXStaticText"))
+        XCTAssertFalse(mayCopy(.drag, role: nil), "the app doesn't say, and nobody asked for Copy")
+        XCTAssertTrue(mayCopy(.drag, role: nil, optedIn: true))
+        XCTAssertTrue(mayCopy(.keyboard))
+        XCTAssertTrue(mayCopy(nil, automatic: false), "the shortcut asks by hand")
+        XCTAssertFalse(mayCopy(.doubleClick, text: true))
+    }
 }

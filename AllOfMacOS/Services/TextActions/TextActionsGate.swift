@@ -77,10 +77,23 @@ enum TextActionsGate {
 
     /// Click recovery is restricted to a known host and a verified text hit.
     /// Neither a bare gesture nor an unreadable/blocked AX tree is evidence.
+    ///
+    /// 9.2: a drag has to have begun on text, too. One that moved a window or
+    /// a scroll bar pressed ⌘C in the app and copied the clipboard aside.
+    /// `startRole`: what the press landed on; nil when the app doesn't say,
+    /// which is what the option for such apps is for (`optedIn`).
     static func mayUseCopyFallback(automatic: Bool, gesture: TextSelectionMonitor.Gesture.Kind?,
-                                   bundleID: String? = nil, verifiedTextTarget: Bool = false) -> Bool {
-        guard automatic, gesture == .doubleClick || gesture == .tripleClick else { return true }
-        return verifiedTextTarget && (bundleID.map { selectionCopyRecoveryHosts.contains($0.lowercased()) } ?? false)
+                                   bundleID: String? = nil, verifiedTextTarget: Bool = false,
+                                   startedOnText: Bool = false, startRole: String? = nil, optedIn: Bool = false) -> Bool {
+        guard automatic else { return true }
+        switch gesture {
+        case .doubleClick, .tripleClick:
+            return verifiedTextTarget && (bundleID.map { selectionCopyRecoveryHosts.contains($0.lowercased()) } ?? false)
+        case .drag:
+            return startedOnText || verifiedTextTarget || (optedIn && startRole == nil)
+        default:
+            return true
+        }
     }
 
     static func containsSelection(_ bounds: CGRect?, pointer: CGPoint?) -> Bool {
