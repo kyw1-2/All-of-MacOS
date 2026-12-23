@@ -5,6 +5,10 @@ import Darwin
 /// inode. Polling checks every 30 s while the parent is armed, and backs off
 /// from 1 s to 30 s while the parent watch is unavailable (8.19).
 /// All callbacks run on main, and stop cancels every source before release.
+///
+/// 9.2 (re-review 11-21): a change is the file being another one, another size
+/// or written anew, and is told once writing rests. A new permission or tag
+/// counted too, and a log being written was told of four times a second.
 public final class ResilientFileWatcher {
     private let path: String
     private let onChange: () -> Void
@@ -13,6 +17,13 @@ public final class ResilientFileWatcher {
     private var timer: Timer?
     private var signature: Signature?
     private var active = false
+    /// A change waits for half a second without another one; a file written to
+    /// all the time is told of every five seconds.
+    static let settle: TimeInterval = 0.5
+    static let longestWait: TimeInterval = 5
+    private var firstChange: TimeInterval?
+    private var lastChange: TimeInterval = 0
+    private var telling: DispatchWorkItem?
     private struct Signature: Equatable {
         var inode: UInt64
         var size: UInt64
@@ -25,6 +36,7 @@ public final class ResilientFileWatcher {
     }
     public func stop() {
         active = false; timer?.invalidate(); timer = nil
+        telling?.cancel(); telling = nil; firstChange = nil
         fileSource?.cancel(); fileSource = nil; parentSource?.cancel(); parentSource = nil
     }
     deinit { stop() }
@@ -63,7 +75,7 @@ public final class ResilientFileWatcher {
             if !source.data.isDisjoint(with: [.delete, .rename]) {
                 self.fileSource?.cancel(); self.fileSource = nil
             }
-            self.signature = self.currentSignature(); self.onChange(); self.armFile(); self.updatePollingTimer()
+            self.look(); self.armFile(); self.updatePollingTimer()
         }
     }
     private func armParent() {
@@ -76,13 +88,42 @@ public final class ResilientFileWatcher {
     }
     private func reconcile() {
         guard active else { return }
-        let next = currentSignature()
-        if next != signature {
-            let replaced = next?.inode != signature?.inode
-            signature = next
-            if replaced { fileSource?.cancel(); fileSource = nil }
-            onChange()
-        }
+        let inode = signature?.inode
+        if look(), signature?.inode != inode { fileSource?.cancel(); fileSource = nil }
         armFile(); armParent(); updatePollingTimer()
+    }
+
+    /// True when the file isn't what it was.
+    @discardableResult private func look() -> Bool {
+        let next = currentSignature()
+        guard next != signature else { return false }
+        signature = next
+        lastChange = ProcessInfo.processInfo.systemUptime
+        if firstChange == nil {
+            firstChange = lastChange
+            tell(after: Self.settle)
+        }
+        return true
+    }
+
+    private func tell(after delay: TimeInterval) {
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.active, let first = self.firstChange else { return }
+            if let rest = Self.wait(first: first, last: self.lastChange, now: ProcessInfo.processInfo.systemUptime) {
+                self.tell(after: rest)
+            } else {
+                self.telling = nil
+                self.firstChange = nil
+                self.onChange()
+            }
+        }
+        telling = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Pure: how much longer a change waits; nil when it is told now.
+    static func wait(first: TimeInterval, last: TimeInterval, now: TimeInterval) -> TimeInterval? {
+        let rest = min(last + settle, first + longestWait) - now
+        return rest > 0.005 ? rest : nil
     }
 }

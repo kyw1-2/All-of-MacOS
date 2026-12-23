@@ -435,4 +435,38 @@ final class AOM92InputTests: XCTestCase {
         night.firstDate = at(5, 12, 0)
         XCTAssertEqual(often(night, after: friday), at(5, 0, 0), "the part of a night after midnight")
     }
+
+    // MARK: Re-review 11-21
+
+    /// A file's change is told once writing rests, and a new permission isn't one.
+    @MainActor func testAFileChangeIsToldOnceWritingRests() async throws {
+        XCTAssertEqual(ResilientFileWatcher.wait(first: 10, last: 10, now: 10), 0.5)
+        XCTAssertNil(ResilientFileWatcher.wait(first: 10, last: 10, now: 10.5))
+        XCTAssertEqual(try XCTUnwrap(ResilientFileWatcher.wait(first: 10, last: 14.875, now: 14.875)), 0.125, accuracy: 0.001)
+        XCTAssertNil(ResilientFileWatcher.wait(first: 10, last: 15, now: 15), "a log written to all the time is told of too")
+
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("AOM92-watched-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("a".utf8).write(to: file)
+        var told = 0
+        let watcher = ResilientFileWatcher(path: file.path) { told += 1 }
+        watcher.start()
+        defer { watcher.stop() }
+        func waitForTold(_ count: Int) async throws {
+            let end = Date().addingTimeInterval(10)
+            while told < count, Date() < end { try await Task.sleep(nanoseconds: 20_000_000) }
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        try await Task.sleep(nanoseconds: 800_000_000)
+        XCTAssertEqual(told, 0, "a permission isn't a change")
+        let handle = try FileHandle(forWritingTo: file)
+        for _ in 0..<20 { handle.seekToEndOfFile(); handle.write(Data("more".utf8)) }
+        try handle.close()
+        try await waitForTold(1)
+        try await Task.sleep(nanoseconds: 800_000_000)
+        XCTAssertEqual(told, 1, "many writes, one change")
+        try Data("saved anew".utf8).write(to: file, options: .atomic)
+        try await waitForTold(2)
+        XCTAssertEqual(told, 2, "an editor's save replaces the file")
+    }
 }

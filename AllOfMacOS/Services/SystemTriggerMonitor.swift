@@ -112,9 +112,6 @@ final class SystemTriggerMonitor {
     private var hover = ScreenHoverRecognizer(zones: [])
     /// The dwell a wake is planned for already.
     private var hoverWake: TimeInterval?
-    private var lastFileFire: [String: TimeInterval] = [:]
-    /// Minimum gap between firings for one watched path (editors write several times per save).
-    static let fileDebounce: TimeInterval = 0.25
 
     init(provider: SystemSignalProvider = LiveSystemSignalProvider(),
          screenFrames: @escaping () -> [CGRect] = { AOMScreenCoords.screenFrames },
@@ -206,11 +203,6 @@ final class SystemTriggerMonitor {
             let seed = WorkflowVariables.value(name) == value ? nil : WorkflowVariables.value(name)
             guard tracker.variableChanged(name: name, value: value, seed: seed) else { return }
             fireMatching { if case .variableChanged(let wanted) = $0 { return wanted.isEmpty || wanted == name }; return false }
-        case .fileChanged(let path):
-            let now = clock()
-            if let last = lastFileFire[path], now - last < Self.fileDebounce { return }
-            lastFileFire[path] = now
-            fireMatching { SystemSignalMatcher.matches($0, signal) }
         case .pointer(let point):
             hover.move(to: point, screens: screenFrames(), now: clock())
             pollHover()
@@ -263,7 +255,7 @@ final class SystemTriggerMonitor {
     /// Everything but the clock, which goes on while automations are edited.
     private func stopSources() {
         provider.stop()
-        hoverWake = nil; hover.reset(); tracker.reset(); lastFileFire.removeAll()
+        hoverWake = nil; hover.reset(); tracker.reset()
         AOMPowerSourceMonitor.shared.remove(powerSource); powerSource = nil
         observers.forEach { NotificationCenter.default.removeObserver($0); DistributedNotificationCenter.default().removeObserver($0) }
         observers.removeAll()
