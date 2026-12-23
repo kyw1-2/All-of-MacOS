@@ -61,6 +61,7 @@
 - The panel's Volume tile hears of the volume when it changes. It read every audio device every two seconds, and once more each time the page was drawn.
 - The hue and contrast sliders in Settings › Appearance move their two previews as you drag, and AOM's windows once, when you let go. Each step used to save the theme and redraw every window.
 - The island never asks where the pointer is. macOS says when the pointer comes to it; while only a coding agent is at work it isn't followed at all, and a click opens the island.
+- A preview you detached from the clipboard and closed lets go of its picture and its web page.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

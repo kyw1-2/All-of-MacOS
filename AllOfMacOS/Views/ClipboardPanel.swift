@@ -88,6 +88,16 @@ final class ClipboardPanelController {
         window.sharingType = ClipboardPreferences.shared.showInScreenCapture ? .readOnly : .none
         window.contentView = NSHostingView(rootView: ClipboardDetachedPreview(entry: entry, store: store))
         window.center(); detachedPreview?.close(); detachedPreview = window
+        // 9.2: a closed preview goes, with its picture, its web page and the
+        // store it watched. It stayed until the next one was detached.
+        let closing = AOMLocked<NSObjectProtocol?>(nil)
+        closing.value = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self, weak window] _ in
+            MainActor.assumeIsolated {
+                if let observer = closing.value { NotificationCenter.default.removeObserver(observer) }
+                window?.contentView = nil
+                if let self, self.detachedPreview === window { self.detachedPreview = nil }
+            }
+        }
         hideImmediately(); window.makeKeyAndOrderFront(nil)
     }
 
