@@ -248,6 +248,20 @@ struct RecordingExportEditor: View {
             .accessibilityElement(children: .contain)
     }
 
+    /// Rows that can be hundreds, the shortcuts typed in a recording or the
+    /// ranges left after cutting silences. 9.2: eight show at once, the rest
+    /// scroll, and only those in view are made; they were all made, two text
+    /// fields each, whenever any value of the editor changed.
+    @ViewBuilder
+    private func longList<Rows: View>(_ count: Int, @ViewBuilder rows: () -> Rows) -> some View {
+        if count <= Self.listRows { rows() } else {
+            ScrollView { LazyVStack(spacing: 0) { rows() } }
+                .scrollIndicators(.aomQuiet)
+                .frame(height: CGFloat(Self.listRows) * AOMSize.rowStandard)
+        }
+    }
+    private static let listRows = 8
+
     /// A slider row: its title, a slider that takes the free width and,
     /// when it helps, the value it sets.
     private func sliderRow<V: BinaryFloatingPoint>(_ title: String, value: Binding<V>, in range: ClosedRange<V>,
@@ -334,20 +348,22 @@ struct RecordingExportEditor: View {
                     Button("Save Project") { saveProject(explicit: true) }
                 }
             }
-            ForEach(Array(clips.enumerated()), id: \.element.id) { index, clip in
-                cardRow {
-                    Text("\(index + 1). \(Self.clock(clip.start)) → \(Self.clock(clip.end))")
-                        .font(AOMFont.body.monospacedDigit()).foregroundStyle(AOMColor.text)
-                    Spacer()
-                    AOMIconButton("arrow.up", label: "Move Range Up") { clips.swapAt(index, index - 1); saveProject() }
-                        .disabled(index == 0)
-                    AOMIconButton("arrow.down", label: "Move Range Down") { clips.swapAt(index, index + 1); saveProject() }
-                        .disabled(index + 1 == clips.count)
-                    // Splits where the player stands (3.3 split at the Zoom
-                    // "At" value instead).
-                    Button("Split at Playhead") { split(clipAt: index) }
-                        .help("Split this range where the preview's playhead is")
-                    AOMIconButton("trash", label: "Remove Range", role: .destructive) { clips.remove(at: index); saveProject() }
+            longList(clips.count) {
+                ForEach(Array(clips.enumerated()), id: \.element.id) { index, clip in
+                    cardRow {
+                        Text("\(index + 1). \(Self.clock(clip.start)) → \(Self.clock(clip.end))")
+                            .font(AOMFont.body.monospacedDigit()).foregroundStyle(AOMColor.text)
+                        Spacer()
+                        AOMIconButton("arrow.up", label: "Move Range Up") { clips.swapAt(index, index - 1); saveProject() }
+                            .disabled(index == 0)
+                        AOMIconButton("arrow.down", label: "Move Range Down") { clips.swapAt(index, index + 1); saveProject() }
+                            .disabled(index + 1 == clips.count)
+                        // Splits where the player stands (3.3 split at the Zoom
+                        // "At" value instead).
+                        Button("Split at Playhead") { split(clipAt: index) }
+                            .help("Split this range where the preview's playhead is")
+                        AOMIconButton("trash", label: "Remove Range", role: .destructive) { clips.remove(at: index); saveProject() }
+                    }
                 }
             }
         }
@@ -616,14 +632,16 @@ struct RecordingExportEditor: View {
                 }
             }
             .disabled(!showKeys)
-            ForEach($keyEvents) { $key in
-                cardRow {
-                    Text(key.label).font(AOMFont.body).foregroundStyle(AOMColor.text)
-                        .frame(width: AOMFeatureSize.editorRowTitle, alignment: .leading)
-                    TextField("Time", value: $key.time, format: .number).frame(width: AOMFeatureSize.numberField)
-                    TextField("Duration", value: $key.duration, format: .number).frame(width: AOMFeatureSize.numberField)
-                    Spacer()
-                    Button("Delete") { keyEvents.removeAll { $0.id == key.id } }
+            longList(keyEvents.count) {
+                ForEach($keyEvents) { $key in
+                    cardRow {
+                        Text(key.label).font(AOMFont.body).foregroundStyle(AOMColor.text)
+                            .frame(width: AOMFeatureSize.editorRowTitle, alignment: .leading)
+                        TextField("Time", value: $key.time, format: .number).frame(width: AOMFeatureSize.numberField)
+                        TextField("Duration", value: $key.duration, format: .number).frame(width: AOMFeatureSize.numberField)
+                        Spacer()
+                        Button("Delete") { keyEvents.removeAll { $0.id == key.id } }
+                    }
                 }
             }
         }
