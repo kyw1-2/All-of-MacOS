@@ -51,10 +51,19 @@ final class ClickHintsOverlayView: NSView {
     // Not flipped: the root layer stays bottom-up like the window, and only
     // `canvas` flips (a flipped root would mirror the whole tree).
 
-    /// Adds or updates the pill for `target` at `frame` (view points, top-left).
-    func setPill(_ target: Int, frame: CGRect, image: CGImage?, scale: CGFloat, halo: CGColor?) {
+    /// Several changes at once, and without moving there. 9.2 (re-review
+    /// 07-23): each pill was a transaction of its own, up to a thousand of
+    /// them when the hints come up.
+    static func change(_ changes: () -> Void) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        changes()
+        CATransaction.commit()
+    }
+
+    /// Adds or updates the pill for `target` at `frame` (view points,
+    /// top-left), inside `change`.
+    func setPill(_ target: Int, frame: CGRect, image: CGImage?, scale: CGFloat, halo: CGColor?) {
         let pill = pills[target] ?? {
             let layer = CALayer()
             layer.contentsGravity = .resize
@@ -75,21 +84,16 @@ final class ClickHintsOverlayView: NSView {
         } else {
             pill.shadowOpacity = 0
         }
-        CATransaction.commit()
     }
 
+    /// Inside `change`, as `setPill`.
     func setVisible(_ target: Int, _ visible: Bool) {
         guard let pill = pills[target], pill.isHidden == visible else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
         pill.isHidden = !visible
-        CATransaction.commit()
     }
 
-    /// The search capsule; nil hides it.
+    /// The search capsule; nil hides it. Inside `change`, as `setPill`.
     func setSearch(image: CGImage?, frame: CGRect, scale: CGFloat, halo: CGColor?) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
         searchLayer.isHidden = image == nil
         searchLayer.contents = image
         searchLayer.contentsScale = scale
@@ -104,17 +108,12 @@ final class ClickHintsOverlayView: NSView {
         } else {
             searchLayer.shadowOpacity = 0
         }
-        CATransaction.commit()
     }
 
     override func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        canvas.frame = bounds
-        CATransaction.commit()
+        Self.change { canvas.frame = bounds }
     }
-
 }
 
 /// The search capsule: "Search  sav  · 3", drawn like a pill.
@@ -176,12 +175,23 @@ final class ClickHintsSession {
     private var panelOrigins: [UInt32: CGPoint] = [:]
     private var keyDisplay: UInt32?
     private var searchFrame: CGRect = .zero
-    private var shownState: [Int: String] = [:]
-    private var imageCache: [String: CGImage] = [:]
+    private var shownState: [Int: PillState] = [:]
+    private var imageCache: [PillPicture: CGImage] = [:]
     private var translator: ClickHintsLayoutTranslator?
     private var monitors: [Any] = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var finished = false
+
+    private struct PillState: Hashable {
+        let typed: Int
+        let highlighted: Bool
+    }
+
+    private struct PillPicture: Hashable {
+        let label: String
+        let state: PillState
+        let scale: CGFloat
+    }
 
     init(targets: [ClickHintsTarget], pid: pid_t, windowFrame: CGRect?, alphabet: ClickHintsAlphabet,
          size: ClickHintsSize, startsInSearch: Bool, restore: (() -> Void)?) {
@@ -252,15 +262,17 @@ final class ClickHintsSession {
         displays.first { $0.id == display }?.scale ?? 2
     }
 
-    private func image(label: String, typed: Int, highlighted: Bool, scale: CGFloat) -> CGImage? {
-        let key = "\(label)|\(typed)|\(highlighted)|\(scale)"
+    private func image(label: String, state: PillState, scale: CGFloat) -> CGImage? {
+        let key = PillPicture(label: label, state: state, scale: scale)
         if let cached = imageCache[key] { return cached }
-        let made = ClickHintsPillRenderer.image(label: label, typed: typed, highlighted: highlighted, style: style, scale: scale)
+        let made = ClickHintsPillRenderer.image(label: label, typed: state.typed, highlighted: state.highlighted, style: style, scale: scale)
         imageCache[key] = made
         return made
     }
 
-    private func redraw() {
+    private func redraw() { ClickHintsOverlayView.change { drawPills() } }
+
+    private func drawPills() {
         let visible = Set(state.matches)
         let typed = state.mode == .labels ? state.typed.count : 0
         let highlighted = state.highlightedTarget
@@ -269,14 +281,13 @@ final class ClickHintsSession {
                   let origin = panelOrigins[placed.displayID] else { continue }
             let isVisible = visible.contains(index)
             if isVisible {
-                let isHighlighted = highlighted == index
-                let signature = "\(typed)|\(isHighlighted)"
-                if shownState[index] != signature {
+                let now = PillState(typed: typed, highlighted: highlighted == index)
+                if shownState[index] != now {
                     let scale = scale(of: placed.displayID)
                     let frame = placed.frame.offsetBy(dx: -origin.x, dy: -origin.y)
-                    view.setPill(index, frame: frame, image: image(label: labels[index], typed: typed, highlighted: isHighlighted, scale: scale),
+                    view.setPill(index, frame: frame, image: image(label: labels[index], state: now, scale: scale),
                                  scale: scale, halo: style.halo)
-                    shownState[index] = signature
+                    shownState[index] = now
                 }
             }
             view.setVisible(index, isVisible)

@@ -233,4 +233,53 @@ final class AOM92InputTests: XCTestCase {
             XCTAssertEqual(DrawingRecognizer.bestMatch(stroke.points, among: triggers)?.name, template.name)
         }
     }
+
+    func testHintNamesAreReadOnlyForASearch() {
+        var read = 0
+        func names() -> [String] {
+            read += 1
+            return ["저장", "Cancel", "Save As…"]
+        }
+        var hints = ClickHintsInputState(labels: ["f", "j", "d"], searchTexts: names())
+        XCTAssertEqual(hints.handle(.character("j"), modifiers: []), .act(target: 1, kind: ClickHintsClickKind(modifiers: [])))
+        XCTAssertEqual(hints.handle(.character("/"), modifiers: []), .updated)
+        XCTAssertEqual(hints.matches, [0, 1, 2])
+        XCTAssertEqual(read, 0)
+        for (letter, matches) in [("w", [0]), ("j", [0])] as [(Character, [Int])] {
+            XCTAssertEqual(hints.handle(.character(letter), modifiers: []), .updated)
+            XCTAssertEqual(hints.matches, matches, "the 2-Set keys of 저장")
+        }
+        _ = hints.handle(.backspace, modifiers: [])
+        _ = hints.handle(.backspace, modifiers: [])
+        _ = hints.handle(.character("a"), modifiers: [])
+        XCTAssertEqual(hints.matches, [1, 2])
+        XCTAssertEqual(read, 1)
+    }
+
+    /// The room a hint takes is what its letters take when they are typeset.
+    func testAHintIsAsWideAsItsLetters() throws {
+        let style = ClickHintsPillStyle.resolve(dark: false, increasedContrast: false, size: .large, accent: .systemBlue)
+        for label in ["fj", "wmw", "ili", "10"] {
+            let typeset = NSAttributedString(string: label.uppercased(), attributes: [.font: style.font, .kern: ClickHintsPillRenderer.kern])
+            let size = ClickHintsPillRenderer.size(for: label, style: style)
+            XCTAssertEqual(size.width, max(style.height, typeset.size().width + style.padding * 2), accuracy: 1.5, label)
+            for typed in 0...1 {
+                let picture = try XCTUnwrap(ClickHintsPillRenderer.image(label: label, typed: typed, highlighted: false, style: style, scale: 2))
+                XCTAssertEqual(CGSize(width: picture.width, height: picture.height), CGSize(width: size.width * 2, height: size.height * 2))
+            }
+        }
+        func blue(_ typed: Int, highlighted: Bool = false) throws -> Int {
+            let picture = try XCTUnwrap(ClickHintsPillRenderer.image(label: "fj", typed: typed, highlighted: highlighted, style: style, scale: 2))
+            let pixels = NSBitmapImageRep(cgImage: picture)
+            var count = 0
+            for x in 0..<picture.width {
+                guard let color = pixels.colorAt(x: x, y: 4)?.usingColorSpace(.sRGB) else { continue }
+                if color.alphaComponent > 0.9, color.blueComponent > color.redComponent + 0.3 { count += 1 }
+            }
+            return count
+        }
+        XCTAssertEqual(try blue(0), 0)
+        XCTAssertGreaterThan(try blue(1), 4, "the letter typed is marked")
+        XCTAssertGreaterThan(try blue(0, highlighted: true), try blue(1))
+    }
 }

@@ -40,7 +40,11 @@ public struct ClickHintsInputState {
 
     /// Labels by target index.
     public let labels: [String]
-    private let searchForms: [[String]]
+    private let searchTexts: () -> [String]
+    /// The names as they are searched, made with the first letter of a
+    /// search. 9.2 (re-review 07-23): they were made for every hint, up to a
+    /// thousand, each time hints came up, also when only a label was typed.
+    private lazy var searchForms: [[String]] = searchTexts().map(ClickHintsSearch.forms(of:))
     private let alphabet: Set<Character>
 
     public private(set) var mode: Mode
@@ -53,9 +57,9 @@ public struct ClickHintsInputState {
     /// Position of the highlighted match in search mode.
     public private(set) var highlight = 0
 
-    public init(labels: [String], searchTexts: [String], startsInSearch: Bool = false) {
+    public init(labels: [String], searchTexts: @autoclosure @escaping () -> [String], startsInSearch: Bool = false) {
         self.labels = labels.map { $0.lowercased() }
-        searchForms = searchTexts.map(ClickHintsSearch.forms(of:))
+        self.searchTexts = searchTexts
         alphabet = Set(self.labels.joined())
         mode = startsInSearch ? .search : .labels
         matches = Array(labels.indices)
@@ -162,9 +166,10 @@ public struct ClickHintsInputState {
     }
 
     private mutating func refreshSearch() {
-        matches = query.isEmpty ? Array(labels.indices)
-            : labels.indices.filter { index in searchForms[index].contains { $0.contains(query) } }
         highlight = 0
+        guard !query.isEmpty else { matches = Array(labels.indices); return }
+        let forms = searchForms, query = query
+        matches = labels.indices.filter { index in forms[index].contains { $0.contains(query) } }
     }
 }
 
