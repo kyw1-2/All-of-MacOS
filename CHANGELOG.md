@@ -64,6 +64,7 @@
 - A preview you detached from the clipboard and closed lets go of its picture and its web page.
 - A clipboard picture that comes back into view is shown from memory. Its file was read, decrypted and checked first each time, and a list’s 32 point marks kept 600 pixel pictures.
 - A timed pause of the clipboard ends at its time, also when the Mac slept in between, and no longer redraws the panel, the shelf and the Clipboard page every second until then.
+- A copied picture without any text is looked through once for the clipboard’s search, not four or five times.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

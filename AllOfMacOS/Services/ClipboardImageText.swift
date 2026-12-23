@@ -50,7 +50,9 @@ enum ClipboardImageText {
     }
 
     static func recognize(_ image: CGImage, maximumLength: Int = 100_000) async -> Recognition? {
-        guard let result = try? await TextRecognitionService.recognize(image, options: indexingOptions) else { return nil }
+        var options = indexingOptions
+        options.trustsNothingFound = true
+        guard let result = try? await TextRecognitionService.recognize(image, options: options) else { return nil }
         return projectRecognition(result, maximumLength: maximumLength)
     }
 

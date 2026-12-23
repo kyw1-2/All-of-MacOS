@@ -23,6 +23,11 @@ struct TextRecognitionOptions: Hashable {
     /// user's own languages. The multi-pass voting pipeline only runs when
     /// that pass is empty, low-confidence or sees a script it cannot read.
     var prefersSpeed = true
+    /// 9.2: the instant pass's word is enough when it sees no text at all.
+    /// For indexing: most copied pictures have none, and each took every pass
+    /// there is to find that out. Someone who asks for the text of a place
+    /// gets them all.
+    var trustsNothingFound = false
 
     static func fromSettings(_ settings: TextCaptureSettings = .shared, keepsLineBreaks: Bool? = nil) -> Self {
         var options = TextRecognitionOptions()

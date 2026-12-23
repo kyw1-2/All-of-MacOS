@@ -202,6 +202,12 @@ enum TextRecognitionEngine {
         return groups.allSatisfy { $0 == leadGroup || $0 == .latin }
     }
 
+    /// Whether a pass found nothing in a picture large enough for it: a small
+    /// one is worth a second look at a larger size.
+    static func seesNothing(_ pass: OCRPass, imageHeight: Int) -> Bool {
+        pass.observations.isEmpty && upscaleFactor(for: pass, imageHeight: imageHeight) == nil
+    }
+
     /// One accurate pass (two when the text is tiny). Returns nil when the
     /// full multi-pass pipeline should decide instead.
     static func fastRecognize(_ image: CGImage, priority: [String],
@@ -212,6 +218,14 @@ enum TextRecognitionEngine {
         var passLanguages = languages
         var pass = try await visionPass(image, label: "fast", group: nil, languages: languages,
                                         autoDetect: true, options: options)
+        if options.trustsNothingFound, seesNothing(pass, imageHeight: image.height) {
+            // Light text on dark is the one thing that pass misses.
+            guard options.preprocesses, TextCaptureImageTools.meanLuminance(image) < 0.45,
+                  let negative = TextCaptureImageTools.invert(image) else { return .empty(CGSize(width: image.width, height: image.height)) }
+            let inverted = try await visionPass(negative, label: "fast inverted", group: nil, languages: languages,
+                                                autoDetect: true, options: options)
+            return inverted.observations.isEmpty ? .empty(CGSize(width: image.width, height: image.height)) : nil
+        }
         // One non-Latin script that the lead language does not read (Korean
         // text under an English-first system) gets a single re-read led by
         // that script's language — still two passes, not a dozen.
