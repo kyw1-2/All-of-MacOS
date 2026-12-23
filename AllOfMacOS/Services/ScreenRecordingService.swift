@@ -8,9 +8,6 @@ import Carbon
 import Foundation
 @preconcurrency import ScreenCaptureKit
 import SwiftUI
-import os
-
-private let recordingLog = AOMApp.log("recording")
 
 /// Captures each intersecting display into a shared, pause-aware movie timeline.
 @MainActor
@@ -20,20 +17,13 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     @Published private(set) var isPaused = false
     @Published private(set) var elapsedSeconds = 0
     private var streams: [SCStream] = []
-    private var displayRects: [ObjectIdentifier: CGRect] = [:]
-    private var frames: [ObjectIdentifier: CIImage] = [:]
-    private var writer: AVAssetWriter?
-    private var videoInput: AVAssetWriterInput?
-    private var pixelAdaptor: AVAssetWriterInputPixelBufferAdaptor?
-    private var audioInput: AVAssetWriterInput?
-    private var microphoneInput: AVAssetWriterInput?
+    private var movie: RecordingPipeline.Movie?
+    private var cameraMovie: RecordingPipeline.Camera?
+    private var pipeline: RecordingPipeline?
+    /// The same for the capture's queues, which hand over what comes.
+    private nonisolated let feed = AOMLocked<RecordingPipeline?>(nil)
     private var outputURL: URL?
-    private var firstSampleTime: CMTime?
-    private var lastVideoTime: CMTime?
-    private var firstImage: CGImage?
     private var recordingRect = CGRect.zero
-    private var timer: Timer?
-    private var isSessionStarted = false
     private var isStarting = false
     private var isStopping = false
     private var recordedScale: CGFloat = 1
@@ -44,7 +34,6 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     /// ScreenCaptureKit draws the system pointer into this take.
     private var capturesSystemPointer = false
     private var gifFPS = 10
-    private var outputSize = CGSize.zero
     /// Free space required on the save volume before a take starts.
     nonisolated static let minimumFreeBytes: Int64 = 2_000_000_000
     private var cursorSampler: Timer?
@@ -67,15 +56,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     private var loggedSidecarFailure: String?
     /// Why ScreenCaptureKit or the writer ended the take early, if it did.
     private var interruption: String?
-    private var pauseStarted: CMTime?
-    private var pausedDuration = CMTime.zero
-    private var acceptAudioAfter = CMTime.zero
     private var camera: RecordingCameraSource?
-    private var cameraImage: CIImage?
-    private var cameraWriter: AVAssetWriter?
-    private var cameraInput: AVAssetWriterInput?
-    private var cameraAdaptor: AVAssetWriterInputPixelBufferAdaptor?
-    private var cameraStarted = false
     private var clickEvents: [AOMClickEvent] = []
     private var keyEvents: [AOMKeystrokeEvent] = []
     private var clickMonitor: Any?
@@ -87,22 +68,6 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     private var localClickMonitor: Any?
     private var keyMonitor: Any?
     private var localKeyMonitor: Any?
-    /// 7.27: one context per recording, released with the session (it held
-    /// its Metal texture pool for the app's lifetime).
-    private var sessionContext: CIContext?
-    private var ciContext: CIContext {
-        if let sessionContext { return sessionContext }
-        let context = CIContext(options: [.cacheIntermediates: false])
-        sessionContext = context
-        return context
-    }
-    /// 7.27: frames are rendered and appended here, not on the main thread,
-    /// so a 4K/60 fps take no longer stalls AOM's UI and gestures.
-    private let renderQueue = DispatchQueue(label: "com.kyw.allofmacos.recording.render", qos: .userInitiated)
-    private var rendersInFlight = 0
-    private var firstImageRequested = false
-    private let recordingQueue = DispatchQueue(label: "com.kyw.allofmacos.screen-recording", qos: .userInitiated)
-    private let audioQueue = DispatchQueue(label: "com.kyw.allofmacos.screen-recording-audio", qos: .userInitiated)
 
     private override init() { super.init() }
 
@@ -260,15 +225,11 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         if wantsComputer { systemTrack = try audioTrack() }
         if wantsMic { micTrack = try audioTrack() }
         guard writer.startWriting() else { throw writer.error ?? CaptureError.captureFailed("Could not start recording.") }
-        self.writer = writer
-        videoInput = video; pixelAdaptor = adaptor
-        audioInput = systemTrack; microphoneInput = micTrack
+        let movie = RecordingPipeline.Movie(writer: writer, video: video, pictures: adaptor, sound: systemTrack, microphone: micTrack)
+        self.movie = movie
         outputURL = url; recordingRect = globalRect; recordedScale = effectiveScale
-        outputSize = CGSize(width: width, height: height)
-        firstSampleTime = nil; lastVideoTime = nil; firstImage = nil
-        pausedDuration = .zero; pauseStarted = nil; isPaused = false; acceptAudioAfter = .zero
-        isSessionStarted = false; elapsedSeconds = 0
-        frames.removeAll(); displayRects.removeAll(); cursorSamples.removeAll(); clickEvents.removeAll(); keyEvents.removeAll()
+        isPaused = false; elapsedSeconds = 0
+        cursorSamples.removeAll(); clickEvents.removeAll(); keyEvents.removeAll()
         activityEvents.removeAll(); lastActivityAt.removeAll()
         inputEventsOverflowed = false; loggedSidecarFailure = nil; interruption = nil
         journal = AOMCursorJournal(movie: url); journaled = (-1, 0, 0, 0)
@@ -282,11 +243,16 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 cameraInput.expectsMediaDataInRealTime = true
                 guard cameraWriter.canAdd(cameraInput) else { throw CaptureError.captureFailed("Cannot save editable camera track.") }
                 cameraWriter.add(cameraInput)
-                self.cameraAdaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: cameraInput, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 640, kCVPixelBufferHeightKey as String: 640, kCVPixelBufferIOSurfacePropertiesKey as String: [:]])
+                let cameraAdaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: cameraInput, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 640, kCVPixelBufferHeightKey as String: 640, kCVPixelBufferIOSurfacePropertiesKey as String: [:]])
                 guard cameraWriter.startWriting() else { throw cameraWriter.error ?? CaptureError.captureFailed("Cannot start camera track.") }
-                self.cameraWriter = cameraWriter; self.cameraInput = cameraInput; cameraStarted = false
+                cameraMovie = RecordingPipeline.Camera(writer: cameraWriter, video: cameraInput, pictures: cameraAdaptor)
+            }
+            let pipeline = RecordingPipeline(movie: movie, camera: cameraMovie, size: CGSize(width: width, height: height)) { [weak self] in self?.heard($0) }
+            self.pipeline = pipeline
+            feed.value = pipeline
+            if CaptureSettings.recordingCameraOverlay {
                 let camera = RecordingCameraSource()
-                camera.onFrame = { [weak self] image in self?.cameraImage = image }
+                camera.onFrame = { pipeline.take(camera: $0) }
                 try await camera.start()
                 self.camera = camera
                 if RecordingCameraBubble.shared.isVisible { RecordingCameraBubble.shared.attach(camera.captureSession) }
@@ -305,9 +271,13 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                         $0.owningApplication?.processID == processID
                     })
                 let config = SCStreamConfiguration()
-                config.sourceRect = piece.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
-                config.width = max(2, Int(piece.width * effectiveScale))
-                config.height = max(2, Int(piece.height * effectiveScale))
+                // One display that fills the movie gives it its pictures as
+                // they are: cut to the even size the encoder takes.
+                let fills = displays.count == 1 && piece == globalRect
+                let source = fills ? CGRect(x: piece.minX, y: piece.minY, width: CGFloat(width) / effectiveScale, height: CGFloat(height) / effectiveScale) : piece
+                config.sourceRect = source.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+                config.width = fills ? width : max(2, Int(piece.width * effectiveScale))
+                config.height = fills ? height : max(2, Int(piece.height * effectiveScale))
                 config.showsCursor = capturesSystemPointer
                 if #available(macOS 15.0, *) {
                     config.showMouseClicks = false // Editable local click events are rendered in Studio.
@@ -318,20 +288,25 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                     }
                 }
                 config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(CaptureSettings.recordingFPS))
-                config.queueDepth = 6; config.pixelFormat = kCVPixelFormatType_32BGRA
+                // The movie takes the pictures as they are and holds a few.
+                config.queueDepth = 8; config.pixelFormat = kCVPixelFormatType_32BGRA
+                config.colorSpaceName = CGColorSpace.sRGB
                 config.captureResolution = .best
                 config.capturesAudio = wantsComputer && index == 0
                 config.sampleRate = 48_000; config.channelCount = 2
                 config.excludesCurrentProcessAudio = true
                 let stream = SCStream(filter: filter, configuration: config, delegate: self)
-                try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: recordingQueue)
+                try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: pipeline.screenQueue)
                 if index == 0 {
-                    if wantsComputer { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: audioQueue) }
+                    if wantsComputer { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: pipeline.soundQueue) }
                     if wantsMic, #available(macOS 15.0, *) {
-                        try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: audioQueue)
+                        try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: pipeline.soundQueue)
                     }
                 }
-                streams.append(stream); displayRects[ObjectIdentifier(stream)] = piece
+                streams.append(stream)
+                pipeline.expect(stream, at: fills ? CGRect(x: 0, y: 0, width: width, height: height)
+                    : CGRect(x: (piece.minX - globalRect.minX) * effectiveScale, y: (globalRect.maxY - piece.maxY) * effectiveScale,
+                             width: piece.width * effectiveScale, height: piece.height * effectiveScale))
                 try await stream.startCapture()
             }
             isRecording = true
@@ -339,15 +314,16 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             RecordingFocus.engage()
             startCursorSampling()
             startClickMonitoring()
-            startTimer(); ScreenRecordingBarController.shared.show()
+            // A picture each tick of its own clock, menus and sliders or not.
+            pipeline.start(framesPerSecond: CaptureSettings.recordingFPS); ScreenRecordingBarController.shared.show()
             if ownApp != nil {
                 ScreenRecordingBarController.shared.showRegionBorder(globalRect)
             }
             GestureHUD.shared.show(title: "Recording Started", detail: "\(Int(globalRect.width)) × \(Int(globalRect.height))")
         } catch {
             for stream in streams { try? await stream.stopCapture() }
-            await drainRenders() // 7.27.1: no append racing the cancel
-            writer.cancelWriting(); cameraWriter?.cancelWriting(); try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url)); try? FileManager.default.removeItem(at: AOMCursorTrack.sidecarURL(for: url)); try? FileManager.default.removeItem(at: url)
+            await pipeline?.finish() // 7.27.1: no append racing the cancel
+            writer.cancelWriting(); cameraMovie?.writer.cancelWriting(); try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url)); try? FileManager.default.removeItem(at: AOMCursorTrack.sidecarURL(for: url)); try? FileManager.default.removeItem(at: url)
             AOMCursorJournal.remove(for: url)
             RecordingRecovery.remove(url); clearSession()
             throw error
@@ -364,21 +340,15 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
 
     func togglePause() {
         guard isRecording, !isStopping else { return }
-        if isPaused {
-            if let start = pauseStarted {
-                pausedDuration = CMTimeAdd(pausedDuration, CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()), start))
-            }
-            pauseStarted = nil; isPaused = false; acceptAudioAfter = CMClockGetTime(CMClockGetHostTimeClock())
-        } else {
-            pauseStarted = CMClockGetTime(CMClockGetHostTimeClock()); isPaused = true
-        }
+        if isPaused { pipeline?.resume() } else { pipeline?.pause() }
+        isPaused.toggle()
     }
 
     func stopRecording() async throws -> URL? {
         guard isRecording, !isStopping else { return nil }
         isStopping = true
         defer { isStopping = false }
-        isRecording = false; stopTimer(); stopCursorSampling(); stopOverlays()
+        isRecording = false; pipeline?.close(); stopCursorSampling(); stopOverlays()
         RecordingFocus.release()
         let bubblePlacement = RecordingCameraBubble.shared.placement(recording: recordingRect)
         RecordingCameraBubble.shared.hide()
@@ -388,18 +358,19 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         HUDPresenter.shared.setCaptureSuppressed(false, source: .recording)
         // After the last frame, so the icons coming back are never recorded.
         RecordingDesktopIcons.shared.restore()
-        await drainRenders()
-        guard let writer, let url = outputURL else { clearSession(); return nil }
-        videoInput?.markAsFinished(); audioInput?.markAsFinished(); microphoneInput?.markAsFinished()
-        let hasFrames = isSessionStarted
-        let needsMix = audioInput != nil && microphoneInput != nil
-        let thumb = firstImage ?? Self.makeFallbackThumbnail(size: recordingRect.size)
+        await pipeline?.finish()
+        guard let movie, let url = outputURL else { clearSession(); return nil }
+        let writer = movie.writer
+        movie.video.markAsFinished(); movie.sound?.markAsFinished(); movie.microphone?.markAsFinished()
+        let hasFrames = pipeline?.hasPictures == true
+        let needsMix = movie.sound != nil && movie.microphone != nil
+        let thumb = pipeline?.thumbnail ?? Self.makeFallbackThumbnail(size: recordingRect.size)
         let rect = recordingRect; let scale = recordedScale; let points = cursorSamples.points
         let telemetry = currentTrack(points: points)
         let overflowed = inputEventsOverflowed
         let interruption = self.interruption
-        let cameraWriter = cameraWriter
-        cameraInput?.markAsFinished()
+        let cameraWriter = cameraMovie?.writer
+        cameraMovie?.video.markAsFinished()
         if cameraWriter?.status == .writing { await cameraWriter?.finishWriting() }
         let wantsGIF = outputGIF; let animationFPS = gifFPS
         let wantsRipples = CaptureSettings.recordingClickIndicators
@@ -531,8 +502,9 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         if releasesFocus { RecordingFocus.release() }
         if restoresDesktopIcons { RecordingDesktopIcons.shared.restore() }
         RecordingCameraBubble.shared.hide()
-        stopTimer(); stopCursorSampling(); stopOverlays(); ScreenRecordingBarController.shared.hide()
-        let activeStreams = streams; let writer = writer; let cameraWriter = cameraWriter; let url = outputURL
+        pipeline?.close(); stopCursorSampling(); stopOverlays(); ScreenRecordingBarController.shared.hide()
+        let activeStreams = streams; let writer = movie?.writer; let cameraWriter = cameraMovie?.writer; let url = outputURL
+        let pipeline = pipeline
         clearSession()
         let sidecarQueue = sidecarQueue
         Task {
@@ -543,7 +515,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             HUDPresenter.shared.setCaptureSuppressed(false, source: .recording)
             // 7.27.1: frames already on the render queue finish before the
             // writers are cancelled (they were appended to a cancelled writer).
-            await drainRenders()
+            await pipeline?.finish()
             writer?.cancelWriting(); cameraWriter?.cancelWriting()
             if let url {
                 try? FileManager.default.removeItem(at: url); try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url))
@@ -593,31 +565,20 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         interruption = "The Mac went to sleep."
         Task { _ = try? await stopRecording() }
         let end = Date().addingTimeInterval(20)
-        while writer != nil, Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
+        while movie != nil, Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
     }
 
     private func clearSession() {
         letSleep()
-        stopOverlays(); stopTimer(); stopCursorSampling()
-        streams.removeAll(); frames.removeAll(); displayRects.removeAll()
-        cameraWriter = nil; cameraInput = nil; cameraAdaptor = nil; cameraStarted = false
-        writer = nil; videoInput = nil; pixelAdaptor = nil; audioInput = nil; microphoneInput = nil
-        outputURL = nil; isSessionStarted = false; isPaused = false
-        firstSampleTime = nil; lastVideoTime = nil; cursorSamples.removeAll()
-        // 7.27: a 4K/5K thumbnail, up to 120,000 input events and the GPU
-        // caches stayed in the singleton until the next recording.
-        firstImage = nil; firstImageRequested = false; rendersInFlight = 0
+        stopOverlays(); stopCursorSampling()
+        streams.removeAll()
+        feed.value = nil; pipeline = nil; movie = nil; cameraMovie = nil
+        outputURL = nil; isPaused = false
+        cursorSamples.removeAll()
+        // 7.27: up to 120,000 input events stayed until the next recording.
         clickEvents.removeAll(keepingCapacity: false); keyEvents.removeAll(keepingCapacity: false)
         activityEvents.removeAll(keepingCapacity: false)
         journal = nil
-        sessionContext?.clearCaches(); sessionContext = nil
-    }
-
-    /// Waits until every frame handed to the render queue is appended.
-    private func drainRenders() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            renderQueue.async { continuation.resume() }
-        }
     }
 
     nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
@@ -639,122 +600,27 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                   let raw = attachments.first?[SCStreamFrameInfo.status.rawValue as CFString] as? Int,
                   SCFrameStatus(rawValue: raw) == .complete else { return }
         }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.streams.contains(where: { $0 === stream }),
-                  self.isRecording || self.isStarting, !self.isStopping else { return }
-            let sourcePTS = CMSampleBufferGetPresentationTimeStamp(buffer)
-            let pts = CMTimeSubtract(sourcePTS, self.pausedDuration)
-            if type == .screen {
-                guard let pixel = CMSampleBufferGetImageBuffer(buffer) else { return }
-                self.frames[ObjectIdentifier(stream)] = CIImage(cvImageBuffer: pixel)
-            } else {
-                guard !self.isPaused, sourcePTS >= self.acceptAudioAfter, self.isSessionStarted, let start = self.firstSampleTime, pts >= start else { return }
-                let input: AVAssetWriterInput?
-                if #available(macOS 15.0, *), type == .microphone { input = self.microphoneInput }
-                else { input = self.audioInput }
-                guard let input, input.isReadyForMoreMediaData,
-                      let adjusted = Self.adjustedAudio(buffer, subtracting: self.pausedDuration) else { return }
-                if !input.append(adjusted) {
-                    let reason = self.writer?.error?.localizedDescription ?? "unknown"
-                    recordingLog.error("Audio error: \(reason, privacy: .public)")
-                }
-            }
+        guard let pipeline = feed.value else { return }
+        if type == .screen {
+            if let picture = CMSampleBufferGetImageBuffer(buffer) { pipeline.take(picture, from: stream) }
+        } else if #available(macOS 15.0, *), type == .microphone {
+            pipeline.take(buffer, fromMicrophone: true)
+        } else {
+            pipeline.take(buffer, fromMicrophone: false)
         }
     }
 
-    private func appendVideoFrame(at hostTime: CMTime) {
-        guard isRecording, !isPaused, !isStopping, frames.count == displayRects.count,
-              !frames.isEmpty, let writer, writer.status == .writing else { return }
-        let pts = CMTimeSubtract(hostTime, pausedDuration)
-        if !isSessionStarted {
-            writer.startSession(atSourceTime: pts)
-            firstSampleTime = pts; isSessionStarted = true
-            if let cameraWriter, cameraWriter.status == .writing {
-                cameraWriter.startSession(atSourceTime: pts); cameraStarted = true
-            }
+    private func heard(_ news: RecordingPipeline.News) {
+        guard isRecording, !isStopping else { return }
+        switch news {
+        case .elapsed(let seconds):
+            elapsedSeconds = seconds
+            if outputGIF, seconds >= 120 { Task { _ = try? await stopRecording() } }
+        case .failed(let reason):
+            // Stop and say why; the fragments stay recoverable.
+            interruption = "The movie writer failed: \(reason)."
+            Task { _ = try? await stopRecording() }
         }
-        guard videoInput?.isReadyForMoreMediaData == true,
-              let adaptor = pixelAdaptor, let pool = adaptor.pixelBufferPool else { return }
-        if let previous = lastVideoTime, pts <= previous { return }
-        // A frame still rendering means the encoder is behind: drop this one
-        // rather than queue frames without bound.
-        guard rendersInFlight < 2 else { return }
-        var destination: CVPixelBuffer?
-        guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &destination) == kCVReturnSuccess,
-              let destination else { return }
-        let canvas = compositedFrame()
-        let context = ciContext
-        var camera: (image: CIImage, writer: AVAssetWriter, input: AVAssetWriterInput,
-                     adaptor: AVAssetWriterInputPixelBufferAdaptor, pool: CVPixelBufferPool)?
-        if let image = cameraImage, image.extent.width > 0, image.extent.height > 0,
-           let cameraWriter, cameraWriter.status == .writing {
-            if !cameraStarted { cameraWriter.startSession(atSourceTime: pts); cameraStarted = true }
-            if let cameraInput, cameraInput.isReadyForMoreMediaData, let adaptor = cameraAdaptor, let pool = adaptor.pixelBufferPool {
-                camera = (image, cameraWriter, cameraInput, adaptor, pool)
-            }
-        }
-        guard let videoInput else { return }
-        let wantsFirstImage = firstImage == nil && !firstImageRequested
-        if wantsFirstImage { firstImageRequested = true }
-        lastVideoTime = pts
-        rendersInFlight += 1
-        renderQueue.async { [weak self] in
-            context.render(canvas, to: destination)
-            // 7.27.1: readiness and the writer's state are checked again here,
-            // just before the append; up to two frames are queued, and the
-            // first one's append can leave the input not ready for the second.
-            if let camera, camera.writer.status == .writing, camera.input.isReadyForMoreMediaData {
-                var cameraPixel: CVPixelBuffer?
-                if CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, camera.pool, &cameraPixel) == kCVReturnSuccess, let cameraPixel {
-                    let image = camera.image
-                    let factor = max(640 / image.extent.width, 640 / image.extent.height)
-                    let scaled = image.transformed(by: CGAffineTransform(scaleX: factor, y: factor))
-                    let centered = scaled.transformed(by: CGAffineTransform(translationX: 320 - scaled.extent.midX, y: 320 - scaled.extent.midY)).cropped(to: CGRect(x: 0, y: 0, width: 640, height: 640))
-                    context.render(centered, to: cameraPixel)
-                    _ = camera.adaptor.append(cameraPixel, withPresentationTime: pts)
-                }
-            }
-            let appended = writer.status == .writing && videoInput.isReadyForMoreMediaData
-                && adaptor.append(destination, withPresentationTime: pts)
-            let first = appended && wantsFirstImage ? context.createCGImage(canvas, from: canvas.extent) : nil
-            AOMMain.async {
-                guard let self else { return }
-                self.rendersInFlight = max(0, self.rendersInFlight - 1)
-                if let first, self.firstImage == nil { self.firstImage = first }
-                else if wantsFirstImage, first == nil { self.firstImageRequested = false }
-            }
-        }
-    }
-
-    private static func adjustedAudio(_ buffer: CMSampleBuffer, subtracting offset: CMTime) -> CMSampleBuffer? {
-        var count = 0
-        guard CMSampleBufferGetSampleTimingInfoArray(buffer, entryCount: 0, arrayToFill: nil, entriesNeededOut: &count) == noErr else { return nil }
-        var timing = Array(repeating: CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: .invalid, decodeTimeStamp: .invalid), count: count)
-        guard CMSampleBufferGetSampleTimingInfoArray(buffer, entryCount: count, arrayToFill: &timing, entriesNeededOut: &count) == noErr else { return nil }
-        for index in timing.indices {
-            timing[index].presentationTimeStamp = CMTimeSubtract(timing[index].presentationTimeStamp, offset)
-            if timing[index].decodeTimeStamp.isValid { timing[index].decodeTimeStamp = CMTimeSubtract(timing[index].decodeTimeStamp, offset) }
-        }
-        var result: CMSampleBuffer?
-        guard CMSampleBufferCreateCopyWithNewTiming(allocator: kCFAllocatorDefault, sampleBuffer: buffer, sampleTimingEntryCount: count, sampleTimingArray: &timing, sampleBufferOut: &result) == noErr else { return nil }
-        return result
-    }
-
-    private func compositedFrame() -> CIImage {
-        let bounds = CGRect(origin: .zero, size: outputSize)
-        var canvas = CIImage(color: .black).cropped(to: bounds)
-        for (id, image) in frames {
-            guard let rect = displayRects[id] else { continue }
-            let target = CGRect(x: (rect.minX - recordingRect.minX) * recordedScale,
-                                y: (recordingRect.maxY - rect.maxY) * recordedScale,
-                                width: rect.width * recordedScale, height: rect.height * recordedScale)
-            let fitted = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
-                .transformed(by: CGAffineTransform(scaleX: target.width / image.extent.width, y: target.height / image.extent.height))
-                .transformed(by: CGAffineTransform(translationX: target.minX, y: target.minY))
-            canvas = fitted.cropped(to: target).composited(over: canvas)
-        }
-        // Camera and shortcuts remain independent editable tracks.
-        return canvas.cropped(to: bounds)
     }
 
     private func startKeyOverlay() {
@@ -837,9 +703,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     }
 
     private func recordingTime() -> Double? {
-        guard isRecording, !isPaused, let start = firstSampleTime else { return nil }
-        let time = CMTimeGetSeconds(CMTimeSubtract(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()), pausedDuration), start))
-        return time.isFinite && time >= 0 ? time : nil
+        isRecording && !isPaused ? pipeline?.time() : nil
     }
 
     private func startClickMonitoring() {
@@ -891,7 +755,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     }
 
     private func stopOverlays() {
-        camera?.stop(); camera = nil; cameraImage = nil
+        camera?.stop(); camera = nil
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
         if let localClickMonitor { NSEvent.removeMonitor(localClickMonitor); self.localClickMonitor = nil }
         if let activityMonitor { NSEvent.removeMonitor(activityMonitor); self.activityMonitor = nil }
@@ -917,12 +781,11 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         cursorSampler = sampler
     }
     private func sampleCursor() {
-        guard isRecording, !isPaused, let start = firstSampleTime else { return }
+        guard let seconds = recordingTime() else { return }
         let mouse = NSEvent.mouseLocation
         let sx = (mouse.x - recordingRect.minX) / recordingRect.width
         let sy = ((NSScreen.screens.first?.frame.maxY ?? 0) - mouse.y - recordingRect.minY) / recordingRect.height
-        let seconds = CMTimeGetSeconds(CMTimeSubtract(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()), pausedDuration), start))
-        guard sx.isFinite, sy.isFinite, seconds.isFinite, seconds >= 0 else { return }
+        guard sx.isFinite, sy.isFinite else { return }
         cursorSamples.append(AOMCursorPoint(time: seconds, x: Double(min(1, max(0, sx))), y: Double(min(1, max(0, sy))), visible: (0...1).contains(sx) && (0...1).contains(sy)))
     }
 
@@ -965,38 +828,6 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         cursorSampler?.invalidate(); cursorSampler = nil
         journalTimer?.invalidate(); journalTimer = nil
     }
-    private func startTimer() {
-        stopTimer()
-        // 9.2: in every mode of the run loop. A menu of AOM's, a slider or a
-        // scroll bar in use runs it in another one, and the movie stood still
-        // for as long, with the sound going on.
-        let frames = Timer(timeInterval: 1.0 / Double(CaptureSettings.recordingFPS), repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.isRecording, !self.isStopping, !self.isPaused else { return }
-                // A full disk or encoder failure used to stop writing silently
-                // while the REC bar kept counting. Stop and say why; the
-                // fragments stay recoverable.
-                if let writer = self.writer, writer.status == .failed, self.isRecording, !self.isStopping {
-                    self.interruption = "The movie writer failed: \(writer.error?.localizedDescription ?? "unknown error")."
-                    _ = try? await self.stopRecording()
-                    return
-                }
-                self.appendVideoFrame(at: CMClockGetTime(CMClockGetHostTimeClock()))
-                guard let start = self.firstSampleTime else { return }
-                let seconds = CMTimeGetSeconds(CMTimeSubtract(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()), self.pausedDuration), start))
-                if self.outputGIF && seconds >= 120 && !self.isStopping {
-                    Task { @MainActor in _ = try? await self.stopRecording() }
-                }
-                if seconds.isFinite {
-                    let elapsed = max(0, Int(seconds))
-                    if self.elapsedSeconds != elapsed { self.elapsedSeconds = elapsed }
-                }
-            }
-        }
-        RunLoop.main.add(frames, forMode: .common)
-        timer = frames
-    }
-    private func stopTimer() { timer?.invalidate(); timer = nil }
     private static func makeFallbackThumbnail(size: CGSize) -> CGImage {
         let context = AOMBitmap.context(width: 400, height: 240)!
         return context.makeImage()!

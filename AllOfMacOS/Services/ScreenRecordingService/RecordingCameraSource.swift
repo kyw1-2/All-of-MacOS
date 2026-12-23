@@ -15,7 +15,8 @@ final class RecordingCameraSource: NSObject, AVCaptureVideoDataOutputSampleBuffe
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.recording-camera")
     /// For the live preview bubble only; frames still arrive through `onFrame`.
     var captureSession: AVCaptureSession { session }
-    var onFrame: (@MainActor (CIImage) -> Void)?
+    /// Told on the camera's own queue; set before `start()`.
+    var onFrame: (@Sendable (CVPixelBuffer) -> Void)?
     func start() async throws {
         // The chosen camera when it is connected, else the system default.
         let chosen = RecordingInputDevice.chosen(CaptureSettings.recordingCameraID,
@@ -40,7 +41,6 @@ final class RecordingCameraSource: NSObject, AVCaptureVideoDataOutputSampleBuffe
     func stop() { queue.async { self.session.stopRunning() } }
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixel = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let image = CIImage(cvImageBuffer: pixel)
-        Task { @MainActor [weak self] in self?.onFrame?(image) }
+        onFrame?(pixel)
     }
 }
