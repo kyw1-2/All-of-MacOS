@@ -1140,7 +1140,7 @@ extension QuickCommandPalette {
         guard let target = session.target else { return [] }
         switch session.menu {
         case .ready(let snapshot):
-            let appIcon = target.bundleID.flatMap { session.icon(forBundleID: $0) }
+            let appIcon = target.bundleID.flatMap(AOMIconCache.app)
             return PaletteMenuSearch.results(snapshot.items, query: trimmed, limit: 8).map { item in
                 PaletteItem(id: "menu.\(item.id)", title: item.title, subtitle: item.path.joined(separator: " › "),
                             icon: "filemenu.and.selection", section: .menuItems, shortcut: item.shortcut,
@@ -1184,7 +1184,7 @@ extension QuickCommandPalette {
                                        GestureHUD.shared.show(title: "Copied", detail: PaletteLinkFormat.markdown(link))
                                    },
                                ],
-                               accessory: bookmark.profileName, image: session.icon(forBundleID: bookmark.browser.bundleID))
+                               accessory: bookmark.profileName, image: AOMIconCache.app(bookmark.browser.bundleID))
         }
         if session.safariAccess == .needsFullDiskAccess, trimmed.count >= 2 {
             items.append(PaletteItem(id: "bookmark.safari.permission", title: "Allow Full Disk Access to Search Safari Bookmarks",

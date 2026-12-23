@@ -30,7 +30,6 @@ final class PaletteSession: ObservableObject {
     /// Folder favorites whose folder isn't there any more, by path.
     @Published private(set) var goneFolders: Set<String> = []
     private var tasks: [Task<Void, Never>] = []
-    private var icons: [String: NSImage] = [:]
 
     /// The most recently active app other than AOM.
     static func previousApp() -> NSRunningApplication? {
@@ -67,7 +66,8 @@ final class PaletteSession: ObservableObject {
     func readSources() {
         guard tasks.isEmpty, !PresetManager.isUIPreview, !AOMSupportDirectory.isRunningTests else { return }
         if let target {
-            menu = .loading
+            // Shown again as it was, its menus stay until they are read again.
+            if menuSnapshot == nil { menu = .loading }
             let read = Task.detached(priority: .userInitiated) {
                 PaletteMenuIndex.shared.snapshot(pid: target.pid, appName: target.name, bundleID: target.bundleID,
                                                  version: target.version)
@@ -107,22 +107,6 @@ final class PaletteSession: ObservableObject {
     var menuSnapshot: PaletteMenuSnapshot? {
         if case .ready(let snapshot) = menu { return snapshot }
         return nil
-    }
-
-    /// The icon for a file or app, read once per opening.
-    func icon(forPath path: String) -> NSImage {
-        if let icon = icons[path] { return icon }
-        let icon = NSWorkspace.shared.icon(forFile: path)
-        icons[path] = icon
-        return icon
-    }
-
-    func icon(forBundleID bundleID: String) -> NSImage? {
-        if let icon = icons[bundleID] { return icon }
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
-        let icon = NSWorkspace.shared.icon(forFile: url.path)
-        icons[bundleID] = icon
-        return icon
     }
 
     // MARK: Actions (the palette has closed when these run)

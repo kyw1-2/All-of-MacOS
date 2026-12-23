@@ -505,10 +505,17 @@ extension QuickCommandPalette {
             finishInlineActionEditor(returnFocus: false)
             isFieldFocused = false
             isActionSearchFocused = false
+            // 9.2 (re-review 06-27): kept for a while as it was left, but
+            // nothing goes on reading for a launcher that nobody sees.
+            session.end()
+            recentFiles.stop()
             return
         }
         if showsActions { isActionSearchFocused = true }
-        if kept { sourcesChanged() }
+        if kept {
+            sourcesChanged()
+            if !isCollapsed { readSources() }
+        }
         guard let window = note.object as? AOMLauncherPanel, window.isKeyWindow, window.queryOwnsEditor else { return }
         guard LauncherKeyboardHandoff.canFocusQuery(
             searchable: navigation.current?.isSearchable != false, actions: showsActions,
@@ -680,7 +687,7 @@ extension QuickCommandPalette {
                                title: question.title, detail: question.message)
         case .uninstallReview?:
             guard let flow = screens.uninstall else { return nil }
-            let icon = session.icon(forPath: flow.app.path)
+            let icon = AOMIconCache.file(flow.app.path)
             switch flow.phase {
             case .checking:
                 return RouteHeader(symbol: "magnifyingglass", tint: AOMModule.systemTools.hue, title: "Checking \(flow.name)…",

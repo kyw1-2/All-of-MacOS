@@ -617,7 +617,7 @@ extension QuickCommandPalette {
                                 secondaries: [PaletteAction(title: "Copy Address", symbol: "link") {
                                     AOMPlainText.write(tab.url)
                                 }],
-                                image: session.icon(forBundleID: tab.browser.bundleID))
+                                image: AOMIconCache.app(tab.browser.bundleID))
             row.keywords = tab.url
             row.sendText = tab.url
             return row
@@ -642,7 +642,7 @@ extension QuickCommandPalette {
                                         GestureHUD.shared.show(title: "Couldn't Open \(item.title)", detail: "\(item.appName) didn't answer through Accessibility.")
                                     }
                                 },
-                                image: item.bundleID.flatMap { session.icon(forBundleID: $0) })
+                                image: item.bundleID.flatMap(AOMIconCache.app))
             row.keywords = [item.appName, item.bundleID ?? ""].joined(separator: " ")
             return row
         }

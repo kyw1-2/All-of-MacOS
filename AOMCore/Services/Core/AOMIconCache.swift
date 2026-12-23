@@ -30,6 +30,16 @@ public enum AOMIconCache {
         return image
     }
 
+    /// The icon of the app with this bundle ID, if it is installed.
+    public static func app(_ bundleID: String) -> NSImage? {
+        let key = "app:\(bundleID)" as NSString
+        if let cached = icons.object(forKey: key) { return cached }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        let image = file(url.path)
+        icons.setObject(image, forKey: key)
+        return image
+    }
+
     public static func thumbnail(forKey key: String) -> NSImage? { thumbnails.object(forKey: key as NSString) }
     public static func setThumbnail(_ image: NSImage, forKey key: String) { thumbnails.setObject(image, forKey: key as NSString) }
 
