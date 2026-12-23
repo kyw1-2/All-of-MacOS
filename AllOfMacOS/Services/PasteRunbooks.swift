@@ -151,11 +151,16 @@ final class PasteRunbookStore: ObservableObject {
     @Published var showsManager = false
 
     private let fileURL: URL?
+    private let decrypt: (Data) throws -> Data
+    /// Why the file couldn't be read. 9.2: nothing is written over it then;
+    /// the next change replaced every runbook in it with the new one alone.
+    private var unread: Error?
 
     convenience init() { self.init(fileURL: Self.defaultURL) }
 
-    init(fileURL: URL?) {
+    init(fileURL: URL?, decrypt: @escaping (Data) throws -> Data = ClipboardArchiveEncryption.decrypt) {
         self.fileURL = fileURL
+        self.decrypt = decrypt
         load()
     }
 
@@ -169,7 +174,7 @@ final class PasteRunbookStore: ObservableObject {
     @discardableResult
     func save(_ draft: PasteRunbookDraft) -> PasteRunbook? {
         let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, !draft.steps.isEmpty else { return nil }
+        guard !name.isEmpty, !draft.steps.isEmpty, mayChange() else { return nil }
         var steps = draft.steps
         for index in steps.indices {
             steps[index].label = steps[index].label.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -190,12 +195,13 @@ final class PasteRunbookStore: ObservableObject {
 
     /// Removes the template only. History items and a run in progress stay.
     func delete(_ id: UUID) {
+        guard mayChange() else { return }
         runbooks.removeAll { $0.id == id }
         persist()
     }
 
     func move(_ id: UUID, by offset: Int) {
-        guard let index = runbooks.firstIndex(where: { $0.id == id }) else { return }
+        guard mayChange(), let index = runbooks.firstIndex(where: { $0.id == id }) else { return }
         let target = index + offset
         guard runbooks.indices.contains(target) else { return }
         runbooks.swapAt(index, target)
@@ -209,14 +215,28 @@ final class PasteRunbookStore: ObservableObject {
     }
 
     private func load() {
-        guard let fileURL, let sealed = try? Data(contentsOf: fileURL) else { return }
+        guard let fileURL, FileManager.default.fileExists(atPath: fileURL.path) else { return }
         do {
-            let data = try ClipboardArchiveEncryption.decrypt(sealed)
+            let data = try decrypt(try Data(contentsOf: fileURL))
             runbooks = try JSONDecoder().decode([PasteRunbook].self, from: data)
+            unread = nil
+            lastError = nil
         } catch {
-            // The file stays as it is; nothing is overwritten until the next save.
+            unread = error
             lastError = "Runbooks could not be opened. \(error.localizedDescription)"
         }
+    }
+
+    /// Whether a change may be written. A file that couldn't be read is tried
+    /// again first: a locked keychain opens later. While it stays locked the
+    /// change is refused; a file that is damaged for good is moved aside.
+    private func mayChange() -> Bool {
+        guard unread != nil else { return true }
+        load()
+        guard let error = unread, let fileURL else { return true }
+        guard !ClipboardStore.isTransientStorageFailure(error), AOMAtomicFileStore.quarantine(fileURL) != nil else { return false }
+        unread = nil
+        return true
     }
 
     private func persist() {

@@ -75,6 +75,38 @@ final class AOM816Tests: XCTestCase {
         XCTAssertTrue(store.runbooks.isEmpty)
     }
 
+    /// 9.2 (re-review 04-4): runbooks that couldn't be read at launch were
+    /// replaced by the next one saved.
+    func testRunbooksThatCouldNotBeReadAreNotReplaced() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM816-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("runbooks-v1.encrypted")
+        let plain = try JSONEncoder().encode([PasteRunbook(name: "Kept", note: "", steps: [.init(label: "a", text: "1")])])
+        try plain.write(to: file)
+        let draft = PasteRunbookDraft(name: "New", steps: [.init(label: "b", text: "2")], leftOutSecrets: 0)
+
+        var locked = true
+        let store = PasteRunbookStore(fileURL: file) { data in
+            if locked { throw ClipboardArchiveEncryption.Failure.keychain(errSecInteractionNotAllowed) }
+            return data
+        }
+        XCTAssertTrue(store.runbooks.isEmpty)
+        XCTAssertNil(store.save(draft), "the keychain is locked: refused, not written over")
+        XCTAssertEqual(try Data(contentsOf: file), plain)
+        XCTAssertNotNil(store.lastError)
+        locked = false
+        XCTAssertNotNil(store.save(draft))
+        XCTAssertEqual(store.runbooks.map(\.name), ["Kept", "New"], "read again, then changed")
+
+        // Damaged for good: moved aside, so saving works again.
+        try Data("not a box".utf8).write(to: file)
+        let damaged = PasteRunbookStore(fileURL: file)
+        XCTAssertNotNil(damaged.save(draft))
+        XCTAssertEqual(damaged.runbooks.map(\.name), ["New"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.contains("unreadable") }.count, 1)
+    }
+
     func testRunbookCodableRoundTrip() throws {
         let runbook = PasteRunbook(name: "R", note: "n", steps: [.init(label: "a", text: "1", hint: "Tab")],
                                    created: Date(timeIntervalSinceReferenceDate: 1_000))
