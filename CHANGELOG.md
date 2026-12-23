@@ -409,6 +409,7 @@
 - An automation that runs finds itself at once among hundreds, where it looked through the list from the start three times.
 - Groups of automations with conditions hear from macOS when power or displays change, instead of looking each second of typing, and the list of open windows is read only while a group asks for one.
 - Fading touch trails take one trip to the main thread for each step instead of two.
+- An AI tool that asks for the apps with sound gets the list from one reading, not one for each app.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

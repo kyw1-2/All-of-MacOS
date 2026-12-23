@@ -203,17 +203,16 @@ enum AutomationMCP {
         return value
     }
 
+    /// An app as it is after a change.
     @available(macOS 14.2, *)
-    private static func audioSnapshot(_ state: AppAudioEngine.AppState) -> [String: Any] {
-        audioSnapshot(of: state.pid, fallback: state)
+    private static func audioSnapshot(of pid: pid_t) -> [String: Any] {
+        AppAudioEngine.shared.runningAudioApps().first { $0.pid == pid }.map(audioSnapshot) ?? ["pid": Int(pid)]
     }
 
     @available(macOS 14.2, *)
-    private static func audioSnapshot(of pid: pid_t, fallback: AppAudioEngine.AppState? = nil) -> [String: Any] {
-        let state = AppAudioEngine.shared.runningAudioApps().first(where: { $0.pid == pid }) ?? fallback
-        guard let state else { return ["pid": Int(pid)] }
+    private static func audioSnapshot(_ state: AppAudioEngine.AppState) -> [String: Any] {
         // 9.2: a stream to a HomePod has no transport, and was called silent.
-        let sound = AppAudioEngine.shared.session(pid: pid)?.capture?.activity
+        let sound = AppAudioEngine.shared.session(pid: state.pid)?.capture?.activity
         return [
             "pid": Int(state.pid),
             "name": state.name,
