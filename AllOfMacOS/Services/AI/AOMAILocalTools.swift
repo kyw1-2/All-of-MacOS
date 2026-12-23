@@ -688,11 +688,12 @@ enum AOMAILocalTools {
                 let chunk = handle.availableData
                 if chunk.isEmpty { break }
                 pending.append(chunk)
-                while let newline = pending.firstIndex(of: 10) {
-                    let line = String(decoding: pending[pending.startIndex..<newline], as: UTF8.self)
-                    pending.removeSubrange(pending.startIndex...newline)
-                    if !line.isEmpty { newest.add(line) }
+                var start = pending.startIndex
+                while let newline = pending[start...].firstIndex(of: 10) {
+                    if newline > start { newest.add(String(decoding: pending[start..<newline], as: UTF8.self)) }
+                    start = newline + 1
                 }
+                pending.removeSubrange(..<start)
             }
             if !pending.isEmpty { newest.add(String(decoding: pending, as: UTF8.self)) }
             reading.leave()
