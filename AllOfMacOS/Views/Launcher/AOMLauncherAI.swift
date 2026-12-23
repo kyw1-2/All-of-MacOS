@@ -439,7 +439,7 @@ struct AOMAITranscriptView: View {
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }}
-            .onChange(of: chat.messages.last?.text.count) { _, _ in proxy.scrollTo("ai.bottom", anchor: .bottom) }
+            .onChange(of: chat.messages.last?.text.utf8.count) { _, _ in proxy.scrollTo("ai.bottom", anchor: .bottom) }
             .onChange(of: chat.messages.count) { _, _ in proxy.scrollTo("ai.bottom", anchor: .bottom) }
             .onAppear { proxy.scrollTo("ai.bottom", anchor: .bottom) }
         }

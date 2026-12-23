@@ -110,8 +110,10 @@ final class PaletteAIChat: ObservableObject {
     private var task: Task<Void, Never>?
     private let agentSession = PaletteAgentSession()
     private var lastActivity = Date.distantPast
-    /// Tokens collected between two screen updates (one update per frame).
+    /// What came between two screen updates: more of the answer, or
+    /// (on-device) the whole of it so far.
     private var pending = ""
+    private var whole: String?
     private var flushScheduled = false
     static let idleReset: TimeInterval = 600
 
@@ -362,7 +364,7 @@ final class PaletteAIChat: ObservableObject {
                     guard let self, !Task.isCancelled else { return }
                     switch piece {
                     case .text(let delta): self.buffer(delta)
-                    case .snapshot(let full): self.flush(); self.setAnswer(full)
+                    case .snapshot(let full): self.whole = full; self.flushSoon()
                     case .thinking: self.setThinking(true)
                     case .notice(let notice): self.flush(); self.setNotice(notice)
                     case .used(let items): self.addUsed(items)
@@ -407,6 +409,10 @@ final class PaletteAIChat: ObservableObject {
 
     private func buffer(_ text: String) {
         pending += text
+        flushSoon()
+    }
+
+    private func flushSoon() {
         guard !flushScheduled else { return }
         flushScheduled = true
         // About one screen update per frame however fast tokens arrive.
@@ -417,17 +423,12 @@ final class PaletteAIChat: ObservableObject {
 
     private func flush() {
         flushScheduled = false
-        guard !pending.isEmpty else { return }
-        let text = pending
+        guard !pending.isEmpty || whole != nil else { return }
+        let text = pending, answer = whole
         pending = ""
+        whole = nil
         guard let index = messages.indices.last, messages[index].role == .assistant else { return }
-        messages[index].text += text
-        messages[index].thinking = false
-    }
-
-    private func setAnswer(_ text: String) {
-        guard let index = messages.indices.last, messages[index].role == .assistant else { return }
-        messages[index].text = text
+        if let answer { messages[index].text = answer + text } else { messages[index].text += text }
         messages[index].thinking = false
     }
 
