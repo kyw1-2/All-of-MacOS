@@ -50,6 +50,10 @@
 
 - The report keeps the days it read while its window is covered or minimized; each time it threw them away and read up to 89 files again. While days are being read it says so instead of showing a sum without them.
 
+**Files**
+
+- Convert Image keeps a portrait photo upright. It came out on its side.
+
 **Lighter**
 
 - Searching the clipboard looks for the words first and asks whether an item is a secret only where they were found, from what it already knows. With hidden secrets on, every letter used to read and scan the whole history again.

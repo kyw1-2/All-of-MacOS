@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -98,6 +99,22 @@ final class AOM73Tests: XCTestCase {
         XCTAssertEqual(first.lastPathComponent, "Photo-png 2.png")
         XCTAssertEqual(second.lastPathComponent, "Photo-png 3.png")
         XCTAssertFalse(try names().contains { $0.hasPrefix(".aom-convert-") }, "no temporary file is left")
+    }
+
+    /// 9.2 (re-review 08-3): only the pixels are written to the new file.
+    func testAPortraitPhotoStaysUprightWhenItIsConverted() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let source = folder.appendingPathComponent("Portrait.jpg")
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(source as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), [kCGImagePropertyOrientation: 6] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        for format in [MacMagicSystemToolService.ImageFormat.png, .jpeg, .webp] {
+            let converted = try MacMagicSystemToolService.shared.convertImage(url: source, to: format)
+            let read = try XCTUnwrap(CGImageSourceCreateWithURL(converted as CFURL, nil))
+            let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(read, 0, nil))
+            XCTAssertEqual([image.width, image.height], [20, 40], "\(format)")
+        }
     }
 
     // MARK: P0 — unreadable shelf and chats are kept

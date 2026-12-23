@@ -239,7 +239,7 @@ enum MediaConverter {
     /// records beside them was lost and a portrait iPhone photo came out on
     /// its side. ImageIO turns them here (the way AOM's other image paths
     /// read a file); an upright image is read as before.
-    private static func uprightImage(_ input: CGImageSource) -> CGImage? {
+    static func uprightImage(_ input: CGImageSource) -> CGImage? {
         let properties = CGImageSourceCopyPropertiesAtIndex(input, 0, nil) as? [CFString: Any]
         let orientation = (properties?[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
         guard needsUprighting(orientation: orientation) else { return CGImageSourceCreateImageAtIndex(input, 0, nil) }

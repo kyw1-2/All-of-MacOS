@@ -352,9 +352,11 @@ final class MacMagicSystemToolService {
     /// to the image and then renamed to a free name with RENAME_EXCL
     /// ("Photo-png 2.png" when taken), so an existing file — or the result
     /// of a second conversion running at the same time — is never replaced.
+    /// 9.2: the pixels are turned upright first, as in the media converter: a
+    /// portrait photo came out on its side.
     func convertImage(url: URL, to format: ImageFormat, quality: Double = 0.85) throws -> URL {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+              let image = MediaConverter.uprightImage(source) else {
             throw CocoaError(.fileReadUnknown)
         }
         let folder = url.deletingLastPathComponent()
