@@ -41,7 +41,8 @@ struct MouseGestureRecognizer {
     private struct LastClick { var time: TimeInterval; var x: Double; var y: Double; var count: Int }
     private struct PendingClick { var spec: MouseTriggerSpec; var modifiers: UInt; var deadline: TimeInterval }
 
-    let config: Config
+    /// Read at each press, so a changed setting counts from the next one.
+    var config: Config
     private let wanted: Set<MouseTriggerSpec>
     private var presses: [Int: Press] = [:]
     private var lastClick: [Int: LastClick] = [:]

@@ -154,12 +154,15 @@ class MouseButtonMonitor {
     }
 
     private func rebuildRecognizer() {
+        recognizer = MouseGestureRecognizer(config: timing, wanted: Set(entries.filter { !$0.isLegacy }.map(\.spec)))
+    }
+
+    /// The times and distances set in Gestures.
+    private var timing: MouseGestureRecognizer.Config {
         let d = timingDefaults
-        let config = MouseGestureRecognizer.Config(
-            multiClickInterval: Double(TriggerTimingSettings.mouseMultiClickMs(d)) / 1000,
-            longPressDuration: Double(TriggerTimingSettings.mouseLongPressMs(d)) / 1000,
-            dragThreshold: Double(TriggerTimingSettings.mouseDragThresholdPx(d)))
-        recognizer = MouseGestureRecognizer(config: config, wanted: Set(entries.filter { !$0.isLegacy }.map(\.spec)))
+        return .init(multiClickInterval: Double(TriggerTimingSettings.mouseMultiClickMs(d)) / 1000,
+                     longPressDuration: Double(TriggerTimingSettings.mouseLongPressMs(d)) / 1000,
+                     dragThreshold: Double(TriggerTimingSettings.mouseDragThresholdPx(d)))
     }
 
     // MARK: Event handling (pure of CGEvent)
@@ -200,6 +203,9 @@ class MouseButtonMonitor {
                 swallow = true
             }
             if swallow { suppressedButtons.insert(event.button) }
+            // 9.2: as the keyboard does. Its settings took effect only when
+            // the automations were registered again, or AOM started again.
+            recognizer.config = timing
             outputs = recognizer.buttonDown(event.button, x: event.x, y: event.y, time: event.time, modifiers: event.modifiers)
         case .up:
             outputs = recognizer.buttonUp(event.button, time: event.time)
