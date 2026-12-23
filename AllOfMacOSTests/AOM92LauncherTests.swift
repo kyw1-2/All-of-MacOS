@@ -308,4 +308,36 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertEqual(search.rank(of: renamed, matching: "loudness"), 2)
         XCTAssertNil(search.rank(of: mixer, matching: "loudness"), "the copy's words are its own")
     }
+
+    func testASnippetIsReadFromItsAutomation() throws {
+        let signature = PaletteSnippets.trigger(abbreviation: ";sig", text: "Best,\nKim")
+        let address = PaletteSnippets.trigger(abbreviation: ";addr", text: "{arg:Street}{cursor}", placeholders: true)
+        let drawing = Trigger(name: "Up", input: .drawingPattern("Up"))
+        XCTAssertNil(PaletteSnippets.Snippet(drawing))
+        let all = PaletteSnippets.snippets(in: [signature, drawing, address])
+        XCTAssertEqual(all.map(\.abbreviation), [";addr", ";sig"])
+        XCTAssertEqual(all.last, PaletteSnippets.Snippet(signature))
+        XCTAssertEqual(all.last?.name, "Best,")
+        let street = try XCTUnwrap(all.first)
+        XCTAssertEqual(PaletteSnippets.preview(street).text, "‹Street›▏")
+        XCTAssertEqual(PaletteSnippets.preview(street, arguments: ["Street": "Main"]).text, "Main▏")
+        XCTAssertNotNil(PaletteSnippets.preview(text: "{nothing}", syntax: SnippetTemplate.currentSyntax).problem)
+        XCTAssertEqual(PaletteSnippets.preview(text: "{nothing}", syntax: nil).text, "{nothing}")
+    }
+
+    func testTheClipboardIsReadAgainAfterTheNextCopy() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let cache = PaletteResultsCache()
+        func copy(_ text: String) -> String? {
+            board.clearContents()
+            board.setString(text, forType: .string)
+            return cache.copiedText(on: board)
+        }
+        XCTAssertEqual(copy("  hello\n"), "hello")
+        XCTAssertEqual(cache.copiedText(on: board), "hello")
+        XCTAssertNil(copy(" \n "))
+        XCTAssertNil(copy("password%3Dabcdef"), "a password is not offered as a snippet")
+        XCTAssertEqual(copy("second"), "second")
+    }
 }

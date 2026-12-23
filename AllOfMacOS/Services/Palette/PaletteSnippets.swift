@@ -20,10 +20,16 @@ enum PaletteSnippets {
 
         var usesPlaceholders: Bool { syntax == SnippetTemplate.currentSyntax }
 
-        /// 7.5: every question it asks (fields, choices, optional sections).
-        var fields: [SnippetField] {
-            guard usesPlaceholders, case .success(let tokens) = SnippetTemplate.parse(text) else { return [] }
-            return SnippetTemplate.fields(tokens)
+        /// The snippet a typed string that types text is; nil for any other
+        /// automation.
+        init?(_ trigger: Trigger) {
+            guard case .typedString(let spec) = trigger.input, !spec.replacement.isEmpty else { return nil }
+            id = trigger.id
+            abbreviation = spec.abbreviation
+            text = spec.replacement
+            name = trigger.name.hasPrefix(namePrefix) ? String(trigger.name.dropFirst(namePrefix.count)) : trigger.name
+            isEnabled = trigger.isEnabled
+            syntax = spec.syntax
         }
     }
 
@@ -31,13 +37,8 @@ enum PaletteSnippets {
 
     /// Pure: the preset's typed strings that type text.
     static func snippets(in triggers: [Trigger]) -> [Snippet] {
-        triggers.compactMap { trigger in
-            guard case .typedString(let spec) = trigger.input, !spec.replacement.isEmpty else { return nil }
-            return Snippet(id: trigger.id, abbreviation: spec.abbreviation, text: spec.replacement,
-                           name: trigger.name.hasPrefix(namePrefix) ? String(trigger.name.dropFirst(namePrefix.count)) : trigger.name,
-                           isEnabled: trigger.isEnabled, syntax: spec.syntax)
-        }
-        .sorted { $0.abbreviation.localizedStandardCompare($1.abbreviation) == .orderedAscending }
+        triggers.compactMap(Snippet.init)
+            .sorted { $0.abbreviation.localizedStandardCompare($1.abbreviation) == .orderedAscending }
     }
 
     /// Pure: why `abbreviation` can't be used, or nil. Two to 32 characters
@@ -84,13 +85,18 @@ enum PaletteSnippets {
     /// Missing fields show as ‹name›, the clipboard as [clipboard], the
     /// cursor as ▏; choices and sections not answered yet show their defaults.
     static func preview(text: String, syntax: Int?, arguments: [String: String] = [:], now: Date = Date()) -> Preview {
-        var filled = arguments
-        if syntax == SnippetTemplate.currentSyntax, case .success(let tokens) = SnippetTemplate.parse(text) {
+        guard syntax == SnippetTemplate.currentSyntax else { return Preview(text: text) }
+        return preview(SnippetTemplate.parse(text), arguments: arguments, now: now)
+    }
+
+    /// The same for a template that has been read.
+    static func preview(_ template: Result<[SnippetToken], SnippetTemplateError>, arguments: [String: String] = [:],
+                        now: Date = Date()) -> Preview {
+        switch template {
+        case .success(let tokens):
+            var filled = arguments
             for name in SnippetTemplate.argumentNames(tokens) where (filled[name] ?? "").isEmpty { filled[name] = "‹\(name)›" }
-        }
-        switch SnippetTemplate.render(text: text, syntax: syntax,
-                                      context: .init(now: now, clipboard: { "[clipboard]" }, arguments: filled)) {
-        case .success(let render):
+            let render = SnippetTemplate.render(tokens, context: .init(now: now, clipboard: { "[clipboard]" }, arguments: filled))
             var shown = render.text
             if let after = render.charactersAfterCursor { shown.insert("▏", at: shown.index(shown.endIndex, offsetBy: -after)) }
             return Preview(text: shown)

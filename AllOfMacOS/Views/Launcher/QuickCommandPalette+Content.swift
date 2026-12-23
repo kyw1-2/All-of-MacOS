@@ -7,11 +7,18 @@ extension QuickCommandPalette {
 
     var snippets: [PaletteSnippets.Snippet] { PaletteSnippets.snippets(in: appState.currentPreset.triggers) }
 
+    /// One of them, without sorting the others.
+    func snippet(_ id: UUID) -> PaletteSnippets.Snippet? {
+        appState.currentPreset.triggers.first { $0.id == id }.flatMap(PaletteSnippets.Snippet.init)
+    }
+
     func snippetRow(_ snippet: PaletteSnippets.Snippet, group: String?, section: Section = .snippets) -> PaletteItem {
         // 7.3: a snippet with placeholders shows what it would insert now
         // (the snippet test), or what is wrong with it.
-        let preview = snippet.usesPlaceholders ? PaletteSnippets.preview(snippet) : .init(text: snippet.text)
-        let fields = snippet.fields
+        // Its text is read once for both (9.2, re-review 07-12).
+        let template = snippet.usesPlaceholders ? SnippetTemplate.parse(snippet.text) : nil
+        let preview = template.map { PaletteSnippets.preview($0) } ?? .init(text: snippet.text)
+        let fields = (try? template?.get()).map(SnippetTemplate.fields) ?? []
         let primary = !fields.isEmpty
             ? PaletteAction(title: "Fill In…", symbol: "keyboard", effect: .stay) {
                 PaletteSnippetForm.shared.begin(.init(snippetID: snippet.id, fields: fields))
@@ -42,7 +49,7 @@ extension QuickCommandPalette {
     /// lists its options and an optional section Include / Leave Out, the
     /// default first; typing narrows the options.
     func snippetArgumentItems(_ id: UUID) -> [PaletteItem] {
-        guard let snippet = snippets.first(where: { $0.id == id }), let request = PaletteSnippetForm.shared.request,
+        guard let snippet = snippet(id), let request = PaletteSnippetForm.shared.request,
               request.snippetID == id, let field = request.currentField else {
             return [screenRow("snippetarg.gone", "This snippet isn't there any more", "Go back with esc", icon: "exclamationmark.triangle",
                               group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() }, dimmed: true)]
@@ -168,12 +175,15 @@ extension QuickCommandPalette {
         }
     }
 
+    /// 9.2 (re-review 07-12, 07-13): the snippets' rows stay from letter to
+    /// letter, and the clipboard is read once per copy.
     func snippetItems() -> [PaletteItem] {
-        let available = snippets
-        let group = "Snippets · \(available.count)"
-        var items = available.map { snippetRow($0, group: group) }
-        if let clip = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !clip.isEmpty,
-           !ClipboardSecretScanner.containsSecret(inText: clip) {
+        var items = fixedRows("snippets", hotkeys: false) {
+            let available = snippets
+            let group = "Snippets · \(available.count)"
+            return available.map { snippetRow($0, group: group) }
+        }
+        if let clip = resultsCache.copiedText() {
             items.append(screenRow("snippets.fromClipboard", "New Snippet from Clipboard", String(clip.prefix(80)),
                                    icon: "doc.on.clipboard", group: "New",
                                    primary: PaletteAction(title: "Choose Keyword", effect: .push(.newSnippet(clip))) {}))

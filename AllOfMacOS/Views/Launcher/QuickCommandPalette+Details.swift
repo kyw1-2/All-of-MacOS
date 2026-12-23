@@ -59,7 +59,7 @@ extension QuickCommandPalette {
             }
             return RouteHeader(symbol: "folder.badge.gearshape", tint: AOMModule.folderRules.hue, title: name,
                                detail: FolderRulesText.previewSummary(preview) + ". A dry run: nothing moved.")
-        case .snippets? where snippets.isEmpty && !isSearching:
+        case .snippets? where !isSearching && !appState.currentPreset.triggers.contains(where: { PaletteSnippets.Snippet($0) != nil }):
             return RouteHeader(symbol: "text.badge.plus", tint: AOMModule.textActions.hue, title: "No Snippets Yet",
                                detail: "Type some text above and choose New Snippet, or copy it and choose New Snippet from Clipboard. A snippet types its text when you type its keyword in any app.")
         // 7.12 (Codex 30-app #3).
@@ -201,7 +201,7 @@ extension QuickCommandPalette {
             if let link = event.meetingLink { fields.append(("Meeting", link.host ?? link.absoluteString)) }
             return AOMLauncherInfo(title: event.title, symbol: event.meetingLink == nil ? "calendar" : "video.fill", fields: fields)
         }
-        if id.hasPrefix("snippet."), let snippet = snippets.first(where: { "snippet.\($0.id.uuidString)" == id }) {
+        if id.hasPrefix("snippet."), let key = UUID(uuidString: String(id.dropFirst("snippet.".count))), let snippet = snippet(key) {
             return AOMLauncherInfo(title: snippet.name, symbol: "text.badge.plus", body: snippet.text,
                                    fields: [("Keyword", snippet.abbreviation), ("Expands as you type", snippet.isEnabled ? "Yes" : "Off")])
         }

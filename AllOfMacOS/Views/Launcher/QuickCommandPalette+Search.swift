@@ -170,10 +170,11 @@ extension QuickCommandPalette {
     var isSearching: Bool { !trimmed.isEmpty }
 
     /// Rows that stay as they are from letter to letter; `part` names them.
-    private func fixedRows(_ part: String, _ build: () -> [PaletteItem]) -> [PaletteItem] {
+    /// The rows of a screen show no hotkey or alias of their own.
+    func fixedRows(_ part: String, hotkeys: Bool = true, _ build: () -> [PaletteItem]) -> [PaletteItem] {
         resultsCache.fixed(part, for: .init(refresh: refreshToken, generation: generation, isSearching: isSearching,
                                             minute: Int(Date().timeIntervalSinceReferenceDate / 60))) {
-            build().map(withHotkey)
+            hotkeys ? build().map(withHotkey) : build()
         }
     }
 

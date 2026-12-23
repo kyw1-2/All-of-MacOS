@@ -402,6 +402,20 @@ final class PaletteResultsCache: ObservableObject {
         return rows
     }
 
+    private var copied: (change: Int, text: String?)?
+
+    /// The clipboard's text, nil when there is none or it looks like a
+    /// password: read and looked through once per copy (9.2, re-review 07-13:
+    /// all of it, for each letter typed on the Snippets screen).
+    func copiedText(on board: NSPasteboard = .general) -> String? {
+        let change = board.changeCount
+        if let copied, copied.change == change { return copied.text }
+        var text = board.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let found = text, found.isEmpty || ClipboardSecretScanner.containsSecret(inText: found) { text = nil }
+        copied = (change, text)
+        return text
+    }
+
     func items(for key: Key, build: () -> [QuickCommandPalette.PaletteItem]) -> [QuickCommandPalette.PaletteItem] {
         if key == self.key { return items }
         items = build()

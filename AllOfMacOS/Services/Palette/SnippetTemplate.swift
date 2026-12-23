@@ -269,7 +269,6 @@ enum SnippetTemplate {
         var now: Date = Date()
         var clipboard: () -> String? = { NSPasteboard.general.string(forType: .string) }
         var arguments: [String: String] = [:]
-        var locale = Locale(identifier: "en_US_POSIX")
         var timeZone = TimeZone.current
     }
 
@@ -281,11 +280,7 @@ enum SnippetTemplate {
         var notes: [String] = []
         var clipboardText: String??
         func format(_ pattern: String) -> String {
-            let formatter = DateFormatter()
-            formatter.locale = context.locale
-            formatter.timeZone = context.timeZone
-            formatter.dateFormat = pattern
-            return formatter.string(from: context.now)
+            AOMFormatters.date(pattern, timeZone: context.timeZone).string(from: context.now)
         }
         func append(_ tokens: [SnippetToken]) {
         for token in tokens {
