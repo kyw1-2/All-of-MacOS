@@ -285,20 +285,22 @@ enum ClickHintsAppInfo {
                              "com.bitwarden.desktop": "Bitwarden", "com.apple.keychainaccess": "Keychain Access",
                              "com.apple.Passwords": "Passwords"]
 
-    static func url(_ bundleID: String) -> URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) }
+    struct Found: Equatable {
+        let name: String
+        /// Nil when it isn't installed.
+        let url: URL?
+    }
 
-    static func isInstalled(_ bundleID: String) -> Bool { url(bundleID) != nil }
-
-    static func name(_ bundleID: String) -> String {
-        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName {
-            return running
-        }
-        guard let url = url(bundleID) else { return knownNames[bundleID] ?? bundleID }
-        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    /// 9.2 (re-review 07-27): a row looked the app up four times per draw.
+    static func find(_ bundleID: String) -> Found {
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName
+        let name = running ?? url.map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") }
+        return Found(name: name ?? knownNames[bundleID] ?? bundleID, url: url)
     }
 
     static func icon(_ bundleID: String) -> NSImage {
-        if let url = url(bundleID) { return AOMIconCache.file(url.path) }
+        if let url = find(bundleID).url { return AOMIconCache.file(url.path) }
         return NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSWorkspace.shared.icon(for: .applicationBundle)
     }
 
@@ -420,12 +422,11 @@ struct ClickHintsAppRow: View {
     let remove: () -> Void
 
     var body: some View {
-        let name = ClickHintsAppInfo.name(bundleID)
-        let installed = ClickHintsAppInfo.isInstalled(bundleID)
+        let app = ClickHintsAppInfo.find(bundleID), name = app.name
         HStack(spacing: AOMSpace.x2) {
             Group {
-                if installed {
-                    Image(nsImage: ClickHintsAppInfo.icon(bundleID))
+                if let url = app.url {
+                    Image(nsImage: AOMIconCache.file(url.path))
                         .resizable()
                         .interpolation(.high)
                 } else {
@@ -441,7 +442,7 @@ struct ClickHintsAppRow: View {
                 Text(name)
                     .aomText(AOMFont.body, AOMColor.text)
                     .lineLimit(1)
-                Text(installed ? bundleID : "Not installed · \(bundleID)")
+                Text(app.url != nil ? bundleID : "Not installed · \(bundleID)")
                     .aomText(AOMFont.callout, AOMColor.textGuide)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -456,7 +457,7 @@ struct ClickHintsAppRow: View {
         .contentShape(Rectangle())
         .contextMenu {
             Button("Remove", role: .destructive) { remove() }
-            if let url = ClickHintsAppInfo.url(bundleID) {
+            if let url = app.url {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
             Button("Copy Identifier") {
