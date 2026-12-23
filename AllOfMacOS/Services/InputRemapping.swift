@@ -228,7 +228,6 @@ final class InputRemapService {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
         let desired = HIDKeyMapping.desired(remaps: InputRemapSettings.remaps,
                                             hyperSource: InputRemapSettings.hyperEnabled ? InputRemapSettings.hyperSource : nil)
-        let owned = loadOwned()
         let hyper = InputRemapSettings.hyperEnabled
         let escape = InputRemapSettings.hyperTapEscape
         let wheel = InputRemapSettings.reverseMouseWheel
@@ -242,15 +241,41 @@ final class InputRemapService {
             MouseWheelInterceptor.shared.setEnabled(thumbWheel, volumeMode: thumbVolume, reversed: thumbReversed)
             PointerAcceleration.shared.setEnabled(linear)
         }
-        guard !desired.isEmpty || !owned.isEmpty else { return }
-        let displaced = loadDisplaced()
-        queue.async {
-            if let remembered = self.write(desired: desired, owned: owned, displaced: displaced) {
-                self.saveOwned(desired)
-                self.saveDisplaced(remembered)
+        if wakeObserver == nil, !desired.isEmpty {
+            wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
+                                                                             queue: .main) { [weak self] _ in
+                self?.forget()
+                self?.apply()
             }
         }
+        hand(desired)
     }
+    private var wakeObserver: NSObjectProtocol?
+
+    /// The pairs hidutil took last, on `queue`.
+    private var applied: [HIDMappingPair]?
+
+    /// Gives hidutil the pairs, unless it has them. 9.2: for anyone with a
+    /// remapped key every setting that changed in AOM, whichever, started
+    /// hidutil twice to read the mapping and to set the same one. It is given
+    /// at launch, when the pairs change and after a wake.
+    func hand(_ desired: [HIDMappingPair]) {
+        queue.async {
+            guard self.applied != desired else { return }
+            let owned = self.loadOwned()
+            guard !desired.isEmpty || !owned.isEmpty else { return }
+            guard let remembered = self.write(desired: desired, owned: owned, displaced: self.loadDisplaced()) else { return }
+            self.saveOwned(desired)
+            self.saveDisplaced(remembered)
+            self.applied = desired
+        }
+    }
+
+    /// After what was handed over so far (tests).
+    func whenIdle(_ done: @escaping () -> Void) { queue.async(execute: done) }
+
+    /// The next `hand` goes to hidutil whatever it was given before.
+    func forget() { queue.async { self.applied = nil } }
 
     /// Quit: give back exactly the pairs AOM owns; other mappings stay.
     func removeOwnedMappingsNow() {
@@ -276,6 +301,7 @@ final class InputRemapService {
         let finished = DispatchSemaphore(value: 0)
         let succeeded = RemapFlag()
         queue.async {
+            self.applied = nil
             succeeded.value = self.write(desired: [], owned: owned, displaced: displaced) != nil
             finished.signal()
         }

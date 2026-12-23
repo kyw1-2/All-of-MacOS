@@ -179,4 +179,31 @@ final class AOM92InputTests: XCTestCase {
         group.isEnabled = false
         XCTAssertNotEqual(MonitorBindings([trigger], groups: [group]), before)
     }
+
+    func testTheKeyMappingIsHandedOverOnce() {
+        let calls = AOMLocked<[String]>([]), owned = AOMLocked<[HIDMappingPair]>([])
+        let service = InputRemapService(hidutil: { arguments in
+            calls.withValue { $0.append(arguments[1]) }
+            return arguments[1] == "--get" ? "" : "ok"
+        }, loadOwned: { owned.value }, saveOwned: { owned.value = $0 }, loadDisplaced: { [] }, saveDisplaced: { _ in })
+        let caps = [HIDKeyMapping.pair(0x39, 0x6D)], other = [HIDKeyMapping.pair(0x39, 0x29)]
+        func calledAfter(_ work: () -> Void) -> Int {
+            work()
+            XCTAssertTrue(waitUntilIdle(service))
+            return calls.value.count
+        }
+        XCTAssertEqual(calledAfter { service.hand([]) }, 0, "nothing was ever remapped")
+        XCTAssertEqual(calledAfter { service.hand(caps) }, 2)
+        XCTAssertEqual(calledAfter { service.hand(caps); service.hand(caps) }, 2, "it has them")
+        XCTAssertEqual(calledAfter { service.hand(other) }, 4)
+        XCTAssertEqual(calledAfter { service.forget(); service.hand(other) }, 6, "after a wake")
+        XCTAssertEqual(calledAfter { service.hand([]) }, 8, "given back")
+        XCTAssertEqual(owned.value, [])
+    }
+
+    private func waitUntilIdle(_ service: InputRemapService) -> Bool {
+        let done = expectation(description: "queue")
+        service.whenIdle { done.fulfill() }
+        return XCTWaiter().wait(for: [done], timeout: 5) == .completed
+    }
 }
