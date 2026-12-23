@@ -122,11 +122,12 @@ final class MenuBarHider: NSObject {
     }
 
     fileprivate func checkChevronSurvived() {
+        endChevronWait()
         guard native, isCollapsed, MenuBarNativeHiding.shared.isHolding else { return }
         // A full-screen app or "automatically hide the menu bar" moves the hide arrow off
         // screen too; look again once the menu bar is back (Gemini 7.10).
         if let screen = NSScreen.screens.first, screen.visibleFrame.maxY >= screen.frame.maxY - 1 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MenuBarHider.shared.checkChevronSurvived() }
+            waitForMenuBar()
             return
         }
         guard !Self.chevronVisible(toggle?.button?.window) else { return }
@@ -134,6 +135,26 @@ final class MenuBarHider: NSObject {
         isCollapsed = false
         updateAppearance()
         GestureHUD.shared.show(title: "Menu Bar", detail: "macOS hid the hide arrow as well, so everything is shown again. Keep All of MacOS in /Applications.")
+    }
+
+    /// 9.2: looked at again when the menu bar can be back, another Space or
+    /// other displays, not every three seconds: on a Mac that hides its menu
+    /// bar that was all day.
+    private var chevronWait: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+
+    private func waitForMenuBar() {
+        for (center, name) in [(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification),
+                               (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification)] {
+            chevronWait.append((center, center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                // The menu bar comes back with the change's animation.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { MenuBarHider.shared.checkChevronSurvived() } }
+            }))
+        }
+    }
+
+    private func endChevronWait() {
+        for wait in chevronWait { wait.center.removeObserver(wait.token) }
+        chevronWait = []
     }
 
     /// The sections hidden in each state (native).
@@ -168,6 +189,7 @@ final class MenuBarHider: NSObject {
         hoverWork?.cancel()
         hoverWork = nil
         inspection = nil
+        endChevronWait()
         cancelRehide()
         visibilityCheck?.cancel()
         if native { MenuBarNativeHiding.shared.release() }
