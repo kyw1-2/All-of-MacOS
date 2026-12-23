@@ -163,8 +163,7 @@ final class PaletteHotkeyStore: ObservableObject {
             guard case .keyboardShortcut(let key) = trigger.input, PaletteHotkeyRules.same(key, shortcut) else { continue }
             let scope: String
             if let bundleID = trigger.appBundleID, !bundleID.isEmpty {
-                let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { FileManager.default.displayName(atPath: $0.path) } ?? bundleID
-                scope = "Only in \(name.replacingOccurrences(of: ".app", with: ""))"
+                scope = "Only in \(AOMAppDisplayName.name(bundleID))"
             } else if let group = trigger.activationGroupID, let named = groups.first(where: { $0.id == group }) {
                 scope = "In the “\(named.name)” app group"
             } else {

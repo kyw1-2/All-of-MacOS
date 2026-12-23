@@ -1394,9 +1394,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         }
         // Apps paused earlier but no longer frontmost stay reachable.
         for id in suppression.pause.appBundleIDs.sorted() where id != NSWorkspace.shared.frontmostApplication?.bundleIdentifier {
-            let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
-                .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? id
-            let entry = NSMenuItem(title: "Resume for \(name)", action: #selector(togglePauseForApp(_:)), keyEquivalent: "")
+            let entry = NSMenuItem(title: "Resume for \(AOMAppDisplayName.name(id))", action: #selector(togglePauseForApp(_:)), keyEquivalent: "")
             entry.target = self; entry.representedObject = id; entry.state = .on
             submenu.addItem(entry)
         }

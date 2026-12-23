@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -173,6 +174,28 @@ private struct ActivationGroupForm: View {
 
 private struct ConditionsForm: View {
     @Binding var conditions: ActivationConditions
+    /// The apps that are open, by name. 9.2 (re-review 15-23): they were
+    /// filtered and sorted again each time the form was drawn.
+    @State private var apps: [RunningApp] = []
+
+    private struct RunningApp: Identifiable {
+        let id: String
+        let name: String
+    }
+
+    private func readApps() {
+        let open = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+            .compactMap { app in app.bundleIdentifier.map { RunningApp(id: $0, name: app.localizedName ?? $0) } }
+        apps = Dictionary(open.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }).values
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// With the chosen app, which may not be open now.
+    private var choices: [RunningApp] {
+        guard let chosen = conditions.requiresWindowOfBundleID, !chosen.isEmpty, !apps.contains(where: { $0.id == chosen })
+        else { return apps }
+        return apps + [RunningApp(id: chosen, name: AOMAppDisplayName.name(chosen))]
+    }
 
     private var timeEnabled: Binding<Bool> {
         Binding(get: { conditions.timeWindow != nil },
@@ -215,11 +238,16 @@ private struct ConditionsForm: View {
         Picker("While an app has a window", selection: Binding(get: { conditions.requiresWindowOfBundleID ?? "" },
                                                               set: { conditions.requiresWindowOfBundleID = $0.isEmpty ? nil : $0 })) {
             Text("No requirement").tag("")
-            ForEach(Self.runningApps(including: conditions.requiresWindowOfBundleID), id: \.bundleID) { app in
-                Text(app.name).tag(app.bundleID)
-            }
+            ForEach(choices) { app in Text(app.name).tag(app.id) }
         }
+        .onAppear(perform: readApps)
+        .onReceive(Self.appsChange.receive(on: DispatchQueue.main)) { _ in readApps() }
     }
+
+    /// An app started or quit.
+    private static let appsChange = NSWorkspace.shared.notificationCenter
+        .publisher(for: NSWorkspace.didLaunchApplicationNotification)
+        .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification))
 
     private var displayChoice: Int {
         switch (conditions.minimumDisplayCount, conditions.maximumDisplayCount) {
@@ -245,16 +273,6 @@ private struct ConditionsForm: View {
             conditions.timeWindow = window
         })
     }
-
-    static func runningApps(including bundleID: String?) -> [(name: String, bundleID: String)] {
-        var apps = NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular }
-            .compactMap { app in app.bundleIdentifier.map { (app.localizedName ?? $0, $0) } }
-        if let bundleID, !bundleID.isEmpty, !apps.contains(where: { $0.1 == bundleID }) { apps.append((bundleID, bundleID)) }
-        return Array(Dictionary(apps.map { ($0.1, $0) }, uniquingKeysWith: { first, _ in first }).values)
-            .sorted { $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending }
-            .map { (name: $0.0, bundleID: $0.1) }
-    }
 }
 
 /// A list of apps by bundle ID with add (Applications folder) and remove.
@@ -270,9 +288,10 @@ private struct AppListEditor: View {
                         if let icon = AppMetadataCache.shared.icon(for: bundleID) {
                             Image(nsImage: icon).resizable().frame(width: AOMIcon.row, height: AOMIcon.row)
                         }
-                        Text(Self.name(bundleID)).lineLimit(1)
+                        let name = AOMAppDisplayName.name(bundleID)
+                        Text(name).lineLimit(1)
                         Button { bundleIDs.removeAll { $0 == bundleID } } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless).help("Remove \(Self.name(bundleID))")
+                            .buttonStyle(.borderless).help("Remove \(name)")
                     }
                 }
                 Button("Add App…") { addApps() }
@@ -285,10 +304,5 @@ private struct AppListEditor: View {
         guard AOMOverlayActivation.runModal(panel) == .OK else { return }
         let added = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
         bundleIDs = Array(NSOrderedSet(array: bundleIDs + added)) as? [String] ?? bundleIDs
-    }
-
-    static func name(_ bundleID: String) -> String {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-            .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? bundleID
     }
 }
