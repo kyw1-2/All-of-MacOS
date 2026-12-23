@@ -107,12 +107,13 @@ final class AOM725Tests: XCTestCase {
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         let segments = [TimeSegment(start: t0, end: t0.addingTimeInterval(3600), bundleID: "com.apple.dt.Xcode", app: "Xcode", title: "AOM — Package.swift"),
                         TimeSegment(start: t0, end: t0.addingTimeInterval(1800), bundleID: "com.apple.Safari", app: "Safari", title: "News, today")]
-        XCTAssertEqual(TimeReport.byApp(segments).map(\.name), ["Xcode", "Safari"])
-        let categories = TimeReport.byCategory(segments, categories: ["com.apple.dt.Xcode": .productive])
+        let project = TimeProject(name: "AOM", match: "aom", rate: 50)
+        let sums = TimeReport.Sums(segments, projects: [project])
+        XCTAssertEqual(TimeReport.byApp(sums).map(\.name), ["Xcode", "Safari"])
+        let categories = TimeReport.byCategory(sums, categories: ["com.apple.dt.Xcode": .productive])
         XCTAssertEqual(categories[.productive], 3600)
         XCTAssertEqual(categories[.neutral], 1800)
-        let project = TimeProject(name: "AOM", match: "aom", rate: 50)
-        let billed = TimeReport.byProject(segments, projects: [project])
+        let billed = TimeReport.byProject(sums, projects: [project])
         XCTAssertEqual(billed.first?.amount, 50)
         let csv = TimeReport.csv(segments, projects: [project]).split(separator: "\n")
         XCTAssertEqual(csv.first, "start,end,app,title,project,minutes,amount")

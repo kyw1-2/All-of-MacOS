@@ -98,4 +98,35 @@ final class AOM92TimeReportTests: XCTestCase {
         XCTAssertEqual(TimeTracker.nextLook(idle: false, titles: false), 30, "macOS says when the app changes")
         XCTAssertLessThan(TimeTracker.nextLook(idle: true, titles: false) * 1.2 * 2, TimeLedger.longestGap, "a look may be late")
     }
+
+    /// 13-5: the finished days are added up once, and today's sums are added to theirs.
+    func testTwoStretchesAddUpToOne() {
+        func segment(_ at: Double, _ length: Double, _ app: String, _ title: String? = nil) -> TimeSegment {
+            TimeSegment(start: start.addingTimeInterval(at), end: start.addingTimeInterval(at + length), bundleID: app, app: app, title: title)
+        }
+        let project = TimeProject(name: "Essay", match: "essay", rate: 30)
+        let earlier = [segment(-90_000, 600, "editor", "Essay.txt"), segment(-89_000, 120, "mail")]
+        let today = [segment(0, 1_200, "editor", "Essay.txt"), segment(1_300, 60, "player")]
+        let whole = TimeReport.Sums(today + earlier, projects: [project])
+        XCTAssertEqual(TimeReport.Sums(today, projects: [project]).adding(TimeReport.Sums(earlier, projects: [project])), whole)
+        XCTAssertEqual(whole.total, 1_980)
+        XCTAssertEqual(TimeReport.byApp(whole).map(\.id), ["editor", "mail", "player"])
+        XCTAssertEqual(TimeReport.byProject(whole, projects: [project]).first?.amount, 15)
+    }
+
+    /// 13-5: the report has its sums after the days were read, and keeps them while it is out of sight.
+    func testTheReportAddsUpInTheBackground() async throws {
+        let figures = TimeReportFigures(), tracker = TimeTracker.shared
+        let question = TimeReportFigures.Question(days: 7, projects: [], erasures: tracker.erasures, isTracking: false)
+        let following = Task { await figures.follow(question, in: tracker) }
+        for _ in 0..<100 where figures.sums == nil { try await Task.sleep(for: .milliseconds(20)) }
+        following.cancel()
+        await following.value
+        let first = try XCTUnwrap(figures.sums)
+        XCTAssertEqual(tracker.unreadDays(7), 0)
+        let again = Task { await figures.follow(question, in: tracker) }
+        await Task.yield()
+        XCTAssertEqual(figures.sums, first, "the same question keeps its answer while it is worked out again")
+        again.cancel()
+    }
 }

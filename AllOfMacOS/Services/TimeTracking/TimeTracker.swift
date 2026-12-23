@@ -151,17 +151,36 @@ enum TimeReport {
         var seconds: TimeInterval
     }
 
-    static func byApp(_ segments: [TimeSegment]) -> [Row] {
-        var rows: [String: Row] = [:]
-        for segment in segments {
-            rows[segment.bundleID, default: Row(id: segment.bundleID, name: segment.app, seconds: 0)].seconds += segment.duration
+    /// What a stretch of segments adds up to: the seconds of each app and of
+    /// each project. Two stretches add up to a longer one.
+    struct Sums: Equatable {
+        private(set) var apps: [String: Row] = [:]
+        private(set) var projects: [UUID: TimeInterval] = [:]
+        var total: TimeInterval { apps.values.reduce(0) { $0 + $1.seconds } }
+
+        init<Segments: Sequence>(_ segments: Segments, projects: [TimeProject]) where Segments.Element == TimeSegment {
+            for segment in segments {
+                apps[segment.bundleID, default: Row(id: segment.bundleID, name: segment.app, seconds: 0)].seconds += segment.duration
+                if let project = TimeReport.project(for: segment, in: projects) { self.projects[project.id, default: 0] += segment.duration }
+            }
         }
-        return rows.values.sorted { $0.seconds > $1.seconds }
+
+        /// An app keeps the name it has in the later stretch.
+        func adding(_ earlier: Sums) -> Sums {
+            var sums = self
+            for (id, row) in earlier.apps { sums.apps[id, default: Row(id: id, name: row.name, seconds: 0)].seconds += row.seconds }
+            sums.projects.merge(earlier.projects, uniquingKeysWith: +)
+            return sums
+        }
     }
 
-    static func byCategory(_ segments: [TimeSegment], categories: [String: TimeCategory]) -> [TimeCategory: TimeInterval] {
+    static func byApp(_ sums: Sums) -> [Row] {
+        sums.apps.values.sorted { $0.seconds == $1.seconds ? $0.name < $1.name : $0.seconds > $1.seconds }
+    }
+
+    static func byCategory(_ sums: Sums, categories: [String: TimeCategory]) -> [TimeCategory: TimeInterval] {
         var totals: [TimeCategory: TimeInterval] = [:]
-        for segment in segments { totals[categories[segment.bundleID] ?? .neutral, default: 0] += segment.duration }
+        for row in sums.apps.values { totals[categories[row.id] ?? .neutral, default: 0] += row.seconds }
         return totals
     }
 
@@ -170,11 +189,9 @@ enum TimeReport {
         projects.first { $0.matches(segment) }
     }
 
-    static func byProject(_ segments: [TimeSegment], projects: [TimeProject]) -> [(project: TimeProject, seconds: TimeInterval, amount: Double)] {
-        var seconds: [UUID: TimeInterval] = [:]
-        for segment in segments { if let project = project(for: segment, in: projects) { seconds[project.id, default: 0] += segment.duration } }
-        return projects.compactMap { project in
-            guard let total = seconds[project.id] else { return nil }
+    static func byProject(_ sums: Sums, projects: [TimeProject]) -> [(project: TimeProject, seconds: TimeInterval, amount: Double)] {
+        projects.compactMap { project in
+            guard let total = sums.projects[project.id] else { return nil }
             return (project, total, (total / 3600 * project.rate * 100).rounded() / 100)
         }
     }
@@ -221,7 +238,10 @@ final class TimeTracker: ObservableObject {
         static let projects = "AOMTimeTrackingProjects"
     }
 
-    @Published private(set) var today: [TimeSegment] = []
+    /// Today's segments as last taken from the ledger.
+    private var today: [TimeSegment] = []
+    /// How often everything was erased: a report begins anew then.
+    @Published private(set) var erasures = 0
     @Published var isPaused = false { didSet { if isPaused != oldValue, isEnabled { look() } } }
     @Published var projects: [TimeProject] = [] { didSet { saveProjects() } }
     @Published var categories: [String: TimeCategory] = [:] { didSet { saveCategories() } }
@@ -338,7 +358,8 @@ final class TimeTracker: ObservableObject {
         publish()
     }
 
-    /// Shows what changed, and saves it now and then.
+    /// Keeps what changed, and saves it now and then. The report asks for it
+    /// in its own time (9.2, re-review 13-5: each look drew it all again).
     private func publish() {
         let kept = ledger.kept
         guard kept != today else { return }
@@ -435,10 +456,10 @@ final class TimeTracker: ObservableObject {
         }
     }
 
-    /// What is known of the last `days` days, today included (today from
-    /// memory). `readPastDays` fills in the ones not read yet.
-    func segments(days: Int, now: Date = Date()) -> [TimeSegment] {
-        Self.dayKeys(days, now: now).flatMap { $0 == ledgerDay ? ledger.kept : pastDays[$0] ?? [] }
+    /// What is known of each of `days` (today from memory). `readPastDays`
+    /// fills in the ones not read yet.
+    func segments(on days: [String]) -> [[TimeSegment]] {
+        days.map { $0 == ledgerDay ? ledger.kept : pastDays[$0] ?? [] }
     }
 
     /// Reads the finished days the report needs, off the main thread and after
@@ -446,13 +467,13 @@ final class TimeTracker: ObservableObject {
     func readPastDays(_ days: Int, now: Date = Date()) async {
         let missing = Self.dayKeys(days, now: now).filter { $0 != ledgerDay && pastDays[$0] == nil }
         guard !missing.isEmpty else { return }
-        let asked = generation
+        let asked = erasures
         let read = await withCheckedContinuation { (continuation: CheckedContinuation<[(String, [TimeSegment])], Never>) in
             Self.ioQueue.async { continuation.resume(returning: missing.map { ($0, Self.load(day: $0)) }) }
         }
-        // Erased, or the day turned, while the files were read.
-        guard asked == generation else { return }
-        objectWillChange.send()
+        // Erased while the files were read. (9.2: another app that came to the
+        // front in the meantime dropped them too, and the report stayed empty.)
+        guard asked == erasures else { return }
         for (day, segments) in read where pastDays[day] == nil && day != ledgerDay { pastDays[day] = segments }
     }
 
@@ -490,6 +511,7 @@ final class TimeTracker: ObservableObject {
         ledger = TimeLedger()
         today = []
         pastDays = [:]
+        erasures += 1
         var failure: String?
         let directory = Self.directory
         Self.ioQueue.sync { failure = Self.erase(directory) }

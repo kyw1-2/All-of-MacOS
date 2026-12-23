@@ -120,6 +120,8 @@
 - An app whose window title keeps changing, such as a player that shows the time played, is counted. All of its time was missing from the report. Time while the Mac slept is no longer given to the app that was in front.
 - The report keeps the days it read while its window is covered or minimized; each time it threw them away and read up to 89 files again. While days are being read it says so instead of showing a sum without them.
 - The time report changes from one app to the next the moment you do, and writes to disk only when something changed. It looked every five seconds all day, also with nobody there, and wrote the whole day again every minute.
+- The report adds up its days in the background, once, and today's again every half minute. The page went through all of them for every look at the app in front and every letter typed into the project fields.
+- A report opened while you switched apps no longer stays at “Reading”.
 
 **Focus**
 

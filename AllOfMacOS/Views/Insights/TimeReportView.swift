@@ -3,17 +3,59 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The sums the report shows. 9.2 (re-review 13-5): the page went through all
+/// of its days three times with every drawing, which each look at the app in
+/// front and each letter typed into its fields caused.
+@MainActor
+final class TimeReportFigures: ObservableObject {
+    struct Question: Equatable {
+        let days: Int
+        let projects: [TimeProject]
+        let erasures: Int
+        let isTracking: Bool
+    }
+
+    /// nil until the days are read and added up.
+    @Published private(set) var sums: TimeReport.Sums?
+    private var answered: Question?
+
+    /// Adds up the days in the background, then today again every half minute
+    /// (sooner while there is little to show) until it is cancelled.
+    func follow(_ question: Question, in tracker: TimeTracker) async {
+        if answered?.days != question.days || answered?.erasures != question.erasures { sums = nil }
+        var earlier: (days: [String], sums: TimeReport.Sums)?
+        while !Task.isCancelled {
+            await tracker.readPastDays(question.days)
+            guard !Task.isCancelled else { return }
+            let keys = TimeTracker.dayKeys(question.days, now: Date()), days = Array(keys.dropFirst())
+            let today = tracker.segments(on: Array(keys.prefix(1))), projects = question.projects
+            // Finished days don't change: they are added up once.
+            let finished = earlier?.days == days ? nil : tracker.segments(on: days)
+            let added = await Task.detached(priority: .userInitiated) {
+                (today: TimeReport.Sums(today.joined(), projects: projects),
+                 finished: finished.map { TimeReport.Sums($0.joined(), projects: projects) })
+            }.value
+            guard !Task.isCancelled else { return }
+            if let finished = added.finished { earlier = (days, finished) }
+            let next = earlier.map { added.today.adding($0.sums) } ?? added.today
+            if next != sums { sums = next }
+            answered = question
+            do { try await Task.sleep(for: .seconds(next.total < 600 ? 10 : 30), tolerance: .seconds(3)) } catch { return }
+        }
+    }
+}
+
 /// 7.25: Statistics › Time — where the time went (Qbserve). The figures
 /// follow the page's period: Last 24 Hours = today, Last 7 Days, All Time =
 /// the 90 days kept.
 struct TimeReportView: View {
     let period: StatisticsView.Period
     @ObservedObject private var tracker = TimeTracker.shared
+    @StateObject private var figures = TimeReportFigures()
     @AppStorage(TimeTracker.Key.enabled) private var enabled = false
     @AppStorage(TimeTracker.Key.titles) private var titles = true
     @AppStorage(TimeTracker.Key.idleMinutes) private var idleMinutes = 5.0
     @State private var confirmingErase = false
-    @State private var newProject = TimeProject(name: "", match: "")
 
     private var days: Int {
         switch period {
@@ -23,17 +65,16 @@ struct TimeReportView: View {
         }
     }
 
+    private var question: TimeReportFigures.Question {
+        .init(days: days, projects: tracker.projects, erasures: tracker.erasures, isTracking: enabled)
+    }
+
     var body: some View {
-        // Observed: today's ledger republishes every sample; the days before
-        // it are read once, when the page or the period asks for them.
-        let segments = tracker.segments(days: days)
-        let total = TimeReport.total(segments)
-        let apps = TimeReport.byApp(segments)
-        let categories = TimeReport.byCategory(segments, categories: tracker.categories)
-        let projects = TimeReport.byProject(segments, projects: tracker.projects)
-        let unread = tracker.unreadDays(days)
+        let sums = figures.sums
+        let total = sums?.total ?? 0
+        let projects = sums.map { TimeReport.byProject($0, projects: tracker.projects) } ?? []
         AOMPage {
-            AOMPageHeader(!enabled ? "Time tracking is off" : unread > 0 ? "Reading \(unread) day\(unread == 1 ? "" : "s")"
+            AOMPageHeader(!enabled ? "Time tracking is off" : sums == nil ? "Reading your days…"
                                   : total > 0 ? "\(TimeReport.duration(total)) tracked" : "Nothing tracked yet",
                           subtitle: enabled ? "\(period.rawValue) · idle after \(Int(idleMinutes)) min is left out"
                                             : "Turn it on to see which apps your time goes to. It stays on this Mac.",
@@ -53,9 +94,9 @@ struct TimeReportView: View {
                             : "Tracking saves app names on this Mac for up to 90 days.")
                     .aomText(AOMFont.body, AOMColor.textGuide)
             }
-            // A sum with days missing would be a wrong one.
-            if total > 0, unread == 0 {
-                categoryBar(categories, total: total)
+            if let sums, total > 0 {
+                let apps = TimeReport.byApp(sums)
+                categoryBar(TimeReport.byCategory(sums, categories: tracker.categories), total: total)
                 AOMSection("Apps", detail: "\(apps.count)") {
                     ForEach(apps.prefix(15)) { row in appRow(row, total: total) }
                 }
@@ -67,9 +108,9 @@ struct TimeReportView: View {
                     Stepper("\(Int(idleMinutes)) min", value: $idleMinutes, in: 1...30)
                 }
             }
-            AOMSection("Projects", detail: projects.isEmpty || unread > 0 ? nil : amountText(projects.reduce(0) { $0 + $1.amount })) {
+            AOMSection("Projects", detail: projects.isEmpty ? nil : amountText(projects.reduce(0) { $0 + $1.amount })) {
                 ForEach(tracker.projects) { project in
-                    let figure = unread > 0 ? nil : projects.first { $0.project.id == project.id }
+                    let figure = projects.first { $0.project.id == project.id }
                     HStack {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(project.name).font(AOMFont.body.weight(.medium))
@@ -83,28 +124,18 @@ struct TimeReportView: View {
                             .buttonStyle(.borderless).accessibilityLabel("Remove \(project.name)")
                     }
                 }
-                HStack {
-                    TextField("Project", text: $newProject.name).frame(maxWidth: 160)
-                    TextField("App or title contains", text: $newProject.match)
-                    TextField("Rate/h", value: $newProject.rate, format: .number).frame(width: 70)
-                    Button("Add") {
-                        tracker.projects.append(newProject)
-                        newProject = TimeProject(name: "", match: "")
-                    }
-                    .disabled(newProject.name.trimmingCharacters(in: .whitespaces).isEmpty
-                              || newProject.match.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
+                TimeProjectAddRow { tracker.projects.append($0) }
             }
             AOMSection("Data") {
                 HStack {
-                    Button("Export CSV…") { export(segments) }.disabled(segments.isEmpty || unread > 0)
+                    Button("Export CSV…", action: export).disabled(total <= 0)
                     Button("Show Files") { NSWorkspace.shared.open(TimeTracker.directory) }
                     Spacer()
                     Button("Erase All…", role: .destructive) { confirmingErase = true }
                 }
             }
         }
-        .aomVisibleTask(id: days) { await tracker.readPastDays(days) }
+        .aomVisibleTask(id: question) { await figures.follow(question, in: tracker) }
         .aomOnPageVisibilityChange { tracker.reportShows($0) }
         .onDisappear { tracker.reportShows(false) }
         .confirmationDialog("Erase all tracked time?", isPresented: $confirmingErase) {
@@ -157,8 +188,8 @@ struct TimeReportView: View {
 
     private func appRow(_ row: TimeReport.Row, total: TimeInterval) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: row.id) {
-                Image(nsImage: AOMIconCache.file(url.path)).resizable().frame(width: 18, height: 18)
+            if let icon = AOMIconCache.app(row.id) {
+                Image(nsImage: icon).resizable().frame(width: 18, height: 18)
                     .accessibilityHidden(true)
             }
             Text(row.name).lineLimit(1)
@@ -183,9 +214,30 @@ struct TimeReportView: View {
         }
     }
 
-    private func export(_ segments: [TimeSegment]) {
+    private func export() {
+        let segments = tracker.segments(on: TimeTracker.dayKeys(days, now: Date())).flatMap { $0 }
         let panel = AOMFilePicker.save(name: "AOM Time \(TimeTracker.dayKey(Date())).csv", types: [.commaSeparatedText])
         guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         try? TimeReport.csv(segments, projects: tracker.projects).write(to: url, atomically: true, encoding: .utf8)
+    }
+}
+
+/// The row that adds a project. What is typed is its own until Add.
+private struct TimeProjectAddRow: View {
+    let add: (TimeProject) -> Void
+    @State private var project = TimeProject(name: "", match: "")
+
+    var body: some View {
+        HStack {
+            TextField("Project", text: $project.name).frame(maxWidth: 160)
+            TextField("App or title contains", text: $project.match)
+            TextField("Rate/h", value: $project.rate, format: .number).frame(width: 70)
+            Button("Add") {
+                add(project)
+                project = TimeProject(name: "", match: "")
+            }
+            .disabled(project.name.trimmingCharacters(in: .whitespaces).isEmpty
+                      || project.match.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
     }
 }
