@@ -26,7 +26,7 @@ struct DictationSettingsView: View {
             if cleanup {
                 ForEach(styles.keys.sorted(), id: \.self) { id in
                     HStack {
-                        Text(NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.deletingPathExtension().lastPathComponent ?? id)
+                        Text(AOMAppDisplayName.name(id))
                             .lineLimit(1)
                         AOMPopUp("Style", selection: Binding(get: { styles[id] ?? "natural" }, set: { styles[id] = $0 })) {
                             ForEach(DictationSettings.Style.allCases) { Text($0.title).tag($0.rawValue) }
