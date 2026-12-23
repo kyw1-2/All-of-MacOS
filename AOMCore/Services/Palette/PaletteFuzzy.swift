@@ -229,6 +229,36 @@ public enum PaletteFuzzy {
             let ascii = value - 0xFEE0
             return ascii >= 65 && ascii <= 90 ? ascii + 32 : ascii
         }
+        if value < 0x250 { return latin[value] }
+        if (0x370..<0x530).contains(value) { return greekAndCyrillic[value] }
+        if (0x3040..<0x3100).contains(value) { return kana[value] }
+        return foldSlowly(scalar)
+    }
+
+    /// Letters folded once for the app (9.2, re-review 06-22): the general way
+    /// makes two Strings for each accented letter it meets.
+    private struct FoldTable {
+        private static let dropped = UInt32.max
+        private let first: UInt32
+        private let folded: [UInt32]
+
+        init(_ range: Range<UInt32>) {
+            first = range.lowerBound
+            folded = range.map { Unicode.Scalar($0).flatMap(PaletteFuzzy.foldSlowly) ?? Self.dropped }
+        }
+
+        subscript(_ value: UInt32) -> UInt32? {
+            let result = folded[Int(value - first)]
+            return result == Self.dropped ? nil : result
+        }
+    }
+
+    private static let latin = FoldTable(0x80..<0x250)
+    private static let greekAndCyrillic = FoldTable(0x370..<0x530)
+    private static let kana = FoldTable(0x3040..<0x3100)
+
+    private static func foldSlowly(_ scalar: Unicode.Scalar) -> UInt32? {
+        let value = scalar.value
         let properties = scalar.properties
         if properties.generalCategory == .nonspacingMark || properties.generalCategory == .enclosingMark { return nil }
         guard properties.isAlphabetic else { return value }

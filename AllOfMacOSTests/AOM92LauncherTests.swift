@@ -215,4 +215,15 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertEqual(grown.map(\.pid), [1, 3, 2, 4], "one that grew moves up")
         XCTAssertEqual(PaletteProcesses.steadied([entry(2, 101)], shown: shown).map(\.pid), [2], "one that ended goes")
     }
+
+    /// Re-review 06-22: the tables of folded letters say what folding says.
+    func testAccentsFoldTheSameFromTheTables() {
+        for text in ["Café Ångström", "Žižkov", "ΑΒΓ άλφα", "Ёлка Москва", "ガイド がくせい", "Ünïcödé — naïve", "e\u{301}te\u{301}"] {
+            let plain = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            XCTAssertEqual(PaletteFuzzy.Candidate(text).scalars, plain.unicodeScalars.map(\.value), text)
+        }
+        XCTAssertNotNil(PaletteFuzzy.score("cafe", "Le Café"))
+        XCTAssertNotNil(PaletteFuzzy.score("МОСКВА", "москва"))
+        XCTAssertNotNil(PaletteFuzzy.score("한글", "한글 문서"))
+    }
 }
