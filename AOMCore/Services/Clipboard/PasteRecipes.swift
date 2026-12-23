@@ -293,7 +293,7 @@ public enum PasteRecipeEngine {
             guard step.usesPattern == true else { return nil }
             if find.count > maxPatternLength { return .patternTooLong(limit: maxPatternLength) }
             if isUnsafePattern(find) { return .unsafePattern }
-            if (try? NSRegularExpression(pattern: find)) == nil { return .invalidPattern }
+            if AOMRegexCache.regex(find) == nil { return .invalidPattern }
             return nil
         default: return nil
         }
@@ -420,7 +420,7 @@ public enum PasteRecipeEngine {
     /// A pattern replacement that gives up after `patternTimeLimit`.
     static func replacePattern(_ pattern: String, with template: String, in input: String,
                                deadline: Date = Date().addingTimeInterval(patternTimeLimit)) throws -> String {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { throw PasteRecipeError.invalidPattern }
+        guard let regex = AOMRegexCache.regex(pattern) else { throw PasteRecipeError.invalidPattern }
         let source = input as NSString
         var ranges: [NSTextCheckingResult] = []
         var timedOut = false

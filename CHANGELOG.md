@@ -237,6 +237,7 @@
 - A long Scratchpad note stays quick to type in; it is saved off the main thread.
 - A snippet's form makes its preview once a letter, and reads the clipboard again only after a new copy.
 - Convert Media draws a file's progress a hundred times at most, not for every piece of sound it reads.
+- Smart Rules and paste recipes keep their patterns ready, and count a copy only as far as a rule asks.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

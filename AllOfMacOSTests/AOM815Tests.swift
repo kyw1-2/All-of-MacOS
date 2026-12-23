@@ -33,6 +33,12 @@ final class AOM815Tests: XCTestCase {
         XCTAssertEqual(SmartPinboardEngine.verdict(rule(conditions, all: true), clip("short")), .noMatch)
         XCTAssertEqual(SmartPinboardEngine.verdict(rule(conditions, all: false), clip("short")), .matched)
         XCTAssertEqual(SmartPinboardEngine.verdict(rule([.init(.maxLength, "3")]), clip("four")), .noMatch)
+        // Re-review 04-29: counted only as far as it takes, by characters.
+        XCTAssertEqual(SmartPinboardEngine.verdict(rule([.init(.maxLength, "4")]), clip("four")), .matched)
+        XCTAssertEqual(SmartPinboardEngine.verdict(rule([.init(.maxLength, "\(Int.max)")]), clip("four")), .matched)
+        XCTAssertEqual(SmartPinboardEngine.verdict(rule([.init(.minLength, "4")]), clip("four")), .matched)
+        XCTAssertEqual(SmartPinboardEngine.verdict(rule([.init(.minLength, "5")]), clip("four")), .noMatch)
+        XCTAssertEqual(SmartPinboardEngine.verdict(rule([.init(.minLength, "2")]), clip("👩‍👩‍👧")), .noMatch, "one character")
     }
 
     func testLinkHostsCompareWholeLabels() {

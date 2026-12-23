@@ -141,7 +141,7 @@ public enum SmartPinboardEngine {
         if rule.conditions.isEmpty { return SmartPinboardVerdict.empty.reason }
         for condition in rule.conditions where condition.field == .pattern {
             let pattern = condition.value.trimmingCharacters(in: .whitespacesAndNewlines)
-            if pattern.isEmpty || pattern.count > maximumPatternLength || (try? NSRegularExpression(pattern: pattern)) == nil {
+            if pattern.isEmpty || pattern.count > maximumPatternLength || AOMRegexCache.regex(pattern) == nil {
                 return SmartPinboardVerdict.invalidPattern.reason
             }
             if AOMRegexCache.isRisky(pattern) { return SmartPinboardVerdict.riskyPattern.reason }
@@ -164,7 +164,7 @@ public enum SmartPinboardEngine {
             return result(text.range(of: value, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
         case .pattern:
             guard !value.isEmpty, value.count <= maximumPatternLength,
-                  let regex = try? NSRegularExpression(pattern: value, options: condition.option ? [.caseInsensitive] : [])
+                  let regex = AOMRegexCache.regex(value, options: condition.option ? [.caseInsensitive] : [])
             else { return .invalidPattern }
             guard !AOMRegexCache.isRisky(value) else { return .riskyPattern }
             guard let text = candidate.text else { return .noMatch }
@@ -177,11 +177,19 @@ public enum SmartPinboardEngine {
             return result(hosts.contains { current == $0 || (condition.option && current.hasSuffix("." + $0)) })
         case .minLength:
             guard let count = Int(value) else { return .noMatch }
-            return result((candidate.text?.count ?? 0) >= max(0, count))
+            return result(has(candidate.text, atLeast: count))
         case .maxLength:
             guard let count = Int(value) else { return .noMatch }
-            return result((candidate.text?.count ?? 0) <= max(0, count))
+            return result(count == .max || !has(candidate.text, atLeast: max(0, count) + 1))
         }
+    }
+
+    /// Counts no further than it has to. 9.2 (re-review 04-29): "at least 800
+    /// characters" counted every copy to its end.
+    private static func has(_ text: String?, atLeast count: Int) -> Bool {
+        guard count > 0 else { return true }
+        guard let text else { return false }
+        return text.index(text.startIndex, offsetBy: count, limitedBy: text.endIndex) != nil
     }
 
     private static func list(_ value: String) -> [String] {
