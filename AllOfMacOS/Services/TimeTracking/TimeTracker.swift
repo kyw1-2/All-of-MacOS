@@ -273,8 +273,7 @@ final class TimeTracker: ObservableObject {
 
     /// The front window's title, through Accessibility (no screen recording).
     nonisolated static func windowTitle(pid: pid_t) -> String? {
-        guard AXIsProcessTrusted(), let window = AOMAX.focusedWindow(pid: pid),
-              let text = AOMAX.string(window, kAXTitleAttribute), !text.isEmpty else { return nil }
+        guard AXIsProcessTrusted(), let text = AOMAX.focusedWindowTitle(pid: pid), !text.isEmpty else { return nil }
         return String(text.prefix(200))
     }
 

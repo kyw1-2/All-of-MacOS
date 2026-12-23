@@ -243,11 +243,7 @@ class ActionExecutor {
             let app = NSWorkspace.shared.frontmostApplication
             let bundleID = app?.bundleIdentifier ?? ""
             var title = ""
-            if (!(p.windowTitleContains ?? "").isEmpty || !(p.windowTitleRegex ?? "").isEmpty), let pid = app?.processIdentifier {
-                if let window = AOMAX.element(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute) {
-                    title = AOMAX.string(window, kAXTitleAttribute) ?? ""
-                }
-            }
+            if !(p.windowTitleContains ?? "").isEmpty || !(p.windowTitleRegex ?? "").isEmpty { title = frontWindowTitle(app) }
             let needsSystem = p.minimumBatteryPercent != nil || p.maximumBatteryPercent != nil || p.powerSource != nil || p.minimumDisplayCount != nil || p.maximumDisplayCount != nil
             return ActionSequenceRunner.matches(action, bundleID: bundleID, windowTitle: title, system: needsSystem ? SystemConditions.current() : nil)
         }, branchMatches: { action in
@@ -255,11 +251,7 @@ class ActionExecutor {
             let app = NSWorkspace.shared.frontmostApplication
             let kind = p.conditionKind ?? "variable"
             var title = ""
-            if kind == "window", let pid = app?.processIdentifier {
-                if let window = AOMAX.element(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute) {
-                    title = AOMAX.string(window, kAXTitleAttribute) ?? ""
-                }
-            }
+            if kind == "window" { title = frontWindowTitle(app) }
             let location = WorkflowBranchCondition.cursorFraction()
             return WorkflowBranchCondition.matches(p, app: app?.bundleIdentifier ?? "", title: title,
                 mouseX: location.x, mouseY: location.y, variable: { WorkflowVariables.value($0) },
@@ -269,6 +261,19 @@ class ActionExecutor {
         sequences[key] = Invocation(triggerID: triggerID, context: context, runner: runner)
         runner.run(actions) { ok in sequences.removeValue(forKey: key); completion?(ok) }
     }
+
+    /// The front window's title for a step's condition, for a moment: several
+    /// steps ask one after the other. 9.2: with a limit. A front app that hangs
+    /// held AOM's main thread for macOS's own seconds, with every step.
+    private static func frontWindowTitle(_ app: NSRunningApplication?) -> String {
+        guard let pid = app?.processIdentifier else { return "" }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = lastTitle, last.pid == pid, now - last.time < 0.1 { return last.title }
+        let title = AOMAX.focusedWindowTitle(pid: pid) ?? ""
+        lastTitle = (pid, title, ProcessInfo.processInfo.systemUptime)
+        return title
+    }
+    private static var lastTitle: (pid: pid_t, title: String, time: TimeInterval)?
 
     // MARK: - Force quit
 

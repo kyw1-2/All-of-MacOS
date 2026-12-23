@@ -76,6 +76,13 @@ public enum AOMAX {
         return element(app, kAXFocusedWindowAttribute)
     }
 
+    /// The title of the app's focused window, within twice the limit.
+    public static func focusedWindowTitle(pid: pid_t, timeout: Float = 0.1) -> String? {
+        guard let window = focusedWindow(pid: pid, timeout: timeout) else { return nil }
+        AXUIElementSetMessagingTimeout(window, timeout)
+        return string(window, kAXTitleAttribute)
+    }
+
     /// A CF value as an AXUIElement, checked (no force-cast).
     public static func cast(_ ref: CFTypeRef?) -> AXUIElement? {
         guard let ref, CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }

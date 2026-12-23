@@ -191,8 +191,7 @@ enum SelectedTextReader {
     }
 
     static func accessibilitySelection() -> String? {
-        guard AXIsProcessTrusted(),
-              let focused = AOMAX.element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute) else { return nil }
+        guard AXIsProcessTrusted(), let focused = AOMAX.focusedElement(timeout: 0.25) else { return nil }
         return AOMAX.string(focused, kAXSelectedTextAttribute)
     }
 
