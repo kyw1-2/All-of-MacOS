@@ -93,14 +93,15 @@ final class SelectionOverlayController {
             return self.handleLocal(event)
         }
 
-        // A still backdrop is captured before the dimming goes up. It is shown
-        // when Freeze Screen is on and feeds the pixel magnifier.
-        let needsBackdrop = CaptureSettings.freezeScreen || CaptureSettings.showsMagnifier
-        let backdrops = needsBackdrop ? Self.freezeBackdrops(for: screens) : [:]
+        // The frozen desktop is photographed before the dimming goes up. The
+        // magnifier's picture may come after it (9.2), without the overlay.
+        if CaptureSettings.freezeScreen {
+            state.showsBackdrop = true
+            state.backdrops = Self.freezeBackdrops(for: screens)
+        }
 
         for (index, screen) in screens.enumerated() {
-            let window = SelectionWindow(screen: screen, backdrop: backdrops[screen.displayID],
-                                         showsBackdrop: CaptureSettings.freezeScreen, state: state)
+            let window = SelectionWindow(screen: screen, state: state)
             window.onCommit = { [weak self] rect in self?.finish(rect) }
             window.onCancel = { [weak self] in self?.finish(nil) }
             windows.append(window)
@@ -122,7 +123,25 @@ final class SelectionOverlayController {
             AOMOverlayActivation.activateForOverlay()
             windows.first?.makeKey()
         }
+        if CaptureSettings.showsMagnifier { loadMagnifierBackdrops() }
         CaptureCoordinator.textLog.info("selection overlay presented")
+    }
+
+    /// Displays whose picture for the magnifier was asked for.
+    private var askedBackdrops = Set<CGDirectDisplayID>()
+
+    /// What the magnifier enlarges: each display as it is under the overlay.
+    /// 9.2: also when ⇧ alone brings the magnifier; it showed a black square
+    /// then, because only the setting had a picture taken.
+    private func loadMagnifierBackdrops() {
+        let own = Set(windows.map { CGWindowID($0.windowNumber) })
+        for display in NSScreen.screens.map(\.displayID) where state.backdrops[display] == nil && askedBackdrops.insert(display).inserted {
+            Task { @MainActor [weak self] in
+                let picture = try? await ScreenCaptureService.shared.displayPicture(display, excludingWindowIDs: own)
+                guard let self, !self.didFinish, let picture else { return }
+                self.state.backdrops[display] = picture
+            }
+        }
     }
 
     /// Edges of other apps' visible windows plus every display frame.
@@ -145,6 +164,7 @@ final class SelectionOverlayController {
         if event.type == .flagsChanged {
             state.commandDown = event.modifierFlags.contains(.command)
             state.shiftDown = event.modifierFlags.contains(.shift)
+            if state.shiftDown { loadMagnifierBackdrops() }
             state.optionDown = event.modifierFlags.contains(.option)
             return event
         }
@@ -297,13 +317,16 @@ final class SelectionOverlayController {
     /// This runs before the dim windows exist, so the image contains the desktop
     /// and not the overlay. A failure here degrades to a live backdrop rather
     /// than blocking the capture.
+    ///
+    /// 9.2: all displays at once. One after the other, each more display kept
+    /// the overlay waiting.
     private static func freezeBackdrops(for screens: [NSScreen]) -> [CGDirectDisplayID: CGImage] {
-        var result: [CGDirectDisplayID: CGImage] = [:]
-        for screen in screens {
-            guard let image = CGDisplayCreateImage(screen.displayID) else { continue }
-            result[screen.displayID] = image
+        let displays = screens.map(\.displayID), result = AOMLocked<[CGDirectDisplayID: CGImage]>([:])
+        DispatchQueue.concurrentPerform(iterations: displays.count) { index in
+            guard let image = CGDisplayCreateImage(displays[index]) else { return }
+            result.withValue { $0[displays[index]] = image }
         }
-        return result
+        return result.value
     }
 }
 
@@ -413,7 +436,7 @@ private final class SelectionWindow: NSPanel {
     private let hostScreen: NSScreen
     private let state: SelectionState
 
-    init(screen: NSScreen, backdrop: CGImage?, showsBackdrop: Bool, state: SelectionState) {
+    init(screen: NSScreen, state: SelectionState) {
         self.state = state
         self.hostScreen = screen
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
@@ -431,8 +454,7 @@ private final class SelectionWindow: NSPanel {
         acceptsMouseMovedEvents = true
         setAccessibilityLabel("Capture selection")
 
-        let view = SelectionView(state: state, screen: hostScreen, backdrop: backdrop,
-                                 showsBackdrop: showsBackdrop,
+        let view = SelectionView(state: state, screen: hostScreen,
                                  onCommit: { [weak self] rect in self?.onCommit?(rect) },
                                  onCancel: { [weak self] in self?.onCancel?() },
                                  onPointer: { [weak self] in self?.takeKeysUnderPointer() })
@@ -563,6 +585,10 @@ private final class SelectionState: ObservableObject {
     @Published var captureMode: IntegratedCaptureMode = .area
     var integrated = false
     var scope: SelectionOverlayScope = .areaOrWindow
+    /// Each display's picture: the frozen desktop, shown under the selection,
+    /// or only what the magnifier enlarges.
+    @Published var backdrops: [CGDirectDisplayID: CGImage] = [:]
+    var showsBackdrop = false
     @Published var mode: SelectionOverlayMode = .area
     @Published var hoveredWindow: WindowHitSnapshot.Candidate?
     var confirmedWindow: WindowHitSnapshot.Identity?
@@ -654,8 +680,6 @@ private final class SelectionState: ObservableObject {
 private struct SelectionView: View {
     @ObservedObject var state: SelectionState
     let screen: NSScreen
-    let backdrop: CGImage?
-    let showsBackdrop: Bool
     let onCommit: (CGRect) -> Void
     let onCancel: () -> Void
     let onPointer: () -> Void
@@ -738,7 +762,7 @@ private struct SelectionView: View {
                     windowCursor(size: size)
                 }
 
-                if showsMagnifier {
+                if showsMagnifier, let backdrop = state.backdrops[screen.displayID] {
                     MagnifierView(image: backdrop, pointer: pointer, screen: screen)
                         .position(magnifierPosition(in: size))
                         .allowsHitTesting(false)
@@ -787,7 +811,7 @@ private struct SelectionView: View {
 
     @ViewBuilder
     private func backdropLayer(size: CGSize) -> some View {
-        if showsBackdrop, let backdrop {
+        if state.showsBackdrop, let backdrop = state.backdrops[screen.displayID] {
             Image(decorative: backdrop, scale: screen.backingScaleFactor)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -1434,7 +1458,7 @@ private struct ToolbarIconButton: View {
 
 /// Pixel loupe next to the pointer (Show Magnifier setting, or hold Shift).
 private struct MagnifierView: View {
-    let image: CGImage?
+    let image: CGImage
     let pointer: CGPoint
     let screen: NSScreen
 
@@ -1477,7 +1501,6 @@ private struct MagnifierView: View {
     /// `pixelCount × pixelCount` device pixels centred on the pointer, clamped
     /// to the display so the loupe never stretches a partial crop.
     private var croppedPixels: CGImage? {
-        guard let image else { return nil }
         let scale = CGFloat(image.width) / max(1, screen.frame.width)
         let count = CGFloat(pixelCount)
         let px = (pointer.x * scale).rounded(.down) - (count - 1) / 2

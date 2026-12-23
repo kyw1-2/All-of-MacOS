@@ -32,6 +32,7 @@
 - A recording with hundreds of shortcuts or cut silences opens and edits without a delay: eight rows show at once and the rest scroll.
 - An area within one display is that display’s picture as it came, with its wide colours, and takes half the memory it did.
 - A scrolling capture lists the windows of the system once, not for every frame.
+- Holding ⇧ while you select an area shows the magnifier as Settings says, not a black square, and turning the magnifier on no longer delays the overlay.
 
 **Permissions**
 

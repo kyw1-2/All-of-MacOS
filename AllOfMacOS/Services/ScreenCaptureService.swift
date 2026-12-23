@@ -397,6 +397,19 @@ final class ScreenCaptureService {
         return CaptureResult(image: image, globalRect: sourceRect, scale: backingScale, kind: kind)
     }
 
+    /// One display as it looks without some of AOM's windows, for the
+    /// magnifier of the overlay that covers it.
+    func displayPicture(_ id: CGDirectDisplayID, excludingWindowIDs ids: Set<CGWindowID>) async throws -> CGImage {
+        try await Self.withDeadline(seconds: 5) { [self] in
+            let content = try await displayContent(leavingOut: ids)
+            guard let display = content.displays.first(where: { $0.displayID == id }) else { throw CaptureError.noDisplays }
+            let filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { ids.contains($0.windowID) })
+            let config = configuration(sourceRect: CGRect(origin: .zero, size: display.frame.size), scale: backingScale(for: display),
+                                       showsCursor: false, pixelSnap: false, hidesShadow: true)
+            return try await capture(filter: filter, config: config)
+        }
+    }
+
     // MARK: - Area
 
     /// Composes every display intersecting the selection at the highest backing
