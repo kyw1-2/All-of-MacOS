@@ -72,6 +72,7 @@
 - A scrolling capture doesn’t hold AOM while it compares two frames and draws its preview, and a long one stays as quick as a short one.
 - The buttons on a capture card light up under the pointer each time.
 - Asking whether to recover an interrupted recording comes to the front like AOM’s other questions.
+- A result of Capture Text that comes while the last one fades stays on screen.
 
 **Permissions**
 

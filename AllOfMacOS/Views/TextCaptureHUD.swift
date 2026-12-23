@@ -153,6 +153,7 @@ final class TextCaptureHUDController {
         panel.setContentSize(frame.size)
         panel.setFrameOrigin(Self.origin(for: frame.size, anchor: anchor))
 
+        shown += 1
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { context in
@@ -172,13 +173,17 @@ final class TextCaptureHUDController {
         dismissTask = nil
         hovering = false
         guard let panel, panel.isVisible else { return }
+        let fading = shown
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.18
             panel.animator().alphaValue = 0
-        }, completionHandler: {
-            MainActor.assumeIsolated { panel.orderOut(nil) }
+        }, completionHandler: { [weak self] in
+            // 9.2: not when another result has come meanwhile, in the same panel.
+            MainActor.assumeIsolated { if self?.shown == fading { panel.orderOut(nil) } }
         })
     }
+    /// How many results were shown.
+    private var shown = 0
 
     private func copy(_ text: String) {
         let board = NSPasteboard.general
