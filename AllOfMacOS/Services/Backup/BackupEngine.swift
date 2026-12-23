@@ -138,7 +138,9 @@ struct BackupScan: Equatable {
     /// Paths that couldn't be listed or read, each with its reason.
     var unreadable: [String] = []
     var skippedSymlinks = 0
-    var complete: Bool { unreadable.isEmpty }
+    /// Cut short by Stop: `entries` is only a part of the folder.
+    var stopped = false
+    var complete: Bool { unreadable.isEmpty && !stopped }
 }
 
 /// Pure planning and safety checks.
@@ -276,6 +278,7 @@ struct BackupResult: Equatable {
     var heldDeletions = 0
 
     var summary: String {
+        if cancelled, copied + movedToSafetyNet + verified == 0 { return "Stopped before anything was copied" }
         var parts = ["\(copied) copied", "\(unchanged) unchanged"]
         if movedToSafetyNet > 0 { parts.append("\(movedToSafetyNet) to SafetyNet") }
         parts.append("\(verified) verified")
@@ -316,12 +319,17 @@ enum BackupEngine {
     /// 7.35 (P0-01): the scan with what it couldn't read — a folder the
     /// enumerator couldn't open, an item whose attributes failed — instead of
     /// quietly leaving them out.
-    static func scanReport(_ root: URL, skipping skip: String? = nil, rejectingSymlinks: Bool = false) -> BackupScan {
+    ///
+    /// 9.2 (re-review 10-17): `isCancelled` is asked every 256 items, and `found`
+    /// told how many there were; Stop waited until both sides were read. An
+    /// item's folder is looked up once for all that are in it.
+    static func scanReport(_ root: URL, skipping skip: String? = nil, rejectingSymlinks: Bool = false,
+                           isCancelled: () -> Bool = { false }, found: (Int) -> Void = { _ in }) -> BackupScan {
         final class Problems { var paths: [String] = [] }
         let problems = Problems()
         var scan = BackupScan()
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
-        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [],
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [],
                                                               errorHandler: { url, error in
             problems.paths.append("\(url.path): \(error.localizedDescription)")
             return true
@@ -331,34 +339,51 @@ enum BackupEngine {
         }
         let base = root.standardizedFileURL.path
         let prefix = base.hasSuffix("/") ? base : base + "/"
-        for case let url as URL in enumerator {
-            let absolute = url.standardizedFileURL.path
-            guard absolute.hasPrefix(prefix), absolute != base else {
-                problems.paths.append("An enumerated path wasn't inside the requested folder.")
-                continue
+        // The last item's folder and its path inside the root, nil outside of it.
+        var folder: (url: URL, inside: String?)?
+        var seen = 0, ended = false
+        while !ended, !scan.stopped {
+            autoreleasepool {
+                for _ in 0..<256 {
+                    guard let url = enumerator.nextObject() as? URL else { ended = true; return }
+                    seen += 1
+                    let parent = url.deletingLastPathComponent()
+                    if folder?.url != parent {
+                        let path = parent.standardizedFileURL.path
+                        let inside: String? = path == base ? "" : path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) + "/" : nil
+                        folder = (parent, inside)
+                    }
+                    guard let inside = folder?.inside else {
+                        problems.paths.append("An enumerated path wasn't inside the requested folder.")
+                        continue
+                    }
+                    let path = inside + url.lastPathComponent
+                    if let skip, path == skip || path.hasPrefix(skip + "/") { enumerator.skipDescendants(); continue }
+                    let values: URLResourceValues
+                    do { values = try url.resourceValues(forKeys: keys) } catch {
+                        problems.paths.append("\(path): \(error.localizedDescription)")
+                        continue
+                    }
+                    if rejectingSymlinks && values.isSymbolicLink == true {
+                        enumerator.skipDescendants()
+                        // Remote sync doesn't compare hidden files in the first place.
+                        if !path.hasPrefix(".") && !path.contains("/.") { scan.skippedSymlinks += 1 }
+                        continue
+                    }
+                    guard values.isRegularFile == true || values.isSymbolicLink == true else { continue }
+                    scan.entries[path] = BackupEntry(size: Int64(values.fileSize ?? 0), modified: values.contentModificationDate ?? .distantPast)
+                }
             }
-            let path = String(absolute.dropFirst(prefix.count))
-            if let skip, path == skip || path.hasPrefix(skip + "/") { enumerator.skipDescendants(); continue }
-            let values: URLResourceValues
-            do { values = try url.resourceValues(forKeys: Set(keys)) } catch {
-                problems.paths.append("\(path): \(error.localizedDescription)")
-                continue
-            }
-            if rejectingSymlinks && values.isSymbolicLink == true {
-                enumerator.skipDescendants()
-                // Remote sync doesn't compare hidden files in the first place.
-                if !path.hasPrefix(".") && !path.contains("/.") { scan.skippedSymlinks += 1 }
-                continue
-            }
-            guard values.isRegularFile == true || values.isSymbolicLink == true else { continue }
-            scan.entries[path] = BackupEntry(size: Int64(values.fileSize ?? 0), modified: values.contentModificationDate ?? .distantPast)
+            scan.stopped = isCancelled()
+            found(seen)
         }
         scan.unreadable = problems.paths
         return scan
     }
 
+    /// `reading` hears how many items were found so far, before there is a plan.
     static func run(_ set: BackupSet, now: Date = Date(), isCancelled: () -> Bool = { false },
-                    progress: (Int, Int) -> Void = { _, _ in }) throws -> BackupResult {
+                    reading: (Int) -> Void = { _ in }, progress: (Int, Int) -> Void = { _, _ in }) throws -> BackupResult {
         if let problem = BackupPlanner.problem(source: set.source, destination: set.destination) { throw Failure.unsafe(problem) }
         let fm = FileManager.default
         let source = URL(fileURLWithPath: set.source, isDirectory: true)
@@ -368,7 +393,12 @@ enum BackupEngine {
         guard BackupPlanner.isConnected(set.destination) else { throw Failure.missing(set.destination) }
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
 
-        let sourceScan = scanReport(source), destinationScan = scanReport(destination, skipping: safetyNetFolder)
+        let sourceScan = scanReport(source, isCancelled: isCancelled, found: reading)
+        let destinationScan = scanReport(destination, skipping: safetyNetFolder, isCancelled: isCancelled) {
+            reading(sourceScan.entries.count + $0)
+        }
+        // Part of a folder is no plan: a file that wasn't reached would count as removed.
+        guard !sourceScan.stopped, !destinationScan.stopped else { return BackupResult(cancelled: true) }
         let plan = BackupPlanner.plan(source: sourceScan, destination: destinationScan, mode: set.mode)
         let available = freeSpace(at: destination)
         guard BackupPlanner.hasRoom(needed: plan.bytesToCopy, available: available) else {
@@ -378,8 +408,11 @@ enum BackupEngine {
         var result = BackupResult(unchanged: plan.unchanged.count)
         result.unreadable = sourceScan.unreadable + destinationScan.unreadable
         result.heldDeletions = plan.heldDeletions
-        let total = plan.copies.count + plan.deletions.count
+        // Every copy is read back, with a sample of what was there already.
+        let sample = BackupPlanner.verifySample(plan.unchanged)
+        let total = 2 * plan.copies.count + plan.deletions.count + sample.count
         var done = 0
+        progress(done, total)
         var copied: [String] = []
         for path in plan.copies {
             if isCancelled() { result.cancelled = true; break }
@@ -397,7 +430,6 @@ enum BackupEngine {
             // A blocked file may have collided with a whole destination
             // folder. Its children are not orphans to move to SafetyNet.
             result.heldDeletions += plan.deletions.count
-            progress(total, total)
         } else if !result.cancelled, !plan.deletions.isEmpty {
             let net = destination.appendingPathComponent(safetyNetFolder).appendingPathComponent(safetyNetFormatter.string(from: now))
             for path in plan.deletions {
@@ -414,13 +446,12 @@ enum BackupEngine {
                 done += 1; progress(done, total)
             }
         }
-        for path in copied + BackupPlanner.verifySample(plan.unchanged) {
+        for path in copied + sample {
+            let isSame = sameContents(source.appendingPathComponent(path), destination.appendingPathComponent(path), isCancelled: isCancelled)
+            // A file read half-way says nothing.
             if isCancelled() { result.cancelled = true; break }
-            if sameContents(source.appendingPathComponent(path), destination.appendingPathComponent(path)) {
-                result.verified += 1
-            } else {
-                result.verifyFailures.append(path)
-            }
+            if isSame { result.verified += 1 } else { result.verifyFailures.append(path) }
+            done += 1; progress(done, total)
         }
         // 7.35 (P0-01): old SafetyNet copies expire only after a run that
         // finished, verified and read both sides in full.
@@ -498,7 +529,7 @@ enum BackupEngine {
         committed = true
     }
 
-    static func sameContents(_ a: URL, _ b: URL) -> Bool {
+    static func sameContents(_ a: URL, _ b: URL, isCancelled: () -> Bool = { false }) -> Bool {
         if let linkA = try? FileManager.default.destinationOfSymbolicLink(atPath: a.path) {
             return (try? FileManager.default.destinationOfSymbolicLink(atPath: b.path)) == linkA
         }
@@ -506,7 +537,8 @@ enum BackupEngine {
         if FolderCompare.areClones(a, b) { return true }
         var first = stat(), second = stat()
         guard stat(a.path, &first) == 0, stat(b.path, &second) == 0, first.st_size == second.st_size,
-              let hashA = sha256(a), let hashB = sha256(b, fromDisk: true) else { return false }
+              let hashA = sha256(a, isCancelled: isCancelled),
+              let hashB = sha256(b, fromDisk: true, isCancelled: isCancelled) else { return false }
         return hashA == hashB
     }
 
@@ -514,7 +546,7 @@ enum BackupEngine {
     /// 9.2: a file just copied was read back from there, which says nothing
     /// about the disk. Neither way are the pages read kept in memory, where
     /// they pushed out what other apps had there.
-    static func sha256(_ url: URL, fromDisk: Bool = false) -> SHA256.Digest? {
+    static func sha256(_ url: URL, fromDisk: Bool = false, isCancelled: () -> Bool = { false }) -> SHA256.Digest? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         let file = handle.fileDescriptor
@@ -527,7 +559,10 @@ enum BackupEngine {
             }
         }
         _ = fcntl(file, F_NOCACHE, 1)
-        return sha256(reading: { try handle.read(upToCount: 1 << 20) })
+        return sha256(reading: {
+            if isCancelled() { throw CancellationError() }
+            return try handle.read(upToCount: 1 << 20)
+        })
     }
 
     /// 7.35 (P1-07): the hash of what `read` returns until it ends; a read
@@ -565,6 +600,7 @@ final class BackupModel: ObservableObject {
     @Published var isPresented = false
     @Published var sets: [BackupSet] = [] { didSet { save() } }
     @Published private(set) var running: UUID?
+    /// While both folders are read there is no total yet; `done` counts their items.
     @Published private(set) var progress: (done: Int, total: Int) = (0, 0)
     private var timer: Timer?
     private var mountObserver: NSObjectProtocol?
@@ -657,6 +693,10 @@ final class BackupModel: ObservableObject {
         DispatchQueue.global(qos: .utility).async {
             let outcome: Result<BackupResult, Error> = Result {
                 try BackupEngine.run(set, isCancelled: { BackupModel.cancelFlag.value },
+                                     reading: { found in
+                                         guard Self.progressThrottle.allows(done: found, total: .max) else { return }
+                                         DispatchQueue.main.async { MainActor.assumeIsolated { BackupModel.shared.progress = (found, 0) } }
+                                     },
                                      progress: { done, total in
                                          // 7.27: at most ten updates a second (and the last one),
                                          // not one main-thread publish per copied file.
@@ -688,9 +728,9 @@ final class BackupModel: ObservableObject {
             set.lastSummary = result.summary
             set.lastFailed = problems
             sets[index] = set
-            GestureHUD.shared.show(title: problems ? "Backup finished with problems" : "Backup finished",
+            GestureHUD.shared.show(title: problems ? "Backup finished with problems" : result.cancelled ? "Backup stopped" : "Backup finished",
                                    detail: "\(sets[index].name): \(result.summary)",
-                                   icon: problems ? "exclamationmark.triangle.fill" : "externaldrive.badge.checkmark")
+                                   icon: problems ? "exclamationmark.triangle.fill" : result.cancelled ? "stop.circle" : "externaldrive.badge.checkmark")
             if !result.verifyFailures.isEmpty {
                 GestureLog.shared.logFromAnyThread("Backup \(sets[index].name): verification failed for \(result.verifyFailures.prefix(20).joined(separator: ", "))", level: .error)
             }

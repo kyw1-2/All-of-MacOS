@@ -73,9 +73,12 @@ struct BackupSheet: View {
                 Text(set.name).font(AOMFont.body.weight(.medium))
                 Text("\((set.source as NSString).abbreviatingWithTildeInPath) → \((set.destination as NSString).abbreviatingWithTildeInPath)")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
-                if isRunning {
-                    ProgressView(value: Double(model.progress.done), total: Double(max(model.progress.total, 1)))
+                if isRunning, model.progress.total > 0 {
+                    ProgressView(value: Double(model.progress.done), total: Double(model.progress.total))
                         .progressViewStyle(.linear)
+                } else if isRunning {
+                    Text(model.progress.done > 0 ? "Reading \(model.progress.done.formatted()) items…" : "Reading…")
+                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 } else {
                     Text([set.mode.title, set.schedule.title, set.lastRun.map { "Last \($0.formatted(.relative(presentation: .named)))" } ?? "Never run"]
                         .aomMetaLine() + (set.lastSummary.map { ". \($0)" } ?? "") + (nextTry(of: set).map { ". \($0)" } ?? ""))

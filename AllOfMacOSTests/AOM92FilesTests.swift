@@ -591,4 +591,42 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertFalse(isAnswered)
         await fulfillment(of: [answered], timeout: 10)
     }
+
+    /// 10-17: Stop is heard while the folders are read and while files are checked.
+    func testStopIsHeardWhileABackupReadsAndChecks() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("aom-\(UUID().uuidString)", isDirectory: true)
+        let source = root.appendingPathComponent("From"), destination = root.appendingPathComponent("To")
+        try fm.createDirectory(at: source.appendingPathComponent("사진/더"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        for name in ["a.txt", "사진/b.txt", "사진/더/c.txt", "사진/d.txt"] { try Data(name.utf8).write(to: source.appendingPathComponent(name)) }
+        try Data("old".utf8).write(to: destination.appendingPathComponent("kept.txt"))
+
+        var seen: [Int] = []
+        let whole = BackupEngine.scanReport(source, found: { seen.append($0) })
+        XCTAssertEqual(Set(whole.entries.keys), ["a.txt", "사진/b.txt", "사진/더/c.txt", "사진/d.txt"])
+        XCTAssertEqual(seen, [6], "the folders count too")
+        XCTAssertTrue(whole.complete)
+        XCTAssertFalse(BackupEngine.scanReport(source, isCancelled: { true }).complete)
+
+        let set = BackupSet(name: "T", source: source.path, destination: destination.path, mode: .mirror)
+        let stopped = try BackupEngine.run(set, isCancelled: { true })
+        XCTAssertTrue(stopped.cancelled)
+        XCTAssertEqual(stopped.summary, "Stopped before anything was copied")
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: destination.path), ["kept.txt"], "a part of a folder removes nothing")
+
+        // Stopped once everything is copied: what is only half checked doesn't count.
+        var steps: [(Int, Int)] = [], isStopped = false
+        let late = try BackupEngine.run(set, isCancelled: { isStopped }, progress: { done, total in
+            steps.append((done, total))
+            isStopped = done == 5
+        })
+        XCTAssertTrue(late.cancelled)
+        XCTAssertEqual([late.copied, late.movedToSafetyNet, late.verified], [4, 1, 0])
+        XCTAssertTrue(late.verifyFailures.isEmpty)
+        XCTAssertEqual(steps.first?.0, 0)
+        XCTAssertEqual(steps.last?.1, 9, "four copies, one removal, four checks")
+        XCTAssertNil(BackupEngine.sha256(source.appendingPathComponent("a.txt"), isCancelled: { true }))
+    }
 }

@@ -135,6 +135,7 @@
 - Moving the pointer over the Drop Shelf no longer checks every file on it for each row the pointer passes. The files are looked at when the shelf opens or changes and when the pointer comes in, and a closed shelf isn't drawn.
 - Choosing all files in a big folder in the two-pane browser is quick: what is chosen and whether it may go to the other side is worked out once, not again for each row in view.
 - Dropping many files into the other pane, or onto a server, no longer stops AOM while it looks for names that are taken.
+- Stop ends a backup while it still reads its folders or checks a big file; it waited for the end of both. The row says how many items were read so far, and the bar covers the check after the copying too.
 
 **Lighter**
 
