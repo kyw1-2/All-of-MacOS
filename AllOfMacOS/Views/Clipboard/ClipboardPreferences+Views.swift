@@ -36,37 +36,68 @@ struct ClipboardNativeDragView: NSViewRepresentable {
     func makeNSView(context: Context) -> DragView { let view = DragView(); view.files = files; return view }
     func updateNSView(_ view: DragView, context: Context) { view.files = files }
     final class DragView: NSView, NSDraggingSource {
+        /// 9.2: one monitor finds the pressed card. Each file card had its own,
+        /// so every mouse event in AOM went past all of them, also with the
+        /// shelf closed.
+        private static let cards = NSHashTable<DragView>.weakObjects()
+        private static var monitor: Any?
+        private static weak var pressed: DragView?
+
         var files: ClipboardFileDrag? {
             didSet { if start != nil, oldValue != files { start = nil } }
         }
-        private var monitor: Any?
         private var start: NSPoint?
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil
             start = nil
-            guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
-                guard let self, event.window === self.window else { return event }
-                let point = self.convert(event.locationInWindow, from: nil)
-                if event.type == .leftMouseDown { self.start = self.bounds.contains(point) ? point : nil }
-                if event.type == .leftMouseUp { self.start = nil }
-                guard event.type == .leftMouseDragged, let start = self.start,
-                      hypot(point.x - start.x, point.y - start.y) > 5 else { return event }
-                self.start = nil
-                guard let files = self.files, files.isValid(at: Date()) else { return event }
-                let items = files.urls.enumerated().map { index, url in
-                    let item = NSDraggingItem(pasteboardWriter: files.writer(for: url))
-                    item.setDraggingFrame(NSRect(x: point.x + CGFloat(index % 4) * 4, y: point.y, width: 40, height: 40), contents: NSWorkspace.shared.icon(forFile: url.path))
-                    return item
+            if window == nil { Self.cards.remove(self) } else { Self.cards.add(self) }
+            Self.watch()
+        }
+
+        private static func watch() {
+            if cards.allObjects.isEmpty {
+                if let monitor { NSEvent.removeMonitor(monitor) }
+                monitor = nil
+            } else if monitor == nil {
+                monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
+                    switch event.type {
+                    case .leftMouseDown:
+                        pressed = card(at: event)
+                        pressed?.start = pressed?.convert(event.locationInWindow, from: nil)
+                    case .leftMouseDragged:
+                        if let card = pressed, card.window === event.window, card.drag(event) { return nil }
+                    default:
+                        pressed?.start = nil
+                        pressed = nil
+                    }
+                    return event
                 }
-                self.beginDraggingSession(with: items, event: event, source: self)
-                return nil
             }
         }
+
+        private static func card(at event: NSEvent) -> DragView? {
+            guard let window = event.window else { return nil }
+            return cards.allObjects.first { $0.window === window && $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) }
+        }
+
+        /// Whether the files left with this movement.
+        private func drag(_ event: NSEvent) -> Bool {
+            let point = convert(event.locationInWindow, from: nil)
+            guard let start, hypot(point.x - start.x, point.y - start.y) > 5 else { return false }
+            self.start = nil
+            guard let files, files.isValid(at: Date()) else { return false }
+            let items = files.urls.enumerated().map { index, url in
+                let item = NSDraggingItem(pasteboardWriter: files.writer(for: url))
+                item.setDraggingFrame(NSRect(x: point.x + CGFloat(index % 4) * 4, y: point.y, width: 40, height: 40),
+                                      contents: AOMIconCache.file(url.path))
+                return item
+            }
+            beginDraggingSession(with: items, event: event, source: self)
+            return true
+        }
+
         func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
-        deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
     }
 }
 
