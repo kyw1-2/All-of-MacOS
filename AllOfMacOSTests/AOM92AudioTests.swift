@@ -70,4 +70,32 @@ final class AOM92AudioTests: XCTestCase {
             XCTAssertEqual(transport.eventCounters["app.trims"], wakes ? 0 : 1, wakes ? "150 ms late, whole" : "a backlog in the middle is skipped")
         }
     }
+
+    /// 15-20: a scroll on the volume asks for the output once, until there is another.
+    func testTheOutputIsReadOnceForEachRoute() throws {
+        let speakers = try XCTUnwrap(AudioOutputTarget(id: 7, uid: "speakers")), phones = try XCTUnwrap(AudioOutputTarget(id: 9, uid: "phones"))
+        var generation: UInt64 = 1, reads = 0, now: AudioOutputTarget? = speakers
+        let memory = AudioRouteMemory(generation: { generation }, read: { reads += 1; return now })
+        for _ in 0..<20 { XCTAssertEqual(memory.current?.target, speakers) }
+        XCTAssertEqual(reads, 1)
+        now = phones
+        generation = 2
+        XCTAssertEqual(memory.current?.target, phones)
+        XCTAssertEqual(memory.current?.generation, 2)
+        XCTAssertEqual(reads, 2)
+        memory.forget()
+        now = nil
+        XCTAssertNil(memory.current, "a failed write asks again")
+        now = phones
+        XCTAssertEqual(memory.current?.target, phones)
+        XCTAssertEqual(reads, 4)
+    }
+
+    /// 15-20: an output that changes while it is read is not taken for the new route.
+    func testAnOutputThatChangesWhileItIsReadIsNotKept() throws {
+        let speakers = try XCTUnwrap(AudioOutputTarget(id: 7, uid: "speakers"))
+        var generation: UInt64 = 1
+        let memory = AudioRouteMemory(generation: { generation }, read: { generation += 1; return speakers })
+        XCTAssertNil(memory.current)
+    }
 }

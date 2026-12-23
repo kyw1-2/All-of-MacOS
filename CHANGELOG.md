@@ -445,6 +445,7 @@
 - The clock of a floating menu wakes once a minute, as it shows minutes; it woke every second.
 - AOM's menu bar icon is drawn again only when it looks different; every copy and each change of a reading beside it used to draw it.
 - A tool's color and symbol are made once instead of each time a row shows them, so rows that show the same are left alone.
+- Turning the volume with a scroll, a MIDI knob or Force Touch asks for the output device once instead of five times for every step.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

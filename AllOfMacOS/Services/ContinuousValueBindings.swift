@@ -285,6 +285,36 @@ final class ContinuousValueEngine {
 
 // MARK: - Live target I/O
 
+/// The default output, read once for each route generation. 9.2 (re-review
+/// 15-20): every step of a scroll or a knob bound to the volume asked Core
+/// Audio for it three times on main, and each write twice more. A new default
+/// output, sleep and a display change move the generation on
+/// (`DisplayMediaKeys`), and a write still checks the device by itself.
+final class AudioRouteMemory: @unchecked Sendable {
+    typealias Route = (target: AudioOutputTarget, generation: UInt64)
+    private let lock = NSLock()
+    private var known: Route?
+    private let generation: () -> UInt64
+    private let read: () -> AudioOutputTarget?
+
+    init(generation: @escaping () -> UInt64 = { AudioOutputService.outputRouteGeneration },
+         read: @escaping () -> AudioOutputTarget? = { AudioOutputTarget.current }) {
+        self.generation = generation
+        self.read = read
+    }
+
+    var current: Route? {
+        let now = generation()
+        if let known = lock.withLock({ known }), known.generation == now { return known }
+        guard let target = read(), generation() == now else { return nil }
+        lock.withLock { known = (target, now) }
+        return (target, now)
+    }
+
+    /// After a write that failed: the device is asked for again.
+    func forget() { lock.withLock { known = nil } }
+}
+
 /// The real outputs. `resolve` and `currentLevel` run on the main thread;
 /// `apply` and `device` run on the sink queue. Under XCTest `apply` refuses
 /// everything, so no test can change the real volume or brightness.
@@ -328,10 +358,9 @@ enum ContinuousTargetIO {
         return currentSystemTarget.map { AnyHashable($0) }
     }
 
+    private static let output = AudioRouteMemory()
     private static var currentSystemTarget: ContinuousTargetRef? {
-        let generation = AudioOutputService.outputRouteGeneration
-        guard let route = AudioOutputTarget.current, generation == AudioOutputService.outputRouteGeneration else { return nil }
-        return .systemVolume(route, generation: generation)
+        output.current.map { .systemVolume($0.target, generation: $0.generation) }
     }
 
     private static func isCurrent(_ route: AudioOutputTarget, generation: UInt64) -> Bool {
@@ -348,8 +377,10 @@ enum ContinuousTargetIO {
         switch target {
         case .systemVolume(let route, let generation):
             // Serialize scalar confirmation and unmute with discrete controls.
-            AudioOutputService.shared.setContinuousHardwareVolume(level, target: route, generation: generation,
-                                                                  completion: done)
+            AudioOutputService.shared.setContinuousHardwareVolume(level, target: route, generation: generation) { ok in
+                if !ok { output.forget() }
+                done(ok)
+            }
         case .appVolume(let id):
             guard #available(macOS 14.2, *) else { done(false); return }
             // The mixer owns its sessions on main. A saved change counts only
