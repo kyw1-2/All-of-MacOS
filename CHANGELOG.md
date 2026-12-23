@@ -69,6 +69,7 @@
 
 - The level beside an app in Signal Path moves with its sound. It stood at zero.
 - AI tools that ask AOM about an app’s sound hear whether it plays when it plays on a HomePod too. It was always given as silent there.
+- The sound of a timer or a meeting alert starts in the background: with Bluetooth headphones asleep, AOM stood still until they answered.
 
 **Captures**
 

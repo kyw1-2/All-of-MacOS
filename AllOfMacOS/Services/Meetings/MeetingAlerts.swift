@@ -339,7 +339,7 @@ final class MeetingAlerts: NSObject {
             if screen == main { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
             panels.append(panel)
         }
-        NSSound(named: "Glass")?.play()
+        AOMSystemSound.play("Glass")
     }
 
     private func dismissAlert() {

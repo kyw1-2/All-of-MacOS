@@ -114,7 +114,7 @@ final class AOMTimers: ObservableObject {
         done.append(contentsOf: ended)
         changed()
         guard let last = ended.last, !PresetManager.isRunningTests else { return }
-        NSSound(named: "Glass")?.play()
+        AOMSystemSound.play("Glass")
         GestureHUD.shared.show(title: "Time's Up", detail: ended.count > 1 ? "\(ended.count) timers" : last.title, icon: "bell.fill")
         AccessibilityNotification.Announcement("Time's up: \(last.title)").post()
     }
