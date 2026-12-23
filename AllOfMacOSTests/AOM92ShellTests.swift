@@ -149,4 +149,13 @@ final class AOM92ShellTests: XCTestCase {
         XCTAssertFalse(flash.isOn)
         XCTAssertEqual(shown, 1)
     }
+
+    /// Found with 15-27: the highlight color lasted until AOM was quit.
+    func testTheHighlightColorIsKeptForTheNextStart() {
+        let defaults = UserDefaults.standard
+        let before = defaults.string(forKey: AppState.accentKey)
+        defer { defaults.set(before, forKey: AppState.accentKey) }
+        AppState(navigation: AOMNavigation(history: nil, persistsLastPage: false)).chooseAccent(.green)
+        XCTAssertEqual(AppState(navigation: AOMNavigation(history: nil, persistsLastPage: false)).accentColorChoice, .green)
+    }
 }

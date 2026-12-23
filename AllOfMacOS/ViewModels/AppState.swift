@@ -54,13 +54,17 @@ class AppState: ObservableObject {
     let navigation: AOMNavigation
     @Published var showTutorialRequested: Bool = false
     @Published var globalEnabled: Bool = AutomationGate.isOn
-    @Published var accentColorChoice: AccentColorChoice = {
-        if let raw = UserDefaults.standard.string(forKey: "AOMAccentColor"),
-           let choice = AccentColorChoice(rawValue: raw) {
-            return choice
-        }
-        return .blue
-    }()
+    @Published var accentColorChoice = UserDefaults.standard.string(forKey: AppState.accentKey)
+        .flatMap(AccentColorChoice.init(rawValue:)) ?? .blue
+    nonisolated static let accentKey = "AOMAccentColor"
+
+    /// The highlight color a person chose, kept for the next start. Until 9.2
+    /// nothing stored it: AOM opened with the one from before again.
+    func chooseAccent(_ choice: AccentColorChoice) {
+        accentColorChoice = choice
+        UserDefaults.standard.set(choice.rawValue, forKey: Self.accentKey)
+        NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+    }
 
     /// What the window's frame, its commands and the highlight color show.
     private(set) lazy var shell = AOMShellModel(of: self)

@@ -540,8 +540,7 @@ struct AccentColorRow: View {
                 ForEach(AccentColorChoice.allCases) { choice in
                     let selected = appState.accentColorChoice == choice
                     Button {
-                        appState.accentColorChoice = choice
-                        NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+                        appState.chooseAccent(choice)
                     } label: {
                         Circle()
                             .fill(choice.color)

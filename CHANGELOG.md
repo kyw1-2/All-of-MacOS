@@ -124,6 +124,7 @@
 - The sidebar's group of the page you are on folds as well. Its button did nothing. Choosing a page of a folded group still opens the group.
 - View › Icon Sidebar shows ⌘S as its key, like every other menu command. The key was part of its name.
 - Launch at login follows a change made in System Settings when you come back to AOM.
+- The highlight color is kept. It went back to the one from before each time AOM was opened anew.
 
 **Time report**
 
