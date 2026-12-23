@@ -1187,8 +1187,9 @@ final class ClipboardIntelligence {
     }
 
     /// Refines `unclassified` texts with the on-device model, in the
-    /// background, a few recent items at a time.
-    func refineClassesWithModel(_ entries: [ClipboardEntry]) {
+    /// background, a few recent items at a time. 9.2: the history is looked at
+    /// only when it is time for that, not each time the shelf opens.
+    func refineClassesWithModel(in store: ClipboardStore) {
         #if canImport(FoundationModels)
         guard isEnabled, !PresetManager.isUIPreview, !PresetManager.isRunningTests,
               Date().timeIntervalSince(lastModelRefinement) > 600, Self.modelAvailable else { return }
@@ -1196,7 +1197,9 @@ final class ClipboardIntelligence {
             // The on-device model is shared system-wide (GPU/Neural Engine);
             // never run it on every panel open, and never retry an item.
             guard Date().timeIntervalSince(lastModelRefinement) > 600 else { return }
-            let pending = entries.prefix(30).filter {
+            let settings = store.settings
+            let recent = Array(store.entries.lazy.filter { !settings.excludes($0.sourceBundleID) }.prefix(30))
+            let pending = recent.filter {
                 !modelAttempted.contains($0.id) && ($0.text?.utf8.count ?? 0) < 1_800
                     && classCache[$0.id]?.value == .unclassified
             }.prefix(6)
