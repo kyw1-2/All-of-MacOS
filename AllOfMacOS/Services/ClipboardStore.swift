@@ -466,7 +466,21 @@ final class ClipboardStore: ObservableObject {
     /// read at once and again 40, 120 and 300 ms later (`pollSoon`), so a copy
     /// made from the keyboard is caught as fast as before and the background
     /// rate drops by two thirds.
-    static func pollInterval(recording: Bool) -> TimeInterval { recording ? 0.5 : 60 }
+    ///
+    /// 9.2: every three seconds when nobody has touched the Mac for half a
+    /// minute, or the screen is off or locked: up to 172,800 looks a day went
+    /// on beside an empty chair. The first tick after a touch is quick again,
+    /// and ⌘C is read at once whatever the pace.
+    static func pollInterval(recording: Bool, idle: TimeInterval = 0, screenInUse: Bool = true) -> TimeInterval {
+        recording ? (screenInUse && idle < 30 ? 0.5 : 3) : 60
+    }
+
+    private var wantedInterval: TimeInterval {
+        let recording = settings.enabled && !paused
+        guard recording, !isolated else { return Self.pollInterval(recording: recording) }
+        let idle = CGEventType(rawValue: ~0).map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) } ?? 0
+        return Self.pollInterval(recording: true, idle: idle, screenInUse: AOMScreenUse.shared.isInUse)
+    }
 
     /// When an app writes after ⌘C: the key goes down before the app copies.
     static let copyFollowUps: [TimeInterval] = [0.04, 0.12, 0.3]
@@ -495,30 +509,39 @@ final class ClipboardStore: ObservableObject {
     /// switched on or off), so listeners can fall back to their own timer.
     static let samplingDidChange = Notification.Name("AOMClipboardSamplingDidChange")
 
-    /// The store samples the general pasteboard at the quick rate.
+    /// The store samples the general pasteboard for the history.
     var samplesQuickly: Bool {
         guard let timer, !isolated else { return false }
-        return timer.timeInterval < 1
+        return timer.timeInterval < 60
     }
+    private var toldQuick: Bool?
 
     private func schedulePolling() {
-        defer { if !isolated { NotificationCenter.default.post(name: Self.samplingDidChange, object: self) } }
-        let interval = Self.pollInterval(recording: settings.enabled && !paused)
+        defer {
+            if !isolated, toldQuick != samplesQuickly {
+                toldQuick = samplesQuickly
+                NotificationCenter.default.post(name: Self.samplingDidChange, object: self)
+            }
+        }
+        let interval = wantedInterval
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.poll() }
+            MainActor.assumeIsolated {
+                self?.poll()
+                self?.reschedulePollingIfNeeded()
+            }
         }
         // 8.19 perf: 10 ms kept the system from coalescing two wakeups a
         // second all day; ⌘C/⌘X are caught by `pollSoon`, so the background
         // sample can drift by a quarter second.
-        timer.tolerance = interval < 1 ? 0.25 : 5
+        timer.tolerance = interval < 1 ? 0.25 : (interval < 60 ? 0.75 : 5)
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
 
-    /// History switched on or off, paused or resumed: the running poller
-    /// takes the matching interval. A stopped store stays stopped.
+    /// History switched on or off, paused or resumed, or nobody is there: the
+    /// running poller takes the matching interval. A stopped store stays stopped.
     private func reschedulePollingIfNeeded() {
-        guard let timer, timer.timeInterval != Self.pollInterval(recording: settings.enabled && !paused) else { return }
+        guard let timer, timer.timeInterval != wantedInterval else { return }
         timer.invalidate()
         self.timer = nil
         schedulePolling()
@@ -529,6 +552,7 @@ final class ClipboardStore: ObservableObject {
         timer = nil
         captureGeneration += 1
         lastChangeCount = pasteboard.changeCount
+        toldQuick = false
         if !isolated { NotificationCenter.default.post(name: Self.samplingDidChange, object: self) }
     }
 

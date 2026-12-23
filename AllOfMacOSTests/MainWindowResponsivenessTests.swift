@@ -92,6 +92,11 @@ final class MainWindowResponsivenessTests: XCTestCase {
         XCTAssertEqual(ClipboardStore.pollInterval(recording: true), 0.5)
         XCTAssertEqual(ClipboardStore.copyFollowUps, [0.04, 0.12, 0.3])
         XCTAssertEqual(ClipboardStore.pollInterval(recording: false), 60)
+        // 9.2: with nobody there, six times less often.
+        XCTAssertEqual(ClipboardStore.pollInterval(recording: true, idle: 29), 0.5)
+        XCTAssertEqual(ClipboardStore.pollInterval(recording: true, idle: 31), 3)
+        XCTAssertEqual(ClipboardStore.pollInterval(recording: true, idle: 0, screenInUse: false), 3)
+        XCTAssertEqual(ClipboardStore.pollInterval(recording: false, idle: 900, screenInUse: false), 60)
         XCTAssertGreaterThanOrEqual(SecureInputHotKeys.pollInterval, 0.5)
     }
 
