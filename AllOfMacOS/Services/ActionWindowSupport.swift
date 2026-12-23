@@ -112,17 +112,52 @@ enum WindowDragMath {
     }
 }
 
+/// Sends a window to its newest place only, on a queue of its own (9.2,
+/// re-review 09-14): an app that is slow to answer misses the places in between
+/// and doesn't hold up the main thread.
+final class WindowPlaceSender: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "aom.window-follows-pointer", qos: .userInteractive)
+    private let state = AOMLocked((next: CGRect?.none, isSending: false))
+    private let put: (CGRect) -> Void
+
+    init(put: @escaping (CGRect) -> Void) { self.put = put }
+
+    func send(_ frame: CGRect) {
+        let starts = state.withValue { state -> Bool in
+            state.next = frame
+            defer { state.isSending = true }
+            return !state.isSending
+        }
+        guard starts else { return }
+        // Kept until the last place is sent: that is where the window stays.
+        queue.async { [self] in
+            while let frame = takeNext() { put(frame) }
+        }
+    }
+
+    private func takeNext() -> CGRect? {
+        state.withValue { state in
+            defer { state.next = nil }
+            if state.next == nil { state.isSending = false }
+            return state.next
+        }
+    }
+}
+
 /// Moves or resizes the window under the pointer by following the pointer,
 /// until stopped, until a mouse button is pressed (which commits the placement),
-/// or until the safety timeout. Polls at ~60 Hz on the main run loop; it needs
-/// only Accessibility, not an event tap.
+/// or until the safety timeout. Looks at ~60 Hz on the main run loop, and does
+/// something only when the pointer moved; it needs only Accessibility, not an
+/// event tap.
 final class WindowDragController {
     static let shared = WindowDragController()
     private(set) var mode: WindowDragMath.Mode?
     private var timer: Timer?
-    private var target: WindowManager.Target?
+    private var pid: pid_t = 0
+    private var sender: WindowPlaceSender?
     private var startFrame = CGRect.zero
     private var pointerStart = CGPoint.zero
+    private var pointer = CGPoint.zero
     private var deadline = Date.distantFuture
     func perform(_ type: ActionType, timeout: Double?, target: WindowManager.Target?) -> Bool {
         guard let (verb, requested) = WindowDragMath.verb(for: type) else { return false }
@@ -135,8 +170,7 @@ final class WindowDragController {
 
     private func pointerLocation() -> CGPoint {
         let location = NSEvent.mouseLocation
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        return CGPoint(x: location.x, y: top - location.y)
+        return CGPoint(x: location.x, y: AOMScreenCoords.primaryHeight - location.y)
     }
 
     private func start(_ newMode: WindowDragMath.Mode, timeout: Double, target explicit: WindowManager.Target?) -> Bool {
@@ -144,10 +178,11 @@ final class WindowDragController {
         guard timeout.isFinite, (1...600).contains(timeout),
               let window = WindowManager.shared.captureTarget(atMousePoint: NSEvent.mouseLocation) ?? explicit,
               let frame = WindowManager.shared.frame(of: window, within: WindowManager.patience) else { return false }
-        // 7.27: a 50 ms answer limit; an app that stopped responding froze
-        // each 60 Hz step for the default 6 s.
-        AXUIElementSetMessagingTimeout(window.window, 0.05)
-        target = window; startFrame = frame; pointerStart = pointerLocation()
+        // 7.27: an answer limit; an app that stopped responding was waited for
+        // 6 s at each step. A quarter of a second since the steps wait off main.
+        AXUIElementSetMessagingTimeout(window.window, 0.25)
+        pid = window.pid; startFrame = frame; pointerStart = pointerLocation(); pointer = pointerStart
+        sender = WindowPlaceSender { Self.put(window.window, at: $0, from: frame, resizes: newMode == .resizing) }
         mode = newMode; deadline = Date().addingTimeInterval(timeout)
         let wasPressed = NSEvent.pressedMouseButtons != 0
         var sawRelease = !wasPressed
@@ -165,33 +200,36 @@ final class WindowDragController {
     }
 
     private func step() {
-        guard let target, let mode else { return }
-        guard NSRunningApplication(processIdentifier: target.pid) != nil else { stop(); return }
-        let pointer = pointerLocation()
-        switch mode {
-        case .moving:
-            var position = WindowDragMath.moved(start: startFrame, pointerStart: pointerStart, pointer: pointer).origin
-            if let value = AXValueCreate(.cgPoint, &position) {
-                AXUIElementSetAttributeValue(target.window, kAXPositionAttribute as CFString, value)
-            }
-        case .resizing:
-            let frame = WindowDragMath.resized(start: startFrame, pointerStart: pointerStart, pointer: pointer)
-            var position = frame.origin, size = frame.size
-            if let p = AXValueCreate(.cgPoint, &position), let s = AXValueCreate(.cgSize, &size) {
-                // 7.27: growing from the left or top moves the origin first, so
-                // the size is never applied at the old origin (a jitter of the
-                // opposite edge); the size is then set, and the origin again
-                // in case the app clamped it to a minimum size.
-                let movesOrigin = frame.origin != startFrame.origin
-                if movesOrigin { AXUIElementSetAttributeValue(target.window, kAXPositionAttribute as CFString, p) }
-                AXUIElementSetAttributeValue(target.window, kAXSizeAttribute as CFString, s)
-                if movesOrigin { AXUIElementSetAttributeValue(target.window, kAXPositionAttribute as CFString, p) }
-            }
-        }
+        guard let sender, let mode else { return }
+        let now = pointerLocation()
+        guard now != pointer else { return }
+        pointer = now
+        // Its app quit.
+        guard kill(pid, 0) == 0 || errno != ESRCH else { stop(); return }
+        sender.send(mode == .moving ? WindowDragMath.moved(start: startFrame, pointerStart: pointerStart, pointer: now)
+                                    : WindowDragMath.resized(start: startFrame, pointerStart: pointerStart, pointer: now))
     }
 
+    private static func put(_ window: AXUIElement, at frame: CGRect, from start: CGRect, resizes: Bool) {
+        var position = frame.origin, size = frame.size
+        guard let p = AXValueCreate(.cgPoint, &position), let s = AXValueCreate(.cgSize, &size) else { return }
+        guard resizes else {
+            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, p)
+            return
+        }
+        // 7.27: growing from the left or top moves the origin first, so
+        // the size is never applied at the old origin (a jitter of the
+        // opposite edge); the size is then set, and the origin again
+        // in case the app clamped it to a minimum size.
+        let movesOrigin = frame.origin != start.origin
+        if movesOrigin { AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, p) }
+        AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, s)
+        if movesOrigin { AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, p) }
+    }
+
+    /// The place sent last is still on its way; the window stays there.
     func stop() {
         timer?.invalidate(); timer = nil
-        mode = nil; target = nil
+        mode = nil; sender = nil
     }
 }

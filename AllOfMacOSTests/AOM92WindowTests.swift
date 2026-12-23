@@ -136,4 +136,22 @@ final class AOM92WindowTests: XCTestCase {
         view.removeLastStroke()
         XCTAssertEqual(view.strokes.count, 1)
     }
+
+    /// 09-14: a slow app gets the newest place, not every one on the way.
+    func testAWindowGoesToTheNewestPlaceOnly() {
+        let started = expectation(description: "the first place is being sent"), sent = expectation(description: "the last place was sent")
+        let answer = DispatchSemaphore(value: 0)
+        let places = AOMLocked([CGFloat]())
+        let sender = WindowPlaceSender { frame in
+            places.withValue { $0.append(frame.minX) }
+            if frame.minX == 1 { started.fulfill(); answer.wait() }
+            if frame.minX == 9 { sent.fulfill() }
+        }
+        sender.send(CGRect(x: 1, y: 0, width: 10, height: 10))
+        wait(for: [started], timeout: 10)
+        for x in 2...9 { sender.send(CGRect(x: x, y: 0, width: 10, height: 10)) }
+        answer.signal()
+        wait(for: [sent], timeout: 10)
+        XCTAssertEqual(places.value, [1, 9])
+    }
 }
