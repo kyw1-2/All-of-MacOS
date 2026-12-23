@@ -15,12 +15,11 @@ public final class ScratchpadStore: ObservableObject {
         public var pinned: Bool
         public var modified: Date
 
-        /// The first non-empty line, or "Empty note".
+        /// The first non-empty line, or "Empty note". 9.2 (re-review 04-24):
+        /// only that line is read, not the whole note.
         public var title: String {
-            text.split(whereSeparator: \.isNewline).lazy
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .first { !$0.isEmpty }
-                .map { String($0.prefix(60)) } ?? "Empty note"
+            let line = text.drop(while: \.isWhitespace).prefix(60).prefix { !$0.isNewline }
+            return line.isEmpty ? "Empty note" : line.trimmingCharacters(in: .whitespaces)
         }
     }
 
@@ -29,11 +28,12 @@ public final class ScratchpadStore: ObservableObject {
     @Published public private(set) var notes: [Note] = []
     @Published public var selection: UUID?
 
-    private let fileURL: URL
+    private let writer: AOMLatestWriter
+    private var fileURL: URL { writer.url }
     private var saveWork: DispatchWorkItem?
 
     public init(fileURL: URL? = nil) {
-        self.fileURL = fileURL ?? AOMSupportDirectory.file("Scratchpad/notes.json")
+        writer = AOMLatestWriter(url: fileURL ?? AOMSupportDirectory.file("Scratchpad/notes.json"))
         load()
         selection = notes.first?.id
     }
@@ -66,8 +66,11 @@ public final class ScratchpadStore: ObservableObject {
 
     public func update(_ id: UUID, text: String) {
         guard let index = notes.firstIndex(where: { $0.id == id }), notes[index].text != text else { return }
-        notes[index].text = text
-        notes[index].modified = Date()
+        // One change, told once.
+        var note = notes[index]
+        note.text = text
+        note.modified = Date()
+        notes[index] = note
         scheduleSave()
     }
 
@@ -123,20 +126,27 @@ public final class ScratchpadStore: ObservableObject {
 
     private func scheduleSave() {
         saveWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.saveNow() } }
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.save() } }
         saveWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
     }
 
-    /// Writes pending changes now (on hide and quit); nothing when none are pending.
-    public func saveNow() {
+    /// Writes pending changes, off the main thread; nothing when none are pending.
+    public func save() {
         guard let pending = saveWork else { return }
         pending.cancel(); saveWork = nil
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(notes) else { return }
-        try? AOMAtomicFileStore.write(data, to: fileURL)
+        writer.write { [notes] in
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.sortedKeys]
+            return try encoder.encode(notes)
+        }
+    }
+
+    /// The same, and back only when they are on the disk (at quit).
+    public func saveNow() {
+        save()
+        writer.flush()
     }
 }
 
@@ -149,6 +159,7 @@ public enum ScratchpadMath {
     }
 
     public static func answers(in text: String) -> [Answer] {
+        guard text.utf8.contains(UInt8(ascii: "=")) else { return [] }
         var result: [Answer] = []
         for (index, raw) in text.components(separatedBy: .newlines).enumerated() {
             let line = raw.trimmingCharacters(in: .whitespaces)

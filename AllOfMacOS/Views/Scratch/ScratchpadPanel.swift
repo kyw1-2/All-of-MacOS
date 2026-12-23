@@ -47,7 +47,7 @@ final class ScratchpadController: NSObject, NSWindowDelegate {
     func hide() {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
-        ScratchpadStore.shared.saveNow()
+        ScratchpadStore.shared.save()
         panel?.orderOut(nil)
     }
 

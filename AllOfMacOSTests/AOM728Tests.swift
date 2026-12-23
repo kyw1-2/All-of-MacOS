@@ -113,6 +113,11 @@ final class AOM728Tests: XCTestCase {
         let pinned = ScratchpadStore.Note(id: UUID(), text: "\n  Title  \nbody", color: "blue", pinned: true, modified: Date(timeIntervalSince1970: 0))
         XCTAssertEqual(ScratchpadStore.ordered([old, new, pinned]).map(\.id), [pinned.id, new.id, old.id])
         XCTAssertEqual(pinned.title, "Title")
+        func title(_ text: String) -> String { ScratchpadStore.Note(id: UUID(), text: text, color: "gray", pinned: false, modified: Date()).title }
+        XCTAssertEqual(title(""), "Empty note")
+        XCTAssertEqual(title(" \n\t\n"), "Empty note")
+        XCTAssertEqual(title("one line   \nsecond"), "one line")
+        XCTAssertEqual(title(String(repeating: "가", count: 80)).count, 60)
     }
 
     func testScratchpadNotesSurviveARelaunch() throws {
