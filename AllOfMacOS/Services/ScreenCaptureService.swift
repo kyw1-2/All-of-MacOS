@@ -9,6 +9,29 @@ import ScreenCaptureKit
 /// `image` is the raw pixels; everything else is context the overlay, the
 /// history list and the annotate editor need so they never have to re-derive it
 /// from the image alone.
+/// The desktop as Freeze Screen photographed it, display by display.
+struct FrozenDesktop {
+    let displays: [(image: CGImage, frame: CGRect)]
+    let at: Date
+
+    /// The part of it a selection covers: the capture. Nil when no display's
+    /// picture is there for it.
+    func cut(to rect: CGRect) -> CaptureResult? {
+        let touched = displays.filter { !$0.frame.intersection(rect).isEmpty }
+        let scale = touched.map { CGFloat($0.image.width) / max(1, $0.frame.width) }.max() ?? 1
+        let parts = touched.compactMap { display -> (image: CGImage, area: CGRect)? in
+            let area = display.frame.intersection(rect), own = CGFloat(display.image.width) / max(1, display.frame.width)
+            let pixels = CGRect(x: (area.minX - display.frame.minX) * own, y: (area.minY - display.frame.minY) * own,
+                                width: area.width * own, height: area.height * own)
+            // Whole pixels, as wide as a live capture of the same area.
+            let whole = CGRect(x: pixels.minX.rounded(), y: pixels.minY.rounded(), width: pixels.width.rounded(), height: pixels.height.rounded())
+            return display.image.cropping(to: whole).map { ($0, area) }
+        }
+        guard !parts.isEmpty, let image = ScreenCaptureService.composed(parts, over: rect, scale: scale) else { return nil }
+        return CaptureResult(image: image, globalRect: rect, scale: scale, kind: .area, capturedAt: at)
+    }
+}
+
 struct CaptureResult {
     let image: CGImage
     /// Global top-left-origin rect the image covers, in points.

@@ -44,6 +44,14 @@ final class SelectionOverlayController {
     private var localKeyMonitor: Any?
     var selectedMode: IntegratedCaptureMode { state.captureMode }
     var selectedWindow: WindowHitSnapshot.Identity? { state.confirmedWindow }
+    /// The desktop the selection was made on, with Freeze Screen on.
+    var frozen: FrozenDesktop? {
+        guard state.showsBackdrop, !state.backdrops.isEmpty else { return nil }
+        return FrozenDesktop(displays: NSScreen.screens.compactMap { screen in
+            state.backdrops[screen.displayID].map { ($0, screen.sckFrame) }
+        }, at: presentedAt)
+    }
+    private var presentedAt = Date()
     private let completion: (CGRect?) -> Void
     private var didFinish = false
     private var globalKeyMonitor: Any?
@@ -95,6 +103,7 @@ final class SelectionOverlayController {
 
         // The frozen desktop is photographed before the dimming goes up. The
         // magnifier's picture may come after it (9.2), without the overlay.
+        presentedAt = Date()
         if CaptureSettings.freezeScreen {
             state.showsBackdrop = true
             state.backdrops = Self.freezeBackdrops(for: screens)

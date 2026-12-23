@@ -203,11 +203,11 @@ final class CaptureCoordinator {
                 Self.rememberArea(rect)
                 return (result, .area)
             case .text:
-                let result = try await ScreenCaptureService.shared.captureArea(rect)
+                let result = try await choice.readSelectedArea()
                 deliveredWithoutImage = try await self.deliverRecognizedText(result, keepsLineBreaks: TextCaptureSettings.shared.keepsLineBreaks)
                 return nil
             case .area, .fullscreen:
-                let result = try await ScreenCaptureService.shared.captureArea(rect)
+                let result = try await choice.readSelectedArea()
                 if mode == .area {
                     Self.rememberArea(rect)
                 }
@@ -799,7 +799,7 @@ final class CaptureCoordinator {
                 self?.selectionOverlay = nil
                 guard let rect, let overlay else { continuation.resume(returning: nil); return }
                 continuation.resume(returning: CaptureOverlaySelection(
-                    rect: rect, mode: overlay.selectedMode, window: overlay.selectedWindow))
+                    rect: rect, mode: overlay.selectedMode, window: overlay.selectedWindow, frozen: overlay.frozen?.cut(to: rect)))
             }
             selectionOverlay = controller
             controller.present()
@@ -824,12 +824,24 @@ struct CaptureOverlaySelection {
     let rect: CGRect
     let mode: IntegratedCaptureMode
     let window: WindowHitSnapshot.Identity?
+    /// 9.2: what the selection was drawn on, with Freeze Screen on: the
+    /// capture itself. The screen as it is by then was taken instead, without
+    /// the tooltip or the moment of a video it was frozen for.
+    var frozen: CaptureResult?
 
     /// Neither scrolling nor a persistent screen-text trigger can track a window.
     var fixedRegion: CGRect? { mode == .area && window == nil ? rect : nil }
 
+    /// The chosen area as it was frozen, or as it is now.
     @MainActor
-    func capture(after wait: @MainActor () async throws -> Void = {},
+    func readSelectedArea() async throws -> CaptureResult {
+        if let frozen { return frozen }
+        return try await ScreenCaptureService.shared.captureArea(rect)
+    }
+
+    /// `after`: a countdown, after which the screen as it is then is wanted.
+    @MainActor
+    func capture(after wait: (@MainActor () async throws -> Void)? = nil,
                  readArea: @MainActor (CGRect) async throws -> CaptureResult = {
                      try await ScreenCaptureService.shared.captureArea($0)
                  },
@@ -841,10 +853,11 @@ struct CaptureOverlaySelection {
         switch mode {
         case .window:
             guard let window else { throw CaptureError.noWindowFound }
-            try await wait()
+            try await wait?()
             return try await readWindow(window)
         case .area:
-            try await wait()
+            if wait == nil, let frozen { return frozen }
+            try await wait?()
             return try await readArea(rect)
         default:
             // All-In-One handles its other explicit tool modes separately.

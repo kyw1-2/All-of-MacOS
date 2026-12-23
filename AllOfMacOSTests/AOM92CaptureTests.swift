@@ -57,4 +57,31 @@ final class AOM92CaptureTests: XCTestCase {
         XCTAssertTrue(ScreenCaptureService.asksAgain(for: [2, 3], listed: [1, 2], age: 200))
         XCTAssertFalse(ScreenCaptureService.asksAgain(for: [2, 3], listed: [1, 2], age: 0.5), "asked a moment ago, and it isn't there")
     }
+
+    // MARK: Freeze Screen
+
+    func testAFrozenSelectionIsCutFromWhatWasFrozen() async throws {
+        // Red on the left half, blue on the right, at 2x.
+        let context = try XCTUnwrap(CGContext(data: nil, width: 200, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1)); context.fill(CGRect(x: 100, y: 0, width: 100, height: 100))
+        let moment = Date(timeIntervalSince1970: 1_000)
+        let desktop = FrozenDesktop(displays: [(try XCTUnwrap(context.makeImage()), CGRect(x: 0, y: 0, width: 100, height: 50))], at: moment)
+        let rect = CGRect(x: 60, y: 10, width: 30, height: 20)
+        let result = try XCTUnwrap(desktop.cut(to: rect))
+        XCTAssertEqual([result.image.width, result.image.height], [60, 40])
+        XCTAssertEqual(result.scale, 2)
+        XCTAssertEqual(result.globalRect, rect)
+        XCTAssertEqual(result.capturedAt, moment)
+        XCTAssertGreaterThan(try color(result.image, 30, 20)[2], 0.8)
+        XCTAssertNil(desktop.cut(to: CGRect(x: 300, y: 300, width: 10, height: 10)))
+
+        let choice = CaptureOverlaySelection(rect: rect, mode: .area, window: nil, frozen: result)
+        let live = try picture(60, 40, CGColor(red: 0, green: 1, blue: 0, alpha: 1))
+        let taken = try await choice.capture(readArea: { _ in XCTFail("the screen has moved on"); return result })
+        XCTAssertTrue(taken.image === result.image)
+        let timed = try await choice.capture(after: {}, readArea: { CaptureResult(image: live, globalRect: $0, scale: 2, kind: .area) })
+        XCTAssertTrue(timed.image === live, "a countdown is for what comes")
+    }
 }
