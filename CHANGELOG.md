@@ -49,6 +49,7 @@
 - Snapping with title bars forgets a window when it closes, and AOM no longer stops for an app that answers late while you drag a snapped window.
 - Drag to Snap hears only presses of the mouse button until a window really follows the pointer. It heard every key and every drag on the Mac all day, and asked the app under each drag about its window 13 times a second.
 - Spotlight, Highlight Pointer and the Magnifier cost next to nothing while the pointer stands still. Every display was drawn anew 30 times a second, and the Magnifier took as many pictures of a screen that didn't change.
+- A display connected while you present can be drawn on and shows the pointer effects. It had neither until everything was started again.
 
 **Clipboard**
 

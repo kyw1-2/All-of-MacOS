@@ -41,6 +41,7 @@ final class PresenterOverlay {
     private var panels: [PresenterPanel] = []
     private var views: [PresenterCanvasView] { panels.compactMap { $0.contentView as? PresenterCanvasView } }
     private var escapeMonitor: Any?
+    private var screens: NSObjectProtocol?
     /// While an effect is on: the pointer's moves, and a slow look for those
     /// nobody tells of, over AOM's own windows.
     private var moves: [Any] = []
@@ -116,33 +117,65 @@ final class PresenterOverlay {
 
     private func ensurePanels() {
         guard panels.isEmpty else { return }
-        panels = NSScreen.screens.map { screen in
-            let panel = PresenterPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
-                                       backing: .buffered, defer: false)
-            panel.level = .screenSaver
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.hasShadow = false
-            panel.hidesOnDeactivate = false
-            panel.isReleasedWhenClosed = false
-            panel.animationBehavior = .none
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-            panel.acceptsMouseMovedEvents = true
-            panel.ignoresMouseEvents = true
-            panel.setAccessibilityLabel("Screen drawing")
-            let view = PresenterCanvasView(frame: NSRect(origin: .zero, size: screen.frame.size))
-            view.owner = self
-            panel.contentView = view
-            panel.setFrame(screen.frame, display: false)
-            panel.orderFrontRegardless()
-            return panel
-        }
+        fitPanels()
         if escapeMonitor == nil {
             escapeMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
                 guard event.keyCode == 53 else { return }
                 MainActor.assumeIsolated { PresenterOverlay.shared.end() }
             }
         }
+        if screens == nil {
+            screens = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                             object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    guard !PresenterOverlay.shared.panels.isEmpty else { return }
+                    PresenterOverlay.shared.fitPanels()
+                    PresenterOverlay.shared.settle()
+                }
+            }
+        }
+    }
+
+    /// A panel for every display there is now. One connected while presenting
+    /// had none until everything was started again (9.2, re-review 09-18).
+    private func fitPanels() {
+        let screens = NSScreen.screens
+        panels.removeAll { panel in
+            guard !screens.contains(where: { $0.displayID == panel.displayID }) else { return false }
+            panel.orderOut(nil)
+            return true
+        }
+        for screen in screens {
+            if let panel = panels.first(where: { $0.displayID == screen.displayID }) {
+                if panel.frame != screen.frame { panel.setFrame(screen.frame, display: false) }
+            } else {
+                panels.append(makePanel(for: screen))
+            }
+        }
+    }
+
+    private func makePanel(for screen: NSScreen) -> PresenterPanel {
+        let panel = PresenterPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
+                                   backing: .buffered, defer: false)
+        panel.displayID = screen.displayID
+        panel.level = .screenSaver
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.animationBehavior = .none
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.acceptsMouseMovedEvents = true
+        panel.ignoresMouseEvents = !drawing
+        panel.setAccessibilityLabel("Screen drawing")
+        let view = PresenterCanvasView(frame: NSRect(origin: .zero, size: screen.frame.size))
+        view.owner = self
+        view.showsBoard = whiteboard
+        panel.contentView = view
+        panel.setFrame(screen.frame, display: false)
+        panel.orderFrontRegardless()
+        return panel
     }
 
     /// Shows what is on, and closes the panels when nothing is left to show.
@@ -159,6 +192,8 @@ final class PresenterOverlay {
         fades?.invalidate(); fades = nil
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
         escapeMonitor = nil
+        if let screens { NotificationCenter.default.removeObserver(screens) }
+        screens = nil
         panels.forEach { $0.orderOut(nil) }
         panels.removeAll()
     }
@@ -300,6 +335,7 @@ final class PresenterOverlay {
 }
 
 final class PresenterPanel: NSPanel {
+    var displayID: CGDirectDisplayID = 0
     override var canBecomeKey: Bool { true }
 }
 
