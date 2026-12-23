@@ -5,11 +5,9 @@ import AppKit
 @MainActor
 final class SystemToolsStateObserver {
     private var notifications: [(NotificationCenter, NSObjectProtocol)] = []
-    private let audio = [AudioLevelListener(.output), AudioLevelListener(.input)]
-    enum Change { case audio, general }
-    private var changed: ((Change) -> Void)?
+    private var changed: (() -> Void)?
 
-    func start(changed: @escaping (Change) -> Void) {
+    func start(changed: @escaping () -> Void) {
         guard self.changed == nil else { return }
         self.changed = changed
         let workspace = NSWorkspace.shared.notificationCenter
@@ -21,12 +19,11 @@ final class SystemToolsStateObserver {
             observe(.default, name)
         }
         observe(DistributedNotificationCenter.default(), .appleInterfaceThemeChanged)
-        for listener in audio { listener.start { [weak self] in self?.changed?(.audio) } }
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name) {
         let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.changed?(.general) }
+            MainActor.assumeIsolated { self?.changed?() }
         }
         notifications.append((center, token))
     }
@@ -35,7 +32,6 @@ final class SystemToolsStateObserver {
         changed = nil
         notifications.forEach { $0.0.removeObserver($0.1) }
         notifications.removeAll()
-        for listener in audio { listener.stop() }
     }
 
     deinit {

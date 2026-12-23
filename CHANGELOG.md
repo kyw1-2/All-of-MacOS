@@ -151,6 +151,7 @@
 - With no app muted or turned down, AOM looks at the audio processes once a minute and at the names of all running apps every ten. It did so every 20 and 40 seconds, and its timer went on with App Mixing off. What starts to play is still heard of at once.
 - The list of apps with sound is made while the Audio page or the Floating Mixer is on screen. It was made anew with each change of any app’s sound, whatever AOM showed. The Floating Mixer’s meters rest while other windows cover it.
 - The Audio page and the Floating Mixer hear of the volume, the microphone’s level and a new device when they change. Each read every device every two seconds, on the main thread.
+- System Tools reads its states again for a change that they show. Each step of the volume had them all read, for a sound tile that left long ago.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

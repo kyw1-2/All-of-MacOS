@@ -227,7 +227,7 @@ final class SystemToolsModel: ObservableObject {
             refreshStates()
             refreshVPNIfNeeded(force: true)
         }
-        stateObserver.start { [weak self] _ in self?.scheduleEventRefresh() }
+        stateObserver.start { [weak self] in self?.scheduleEventRefresh() }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.isVisible else { return }
