@@ -974,31 +974,29 @@ final class ClipboardStore: ObservableObject {
     /// Adds tags to every listed item; returns the items' tags before, for Undo.
     @discardableResult
     func addTags(_ tags: [String], to ids: [UUID]) -> [UUID: [String]?] {
+        changeTags(of: Set(ids)) { ClipboardTags.merge($0, adding: tags) }
+    }
+
+    /// Changes the tags of these items, or of all, and tells it once (9.2:
+    /// once for each item, a hundred for a hundred); returns what they were.
+    private func changeTags(of ids: Set<UUID>?, _ change: ([String]) -> [String]?) -> [UUID: [String]?] {
         var before: [UUID: [String]?] = [:]
-        for id in ids {
-            guard let index = entries.firstIndex(where: { $0.id == id }) else { continue }
-            before[id] = entries[index].tags
-            let merged = ClipboardTags.merge(entries[index].tagList, adding: tags)
-            entries[index].tags = merged.isEmpty ? nil : merged
+        changeEntries {
+            guard ids?.contains($0.id) ?? true, let tags = change($0.tagList) else { return false }
+            before[$0.id] = $0.tags
+            $0.tags = tags.isEmpty ? nil : tags
+            return true
         }
-        if !before.isEmpty { scheduleSave() }
         return before
     }
 
     /// Removes one tag from the listed items (or from every item when `ids` is nil).
     @discardableResult
     func removeTag(_ tag: String, from ids: [UUID]? = nil) -> [UUID: [String]?] {
-        var before: [UUID: [String]?] = [:]
-        let wanted = ids.map(Set.init)
-        for index in entries.indices where wanted?.contains(entries[index].id) ?? true {
-            let current = entries[index].tagList
+        changeTags(of: ids.map(Set.init)) { current in
             let kept = current.filter { !ClipboardTags.same($0, tag) }
-            guard kept.count != current.count else { continue }
-            before[entries[index].id] = entries[index].tags
-            entries[index].tags = kept.isEmpty ? nil : kept
+            return kept.count == current.count ? nil : kept
         }
-        if !before.isEmpty { scheduleSave() }
-        return before
     }
 
     /// Renames a tag on every item; a rename onto an existing tag merges them.
@@ -1006,44 +1004,51 @@ final class ClipboardStore: ObservableObject {
     func renameTag(_ old: String, to new: String) -> [UUID: [String]?] {
         let name = ClipboardTags.normalize(new)
         guard !name.isEmpty else { return [:] }
-        var before: [UUID: [String]?] = [:]
-        for index in entries.indices where entries[index].tagList.contains(where: { ClipboardTags.same($0, old) }) {
-            before[entries[index].id] = entries[index].tags
-            let rest = entries[index].tagList.filter { !ClipboardTags.same($0, old) }
-            entries[index].tags = ClipboardTags.merge(rest, adding: [name])
+        return changeTags(of: nil) { current in
+            let rest = current.filter { !ClipboardTags.same($0, old) }
+            return rest.count == current.count ? nil : ClipboardTags.merge(rest, adding: [name])
         }
-        if !before.isEmpty { scheduleSave() }
-        return before
     }
 
     /// Clears notes; returns them for Undo.
     @discardableResult
     func clearNotes(_ ids: [UUID]) -> [UUID: String] {
+        let chosen = Set(ids)
         var before: [UUID: String] = [:]
-        for id in ids {
-            guard let index = entries.firstIndex(where: { $0.id == id }), let note = entries[index].note else { continue }
-            before[id] = note
-            entries[index].note = nil
+        changeEntries {
+            guard chosen.contains($0.id), let note = $0.note else { return false }
+            before[$0.id] = note
+            $0.note = nil
+            return true
         }
-        if !before.isEmpty { scheduleSave() }
         return before
+    }
+
+    /// Changes several items and tells it, and saves, once; `change` says
+    /// whether it did anything to the one it is given.
+    private func changeEntries(_ change: (inout ClipboardEntry) -> Bool) {
+        var changed = entries, any = false
+        for index in changed.indices where change(&changed[index]) { any = true }
+        guard any else { return }
+        entries = changed
+        scheduleSave()
     }
 
     /// Puts tags back as they were (Undo of the calls above).
     func restoreTags(_ snapshot: [UUID: [String]?]) {
-        for (id, tags) in snapshot {
-            guard let index = entries.firstIndex(where: { $0.id == id }) else { continue }
-            entries[index].tags = tags
+        changeEntries {
+            guard let tags = snapshot[$0.id] else { return false }
+            $0.tags = tags
+            return true
         }
-        if !snapshot.isEmpty { scheduleSave() }
     }
 
     func restoreNotes(_ snapshot: [UUID: String]) {
-        for (id, note) in snapshot {
-            guard let index = entries.firstIndex(where: { $0.id == id }) else { continue }
-            entries[index].note = note
+        changeEntries {
+            guard let note = snapshot[$0.id] else { return false }
+            $0.note = note
+            return true
         }
-        if !snapshot.isEmpty { scheduleSave() }
     }
 
     /// Every tag in history with how many items carry it, most used first.
