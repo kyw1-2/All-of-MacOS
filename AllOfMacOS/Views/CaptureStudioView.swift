@@ -541,7 +541,7 @@ struct CaptureStudioView: View {
             .padding(.bottom, AOMSpace.x1)
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    if history.unavailableCount > 0, history.lastIndexWrite?.error != nil {
+                    if history.unavailableCount > 0, history.indexError != nil {
                         AOMNotice(.warning, "Capture history couldn’t be updated",
                                   detail: "Some captures are unavailable. Save new images separately and reopen AOM to check again.")
                     } else if history.unavailableCount > 0 {

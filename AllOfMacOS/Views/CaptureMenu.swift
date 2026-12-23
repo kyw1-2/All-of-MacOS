@@ -149,8 +149,7 @@ enum CaptureMenu {
         let wasRecording = recording.isRecording
         var items: [NSMenuItem] = []
         for command in [CaptureMenuCommand.captureArea, .captureWindow, .captureFullscreen, .captureText, .recordScreen] {
-            items.append(action(command.title(isRecording: wasRecording,
-                                              desktopIconsVisible: CaptureCoordinator.shared.desktopIconsVisible),
+            items.append(action(command.title(isRecording: wasRecording),
                                 command.symbol,
                                 shortcut: command.shortcutAction.flatMap { shortcuts.shortcut(for: $0) }) {
                 perform(command, recording: wasRecording)

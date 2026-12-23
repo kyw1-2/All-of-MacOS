@@ -684,8 +684,9 @@ final class CaptureHistory: ObservableObject {
     private var manifestWritesBlocked = false
     /// 7.35 (P1-05): the index exists but couldn't be read yet.
     private var manifestUnreadable = false
-    /// The last index write's outcome (diagnostics), nil until one ran.
-    @Published private(set) var lastIndexWrite: (date: Date, error: String?)?
+    /// Why the last write of the index failed, nil when it didn't. Told when
+    /// that changes: each write was told, and drew the page and Today again.
+    @Published private(set) var indexError: String?
 
     /// A rehydration runs off whatever thread first needs the pixels, so hop
     /// back to the main actor before re-applying the budget.
@@ -734,8 +735,9 @@ final class CaptureHistory: ObservableObject {
                 failure = error.localizedDescription
                 GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be saved (\(error.localizedDescription)).", level: .error)
             }
-            let done = Date()
-            Task { @MainActor in self?.lastIndexWrite = (done, failure) }
+            Task { @MainActor in
+                if let self, self.indexError != failure { self.indexError = failure }
+            }
         }
     }
 
@@ -757,7 +759,8 @@ final class CaptureHistory: ObservableObject {
             Task { @MainActor in
                 if wrote, let stored = self.entries.first(where: { $0.id == id }) {
                     stored.markCacheCurrent(url: url, generation: generation)
-                    self.trim()
+                    // The index was queued behind this file and has it.
+                    self.enforceResidentBudget()
                 }
             }
         }
@@ -923,9 +926,11 @@ final class CaptureHistory: ObservableObject {
         let removedIDs = Set(discarded.map(\.id))
         // Tombstone first: the file is deleted only when the last controller
         // still holding a discarded entry lets go, never while it is readable.
-        discarded.forEach { $0.retireManagedCache() }
-        entries.removeAll { removedIDs.contains($0.id) }
-        if !removedIDs.isEmpty { CaptureDragFiles.shared.purge(removedIDs) }
+        if !removedIDs.isEmpty {
+            discarded.forEach { $0.retireManagedCache() }
+            entries.removeAll { removedIDs.contains($0.id) }
+            CaptureDragFiles.shared.purge(removedIDs)
+        }
         enforceResidentBudget()
         if persistIfUnchanged || !removedIDs.isEmpty { persistIndex() }
     }
