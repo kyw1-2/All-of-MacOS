@@ -527,11 +527,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     continue
                 }
                 if !cloudSince.isEmpty { cloudSince.removeValue(forKey: info.url.path) }
-                // 7.27: the first page (and OCR) is read only when a rule that
-                // reads it matches on everything else. When none does, the
-                // text cannot change any rule's verdict (matchesApartFromPDF
-                // assumes the PDF conditions pass), so reading it was wasted.
-                Self.attachPDF(&info, rules: rules.filter { $0.readsPDFText && FolderRuleMatcher.matchesApartFromPDF($0, info, now: now) })
+                Self.attachPDF(&info, rules: Self.pdfReaders(rules, of: info, now: now))
                 for (index, rule) in rules.enumerated() {
                     let key = FolderRuleMemory.key(rule: rule.id, info)
                     // 7.12 (NEW-2): a PDF the rule can't decide is recorded for
@@ -603,6 +599,15 @@ public final class FolderRulesRunner: @unchecked Sendable {
             run(rule, signature: encoded, info: info, key: key, folder: folder, now: now, into: &output)
         }
         return output
+    }
+
+    /// The rules an item's first page is read for. 7.27: it (and OCR) is read
+    /// only when a rule that reads it matches on everything else. When none
+    /// does, the text cannot change any rule's verdict (matchesApartFromPDF
+    /// assumes the PDF conditions pass), so reading it was wasted. 9.2: in a
+    /// preview too, which opened every PDF of the folder.
+    static func pdfReaders(_ rules: [FolderRule], of info: FolderRuleFileInfo, now: Date) -> [FolderRule] {
+        rules.filter { $0.readsPDFText && FolderRuleMatcher.matchesApartFromPDF($0, info, now: now) }
     }
 
     /// 7.12 (NEW-2): the first page's text, for PDFs only and only when one
@@ -711,9 +716,10 @@ public final class FolderRulesRunner: @unchecked Sendable {
 
     /// The dry run: what `rule` would do now in its folder, as if it were on,
     /// with the folder's other rules in their order. Nothing is changed.
-    public func preview(_ rule: FolderRule, config: FolderRulesConfig) -> FolderRulePreview {
+    /// 9.2: it ends early for a draft that was edited meanwhile.
+    public func preview(_ rule: FolderRule, config: FolderRulesConfig, isCancelled: () -> Bool = { false }) -> FolderRulePreview {
         let now = environment.now()
-        guard let folder = config.folder(rule.folderID) else {
+        guard !isCancelled(), let folder = config.folder(rule.folderID) else {
             return FolderRulePreview(ruleID: rule.id, folderState: .missing, items: [], inProgress: 0, scanned: 0)
         }
         var ordered = config.rules(in: folder.id).filter { $0.isEnabled || $0.id == rule.id }
@@ -733,9 +739,10 @@ public final class FolderRulesRunner: @unchecked Sendable {
         var signatures: [Int: String] = [:]
         let sizes = rule.conditions.contains { $0.attribute == .size }
         for entry in entries {
+            if isCancelled() { break }
             if FolderRuleFileReader.isInProgressName(entry.url.lastPathComponent) { inProgress += 1; continue }
             guard var info = FolderRuleFileReader.read(entry.url, depth: entry.depth, directorySizes: sizes) else { continue }
-            Self.attachPDF(&info, rules: ordered)
+            Self.attachPDF(&info, rules: Self.pdfReaders(ordered, of: info, now: now))
             let review = Self.reviewReason(rule, info, now: now)
             guard review != nil || FolderRuleMatcher.matches(rule, info, now: now) else { continue }
             let key = FolderRuleMemory.key(rule: rule.id, info)

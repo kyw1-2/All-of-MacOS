@@ -247,4 +247,20 @@ final class AOM92FilesTests: XCTestCase {
         for _ in 0..<9 { let wait = FolderRulesRunner.cloudWait(asked: asked); waits.append(wait); asked += wait }
         XCTAssertEqual(waits, [5, 5, 10, 20, 40, 80, 160, 300, 300])
     }
+
+    func testAPreviewReadsOnlyThePDFsThatCanStillMatch() throws {
+        let (folder, plain) = try rulesFolder(["probe.pdf", "other.pdf", "probe.txt"])
+        var rule = plain
+        rule.actions = [.init(kind: .rename, pattern: "{pdfdate} {name}")]
+        XCTAssertTrue(rule.readsPDFText)
+        let infos = try ["probe.pdf", "other.pdf"].map { try XCTUnwrap(FolderRuleFileReader.read(folder.url.appendingPathComponent($0))) }
+        XCTAssertEqual(infos.map { FolderRulesRunner.pdfReaders([rule, plain], of: $0, now: Date()).count }, [1, 0])
+
+        let runner = runner(at: Date().addingTimeInterval(300)), config = FolderRulesConfig(folders: [folder], rules: [plain])
+        XCTAssertEqual(runner.preview(plain, config: config).items.count, 2)
+        var asked = 0
+        let cut = runner.preview(plain, config: config, isCancelled: { asked += 1; return asked > 2 })
+        XCTAssertLessThan(cut.items.count, 2)
+        XCTAssertEqual(asked, 3, "it ends at the next item")
+    }
 }

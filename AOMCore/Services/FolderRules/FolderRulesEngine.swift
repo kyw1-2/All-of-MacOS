@@ -715,9 +715,16 @@ public final class FolderRulesEngine: ObservableObject {
     public func preview(_ rule: FolderRule) async -> FolderRulePreview {
         let config = self.config
         let runner = self.runner
-        return await withCheckedContinuation { continuation in
-            runner.queue.async { continuation.resume(returning: runner.preview(rule, config: config)) }
-        }
+        // The rules' passes wait for a preview on the same queue: one nobody
+        // waits for any more makes room.
+        let cancelled = AOMLocked(false)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                runner.queue.async {
+                    continuation.resume(returning: runner.preview(rule, config: config, isCancelled: { cancelled.value }))
+                }
+            }
+        } onCancel: { cancelled.value = true }
     }
 
     public func test(_ rule: FolderRule, file: URL) async -> FolderRulePreviewItem? {
