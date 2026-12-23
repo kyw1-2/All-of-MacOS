@@ -56,6 +56,17 @@ enum PinnedGeometry {
     static let minimumZoom: CGFloat = 0.1
     static let maximumZoom: CGFloat = 8
 
+    /// How soon to look for the pointer again when the nearest locked pin is
+    /// this far away: at once beside one, about once a second across the display.
+    static func lockedPinWait(distance: CGFloat) -> TimeInterval {
+        distance < 80 ? 0.1 : (distance < 400 ? 0.3 : 0.8)
+    }
+
+    /// 0 inside the frame.
+    static func distance(from point: CGPoint, to frame: CGRect) -> CGFloat {
+        hypot(max(frame.minX - point.x, 0, point.x - frame.maxX), max(frame.minY - point.y, 0, point.y - frame.maxY))
+    }
+
     /// Initial on-screen size: the capture's *point* size (100 %), shrunk to
     /// fit 70 % of the visible screen.
     static func initialSize(pointSize: CGSize, visible: CGSize) -> CGSize {
@@ -92,6 +103,63 @@ private final class PinnedInteractionState: ObservableObject {
     @Published var positionLocked = false
 }
 
+/// The locked pins, which let clicks through and so hear of no pointer: where
+/// it is, and ⌘T over one of them to unlock it.
+///
+/// 9.2: one watcher for all of them, that looks the less often the further
+/// away the pointer is, and only while a pin is locked. Each locked pin looked
+/// ten times a second all day, and each pin, locked or not, was told of every
+/// key pressed in any app.
+@MainActor
+private final class LockedPins {
+    static let shared = LockedPins()
+    private let pins = NSHashTable<PinnedWindow>.weakObjects()
+    private var timer: Timer?
+    private var keys: Any?
+
+    func add(_ pin: PinnedWindow) {
+        pins.add(pin)
+        if keys == nil {
+            keys = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self, PinnedWindow.togglesClickThrough(event) else { return }
+                    let pointer = NSEvent.mouseLocation
+                    self.pins.allObjects.first { $0.isVisible && $0.ignoresMouseEvents && $0.frame.contains(pointer) }?.toggleClickThrough()
+                }
+            }
+        }
+        look()
+    }
+
+    func remove(_ pin: PinnedWindow) {
+        pins.remove(pin)
+        if pins.allObjects.isEmpty { stop() }
+    }
+
+    private func stop() {
+        timer?.invalidate()
+        timer = nil
+        if let keys { NSEvent.removeMonitor(keys) }
+        keys = nil
+    }
+
+    private func look() {
+        timer?.invalidate()
+        timer = nil
+        let locked = pins.allObjects
+        guard !locked.isEmpty else { stop(); return }
+        let pointer = NSEvent.mouseLocation
+        locked.forEach { $0.fade(under: pointer) }
+        let wait = PinnedGeometry.lockedPinWait(distance: locked.map { PinnedGeometry.distance(from: pointer, to: $0.frame) }.min() ?? .infinity)
+        let next = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.look() }
+        }
+        next.tolerance = wait * 0.25
+        RunLoop.main.add(next, forMode: .common)
+        timer = next
+    }
+}
+
 private final class PinnedWindow: NSPanel {
     var onClose: (() -> Void)?
     private let entry: CaptureHistoryEntry
@@ -100,8 +168,6 @@ private final class PinnedWindow: NSPanel {
     private var url: URL? { entry.currentCaptureURL ?? openedURL }
     private let interaction = PinnedInteractionState()
     private var eventMonitor: Any?
-    private var recoveryMonitor: Any?
-    private var hoverFadeTimer: Timer?
     private var badgeHideWork: DispatchWorkItem?
     private static let padding: CGFloat = 6
 
@@ -229,31 +295,23 @@ private final class PinnedWindow: NSPanel {
         if !interaction.clickThrough { alphaValue = CGFloat(interaction.opacity) }
     }
 
-    private func toggleClickThrough() {
+    fileprivate func toggleClickThrough() {
         interaction.clickThrough.toggle()
         ignoresMouseEvents = interaction.clickThrough
-        hoverFadeTimer?.invalidate()
-        hoverFadeTimer = nil
         if interaction.clickThrough {
-            // Locked pins fade while the pointer is over them so the content
-            // underneath stays readable (CleanShot behaviour).
-            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updateHoverFade() }
-            }
-            // A locked pin can stay up all day; let this 10 Hz hover poll
-            // (click-through windows get no tracking events) coalesce.
-            timer.tolerance = 0.02
-            RunLoop.main.add(timer, forMode: .common)
-            hoverFadeTimer = timer
+            LockedPins.shared.add(self)
             GestureHUD.shared.show(title: "Pin Locked", detail: "Hover the pin and press ⌘T to unlock")
         } else {
+            LockedPins.shared.remove(self)
             alphaValue = CGFloat(interaction.opacity)
         }
     }
 
-    private func updateHoverFade() {
+    /// Locked pins fade while the pointer is over them so the content
+    /// underneath stays readable (CleanShot behaviour).
+    fileprivate func fade(under pointer: CGPoint) {
         guard interaction.clickThrough else { return }
-        let inside = frame.contains(NSEvent.mouseLocation)
+        let inside = frame.contains(pointer)
         let target = inside ? min(0.15, CGFloat(interaction.opacity)) : CGFloat(interaction.opacity)
         if abs(alphaValue - target) > 0.01 {
             if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -334,19 +392,10 @@ private final class PinnedWindow: NSPanel {
             }
             return event
         }
-        // A click-through window cannot receive a mouse click to restore itself.
-        // Command-T over its bounds remains available while another app is active.
-        recoveryMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            MainActor.assumeIsolated {
-                guard let self, self.isVisible, self.ignoresMouseEvents,
-                      self.frame.contains(NSEvent.mouseLocation), Self.togglesClickThrough(event) else { return }
-                self.toggleClickThrough()
-            }
-        }
     }
 
     /// ⌘T, the key that makes a click-through pin clickable again.
-    private static func togglesClickThrough(_ event: NSEvent) -> Bool {
+    fileprivate static func togglesClickThrough(_ event: NSEvent) -> Bool {
         event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command
             && event.charactersIgnoringModifiers?.lowercased() == "t"
     }
@@ -392,11 +441,9 @@ private final class PinnedWindow: NSPanel {
     /// Unpins this window. Deliberately not named `close()`: `NSWindow` already
     /// has one, and overriding it would also catch the system's own close paths.
     func closePin() {
-        for token in [eventMonitor, recoveryMonitor].compactMap({ $0 }) { NSEvent.removeMonitor(token) }
+        if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
         eventMonitor = nil
-        recoveryMonitor = nil
-        hoverFadeTimer?.invalidate()
-        hoverFadeTimer = nil
+        LockedPins.shared.remove(self)
         badgeHideWork?.cancel()
         orderOut(nil)
         onClose?()

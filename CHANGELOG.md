@@ -183,6 +183,7 @@
 - The batteries of Bluetooth devices are read every ten minutes while one is connected, and a device that connects during a reading gets its own.
 - A long recording writes what is new of the pointer, clicks and keys every two seconds, not everything since its start, and follows the pointer only when it draws one afterwards.
 - Dragging Start or End in the recording editor saves the project when you let go, not with every step, and a smoothed pointer is worked out once, not with every drawing.
+- Pinned screenshots that are locked look for the pointer less often the further away it is, one timer for all of them, and pins hear of no keys unless one is locked. Each locked pin looked ten times a second all day.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

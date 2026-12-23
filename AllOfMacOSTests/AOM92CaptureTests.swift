@@ -84,4 +84,16 @@ final class AOM92CaptureTests: XCTestCase {
         let timed = try await choice.capture(after: {}, readArea: { CaptureResult(image: live, globalRect: $0, scale: 2, kind: .area) })
         XCTAssertTrue(timed.image === live, "a countdown is for what comes")
     }
+
+    /// 9.2: a locked pin is looked after by how far the pointer is from it.
+    func testALockedPinIsLookedAtLessTheFurtherThePointerIs() {
+        let frame = CGRect(x: 100, y: 100, width: 200, height: 100)
+        XCTAssertEqual(PinnedGeometry.distance(from: CGPoint(x: 150, y: 150), to: frame), 0)
+        XCTAssertEqual(PinnedGeometry.distance(from: CGPoint(x: 340, y: 150), to: frame), 40)
+        XCTAssertEqual(PinnedGeometry.distance(from: CGPoint(x: 70, y: 60), to: frame), 50)
+        XCTAssertEqual(PinnedGeometry.lockedPinWait(distance: 0), 0.1)
+        XCTAssertEqual(PinnedGeometry.lockedPinWait(distance: 79), 0.1)
+        XCTAssertGreaterThan(PinnedGeometry.lockedPinWait(distance: 200), 0.1)
+        XCTAssertGreaterThanOrEqual(PinnedGeometry.lockedPinWait(distance: 2_000), 0.5)
+    }
 }
