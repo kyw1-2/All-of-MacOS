@@ -44,35 +44,13 @@ extension Trigger {
     var aomTypesText: Bool { ActionTree.contains(.typeText, in: actions) }
 }
 
-/// An automation as a list row: input glyph, title, what it does, and its
-/// key caps / pin / switch on the trailing edge.
-///
-/// It reads no app state: the list passes whether it is selected and how to
-/// switch it, and `==` compares only what it draws. Before, every row
-/// observed AppState, so selecting, searching or toggling one automation
-/// redrew all of them.
-struct AOMAutomationRow: View, Equatable {
-    let trigger: Trigger
-    var isSelected = false
-    var showsSwitch = true
-    /// 6.1 (status-first rows): when it last ran, from the statistics.
-    var lastRun: Date?
-    /// 6.1: the row says what it does on a second line.
-    var showsDetail = false
-    /// Where it applies when not everywhere ("Finder", "Group: Coding").
-    var scope: String?
-    let setEnabled: (Bool) -> Void
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.trigger == rhs.trigger && lhs.isSelected == rhs.isSelected && lhs.showsSwitch == rhs.showsSwitch
-            && lhs.lastRun == rhs.lastRun && lhs.showsDetail == rhs.showsDetail && lhs.scope == rhs.scope
-    }
-
+/// When an automation last ran, in words.
+enum AOMAutomationRun {
     /// "Ran 3 min ago", "Ran yesterday" — nil when it never ran. 7.40: the
     /// phrases go through the string catalogue like the rest of the row (they
     /// were the only plain English literals left in it), and a clock set back
     /// says "just now" rather than a negative count.
-    static func lastRunText(_ date: Date?, now: Date = Date()) -> String? {
+    static func text(_ date: Date?, now: Date = Date()) -> String? {
         guard let date else { return nil }
         let seconds = max(0, now.timeIntervalSince(date))
         if seconds < 60 { return String(localized: "Ran just now") }
@@ -80,46 +58,6 @@ struct AOMAutomationRow: View, Equatable {
         if seconds < 86_400 { return String(localized: "Ran \(Int(seconds / 3600)) h ago") }
         if seconds < 172_800 { return String(localized: "Ran yesterday") }
         return String(localized: "Ran \(Int(seconds / 86_400)) days ago")
-    }
-
-    private var detail: String? {
-        guard showsDetail else { return nil }
-        var parts: [String] = []
-        let does = trigger.aomRowDetail
-        if !does.isEmpty { parts.append(does) }
-        if let scope, !scope.isEmpty { parts.append(scope) }
-        if let ran = Self.lastRunText(lastRun) { parts.append(ran) }
-        return parts.isEmpty ? nil : parts.aomMetaLine()
-    }
-
-    var body: some View {
-        // The name, then what it does and when it last ran; the input glyph
-        // and the trailing keys say the rest.
-        AOMListRow(trigger.aomListTitle, detail: detail, dimmed: !trigger.isEnabled) {
-            // A neutral input glyph (6.0): the list is about names, not colour.
-            Image(systemName: AOMTriggerGlyph.symbol(name: trigger.input.displayName, category: trigger.input.category))
-                .help(trigger.input.category.rawValue)
-        } trailing: {
-            HStack(spacing: AOMSpace.x2) {
-                if trigger.isFavorite {
-                    // Hierarchical, so List selection turns it white with the
-                    // row; tertiary at 9.5 pt all but vanished in light mode.
-                    Image(systemName: "pin.fill").font(AOMFont.badge).foregroundStyle(.secondary)
-                        .accessibilityLabel("Pinned")
-                }
-                if case .keyboardShortcut(let shortcut) = trigger.input {
-                    AOMShortcutKeys(shortcut: shortcut, onSelection: isSelected)
-                }
-                if showsSwitch {
-                    Toggle("Enabled", isOn: Binding(get: { trigger.isEnabled }, set: setEnabled))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .disabled(trigger.valueBindingIssue != nil)
-                        .accessibilityLabel("Enable \(trigger.aomListTitle)")
-                }
-            }
-        }
     }
 }
 
@@ -161,7 +99,7 @@ struct AutomationListRow: View, Equatable {
 
     /// Where and when, after the flow.
     private var flowMeta: String? {
-        let parts = [scope, AOMAutomationRow.lastRunText(lastRun)].compactMap { $0 }.filter { !$0.isEmpty }
+        let parts = [scope, AOMAutomationRun.text(lastRun)].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
@@ -172,7 +110,7 @@ struct AutomationListRow: View, Equatable {
         // the input itself, and for shortcuts, whose keys show as caps).
         var parts = [trigger.aomRowDetail]
         if let scope, !scope.isEmpty { parts.append(scope) }
-        if let ran = AOMAutomationRow.lastRunText(lastRun) { parts.append(ran) }
+        if let ran = AOMAutomationRun.text(lastRun) { parts.append(ran) }
         return parts.filter { !$0.isEmpty }.aomMetaLine()
     }
 

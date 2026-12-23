@@ -71,12 +71,12 @@ final class CalmRedesignTests: XCTestCase {
 final class AutomationStatusTests: XCTestCase {
     func testLastRunText() {
         let now = Date()
-        XCTAssertNil(AOMAutomationRow.lastRunText(nil, now: now))
-        XCTAssertEqual(AOMAutomationRow.lastRunText(now.addingTimeInterval(-20), now: now), "Ran just now")
-        XCTAssertEqual(AOMAutomationRow.lastRunText(now.addingTimeInterval(-180), now: now), "Ran 3 min ago")
-        XCTAssertEqual(AOMAutomationRow.lastRunText(now.addingTimeInterval(-7_200), now: now), "Ran 2 h ago")
-        XCTAssertEqual(AOMAutomationRow.lastRunText(now.addingTimeInterval(-100_000), now: now), "Ran yesterday")
-        XCTAssertEqual(AOMAutomationRow.lastRunText(now.addingTimeInterval(-3 * 86_400), now: now), "Ran 3 days ago")
+        XCTAssertNil(AOMAutomationRun.text(nil, now: now))
+        XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-20), now: now), "Ran just now")
+        XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-180), now: now), "Ran 3 min ago")
+        XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-7_200), now: now), "Ran 2 h ago")
+        XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-100_000), now: now), "Ran yesterday")
+        XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-3 * 86_400), now: now), "Ran 3 days ago")
     }
 
     @MainActor

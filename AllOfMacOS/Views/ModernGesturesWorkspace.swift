@@ -1199,7 +1199,7 @@ struct ModernGesturesWorkspace: View {
     private func editorSubtitle(_ trigger: Trigger, inputs: AutomationInputIndex) -> String {
         let last = GestureStatistics.shared.lastRun(of: trigger.id, input: trigger.input.displayName,
                                                     sharedInput: inputs.sharedNames.contains(trigger.input.displayName))
-        return [recipeScope(trigger), AOMAutomationRow.lastRunText(last)].compactMap { $0 }.aomMetaLine()
+        return [recipeScope(trigger), AOMAutomationRun.text(last)].compactMap { $0 }.aomMetaLine()
     }
 
     @ViewBuilder private func editorName(_ trigger: Trigger, visible: Bool, inputs: AutomationInputIndex) -> some View {
