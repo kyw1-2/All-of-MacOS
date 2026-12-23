@@ -2,10 +2,12 @@ import AOMCore
 import AppKit
 import Darwin
 
-/// 7.4 (Stats, iStat Menus): checks memory pressure and swap every 30 s
-/// and posts one notification when either crosses its line, naming the
-/// apps that use the most (helpers counted with their app). The same kind
-/// of alert waits 30 minutes before it is posted again.
+/// 7.4 (Stats, iStat Menus): watches memory pressure and swap and posts one
+/// notification when either crosses its line, naming the apps that use the
+/// most (helpers counted with their app). The same kind of alert waits 30
+/// minutes before it is posted again. 9.2 (re-review 12-25): macOS tells of
+/// pressure at once; both were asked for every 30 s. Swap, which grows
+/// slowly, and pressure that stays are looked at every two minutes.
 @MainActor
 final class MemoryWatch {
     static let shared = MemoryWatch()
@@ -19,22 +21,29 @@ final class MemoryWatch {
     enum Alert: Equatable { case pressure(Int), swap(UInt64) }
 
     private var timer: Timer?
+    private var pressure: DispatchSourceMemoryPressure?
     private var lastPosted: [String: Date] = [:]
     private var checking = false
 
     func start() {
         guard timer == nil else { return }
-        let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
+        let timer = Timer(fire: Date().addingTimeInterval(30), interval: 120, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
         }
-        timer.tolerance = 5
+        timer.tolerance = 20
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        pressure.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.check() } }
+        pressure.activate()
+        self.pressure = pressure
     }
 
     func stop() {
         timer?.invalidate()
         timer = nil
+        pressure?.cancel()
+        pressure = nil
         generation += 1
     }
 
