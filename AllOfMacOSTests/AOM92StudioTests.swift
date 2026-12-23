@@ -112,9 +112,11 @@ final class AOM92StudioTests: XCTestCase {
         let folder = try makeFolder()
         let composition = AVMutableComposition(), second = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1))
         for (url, type) in [(try await picture(in: folder), AVMediaType.video), (try tone(440, in: folder), .audio), (try tone(880, in: folder), .audio)] {
-            let original = try await AVURLAsset(url: url).loadTracks(withMediaType: type).first
+            // A track doesn't keep its movie; without it nothing is inserted.
+            let asset = AVURLAsset(url: url), original = try await asset.loadTracks(withMediaType: type).first
             let track = try XCTUnwrap(composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid))
             try track.insertTimeRange(second, of: try XCTUnwrap(original), at: .zero)
+            withExtendedLifetime(asset) {}
         }
         let recording = folder.appendingPathComponent("recording.mp4")
         let exporter = try XCTUnwrap(AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough))

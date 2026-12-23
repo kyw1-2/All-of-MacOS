@@ -76,6 +76,8 @@ public enum RecordingExportService {
         guard let sourceVideo = try await asset.loadTracks(withMediaType: .video).first else {
             throw ExportError.unsupportedFile
         }
+        // A track doesn't keep the movie it is in.
+        defer { withExtendedLifetime(asset) {} }
         let composition = AVMutableComposition()
         guard let video = composition.addMutableTrack(withMediaType: .video,
                          preferredTrackID: kCMPersistentTrackID_Invalid) else {
@@ -230,6 +232,8 @@ public enum RecordingExportService {
             track.preferredTransform = try await original.load(.preferredTransform)
         }
         let mixedAsset = AVURLAsset(url: sound)
+        // A track doesn't keep the movie it is in.
+        defer { withExtendedLifetime((asset, mixedAsset)) {} }
         guard let voice = try await mixedAsset.loadTracks(withMediaType: .audio).first,
               let track = joined.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw ExportError.failed("Could not create the mixed audio track.")
