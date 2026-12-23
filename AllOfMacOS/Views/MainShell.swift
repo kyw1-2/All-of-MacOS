@@ -363,10 +363,23 @@ struct AOMSidebar: View, Equatable {
         .help(rail ? "Show page names (⌘S)" : "Icons only (⌘S)")
     }
 
+    /// The smallest window, where all thirteen pages fit only as small rows.
+    @State private var isShort = false
+    /// The row size of System Settings › Appearance.
+    @Environment(\.sidebarRowSize) private var rowSize
+
+    /// Pure: whether the rows are macOS's small ones. Someone who chose Large
+    /// keeps large rows and scrolls (9.2: a small window overruled the choice).
+    nonisolated static func usesSmallRows(isShort: Bool, chosen: SidebarRowSize) -> Bool { isShort && chosen != .large }
+
+    /// Pure: the height below which thirteen rows of the usual size don't fit.
+    nonisolated static func isShort(height: CGFloat) -> Bool { height < 710 }
+
     var body: some View {
-        GeometryReader { geometry in
-            sidebar(short: geometry.size.height < 710)
-        }
+        sidebar(short: Self.usesSmallRows(isShort: isShort, chosen: rowSize))
+            // Only the answer: a window being resized changes the height at
+            // every step, and the whole list followed it.
+            .onGeometryChange(for: Bool.self, of: { Self.isShort(height: $0.size.height) }) { isShort = $0 }
     }
 
     private func sidebar(short: Bool) -> some View {
@@ -393,8 +406,8 @@ struct AOMSidebar: View, Equatable {
         .listStyle(.sidebar)
         .aomSoftSelection()
         .modifier(AOMSidebarRailLabels(rail: rail))
-        // The smallest window takes macOS's small sidebar rows whatever System
-        // Settings says; elsewhere the person's own size stands. (The list's
+        // The smallest window takes macOS's small sidebar rows, unless the
+        // person chose Large; elsewhere their own size stands. (The list's
         // minimum row height alone is ignored below the system's row.)
         .environment(\.defaultMinListRowHeight, short ? AOMSize.sidebarRowShort : AOMSize.sidebarRow)
         .transformEnvironment(\.sidebarRowSize) { if short { $0 = .small } }
