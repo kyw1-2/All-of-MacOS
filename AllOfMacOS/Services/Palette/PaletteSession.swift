@@ -27,6 +27,8 @@ final class PaletteSession: ObservableObject {
     @Published private(set) var menu: MenuState = .idle
     @Published private(set) var bookmarks: [PaletteBookmark] = []
     @Published private(set) var safariAccess: PaletteBookmarkLoader.SafariAccess = .readable
+    /// Folder favorites whose folder isn't there any more, by path.
+    @Published private(set) var goneFolders: Set<String> = []
     private var tasks: [Task<Void, Never>] = []
     private var icons: [String: NSImage] = [:]
 
@@ -85,6 +87,15 @@ final class PaletteSession: ObservableObject {
             guard let self, !Task.isCancelled else { return }
             self.bookmarks = snapshot.bookmarks
             self.safariAccess = snapshot.safari
+        })
+        // Asked once and in the background: a favorite on a network volume
+        // that is away takes seconds to say no, and each letter asked again.
+        let favorites = PaletteFolderFavorites.shared.items
+        guard !favorites.isEmpty else { return }
+        tasks.append(Task { [weak self] in
+            let gone = await Task.detached(priority: .userInitiated) { Set(favorites.filter { !$0.exists }.map(\.path)) }.value
+            guard let self, !Task.isCancelled, gone != self.goneFolders else { return }
+            self.goneFolders = gone
         })
     }
 

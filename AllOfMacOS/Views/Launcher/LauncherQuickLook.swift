@@ -9,7 +9,9 @@ import QuickLookUI
 @MainActor
 final class LauncherQuickLook: NSObject, QLPreviewPanelDataSource {
     static let shared = LauncherQuickLook()
+    /// The file in the preview, and the one asked for last.
     private(set) var url: URL?
+    private var wanted: URL?
 
     var isShowing: Bool { QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible }
 
@@ -23,7 +25,23 @@ final class LauncherQuickLook: NSObject, QLPreviewPanelDataSource {
         return true
     }
 
+    /// Previews the file if it is still there, which is asked off the main
+    /// thread (9.2): one on a network volume that is away answers late.
     func show(_ url: URL) {
+        wanted = url
+        Task {
+            let exists = await Task.detached(priority: .userInitiated) { FileManager.default.fileExists(atPath: url.path) }.value
+            guard wanted == url else { return }
+            if exists { open(url); return }
+            let asked = !isShowing
+            close()
+            if asked {
+                GestureHUD.shared.show(title: "Nothing to Preview", detail: "“\(url.lastPathComponent)” isn't there any more.", kind: .failure)
+            }
+        }
+    }
+
+    private func open(_ url: URL) {
         self.url = url
         guard let panel = QLPreviewPanel.shared() else { return }
         panel.updateController()
@@ -37,13 +55,14 @@ final class LauncherQuickLook: NSObject, QLPreviewPanelDataSource {
 
     /// The selection moved: show the new row, or close when it has no file.
     func follow(_ url: URL?) {
-        guard isShowing, url != self.url else { return }
+        guard isShowing, url != wanted else { return }
         guard let url else { close(); return }
         show(url)
     }
 
     func close() {
         url = nil
+        wanted = nil
         guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared() else { return }
         if (panel.dataSource as AnyObject?) === self { panel.dataSource = nil }
         if panel.isVisible { panel.orderOut(nil) }

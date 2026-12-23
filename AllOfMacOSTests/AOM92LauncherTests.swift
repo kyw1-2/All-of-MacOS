@@ -50,4 +50,11 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertTrue(PaletteKillApps.memoryDescription(3 << 30)?.hasSuffix("GB") == true)
         XCTAssertNil(PaletteKillApps.memoryDescription(0))
     }
+
+    func testACopiedFileOffersItsPreviewWithoutAskingTheDisk() {
+        let type = NSPasteboard.PasteboardType.fileURL.rawValue
+        let gone = ClipboardEntry(title: "Report.pdf", kind: .file, items: [[type: Data("file:///Volumes/Away/Report.pdf".utf8)]])
+        XCTAssertEqual(QuickCommandPalette.previewFile(gone)?.path, "/Volumes/Away/Report.pdf")
+        XCTAssertNil(QuickCommandPalette.previewFile(ClipboardEntry(title: "Text", kind: .text, items: [])))
+    }
 }

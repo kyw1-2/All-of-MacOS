@@ -221,7 +221,7 @@ extension QuickCommandPalette {
     /// says so and lets the folder be chosen again.
     func folderFavoriteRows() -> [PaletteItem] {
         PaletteFolderFavorites.shared.items.map { favorite in
-            guard favorite.exists else {
+            guard !session.goneFolders.contains(favorite.path) else {
                 return screenRow("favfolder.\(favorite.id.uuidString)", "Folder: \(favorite.name)",
                                  "\((favorite.path as NSString).abbreviatingWithTildeInPath) isn't there any more — ↩ chooses it again",
                                  icon: "folder.badge.questionmark", group: nil,

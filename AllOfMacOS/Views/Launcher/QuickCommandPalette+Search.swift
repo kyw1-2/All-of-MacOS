@@ -829,12 +829,12 @@ extension QuickCommandPalette {
         }
     }
 
-    /// 8.15 (E17): a file clip previews the copied file while it still
-    /// exists; other clips have nothing on disk to preview.
+    /// 8.15 (E17): a file clip previews the copied file; other clips have
+    /// nothing on disk to preview. 9.2: Quick Look sees whether the file is
+    /// still there; up to 300 rows asked the disk with every letter.
     static func previewFile(_ entry: ClipboardEntry) -> URL? {
-        guard entry.kind == .file, !ClipboardSecretDisplay.conceals(entry),
-              let url = entry.fileURLs.first, FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return url
+        guard entry.kind == .file, !ClipboardSecretDisplay.conceals(entry) else { return nil }
+        return entry.fileURLs.first
     }
 
     /// A queued action can outlive its row (notably while the panel fades).
