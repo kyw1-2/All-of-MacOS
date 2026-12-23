@@ -344,15 +344,11 @@ private final class RemapFlag: @unchecked Sendable {
     }
 }
 
-/// While F18 (the remapped Hyper source) is held, every other key gets
-/// ⌃⌥⇧⌘. Tapping it alone can send Escape. AOM's own synthetic keys pass.
+/// The Hyper key's settings and recovery, on main; `HyperTap` is its tap.
 final class HyperKeyTap {
     static let shared = HyperKeyTap()
-    fileprivate var tap: CFMachPort?
-    private var source: CFRunLoopSource?
-    fileprivate var held = false
-    fileprivate var usedWhileHeld = false
-    fileprivate var tapEscape = true
+    private var tap: HyperTap?
+    private var tapEscape = true
     /// 7.1: what the settings ask for, so recovery can bring the tap back.
     private var wantsEnabled = false
     private var recoveryObservers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -360,6 +356,7 @@ final class HyperKeyTap {
     func setEnabled(_ enabled: Bool, tapEscape: Bool) {
         self.tapEscape = tapEscape
         wantsEnabled = enabled
+        tap?.follow(sendsEscape: tapEscape)
         if enabled { installRecovery() }
         enabled ? start() : stop()
     }
@@ -392,33 +389,107 @@ final class HyperKeyTap {
     }
 
     private func recover() {
-        if let port = tap, !CFMachPortIsValid(port) { stop() }
-        if tap == nil { start() }
-        else if let port = tap, !CGEvent.tapIsEnabled(tap: port) {
-            held = false; usedWhileHeld = false
-            CGEvent.tapEnable(tap: port, enable: true)
-        }
+        if tap?.isValid == false { stop() }
+        if let tap { tap.enableIfOff() } else { start() }
     }
 
     private func start() {
         guard tap == nil else { return }
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) | CGEventMask(1 << CGEventType.keyUp.rawValue)
-        guard let port = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                           eventsOfInterest: mask, callback: hyperKeyCallback,
-                                           userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
+        let next = HyperTap(sendsEscape: tapEscape)
+        guard next.open() else {
             GestureLog.shared.logFromAnyThread("Hyper key needs Accessibility permission", level: .error)
             return
         }
-        tap = port
-        source = CFMachPortCreateRunLoopSource(nil, port, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: port, enable: true)
+        tap = next
     }
 
     private func stop() {
-        if let port = tap { CGEvent.tapEnable(tap: port, enable: false); CFMachPortInvalidate(port) }
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        tap = nil; source = nil; held = false; usedWhileHeld = false // 7.27: both reset
+        tap?.close()
+        tap = nil
+    }
+}
+
+/// While F18 (the remapped Hyper source) is held, every other key gets
+/// ⌃⌥⇧⌘. Tapping it alone can send Escape. AOM's own synthetic keys pass.
+/// 9.2 (re-review 15-4): on the input thread, like the other taps every app's
+/// keys go through. It was on the main one, and whoever uses a Hyper key
+/// typed as slowly as AOM was busy. Main hands it its news; nothing else is
+/// shared.
+final class HyperTap {
+    /// The input thread's own.
+    private var state = (held: false, used: false)
+    private var sendsEscape: Bool
+    /// Set once, while the tap is made.
+    private var port: CFMachPort?
+    private var source: CFRunLoopSource?
+
+    // Test seam.
+    var escape: () -> Void = { SyntheticInput.press(UInt16(kVK_Escape)) }
+
+    init(sendsEscape: Bool) { self.sendsEscape = sendsEscape }
+
+    // MARK: From the main thread
+
+    var isValid: Bool { port.map { CFMachPortIsValid($0) } ?? false }
+
+    /// False when macOS refuses the tap.
+    func open() -> Bool {
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) | CGEventMask(1 << CGEventType.keyUp.rawValue)
+        guard let port = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                           eventsOfInterest: mask, callback: { _, type, event, context in
+            guard let context else { return .passUnretained(event) }
+            // The thread never ends, so neither would its own pool.
+            return autoreleasepool { Unmanaged<HyperTap>.fromOpaque(context).takeUnretainedValue().receive(type, event) }
+        }, userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return false }
+        guard let source = CFMachPortCreateRunLoopSource(nil, port, 0) else { CFMachPortInvalidate(port); return false }
+        self.port = port
+        self.source = source
+        AOMInputThread.shared.add(source)
+        CGEvent.tapEnable(tap: port, enable: true)
+        return true
+    }
+
+    /// A key may be on its way through, so the tap stays until its thread is
+    /// past it.
+    func close() {
+        guard let port, let source else { return }
+        CGEvent.tapEnable(tap: port, enable: false)
+        AOMInputThread.shared.perform { [self] in
+            withExtendedLifetime(self) {
+                CFMachPortInvalidate(port)
+                AOMInputThread.shared.remove(source)
+            }
+        }
+    }
+
+    func follow(sendsEscape: Bool) {
+        AOMInputThread.shared.perform { [self] in self.sendsEscape = sendsEscape }
+    }
+
+    /// After a wake: a tap macOS turned off is turned on again.
+    func enableIfOff() {
+        guard let port, !CGEvent.tapIsEnabled(tap: port) else { return }
+        AOMInputThread.shared.perform { [self] in
+            state = (false, false)
+            CGEvent.tapEnable(tap: port, enable: true)
+        }
+    }
+
+    // MARK: On the input thread
+
+    func receive(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            state = Self.resynchronized(hyperKeyDown: CGEventSource.keyState(.hidSystemState, key: CGKeyCode(kVK_F18)))
+            if let port { CGEvent.tapEnable(tap: port, enable: true) }
+            return .passUnretained(event)
+        }
+        let decision = Self.process(type: type, keyCode: event.getIntegerValueField(.keyboardEventKeycode),
+                                    isSynthetic: event.getIntegerValueField(.eventSourceUserData) == SyntheticInput.selfTag,
+                                    state: &state)
+        if decision.sendEscape, sendsEscape { escape() }
+        guard decision.pass else { return nil }
+        if decision.addHyper { event.flags.formUnion([.maskCommand, .maskAlternate, .maskShift, .maskControl]) }
+        return .passUnretained(event)
     }
 
     /// What the tap knows after macOS disabled it (a slow callback or user
@@ -431,7 +502,7 @@ final class HyperKeyTap {
         (hyperKeyDown, hyperKeyDown)
     }
 
-    /// The event-tap decision, separated for tests. Returns nil to swallow.
+    /// What becomes of one key. `pass` false swallows it.
     static func process(type: CGEventType, keyCode: Int64, isSynthetic: Bool,
                         state: inout (held: Bool, used: Bool)) -> (pass: Bool, addHyper: Bool, sendEscape: Bool) {
         guard !isSynthetic else { return (true, false, false) }
@@ -448,26 +519,4 @@ final class HyperKeyTap {
         if type == .keyDown { state.used = true }
         return (true, true, false)
     }
-}
-
-private func hyperKeyCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
-                              refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    guard let refcon else { return Unmanaged.passUnretained(event) }
-    let hyper = Unmanaged<HyperKeyTap>.fromOpaque(refcon).takeUnretainedValue()
-    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        let state = HyperKeyTap.resynchronized(
-            hyperKeyDown: CGEventSource.keyState(.hidSystemState, key: CGKeyCode(kVK_F18)))
-        hyper.held = state.held; hyper.usedWhileHeld = state.used
-        if let port = hyper.tap { CGEvent.tapEnable(tap: port, enable: true) }
-        return Unmanaged.passUnretained(event)
-    }
-    var state = (held: hyper.held, used: hyper.usedWhileHeld)
-    let decision = HyperKeyTap.process(type: type, keyCode: event.getIntegerValueField(.keyboardEventKeycode),
-                                       isSynthetic: event.getIntegerValueField(.eventSourceUserData) == SyntheticInput.selfTag,
-                                       state: &state)
-    hyper.held = state.held; hyper.usedWhileHeld = state.used
-    if decision.sendEscape, hyper.tapEscape { SyntheticInput.key(UInt16(kVK_Escape)) }
-    guard decision.pass else { return nil }
-    if decision.addHyper { event.flags.formUnion([.maskCommand, .maskAlternate, .maskShift, .maskControl]) }
-    return Unmanaged.passUnretained(event)
 }

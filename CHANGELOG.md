@@ -44,6 +44,7 @@
 - The Console keeps following new lines after the fiftieth.
 - An automation that waits for a file to change runs half a second after writing stopped, and every five seconds for a file that is written to all the time. It ran up to four times a second while a log grew, and for a new permission or tag.
 - View › Search… shows its real key after a capture or clipboard shortcut took ⌘K. It kept the old one until an automation was edited.
+- With a Hyper key on, typing in other apps no longer waits for AOM while it is busy.
 
 **Windows and displays**
 

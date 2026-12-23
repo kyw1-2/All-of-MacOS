@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -468,5 +469,45 @@ final class AOM92InputTests: XCTestCase {
         try Data("saved anew".utf8).write(to: file, options: .atomic)
         try await waitForTold(2)
         XCTAssertEqual(told, 2, "an editor's save replaces the file")
+    }
+
+    /// 15-4: the Hyper key is judged on the input thread, with nothing of main's.
+    func testTheHyperKeyHoldsFourModifiersOnTheInputThread() throws {
+        let hyper: CGEventFlags = [.maskCommand, .maskAlternate, .maskShift, .maskControl]
+        let tap = HyperTap(sendsEscape: true)
+        let escapes = AOMLocked(0)
+        tap.escape = { escapes.withValue { $0 += 1 } }
+        func key(_ code: Int, _ down: Bool, tagged: Bool = false) throws -> CGEvent {
+            let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down))
+            event.flags = []
+            if tagged { event.setIntegerValueField(.eventSourceUserData, value: SyntheticInput.selfTag) }
+            return event
+        }
+        func passes(_ event: CGEvent) -> Bool? {
+            onInputThread { tap.receive(event.type, event) != nil }
+        }
+        let before = try key(kVK_ANSI_A, true)
+        XCTAssertEqual(passes(before), true)
+        XCTAssertTrue(before.flags.isDisjoint(with: hyper))
+
+        XCTAssertEqual(passes(try key(kVK_F18, true)), false)
+        XCTAssertEqual(passes(try key(kVK_F18, true)), false, "held keys repeat")
+        let own = try key(kVK_ANSI_A, true, tagged: true)
+        XCTAssertEqual(passes(own), true)
+        XCTAssertTrue(own.flags.isDisjoint(with: hyper), "AOM's own key")
+        let during = try key(kVK_ANSI_A, true)
+        XCTAssertEqual(passes(during), true)
+        XCTAssertTrue(during.flags.isSuperset(of: hyper))
+        XCTAssertEqual(passes(try key(kVK_F18, false)), false)
+        XCTAssertEqual(escapes.value, 0, "it was used")
+
+        XCTAssertEqual(passes(try key(kVK_F18, true)), false)
+        XCTAssertEqual(passes(try key(kVK_F18, false)), false)
+        XCTAssertEqual(escapes.value, 1, "tapped alone")
+        tap.follow(sendsEscape: false)
+        XCTAssertEqual(passes(try key(kVK_F18, true)), false)
+        XCTAssertEqual(passes(try key(kVK_F18, false)), false)
+        XCTAssertEqual(escapes.value, 1)
+        XCTAssertFalse(tap.isValid, "never opened")
     }
 }

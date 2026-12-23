@@ -34,6 +34,18 @@ enum SyntheticInput {
         return pressed && released
     }
 
+    /// A key press that doesn't ask macOS whether it may be sent: for the
+    /// input thread, which every app's typing waits for.
+    static func press(_ code: UInt16) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        for down in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { continue }
+            event.flags = []
+            event.setIntegerValueField(.eventSourceUserData, value: selfTag)
+            event.post(tap: .cgSessionEventTap)
+        }
+    }
+
     @discardableResult
     static func modifier(_ name: String, down: Bool, held: Set<String>) -> Bool {
         guard let info = ModifierKeys.table[name] else { return false }
