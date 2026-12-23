@@ -1070,12 +1070,24 @@ struct ScreenTextTriggerRows: View {
     @State private var text: String
     @State private var interval: Int
     @State private var area: ScreenTextArea
+    /// What the automation holds.
+    @State private var kept: Settings
+    private struct Settings: Equatable { var text: String; var interval: Int; var area: ScreenTextArea }
 
     init(text: String, interval: Int, area: ScreenTextArea, save: @escaping (String, Int, ScreenTextArea) -> Void) {
         self.save = save
         _text = State(initialValue: text)
         _interval = State(initialValue: interval)
         _area = State(initialValue: area)
+        _kept = State(initialValue: Settings(text: text, interval: interval, area: area))
+    }
+
+    /// Saves what was changed, and nothing when nothing was.
+    private func keep() {
+        let now = Settings(text: text, interval: interval, area: area)
+        guard now != kept else { return }
+        kept = now
+        save(text, interval, area)
     }
 
     private var areaChoice: Int {
@@ -1087,7 +1099,7 @@ struct ScreenTextTriggerRows: View {
             TextField("Text to look for", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: AOMRowControlMetrics.fieldWidth)
-                .onSubmit { save(text, interval, area) }
+                .onSubmit(keep)
         }
         AOMSettingRow("Check every") {
             AOMRowStepper("Check every", value: $interval, in: SystemTriggerKind.screenTextIntervalRange, display: "\(interval) s")
@@ -1108,9 +1120,9 @@ struct ScreenTextTriggerRows: View {
                 if case .region = area { Button("Pick Again…") { pickRegion() } }
             }
         }
-        .onChange(of: interval) { _, _ in save(text, interval, area) }
-        .onChange(of: area) { _, _ in save(text, interval, area) }
-        .onDisappear { save(text, interval, area) }
+        .onChange(of: interval) { _, _ in keep() }
+        .onChange(of: area) { _, _ in keep() }
+        .onDisappear(perform: keep)
     }
 
     private func pickRegion() {

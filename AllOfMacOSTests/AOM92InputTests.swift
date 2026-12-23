@@ -154,4 +154,29 @@ final class AOM92InputTests: XCTestCase {
         memory.adopt([often: 10], now: start.addingTimeInterval(120 * 60))
         XCTAssertFalse(memory.runs(often, every: 10, now: start.addingTimeInterval(121 * 60)))
     }
+
+    func testSavingOneAutomationLeavesTheOtherChosen() {
+        let state = AppState()
+        defer { state.flushPendingWrites() }
+        var left = Trigger(name: "Left", input: .systemEvent(.displayChanged)), chosen = Trigger(name: "Chosen", input: .systemEvent(.displayChanged))
+        state.currentPreset.triggers = [left, chosen]
+        state.selectedTrigger = chosen
+        left.name = "Left, saved late"
+        state.updateTrigger(left)
+        XCTAssertEqual(state.currentPreset.triggers.first?.name, "Left, saved late")
+        XCTAssertEqual(state.selectedTrigger?.id, chosen.id)
+        chosen.name = "Renamed"
+        state.updateTrigger(chosen)
+        XCTAssertEqual(state.selectedTrigger?.name, "Renamed")
+    }
+
+    func testAGroupsNameIsNoBusinessOfTheMonitors() {
+        var group = ActivationGroup(name: "Work"), trigger = Trigger(name: "A", input: .systemEvent(.displayChanged))
+        trigger.activationGroupID = group.id
+        let before = MonitorBindings([trigger], groups: [group])
+        group.name = "Work 2"
+        XCTAssertEqual(MonitorBindings([trigger], groups: [group]), before)
+        group.isEnabled = false
+        XCTAssertNotEqual(MonitorBindings([trigger], groups: [group]), before)
+    }
 }

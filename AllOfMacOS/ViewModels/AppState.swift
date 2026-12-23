@@ -376,9 +376,12 @@ class AppState: ObservableObject {
         save()
     }
 
+    /// 9.2: the automation shown stays the one that was chosen. An editor that
+    /// saved as it was left put the selection back on the old automation, with
+    /// the new one on screen, and the next step went into the old one.
     func updateTrigger(_ trigger: Trigger) {
         currentPreset.updateTrigger(trigger)
-        selectedTrigger = trigger
+        if selectedTrigger?.id == trigger.id { selectedTrigger = trigger }
         save()
     }
 
