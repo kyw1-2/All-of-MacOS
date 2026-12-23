@@ -200,24 +200,26 @@ enum SelectedTextReader {
     /// AOM's own history is paused around the probe so neither write is kept.
     static func copySelection(_ completion: @escaping (String?) -> Void) {
         let pasteboard = NSPasteboard.general
-        let snapshot = PasteboardSnapshot.capture(pasteboard)
-        let before = pasteboard.changeCount
-        // 7.27: a counted hold, so the user's own pause is never touched.
-        let release = ClipboardStore.shared.beginInternalSuppression()
-        func finish(_ text: String?) {
-            if pasteboard.changeCount != before { snapshot.restore(to: pasteboard) }
-            release()
-            completion(text)
-        }
-        guard SyntheticInput.key(8, flags: .maskCommand) else { finish(nil); return }
-        var attempts = 0
-        func poll() {
-            if pasteboard.changeCount != before { finish(pasteboard.string(forType: .string)); return }
-            attempts += 1
-            guard attempts < 15 else { finish(nil); return }
+        PasteboardSnapshot.capture(pasteboard) { snapshot in
+            guard let snapshot else { completion(nil); return }
+            let before = pasteboard.changeCount
+            // 7.27: a counted hold, so the user's own pause is never touched.
+            let release = ClipboardStore.shared.beginInternalSuppression()
+            func finish(_ text: String?) {
+                if pasteboard.changeCount != before { snapshot.restore(to: pasteboard) }
+                release()
+                completion(text)
+            }
+            guard SyntheticInput.key(8, flags: .maskCommand) else { finish(nil); return }
+            var attempts = 0
+            func poll() {
+                if pasteboard.changeCount != before { finish(pasteboard.string(forType: .string)); return }
+                attempts += 1
+                guard attempts < 15 else { finish(nil); return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { poll() }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { poll() }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { poll() }
     }
 }
 
@@ -823,11 +825,17 @@ enum ParityActions {
             pasteboard.clearContents()
             completion(pasteboard.setString(transform.apply(text), forType: .string))
         case .saveClipboard:
-            savedClipboard = PasteboardSnapshot.capture(.general)
-            completion(true)
+            PasteboardSnapshot.capture(.general) { copy in
+                guard let copy else { log("The clipboard changed while it was being saved"); completion(false); return }
+                savedClipboard = copy
+                completion(true)
+            }
         case .restoreClipboard:
             guard let saved = savedClipboard else { log("Nothing was saved with Save Clipboard Contents"); completion(false); return }
-            completion(saved.restore(to: .general))
+            let restored = saved.restore(to: .general)
+            // 9.2: the clipboard has it again; a large copy isn't kept beside it until AOM quits.
+            if restored, saved.size > 16 << 20 { savedClipboard = nil }
+            completion(restored)
         case .clearClipboard:
             NSPasteboard.general.clearContents()
             completion(true)

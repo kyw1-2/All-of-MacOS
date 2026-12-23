@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import IOKit
 import IOKit.hid
@@ -107,6 +108,21 @@ struct PasteboardSnapshot: Equatable {
     static func capture(_ pasteboard: NSPasteboard) -> PasteboardSnapshot {
         read(pasteboard, limit: .max) ?? PasteboardSnapshot(items: [])
     }
+
+    /// The same in the background: an app may make its data only when it is
+    /// asked for, and AOM waited for it on the main thread. nil when something
+    /// else was copied meanwhile.
+    static func capture(_ pasteboard: NSPasteboard, then: @escaping @MainActor (PasteboardSnapshot?) -> Void) {
+        let name = pasteboard.name, change = pasteboard.changeCount
+        DispatchQueue.global(qos: .userInitiated).async {
+            let board = NSPasteboard(name: name)
+            let copy = capture(board)
+            let isWhole = board.changeCount == change
+            AOMMain.async { then(isWhole ? copy : nil) }
+        }
+    }
+
+    var size: Int { items.reduce(0) { $1.values.reduce($0) { $0 + $1.count } } }
 
     /// 9.2: nil past `limit` bytes. A copy made on the way to something else
     /// reads the clipboard on the main thread, and a large picture there, or a

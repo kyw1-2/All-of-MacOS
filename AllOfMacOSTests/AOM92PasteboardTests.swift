@@ -42,4 +42,12 @@ final class AOM92PasteboardTests: XCTestCase {
         XCTAssertTrue(mayCopy(nil, automatic: false), "the shortcut asks by hand")
         XCTAssertFalse(mayCopy(.doubleClick, text: true))
     }
+
+    /// 13-15: the copy made in the background is the same one.
+    func testAClipboardIsCopiedInTheBackground() async {
+        let board = board([[NSPasteboard.PasteboardType.string.rawValue: Data("hello".utf8), "com.example.aom-test": Data(count: 1_000)]])
+        let copy = await withCheckedContinuation { continuation in PasteboardSnapshot.capture(board) { continuation.resume(returning: $0) } }
+        XCTAssertEqual(copy, PasteboardSnapshot.capture(board))
+        XCTAssertEqual(copy?.size, 1_005)
+    }
 }
