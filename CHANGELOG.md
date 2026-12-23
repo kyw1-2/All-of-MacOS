@@ -33,6 +33,7 @@
 - A clipboard history of more than 2,000 items keeps what AOM found out about each item. It was thrown away again and again, and the check that runs every minute then read and scanned old items on the main thread; that happens in the background now.
 - Captures have small pictures of their own, made away from the main thread. A card used to unpack its whole PNG each time it was drawn. Full bitmaps are let go three minutes after you last looked at one, or when memory runs short; up to 192 MB of them stayed all day.
 - Whether AOM is paused is answered from what it already knows. With every touch frame, key and click it asked macOS which app is in front and which keys are held, even with no rule that needs either.
+- What macOS needs for an app that plays through AOM is made and taken apart off the main thread, so a window of AOM's doesn't stop for a tenth of a second when such an app begins to play.
 - A step of the volume, balance, Overdrive or EQ changes the sound and nothing else. On an output without a volume of its own each step read every audio process on the main thread, and an app's slider had them read again and again while you dragged.
 - With an app muted or turned down, AOM read the list of every audio process each six seconds while nothing played. It does so every twenty now, as without such an app.
 - Mission Control is looked for away from the main thread, and AOM remembers that macOS announces it on your Mac. A timer woke the main thread for it twice a second all day.

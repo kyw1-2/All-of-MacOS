@@ -454,6 +454,7 @@ extension AppAudioEngine {
     }
 
     func stop(pid: pid_t) {
+        attaching[pid] = nil
         guard let session = sessions.removeValue(forKey: pid) else { return }
         // Audit checklist 1: make teardown→attach loops visible instead of
         // guessing. Frequent lines here mean the sync loop is still churning.
@@ -489,6 +490,7 @@ extension AppAudioEngine {
     func stopAll() {
         invalidatePendingControl()
         pendingAirPlayPIDs.removeAll()
+        attaching.removeAll()
         for pid in Array(sessions.keys) { stop(pid: pid) }
         _ = MainActor.assumeIsolated { SharedOutputRenderer.shared.shutdown() }
     }
@@ -501,16 +503,17 @@ extension AppAudioEngine {
     func stopAllForTermination(timeout: TimeInterval = AOMBoundedDrain.terminationBudget) -> Bool {
         invalidatePendingControl()
         pendingAirPlayPIDs.removeAll()
+        attaching.removeAll()
         for pid in Array(sessions.keys) { stop(pid: pid) }
         let outputs = MainActor.assumeIsolated { SharedOutputRenderer.shared.shutdown() }
         let deadline = Date().addingTimeInterval(timeout)
-        let direct = Self.drainDirectTeardown(timeout: timeout)
+        let captures = Self.drainTeardown(timeout: timeout)
         let renderers = SharedOutputRenderer.drain(outputs, timeout: max(0, deadline.timeIntervalSinceNow))
-        if !direct || !renderers {
+        if !captures || !renderers {
             AudioEventLog.shared.record(.outputStopped, source: "system",
                                         detail: "Quit: audio teardown still running after \(Int(timeout * 1000)) ms")
         }
-        return direct && renderers
+        return captures && renderers
     }
 
     func session(pid: pid_t) -> Session? { sessions[pid] }

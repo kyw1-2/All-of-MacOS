@@ -66,6 +66,9 @@ final class AppAudioEngine {
     }
 
     var sessions: [pid_t: Session] = [:]
+    /// 9.2: apps whose capture is being made off the main thread; the ticket
+    /// tells a stopped or newer try apart.
+    var attaching: [pid_t: UUID] = [:]
     /// 8.10 (analysis report P1-1): apps whose app-specific local tap went
     /// after an hour of silence; attached again only when they play.
     private var idleReleasedPIDs = Set<pid_t>()
@@ -221,8 +224,7 @@ final class AppAudioEngine {
                 // AirPlay stream go now, not at the next sweep or after the
                 // five-minute idle hold.
                 if note.name == NSWorkspace.didTerminateApplicationNotification,
-                   let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                   self?.sessions[app.processIdentifier] != nil {
+                   let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication {
                     self?.stop(pid: app.processIdentifier)
                 }
                 self?.invalidateAppIdentities()
@@ -236,6 +238,8 @@ final class AppAudioEngine {
                 self.wakeWork?.cancel(); self.wakeWork = nil
                 self.syncGate.suspend()
                 self.stopAll()
+                // The taps go before the Mac sleeps, not after it wakes.
+                _ = Self.drainTeardown(timeout: 1)
                 AudioEventLog.shared.record(.outputStopped, source: "system",
                                             detail: "Sleep: process taps and output graphs released before HAL suspension")
         })
@@ -670,7 +674,8 @@ final class AppAudioEngine {
         failedProcessIDs = failedProcessIDs.filter { livePIDs.contains($0.key) }
         idleReleasedPIDs.formIntersection(livePIDs)
         var deviceGains: [String: Float] = [:]
-        for app in apps where app.pid > 0 && app.pid != ProcessInfo.processInfo.processIdentifier {
+        // One whose capture is being made is settled when that is done.
+        for app in apps where app.pid > 0 && app.pid != ProcessInfo.processInfo.processIdentifier && attaching[app.pid] == nil {
             if let session = sessions[app.pid], session.bundleID != app.bundleID { stop(pid: app.pid) }
             let ids = objectsByOwner[app.pid] ?? []
             if let failed = failedProcessIDs[app.pid], failed != ids {
@@ -892,10 +897,8 @@ final class AppAudioEngine {
                 continue
             }
             guard route.canStart(isAirPlay: snapshot.isAirPlay(route)) else { continue }
-            if attach(pid: app.pid, bundleID: app.bundleID, ids: ids, snapshot: snapshot,
-                      gain: Self.storedGain(bundleID: app.bundleID), muted: muted, direct: wantsDirect) {
-                GestureLog.shared.logFromAnyThread("Audio session attached: pid \(app.pid) (\(app.bundleID))", level: .noMatch)
-            }
+            attach(pid: app.pid, bundleID: app.bundleID, ids: ids, snapshot: snapshot,
+                   gain: Self.storedGain(bundleID: app.bundleID), muted: muted, direct: wantsDirect)
         }
     }
 
@@ -1124,14 +1127,21 @@ final class AppAudioEngine {
             target.map { snapshot.softwareGain(uid: $0) != 1 } == true
     }
 
-    func attach(pid: pid_t, bundleID: String, ids: [AudioObjectID], snapshot: AudioControlSnapshot,
-                        gain: Float, muted: Bool, direct: Bool) -> Bool {
-        guard isEnabled else { return false }
+    private func attach(pid: pid_t, bundleID: String, ids: [AudioObjectID], snapshot: AudioControlSnapshot,
+                        gain: Float, muted: Bool, direct: Bool) {
+        guard isEnabled else { return }
         errors.removeValue(forKey: pid)
-        let created = direct
-            ? createDirectSession(pid: pid, bundleID: bundleID, ids: ids, snapshot: snapshot, gain: gain, muted: muted)
-            : createSession(pid: pid, bundleID: bundleID, ids: ids, snapshot: snapshot, gain: gain, muted: muted)
-        guard let session = created else {
+        if direct {
+            settle(createDirectSession(pid: pid, bundleID: bundleID, ids: ids, snapshot: snapshot, gain: gain, muted: muted),
+                   pid: pid, bundleID: bundleID, ids: ids, snapshot: snapshot, direct: true)
+        } else {
+            beginCapture(pid: pid, bundleID: bundleID, ids: ids, snapshot: snapshot)
+        }
+    }
+
+    /// An app's session starts here, or why it has none is kept.
+    private func settle(_ session: Session?, pid: pid_t, bundleID: String, ids: [AudioObjectID], snapshot: AudioControlSnapshot, direct: Bool) {
+        guard let session else {
             if errors[pid] == nil { errors[pid] = "Audio processing could not start. Check Screen & System Audio Recording permission." }
             // A permission/format/start failure must not repeatedly create and
             // destroy devices underneath a video player. Retry on explicit
@@ -1146,13 +1156,86 @@ final class AppAudioEngine {
                 if !direct { airPlayCaptureFailures["\(uid)|\(bundleID)"] = message }
                 errors[pid] = message
             }
-            return false
+            return
         }
         sessions[pid] = session
         airPlayRecovery.cancel(pid: pid)
         failedProcessIDs.removeValue(forKey: pid)
         retryAfter.removeValue(forKey: pid)
-        return true
+        GestureLog.shared.logFromAnyThread("Audio session attached: pid \(pid) (\(bundleID))", level: .noMatch)
+    }
+
+    /// 9.2: a local session, or one of the AirPlay bridge: its capture is made
+    /// off the main thread, and the session starts when that is there.
+    private func beginCapture(pid: pid_t, bundleID: String, ids: [AudioObjectID], snapshot: AudioControlSnapshot) {
+        guard let uid = snapshot.targetOutputUID(for: bundleID), let destination = snapshot.device(uid: uid), !ids.isEmpty else {
+            settle(nil, pid: pid, bundleID: bundleID, ids: ids, snapshot: snapshot, direct: false)
+            return
+        }
+        // Never mute the original producer before the remote callback clock
+        // has been observed. Setup itself is asynchronous and outputs silence.
+        let isAirPlay = snapshot.isAirPlay(destination)
+        if isAirPlay {
+            guard Self.airPlayProcessingEnabled,
+                  case .ready = MainActor.assumeIsolated({ SharedOutputRenderer.shared.prepareAirPlay(device: destination) }) else {
+                settle(nil, pid: pid, bundleID: bundleID, ids: ids, snapshot: snapshot, direct: false)
+                return
+            }
+        }
+        let ticket = UUID()
+        attaching[pid] = ticket
+        LocalAudioCapture.queue.async { [weak self] in
+            let made = Result { try LocalAudioCapture.make(pid: pid, bundleID: bundleID, processIDs: ids, isAirPlay: isAirPlay) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.attaching[pid] == ticket else {
+                    // Stopped, switched off or asleep meanwhile.
+                    if case .success(let capture) = made { capture.discard() }
+                    return
+                }
+                self.attaching[pid] = nil
+                self.captureMade(made, pid: pid, bundleID: bundleID, ids: ids, isAirPlay: isAirPlay)
+            }
+        }
+    }
+
+    private func captureMade(_ made: Result<LocalAudioCapture, Error>, pid: pid_t, bundleID: String, ids: [AudioObjectID], isAirPlay: Bool) {
+        let snapshot = controlSnapshot
+        var session: Session?
+        switch made {
+        case .failure(let error):
+            errors[pid] = (error as? LocalAudioCapture.Refusal)?.message
+        case .success(let capture):
+            // The output may have changed while it was made: the next sync
+            // decides afresh, with the app at its own sound until then.
+            guard isEnabled, !systemSleeping, sessions[pid] == nil, let uid = snapshot.targetOutputUID(for: bundleID),
+                  let device = snapshot.device(uid: uid), snapshot.isAirPlay(device) == isAirPlay else {
+                capture.discard()
+                scheduleSync()
+                return
+            }
+            session = makeSession(on: capture, pid: pid, bundleID: bundleID, ids: ids, device: device, isAirPlay: isAirPlay, snapshot: snapshot)
+            if session == nil { capture.discard() }
+        }
+        settle(session, pid: pid, bundleID: bundleID, ids: ids, snapshot: snapshot, direct: false)
+        if let session { startCapture(session) }
+        rearmBackstop()
+        NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
+    }
+
+    private func startCapture(_ session: Session) {
+        guard let procID = session.procID else { return }
+        let aggregateID = session.aggregateID
+        LocalAudioCapture.queue.async { [weak self, weak session] in
+            let status = AudioDeviceStart(aggregateID, procID)
+            guard status != noErr else { return }
+            DispatchQueue.main.async { [weak self, weak session] in
+                guard let self, let session, self.sessions[session.pid] === session else { return }
+                self.stop(pid: session.pid)
+                self.errors[session.pid] = "Audio capture was refused (\(status)). Check Screen & System Audio Recording permission."
+                self.settle(nil, pid: session.pid, bundleID: session.bundleID, ids: session.processIDs, snapshot: self.controlSnapshot, direct: false)
+                NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
+            }
+        }
     }
 
     static func appEQ(bundleID: String, sampleRate: Double = 48000) -> AudioEQ {
@@ -1234,125 +1317,38 @@ final class AppAudioEngine {
         return description
     }
 
-    /// `ids`: the app's process objects in `snapshot`, the same membership
-    /// the apply step decided to attach for.
-    private func createSession(pid: pid_t, bundleID: String, ids: [AudioObjectID], snapshot: AudioControlSnapshot,
-                               gain: Float, muted: Bool) -> Session? {
-        // Never mute the original producer before the remote callback clock
-        // has been observed. Setup itself is asynchronous and outputs silence.
-        guard let uid = snapshot.targetOutputUID(for: bundleID),
-              let destination = snapshot.device(uid: uid) else { return nil }
-        let isAirPlay = snapshot.isAirPlay(destination)
-        if isAirPlay {
-            guard Self.airPlayProcessingEnabled,
-                  case .ready = MainActor.assumeIsolated({ SharedOutputRenderer.shared.prepareAirPlay(device: destination) }) else { return nil }
-        }
-
-        // 1. All CoreAudio process objects of this app (main + audio service helpers)
-        let processObjIDs = ids
-        guard !processObjIDs.isEmpty else { return nil }
-        let description = Self.captureDescription(processIDs: processObjIDs, bundleID: bundleID)
-        var tapID = AudioObjectID(kAudioObjectUnknown)
-        let tapStatus = AudioHardwareCreateProcessTap(description, &tapID)
-        guard tapStatus == noErr, tapID != kAudioObjectUnknown else {
-            errors[pid] = "Cannot capture this app’s audio (\(tapStatus)). Check Screen & System Audio Recording permission."
-            return nil
-        }
-
-        // 3. The tap's UUID string
-        let tapUID = description.uuid.uuidString
-
-        // 4. Target hardware output device UID
-        let outUID = uid
-
-        // Capture-only aggregate: no microphone, hardware output streams,
-        // or assumptions about the tap being the last buffer in a mixed device.
-        let aggregateDict: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "AOM App Audio \(pid)",
-            kAudioAggregateDeviceUIDKey: "\(AOMApp.tapAggregatePrefix)\(pid).\(UUID().uuidString)",
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: tapUID,
-                                              kAudioSubTapDriftCompensationKey: true]]
-        ]
-        var aggregateID = AudioObjectID(kAudioObjectUnknown)
-        let aggregateStatus = AudioHardwareCreateAggregateDevice(aggregateDict as CFDictionary, &aggregateID)
-        guard aggregateStatus == noErr, aggregateID != kAudioObjectUnknown else {
-            errors[pid] = "Audio capture device could not be created (\(aggregateStatus))."
-            AudioHardwareDestroyProcessTap(tapID)
-            return nil
-        }
-        if isAirPlay {
-            var address = AudioOutputService.address(kAudioDevicePropertyBufferFrameSize)
-            var writable: DarwinBoolean = false
-            if AudioObjectIsPropertySettable(aggregateID, &address, &writable) == noErr, writable.boolValue {
-                var preferred: UInt32 = 1024
-                if let range = Self.property(aggregateID, selector: kAudioDevicePropertyBufferFrameSizeRange, as: AudioValueRange.self),
-                   range.mMinimum.isFinite, range.mMaximum.isFinite,
-                   range.mMinimum >= 1, range.mMaximum >= range.mMinimum, range.mMaximum <= 32768 {
-                    preferred = UInt32(min(range.mMaximum, max(range.mMinimum, Double(preferred))))
-                }
-                _ = AudioObjectSetPropertyData(aggregateID, &address, 0, nil, 4, &preferred)
-            }
-        }
-        guard let format = Self.property(tapID, selector: kAudioTapPropertyFormat, as: AudioStreamBasicDescription.self),
-              Self.supports(format) else {
-            errors[pid] = "The app audio format or selected output is unavailable."
-            AudioHardwareDestroyAggregateDevice(aggregateID)
-            AudioHardwareDestroyProcessTap(tapID)
-            return nil
-        }
-        let sampleRate = format.mSampleRate
-        let mixer = MixerBox(gain: gain, muted: muted,
-                             magicBoost: UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID)),
+    /// The session over a finished capture: the app's chain and its place in
+    /// the output's graph. The capture itself still has to start.
+    private func makeSession(on capture: LocalAudioCapture, pid: pid_t, bundleID: String, ids: [AudioObjectID],
+                             device: AudioOutputDevice, isAirPlay: Bool, snapshot: AudioControlSnapshot) -> Session? {
+        let gain = Self.storedGain(bundleID: bundleID)
+        let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID))
+        let boost = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID))
+        let mixer = MixerBox(gain: gain, muted: muted, magicBoost: boost,
                              eq: Self.appEQ(bundleID: bundleID, sampleRate: SharedOutputRenderer.sampleRate))
-        let appBoost = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID)) ? 1 : 0
         mixer.setEffects(app: Self.appEQ(bundleID: bundleID, sampleRate: SharedOutputRenderer.sampleRate),
-                         master: Self.masterEQ(sampleRate: SharedOutputRenderer.sampleRate, outputUID: outUID),
-                         appBoost: appBoost)
+                         master: Self.masterEQ(sampleRate: SharedOutputRenderer.sampleRate, outputUID: device.uid),
+                         appBoost: boost ? 1 : 0)
         mixer.boostPreset = AudioBoostPreset.index(of: AudioBoostPreset.storedID(bundleID: bundleID))
         mixer.overdrive = AppAudioPreferences.overdrive(bundleID: bundleID)
         mixer.balance = AppAudioPreferences.balance(bundleID: bundleID)
-        mixer.deviceGain = snapshot.softwareGain(uid: outUID)
-        let device = destination
+        mixer.deviceGain = snapshot.softwareGain(uid: device.uid)
         // Overdrive on an AirPlay output releases like the network bus.
         mixer.usesNetworkDynamics = isAirPlay
-        let transport = AppAudioTransport(sampleRate: sampleRate, bufferedForAirPlay: isAirPlay,
-                                          requiresStereo: format.mChannelsPerFrame == 2)
+        let transport = capture.transport
         // Add only a software render source; the hardware graph remains fixed.
         guard let source = MainActor.assumeIsolated({ SharedOutputRenderer.shared.addSource(
             device: device, isAirPlay: isAirPlay,
             render: { transport.render(frames: $0, output: $1, mixer: mixer, allowWaiting: isAirPlay) }) }) else {
             errors[pid] = "Cannot play through \(device.name). Choose another output or reconnect it."
-            AudioHardwareDestroyAggregateDevice(aggregateID); AudioHardwareDestroyProcessTap(tapID)
             return nil
         }
-        var procID: AudioDeviceIOProcID?
-        let procStatus = AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, nil) { _, input, inputTime, _, _ in
-            let stamp = inputTime.pointee
-            transport.capture(input, sampleTime: stamp.mFlags.contains(.sampleTimeValid) ? stamp.mSampleTime : -1)
-        }
-        guard procStatus == noErr, let procID else {
-            errors[pid] = "Audio capture could not start (\(procStatus)). Check Screen & System Audio Recording permission."
-            MainActor.assumeIsolated { SharedOutputRenderer.shared.removeSource(source) }
-            AudioHardwareDestroyAggregateDevice(aggregateID); AudioHardwareDestroyProcessTap(tapID)
-            return nil
-        }
-        let startStatus = AudioDeviceStart(aggregateID, procID)
-        guard startStatus == noErr else {
-            errors[pid] = "Audio capture was refused (\(startStatus)). Check Screen & System Audio Recording permission."
-            MainActor.assumeIsolated { SharedOutputRenderer.shared.removeSource(source) }
-            AudioDeviceDestroyIOProcID(aggregateID, procID)
-            AudioHardwareDestroyAggregateDevice(aggregateID); AudioHardwareDestroyProcessTap(tapID)
-            return nil
-        }
-        let box = Unmanaged.passRetained(mixer)
-        let session = Session(pid: pid, bundleID: bundleID, tapID: tapID, aggregateID: aggregateID,
-                              procID: procID, box: box, gain: gain, muted: muted)
-        session.processIDs = processObjIDs.sorted()
-        session.tapDescription = description
-        session.outputUID = outUID
-        session.sampleRate = sampleRate
+        let session = Session(pid: pid, bundleID: bundleID, tapID: capture.tapID, aggregateID: capture.aggregateID,
+                              procID: capture.procID, box: .passRetained(mixer), gain: gain, muted: muted)
+        session.processIDs = ids.sorted()
+        session.tapDescription = capture.description
+        session.outputUID = device.uid
+        session.sampleRate = capture.sampleRate
         session.outputSampleRate = SharedOutputRenderer.sampleRate
         session.isAirPlay = isAirPlay
         session.transport = transport
@@ -1361,8 +1357,8 @@ final class AppAudioEngine {
         session.eventSource = AudioEventLog.shared.register(name: eventName, rings: [transport.events, transport.captureEvents]) { [weak transport] in
             transport?.eventCounters ?? [:]
         }
-        AudioEventLog.shared.record(.tapAttached, source: eventName, value: Int64(processObjIDs.count),
-                                    detail: "pid \(pid), \(processObjIDs.count) process objects, to \(device.name)")
+        AudioEventLog.shared.record(.tapAttached, source: eventName, value: Int64(ids.count),
+                                    detail: "pid \(pid), \(ids.count) process objects, to \(device.name)")
         return session
     }
 
@@ -1487,9 +1483,12 @@ final class AppAudioEngine {
     /// queue is serial, so a marker behind them runs once they are done.
     /// Bounded: an unbounded `sync` in `applicationWillTerminate` once hung
     /// a quit (see GestureStatistics.flushPendingWrites).
-    @discardableResult
-    static func drainDirectTeardown(timeout: TimeInterval) -> Bool {
-        AOMBoundedDrain.wait(on: directTeardown, timeout: timeout)
+    /// 9.2: and for the local captures' queue.
+    static func drainTeardown(timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        let direct = AOMBoundedDrain.wait(on: directTeardown, timeout: timeout)
+        let local = AOMBoundedDrain.wait(on: LocalAudioCapture.queue, timeout: max(0, deadline.timeIntervalSinceNow))
+        return direct && local
     }
 
     /// 7.28 (audio review P0-2): a muted app on the direct path — its tap
@@ -1572,7 +1571,7 @@ final class AppAudioEngine {
         GestureLog.shared.logFromAnyThread("Audio session muted, stream released: pid \(session.pid) (\(session.bundleID))", level: .noMatch)
     }
 
-    private static func supports(_ format: AudioStreamBasicDescription) -> Bool {
+    static func supports(_ format: AudioStreamBasicDescription) -> Bool {
         format.mFormatID == kAudioFormatLinearPCM &&
         format.mFormatFlags & kAudioFormatFlagIsFloat != 0 &&
         format.mFormatFlags & kAudioFormatFlagIsBigEndian == 0 &&
@@ -1739,12 +1738,8 @@ final class AppAudioEngine {
             }
             return
         }
-        // Stop both callbacks before releasing the transport, mixer or tap.
-        if let procID = session.procID {
-            AudioDeviceStop(session.aggregateID, procID)
-            AudioDeviceDestroyIOProcID(session.aggregateID, procID)
-            session.procID = nil
-        }
+        // Stop both callbacks before releasing the transport, mixer or tap:
+        // the output's here, the capture's on its queue (9.2).
         if let source = session.sourceToken {
             MainActor.assumeIsolated { SharedOutputRenderer.shared.removeSource(source) }
             session.sourceToken = nil
@@ -1755,9 +1750,12 @@ final class AppAudioEngine {
             AudioEventLog.shared.record(.tapDetached, source: events.name, detail: "pid \(session.pid)")
         }
         session.transport = nil
-        session.box.release()
-        AudioHardwareDestroyAggregateDevice(session.aggregateID)
-        AudioHardwareDestroyProcessTap(session.tapID)
+        let box = session.box, tapID = session.tapID, aggregateID = session.aggregateID, procID = session.procID
+        session.procID = nil
+        LocalAudioCapture.queue.async {
+            LocalAudioCapture.takeApart(tapID: tapID, aggregateID: aggregateID, procID: procID)
+            box.release()
+        }
     }
 }
 
