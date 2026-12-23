@@ -125,10 +125,14 @@ struct HeadphoneEQCard: View {
         // last few seconds.
         .aomPageLifecycle(minimumInterval: 5, onActivate: reload)
         // The page and the mixer panel can both show this card; a change in
-        // one (or an import) reaches the other. Only stored values are read
-        // here, never the device list.
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+        // one (or an import) reaches the other. 9.2: told by the curves and
+        // by the output; every setting saved anywhere had them read again.
+        .onReceive(NotificationCenter.default.publisher(for: AudioDeviceEQ.didChange)
             .receive(on: DispatchQueue.main)) { _ in if pageActivity.isActive { syncFromStore() } }
+        .aomVisibleTask {
+            guard !PresetManager.isUIPreview else { return }
+            for await _ in AudioLevelListener.changes(of: .output) { syncFromStore() }
+        }
         .onChange(of: deviceUID) { _, _ in assigned = AudioDeviceEQ.assignment(uid: deviceUID) ?? "" }
         .onChange(of: assigned) { _, name in apply(name.isEmpty ? nil : name) }
     }

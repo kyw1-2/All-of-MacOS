@@ -239,6 +239,8 @@ enum AudioDeviceEQ {
     static let presetsKey = "AOMAudioUserEQPresets"
     /// [device UID: preset name] — which curve each output uses.
     static let assignmentsKey = "AOMAudioDeviceEQAssignments"
+    /// A curve was saved, deleted or given to an output.
+    static let didChange = Notification.Name("AOMAudioDeviceEQDidChange")
 
     static func userPresets(defaults: UserDefaults = .standard) -> [String: [Float]] {
         let stored = defaults.dictionary(forKey: presetsKey) as? [String: [Double]] ?? [:]
@@ -259,6 +261,7 @@ enum AudioDeviceEQ {
         var stored = defaults.dictionary(forKey: presetsKey) as? [String: [Double]] ?? [:]
         stored[trimmed] = AudioEQ.clamped(gains).map(Double.init)
         defaults.set(stored, forKey: presetsKey)
+        NotificationCenter.default.post(name: didChange, object: nil)
         return trimmed
     }
 
@@ -269,6 +272,7 @@ enum AudioDeviceEQ {
         defaults.set(stored, forKey: presetsKey)
         let assignments = (defaults.dictionary(forKey: assignmentsKey) as? [String: String] ?? [:]).filter { $0.value != name }
         defaults.set(assignments, forKey: assignmentsKey)
+        NotificationCenter.default.post(name: didChange, object: nil)
     }
 
     static func assignment(uid: String, defaults: UserDefaults = .standard) -> String? {
@@ -282,6 +286,7 @@ enum AudioDeviceEQ {
         if let name, gains(forPreset: name, defaults: defaults) != nil { assignments[uid] = name }
         else { assignments.removeValue(forKey: uid) }
         defaults.set(assignments, forKey: assignmentsKey)
+        NotificationCenter.default.post(name: didChange, object: nil)
     }
 
     /// A user curve first, then a built-in one.
