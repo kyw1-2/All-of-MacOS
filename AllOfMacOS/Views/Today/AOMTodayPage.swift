@@ -30,6 +30,7 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
     @State private var isVisible = false
     @State private var showsWholeDay = false
     @State private var showsAllWaiting = false
+    @Environment(\.aomReduceMotion) private var reduceMotion
 
     private static var gap: CGFloat { AOMSpace.x4 }
     private static var waitingLimit: Int { 4 }
@@ -85,18 +86,20 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
         return AOMBentoCard("Now and Next", trailing: {
             if short.more > 0 {
                 Button(showsWholeDay ? "Show Less" : "Show All (\(short.rows.count + short.more))") {
-                    withAnimation(AOMMotion.inlineFold) { showsWholeDay.toggle() }
+                    withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { showsWholeDay.toggle() }
                 }
                 .controlSize(.small)
             }
         }) {
             if shown.isEmpty, !hasLive {
-                nothing("Nothing planned today", PaletteSchedule.shared.access == .granted ? "Events, D-days and Focus rounds show here"
+                // What is left out here has passed.
+                nothing(AOMTodayBoard.nothingLeft(rows), short.more > 0 ? "\(short.more) \(short.more == 1 ? "event has" : "events have") passed"
+                        : PaletteSchedule.shared.access == .granted ? "Events, D-days and Focus rounds show here"
                         : "Calendar events show here once Meeting Alerts can read them")
             } else {
                 VStack(spacing: 0) {
                     live
-                    ForEach(shown) { item in AOMBoardRow(item: item, now: clock) { open(item) } }
+                    ForEach(shown) { item in AOMBoardRow(item: item, now: clock, open: opener(of: item)) }
                 }
             }
         }
@@ -105,14 +108,18 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
 #endif
     }
 
-    private func open(_ item: AOMBoardItem) {
+    /// What pressing a row does; nil when there is nothing to open. An event
+    /// opens in Calendar, or its call when that is on or near (9.2, re-review
+    /// 11-33: only the next one did anything).
+    private func opener(of item: AOMBoardItem) -> (() -> Void)? {
         switch item.kind {
-        case .agent: AgentAlerts.shared.open(String(item.id.dropFirst("agent.".count)))
-        case .focus: openPage(.focus)
-        case .dday: openPage(.menuBar)
+        case .agent: return { AgentAlerts.shared.open(String(item.id.dropFirst("agent.".count))) }
+        case .focus: return { openPage(.focus) }
+        case .dday: return { openPage(.menuBar) }
+        case .automation: return { openPage(.insights) }
         case .classwork, .event:
-            if let event = MeetingAlerts.shared.upcoming, "event." + event.id == item.id { MeetingAlerts.open(event) }
-        case .automation: openPage(.insights)
+            guard let event = source.event(of: item) else { return nil }
+            return { MeetingAlerts.joins(event, now: Date()) ? MeetingAlerts.open(event) : PaletteSchedule.open(event) }
         }
     }
 
@@ -125,12 +132,14 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
                 ? AOMTodayNote(id: item.id, symbol: "timer", tint: AOMTint.Day.focus.tint, title: "The break is over", detail: item.title, button: "Start") {
                     FocusSession.shared.startNextRound()
                 }
-                : AOMTodayNote(id: item.id, symbol: "terminal.fill", tint: AOMTint.Day.agent.tint, title: item.title, detail: item.detail, button: "Open") { open(item) }
+                : AOMTodayNote(id: item.id, symbol: "terminal.fill", tint: AOMTint.Day.agent.tint, title: item.title, detail: item.detail, button: "Open") { opener(of: item)?() }
         }
         let notes = [blocker].compactMap { $0 } + asking + fixes
         return AOMBentoCard("Waiting for You", detail: notes.count > 1 ? "\(notes.count)" : nil, trailing: {
             if notes.count > Self.waitingLimit {
-                Button(showsAllWaiting ? "Show Less" : "Show All") { withAnimation(AOMMotion.inlineFold) { showsAllWaiting.toggle() } }
+                Button(showsAllWaiting ? "Show Less" : "Show All") {
+                    withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { showsAllWaiting.toggle() }
+                }
                     .controlSize(.small)
             }
         }) {

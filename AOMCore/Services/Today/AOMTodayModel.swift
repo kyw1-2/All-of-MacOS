@@ -177,6 +177,11 @@ public enum AOMTodayBoard {
         return (shown, mine.count - shown.count)
     }
 
+    /// What a list with nothing to come says: a day that is over isn't an empty one.
+    public static func nothingLeft(_ rows: [AOMBoardItem]) -> String {
+        rows.contains { $0.status == .past } ? "Nothing more today" : "Nothing planned today"
+    }
+
     /// The rows a page shows and whether "Show All" has more.
     public static func shown(_ rows: [AOMBoardItem], limit: Int) -> (rows: [AOMBoardItem], more: Int) {
         (Array(rows.prefix(limit)), max(0, rows.count - limit))

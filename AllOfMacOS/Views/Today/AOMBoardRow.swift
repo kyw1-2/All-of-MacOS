@@ -52,17 +52,17 @@ struct AOMBoardRow: View {
         let ending = AOMTodayBoard.ending(of: item, now: now)
         // How far off a day is ends its line; it is said once.
         let detail = item.detail == ending ? "" : item.detail
-        Button { open?() } label: {
-            AOMBoardLine(time: item.timeLabel(now: now), color: AOMTint.Day(item.kind).color, title: item.title, detail: compact ? "" : detail,
-                         past: item.status == .past, compact: compact) {
-                switch item.status {
-                case .now, .waiting, .due: AOMBoardStatus(status: item.status)
-                case .planned, .past: Text(ending).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).fixedSize()
-                }
+        let line = AOMBoardLine(time: item.timeLabel(now: now), color: AOMTint.Day(item.kind).color, title: item.title, detail: compact ? "" : detail,
+                                past: item.status == .past, compact: compact) {
+            switch item.status {
+            case .now, .waiting, .due: AOMBoardStatus(status: item.status)
+            case .planned, .past: Text(ending).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).fixedSize()
             }
         }
-        .buttonStyle(AOMRowButtonStyle())
-        .disabled(open == nil)
+        // A line with nothing to open is no button, and reads as well as one.
+        Group {
+            if let open { Button(action: open) { line }.buttonStyle(AOMRowButtonStyle()) } else { line }
+        }
         .help(detail)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.timeLabel(now: now), item.title, detail, ending].filter { !$0.isEmpty }.joined(separator: ", "))

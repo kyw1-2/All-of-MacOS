@@ -6,6 +6,8 @@
 - A timer rings on time when the Mac slept meanwhile. It rang as much later as the Mac had slept.
 - When the five minutes of a paused Focus round are over, the apps it keeps away are hidden again, and the island and the menu bar say so. They stayed open until the round ended. A round also ends on time when the Mac slept meanwhile.
 - The weather in Today and the panel has a switch of its own (Menu Bar, Weather). With it and the menu bar's weather off, AOM asks Open-Meteo for nothing.
+- Every event under Now and Next opens: its call from two hours before until it is over, the event in Calendar at any other time. Only the next one did anything.
+- A day whose events are over says "Nothing more today", not "Nothing planned today", on Today and in the menu bar panel.
 
 **Menu bar panel**
 

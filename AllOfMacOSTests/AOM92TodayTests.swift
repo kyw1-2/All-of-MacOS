@@ -48,4 +48,26 @@ final class AOM92TodayTests: XCTestCase {
         }
         XCTAssertFalse(retry.refused(at: now), "enough")
     }
+
+    /// 11-33: an event's row joins its call when that is on or near, and shows it in Calendar otherwise.
+    func testAnEventsRowJoinsItsCallOnlyNearIt() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func event(from start: Double, to end: Double, link: Bool = true) -> PaletteSchedule.Event {
+            PaletteSchedule.Event(id: "e", title: "Call", start: now.addingTimeInterval(start * 60), end: now.addingTimeInterval(end * 60), isAllDay: false,
+                                  calendar: "Work", location: nil, meetingLink: link ? URL(string: "https://example.com/call") : nil)
+        }
+        XCTAssertTrue(MeetingAlerts.joins(event(from: 90, to: 120), now: now))
+        XCTAssertTrue(MeetingAlerts.joins(event(from: -40, to: 20), now: now))
+        XCTAssertFalse(MeetingAlerts.joins(event(from: 180, to: 240), now: now))
+        XCTAssertFalse(MeetingAlerts.joins(event(from: -60, to: -10), now: now))
+        XCTAssertFalse(MeetingAlerts.joins(event(from: 10, to: 20, link: false), now: now))
+    }
+
+    /// 11-36: a day whose events are over isn't an empty one.
+    func testADayThatIsOverIsNotAnEmptyOne() {
+        let now = Date(timeIntervalSince1970: 1_766_400_000)
+        let over = AOMDayEvent(id: "a", title: "Standup", start: now.addingTimeInterval(-3_600), end: now.addingTimeInterval(-1_800))
+        XCTAssertEqual(AOMTodayBoard.nothingLeft(AOMTodayBoard.rows(events: [over], now: now)), "Nothing more today")
+        XCTAssertEqual(AOMTodayBoard.nothingLeft([]), "Nothing planned today")
+    }
 }

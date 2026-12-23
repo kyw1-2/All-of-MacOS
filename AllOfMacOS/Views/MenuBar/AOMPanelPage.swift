@@ -149,13 +149,14 @@ struct AOMNowPage: View {
 
     var body: some View {
         let now = Date()
-        let board = AOMTodayBoard.shown(source.board(now: now).filter { $0.status != .past }, limit: AOMTodayBoard.panelLimit)
+        let day = source.board(now: now)
+        let board = AOMTodayBoard.shown(day.filter { $0.status != .past }, limit: AOMTodayBoard.panelLimit)
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             AOMPanelEntryField(submit: actions.openLauncher)
             AOMSkyTile(now: now, nowHour: source.nowHour(now)) { open(.home) }
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 if board.rows.isEmpty {
-                    Text("Nothing planned today").aomText(AOMFont.body, AOMColor.textGuide)
+                    Text(AOMTodayBoard.nothingLeft(day)).aomText(AOMFont.body, AOMColor.textGuide)
                         .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
                 } else {
                     ForEach(board.rows) { item in AOMBoardRow(item: item, now: now, compact: true) { open(item) } }

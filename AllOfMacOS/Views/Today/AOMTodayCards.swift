@@ -413,6 +413,7 @@ struct AOMTodayActions<Tiles: View>: View {
     /// Nil when everything already fits.
     var expanded: Binding<Bool>?
     @ViewBuilder let tiles: Tiles
+    @Environment(\.aomReduceMotion) private var reduceMotion
 
     var body: some View {
         if total > 0 {
@@ -422,7 +423,7 @@ struct AOMTodayActions<Tiles: View>: View {
                     Spacer(minLength: 0)
                     if let expanded {
                         Button(expanded.wrappedValue ? "Show Less" : "Show All (\(total))") {
-                            withAnimation(AOMMotion.inlineFold) { expanded.wrappedValue.toggle() }
+                            withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { expanded.wrappedValue.toggle() }
                         }
                         .controlSize(.small)
                     }

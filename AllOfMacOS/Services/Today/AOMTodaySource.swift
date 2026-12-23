@@ -13,6 +13,8 @@ final class AOMTodaySource: ObservableObject {
 
     @Published private(set) var events: [AOMDayEvent] = []
     @Published private(set) var loadedAt: Date?
+    /// The same events as the calendar has them, to open one.
+    private var inCalendar: [String: PaletteSchedule.Event] = [:]
     private var loading = false
     private var observers: [NSObjectProtocol] = []
 
@@ -43,11 +45,17 @@ final class AOMTodaySource: ObservableObject {
             guard let self else { return }
             self.loading = false
             self.loadedAt = Date()
+            self.inCalendar = Dictionary(read.map { ($0.id, $0) }) { first, _ in first }
             self.events = read.filter { !$0.isFree }.map {
                 AOMDayEvent(id: $0.id, title: $0.title, start: $0.start, end: $0.end,
                             place: $0.location ?? ($0.meetingLink == nil ? $0.calendar : "Online"), allDay: $0.isAllDay)
             }
         }
+    }
+
+    /// The calendar's event a row stands for.
+    func event(of item: AOMBoardItem) -> PaletteSchedule.Event? {
+        item.id.hasPrefix("event.") ? inCalendar[String(item.id.dropFirst("event.".count))] : nil
     }
 
     func board(now: Date = Date()) -> [AOMBoardItem] {

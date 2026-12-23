@@ -271,6 +271,12 @@ final class MeetingAlerts: NSObject {
     var upcoming: PaletteSchedule.Event? { Self.next(feed, now: Date(), window: 2 * 3600) }
 
     /// Opens the event's meeting link, or the event in Calendar.
+    /// Whether pressing an event joins its call: from two hours before it
+    /// starts until it is over. At any other time Calendar shows it.
+    nonisolated static func joins(_ event: PaletteSchedule.Event, now: Date) -> Bool {
+        event.meetingLink != nil && event.end > now && event.start <= now.addingTimeInterval(2 * 3600)
+    }
+
     static func open(_ event: PaletteSchedule.Event) {
         if let link = event.meetingLink { NSWorkspace.shared.open(link) } else { PaletteSchedule.open(event) }
     }
