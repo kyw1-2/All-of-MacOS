@@ -120,6 +120,7 @@
 
 - A button that leads to a section of Settings, such as Shortcuts or AI, opens it there the first time too. When Settings took a moment longer to appear, it opened where you had left it.
 - With Sidebar icon size set to Large in System Settings, a small window keeps the sidebar's large rows and lets it scroll. It made them small.
+- The sidebar's group of the page you are on folds as well. Its button did nothing. Choosing a page of a folded group still opens the group.
 
 **Time report**
 

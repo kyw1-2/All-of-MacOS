@@ -328,16 +328,24 @@ struct AOMSidebar: View, Equatable {
             .foregroundStyle(sidebarContrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(AOMColor.textGuide))
     }
 
-    private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
+    /// The folded group that is open because one of its pages was chosen.
+    @State private var opened: AOMFeatureGroup?
 
-    /// A folded group opens again while one of its pages is selected.
     private func expanded(_ section: AOMSidebarRoutes.Group) -> Binding<Bool> {
-        Binding(get: { !collapsed.contains(section.id.rawValue) || section.tabs.contains(selected) },
+        Binding(get: { AOMSidebarFolding(raw: collapsedRaw, opened: opened).isOpen(section.id) },
                 set: { open in
-                    var next = collapsed
-                    if open { next.remove(section.id.rawValue) } else { next.insert(section.id.rawValue) }
-                    collapsedRaw = AOMFeatureGroup.allCases.map(\.rawValue).filter(next.contains).joined(separator: ",")
+                    var folding = AOMSidebarFolding(raw: collapsedRaw, opened: opened)
+                    folding.set(section.id, open: open)
+                    collapsedRaw = folding.raw
+                    opened = folding.opened
                 })
+    }
+
+    /// The page may have been chosen by its key, the launcher or a link.
+    private func openGroup(of tab: AOMMainTab) {
+        var folding = AOMSidebarFolding(raw: collapsedRaw, opened: opened)
+        folding.show(AOMSidebarFavorites.decode(favoritesRaw).contains(tab) ? nil : AOMFeatureGroup.allCases.first { $0.tabs.contains(tab) })
+        if folding.opened != opened { opened = folding.opened }
     }
 
     @ViewBuilder
@@ -405,6 +413,7 @@ struct AOMSidebar: View, Equatable {
         // first pass hid the glass macOS draws here.
         .listStyle(.sidebar)
         .aomSoftSelection()
+        .onChange(of: selected, initial: true) { _, tab in openGroup(of: tab) }
         .modifier(AOMSidebarRailLabels(rail: rail))
         // The smallest window takes macOS's small sidebar rows, unless the
         // person chose Large; elsewhere their own size stands. (The list's
@@ -634,6 +643,36 @@ struct AOMSidebar: View, Equatable {
         .help("\(tab.title) · \(hint)")
         .accessibilityHint(Text(hint))
         .contextMenu { rowMenu(tab, pinned: pinned) }
+    }
+}
+
+/// Pure: which groups of the sidebar are folded. Choosing a page of a folded
+/// group opens the group, so its row can be seen; the person can fold it
+/// again. 9.2 (re-review 15-31): the group of the selected page stayed open
+/// whatever its button was told.
+struct AOMSidebarFolding: Equatable {
+    private var folded: Set<AOMFeatureGroup>
+    /// A folded group that is open for the page chosen in it.
+    private(set) var opened: AOMFeatureGroup?
+
+    /// The groups' raw values, comma-separated, as they are stored.
+    init(raw: String, opened: AOMFeatureGroup? = nil) {
+        folded = Set(raw.split(separator: ",").compactMap { AOMFeatureGroup(rawValue: String($0)) })
+        self.opened = opened
+    }
+
+    var raw: String { AOMFeatureGroup.allCases.filter(folded.contains).map(\.rawValue).joined(separator: ",") }
+
+    func isOpen(_ group: AOMFeatureGroup) -> Bool { !folded.contains(group) || opened == group }
+
+    mutating func set(_ group: AOMFeatureGroup, open: Bool) {
+        if open { folded.remove(group) } else { folded.insert(group) }
+        if opened == group { opened = nil }
+    }
+
+    /// The page chosen now is in `group`; nil when it is among the favorites.
+    mutating func show(_ group: AOMFeatureGroup?) {
+        opened = group.flatMap { folded.contains($0) ? $0 : nil }
     }
 }
 

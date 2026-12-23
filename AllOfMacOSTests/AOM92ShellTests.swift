@@ -17,4 +17,26 @@ final class AOM92ShellTests: XCTestCase {
         XCTAssertFalse(AOMSidebar.usesSmallRows(isShort: true, chosen: .large))
         XCTAssertFalse(AOMSidebar.usesSmallRows(isShort: false, chosen: .medium))
     }
+
+    /// 15-31: the group of the selected page folds too, and opens again for the next page chosen in it.
+    func testTheGroupOfTheSelectedPageFolds() {
+        var folding = AOMSidebarFolding(raw: "make")
+        XCTAssertFalse(folding.isOpen(.make))
+        XCTAssertTrue(folding.isOpen(.run))
+        folding.show(.make)
+        XCTAssertTrue(folding.isOpen(.make), "its page was chosen")
+        XCTAssertEqual(folding.raw, "make", "still a folded group for the next launch")
+        folding.set(.make, open: false)
+        XCTAssertFalse(folding.isOpen(.make))
+        folding.show(.make)
+        XCTAssertTrue(folding.isOpen(.make))
+        folding.show(.run)
+        XCTAssertFalse(folding.isOpen(.make), "the page chosen now is in another group")
+        folding.show(nil)
+        XCTAssertNil(folding.opened)
+        folding.set(.run, open: false)
+        folding.set(.make, open: true)
+        XCTAssertEqual(folding.raw, "run")
+        XCTAssertEqual(AOMSidebarFolding(raw: "").raw, "")
+    }
 }
