@@ -60,6 +60,9 @@ final class FolderRuleReadings {
     private var sizes: [String: Reading<Int64>] = [:]
     /// The folders listed since the last full pass began.
     private var visited: Set<String> = []
+    /// A folder below a link and where macOS says its items are: the items of
+    /// /tmp/x are listed as /private/tmp/x/….
+    private var listedAs: [String: String] = [:]
     /// Whether the folder listed last is on this Mac: macOS doesn't tell what
     /// others change on a server, and what a status says there can be old.
     private(set) var isLocal = true
@@ -80,6 +83,8 @@ final class FolderRuleReadings {
         let stamp = isLocal ? Stamp.of(path, throughLinks: true) : nil
         if let kept = value(lists[path], stamp) { return kept }
         let entries = try FolderRuleFileReader.contents(of: directory)
+        let parent = entries.first?.url.deletingLastPathComponent().path ?? path
+        listedAs[path] = parent == path ? nil : parent
         keep(entries, stamp, in: &lists, path)
         return entries
     }
@@ -118,6 +123,9 @@ final class FolderRuleReadings {
         guard let folders, !sizes.isEmpty else { sizes = [:]; return }
         for folder in folders {
             var path = folder
+            if let (asked, listed) = listedAs.first(where: { folder == $0.key || folder.hasPrefix($0.key + "/") }) {
+                path = listed + folder.dropFirst(asked.count)
+            }
             while path.count > 1 {
                 sizes.removeValue(forKey: path)
                 path = (path as NSString).deletingLastPathComponent
@@ -132,6 +140,7 @@ final class FolderRuleReadings {
         items = items.filter { seen.contains($0.key) }
         sizes = sizes.filter { seen.contains($0.key) }
         lists = lists.filter { visited.contains($0.key) }
+        listedAs = listedAs.filter { visited.contains($0.key) }
     }
 
     private func value<Value>(_ reading: Reading<Value>?, _ stamp: Stamp?) -> Value? {

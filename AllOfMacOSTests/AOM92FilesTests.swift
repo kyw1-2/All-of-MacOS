@@ -86,6 +86,13 @@ final class AOM92FilesTests: XCTestCase {
         return folder
     }
 
+    /// As macOS names it: /private/var for /var, which Foundation takes off.
+    private func realPath(_ url: URL) throws -> String {
+        let path = try XCTUnwrap(realpath(url.path, nil))
+        defer { free(path) }
+        return String(cString: path)
+    }
+
     func testACloneIsTheSameAndAChangedOneIsNot() throws {
         let folder = try folder()
         let original = folder.appendingPathComponent("a"), copy = folder.appendingPathComponent("b"), other = folder.appendingPathComponent("c")
@@ -277,6 +284,9 @@ final class AOM92FilesTests: XCTestCase {
         try handle.write(contentsOf: Data(count: 500))
         try handle.close()
         XCTAssertEqual(try size(), 1_000, "not walked through again")
+        // The temporary folder is under a link (/var), as ~/Dropbox can be:
+        // the change is told as the folder is set, its items are listed as
+        // they really are (/private/var).
         readings.changed([inner.path])
         XCTAssertEqual(try size(), 1_500)
     }
@@ -413,7 +423,7 @@ final class AOM92FilesTests: XCTestCase {
     }
 
     func testAMapsItemsKnowWhereTheyAre() throws {
-        let folder = try folder().resolvingSymlinksInPath()
+        let folder = URL(fileURLWithPath: try realPath(folder()), isDirectory: true)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("in/deep"), withIntermediateDirectories: true)
         try Data(repeating: 1, count: 50_000).write(to: folder.appendingPathComponent("in/deep/file.bin"))
         let scan = try XCTUnwrap(StorageMap.scan(folder))
