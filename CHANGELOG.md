@@ -5,6 +5,7 @@
 - A class, an event, a Focus round, a recording, an automation, a D-day and a waiting agent have one color each, on the board, in The Day and in the panel's day alike. A class was orange in one and blue in the next, an automation amber or grey.
 - A timer rings on time when the Mac slept meanwhile. It rang as much later as the Mac had slept.
 - When the five minutes of a paused Focus round are over, the apps it keeps away are hidden again, and the island and the menu bar say so. They stayed open until the round ended. A round also ends on time when the Mac slept meanwhile.
+- The weather in Today and the panel has a switch of its own (Menu Bar, Weather). With it and the menu bar's weather off, AOM asks Open-Meteo for nothing.
 
 **Menu bar panel**
 

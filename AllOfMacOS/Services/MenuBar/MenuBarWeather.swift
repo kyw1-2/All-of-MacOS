@@ -45,6 +45,7 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     /// Now and the next twelve hours, in the menu's card.
     nonisolated static let hoursAhead = 13
     static let recentKey = "AOMWeather.recent.v1"
+    static let todayKey = "AOMWeatherInToday"
 
     /// The last three cities chosen, newest first (Gemini 7.6 idea).
     @Published private(set) var recent: [WeatherCity] = []
@@ -74,6 +75,20 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         }
     }
 
+    /// 9.2 (re-review 05-21): Today and the panel ask for the weather by
+    /// themselves, also while it isn't in the menu bar, so they have a switch
+    /// of their own.
+    @Published var showsInToday: Bool {
+        didSet {
+            guard oldValue != showsInToday else { return }
+            UserDefaults.standard.set(showsInToday, forKey: Self.todayKey)
+            if showsInToday { refreshForToday() }
+        }
+    }
+
+    /// What Today and the panel show.
+    var forToday: WeatherReading? { showsInToday ? current : nil }
+
     var provider = WeatherProvider.openMeteo
     private var item: NSStatusItem?
     private let presenter = StatusMenuPresenter()
@@ -99,6 +114,7 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
             fields = Self.fields(migrating: oldDisplay)
         }
         unit = Unit(rawValue: defaults.string(forKey: Self.unitKey) ?? "") ?? (Locale.current.measurementSystem == .us ? .fahrenheit : .celsius)
+        showsInToday = defaults.object(forKey: Self.todayKey) as? Bool ?? true
         recent = defaults.data(forKey: Self.recentKey).flatMap { try? JSONDecoder().decode([WeatherCity].self, from: $0) } ?? []
         super.init()
     }
@@ -264,14 +280,21 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     /// 9.0: Today keeps the reading fresh while it is on screen, with the menu
     /// bar module on or off: at most one try in five minutes, and one at once
     /// for a reading saved before it had the whole day. Nothing is asked
-    /// before a city is chosen.
+    /// before a city is chosen, or while Today is to show no weather.
     func refreshForToday(now: Date = Date()) {
-        guard city != nil, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        guard showsInToday, city != nil, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         if let triedAt, now.timeIntervalSince(triedAt) < 300 { return }
         let whole = reading?.timeline != nil
         if whole, Self.isFresh(reading, city: city, unit: unit, now: now) { return }
         triedAt = now
         refresh(force: !whole)
+    }
+
+    /// The hours of `day` on this Mac's clock.
+    func hours(on day: Date) -> [Int: WeatherHour] {
+        guard let current else { return [:] }
+        let zone = city.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
+        return WeatherTimeline.hours(current.timeline ?? [], zone: zone, day: day)
     }
 
     // MARK: Pure parts

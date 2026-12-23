@@ -474,6 +474,9 @@ struct MenuBarWeatherPane: View {
                         .toggleStyle(.switch)
                         .disabled(!modules.isOn(.weather))
                         .help("Shows the weather beside AOM's icon instead of as an icon of its own")
+                    Toggle("Show in Today and the panel", isOn: $weather.showsInToday)
+                        .toggleStyle(.switch)
+                        .help("Off, and with the menu bar's weather off too, nothing is asked of Open-Meteo")
                     HStack(spacing: 8) {
                         Image(systemName: "mappin.and.ellipse").foregroundStyle(AOMColor.textSecondary)
                         Text(weather.city?.name ?? "No city").font(AOMFont.body.weight(.semibold)).lineLimit(1)
@@ -487,7 +490,7 @@ struct MenuBarWeatherPane: View {
                     HStack {
                         Button("Refresh") { weather.refresh(force: true) }
                             .controlSize(.small)
-                            .disabled(weather.city == nil || !modules.isOn(.weather))
+                            .disabled(weather.city == nil || !(modules.isOn(.weather) || weather.showsInToday))
                         if let issue = weather.problem {
                             Text(issue.message).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1)
                         }

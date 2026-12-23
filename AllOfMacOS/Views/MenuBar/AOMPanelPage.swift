@@ -180,7 +180,7 @@ struct AOMNowPage: View {
             source.refresh()
             if PresetManager.isUIPreview { weather.loadSample() } else { weather.refreshForToday() }
         }
-        .onChange(of: weather.current == nil) { _, _ in DispatchQueue.main.async { actions.resized() } }
+        .onChange(of: weather.forToday == nil) { _, _ in DispatchQueue.main.async { actions.resized() } }
     }
 
     /// A way to start something: its symbol over its whole name.

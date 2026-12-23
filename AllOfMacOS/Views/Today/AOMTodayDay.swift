@@ -21,7 +21,7 @@ struct AOMTodayDayCard: View {
         }
         .aomObserving(observation)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("today.day", ["events": source.events.count, "weather": weather.current != nil])
+        .aomPreviewSection("today.day", ["events": source.events.count, "weather": weather.forToday != nil])
 #endif
     }
 }

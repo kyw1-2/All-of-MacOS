@@ -61,7 +61,9 @@ struct AOMSkyBand: View {
     // MARK: Weather
 
     @ViewBuilder private func conditions(_ moment: AOMSkyNow, words: Bool) -> some View {
-        if let reading = moment.reading {
+        if !weather.showsInToday {
+            EmptyView()
+        } else if let reading = moment.reading {
             Button { showsForecast.toggle() } label: {
                 HStack(spacing: AOMSpace.x3) {
                     WeatherGlyph(code: reading.code, isDay: reading.isDay, size: AOMDisplaySize.glyph)
@@ -121,8 +123,8 @@ struct AOMSkyNow {
     @MainActor init(_ weather: MenuBarWeather, at now: Date, hour: Double) {
         let zone = weather.city.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
         self.hour = hour
-        reading = weather.current
-        hours = WeatherTimeline.hours(weather.current?.timeline ?? [], zone: zone, day: now)
+        reading = weather.forToday
+        hours = weather.showsInToday ? weather.hours(on: now) : [:]
         guard let reading else { sky = .at(hour: hour); return }
         let cover = WeatherTimeline.cover(reading.code)
         if zone.secondsFromGMT(for: now) == TimeZone.current.secondsFromGMT(for: now),
