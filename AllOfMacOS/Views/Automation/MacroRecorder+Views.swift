@@ -12,7 +12,7 @@ struct MacroRecordingBar: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Recording").font(AOMFont.headline)
-                Text(MacroRecording.summary(MacroRecording.steps(recorder.events)) + " · Esc to stop")
+                Text(recorder.tally.line + " · Esc to stop")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).monospacedDigit()
             }
             Spacer(minLength: AOMSpace.x2)

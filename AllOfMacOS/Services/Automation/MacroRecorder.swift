@@ -58,27 +58,54 @@ enum MacroRecording {
                                                 113, 106, 64, 79, 80, 90]
 
     static func steps(_ events: [MacroRecordedEvent]) -> [TriggerAction] {
-        var steps: [TriggerAction] = []
-        var pendingText = ""
-        var pendingKorean = false
-        var lastTime: TimeInterval?
-        var lastClick: (time: TimeInterval, point: CGPoint, button: Int, modifiers: UInt)?
+        var builder = Builder()
+        for event in events { builder.add(event) }
+        return builder.steps
+    }
 
-        func flushText() {
-            guard !pendingText.isEmpty else { return }
+    /// The steps so far, event by event. 9.2 (re-review 13-26): the recording
+    /// bar had them all made anew for every key and click.
+    struct Builder {
+        private var made: [TriggerAction] = []
+        private var counted = Tally()
+        private var pendingText = ""
+        private var pendingKorean = false
+        private var lastTime: TimeInterval?
+        private var lastClick: (time: TimeInterval, point: CGPoint, button: Int, modifiers: UInt)?
+
+        /// With the text that is still being typed.
+        var steps: [TriggerAction] { typing.map { made + [$0] } ?? made }
+        var tally: Tally {
+            var all = counted
+            if !pendingText.isEmpty { all.texts += 1 }
+            return all
+        }
+
+        private var typing: TriggerAction? {
+            guard !pendingText.isEmpty else { return nil }
             var action = TriggerAction(actionType: .typeText)
             action.parameters.text = pendingKorean ? HangulLayoutConverter.toHangul(pendingText) : pendingText
-            steps.append(action)
+            return action
+        }
+
+        private mutating func append(_ step: TriggerAction) {
+            made.append(step)
+            counted.count(step.actionType)
+        }
+
+        private mutating func flushText() {
+            guard let typing else { return }
+            append(typing)
             pendingText = ""
         }
 
-        for event in events {
+        mutating func add(_ event: MacroRecordedEvent) {
             if let lastTime, event.time - lastTime >= waitThreshold {
                 flushText()
                 var wait = TriggerAction(actionType: .wait)
                 let seconds = min(maxWait, event.time - lastTime)
                 wait.parameters.waitMs = Int((seconds * 10).rounded()) * 100
-                steps.append(wait)
+                append(wait)
                 lastClick = nil
             }
             lastTime = event.time
@@ -88,13 +115,14 @@ enum MacroRecording {
                 var action = TriggerAction(actionType: .activateApplication)
                 action.parameters.applicationPath = path
                 action.parameters.applicationName = name
-                steps.append(action)
+                append(action)
                 lastClick = nil
             case .key(let code, let characters, let modifiers, let korean):
                 let flags = NSEvent.ModifierFlags(rawValue: modifiers)
+                lastClick = nil
                 // ⌘Tab / ⌘⇧Tab / ⌘`: the app switch is recorded as its own
                 // Activate step; the keys too would switch twice on replay.
-                if flags.contains(.command), code == 48 || code == 50 { lastClick = nil; continue }
+                if flags.contains(.command), code == 48 || code == 50 { return }
                 let isCommand = !flags.isDisjoint(with: [.command, .control]) || commandKeyCodes.contains(code)
                     || characters.isEmpty || characters.unicodeScalars.contains { $0.properties.generalCategory == .control }
                 if isCommand {
@@ -102,7 +130,7 @@ enum MacroRecording {
                     var action = TriggerAction(actionType: .sendKeyStroke)
                     action.parameters.shortcutKeyCode = code
                     action.parameters.shortcutModifiers = flags.intersection([.command, .option, .shift, .control, .function]).rawValue
-                    steps.append(action)
+                    append(action)
                 } else {
                     // The IME composes these keys into Hangul in the app;
                     // the recording types the composed text.
@@ -110,23 +138,22 @@ enum MacroRecording {
                     pendingKorean = korean
                     pendingText += characters
                 }
-                lastClick = nil
             case .click(let button, let count, let point, let modifiers, let target):
                 flushText()
+                defer { lastClick = (event.time, point, button, modifiers) }
                 // The second press of a double click arrives as its own
                 // event (click count 2): fold it into the click before it.
                 if count >= 2, let previous = lastClick, previous.button == button, previous.modifiers == modifiers,
                    event.time - previous.time <= doubleClickWindow,
                    abs(previous.point.x - point.x) < 0.01, abs(previous.point.y - point.y) < 0.01,
-                   let index = steps.lastIndex(where: { $0.actionType.isRecordedClick || $0.actionType == .pressAccessibilityElement }) {
-                    if steps[index].actionType == .pressAccessibilityElement {
-                        steps.replaceSubrange(index...index, with: [moveAction(point, target: target),
+                   let index = made.lastIndex(where: { $0.actionType.isRecordedClick || $0.actionType == .pressAccessibilityElement }) {
+                    if made[index].actionType == .pressAccessibilityElement {
+                        made.replaceSubrange(index...index, with: [moveAction(point, target: target),
                                                                   clickAction(button: button, count: count, modifiers: modifiers)])
                     } else {
-                        steps[index] = clickAction(button: button, count: count, modifiers: modifiers)
+                        made[index] = clickAction(button: button, count: count, modifiers: modifiers)
                     }
-                    lastClick = (event.time, point, button, modifiers)
-                    continue
+                    return
                 }
                 // A plain click on a named control: press it by name, which
                 // survives windows moving and other displays.
@@ -137,16 +164,13 @@ enum MacroRecording {
                     press.parameters.uiElementIdentifier = element.identifier.isEmpty ? nil : element.identifier
                     press.parameters.uiElementRole = element.role.isEmpty ? nil : element.role
                     press.parameters.targetApplicationBundleID = element.bundleID
-                    steps.append(press)
+                    append(press)
                 } else {
-                    steps.append(moveAction(point, target: target))
-                    steps.append(clickAction(button: button, count: count, modifiers: modifiers))
+                    append(moveAction(point, target: target))
+                    append(clickAction(button: button, count: count, modifiers: modifiers))
                 }
-                lastClick = (event.time, point, button, modifiers)
             }
         }
-        flushText()
-        return steps
     }
 
     /// Window-relative when the click hit a window, else display-relative
@@ -183,16 +207,30 @@ enum MacroRecording {
         return custom
     }
 
-    /// One line for the recording HUD: how much has been captured.
+    /// How much has been captured.
+    struct Tally: Equatable {
+        var clicks = 0, keys = 0, texts = 0
+
+        mutating func count(_ type: ActionType) {
+            if type.isRecordedClick || type == .pressAccessibilityElement { clicks += 1 }
+            if type == .sendKeyStroke { keys += 1 }
+            if type == .typeText { texts += 1 }
+        }
+
+        /// One line for the recording HUD.
+        var line: String {
+            var parts: [String] = []
+            if clicks > 0 { parts.append(clicks == 1 ? "1 click" : "\(clicks) clicks") }
+            if keys > 0 { parts.append(keys == 1 ? "1 key" : "\(keys) keys") }
+            if texts > 0 { parts.append(texts == 1 ? "1 text" : "\(texts) texts") }
+            return parts.isEmpty ? "Nothing yet" : parts.joined(separator: " · ")
+        }
+    }
+
     static func summary(_ steps: [TriggerAction]) -> String {
-        let clicks = steps.filter { $0.actionType.isRecordedClick || $0.actionType == .pressAccessibilityElement }.count
-        let keys = steps.filter { $0.actionType == .sendKeyStroke }.count
-        let texts = steps.filter { $0.actionType == .typeText }.count
-        var parts: [String] = []
-        if clicks > 0 { parts.append(clicks == 1 ? "1 click" : "\(clicks) clicks") }
-        if keys > 0 { parts.append(keys == 1 ? "1 key" : "\(keys) keys") }
-        if texts > 0 { parts.append(texts == 1 ? "1 text" : "\(texts) texts") }
-        return parts.isEmpty ? "Nothing yet" : parts.joined(separator: " · ")
+        var tally = Tally()
+        for step in steps { tally.count(step.actionType) }
+        return tally.line
     }
 }
 
@@ -208,7 +246,8 @@ final class MacroRecorder: ObservableObject {
     static let shared = MacroRecorder()
 
     @Published private(set) var isRecording = false
-    @Published private(set) var events: [MacroRecordedEvent] = []
+    @Published private(set) var tally = MacroRecording.Tally()
+    private var recording = MacroRecording.Builder()
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -255,7 +294,8 @@ final class MacroRecorder: ObservableObject {
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated { MacroRecorder.shared.activated(app) }
         }
-        events = []
+        recording = .init()
+        tally = .init()
         finish = onFinish
         isRecording = true
         pausedAutomations = !TriggerSuppression.shared.pause.isGloballyPaused
@@ -294,9 +334,9 @@ final class MacroRecorder: ObservableObject {
         limitTimer?.invalidate(); limitTimer = nil
         isRecording = false
         if let panel { AOMHUDWindow.dismiss(panel) }
-        let steps = MacroRecording.steps(events)
-        // 7.27: the raw events go now, not at the next recording.
-        events.removeAll(keepingCapacity: false)
+        let steps = recording.steps
+        // 7.27: what was typed goes now, not at the next recording.
+        recording = .init()
         let done = finish
         finish = nil
         // The editor knows whether the original automation still exists and
@@ -362,7 +402,9 @@ final class MacroRecorder: ObservableObject {
         AOMMain.async {
             let recorder = MacroRecorder.shared
             guard recorder.isRecording else { return }
-            recorder.events.append(event) // @Published: the bar updates itself
+            recorder.recording.add(event)
+            // The bar shows only this: a word typed on is no news.
+            if recorder.recording.tally != recorder.tally { recorder.tally = recorder.recording.tally }
         }
     }
 

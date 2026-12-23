@@ -74,4 +74,25 @@ final class AOM92AutomationTests: XCTestCase {
         XCTAssertEqual(book.changes([key], groups: [group]), [.otherTriggers])
         XCTAssertEqual(book.changes([key], groups: [group], force: true), Set(TriggerCategory.inputCategories))
     }
+
+    // MARK: 13-26: a recording is counted as it goes
+
+    func testARecordingIsCountedAsItGoes() {
+        func key(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags = []) -> MacroRecordedEvent.Kind {
+            .key(code: code, characters: characters, modifiers: modifiers.rawValue)
+        }
+        func click(_ count: Int) -> MacroRecordedEvent.Kind {
+            .click(button: 0, count: count, normalized: CGPoint(x: 0.4, y: 0.4), modifiers: 0, target: ClickTarget())
+        }
+        let kinds: [(TimeInterval, MacroRecordedEvent.Kind)] = [
+            (0, key(4, "h")), (0.1, key(34, "i")), (0.2, key(36, "\r")), (0.3, click(1)), (0.4, click(2)),
+            (3, key(4, "h")), (3.1, key(48, "\t", .command)), (3.2, .activate(path: "/Applications/Safari.app", name: "Safari")), (3.3, click(1)),
+        ]
+        var builder = MacroRecording.Builder()
+        for (time, kind) in kinds {
+            builder.add(MacroRecordedEvent(time: time, kind: kind))
+            XCTAssertEqual(builder.tally.line, MacroRecording.summary(builder.steps), "\(time)")
+        }
+        XCTAssertEqual(builder.tally, MacroRecording.Tally(clicks: 2, keys: 1, texts: 2))
+    }
 }
