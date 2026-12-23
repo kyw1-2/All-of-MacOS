@@ -369,7 +369,7 @@ final class AOM73Tests: XCTestCase {
         XCTAssertTrue(AOMModuleSwitch.allCases.filter { !$0.isOptIn }.allSatisfy(switches.isOn), "everything is on by default")
         XCTAssertTrue(AOMModuleSwitch.optIn.allSatisfy { !switches.isOn($0) }, "7.4 modules wait to be turned on")
         switches.startAll()
-        XCTAssertNil(switches.set(.files, on: false))
+        switches.set(.files, on: false)
         XCTAssertFalse(switches.isOn(.files))
         XCTAssertFalse(switches.isRunningForTests.contains(.files))
         XCTAssertEqual(AOMModuleSwitches(defaults: defaults).off, [.files], "remembered")

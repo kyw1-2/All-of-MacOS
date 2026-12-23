@@ -94,7 +94,7 @@ struct MenuBarSetupGuide: View {
     ]
 
     private func finish(enable: Bool) {
-        if enable, !modules.isOn(.menuBarHider) { _ = modules.set(.menuBarHider, on: true) }
+        if enable, !modules.isOn(.menuBarHider) { modules.set(.menuBarHider, on: true) }
         if dontShow { MenuBarPrefs.setupDone = true }
         if enable, axTrusted { MenuBarLayoutModel.shared.refresh() }
         done()

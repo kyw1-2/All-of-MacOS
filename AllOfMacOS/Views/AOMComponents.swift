@@ -970,12 +970,3 @@ struct AOMRunStatusView: View {
         .accessibilityElement(children: .combine)
     }
 }
-
-// MARK: - Pane
-
-extension View {
-    /// The content pane background (the canvas), edge to edge.
-    func aomPane() -> some View {
-        background(AOMColor.canvas)
-    }
-}

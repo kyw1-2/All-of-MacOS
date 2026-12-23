@@ -104,7 +104,7 @@ final class AOM74Tests: XCTestCase {
         let switches = AOMModuleSwitches(defaults: defaults)
         XCTAssertFalse(switches.isOn(.files))
         XCTAssertFalse(switches.isOn(.memoryWatch))
-        XCTAssertNil(switches.set(.memoryWatch, on: true))
+        switches.set(.memoryWatch, on: true)
         XCTAssertTrue(switches.isOn(.memoryWatch))
         XCTAssertEqual(AOMModuleSwitches(defaults: defaults).optedIn, [.memoryWatch])
         XCTAssertFalse(AOMModuleSwitches(defaults: defaults).off.contains(.memoryWatch))

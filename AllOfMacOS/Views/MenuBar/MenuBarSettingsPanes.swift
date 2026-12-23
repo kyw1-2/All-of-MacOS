@@ -60,7 +60,7 @@ struct MenuBarGeneralPane: View {
         AOMSection("Hiding") {
             AOMToggleRow("Hide menu bar icons", detail: on ? "The hide arrow in the menu bar shows and hides them" : "Off — every icon stays in the menu bar",
                          symbol: "eye.slash",
-                         isOn: Binding(get: { modules.isOn(.menuBarHider) }, set: { _ = modules.set(.menuBarHider, on: $0) }))
+                         isOn: Binding(get: { modules.isOn(.menuBarHider) }, set: { modules.set(.menuBarHider, on: $0) }))
             AOMSettingRow("Right now", symbol: "hand.tap") {
                 HStack(spacing: 6) {
                     Button("Show Hidden") { MenuBarHider.shared.revealFromTrigger() }
@@ -466,7 +466,7 @@ struct MenuBarWeatherPane: View {
         AOMSection("Weather", detail: "Open-Meteo · no location permission", padding: 14) {
             HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Toggle("Show in menu bar", isOn: Binding(get: { modules.isOn(.weather) }, set: { _ = modules.set(.weather, on: $0) }))
+                    Toggle("Show in menu bar", isOn: Binding(get: { modules.isOn(.weather) }, set: { modules.set(.weather, on: $0) }))
                         .toggleStyle(.switch)
                     // 7.24 (Stats' combined modules): one icon fewer in the bar.
                     Toggle("Inside AOM's icon", isOn: Binding(get: { MenuBarWeather.showsInAOMIcon },

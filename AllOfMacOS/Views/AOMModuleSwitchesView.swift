@@ -6,7 +6,6 @@ import SwiftUI
 /// turn off the launcher, Ask AI, snippets and Kill Apps by mistake).
 struct AOMModuleSwitchesRows: View {
     @ObservedObject private var switches = AOMModuleSwitches.shared
-    @State private var refusal: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -29,10 +28,6 @@ struct AOMModuleSwitchesRows: View {
                 row(module)
                     .overlay(alignment: .top) { AOMRowDivider(inset: AOMSpace.rowInset + AOMIcon.sidebarTile + AOMSpace.x2) }
             }
-            if let refusal {
-                Text(refusal).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
-                    .padding(.horizontal, AOMSpace.rowInset).padding(.bottom, AOMSpace.x2)
-            }
             AOMFootnote("Off stops a module at once; its settings are kept", detail: "Off stops what the module watches and runs in the background, at once and without a restart; its settings are kept for when you turn it back on.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
@@ -54,11 +49,9 @@ struct AOMModuleSwitchesRows: View {
                 #endif
             }
             Spacer(minLength: AOMSpace.x3)
-            Toggle(module.title, isOn: Binding(get: { switches.isOn(module) }, set: { on in
-                refusal = switches.set(module, on: on)
-            }))
-            .labelsHidden()
-            .toggleStyle(AOMRowSwitchStyle())
+            Toggle(module.title, isOn: Binding(get: { switches.isOn(module) }, set: { switches.set(module, on: $0) }))
+                .labelsHidden()
+                .toggleStyle(AOMRowSwitchStyle())
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x2)

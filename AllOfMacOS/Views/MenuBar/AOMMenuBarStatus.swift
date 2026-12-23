@@ -116,7 +116,7 @@ enum AOMMenuBarStatus {
         }
         UserDefaults.standard.set(choice == .weather ? Pinned.none.rawValue : choice.rawValue, forKey: pinnedKey)
         if choice == .weather {
-            _ = AOMModuleSwitches.shared.set(.weather, on: true)
+            AOMModuleSwitches.shared.set(.weather, on: true)
             MenuBarWeather.shared.setShowsInAOMIcon(true)
         } else if MenuBarWeather.showsInAOMIcon {
             MenuBarWeather.shared.setShowsInAOMIcon(false)

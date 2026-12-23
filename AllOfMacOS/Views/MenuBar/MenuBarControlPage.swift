@@ -105,7 +105,7 @@ struct MenuBarControlPage: View {
                           status: headline.map { AOMStatus($0, tone: headerTone) }) {
                 if showsReadAgain { readAgainButton }
                 if tab == .layout, !layout.isSample, !modules.isOn(.menuBarHider), trusted {
-                    Button("Turn On Hiding") { _ = modules.set(.menuBarHider, on: true) }
+                    Button("Turn On Hiding") { modules.set(.menuBarHider, on: true) }
                         .controlSize(.small)
                         .help("Apply Hidden and Always Hidden placements")
                 }

@@ -16,7 +16,6 @@ import UniformTypeIdentifiers
 //   AOMConditionGroupHeader "If [all ▾] of the following are true"
 //   AOMTokenField / AOMTokenPill   tokens (extensions, app names, words) as removable pills
 //   AOMPathRow             a folder or file: Finder icon, name, path, Choose…, drop target
-//   AOMStatusHeader        a module's big live figure (timer, count) with ring and actions
 //   AOMLogRow / AOMLogSection  live activity rows, newest first, with an empty state
 //   AOMProgressRow         a determinate task with label, value and Cancel
 //   AOMInlineEmpty         a one-line empty state inside a card

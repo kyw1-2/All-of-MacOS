@@ -94,13 +94,8 @@ final class AOMModuleSwitches: ObservableObject {
         if !PresetManager.isRunningTests { PaletteModule.start() }
     }
 
-    /// Why the module can't be turned off now, or nil.
-    func refusal(turningOff module: AOMModuleSwitch) -> String? { nil }
-
-    /// Turns a module on or off now; false (with why) when it can't be.
-    @discardableResult
-    func set(_ module: AOMModuleSwitch, on: Bool) -> String? {
-        if !on, let refusal = refusal(turningOff: module) { return refusal }
+    /// Turns a module on or off now.
+    func set(_ module: AOMModuleSwitch, on: Bool) {
         if module.isOptIn {
             if on { optedIn.insert(module) } else { optedIn.remove(module) }
             defaults.set(optedIn.map(\.rawValue).sorted(), forKey: Self.optInKey)
@@ -109,7 +104,6 @@ final class AOMModuleSwitches: ObservableObject {
             defaults.set(off.map(\.rawValue).sorted(), forKey: Self.key)
         }
         if on { start(module) } else { stop(module) }
-        return nil
     }
 
     private func start(_ module: AOMModuleSwitch) {
