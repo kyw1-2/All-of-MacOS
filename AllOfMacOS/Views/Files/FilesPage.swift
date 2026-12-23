@@ -52,7 +52,7 @@ struct FilesPage: View {
     @AppStorage("AOMFilesInspector") private var showsInspector = true
     /// 7.36 (spec §11): the helper, exclusions and disk images fold below the files.
     @AppStorage("AOMFilesShowsOptions") private var showsOptions = false
-    @AppStorage("AOMFilesInspectorWidth") private var inspectorWidth = Double(AOMSize.inspectorIdeal)
+    @AOMStoredWidth("AOMFilesInspectorWidth") private var inspectorWidth = Double(AOMSize.inspectorIdeal)
     private static let pageMinimum: CGFloat = 440
     private static let inspectorRange = Double(AOMSize.inspectorWidth.lowerBound)...Double(AOMSize.inspectorWidth.upperBound)
 

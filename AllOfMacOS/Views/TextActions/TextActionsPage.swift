@@ -25,7 +25,7 @@ enum TextActionsPageItem: Hashable {
 /// the detail edits the selected one, with a live preview of the bar.
 struct TextActionsPage: View {
     @ObservedObject private var preferences = TextActionsPreferences.shared
-    @AppStorage("AOMTextActionsListWidth") private var listWidth = AOMSize.moduleListIdeal
+    @AOMStoredWidth("AOMTextActionsListWidth") private var listWidth = AOMSize.moduleListIdeal
     @State private var selection: TextActionsPageItem? = Self.initialSelection()
     @State private var sample: TextActionsPreviewSample = .text
     @State private var readOnlySample = false

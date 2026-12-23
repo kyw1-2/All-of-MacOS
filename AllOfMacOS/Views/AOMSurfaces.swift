@@ -220,8 +220,8 @@ extension EnvironmentValues {
 /// Workbench 2 (D04): pass `displayed` when the pane is drawn narrower than
 /// the stored width (the window has no room for it) and `maximum` for the
 /// room there is. A drag then starts from what is on screen and stops where
-/// the window ends; only a drag writes the stored width, so a window that
-/// shrinks and grows again gets the user's width back.
+/// the window ends; only a drag writes the stored width (`AOMStoredWidth`),
+/// so a window that shrinks and grows again gets the user's width back.
 struct AOMResizeDivider: View {
     @Binding var width: Double
     let range: ClosedRange<Double>

@@ -422,6 +422,7 @@
 - The QR code window makes its code once, in the background, and not again each time it is redrawn.
 - The lines between a card's rows no longer have the card laid out twice.
 - The rows of an activity list share one clock.
+- Dragging the line between a list and its details saves the width when the drag rests, not at every point of it.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

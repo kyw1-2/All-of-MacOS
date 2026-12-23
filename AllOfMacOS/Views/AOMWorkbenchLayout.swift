@@ -53,14 +53,42 @@ enum AOMPaneWidth {
     }
 }
 
+/// A pane's width that is kept: it follows the divider at once and is saved
+/// when the divider rests.
+///
+/// 9.2 (re-review 14-7): as plain `@AppStorage` each point of a drag was
+/// written to the settings, and all of AOM looked its own settings up anew.
+@propertyWrapper
+struct AOMStoredWidth: DynamicProperty {
+    @AppStorage private var stored: Double
+    @State private var live: Double?
+    @State private var saving: Task<Void, Never>?
+
+    init(wrappedValue: Double, _ key: String) { _stored = AppStorage(wrappedValue: wrappedValue, key) }
+
+    var wrappedValue: Double { live ?? stored }
+
+    var projectedValue: Binding<Double> {
+        Binding(get: { wrappedValue }, set: { width in
+            live = width
+            saving?.cancel()
+            saving = Task { @MainActor in
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                stored = width
+                live = nil
+            }
+        })
+    }
+}
+
 /// One key per module. The binding stores the user's preference, not the
 /// temporary width a window can fit; AOMPaneWidth validates at the draw site.
 struct AOMStoredInspectorWidth<Content: View>: View {
-    @AppStorage private var width: Double
+    @AOMStoredWidth private var width: Double
     private let content: (Binding<Double>) -> Content
 
     init(moduleID: String, @ViewBuilder content: @escaping (Binding<Double>) -> Content) {
-        _width = AppStorage(wrappedValue: Double(AOMSize.inspectorIdeal), AOMPaneWidth.inspectorKey(moduleID: moduleID))
+        _width = AOMStoredWidth(wrappedValue: Double(AOMSize.inspectorIdeal), AOMPaneWidth.inspectorKey(moduleID: moduleID))
         self.content = content
     }
 

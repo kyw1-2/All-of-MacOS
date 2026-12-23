@@ -25,8 +25,8 @@ struct ModernGesturesWorkspace: View {
     @EnvironmentObject var appState: AppState
     @AppStorage("AOMAutomationViewMode") private var viewMode = ViewMode.list
     /// 6.2: a new key, so the wider default reaches people who had the old one.
-    @AppStorage("AOMAutomationListWidth.v2") private var listWidth: Double = AOMSize.listColumnIdeal
-    @AppStorage("AOMAutomationTableWidth") private var tableWidth: Double = 560
+    @AOMStoredWidth("AOMAutomationListWidth.v2") private var listWidth: Double = AOMSize.listColumnIdeal
+    @AOMStoredWidth("AOMAutomationTableWidth") private var tableWidth: Double = 560
     @State private var showingGroupsEditor = false
     @State private var showingBrowseActions = false
     @State private var checkingShortcut = false
@@ -59,7 +59,7 @@ struct ModernGesturesWorkspace: View {
     /// D12: list | When → Then | the selected step's options. On by default;
     /// the step inspector only appears where list, editor and inspector fit.
     @AppStorage("AOMAutomationStepInspector") private var showsStepInspector = true
-    @AppStorage("AOMAutomationStepInspectorWidth") private var stepInspectorWidth = Double(AOMSize.inspectorIdeal)
+    @AOMStoredWidth("AOMAutomationStepInspectorWidth") private var stepInspectorWidth = Double(AOMSize.inspectorIdeal)
     private static var stepInspectorRange: ClosedRange<Double> {
         Double(AOMSize.inspectorWidth.lowerBound)...Double(AOMSize.inspectorWidth.upperBound)
     }

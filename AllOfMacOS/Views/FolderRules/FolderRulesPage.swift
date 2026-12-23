@@ -9,9 +9,9 @@ import SwiftUI
 struct FolderRulesPage: View {
     @StateObject private var model = FolderRulesPageModel(engine: FolderRulesEngine.shared)
     @ObservedObject private var engine = FolderRulesEngine.shared
-    @AppStorage("AOMFolderRulesListWidth") private var listWidth = AOMSize.moduleListIdeal
+    @AOMStoredWidth("AOMFolderRulesListWidth") private var listWidth = AOMSize.moduleListIdeal
     @AppStorage("AOMFolderRulesInspector") private var showsInspector = false
-    @AppStorage("AOMFolderRulesInspectorWidth") private var inspectorWidth = Double(AOMSize.inspectorIdeal)
+    @AOMStoredWidth("AOMFolderRulesInspectorWidth") private var inspectorWidth = Double(AOMSize.inspectorIdeal)
     @Environment(\.undoManager) private var undoManager
     @State private var pageWidth: CGFloat = 0
     /// Whether the inspector fits now (Workbench 2 D02/D27): decided from

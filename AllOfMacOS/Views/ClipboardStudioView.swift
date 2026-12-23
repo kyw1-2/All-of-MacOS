@@ -192,7 +192,7 @@ struct ClipboardStudioView: View {
     @State private var boardPendingDeletion: ClipboardStore.BoardDeletionReview?
     @StateObject private var toast = AOMToastModel()
     /// List + detail (design-3.4.0 b.2): the list column's width.
-    @AppStorage("AOMClipboardListWidth") private var listWidth: Double = 294
+    @AOMStoredWidth("AOMClipboardListWidth") private var listWidth: Double = 294
     /// Workbench 2 (D15, D09): the selected item's details in a trailing
     /// inspector when the window has room; in the detail otherwise.
     @AppStorage("AOMClipboardInspector") private var showsInspector = true
