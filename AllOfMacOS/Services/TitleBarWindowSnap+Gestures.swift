@@ -402,9 +402,7 @@ extension TitleBarWindowSnap {
     /// A window's frame with a bounded wait (a busy app answers late or not at
     /// all); the element goes back to the default timeout for the commit's writes.
     static func boundedFrame(of target: WindowManager.Target, timeout: Float = 0.25) -> CGRect? {
-        AXUIElementSetMessagingTimeout(target.window, timeout)
-        defer { AXUIElementSetMessagingTimeout(target.window, 0) }
-        return WindowManager.shared.frame(of: target)
+        WindowManager.shared.frame(of: target, within: timeout)
     }
 
     /// Minimized and full-screen windows are left where macOS keeps them.

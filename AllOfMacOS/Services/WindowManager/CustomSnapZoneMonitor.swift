@@ -125,14 +125,17 @@ final class CustomSnapZoneMonitor {
                 // Hit test the clicked window, not the previous focused window.
                 let target = WindowManager.shared.captureTarget(atMousePoint: point)
                 startWindow = target
-                startFrame = target.flatMap { WindowManager.shared.frame(of: $0) }
+                startFrame = target.flatMap { WindowManager.shared.frame(of: $0, within: 0.1) }
             }
             guard let initial = startFrame, let target = startWindow else { return }
             // AX queries are throttled; the overlay is only updated when its
             // active zone or display changes, not on every drag event.
             if !windowMoved, ProcessInfo.processInfo.systemUptime - lastFrameProbe > 0.075 {
                 lastFrameProbe = ProcessInfo.processInfo.systemUptime
-                if let current = WindowManager.shared.frame(of: target) {
+                let probed = WindowManager.shared.frame(of: target, within: 0.05)
+                // An app that doesn't answer is left alone for half a second.
+                if probed == nil { lastFrameProbe += 0.5 }
+                if let current = probed {
                     windowMoved = WindowGeometry.windowActuallyMoved(from: initial, to: current)
                     if windowMoved, let top = NSScreen.screens.first?.frame.maxY {
                         dragCenter = SnapDragCenter(frame: current, pointer: NSEvent.mouseLocation, primaryTop: top)
@@ -160,7 +163,7 @@ final class CustomSnapZoneMonitor {
             // The final cursor position, not the last throttled drag event,
             // determines the target; the configured Option requirement is checked below.
             guard let initial = startFrame, let target = startWindow,
-                  let current = WindowManager.shared.frame(of: target) else { clear(); return }
+                  let current = WindowManager.shared.frame(of: target, within: 0.1) else { clear(); return }
             let didMove = WindowGeometry.windowActuallyMoved(from: initial, to: current)
             let permitted = !requiresOption || event.modifierFlags.contains(.option)
             let pointer = NSEvent.mouseLocation

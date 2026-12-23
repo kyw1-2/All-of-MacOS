@@ -1478,7 +1478,7 @@ final class TitleBarWindowSnap {
             guard !spaceMoveInFlight else { queuedSpaceMove = (action, target, start); return }
             spaceMoveInFlight = true
             bringForward(target)
-            let frame = WindowManager.shared.frame(of: target) ?? start
+            let frame = Self.boundedFrame(of: target) ?? start
             ExtendedActions.moveWindowToSpace(next: action == .spaceRight, target: target,
                                               grab: spaceGrabPoint(target, frame: frame)) { ok in
                 report(ok)
@@ -1589,7 +1589,7 @@ final class TitleBarWindowSnap {
     private func fullscreenOnOtherDisplay(_ target: WindowManager.Target, _ report: @escaping (Bool) -> Void) {
         let move: @MainActor () -> Void = {
             let screens = WindowManager.shared.screens()
-            guard screens.count > 1, let frame = WindowManager.shared.frame(of: target),
+            guard screens.count > 1, let frame = Self.boundedFrame(of: target),
                   let index = WindowGeometry.screenIndex(for: frame, screens: screens.map(\.frame)) else {
                 report(false); return
             }

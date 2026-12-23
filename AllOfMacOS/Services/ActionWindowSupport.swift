@@ -143,7 +143,7 @@ final class WindowDragController {
         stop()
         guard timeout.isFinite, (1...600).contains(timeout),
               let window = WindowManager.shared.captureTarget(atMousePoint: NSEvent.mouseLocation) ?? explicit,
-              let frame = WindowManager.shared.frame(of: window) else { return false }
+              let frame = WindowManager.shared.frame(of: window, within: WindowManager.patience) else { return false }
         // 7.27: a 50 ms answer limit; an app that stopped responding froze
         // each 60 Hz step for the default 6 s.
         AXUIElementSetMessagingTimeout(window.window, 0.05)

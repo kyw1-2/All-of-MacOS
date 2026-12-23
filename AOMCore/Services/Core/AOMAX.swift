@@ -95,10 +95,12 @@ public enum AOMAX {
         return CGRect(origin: origin, size: extent)
     }
 
+    /// Position and size in one request (9.2: two).
     public static func frame(of element: AXUIElement) -> CGRect? {
-        var position: CFTypeRef?, size: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &position) == .success,
-              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success else { return nil }
-        return frame(position: position, size: size)
+        var values: CFArray?
+        let names = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
+        guard AXUIElementCopyMultipleAttributeValues(element, names, [], &values) == .success,
+              let pair = values as? [AnyObject], pair.count == 2 else { return nil }
+        return frame(position: pair[0], size: pair[1])
     }
 }

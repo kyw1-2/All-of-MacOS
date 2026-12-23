@@ -1185,7 +1185,7 @@ enum ParityActions {
         guard let target = displays.firstIndex(where: { $0.frame.contains(point) }) else { completion(false); return }
         var placements: [(WindowManager.Target, CGRect)] = []
         for window in manager.standardWindowTargets() {
-            guard let frame = manager.frame(of: window),
+            guard let frame = manager.frame(of: window, within: WindowManager.patience),
                   let source = WindowGeometry.screenIndex(for: frame, screens: displays.map(\.frame)), source != target else { continue }
             placements.append((window, WindowGeometry.carried(frame, from: displays[source].visible, to: displays[target].visible)))
         }
@@ -1200,7 +1200,9 @@ enum ParityActions {
     @MainActor
     private static func tileFrontWindows(_ completion: @escaping (Bool) -> Void) {
         let manager = WindowManager.shared
-        let candidates = manager.standardWindowTargets().compactMap { target in manager.frame(of: target).map { (target, $0) } }
+        let candidates = manager.standardWindowTargets().compactMap { target in
+            manager.frame(of: target, within: WindowManager.patience).map { (target, $0) }
+        }
         var picked: [(WindowManager.Target, CGRect)] = []
         for window in OnScreenWindow.current() where window.layer == 0 && window.pid != getpid() {
             guard let match = candidates.first(where: { candidate in

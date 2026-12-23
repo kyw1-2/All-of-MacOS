@@ -284,7 +284,7 @@ enum ExtendedActions {
         // The move is a synthetic title-bar drag plus a Space shortcut; both
         // are dropped silently without the post-event permission.
         guard ActionPermissions.canPostEvents else { log(ActionPermissions.postEventsDenied); completion(false); return }
-        guard let target = target ?? WindowManager.shared.captureTarget(), let frame = WindowManager.shared.frame(of: target),
+        guard let target = target ?? WindowManager.shared.captureTarget(), let frame = WindowManager.shared.frame(of: target, within: WindowManager.patience),
               frame.width > 120 else { log("No accessible window to move"); completion(false); return }
         let table = SymbolicHotKeys.load()
         guard let key = SymbolicHotKeys.hotKey(id: id, in: table), key.isEnabled else {
