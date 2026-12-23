@@ -81,17 +81,25 @@ enum WorkflowVariables {
         return values[name]
     }
     @discardableResult
-    static func set(_ name: String, value: String) -> Bool {
-        guard isValid(name: name, value: value) else { return false }
+    static func set(_ name: String, value: String) -> Bool { set([(name, value)]) }
+
+    /// Several at once: saved and told of once, and only when one of them is
+    /// new (9.2). False when one was refused; the others are kept.
+    @discardableResult
+    static func set(_ variables: [(name: String, value: String)]) -> Bool {
         lock.lock()
-        var stored = values
-        guard stored[name] != nil || stored.count < 128 else { lock.unlock(); return false }
-        let changed = stored[name] != value
-        stored[name] = value
-        values = stored
+        let before = values
+        var stored = before
+        var tookAll = true
+        for (name, value) in variables {
+            if isValid(name: name, value: value), stored[name] != nil || stored.count < 128 { stored[name] = value }
+            else { tookAll = false }
+        }
+        let isNew = stored != before
+        if isNew { values = stored }
         lock.unlock()
-        if changed { notify() }
-        return true
+        if isNew { notify() }
+        return tookAll
     }
 
     /// What `set` accepts: a name of up to 64 ASCII letters, digits or _,

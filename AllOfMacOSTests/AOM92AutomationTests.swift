@@ -176,4 +176,24 @@ final class AOM92AutomationTests: XCTestCase {
         XCTAssertEqual(AOMLinkConsent.summary([steps[0], steps[2]]), "1 of 2 steps runs a script or cannot be undone:")
         XCTAssertEqual(AOMLinkConsent.summary([steps[2]]), "Its step runs a script or cannot be undone:")
     }
+
+    // MARK: 14-12: variables
+
+    func testVariablesSetTogetherAreSavedAndToldOfOnce() {
+        let name: String = "t" + UUID().uuidString.filter(\.isHexDigit).prefix(20)
+        var told = 0
+        let observer = NotificationCenter.default.addObserver(forName: WorkflowVariables.changed, object: nil, queue: nil) { _ in told += 1 }
+        defer {
+            NotificationCenter.default.removeObserver(observer)
+            for name in [name, name + "_b"] { WorkflowVariables.remove(name) }
+        }
+        XCTAssertTrue(WorkflowVariables.set([(name, "1"), (name + "_b", "2")]))
+        XCTAssertTrue(WorkflowVariables.set([(name, "1"), (name + "_b", "2")]), "nothing new")
+        XCTAssertFalse(WorkflowVariables.set([(name, "3"), ("not a name", "2")]))
+        XCTAssertEqual(WorkflowVariables.value(name), "3", "one refused doesn't hold back the others")
+        let turn = expectation(description: "told")
+        DispatchQueue.main.async { turn.fulfill() }
+        wait(for: [turn], timeout: 5)
+        XCTAssertEqual(told, 2)
+    }
 }

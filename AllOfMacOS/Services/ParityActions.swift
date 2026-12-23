@@ -1374,9 +1374,8 @@ enum ParityActions {
                 let target = ScreenTextSearch.globalPoint(CGPoint(x: box.midX, y: box.midY),
                                                           imageSize: CGSize(width: capture.image.width, height: capture.image.height),
                                                           globalRect: capture.globalRect)
-                WorkflowVariables.set(name, value: "true")
-                WorkflowVariables.set(name + "_x", value: String(format: "%.1f", target.x))
-                WorkflowVariables.set(name + "_y", value: String(format: "%.1f", target.y))
+                WorkflowVariables.set([(name, "true"), (name + "_x", String(format: "%.1f", target.x)),
+                                       (name + "_y", String(format: "%.1f", target.y))])
                 if click {
                     guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: target, mouseButton: .left),
                           let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: target, mouseButton: .left) else {

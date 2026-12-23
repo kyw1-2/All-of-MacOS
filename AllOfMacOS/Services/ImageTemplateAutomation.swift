@@ -162,10 +162,9 @@ enum ImageTemplateAutomation {
                 }.value
                 guard !isCancelled() else { throw ImageTemplateError.cancelled }
                 if let name = p.imageMatchVariable, !name.isEmpty {
-                    WorkflowVariables.set(name, value: "true")
-                    WorkflowVariables.set(name + "_x", value: String(format: "%.2f", result.1.x))
-                    WorkflowVariables.set(name + "_y", value: String(format: "%.2f", result.1.y))
-                    WorkflowVariables.set(name + "_score", value: String(format: "%.6f", result.0.score))
+                    WorkflowVariables.set([(name, "true"), (name + "_x", String(format: "%.2f", result.1.x)),
+                                           (name + "_y", String(format: "%.2f", result.1.y)),
+                                           (name + "_score", String(format: "%.6f", result.0.score))])
                 }
                 if shouldClick {
                     guard !isCancelled(), AXIsProcessTrusted(), ScreenCaptureService.hasPermission,

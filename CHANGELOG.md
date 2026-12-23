@@ -413,6 +413,7 @@
 - Fading touch trails take one trip to the main thread for each step instead of two.
 - An AI tool that asks for the apps with sound gets the list from one reading, not one for each app.
 - The helper for fans and Discharge ends five minutes after it was last needed, and starts again with the next request. It ran for good and looked for an update of itself every minute.
+- A step that stores its result in variables saves them once, and not at all when they are what they were.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

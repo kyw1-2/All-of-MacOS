@@ -16,12 +16,10 @@ enum ScriptActionResults {
                            Task { @MainActor in GestureLog.shared.log(message, level: .error) }
                        }) -> Bool {
         guard let name, !name.isEmpty else { return true }
-        let stored = [WorkflowVariables.set(name, value: String(output.prefix(512))),
-                      WorkflowVariables.set(name + "_exitCode", value: String(code)),
-                      WorkflowVariables.set(name + "_timedOut", value: timedOut ? "true" : "false")]
-        guard stored.contains(false) else { return true }
-        log(problem(name: name))
-        return false
+        let isStored = WorkflowVariables.set([(name, String(output.prefix(512))), (name + "_exitCode", String(code)),
+                                              (name + "_timedOut", timedOut ? "true" : "false")])
+        if !isStored { log(problem(name: name)) }
+        return isStored
     }
 
     /// Why the result could not be kept under `name`.
