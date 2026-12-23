@@ -161,6 +161,7 @@ struct AllOfMacOSApp: App {
                 Divider()
                 AOMSearchMenuItem(showLauncher: { AOMLauncherController.shared.show() },
                                   showPreview: { appState.showingCommandPalette = true })
+                AOMJobsMenuItem()
                 Button("Customize Today…") {
                     appDelegate.showMainWindow()
                     appState.selectedMainTab = .home

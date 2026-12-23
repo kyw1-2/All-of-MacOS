@@ -1,3 +1,10 @@
+## [9.3.0] - unreleased — One way to do each thing
+
+**Tasks**
+
+- **One list for everything that takes a while**: backups, transfers, conversions, comparisons and archives. It is a button in the toolbar while there is something in it, and it is in the menu bar panel.
+- Work that is over within a second shows nothing. After ten seconds it is in the list, so its window can be closed.
+
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 
 **Today**

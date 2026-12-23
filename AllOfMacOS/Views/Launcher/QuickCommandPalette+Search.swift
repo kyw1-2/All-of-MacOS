@@ -522,6 +522,9 @@ extension QuickCommandPalette {
                 keywords: "remote sftp s3 webdav sync forklift transmit cloud server upload download 원격 서버 동기화 업로드") { AOMFileToolsLauncher.remoteFiles() }
         command("tools.backups", "Backups", "Copy a folder to a disk on a schedule, verified · 백업", "externaldrive.badge.timemachine",
                 keywords: "backup mirror safetynet carbon copy cloner ccc rsync 백업 미러") { AOMFileToolsLauncher.backups() }
+        // 9.3 (U1): what takes a while, in one list.
+        command("tools.tasks", "Show Tasks", "Backups, transfers and conversions that run now · 작업 목록", "checklist",
+                keywords: "tasks jobs progress running queue transfers stop retry failed 작업 목록 진행 중지 다시") { AOMJobList.open() }
         command("tools.hotspot", "Hotspot Saver", "Quit data-hungry apps on a hotspot · 핫스팟", "personalhotspot",
                 keywords: "hotspot tethering data budget tripmode 핫스팟 테더링 데이터") { AOMFileToolsLauncher.hotspotSaver() }
         // 7.28 (DeepSeek roadmap-16 2026-11-29): dimming, presenting, notes, 2FA, links, batteries, connections.

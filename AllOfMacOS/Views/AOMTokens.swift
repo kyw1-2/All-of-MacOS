@@ -195,6 +195,12 @@ enum AOMSize {
     static let focusWeek = CGSize(width: 212, height: 96)
     static let focusWeekBar: CGFloat = 18
     static let recentThumb = CGSize(width: 148, height: 92)
+    /// 9.3 (U1): the list of tasks under its toolbar button, a task's bar in
+    /// its tool's window, and the ring in the button.
+    static let jobList: CGFloat = 400
+    static let jobListHeight: CGFloat = 460
+    static let jobBar: CGFloat = 140
+    static let jobRingLine: CGFloat = 2.5
     /// The board: a line, its time column (the panel's is narrower) and the
     /// coloured rule that names a line's kind.
     static let boardRow: CGFloat = 40

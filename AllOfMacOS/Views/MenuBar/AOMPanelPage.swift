@@ -24,6 +24,7 @@ struct AOMPanelPagesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
                     ForEach(sessions) { session in AOMPanelSessionRow(session: session) }
+                    AOMPanelJobs(resized: actions.resized)
                     switch page {
                     case .now: AOMNowPage(model: model, actions: actions)
                     case .system: AOMSystemPage(actions: actions)

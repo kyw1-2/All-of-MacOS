@@ -246,6 +246,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 // "Separate HUD windows" is on, the transient HUD window.
                 AOMContextStore.shared.start()
                 AOMIslandController.shared.start()
+                AOMJobNews.start()
                 AOMTimers.shared.restore()
                 HUDPresenter.shared.islandRoute = { content, key, duration in
                     AOMIslandController.shared.show(AOMIslandTransient(
@@ -500,6 +501,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                     window.setFrameOrigin(NSPoint(x: 60, y: 200))
                     window.makeKeyAndOrderFront(nil)
                     self.previewPanelWindow = window
+                }
+            }
+            // 9.3 (U1): every state of a task on one sheet (`--aom-preview-jobs`).
+            if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-jobs") {
+                MainActor.assumeIsolated {
+                    let window = NSWindow(contentViewController: NSHostingController(rootView: AOMJobGallery()))
+                    window.title = "AOM Tasks"
+                    window.styleMask = [.titled]
+                    window.setFrameOrigin(NSPoint(x: 80, y: 120))
+                    window.makeKeyAndOrderFront(nil)
+                    self.previewIslandWindow = window
                 }
             }
             // 9.0-b: every state of the island on one sheet (`--aom-preview-island`).

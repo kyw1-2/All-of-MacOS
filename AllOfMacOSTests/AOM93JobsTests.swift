@@ -1,0 +1,205 @@
+import XCTest
+@testable import AOMCore
+
+/// 9.3 (U1): what a task's row says and offers, and when the list has it.
+@MainActor
+final class AOM93JobsTests: XCTestCase {
+    private var time: TimeInterval = 100
+
+    private func makeList() -> AOMJobs { AOMJobs(now: { [unowned self] in self.time }, wakes: false) }
+
+    // MARK: Words
+
+    nonisolated func testProgressIsSaidInTheWorksOwnUnits() {
+        XCTAssertEqual(AOMJobProgress(done: 13, total: 19).text, "13 of 19 files")
+        XCTAssertEqual(AOMJobProgress("Copying", done: 1, total: 1, unit: .items).text, "Copying 1 of 1 item")
+        XCTAssertEqual(AOMJobProgress("Reading", done: 1_204, unit: .items).text, "Reading \(1_204.formatted()) items…")
+        XCTAssertEqual(AOMJobProgress("Reading").text, "Reading…")
+        XCTAssertEqual(AOMJobProgress().text, "Working…")
+        let bytes = AOMJobProgress("Extracting", done: 1_000_000, total: 3_000_000, unit: .bytes).text
+        XCTAssertEqual(bytes, "Extracting \(AOMJobUnit.bytes.count(1_000_000)) of \(AOMJobUnit.bytes.count(3_000_000))")
+        // Never more than there is.
+        XCTAssertEqual(AOMJobProgress(done: 20, total: 19).text, "19 of 19 files")
+        XCTAssertEqual(AOMJobProgress(done: 20, total: 19).fraction, 1)
+        XCTAssertNil(AOMJobProgress(done: 20).fraction)
+        XCTAssertEqual(AOMJobProgress(done: 5, total: 10, part: 0.25).fraction, 0.25, "one bar for copying and checking")
+    }
+
+    nonisolated func testTimeLeftMovesInSteps() {
+        XCTAssertEqual(AOMJobPace.words(AOMJobPace.step(for: 20, shown: nil)), "Less than a minute left")
+        XCTAssertEqual(AOMJobPace.words(AOMJobPace.step(for: 60, shown: nil)), "About 1 minute left")
+        XCTAssertEqual(AOMJobPace.words(AOMJobPace.step(for: 470, shown: nil)), "About 10 minutes left")
+        XCTAssertEqual(AOMJobPace.words(AOMJobPace.step(for: 3_500, shown: nil)), "About 1 hour left")
+        XCTAssertEqual(AOMJobPace.words(AOMJobPace.step(for: 5_000, shown: nil)), "About 1.5 hours left")
+        XCTAssertEqual(AOMJobPace.words(AOMJobPace.step(for: 9_000, shown: nil)), "About 3 hours left")
+        // A little over the step shown changes nothing, well over does.
+        XCTAssertEqual(AOMJobPace.step(for: 5.4 * 60, shown: 5), 5)
+        XCTAssertEqual(AOMJobPace.step(for: 6 * 60, shown: 5), 10)
+        XCTAssertEqual(AOMJobPace.step(for: 2.9 * 60, shown: 5), 3)
+        XCTAssertEqual(AOMJobPace.step(for: 55, shown: 0), 0)
+    }
+
+    nonisolated func testThePaceIsOfTheLastHalfMinute() throws {
+        var pace = AOMJobPace()
+        pace.note(0, at: 0)
+        pace.note(0.02, at: 2)
+        XCTAssertNil(pace.words, "too soon to tell")
+        pace.note(0.1, at: 10)
+        XCTAssertEqual(try XCTUnwrap(pace.seconds(at: 10)), 90, accuracy: 0.01)
+        XCTAssertEqual(pace.words, "About 2 minutes left")
+        // It slowed down to a tenth: what it did before is forgotten.
+        for second in 11...60 { pace.note(0.1 + Double(second - 10) * 0.001, at: Double(second)) }
+        XCTAssertEqual(try XCTUnwrap(pace.seconds(at: 60)), 850, accuracy: 30)
+        // A new pass starts over.
+        pace.note(0, at: 61)
+        XCTAssertNil(pace.words)
+    }
+
+    nonisolated func testTheListAtAGlance() {
+        var running = AOMJobState(startedAt: 0, progress: AOMJobProgress(done: 1, total: 4))
+        var other = AOMJobState(startedAt: 0)
+        XCTAssertEqual(AOMJobsGlance([running, other]).text, "2 running")
+        XCTAssertEqual(AOMJobsGlance([running, other]).fraction, 0.25)
+        running.phase = .asking(AOMJobQuestion("“a” is taken.", choices: []))
+        other.phase = .ended(AOMJobEnd(.done, "1 file copied", failures: [AOMJobFailure("b", "no room")]))
+        XCTAssertEqual(AOMJobsGlance([running, other]).text, "1 needs an answer, 1 with problems")
+        XCTAssertTrue(AOMJobsGlance().isEmpty)
+        XCTAssertEqual(AOMJobState.retryTitle(AOMJobEnd(.done, "", failures: [AOMJobFailure("b", "no room")])), "Retry 1 Failed")
+        XCTAssertEqual(AOMJobState.retryTitle(AOMJobEnd(.failed, "Couldn't connect")), "Try Again")
+    }
+
+    // MARK: When
+
+    func testShortWorkShowsNothingAndLongWorkGoesToTheList() {
+        let list = makeList()
+        let job = list.start(.archive, "Extract 3 Files")
+        XCTAssertFalse(job.state.isShown)
+        time += 0.9; list.look()
+        XCTAssertFalse(job.state.isShown)
+        time += 0.1; list.look()
+        XCTAssertTrue(job.state.isShown)
+        XCTAssertTrue(list.listed.isEmpty)
+        time += 9; list.look()
+        XCTAssertEqual(list.listed.map(\.id), [job.id])
+        XCTAssertEqual(list.glance.running, 1)
+
+        let short = list.start(.archive, "Extract 1 File")
+        short.end(AOMJobEnd(.done, "1 file extracted"))
+        XCTAssertEqual(list.listed.map(\.id), [job.id])
+        XCTAssertEqual(list.all.map(\.id), [job.id], "over before anybody waited for it")
+    }
+
+    func testASuccessStaysUntilItIsSeenAndATroubleUntilItIsCleared() {
+        let list = makeList()
+        let good = list.start(.convert, "Convert 2 Files"), bad = list.start(.server, "Upload 4 Files")
+        time += 10; list.look()
+        good.end(AOMJobEnd(.done, "2 files converted"))
+        bad.end(AOMJobEnd(.done, "3 files uploaded", failures: [AOMJobFailure("d", "no permission")]))
+        XCTAssertEqual(list.listed.map(\.id), [bad.id, good.id], "the newest first")
+        list.seen()
+        XCTAssertEqual(list.listed.map(\.id), [bad.id])
+        list.clearEnded()
+        XCTAssertTrue(list.listed.isEmpty)
+        XCTAssertTrue(list.glance.isEmpty)
+    }
+
+    func testAWindowThatClosesLeavesItsWorkInTheList() {
+        let list = makeList()
+        let job = list.start(.compare, "Copy 2 Items")
+        job.watch()
+        time += 2; list.look()
+        XCTAssertTrue(list.listed.isEmpty)
+        job.unwatch()
+        XCTAssertEqual(list.listed.map(\.id), [job.id])
+
+        // One whose window showed the end isn't kept.
+        let seen = list.start(.compare, "Copy 5 Items")
+        seen.watch()
+        time += 20; list.look()
+        XCTAssertEqual(list.listed.count, 2)
+        seen.end(AOMJobEnd(.done, "5 items copied"))
+        XCTAssertEqual(list.listed.map(\.id), [job.id])
+
+        // Nor is a failure that was read there.
+        let failed = list.start(.compare, "Copy 1 Item")
+        failed.watch()
+        failed.end(AOMJobEnd(.failed, "The disk is full"))
+        XCTAssertTrue(failed.state.isShown)
+        failed.unwatch()
+        XCTAssertEqual(list.all.map(\.id), [job.id])
+    }
+
+    func testStopIsSaidAtOnceAndForceStopComesAfterTenSeconds() {
+        let list = makeList()
+        let job = list.start(.backup, "Back Up Documents")
+        var asked = 0, letGo = 0
+        job.onStop = { asked += 1 }
+        job.onLetGo = { letGo += 1 }
+        time += 3; list.look()
+        XCTAssertFalse(job.line.isStopped)
+        job.stop(); job.stop()
+        XCTAssertEqual(asked, 1)
+        XCTAssertTrue(job.line.isStopped)
+        XCTAssertEqual(job.state.text, "Stopping…")
+        XCTAssertFalse(job.state.canForceStop)
+        job.report(AOMJobProgress("Copying", done: 4, total: 9))
+        XCTAssertEqual(job.state.text, "Stopping…", "what it still does isn't news")
+        time += 10; list.look()
+        XCTAssertTrue(job.state.canForceStop)
+        job.forceStop()
+        XCTAssertEqual(letGo, 1)
+        XCTAssertEqual(job.state.end?.kind, .stopped)
+        XCTAssertFalse(job.end(AOMJobEnd(.done, "9 files copied")), "it was let go")
+        XCTAssertEqual(job.state.end?.kind, .stopped)
+    }
+
+    func testAQuestionIsAskedInTheRow() {
+        let list = makeList()
+        let job = list.start(.transfer, "Copy 3 Items to Desktop")
+        var answer: String?
+        job.ask(AOMJobQuestion("“a.txt” is already in Desktop.", choices: [.init("replace", "Replace"), .init("skip", "Skip")])) { answer = $0 }
+        XCTAssertEqual(list.listed.map(\.id), [job.id], "a question is in the list at once")
+        XCTAssertEqual(list.glance.asking, 1)
+        job.answer("skip"); job.answer("replace")
+        XCTAssertEqual(answer, "skip")
+        XCTAssertEqual(job.state.phase, .running)
+
+        // Stop instead of an answer.
+        answer = nil
+        job.ask(AOMJobQuestion("“b.txt” is already in Desktop.", choices: [.init("skip", "Skip")])) { answer = $0 }
+        job.stop(); job.answer("skip")
+        XCTAssertNil(answer)
+        XCTAssertEqual(job.state.phase, .stopping)
+    }
+
+    func testRetryMakesRoomForTheNewOne() {
+        let list = makeList()
+        let job = list.start(.server, "Upload 4 Files", isOnItsOwn: true)
+        var retried = 0
+        job.onRetry = { retried += 1 }
+        job.retry()
+        XCTAssertEqual(retried, 0, "it still runs")
+        job.end(AOMJobEnd(.failed, "The server didn't answer"))
+        XCTAssertEqual(list.listed.map(\.id), [job.id])
+        job.retry()
+        XCTAssertEqual(retried, 1)
+        XCTAssertTrue(list.listed.isEmpty)
+    }
+
+    func testReportsFromTheWorkArriveTogetherAndTheLastOneAlways() async throws {
+        let list = makeList()
+        let job = list.start(.archive, "Extract 900 Files")
+        var drawn = 0
+        let watch = job.$state.dropFirst().sink { _ in drawn += 1 }
+        defer { watch.cancel() }
+        let line = job.line
+        await Task.detached { for file in 1...900 { line.report(AOMJobProgress(done: Int64(file), total: 900)) } }.value
+        for _ in 0..<300 where job.state.progress.done < 900 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(job.state.progress.done, 900)
+        XCTAssertLessThan(drawn, 100)
+        job.end(AOMJobEnd(.done, "900 files extracted"))
+        line.report(AOMJobProgress(done: 1, total: 900))
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(job.state.progress.done, 900)
+    }
+}

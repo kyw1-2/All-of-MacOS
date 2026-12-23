@@ -21,6 +21,7 @@ struct AOMMainShell<Content: View>: View {
     @AppStorage("AOMSidebarVisible") private var sidebarVisible = true
     @State private var sidebarPresentation = AOMSidebarPresentation()
     @State private var roomForInspector = false
+    @State private var hasJobs = false
     /// D08: View › Compact Sidebar.
     @AppStorage(AOMSidebarDensity.key) private var compactSidebar = false
     @AppStorage(AOMSidebarDensity.railKey) private var railSidebar = false
@@ -120,6 +121,7 @@ struct AOMMainShell<Content: View>: View {
         .background { AOMWorkspaceBackground() }
         .modifier(AOMShellTitle())
         .toolbar { shellToolbar(launcherKeys: launcherKeys) }
+        .onReceive(AOMJobs.shared.$listed.map { !$0.isEmpty }.removeDuplicates()) { hasJobs = $0 }
     }
 
     private var page: some View {
@@ -148,6 +150,11 @@ struct AOMMainShell<Content: View>: View {
         } else if !sidebarShown {
             launcherToolbarItem(keys: launcherKeys)
         }
+        if #available(macOS 15.0, *) {
+            jobsToolbarItem.hidden(!hasJobs)
+        } else if hasJobs {
+            jobsToolbarItem
+        }
         AOMSelectionToolbarItem(appState: appState, paletteKeys: launcherKeys,
                                 showingCommandPalette: $showingCommandPalette)
         if drawerOpen, #available(macOS 26.0, *) {
@@ -168,6 +175,10 @@ struct AOMMainShell<Content: View>: View {
             .help("Open Launcher (\(keys))")
             .accessibilityHint("Shortcut \(keys)")
         }
+    }
+
+    private var jobsToolbarItem: some ToolbarContent {
+        ToolbarItem(placement: .automatic) { AOMJobsButton() }
     }
 
     private var diagnosticsToolbarItem: some ToolbarContent {

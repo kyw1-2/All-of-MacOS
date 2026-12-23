@@ -41,6 +41,8 @@ HUD_PROBE = ("feedback-hud", "feedback-hud-textedit")
 # 9.2: everything that comes up over another app, AOM's main window open behind it and closed.
 # And AOM started by macOS at login, which shows no window.
 OVERLAY_PROBE = ("overlay-raise", "login-start")
+# 9.3 (U1): every state of a task, by name.
+JOB_STATES = ("jobs",)
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"
 
 # Tab IDs are AOMMainTab.allCases, not the user's reordered sidebar. Extras
@@ -344,7 +346,7 @@ FIXTURES = {
         dict(profileMatched=True, displayCount=2, zoneCount=2, status="Not listening", sideBySide=True),
         "--aom-preview-tiling-profile", layout=True),
 }
-NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + LAUNCHER_PROBES + SETUP_STATES + MENU_STATES + tuple(FIXTURES) + DESIGN_LAUNCHER_STATES + HUD_PROBE + OVERLAY_PROBE
+NAMED_EXTRAS = EXTRAS + LAUNCHER_STATES + LAUNCHER_PROBES + SETUP_STATES + MENU_STATES + tuple(FIXTURES) + DESIGN_LAUNCHER_STATES + HUD_PROBE + OVERLAY_PROBE + JOB_STATES
 DESIGN_EXTRAS = ("sidebar-workspace", "sidebar-last", "clipboard-ages", "audio-effects-saved",
                  "audio-effects-applied", "launcher-actions", "menu-editor-draft") + DESIGN_LAUNCHER_STATES
 

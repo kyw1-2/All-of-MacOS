@@ -1,0 +1,354 @@
+import Combine
+import Foundation
+
+// 9.3 (U1): the one list of what takes a while. A tool starts a job, reports how
+// far it is through the job's line from whatever thread the work is on, and says
+// how it ended; the row, the toolbar's list and the menu bar panel's all read it.
+
+/// What the work itself holds: whether it was asked to stop, and where it says
+/// how far it is. Any thread; at most ten reports a second reach the row, and
+/// always the last one.
+public final class AOMJobLine: @unchecked Sendable {
+    static let gap: TimeInterval = 0.1
+
+    private let lock = NSLock()
+    private var stopped = false
+    private var latest: AOMJobProgress?
+    private var isSending = false
+    private var sentAt = -TimeInterval.infinity
+    private var take: (@MainActor (AOMJobProgress) -> Void)?
+
+    init() {}
+
+    /// Stop was pressed, or the job was let go.
+    public var isStopped: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return stopped
+    }
+
+    func stop() {
+        lock.lock(); stopped = true; lock.unlock()
+    }
+
+    func connect(_ take: @escaping @MainActor (AOMJobProgress) -> Void) {
+        lock.lock(); self.take = take; lock.unlock()
+    }
+
+    /// Nothing more reaches the row.
+    func hangUp() {
+        lock.lock(); take = nil; latest = nil; lock.unlock()
+    }
+
+    public func report(_ progress: AOMJobProgress) {
+        lock.lock()
+        latest = progress
+        guard !isSending, take != nil else { lock.unlock(); return }
+        isSending = true
+        let wait = max(0, sentAt + Self.gap - ProcessInfo.processInfo.systemUptime)
+        lock.unlock()
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { MainActor.assumeIsolated { self.send() } }
+    }
+
+    @MainActor private func send() {
+        lock.lock()
+        isSending = false
+        sentAt = ProcessInfo.processInfo.systemUptime
+        let (progress, take) = (latest, take)
+        latest = nil
+        lock.unlock()
+        if let progress { take?(progress) }
+    }
+}
+
+/// One piece of work that takes a while. Each has its own state, so a report
+/// draws its row and nothing else.
+@MainActor
+public final class AOMJob: ObservableObject, Identifiable {
+    /// The tool it belongs to; the app gives each its symbol and colour.
+    public enum Kind: String, CaseIterable, Sendable {
+        case backup, server, compare, archive, convert, transfer
+    }
+
+    public nonisolated let id = UUID()
+    public let kind: Kind
+    /// "Back Up Documents", "Copy 12 Items to Desktop".
+    public let title: String
+    @Published public internal(set) var state: AOMJobState
+    public nonisolated let line = AOMJobLine()
+
+    /// Beyond the line's flag: cancels the task the work is in.
+    public var onStop: (() -> Void)?
+    /// Force Stop: the tool goes on without it. What the work still says or
+    /// does afterwards is its own.
+    public var onLetGo: (() -> Void)?
+    /// Does what failed again, as a job of its own.
+    public var onRetry: (() -> Void)?
+    /// Shows what came of it, or the tool; with the button's title.
+    public var onShow: (title: String, action: () -> Void)?
+
+    private weak var list: AOMJobs?
+    /// Whether a window of its tool shows it.
+    public var isWatched: Bool { watchers > 0 }
+    private var pace = AOMJobPace()
+    private var answered: ((String) -> Void)?
+    /// How many of its tool's rows are on screen: a success seen there needs
+    /// no place in the list.
+    fileprivate var watchers = 0
+
+    init(_ kind: Kind, _ title: String, state: AOMJobState, list: AOMJobs) {
+        self.kind = kind
+        self.title = title
+        self.state = state
+        self.list = list
+        line.connect { [weak self] in self?.received($0) }
+    }
+
+    /// Its turn has come.
+    public func begin() {
+        guard state.phase == .waiting else { return }
+        change { $0.phase = .running }
+    }
+
+    /// From the main thread; `line.report` is for the others.
+    public func report(_ progress: AOMJobProgress) { received(progress) }
+
+    private func received(_ progress: AOMJobProgress) {
+        guard !state.isEnded, let list else { return }
+        if let fraction = progress.fraction { pace.note(fraction, at: list.now()) }
+        var next = state
+        next.progress = progress
+        next.timeLeft = pace.words
+        guard next != state else { return }
+        state = next
+        list.reported()
+    }
+
+    /// Asks in its row. The answer is the id of a choice; none comes when the
+    /// job is stopped instead.
+    public func ask(_ question: AOMJobQuestion, then answer: @escaping (String) -> Void) {
+        guard !state.isEnded, state.phase != .stopping else { return }
+        answered = answer
+        change { $0.phase = .asking(question) }
+    }
+
+    public func answer(_ choice: String) {
+        guard state.question != nil, let answered else { return }
+        self.answered = nil
+        change { $0.phase = .running }
+        answered(choice)
+    }
+
+    /// Said at once; the work stops when it next looks.
+    public func stop() {
+        guard !state.isEnded, state.phase != .stopping else { return }
+        answered = nil
+        line.stop()
+        change { [list] in
+            $0.phase = .stopping
+            $0.stoppedAt = list?.now()
+        }
+        onStop?()
+    }
+
+    /// Ten seconds after a Stop nothing came of.
+    public func forceStop() {
+        guard state.phase == .stopping else { return }
+        let letGo = onLetGo
+        end(AOMJobEnd(.stopped, "Stopped"))
+        letGo?()
+    }
+
+    /// The first end counts: what a job that was let go says later is ignored.
+    @discardableResult
+    public func end(_ end: AOMJobEnd) -> Bool {
+        guard !state.isEnded else { return false }
+        line.stop()
+        line.hangUp()
+        answered = nil
+        onStop = nil
+        onLetGo = nil
+        change {
+            $0.phase = .ended(end)
+            $0.timeLeft = nil
+        }
+        list?.onEnd?(self)
+        return true
+    }
+
+    /// Tries what failed again; this row makes room for the new one.
+    public func retry() {
+        guard let onRetry, state.end?.hasTrouble == true || state.end?.kind == .stopped else { return }
+        list?.remove(self)
+        onRetry()
+    }
+
+    /// Its tool's window shows it.
+    public func watch() { watchers += 1 }
+
+    /// Its tool's window closed: the work goes on, in the list. An end that was
+    /// seen in the window goes with it.
+    public func unwatch() {
+        watchers = max(0, watchers - 1)
+        guard watchers == 0 else { return }
+        if state.isEnded, !state.isListed { list?.remove(self) } else { change { $0.isOnItsOwn = true } }
+    }
+
+    public func dismiss() { list?.remove(self) }
+
+    /// `body` changes the state; the list then looks at the time and draws once.
+    private func change(_ body: (inout AOMJobState) -> Void) {
+        var next = state
+        body(&next)
+        _ = list.map { next.look(at: $0.now()) }
+        if next != state { state = next }
+        list?.look()
+    }
+}
+
+/// The jobs of this session.
+@MainActor
+public final class AOMJobs: ObservableObject {
+    public static let shared = AOMJobs()
+
+    /// What the list shows, the newest first.
+    @Published public private(set) var listed: [AOMJob] = []
+    @Published public private(set) var glance = AOMJobsGlance()
+    /// Every job that hasn't left, in the order they began.
+    public private(set) var all: [AOMJob] = []
+
+    /// A job ended, for the app to say so where nothing shows it.
+    public var onEnd: ((AOMJob) -> Void)?
+
+    let now: () -> TimeInterval
+    private let wakes: Bool
+    private var wake: (time: TimeInterval, timer: Timer)?
+    private var activity: NSObjectProtocol?
+
+    /// `wakes: false`: a test moves its own clock and calls `look`.
+    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, wakes: Bool = true) {
+        self.now = now
+        self.wakes = wakes
+    }
+
+    /// `waits`: until `begin`. `isOnItsOwn`: no window of its own shows it.
+    public func start(_ kind: AOMJob.Kind, _ title: String, _ progress: AOMJobProgress = AOMJobProgress(),
+                      waits: Bool = false, isOnItsOwn: Bool = false) -> AOMJob {
+        var state = AOMJobState(startedAt: now(), progress: progress, waits: waits)
+        state.isOnItsOwn = isOnItsOwn
+        let job = AOMJob(kind, title, state: state, list: self)
+        all.append(job)
+        look()
+        return job
+    }
+
+    /// Brings every job up to the time, and sees to the one timer: it is for the
+    /// next second something changes by itself, and there is none otherwise.
+    func look() {
+        let now = now()
+        var next: TimeInterval?
+        for job in all {
+            var state = job.state
+            if let time = state.look(at: now) { next = min(next ?? time, time) }
+            if state != job.state { job.state = state }
+        }
+        // A success somebody saw, or that was over before the list had it.
+        all.removeAll { job in
+            guard let end = job.state.end, !end.hasTrouble else { return false }
+            return !job.state.isListed || job.watchers > 0
+        }
+        let shown = Array(all.filter(\.state.isListed).reversed())
+        if shown.map(\.id) != listed.map(\.id) { listed = shown }
+        reported()
+        schedule(next, now: now)
+        stayAwake(all.contains { !$0.state.isEnded })
+    }
+
+    /// A job said how far it is.
+    fileprivate func reported() {
+        let next = AOMJobsGlance(listed.map(\.state))
+        if next != glance { glance = next }
+    }
+
+    private func schedule(_ time: TimeInterval?, now: TimeInterval) {
+        guard wakes else { return }
+        if let time, let wake, wake.time == time { return }
+        wake?.timer.invalidate()
+        wake = nil
+        guard let time else { return }
+        let timer = Timer(timeInterval: max(0.01, time - now), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.wake = nil
+                self?.look()
+            }
+        }
+        timer.tolerance = 0.1
+        RunLoop.main.add(timer, forMode: .common)
+        wake = (time, timer)
+    }
+
+    /// macOS slows down an app that has no window open. Not while a job runs;
+    /// the Mac may still sleep.
+    private func stayAwake(_ isNeeded: Bool) {
+        guard wakes, isNeeded != (activity != nil) else { return }
+        if let activity {
+            ProcessInfo.processInfo.endActivity(activity)
+            self.activity = nil
+        } else {
+            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Tasks are running")
+        }
+    }
+
+    /// The list was open: what ended well is seen.
+    public func seen() { clear { !$0.hasTrouble } }
+
+    /// Clear: whatever ended.
+    public func clearEnded() { clear { _ in true } }
+
+    public var hasEnded: Bool { listed.contains(where: \.state.isEnded) }
+
+    private func clear(_ goes: (AOMJobEnd) -> Bool) {
+        let count = all.count
+        all.removeAll { job in job.state.isListed && job.state.end.map(goes) == true }
+        if all.count != count { look() }
+    }
+
+    fileprivate func remove(_ job: AOMJob) {
+        all.removeAll { $0 === job }
+        look()
+    }
+}
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+extension AOMJobs {
+    /// One of each state, for the pictures.
+    public static func sample() -> AOMJobs {
+        var time: TimeInterval = 1_000
+        let list = AOMJobs(now: { time }, wakes: false)
+        let done = list.start(.convert, "Convert 6 Files", isOnItsOwn: true)
+        let failed = list.start(.server, "Upload 19 Files to photos.example.com", isOnItsOwn: true)
+        let stopping = list.start(.compare, "Copy 240 Items to Archive", AOMJobProgress("Copying", done: 96, total: 240, unit: .items), isOnItsOwn: true)
+        let asking = list.start(.transfer, "Move 3 Items to Desktop", isOnItsOwn: true)
+        let reading = list.start(.backup, "Back Up Projects", isOnItsOwn: true)
+        let copying = list.start(.backup, "Back Up Documents", isOnItsOwn: true)
+        for second in 0...20 {
+            time = 1_000 + Double(second)
+            copying.report(AOMJobProgress("Copying", done: Int64(300 + second * 28), total: 1_240, part: Double(second) * 0.012,
+                                          detail: "Photos/IMG_2041.heic"))
+        }
+        reading.report(AOMJobProgress("Reading", done: 1_204, unit: .items))
+        asking.ask(AOMJobQuestion("“Report.pdf” is already in Desktop.", detail: "Replace moves the old one to the Trash.",
+                                  choices: [.init("replace", "Replace"), .init("keepBoth", "Keep Both"), .init("skip", "Skip")])) { _ in }
+        stopping.onLetGo = {}
+        stopping.stop()
+        done.onShow = ("Show", {})
+        done.end(AOMJobEnd(.done, "6 files converted, 1.2 GB saved"))
+        failed.onRetry = {}
+        failed.onShow = ("Show", {})
+        failed.end(AOMJobEnd(.done, "17 of 19 files uploaded", failures: [
+            AOMJobFailure("IMG_2041.heic", "The server has no room left"), AOMJobFailure("Clip 7.mov", "The connection was lost")]))
+        time += 12
+        list.look()
+        return list
+    }
+}
+#endif

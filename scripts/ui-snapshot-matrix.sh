@@ -503,6 +503,9 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     MIN_WINDOWS=2 shot "menubarpanel-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-journey --aom-preview-activate
     check_menu "menubarpanel-$mode"
   fi
+  if wants jobs; then
+    MIN_WINDOWS=2 shot "jobs-${mode}" --aom-preview-jobs --aom-preview-activate
+  fi
   if wants island; then
     MIN_WINDOWS=2 shot "island-${mode}" --aom-preview-island --aom-preview-activate
   fi
