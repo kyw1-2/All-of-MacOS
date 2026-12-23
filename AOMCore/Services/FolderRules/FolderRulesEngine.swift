@@ -273,7 +273,7 @@ public final class FolderRulesEngine: ObservableObject {
         for (id, state) in output.folderStates { folderStates[id] = state }
         for key in output.consumedGrants { grants.removeValue(forKey: key) }
         absorb(output)
-        if let delay = output.recheckAfter { schedulePass(nil, after: delay) }
+        scheduleRechecks(output)
         if wasPass, rerunRequested {
             rerunRequested = false
             let folders = rerunFolders
@@ -281,6 +281,24 @@ public final class FolderRulesEngine: ObservableObject {
             schedulePass(folders, after: 0.5)
         }
         refreshStatus()
+    }
+
+    /// One wait for each folder with items that aren't ready. 9.2: a single
+    /// download that wasn't finished had every folder read again each time.
+    private var rechecks: [UUID: DispatchWorkItem] = [:]
+
+    private func scheduleRechecks(_ output: FolderRulePassOutput) {
+        for id in output.folderStates.keys { rechecks.removeValue(forKey: id)?.cancel() }
+        for (id, delay) in output.rechecks {
+            let work = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.rechecks[id] = nil
+                    self?.schedulePass([id], after: 0)
+                }
+            }
+            rechecks[id] = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
     }
 
     /// Activity lines, approvals, loop stops and notifications from a pass.

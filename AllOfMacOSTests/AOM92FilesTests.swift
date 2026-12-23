@@ -216,4 +216,35 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(hits(["/Users/me/Downloads 2/"]), [])
         XCTAssertEqual(hits(["/Users/me/", "/Volumes/Work/Projects/"]), [plain.watched, deep.watched])
     }
+
+    private func rulesFolder(_ names: [String]) throws -> (FolderRuleFolder, FolderRule) {
+        let root = try folder()
+        for name in names { try Data(name.utf8).write(to: root.appendingPathComponent(name)) }
+        let folder = FolderRuleFolder(path: root.path)
+        return (folder, FolderRule(folderID: folder.id, name: "Probe", isEnabled: true, conditions: [.name(.contains, ["probe"])],
+                                   actions: [.init(kind: .notify)]))
+    }
+
+    private func runner(at now: Date) -> FolderRulesRunner {
+        var environment = FolderRulesEnvironment.live
+        environment.now = { now }
+        environment.open = { _, _ in false }
+        environment.download = { _ in XCTFail("No cloud access") }
+        return FolderRulesRunner(environment: environment)
+    }
+
+    func testOnlyTheFolderWithAFreshFileIsLookedAtAgain() throws {
+        let (fresh, first) = try rulesFolder(["probe.txt"]), (old, second) = try rulesFolder(["probe.txt"])
+        let config = FolderRulesConfig(isEnabled: true, folders: [fresh, old], rules: [first, second])
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-3_600)], ofItemAtPath: old.url.appendingPathComponent("probe.txt").path)
+        let output = runner(at: Date()).pass(.init(config: config, folderIDs: nil))
+        XCTAssertEqual(Array(output.rechecks.keys), [fresh.id])
+        XCTAssertEqual(output.runs.map(\.folderID), [old.id])
+    }
+
+    func testACloudFileIsAskedForLessAndLess() {
+        var asked: TimeInterval = 0, waits: [TimeInterval] = []
+        for _ in 0..<9 { let wait = FolderRulesRunner.cloudWait(asked: asked); waits.append(wait); asked += wait }
+        XCTAssertEqual(waits, [5, 5, 10, 20, 40, 80, 160, 300, 300])
+    }
 }

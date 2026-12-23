@@ -250,8 +250,9 @@ public struct FolderRulePassOutput: Equatable {
     public var runs: [FolderRuleRunRecord] = []
     public var approvals: [FolderRuleApprovalRequest] = []
     public var folderStates: [UUID: FolderRuleFolderState] = [:]
-    /// Run again this soon: items still changing, or a rate limit.
-    var recheckAfter: TimeInterval?
+    /// Look at these folders again this soon: items still changing, or a rate
+    /// limit.
+    var rechecks: [UUID: TimeInterval] = [:]
     /// Rules the loop guard stopped, with the reason.
     public var stoppedRules: [UUID: String] = [:]
     var consumedGrants: Set<String> = []
@@ -265,8 +266,8 @@ public struct FolderRulePassOutput: Equatable {
     public var cloudSkipped: [String] = []
     public var cloudDownloading: [String] = []
 
-    mutating func recheck(_ seconds: TimeInterval) {
-        recheckAfter = min(recheckAfter ?? seconds, seconds)
+    mutating func recheck(_ folder: UUID, after seconds: TimeInterval) {
+        rechecks[folder] = min(rechecks[folder] ?? seconds, seconds)
     }
 }
 
@@ -433,6 +434,14 @@ public final class FolderRulesRunner: @unchecked Sendable {
     private var reviewed: [String: Date] = [:]
     /// At most this many runs per pass, so one pass never holds the queue long.
     static let maxRunsPerPass = 200
+    /// When each cloud-only file was first asked for, by path.
+    private var cloudSince: [String: Date] = [:]
+
+    /// How long to wait for a file that was asked of the cloud: as long again
+    /// as so far, from 5 seconds to 5 minutes. 9.2: one that couldn't come,
+    /// with the Mac offline, was looked for every 5 seconds for as long as
+    /// that lasted. One that comes is noticed as a change of its folder.
+    static func cloudWait(asked: TimeInterval) -> TimeInterval { min(300, max(5, asked)) }
 
     private let encodeSignature: (FolderRule) -> String
 
@@ -500,7 +509,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
                 guard var info = FolderRuleFileReader.read(entry.url, depth: entry.depth, directorySizes: sizes) else { continue }
                 seenPaths.insert(info.url.path)
                 guard stability.isStable(info, now: now) else {
-                    output.recheck(FolderRuleStability.quietPeriod + 0.5)
+                    output.recheck(folder.id, after: FolderRuleStability.quietPeriod + 0.5)
                     continue
                 }
                 // 7.23 (Hazel): a placeholder has no content to match or move.
@@ -511,10 +520,13 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     case .download:
                         output.cloudDownloading.append(info.name)
                         environment.download(info.url)
-                        output.recheck(5)
+                        let since = cloudSince[info.url.path] ?? now
+                        cloudSince[info.url.path] = since
+                        output.recheck(folder.id, after: Self.cloudWait(asked: now.timeIntervalSince(since)))
                     }
                     continue
                 }
+                if !cloudSince.isEmpty { cloudSince.removeValue(forKey: info.url.path) }
                 // 7.27: the first page (and OCR) is read only when a rule that
                 // reads it matches on everything else. When none does, the
                 // text cannot change any rule's verdict (matchesApartFromPDF
@@ -544,7 +556,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
                         break
                     }
                     guard runsThisPass < Self.maxRunsPerPass, limiter.allows(rule.id, now: now) else {
-                        output.recheck(runsThisPass >= Self.maxRunsPerPass ? 1 : 15)
+                        output.recheck(folder.id, after: runsThisPass >= Self.maxRunsPerPass ? 1 : 15)
                         break
                     }
                     runsThisPass += 1
@@ -559,6 +571,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
         } else {
             stability.prune(keeping: seenPaths)
         }
+        if cloudSince.count > 2_000 { cloudSince.removeAll() }
         memory.prune(now: now, ruleIDs: Set(input.config.rules.map(\.id)))
         return output
     }

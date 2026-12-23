@@ -115,6 +115,7 @@
 - Copying many files in the two-pane browser reads the folder again twice a second, not after every file.
 - Convert Image converts in the background. A large photo stopped AOM until it was done.
 - Folder Rules read a folder again only when something in it changed. A build or a sync in one of its subfolders set it off every few seconds, also when no rule looks into subfolders.
+- While a download isn’t finished, Folder Rules look at its folder again, not at all of them, and a cloud file that doesn’t come is asked for less and less often, down to every five minutes.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
