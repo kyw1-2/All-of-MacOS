@@ -22,7 +22,7 @@ extension AOMAppHooks {
         systemPreference = { CFPreferenceStore().value($0, domain: $1) }
 
         runAutomation = { id, variables, finished in
-            guard let trigger = ActionExecutor.registeredTriggers.first(where: { $0.id == id }) else { return false }
+            guard let trigger = ActionExecutor.triggersByID[id] else { return false }
             for variable in variables {
                 // A path the variables can't hold must not leave the previous file's path behind.
                 if !WorkflowVariables.set(variable.name, value: variable.value) { WorkflowVariables.remove(variable.name) }

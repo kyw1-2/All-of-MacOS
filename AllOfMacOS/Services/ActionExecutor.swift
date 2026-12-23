@@ -29,6 +29,8 @@ class ActionExecutor {
     }
     private static var sequences: [UUID: Invocation] = [:]
     private(set) static var registeredTriggers: [Trigger] = []
+    /// The same by id: each run asks for its trigger three times.
+    private(set) static var triggersByID: [UUID: Trigger] = [:]
     // Keep tombstones so queued callbacks cannot turn a deleted/disabled binding
     // into an ad-hoc invocation using stale fallback actions.
     private(set) static var inactiveTriggerIDs = Set<UUID>()
@@ -60,7 +62,7 @@ class ActionExecutor {
 
     static func registerTriggers(_ triggers: [Trigger], groups: [ActivationGroup] = []) {
         let next = triggers.filter(\.isEnabled)
-        inactiveTriggerIDs.formUnion(registeredTriggers.map(\.id))
+        inactiveTriggerIDs.formUnion(triggersByID.keys)
         inactiveTriggerIDs.formUnion(triggers.map(\.id))
         inactiveTriggerIDs.subtract(next.map(\.id))
         let groupsChanged = activationGroups.map(\.unnamed) != groups.map(\.unnamed)
@@ -68,13 +70,14 @@ class ActionExecutor {
         // not only repeat-while-held loops.
         // One dictionary per side (Codex F19): the two linear searches per
         // ID made every save O(n²), up to 2,000 triggers after a BTT import.
-        let before = Dictionary(registeredTriggers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let before = triggersByID
         let after = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for id in Set(before.keys).union(after.keys) where groupsChanged || before[id] != after[id] {
             cancelSequence(id)
         }
         activationGroups = groups
         registeredTriggers = next
+        triggersByID = after
     }
     // Historical API name; this now returns the actual frontmost bundle ID (also AOM).
     static var externalBundleID: String? {
@@ -129,7 +132,7 @@ class ActionExecutor {
     static func fire(triggerID: UUID, fallbackActions: [TriggerAction], fromTrackpad: Bool = false,
                      isHeld: (() -> Bool)? = nil, pointerOrigin: Bool = false) {
         guard TriggerGate.admit(triggerID: triggerID, trigger: nil, redispatch: { fire(triggerID: triggerID, fallbackActions: fallbackActions, fromTrackpad: fromTrackpad, isHeld: isHeld, pointerOrigin: pointerOrigin) }) else { return }
-        let trigger = registeredTriggers.first { $0.id == triggerID }
+        let trigger = triggersByID[triggerID]
         // Keyboard, mouse-button, drawing and system inputs all funnel through
         // here, so their runs are counted once at dispatch. The trackpad
         // monitor keeps its own detect/fire statistics and passes
@@ -187,7 +190,7 @@ class ActionExecutor {
                                 context: ExecutionContext, path: [UUID], completion: ((Bool) -> Void)?) {
         guard !context.cancelled, context.remainingCalls > 0, path.count <= 16 else { completion?(false); return }
         context.remainingCalls -= 1
-        let policy = registeredTriggers.first { $0.id == triggerID }?.executionPolicy ?? .ignoreWhileRunning
+        let policy = triggersByID[triggerID]?.executionPolicy ?? .ignoreWhileRunning
         let active = sequences.values.filter { $0.triggerID == triggerID }
         if !active.isEmpty {
             switch policy {
@@ -1013,8 +1016,7 @@ class ActionExecutor {
         if flags.contains(.function) { cgFlags.insert(.maskSecondaryFn) }
 
         // Add fn flag for function keys (F1-F15) — required on Mac laptops
-        let fnKeyCodes: Set<UInt16> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113]
-        if fnKeyCodes.contains(keyCode) {
+        if functionKeyCodes.contains(keyCode) {
             cgFlags.insert(.maskSecondaryFn)
         }
 
@@ -1047,18 +1049,18 @@ class ActionExecutor {
         return true
     }
 
-    private static func keyCodeToCharacter(_ keyCode: UInt16) -> String? {
-        let mapping: [UInt16: String] = [
-            0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x",
-            8: "c", 9: "v", 11: "b", 12: "q", 13: "w", 14: "e", 15: "r",
-            16: "y", 17: "t", 18: "1", 19: "2", 20: "3", 21: "4", 22: "6",
-            23: "5", 24: "=", 25: "9", 26: "7", 27: "-", 28: "8", 29: "0",
-            30: "]", 31: "o", 32: "u", 33: "[", 34: "i", 35: "p",
-            37: "l", 38: "j", 39: "'", 40: "k", 41: ";", 42: "\\", 43: ",",
-            44: "/", 45: "n", 46: "m", 47: ".", 49: " "
-        ]
-        return mapping[keyCode]
-    }
+    private static let functionKeyCodes: Set<UInt16> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113]
+
+    private static func keyCodeToCharacter(_ keyCode: UInt16) -> String? { keyCharacters[keyCode] }
+    private static let keyCharacters: [UInt16: String] = [
+        0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x",
+        8: "c", 9: "v", 11: "b", 12: "q", 13: "w", 14: "e", 15: "r",
+        16: "y", 17: "t", 18: "1", 19: "2", 20: "3", 21: "4", 22: "6",
+        23: "5", 24: "=", 25: "9", 26: "7", 27: "-", 28: "8", 29: "0",
+        30: "]", 31: "o", 32: "u", 33: "[", 34: "i", 35: "p",
+        37: "l", 38: "j", 39: "'", 40: "k", 41: ";", 42: "\\", 43: ",",
+        44: "/", 45: "n", 46: "m", 47: ".", 49: " ",
+    ]
 
     // MARK: - Other helpers
 

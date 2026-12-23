@@ -27,7 +27,7 @@ enum TriggerGate {
     /// so suppression is re-checked at the moment the actions would really run.
     static func admit(triggerID: UUID, trigger: Trigger?, redispatch: @escaping () -> Void) -> Bool {
         guard !ActionExecutor.inactiveTriggerIDs.contains(triggerID) else { return false }
-        if let trigger = trigger ?? ActionExecutor.registeredTriggers.first(where: { $0.id == triggerID }) {
+        if let trigger = trigger ?? ActionExecutor.triggersByID[triggerID] {
             guard suppression().allows(trigger) else { return false }
             let delay = trigger.delayBeforeTriggeringMs
             guard delay > 0, !delayElapsed.contains(triggerID) else { return true }
@@ -46,7 +46,7 @@ enum TriggerGate {
                 if pending[triggerID]?.isEmpty == true { pending.removeValue(forKey: triggerID) }
                 // A changed binding or an app/group that no longer matches cannot
                 // send a delayed action into the new foreground application.
-                guard ActionExecutor.registeredTriggers.contains(trigger),
+                guard ActionExecutor.triggersByID[triggerID] == trigger,
                       ActionExecutor.isTriggerActive(trigger) else { return }
                 delayElapsed.insert(triggerID)
                 defer { delayElapsed.remove(triggerID) }
