@@ -224,15 +224,22 @@ struct CaptureStudioView: View {
             // 9.2: a capture looked at large goes with the page.
             if visible { readRecordingSteps() } else { stageImage = nil }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in readRecordingSteps() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in if pageActivity.isActive { readRecordingSteps() } }
         .onChange(of: showingSettingsSheet) { _, open in if !open { readRecordingSteps() } }
     }
 
     private func readRecordingSteps() {
         // A picture never depends on the runner's permissions.
-        let steps = PresetManager.isUIPreview
-            ? (CommandLine.arguments.contains("--aom-preview-recording-step") ? [.microphone] : []) : RecordingStep.missing()
-        if steps != recordingSteps { recordingSteps = steps }
+        if PresetManager.isUIPreview {
+            recordingSteps = CommandLine.arguments.contains("--aom-preview-recording-step") ? [.microphone] : []
+            return
+        }
+        // 9.2: macOS works out how much could be freed on the disk before it
+        // says how much there is.
+        Task {
+            let steps = await Task.detached(priority: .utility) { RecordingStep.missing() }.value
+            if steps != recordingSteps { recordingSteps = steps }
+        }
     }
 
     /// A hidden gallery, an inspector without a selection and a multi-item

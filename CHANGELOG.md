@@ -185,6 +185,7 @@
 - Dragging Start or End in the recording editor saves the project when you let go, not with every step, and a smoothed pointer is worked out once, not with every drawing.
 - Pinned screenshots that are locked look for the pointer less often the further away it is, one timer for all of them, and pins hear of no keys unless one is locked. Each locked pin looked ten times a second all day.
 - While you record, the Capture page draws its clock each second and not the whole gallery, and a capture you looked at large is let go when you leave the page.
+- Coming back to AOM no longer waits for how much disk space there is for recordings.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
