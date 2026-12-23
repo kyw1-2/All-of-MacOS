@@ -74,7 +74,12 @@ struct FreeUpSpaceSheet: View {
         .aomToast(model.toasts)
         .onExitCommand { dismiss() }
         // Closing the sheet stops a measurement or a search still running.
-        .onDisappear { model.storageMap?.cancel(); model.stopCleanup() }
+        .onDisappear {
+            model.storageMap?.cancel()
+            // 9.2: a finished map went on holding its tree with the sheet closed.
+            model.storageMap = nil
+            model.stopCleanup()
+        }
     }
 }
 

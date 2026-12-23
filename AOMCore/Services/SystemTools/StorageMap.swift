@@ -14,10 +14,21 @@ import Foundation
 public final class StorageNode: Identifiable, @unchecked Sendable {
     public enum Kind: Equatable { case folder, file, link, otherVolume, smallerItems(Int) }
 
-    public let id = UUID()
+    public var id: ObjectIdentifier { ObjectIdentifier(self) }
     public let name: String
-    public let url: URL
     public let kind: Kind
+    /// The folder it is in, one string for all that is in it. 9.2: each item
+    /// had a URL of its own, with what had been read of the file.
+    private let place: Place
+    private enum Place { case url(URL), inside(String) }
+
+    public var url: URL {
+        switch place {
+        case .url(let url): return url
+        case .inside(let folder):
+            return URL(fileURLWithPath: folder == "/" ? "/" + name : folder + "/" + name, isDirectory: kind == .folder || kind == .otherVolume)
+        }
+    }
     public private(set) var size: Int64
     public private(set) var fileCount: Int
     /// Largest first.
@@ -33,7 +44,15 @@ public final class StorageNode: Identifiable, @unchecked Sendable {
 
     public init(name: String, url: URL, kind: Kind, size: Int64 = 0, fileCount: Int = 0) {
         self.name = name
-        self.url = url
+        place = .url(url)
+        self.kind = kind
+        self.size = size
+        self.fileCount = fileCount
+    }
+
+    fileprivate init(name: String, inside folder: String, kind: Kind, size: Int64 = 0, fileCount: Int = 0) {
+        self.name = name
+        place = .inside(folder)
         self.kind = kind
         self.size = size
         self.fileCount = fileCount
@@ -79,6 +98,11 @@ public final class StorageNode: Identifiable, @unchecked Sendable {
 /// files never holds 100,000 nodes. Totals cover every item.
 public struct TopItems {
     public let keep: Int
+    /// 9.2: past the first dozen, what is smaller than this is only summed.
+    /// Nearly every folder has fewer than `keep` items, so a map of a home
+    /// folder held an entry for almost every file in it.
+    public var floor: Int64 = 0
+    public static let least = 12
     public private(set) var kept: [StorageNode] = []
     public private(set) var restCount = 0
     public private(set) var restSize: Int64 = 0
@@ -105,18 +129,27 @@ public struct TopItems {
 
     private mutating func trim() {
         kept.sort(by: Self.ordered)
-        for node in kept.dropFirst(keep) {
-            restCount += 1
-            restSize += node.size
-            restFiles += node.fileCount
-        }
+        guard kept.count > keep else { return }
+        for node in kept.dropFirst(keep) { sum(node) }
         kept.removeLast(kept.count - keep)
+    }
+
+    private mutating func sum(_ node: StorageNode) {
+        restCount += 1
+        restSize += node.size
+        restFiles += node.fileCount
     }
 
     /// The kept items, largest first, after a last cut (what it cuts joins the rest).
     public mutating func finalize() -> [StorageNode] {
-        if kept.count > keep { trim() }
-        kept.sort(by: Self.ordered)
+        trim()
+        guard floor > 0, kept.count > Self.least else { return kept }
+        var stays = Array(kept.prefix(Self.least))
+        for node in kept.dropFirst(Self.least) {
+            // Another disk and what couldn't be read are small for other reasons.
+            if node.size >= floor || node.kind == .otherVolume || node.unreadable || node.unreadableBelow > 0 { stays.append(node) } else { sum(node) }
+        }
+        kept = stays
         return kept
     }
 
@@ -129,6 +162,8 @@ public struct TopItems {
 public enum StorageMap {
     /// Items kept per folder before the rest are summed.
     public static let keepPerFolder = 120
+    /// An item this small a part of what was read so far is only summed.
+    static let smallest: Int64 = 200_000
 
     public struct Progress: Equatable {
         public var items = 0
@@ -174,8 +209,7 @@ public enum StorageMap {
             progress(counter)
         }
 
-        func read(_ folder: URL, name: String) -> StorageNode {
-            let node = StorageNode(name: name, url: folder, kind: .folder)
+        func read(_ folder: URL, _ node: StorageNode) -> StorageNode {
             if stop.requested || isCancelled() { stop.requested = true; return node }
             report(folder)
             let contents: [URL]
@@ -187,6 +221,7 @@ public enum StorageMap {
             }
             var found = TopItems(keep: keepPerFolder)
             var unreadableHere = 0
+            let path = folder.path
             // In name order, so which path of a hard link counts is the same every time.
             for (number, item) in contents.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).enumerated() {
                 if stop.requested || (number % 512 == 511 && isCancelled()) { stop.requested = true; break }
@@ -194,14 +229,14 @@ public enum StorageMap {
                 counter.items += 1
                 let allocated = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
                 if values.isSymbolicLink == true {
-                    found.add(StorageNode(name: item.lastPathComponent, url: item, kind: .link, size: allocated, fileCount: 1))
+                    found.add(StorageNode(name: item.lastPathComponent, inside: path, kind: .link, size: allocated, fileCount: 1))
                 } else if values.isDirectory == true {
                     if let volume = values.volumeIdentifier as? NSObject, let rootVolume, !volume.isEqual(rootVolume) {
-                        found.add(StorageNode(name: item.lastPathComponent, url: item, kind: .otherVolume))
+                        found.add(StorageNode(name: item.lastPathComponent, inside: path, kind: .otherVolume))
                     } else {
                         // 7.27: a pool per subfolder, so its URLs and resource
                         // values are freed as the walk goes, not at its end.
-                        found.add(autoreleasepool { read(item, name: item.lastPathComponent) })
+                        found.add(autoreleasepool { read(item, StorageNode(name: item.lastPathComponent, inside: path, kind: .folder)) })
                     }
                 } else {
                     var size = allocated
@@ -213,14 +248,15 @@ public enum StorageMap {
                         }
                     }
                     counter.bytes += size
-                    found.add(StorageNode(name: item.lastPathComponent, url: item, kind: .file, size: size, fileCount: 1))
+                    found.add(StorageNode(name: item.lastPathComponent, inside: path, kind: .file, size: size, fileCount: 1))
                 }
             }
+            found.floor = counter.bytes / smallest
             node.finish(found, unreadable: false, unreadableHere: unreadableHere)
             return node
         }
 
-        let top = read(root, name: root.lastPathComponent.isEmpty ? root.path : root.lastPathComponent)
+        let top = read(root, StorageNode(name: root.lastPathComponent.isEmpty ? root.path : root.lastPathComponent, url: root, kind: .folder))
         guard !stop.requested else { return nil }
         return Scan(root: top, hardLinksSkipped: skipped, elapsed: Date().timeIntervalSince(started))
     }

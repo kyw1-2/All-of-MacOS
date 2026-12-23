@@ -313,4 +313,38 @@ final class AOM92FilesTests: XCTestCase {
         let sorted = ZipExtractModel.sorted(paths.enumerated().map { entry($0.offset, $0.element) }).map(\.path)
         XCTAssertEqual(sorted, ["IMG_2", "IMG_10", "a/z", "a/b/c", "b/IMG_2", "b/img_3", "b/IMG_10"])
     }
+
+    func testAFoldersSmallItemsAreSummed() throws {
+        var top = TopItems(keep: 120)
+        let place = URL(fileURLWithPath: "/tmp", isDirectory: true)
+        for index in 0..<40 { top.add(StorageNode(name: "f\(index)", url: place, kind: .file, size: index < 20 ? 1_000 : 10, fileCount: 1)) }
+        top.floor = 100
+        let folder = StorageNode(name: "folder", url: place, kind: .folder)
+        folder.finish(top, unreadable: false, unreadableHere: 0)
+        XCTAssertEqual(folder.children.count, 21)
+        XCTAssertEqual(folder.children.last?.kind, .smallerItems(20))
+        XCTAssertEqual(folder.children.last?.size, 200)
+        XCTAssertEqual(folder.size, 20_200)
+        XCTAssertEqual(folder.fileCount, 40)
+        // A folder of small items still shows its largest dozen.
+        var small = TopItems(keep: 120)
+        for index in 0..<40 { small.add(StorageNode(name: "s\(index)", url: place, kind: .file, size: 10, fileCount: 1)) }
+        small.floor = 100
+        small.add(StorageNode(name: "Backup Disk", url: place, kind: .otherVolume))
+        let kept = small.finalize()
+        XCTAssertEqual(kept.count, TopItems.least + 1)
+        XCTAssertEqual(kept.last?.kind, .otherVolume, "listed whatever its size")
+        XCTAssertEqual(small.restCount, 28)
+    }
+
+    func testAMapsItemsKnowWhereTheyAre() throws {
+        let folder = try folder().resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("in/deep"), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 50_000).write(to: folder.appendingPathComponent("in/deep/file.bin"))
+        let scan = try XCTUnwrap(StorageMap.scan(folder))
+        let file = try XCTUnwrap(scan.root.children.first?.children.first?.children.first)
+        XCTAssertEqual(file.url.path, folder.appendingPathComponent("in/deep/file.bin").path)
+        XCTAssertEqual(file.path.map(\.name), [folder.lastPathComponent, "in", "deep", "file.bin"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.url.path))
+    }
 }
