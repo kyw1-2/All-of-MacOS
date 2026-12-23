@@ -108,9 +108,11 @@ final class MenuBarStripController: NSObject, ObservableObject, NSWindowDelegate
         if !model.isSample, !model.busy, Date().timeIntervalSince(model.lastRefresh ?? .distantPast) > 20 {
             model.refresh(reveal: false, onlyMissingPictures: true)
         }
-        observer = model.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { if let panel = self?.panel, panel.isVisible { self?.place(panel) } }
-        }
+        // 9.2: placed again for other icons or pictures, once for all that
+        // came together, not for every word the model says.
+        observer = model.$items.map { _ in }.merge(with: model.$images.map { _ in })
+            .debounce(for: .milliseconds(20), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in if let panel = self?.panel, panel.isVisible { self?.place(panel) } }
     }
 
     func dismiss() {
