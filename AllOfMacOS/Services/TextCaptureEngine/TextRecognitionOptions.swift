@@ -28,6 +28,9 @@ struct TextRecognitionOptions: Hashable {
     /// there is to find that out. Someone who asks for the text of a place
     /// gets them all.
     var trustsNothingFound = false
+    /// 9.2: nobody waits for it, so it leaves the fast cores to those who are
+    /// waited for.
+    var isBackground = false
 
     static func fromSettings(_ settings: TextCaptureSettings = .shared, keepsLineBreaks: Bool? = nil) -> Self {
         var options = TextRecognitionOptions()

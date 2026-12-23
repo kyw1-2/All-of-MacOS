@@ -217,13 +217,13 @@ enum TextRecognitionEngine {
         var leadGroup = TextScriptGroup.group(forLanguage: lead)
         var passLanguages = languages
         var pass = try await visionPass(image, label: "fast", group: nil, languages: languages,
-                                        autoDetect: true, options: options)
+                                        autoDetect: true, options: options, places: false)
         if options.trustsNothingFound, seesNothing(pass, imageHeight: image.height) {
             // Light text on dark is the one thing that pass misses.
             guard options.preprocesses, TextCaptureImageTools.meanLuminance(image) < 0.45,
                   let negative = TextCaptureImageTools.invert(image) else { return .empty(CGSize(width: image.width, height: image.height)) }
             let inverted = try await visionPass(negative, label: "fast inverted", group: nil, languages: languages,
-                                                autoDetect: true, options: options)
+                                                autoDetect: true, options: options, places: false)
             return inverted.observations.isEmpty ? .empty(CGSize(width: image.width, height: image.height)) : nil
         }
         // One non-Latin script that the lead language does not read (Korean
@@ -240,7 +240,7 @@ enum TextRecognitionEngine {
                 relead = Array(relead.prefix(3))
                 if !relead.contains("en-US"), TextCaptureLanguages.supported.contains("en-US") { relead.append("en-US") }
                 let reread = try await visionPass(image, label: "fast-\(group.rawValue)", group: group,
-                                                  languages: relead, autoDetect: true, options: options)
+                                                  languages: relead, autoDetect: true, options: options, places: false)
                 if fastPassIsAcceptable(reread, leadGroup: group, priority: priority) {
                     pass = reread
                     leadGroup = group
@@ -256,7 +256,7 @@ enum TextRecognitionEngine {
             let factor = min(3, max(2, (28 / max(median, 6)).rounded(.up)))
             if let upscaled = TextCaptureImageTools.upscale(image, by: factor) {
                 let reread = try await visionPass(upscaled, label: "fast×\(Int(factor))", group: nil,
-                                                  languages: passLanguages, autoDetect: true, options: options)
+                                                  languages: passLanguages, autoDetect: true, options: options, places: false)
                 passCount += 1
                 if fastPassIsAcceptable(reread, leadGroup: leadGroup, priority: priority) {
                     pass = reread
@@ -345,11 +345,14 @@ enum TextRecognitionEngine {
 
     // MARK: Vision
 
+    /// `places`: where each word is, which only comparing several passes has a
+    /// use for (9.2: the instant pass measured every word for nothing).
     static func visionPass(_ image: CGImage, label: String, group: TextScriptGroup?, languages: [String],
-                           autoDetect: Bool, options: TextRecognitionOptions) async throws -> OCRPass {
+                           autoDetect: Bool, options: TextRecognitionOptions, places: Bool = true) async throws -> OCRPass {
         let observations = try await recognizeObservations(image, languages: languages, autoDetect: autoDetect,
                                                            correction: options.usesLanguageCorrection,
-                                                           customWords: options.customWords)
+                                                           customWords: options.customWords,
+                                                           qos: options.isBackground ? .utility : .userInitiated)
         let width = CGFloat(image.width), height = CGFloat(image.height)
         func pixels(_ r: CGRect) -> CGRect {
             CGRect(x: r.minX * width, y: (1 - r.maxY) * height, width: r.width * width, height: r.height * height)
@@ -358,6 +361,7 @@ enum TextRecognitionEngine {
             guard let candidate = observation.topCandidates(1).first else { return nil }
             let string = candidate.string
             let box = pixels(observation.boundingBox)
+            guard places else { return OCRPassObservation(text: string, box: box, confidence: observation.confidence, tokens: []) }
             let ranges = TextRecognitionFusion.tokenRanges(string)
             let measured: [CGRect?] = ranges.map { range in
                 guard let rect = (try? candidate.boundingBox(for: range))?.boundingBox,
@@ -377,10 +381,11 @@ enum TextRecognitionEngine {
 
     /// One accurate, latest-revision VNRecognizeTextRequest.
     static func recognizeObservations(_ image: CGImage, languages: [String], autoDetect: Bool,
-                                      correction: Bool, customWords: [String]) async throws
+                                      correction: Bool, customWords: [String],
+                                      qos: DispatchQoS.QoSClass = .userInitiated) async throws
         -> [VNRecognizedTextObservation] {
         try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
+            DispatchQueue.global(qos: qos).async {
                 func makeRequest(_ langs: [String]) -> VNRecognizeTextRequest {
                     let request = VNRecognizeTextRequest()
                     request.recognitionLevel = .accurate

@@ -1821,12 +1821,12 @@ final class ClipboardStore: ObservableObject {
     var imageRecognitionOverride: (@MainActor (Data) async -> ClipboardImageText.Recognition?)?
     func finishImageIndexing() async { await indexingTask?.value }
 
-    private func recognizeImage(_ entry: ClipboardEntry, work: ImageWork) async -> ClipboardImageText.Recognition? {
+    private func recognizeImage(_ entry: ClipboardEntry, work: ImageWork, isBackground: Bool = false) async -> ClipboardImageText.Recognition? {
         // Read through the vault off the main actor, including on-demand previews.
         let data = await Task.detached(priority: .utility) { entry.imageData(caching: false) }.value
         guard !Task.isCancelled, imageWork[entry.id] === work, let data else { return nil }
         if isolated, let imageRecognitionOverride { return await imageRecognitionOverride(data) }
-        return await ClipboardImageText.recognize(imageData: data)
+        return await ClipboardImageText.recognize(imageData: data, isBackground: isBackground)
     }
 
     private var nextImageToIndex: ClipboardEntry? {
@@ -1844,7 +1844,7 @@ final class ClipboardStore: ObservableObject {
             while !Task.isCancelled, let entry = nextImageToIndex {
                 let work = workForImage(entry)
                 work.attempted = true
-                guard let recognition = await recognizeImage(entry, work: work),
+                guard let recognition = await recognizeImage(entry, work: work, isBackground: true),
                       !Task.isCancelled, imageWork[entry.id] === work else { continue }
                 let digest = await onQueue { entry.payloadDigest }
                 // Don't redraw cards under the pointer while browsing the shelf.

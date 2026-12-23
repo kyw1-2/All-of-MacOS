@@ -44,14 +44,15 @@ enum ClipboardImageText {
     }
 
     /// Text and line boxes of a whole image; nil when it cannot be read.
-    static func recognize(imageData: Data, maximumLength: Int = 100_000) async -> Recognition? {
+    static func recognize(imageData: Data, maximumLength: Int = 100_000, isBackground: Bool = false) async -> Recognition? {
         guard let image = decodedImage(imageData) else { return nil }
-        return await recognize(image, maximumLength: maximumLength)
+        return await recognize(image, maximumLength: maximumLength, isBackground: isBackground)
     }
 
-    static func recognize(_ image: CGImage, maximumLength: Int = 100_000) async -> Recognition? {
+    static func recognize(_ image: CGImage, maximumLength: Int = 100_000, isBackground: Bool = false) async -> Recognition? {
         var options = indexingOptions
         options.trustsNothingFound = true
+        options.isBackground = isBackground
         guard let result = try? await TextRecognitionService.recognize(image, options: options) else { return nil }
         return projectRecognition(result, maximumLength: maximumLength)
     }
