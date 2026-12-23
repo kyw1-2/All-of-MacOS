@@ -282,6 +282,7 @@
 - Batch Rename stays quick with thousands of files: the folder is read once, in the background, not for every file at every letter.
 - The window switcher's pictures are let go five minutes after it closes; up to 24 MB stayed for as long as AOM ran.
 - The record of gestures and runs is written every 30 seconds while there is input, not every second, and never for a two-finger tap that only opens a menu.
+- The check mark of a chosen launcher row goes by the row, not by the word at its end.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

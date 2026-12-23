@@ -486,7 +486,7 @@ extension QuickCommandPalette {
             // one that is chosen has a checkmark, a symbol and not a letter,
             // so it follows the text and VoiceOver reads only the word.
             HStack(spacing: AOMSpace.x1) {
-                if PaletteItem.chosenWords.contains(accessory) {
+                if item.isChosen {
                     Image(systemName: "checkmark").imageScale(.small).fontWeight(.semibold).accessibilityHidden(true)
                 }
                 Text(accessory)
@@ -899,9 +899,4 @@ enum LauncherClipboardLoading {
     static let title = "Reading clipboard history…"
     static let detail = "Saved clips appear here as soon as they are read."
     static let symbol = "hourglass"
-}
-
-extension QuickCommandPalette.PaletteItem {
-    /// What a row says at its end when it is the chosen one of its list.
-    static let chosenWords: Set<String> = ["Current", "Added", "In Use"]
 }

@@ -340,4 +340,19 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertNil(copy("password%3Dabcdef"), "a password is not offered as a snippet")
         XCTAssertEqual(copy("second"), "second")
     }
+
+    /// 07-32: a check mark says "chosen", whatever the word at the row's end.
+    func testARowIsChosenByItsMarkNotItsWord() {
+        typealias Item = QuickCommandPalette.PaletteItem
+        func row(_ accessory: String?) -> Item {
+            Item(id: "r", title: "Row", subtitle: "", icon: "circle", section: .commands,
+                 primary: .init(title: "Use") {}, accessory: accessory)
+        }
+        XCTAssertFalse(row("Current").isChosen, "a folder of that name")
+        XCTAssertFalse(row(nil).chosen(false).isChosen)
+        XCTAssertNil(row(nil).chosen(false).accessory)
+        XCTAssertTrue(row(nil).chosen(true).isChosen)
+        XCTAssertEqual(row(nil).chosen(true).accessory, "Current")
+        XCTAssertEqual(row(nil).chosen(true, as: "In Use").accessory, "In Use")
+    }
 }

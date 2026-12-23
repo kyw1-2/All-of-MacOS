@@ -29,8 +29,7 @@ extension QuickCommandPalette {
                                     screens.show("Launcher theme: \(theme.name)")
                                     sourcesChanged()
                                 },
-                                accessory: current ? "Current" : nil,
-                                image: AOMLauncherThemeSwatch.image(theme))
+                                image: AOMLauncherThemeSwatch.image(theme)).chosen(current)
             row.aliases = [theme.name.lowercased(), "theme", "테마"]
             items.append(row)
         }
@@ -47,8 +46,7 @@ extension QuickCommandPalette {
                                        look.setOpacity(value)
                                        screens.show("Launcher opacity \(Int((value * 100).rounded())) %")
                                        sourcesChanged()
-                                   },
-                                   accessory: current ? "Current" : nil))
+                                   }).chosen(current))
         }
         for material in AOMLauncherMaterial.allCases {
             let current = material == look.material
@@ -65,8 +63,7 @@ extension QuickCommandPalette {
                                    primary: PaletteAction(title: "Use Material", symbol: "checkmark", effect: .stay) {
                                        look.setMaterial(material)
                                        sourcesChanged()
-                                   },
-                                   accessory: current ? "Current" : nil))
+                                   }).chosen(current))
         }
         items.append(screenRow("launcher.theme.settings", "Appearance Settings…", "Theme, opacity and material in Settings › General",
                                icon: "gearshape", group: "More",

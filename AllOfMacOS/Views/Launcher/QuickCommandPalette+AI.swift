@@ -210,20 +210,17 @@ extension QuickCommandPalette {
                                 group: source.isAttachment ? "Attach Once" : source.isSensitive ? "Ask each time" : "@mac",
                                 primary: PaletteAction(title: on ? "Remove" : "Add", symbol: on ? "minus.circle" : "plus.circle", effect: .stay) {
                                     ai.toggle(source)
-                                })
-            row.accessory = on ? "Added" : nil
+                                }).chosen(on, as: "Added")
             row.keywords = source.mention
             rows.append(row)
         }
         for folder in pending.folders {
-            var row = screenRow("airec.folder.\(folder)", (folder as NSString).abbreviatingWithTildeInPath, "@files · read-only, this folder and its subfolders",
+            rows.append(screenRow("airec.folder.\(folder)", (folder as NSString).abbreviatingWithTildeInPath, "@files · read-only, this folder and its subfolders",
                                 icon: "folder", group: "Folders",
                                 primary: PaletteAction(title: "Remove", symbol: "minus.circle", effect: .stay) {
                                     ai.pendingScope.folders.removeAll { $0 == folder }
                                     if ai.pendingScope.folders.isEmpty { ai.pendingScope.sources.remove(.files) }
-                                })
-            row.accessory = "Added"
-            rows.append(row)
+                                }).chosen(true, as: "Added"))
         }
         for folder in ai.recentFolders.prefix(5) where !pending.folders.contains(folder) {
             rows.append(screenRow("airec.recent.\(folder)", (folder as NSString).abbreviatingWithTildeInPath, "@files · chosen before",
@@ -352,7 +349,7 @@ extension QuickCommandPalette {
                                     primary: group.ready
                                         ? PaletteAction(title: "Use \(option.title)", effect: .stay) { ai.model = ref; pop() }
                                         : PaletteAction(title: "Set Up…", effect: .stay) { AOMAISettingsLink.open() })
-                row.accessory = ref == ai.model ? "In Use" : nil
+                    .chosen(ref == ai.model, as: "In Use")
                 row.identity = AOMIdentity(symbol: group.provider.resolvedSymbol, color: group.provider.tint)
                 row.keywords = group.provider.title
                 return row

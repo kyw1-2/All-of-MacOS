@@ -181,6 +181,19 @@ struct QuickCommandPalette: View {
         var placement: Placement = .ranked
         /// Short trailing text: a folder, a time, a profile.
         var accessory: String?
+        /// The one its list uses now: a check mark before `accessory`.
+        private(set) var isChosen = false
+
+        /// Marks the row in `word` when it is the chosen one. 9.2 (re-review
+        /// 07-32): the check mark went by the word itself, so a folder named
+        /// "Current" would have had it too.
+        func chosen(_ on: Bool, as word: String = "Current") -> Self {
+            guard on else { return self }
+            var copy = self
+            copy.accessory = word
+            copy.isChosen = true
+            return copy
+        }
         /// An app or file icon instead of the symbol. 9.2: one that is macOS's
         /// for `iconPath` is fetched when the row is drawn. A list of 500
         /// processes or all installed apps fetched every icon before its first

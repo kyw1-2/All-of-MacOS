@@ -380,7 +380,7 @@ extension QuickCommandPalette {
                                    screens.loadSound()
                                }
                            }
-                       }, accessory: current ? "Current" : nil)
+                       }).chosen(current)
         }
         items += sound.inputs.map { device in
             let current = device.id == sound.currentInput
@@ -390,7 +390,7 @@ extension QuickCommandPalette {
                            let ok = AudioOutputService.selectInput(uid: device.uid)
                            screens.show(ok ? "Sound input: \(device.name)" : "\(device.name) didn't take the input")
                            screens.loadSound()
-                       }, accessory: current ? "Current" : nil)
+                       }).chosen(current)
         }
         items.append(screenRow("sound.mute", sound.isMuted ? "Unmute" : "Mute", "The current output · 음소거",
                          icon: sound.isMuted ? "speaker.wave.2" : "speaker.slash", group: "Volume",
