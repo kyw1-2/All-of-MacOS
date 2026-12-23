@@ -108,6 +108,8 @@ final class AOM92InputTests: XCTestCase {
         let sent = AOMLocked<[Int64]>([])
         tap.post = { event in sent.withValue { $0.append(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)) } }
         let event = try wheel(4)
+        // A new event has the modifier keys that are down on the Mac it is made on.
+        event.flags = []
         let points = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
         let whole = points != 0 ? points : 40
         XCTAssertEqual(onInputThread { tap.takes(event) }, false, "no app is known to be in front")

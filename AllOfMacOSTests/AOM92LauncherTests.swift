@@ -195,9 +195,12 @@ final class AOM92LauncherTests: XCTestCase {
     }
 
     /// Re-review 06-25: texts that name no meeting service aren't searched for
-    /// links; those that do still are, with or without "https://".
+    /// links; those that do still are, with or without "https://" (macOS
+    /// finds no link in "Zoom.US/j/42": its ending is in capitals).
     func testAMeetingLinkIsFoundInWhateverCase() {
-        XCTAssertEqual(PaletteSchedule.meetingLink(in: ["Room 301", "Join at Zoom.US/j/42"])?.host?.lowercased(), "zoom.us")
+        for text in ["Join at Zoom.us/j/42", "Join at zoom.us/j/42", "https://ZOOM.US/j/42"] {
+            XCTAssertEqual(PaletteSchedule.meetingLink(in: ["Room 301", text])?.host?.lowercased(), "zoom.us", text)
+        }
         XCTAssertNil(PaletteSchedule.meetingLink(in: ["See https://example.com/agenda", "zoom.us.example.com"]))
         XCTAssertNil(PaletteSchedule.meetingLink(in: [nil, ""]))
     }
@@ -311,7 +314,7 @@ final class AOM92LauncherTests: XCTestCase {
 
     func testASnippetIsReadFromItsAutomation() throws {
         let signature = PaletteSnippets.trigger(abbreviation: ";sig", text: "Best,\nKim")
-        let address = PaletteSnippets.trigger(abbreviation: ";addr", text: "{arg:Street}{cursor}", placeholders: true)
+        let address = PaletteSnippets.trigger(abbreviation: ";addr", text: "{arg:Street} {cursor}, Seoul", placeholders: true)
         let drawing = Trigger(name: "Up", input: .drawingPattern("Up"))
         XCTAssertNil(PaletteSnippets.Snippet(drawing))
         let all = PaletteSnippets.snippets(in: [signature, drawing, address])
@@ -319,8 +322,8 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertEqual(all.last, PaletteSnippets.Snippet(signature))
         XCTAssertEqual(all.last?.name, "Best,")
         let street = try XCTUnwrap(all.first)
-        XCTAssertEqual(PaletteSnippets.preview(street).text, "‹Street›▏")
-        XCTAssertEqual(PaletteSnippets.preview(street, arguments: ["Street": "Main"]).text, "Main▏")
+        XCTAssertEqual(PaletteSnippets.preview(street).text, "‹Street› ▏, Seoul")
+        XCTAssertEqual(PaletteSnippets.preview(street, arguments: ["Street": "Main"]).text, "Main ▏, Seoul")
         XCTAssertNotNil(PaletteSnippets.preview(text: "{nothing}", syntax: SnippetTemplate.currentSyntax).problem)
         XCTAssertEqual(PaletteSnippets.preview(text: "{nothing}", syntax: nil).text, "{nothing}")
     }

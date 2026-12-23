@@ -135,19 +135,23 @@ final class AOM92ShellTests: XCTestCase {
 
     /// 15-8: "Saved" shows for a moment after the last of several changes.
     func testSavedShowsForAMomentAfterTheLastChange() async throws {
-        let flash = SettingsSavedFlash(shownFor: .milliseconds(80))
+        let time = 0.4
+        let flash = SettingsSavedFlash(shownFor: .seconds(time))
         XCTAssertFalse(flash.isOn)
         var shown = 0
         let watch = flash.$isOn.dropFirst().sink { if $0 { shown += 1 } }
         defer { watch.cancel() }
-        for _ in 0..<5 {
-            NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        for _ in 0..<5 { NotificationCenter.default.post(name: .aomSettingChanged, object: nil) }
+        for _ in 0..<200 where !flash.isOn { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertTrue(flash.isOn)
-        for _ in 0..<100 where flash.isOn { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(shown, 1, "once for five changes")
+        // One more while it shows: it stays for its whole time from then on.
+        try await Task.sleep(for: .milliseconds(100))
+        let last = ContinuousClock.now
+        NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+        for _ in 0..<500 where flash.isOn { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(flash.isOn)
-        XCTAssertEqual(shown, 1)
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - last, .seconds(time - 0.02))
     }
 
     /// Found with 15-27: the highlight color lasted until AOM was quit.

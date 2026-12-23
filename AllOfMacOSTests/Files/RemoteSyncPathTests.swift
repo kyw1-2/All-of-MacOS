@@ -384,8 +384,9 @@ final class RemoteSyncPathTests: XCTestCase {
         XCTAssertTrue(listing.complete)
         let most = await crowd.most
         XCTAssertEqual(most, 4)
+        // The limit is for folders too: the first and four in it are five.
         let cut = try await client.listRecursively("/chosen", limit: 5)
-        XCTAssertEqual(cut.items.count, 5)
+        XCTAssertEqual(cut.items.count, 4)
         XCTAssertFalse(cut.complete)
     }
 
