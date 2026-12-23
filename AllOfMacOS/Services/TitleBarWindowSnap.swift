@@ -398,7 +398,13 @@ final class TitleBarWindowSnap {
     @MainActor var history = SwishSnapHistory()
     /// The windows in the history, so drag to unsnap, re-snapping and
     /// resizing adjacent windows can reach them again. Same keys.
-    @MainActor var snapTargets: [String: WindowManager.Target] = [:]
+    @MainActor var snapTargets: [String: WindowManager.Target] = [:] {
+        didSet { closings = closings.filter { snapTargets[$0.key] != nil } }
+    }
+    /// 9.2 (re-review 08-15): each of them says when it closes. A closed
+    /// window stayed in the history until its app quit, and every click on
+    /// the Mac was heard for it.
+    @MainActor private var closings: [String: WindowNews] = [:]
     @MainActor var overlay = SnapPreviewOverlay()
     @MainActor var timeout: DispatchWorkItem?
     /// The modifiers held when the gesture began, and whether its window was
@@ -471,8 +477,13 @@ final class TitleBarWindowSnap {
             let snapped: CGRect
             let original: CGRect
         }
+        let id = UUID()
         let down: CGPoint
+        /// The press can take a snapped window off its place.
+        var canUnsnap = false
         var probed = false
+        /// An app was asked about its window and hasn't answered yet.
+        var isAsking = false
         var unsnap: Unsnap?
         var lastProbe: TimeInterval = 0
         var neighbours: [String: CGRect] = [:]
@@ -1352,6 +1363,12 @@ final class TitleBarWindowSnap {
         snapTargets[key] = target
         if snapTargets.count > history.entries.count {
             snapTargets = snapTargets.filter { history.entries[$0.key] != nil }
+        }
+        if closings[key] == nil {
+            closings[key] = WindowNews(of: target.window, pid: target.pid, onlyWhenItCloses: true) {
+                AOMMain.async { TitleBarWindowSnap.shared.forgetSnap(key) }
+            }
+            AXUIElementSetMessagingTimeout(target.window, 0)
         }
         updateMouseMonitor()
     }

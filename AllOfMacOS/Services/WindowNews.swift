@@ -14,7 +14,7 @@ final class WindowNews {
     private let observer: AXObserver
     private let told: () -> Void
 
-    init?(of window: AXUIElement, pid: pid_t, told: @escaping () -> Void) {
+    init?(of window: AXUIElement, pid: pid_t, onlyWhenItCloses: Bool = false, told: @escaping () -> Void) {
         let heard: AXObserverCallback = { _, _, _, listener in
             guard let listener else { return }
             let news = Unmanaged<WindowNews>.fromOpaque(listener).takeUnretainedValue()
@@ -27,10 +27,11 @@ final class WindowNews {
         let app = AXUIElementCreateApplication(pid)
         for element in [app, window] { AXUIElementSetMessagingTimeout(element, 0.05) }
         let listener = Unmanaged.passUnretained(self).toOpaque()
-        for name in Self.ofTheWindow where AXObserverAddNotification(made, window, name as CFString, listener) == .success {
+        let names = onlyWhenItCloses ? [kAXUIElementDestroyedNotification] : Self.ofTheWindow
+        for name in names where AXObserverAddNotification(made, window, name as CFString, listener) == .success {
             if name == kAXMovedNotification || name == kAXWindowMovedNotification { tellsOfMoves = true }
         }
-        _ = AXObserverAddNotification(made, app, kAXFocusedWindowChangedNotification as CFString, listener)
+        if !onlyWhenItCloses { _ = AXObserverAddNotification(made, app, kAXFocusedWindowChangedNotification as CFString, listener) }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(made), .commonModes)
     }
 

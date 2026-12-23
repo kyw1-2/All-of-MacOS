@@ -392,7 +392,7 @@ final class WindowManager: ObservableObject {
                      budget: TimeInterval = 0.3, anywhere: Bool = false, depth: Int = 24) -> TitleBarHit? {
         guard owner > 0 else { return nil }
         let limit = AXDeadline(perRequest: min(timeout, 0.25), budget: budget)
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        let top = AOMScreenCoords.primaryHeight
         let app = AXUIElementCreateApplication(owner)
         var hit: AXUIElement?
         guard limit.allow(app),

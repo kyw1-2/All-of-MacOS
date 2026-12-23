@@ -462,6 +462,25 @@ extension TitleBarWindowSnap {
         }
     }
 
+    /// 9.2 (re-review 08-15): where apps are asked about their windows during a
+    /// press. The main thread waited for them, up to a quarter of a second for
+    /// each, while the pointer's events queued up behind it.
+    private static let askQueue = DispatchQueue(label: "aom.title-bar-snap.frames", qos: .userInteractive)
+
+    @MainActor
+    private func readFrames(of windows: [String: WindowManager.Target], then use: @escaping @MainActor ([String: CGRect]) -> Void) {
+        Self.askQueue.async {
+            let frames = windows.compactMapValues { Self.boundedFrame(of: $0) }
+            AOMMain.async { use(frames) }
+        }
+    }
+
+    @MainActor
+    private var pointerNow: CGPoint {
+        let mouse = NSEvent.mouseLocation
+        return CGPoint(x: mouse.x, y: primaryTop - mouse.y)
+    }
+
     /// Down: note the snapped windows sharing an edge near the pointer. First
     /// drag: the one hit-test, for a snapped window's title bar. Later drags:
     /// once that window really moves, give it its old size under the pointer.
@@ -469,45 +488,50 @@ extension TitleBarWindowSnap {
     @MainActor
     private func mouseEvent(_ type: NSEvent.EventType) {
         guard !history.entries.isEmpty else { drag = nil; return }
-        let mouse = NSEvent.mouseLocation
-        let point = CGPoint(x: mouse.x, y: primaryTop - mouse.y)
         switch type {
         case .leftMouseDown:
             drag = nil
             followDrag(false)
             guard mouseAllowedNow, !committing else { return }
+            let point = pointerNow
             var state = DragState(down: point)
-            if Self.resizeAdjacentOn() { state.neighbours = neighbourFrames(near: point) }
-            let unsnaps = Self.dragUnsnapOn() && Self.pressesSnappedTitleBar(
+            let beside = Self.resizeAdjacentOn() ? neighbours(near: point) : [:]
+            state.canUnsnap = Self.dragUnsnapOn() && Self.pressesSnappedTitleBar(
                 point, frames: history.entries.values.filter { $0.place != nil }.map { ($0.original, $0.snapped) })
-            guard unsnaps || state.neighbours.count >= 2 else { return }
+            guard state.canUnsnap || beside.count >= 2 else { return }
             drag = state
             followDrag(true)
+            guard beside.count >= 2 else { return }
+            readFrames(of: beside.mapValues { $0.target }) { [weak self, state] frames in
+                guard let self, self.drag?.id == state.id else { return }
+                // At least two still where they were snapped, or none.
+                let inPlace = frames.filter { key, frame in beside[key].map { WindowGeometry.close(frame, $0.frame) } ?? false }
+                if inPlace.count >= 2 {
+                    self.drag?.neighbours = inPlace
+                } else if !state.canUnsnap {
+                    self.drag = nil
+                    self.followDrag(false)
+                }
+            }
         case .leftMouseDragged:
             guard var state = drag else { return }
             if !state.probed {
                 state.probed = true
                 // Swish: "Use the secondary modifier to temporarily disable Drag to Unsnap."
-                if SwishSnap.dragUnsnapApplies(enabled: Self.dragUnsnapOn(), held: SwishSnap.heldRoles()), mouseAllowedNow {
-                    state.unsnap = unsnapCandidate(at: state.down, pointer: point)
-                }
+                state.isAsking = state.canUnsnap && mouseAllowedNow
+                    && SwishSnap.dragUnsnapApplies(enabled: Self.dragUnsnapOn(), held: SwishSnap.heldRoles())
+                drag = state
+                if state.isAsking { findUnsnap(for: state) }
+                return
             }
-            if let candidate = state.unsnap {
-                let now = ProcessInfo.processInfo.systemUptime
-                if now - state.lastProbe >= 0.05 {
-                    state.lastProbe = now
-                    let frame = Self.boundedFrame(of: candidate.target)
-                    if let frame, WindowGeometry.windowActuallyMoved(from: candidate.snapped, to: frame) {
-                        state.unsnap = nil
-                        unsnapDrag(candidate, grab: state.down, pointer: point)
-                    } else if frame.map({ abs($0.width - candidate.snapped.width) > 4
-                                            || abs($0.height - candidate.snapped.height) > 4 }) ?? true {
-                        // Resized (its top edge sits in the title-bar band) or gone: no unsnap.
-                        state.unsnap = nil
-                    }
-                }
-            }
+            let now = ProcessInfo.processInfo.systemUptime
+            guard let candidate = state.unsnap, !state.isAsking, now - state.lastProbe >= 0.05 else { return }
+            state.lastProbe = now
+            state.isAsking = true
             drag = state
+            readFrames(of: [candidate.key: candidate.target]) { [weak self, state] frames in
+                self?.dragged(candidate, to: frames[candidate.key], in: state.id)
+            }
         case .leftMouseUp:
             let state = drag
             drag = nil
@@ -519,22 +543,55 @@ extension TitleBarWindowSnap {
         }
     }
 
-    /// The snapped window whose title bar the drag started on, while it still
-    /// sits where it was snapped (it may already have followed the pointer a
-    /// few points, at its snapped size) and has a frame from before to go back to.
+    /// Where the window under the drag has got to: once it has really moved it
+    /// gets its old size back.
     @MainActor
-    private func unsnapCandidate(at down: CGPoint, pointer: CGPoint) -> DragState.Unsnap? {
-        let mouse = CGPoint(x: down.x, y: primaryTop - down.y)
+    private func dragged(_ candidate: DragState.Unsnap, to frame: CGRect?, in id: UUID) {
+        guard let state = drag, state.id == id else { return }
+        drag?.isAsking = false
+        if let frame, WindowGeometry.windowActuallyMoved(from: candidate.snapped, to: frame) {
+            drag?.unsnap = nil
+            unsnapDrag(candidate, grab: state.down, pointer: pointerNow)
+        } else if frame.map({ abs($0.width - candidate.snapped.width) > 4
+                                || abs($0.height - candidate.snapped.height) > 4 }) ?? true {
+            // Resized (its top edge sits in the title-bar band) or gone: no unsnap.
+            drag?.unsnap = nil
+        }
+    }
+
+    /// Looks for the snapped window whose title bar the drag started on.
+    @MainActor
+    private func findUnsnap(for state: DragState) {
+        let mouse = CGPoint(x: state.down.x, y: primaryTop - state.down.y)
+        let own = ProcessInfo.processInfo.processIdentifier
         // The window server names the window's owner; the hit-test goes to
         // that app, bounded (3.3.2 review), as for the title-bar swipe.
-        guard let under = DockLookup.windowUnder(mouse), under.layer == 0,
-              under.pid != ProcessInfo.processInfo.processIdentifier,
-              let hit = WindowManager.shared.titleBarTarget(atMousePoint: mouse, pid: under.pid),
-              hit.target.pid != ProcessInfo.processInfo.processIdentifier, mayWriteBackground(hit.target) else { return nil }
+        guard let under = DockLookup.windowUnder(mouse), under.layer == 0, under.pid != own else {
+            drag?.isAsking = false
+            return
+        }
+        Self.askQueue.async {
+            let hit = WindowManager.shared.titleBarTarget(atMousePoint: mouse, pid: under.pid)
+            let frame = hit.flatMap { Self.boundedFrame(of: $0.target) }
+            AOMMain.async {
+                let service = TitleBarWindowSnap.shared
+                guard service.drag?.id == state.id else { return }
+                service.drag?.isAsking = false
+                guard let hit, let frame, hit.target.pid != own else { return }
+                service.drag?.unsnap = service.unsnapCandidate(hit, frame: frame, at: state.down, pointer: service.pointerNow)
+            }
+        }
+    }
+
+    /// That window, while it still sits where it was snapped (it may already
+    /// have followed the pointer a few points, at its snapped size) and has a
+    /// frame from before to go back to.
+    @MainActor
+    private func unsnapCandidate(_ hit: (target: WindowManager.Target, onTitleBar: Bool), frame: CGRect,
+                                 at down: CGPoint, pointer: CGPoint) -> DragState.Unsnap? {
         let key = Self.key(hit.target)
-        guard let entry = history.entries[key], entry.place != nil,
+        guard mayWriteBackground(hit.target), let entry = history.entries[key], entry.place != nil,
               !WindowGeometry.close(entry.original, entry.snapped),
-              let frame = Self.boundedFrame(of: hit.target),
               abs(frame.width - entry.snapped.width) <= 3, abs(frame.height - entry.snapped.height) <= 3,
               hypot(frame.minX - entry.snapped.minX, frame.minY - entry.snapped.minY)
                 <= hypot(pointer.x - down.x, pointer.y - down.y) + 4,
@@ -564,21 +621,18 @@ extension TitleBarWindowSnap {
                                            level: resized ? .action : .error)
     }
 
-    /// The snapped windows sharing an edge near the button going down, read
-    /// now: at least two still where they were snapped, or none.
+    /// The snapped windows sharing an edge near the button going down, with
+    /// the frames they were snapped to.
     @MainActor
-    private func neighbourFrames(near point: CGPoint) -> [String: CGRect] {
+    private func neighbours(near point: CGPoint) -> [String: (target: WindowManager.Target, frame: CGRect)] {
         guard history.entries.count >= 2 else { return [:] }
         let snapped = history.entries.compactMapValues { $0.place != nil ? $0.snapped : nil }
-        let keys = SwishSnap.edgeCandidates(at: point, frames: snapped, tolerance: Self.adjacencyTolerance(margin: margin))
-        guard keys.count >= 2 else { return [:] }
-        var frames: [String: CGRect] = [:]
-        for key in keys {
-            guard let target = snapTargets[key], let recorded = snapped[key], mayWriteBackground(target),
-                  let frame = Self.boundedFrame(of: target), WindowGeometry.close(frame, recorded) else { continue }
-            frames[key] = frame
+        var windows: [String: (target: WindowManager.Target, frame: CGRect)] = [:]
+        for key in SwishSnap.edgeCandidates(at: point, frames: snapped, tolerance: Self.adjacencyTolerance(margin: margin)) {
+            guard let target = snapTargets[key], let frame = snapped[key], mayWriteBackground(target) else { continue }
+            windows[key] = (target, frame)
         }
-        return frames.count >= 2 ? frames : [:]
+        return windows
     }
 
     /// Swish's "Drag the divider to resize multiple windows at once", in one
@@ -586,10 +640,14 @@ extension TitleBarWindowSnap {
     /// shared with the others, they follow it. All of them stay snapped.
     @MainActor
     private func followResize(from before: [String: CGRect]) {
-        var after: [String: CGRect] = [:]
-        for key in before.keys {
-            if let target = snapTargets[key], let frame = Self.boundedFrame(of: target) { after[key] = frame }
+        readFrames(of: snapTargets.filter { before[$0.key] != nil }) { [weak self] after in
+            guard let self, self.mouseAllowedNow, !self.committing else { return }
+            self.followResize(from: before, to: after)
         }
+    }
+
+    @MainActor
+    private func followResize(from before: [String: CGRect], to after: [String: CGRect]) {
         let moves = SwishSnap.adjacentMoves(before: before, after: after,
                                             tolerance: Self.adjacencyTolerance(margin: margin))
         guard !moves.isEmpty else { return }
@@ -684,19 +742,28 @@ extension TitleBarWindowSnap {
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0.5, Self.resnapDelaySeconds()), execute: item)
     }
 
-    /// The history windows still at the frame AOM snapped them to: bounded
-    /// reads, and no more than half a second in all (hung apps are skipped).
+    /// The history windows still at the frame AOM snapped them to. This has to
+    /// be known before macOS moves them, so it is waited for: all apps are
+    /// asked at once, and one that doesn't answer in 0.15 s is left out.
     @MainActor
     private func snappedInPlace() -> Set<String> {
-        var keys = Set<String>()
-        let deadline = ProcessInfo.processInfo.systemUptime + 0.5
-        for (key, entry) in history.entries where entry.place != nil {
-            guard ProcessInfo.processInfo.systemUptime < deadline else { break }
-            guard let target = snapTargets[key], let frame = Self.boundedFrame(of: target, timeout: 0.15),
-                  WindowGeometry.close(frame, entry.snapped) else { continue }
-            keys.insert(key)
+        let snapped = history.entries.compactMap { key, entry in
+            entry.place == nil ? nil : snapTargets[key].map { (key: key, target: $0, frame: entry.snapped) }
         }
-        return keys
+        let apps = Array(Dictionary(grouping: snapped, by: { $0.target.pid }).values)
+        let keys = AOMLocked(Set<String>())
+        DispatchQueue.concurrentPerform(iterations: apps.count) { index in
+            for window in apps[index] {
+                let asked = ProcessInfo.processInfo.systemUptime
+                guard let frame = Self.boundedFrame(of: window.target, timeout: 0.15) else {
+                    // A closed window answers at once; an app that hangs doesn't.
+                    if ProcessInfo.processInfo.systemUptime - asked > 0.1 { return }
+                    continue
+                }
+                if WindowGeometry.close(frame, window.frame) { keys.withValue { $0.insert(window.key) } }
+            }
+        }
+        return keys.value
     }
 
     struct Resnap {
