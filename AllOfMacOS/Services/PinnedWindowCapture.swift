@@ -184,6 +184,8 @@ final class LivePinnedWindow: ObservableObject, Identifiable {
     private(set) var isClosed = false
     var wasMouseInside = false
     var overlayWanted = true
+    /// What the source window's app says about it.
+    var news: WindowNews?
 
     init(window: SCWindow, target: WindowManager.Target) {
         id = window.windowID
@@ -215,6 +217,10 @@ final class LivePinnedWindow: ObservableObject, Identifiable {
             guard let self else { return }
             let activation = WindowPinningService.shared.options.activation
             if activation != .doubleClick || count >= 2 { WindowPinningService.shared.activate(self) }
+        }
+        content.onPointer = { [weak self] inside in
+            guard let self else { return }
+            WindowPinningService.shared.pointerCame(inside, to: self)
         }
         panel.contentView = content
         let button = NSButton(image: NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "Pinned window controls")!, target: nil, action: nil)
@@ -307,6 +313,7 @@ final class LivePinnedWindow: ObservableObject, Identifiable {
 
     func close() {
         isClosed = true
+        news = nil
         panel.orderOut(nil)
         controls.orderOut(nil)
         capture.close()
@@ -323,6 +330,8 @@ private final class LivePinPanel: NSPanel {
 private final class LivePinContentView: NSView {
     var videoLayer: AVSampleBufferDisplayLayer?
     var onClick: ((Int) -> Void)?
+    /// The pointer came over the pin, or left it.
+    var onPointer: ((Bool) -> Void)?
     var controlHandler: PinControlHandler?
     override func layout() {
         super.layout()
@@ -333,6 +342,13 @@ private final class LivePinContentView: NSView {
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { onClick?(event.clickCount) }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard trackingAreas.isEmpty else { return }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { onPointer?(true) }
+    override func mouseExited(with event: NSEvent) { onPointer?(false) }
 }
 
 @MainActor

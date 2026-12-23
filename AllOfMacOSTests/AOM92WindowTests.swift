@@ -52,4 +52,16 @@ final class AOM92WindowTests: XCTestCase {
         }
         XCTAssertEqual(SceneWindows.owners(in: [window(1), window(1), window(2, layer: 25), window(3, height: 22), window(4)]), [1, 4])
     }
+
+    // MARK: Re-review 09-7
+
+    func testAPinnedWindowIsLookedAtOftenOnlyWhileItIsWorkedIn() {
+        XCTAssertEqual(WindowPinningService.pace(isWorkedIn: false, appsTell: true), 1)
+        XCTAssertEqual(WindowPinningService.pace(isWorkedIn: false, appsTell: false), 0.4)
+        XCTAssertEqual(WindowPinningService.pace(isWorkedIn: true, appsTell: true), 0.15, "the pointer leaves unannounced")
+    }
+
+    func testAWindowWithoutAnAppTellsNothing() {
+        XCTAssertFalse(WindowNews(of: AXUIElementCreateApplication(-1), pid: -1) {}?.tellsOfMoves ?? false)
+    }
 }

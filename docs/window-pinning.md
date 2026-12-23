@@ -42,6 +42,11 @@ Captured frames remain in memory; this feature does not record to disk or send
 window contents elsewhere. Screen Recording and Accessibility are required.
 Failures produce an actionable message instead of a permission retry loop.
 
+The source window's app tells of its moves, sizes and minimizing (`WindowNews`,
+an Accessibility observer), and the pin's own panel of the pointer. Without news
+the windows are looked at once a second, or 2.5 times for an app that tells
+nothing; while a pinned window is worked in, the pointer is checked every 0.15 s.
+
 ## Lifecycle and recovery
 
 Capture start, resize, stop and resume are serialized per pin. Unpinning during
