@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import SwiftUI
 import ApplicationServices
@@ -26,7 +27,7 @@ struct AOMMenuShelfView: View {
             if controller.loading {
                 ProgressView("Checking menu bar items…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if !AXIsProcessTrusted() {
+            } else if !AOMPermissionCache.accessibilityTrusted {
                 VStack(spacing: 9) {
                     Text(controller.message ?? "Accessibility is required.")
                     Button("Request Accessibility Permission") { controller.requestPermission() }
