@@ -167,6 +167,7 @@ final class ScreenCaptureService {
 
     private let contentLock = NSLock()
     private var cachedContent: (content: SCShareableContent, fetchedAt: Date)?
+    private var contentRelease: DispatchWorkItem?
     private var screenObserver: NSObjectProtocol?
 
     private func shareableContent() async throws -> SCShareableContent {
@@ -191,15 +192,37 @@ final class ScreenCaptureService {
         return try await shareableContent()
     }
 
+    /// 9.2: the same for a capture that leaves some of AOM's windows out. The
+    /// list is asked for again only when one of them isn't on it: a scrolling
+    /// capture leaves out its two for hours, and had every window of the system
+    /// listed for each frame.
+    private func displayContent(leavingOut windows: Set<CGWindowID>) async throws -> SCShareableContent {
+        let content = try await displayContent()
+        let age = contentLock.withLock { cachedContent.map { Date().timeIntervalSince($0.fetchedAt) } } ?? .infinity
+        guard Self.asksAgain(for: windows, listed: Set(content.windows.map(\.windowID)), age: age) else { return content }
+        return try await shareableContent()
+    }
+
+    /// Pure: whether a list of `age` seconds is too old for these windows. One
+    /// that is missing from a fresh list isn't on screen.
+    static func asksAgain(for windows: Set<CGWindowID>, listed: Set<CGWindowID>, age: TimeInterval) -> Bool {
+        !windows.isSubset(of: listed) && age > 2
+    }
+
     /// 9.0 (survey 06-4): a list of every window that is too old to use is
     /// let go instead of staying until the next capture.
     private func releaseContentWhenStale() {
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 301) { [weak self] in
+        let release = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.contentLock.withLock {
                 if let cached = self.cachedContent, Date().timeIntervalSince(cached.fetchedAt) >= 300 { self.cachedContent = nil }
             }
         }
+        contentLock.withLock {
+            contentRelease?.cancel()
+            contentRelease = release
+        }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 301, execute: release)
     }
 
     /// Starts the ScreenCaptureKit query while the user is still selecting,
@@ -383,8 +406,7 @@ final class ScreenCaptureService {
                      excludingWindowIDs: Set<CGWindowID> = []) async throws -> CaptureResult {
         guard globalRect.width >= 1, globalRect.height >= 1 else { throw CaptureError.areaTooSmall }
         return try await Self.withPrivacyDeadline(seconds: 20) { [self] passiveHUDs in
-            let content = excludingWindowIDs.isEmpty && passiveHUDs.isEmpty
-                ? try await displayContent() : try await shareableContent()
+            let content = try await displayContent(leavingOut: excludingWindowIDs.union(passiveHUDs))
             let displays = content.displays.filter { !$0.frame.intersection(globalRect).isEmpty }
             guard !displays.isEmpty else { throw CaptureError.noDisplays }
             let scale = displays.map { backingScale(for: $0) }.max() ?? 1

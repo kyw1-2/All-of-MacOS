@@ -48,4 +48,13 @@ final class AOM92CaptureTests: XCTestCase {
         XCTAssertEqual([image.width, image.height], [20, 10])
         XCTAssertEqual(try color(image, 15, 5)[3], 0, accuracy: 0.01, "nothing is there")
     }
+
+    // MARK: The list of windows
+
+    func testTheWindowsAreListedAgainOnlyForOneThatIsMissing() {
+        XCTAssertFalse(ScreenCaptureService.asksAgain(for: [], listed: [1, 2], age: 200))
+        XCTAssertFalse(ScreenCaptureService.asksAgain(for: [2], listed: [1, 2], age: 200), "the scroll capture's own window is known")
+        XCTAssertTrue(ScreenCaptureService.asksAgain(for: [2, 3], listed: [1, 2], age: 200))
+        XCTAssertFalse(ScreenCaptureService.asksAgain(for: [2, 3], listed: [1, 2], age: 0.5), "asked a moment ago, and it isn't there")
+    }
 }
