@@ -290,12 +290,26 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         refresh(force: !whole)
     }
 
-    /// The hours of `day` on this Mac's clock.
+    /// The hours of `day` on this Mac's clock, read from the forecast once for
+    /// a reading and a day (9.2, re-review 05-24: sixty times written out as
+    /// words were read again at every redraw).
     func hours(on day: Date) -> [Int: WeatherHour] {
         guard let current else { return [:] }
+        let key = HoursKey(fetchedAt: current.fetchedAt, city: current.cityID, unit: current.unit, day: Calendar.current.startOfDay(for: day))
+        if let known = knownHours, known.key == key { return known.hours }
         let zone = city.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
-        return WeatherTimeline.hours(current.timeline ?? [], zone: zone, day: day)
+        let hours = WeatherTimeline.hours(current.timeline ?? [], zone: zone, day: day)
+        knownHours = (key, hours)
+        return hours
     }
+
+    private struct HoursKey: Equatable {
+        let fetchedAt: Date
+        let city: Int
+        let unit: Unit
+        let day: Date
+    }
+    private var knownHours: (key: HoursKey, hours: [Int: WeatherHour])?
 
     // MARK: Pure parts
 
