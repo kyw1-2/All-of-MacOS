@@ -122,9 +122,11 @@ final class TrackpadPresetStore {
     }
     func flushPendingWrites() { context.performAndWait {} }
     func save(_ preset: Preset) throws { try context.performAndWait { try replace(preset) } }
-    func saveAsync(_ preset: Preset) {
+    /// `verified`: the preset as `PresetCodec` wrote it and read it back; the
+    /// store did both again for each save (9.2).
+    func saveAsync(_ preset: Preset, verified: Data? = nil) {
         context.perform {
-            do { try self.replace(preset) }
+            do { try self.replace(preset, verified: verified) }
             catch { self.context.rollback(); trackpadStoreLog.error("Trackpad database save failed: \(error.localizedDescription, privacy: .public)") }
         }
     }
@@ -133,8 +135,8 @@ final class TrackpadPresetStore {
     /// How often the graph was written (tests).
     private(set) var replacements = 0
 
-    private func replace(_ preset: Preset) throws {
-        let data = try PresetCodec.encode(preset)
+    private func replace(_ preset: Preset, verified: Data? = nil) throws {
+        let data = try verified ?? PresetCodec.encode(preset)
         // 9.2: the preset that is in there already, as it is at every launch.
         let digest = data.sha256Hex
         guard let coordinator = context.persistentStoreCoordinator, let store = coordinator.persistentStores.first else { return }
@@ -144,7 +146,7 @@ final class TrackpadPresetStore {
            (try? context.count(for: NSFetchRequest<NSManagedObject>(entityName: "GestureBinding"))) == gestures { return }
         // Validate before changing the existing graph. A transaction either
         // replaces all app/gesture/action rows or keeps the previous snapshot.
-        _ = try PresetCodec.decode(data)
+        if verified == nil { _ = try PresetCodec.decode(data) }
         do {
             for old in try context.fetch(NSFetchRequest<NSManagedObject>(entityName: "TrackpadPreset")) { context.delete(old) }
             func insert(_ name: String) -> NSManagedObject { NSEntityDescription.insertNewObject(forEntityName: name, into: context) }

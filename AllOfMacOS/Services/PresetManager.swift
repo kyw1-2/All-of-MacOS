@@ -92,8 +92,9 @@ class PresetManager {
     /// A copied or legacy file is only read on explicit user selection.
     static func isPresetBackup(_ url: URL) -> Bool {
         let name = url.lastPathComponent
-        return name.range(of: #"^preset_backup_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}(-before-(import|restore))?(-[0-9a-fA-F]{4}|-[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})?\.json\z"#, options: .regularExpression) != nil
+        return backupName?.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
     }
+    private static let backupName = try? NSRegularExpression(pattern: #"^preset_backup_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}(-before-(import|restore))?(-[0-9a-fA-F]{4}|-[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})?\.json\z"#)
 
     /// Snapshots taken before a preset is replaced keep their own retention.
     static func isSafetySnapshot(_ url: URL) -> Bool {
@@ -367,9 +368,10 @@ class PresetManager {
             let store = try PresetBackupFolder(directory)
             let url: URL
             let settings: Data
+            let current = backedUpSettings(in: defaults)
             if reason == nil, let newest = store.pairs.first(where: { !isSafetySnapshot(store.url($0)) }),
                let pair = try? store.contents(newest), pair.preset == data,
-               let saved = readSettings(from: pair.settings), settingsMatch(saved, defaults) {
+               let saved = readSettings(from: pair.settings), settingsMatch(saved, current) {
                 // A before-restore snapshot may have updated the optional
                 // mirror since this rolling pair was first published.
                 url = store.url(newest)
@@ -378,7 +380,7 @@ class PresetManager {
                 let timestamp = backupClock.string(from: now)
                 let suffix = reason.map { "-\($0)" } ?? ""
                 let name = "preset_backup_\(timestamp)\(suffix)-\(UUID().uuidString).json"
-                settings = try settingsData(from: defaults)
+                settings = try settingsData(current)
                 let rolling = store.pairs.filter { !isSafetySnapshot(store.url($0)) }
                 let replaces = automatic && isStillEditing(rolling.compactMap { backupDate($0.name) }, now: now)
                 url = try store.publish(data, settings: settings, name: name, protecting: protecting,
@@ -416,16 +418,17 @@ class PresetManager {
         url.deletingPathExtension().appendingPathExtension("settings.plist")
     }
 
-    /// Whether a settings file holds exactly the backed-up settings of
-    /// `defaults` now: the same values and the same ones unset.
-    static func settingsMatch(_ saved: SettingsSnapshot, _ defaults: UserDefaults) -> Bool {
-        let current = backedUpSettings(in: defaults)
-        return saved.format >= 2 && Set(saved.unsetKeys) == Set(current.unset)
+    /// The backed-up settings of one moment: their values, and those unset.
+    typealias CurrentSettings = (values: [String: Any], unset: [String])
+
+    /// Whether a settings file holds exactly the settings of now: the same
+    /// values and the same ones unset.
+    static func settingsMatch(_ saved: SettingsSnapshot, _ current: CurrentSettings) -> Bool {
+        saved.format >= 2 && Set(saved.unsetKeys) == Set(current.unset)
             && NSDictionary(dictionary: saved.values).isEqual(to: current.values)
     }
 
-    /// The backed-up settings in `defaults`: their values, and those unset.
-    static func backedUpSettings(in defaults: UserDefaults) -> (values: [String: Any], unset: [String]) {
+    static func backedUpSettings(in defaults: UserDefaults) -> CurrentSettings {
         var values: [String: Any] = [:]
         var unset: [String] = []
         for key in userDefaultsKeys where isBackedUpSetting(key) {
@@ -467,8 +470,9 @@ class PresetManager {
     static let backupFamiliesKey = "AOMBackupFamilies"
     static let settingsFormat = 2
 
-    static func settingsData(from defaults: UserDefaults) throws -> Data {
-        let current = backedUpSettings(in: defaults)
+    static func settingsData(from defaults: UserDefaults) throws -> Data { try settingsData(backedUpSettings(in: defaults)) }
+
+    private static func settingsData(_ current: CurrentSettings) throws -> Data {
         var dict = current.values
         let unset = current.unset
         let info = Bundle.main.infoDictionary
@@ -818,7 +822,7 @@ class PresetManager {
             let data = try PresetCodec.encode(preset)
             _ = try PresetCodec.decode(data)
             try data.write(to: masterPresetURL, options: .atomic)
-            trackpadStore?.saveAsync(preset)
+            trackpadStore?.saveAsync(preset, verified: data)
             if createBackup {
                 Self.saveBackup(data: data, automatic: true)
             }
