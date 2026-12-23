@@ -206,6 +206,7 @@
 - The pictures of link cards take 20 MB at most, and go when memory runs short.
 - A new copy draws its own card in the open shelf. All cards on screen, their menus included, were drawn again with every copy, paste and recognized picture.
 - The window of a finished paste stack is let go.
+- Reading text from a picture in several scripts compares the readings once instead of twice.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

@@ -60,4 +60,24 @@ final class AOM92ClipboardPictureTests: XCTestCase {
         differs { $0.recognizedText = "seen" }
         differs { $0.contentRevision = UUID() }
     }
+
+    /// 9.2: the slots are made once. What a re-read says is counted on top.
+    func testAReReadDecidesBetweenTwoReadings() {
+        func pass(_ label: String, _ group: TextScriptGroup?, _ text: String, y: CGFloat = 0, confidence: Float) -> OCRPass {
+            let box = CGRect(x: 0, y: y, width: 80, height: 24)
+            return OCRPass(label: label, group: group, observations: [
+                OCRPassObservation(text: text, box: box, confidence: confidence, tokens: [OCRToken(text: text, box: box)])
+            ])
+        }
+        let passes = [pass("ko", .hangul, "한국어", confidence: 0.6), pass("en", .latin, "Hangul", confidence: 0.7),
+                      pass("en2", .latin, "Below", y: 40, confidence: 0.7)]
+        let slots = TextRecognitionFusion.slots(passes)
+        XCTAssertEqual(slots.count, 2, "a line below is a run of its own")
+        let disputed = TextRecognitionFusion.disputedRegions(slots)
+        XCTAssertEqual(disputed, [CGRect(x: 0, y: 0, width: 80, height: 24)])
+        XCTAssertEqual(TextRecognitionFusion.fuse(passes, slots: slots).map(\.text), ["Hangul", "Below"])
+        XCTAssertEqual(TextRecognitionFusion.fuse(passes).map(\.text), ["Hangul", "Below"], "made here when none are given")
+        XCTAssertEqual(TextRecognitionFusion.fuse(passes, slots: slots, regionHints: [(disputed[0], "한국어")]).map(\.text),
+                       ["한국어", "Below"])
+    }
 }

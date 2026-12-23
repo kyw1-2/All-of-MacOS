@@ -188,8 +188,7 @@ public enum TextRecognitionFusion {
 
     /// Groups every pass's observations into slots (same text run) and the
     /// slots' tokens into clusters (same position), with tallied votes.
-    public static func slots(_ passes: [OCRPass], liveTextLines: [String] = [],
-                      regionHints: [(region: CGRect, text: String)] = []) -> [Slot] {
+    public static func slots(_ passes: [OCRPass], liveTextLines: [String] = []) -> [Slot] {
         struct Obs { let pass: Int; let o: OCRPassObservation }
         var all: [Obs] = []
         for (p, pass) in passes.enumerated() {
@@ -200,9 +199,14 @@ public enum TextRecognitionFusion {
         guard !all.isEmpty else { return [] }
 
         let slotsUF = UnionFind(all.count)
-        for i in all.indices {
-            for j in (i + 1)..<max(i + 1, all.count) {
-                let a = all[i].o.box, b = all[j].o.box
+        // From top to bottom, so a line is compared with those level with it
+        // (9.2: with every line of every pass).
+        let down = all.indices.sorted { all[$0].o.box.minY < all[$1].o.box.minY }
+        for (place, i) in down.enumerated() {
+            let a = all[i].o.box
+            for j in down[(place + 1)...] {
+                let b = all[j].o.box
+                if b.minY >= a.maxY { break }
                 let v = overlap(a.minY, a.maxY, b.minY, b.maxY)
                 let h = overlap(a.minX, a.maxX, b.minX, b.maxX)
                 if v >= 0.5 * min(a.height, b.height), h >= 0.1 * min(a.width, b.width) {
@@ -286,19 +290,7 @@ public enum TextRecognitionFusion {
                 }
                 let box = cluster.map { tokens[$0].token.box }.dropFirst()
                     .reduce(tokens[cluster[0]].token.box) { $0.union($1) }
-                // A re-read of this exact region (Live Text on a crop) is the
-                // strongest evidence there is.
-                for hint in regionHints {
-                    let i = box.intersection(hint.region)
-                    guard !i.isNull, i.width * i.height >= 0.5 * box.width * box.height else { continue }
-                    for k in tallies.keys {
-                        tallies[k]!.score += 1.5 * TextPostProcessor.containment(k, in: hint.text)
-                    }
-                }
-                let ordered = tallies.values.sorted {
-                    $0.score == $1.score ? $0.key.count > $1.key.count : $0.score > $1.score
-                }
-                clusters.append(Cluster(box: box, alternatives: ordered))
+                clusters.append(Cluster(box: box, alternatives: tallies.values.sorted(by: better)))
             }
             clusters.sort { $0.box.minX < $1.box.minX }
             result.append(Slot(clusters: clusters, memberCount: members.count))
@@ -306,11 +298,39 @@ public enum TextRecognitionFusion {
         return result
     }
 
+    private static func better(_ a: Alternative, _ b: Alternative) -> Bool {
+        a.score == b.score ? a.key.count > b.key.count : a.score > b.score
+    }
+
+    /// The slots with the re-reads of disputed regions counted in. A re-read of
+    /// an exact region (Live Text on a crop) is the strongest evidence there is.
+    public static func slots(_ slots: [Slot], hearing regionHints: [(region: CGRect, text: String)]) -> [Slot] {
+        guard !regionHints.isEmpty else { return slots }
+        var slots = slots
+        for s in slots.indices {
+            for c in slots[s].clusters.indices {
+                let box = slots[s].clusters[c].box
+                var heard = false
+                for hint in regionHints {
+                    let i = box.intersection(hint.region)
+                    guard !i.isNull, i.width * i.height >= 0.5 * box.width * box.height else { continue }
+                    heard = true
+                    for a in slots[s].clusters[c].alternatives.indices {
+                        slots[s].clusters[c].alternatives[a].score +=
+                            1.5 * TextPostProcessor.containment(slots[s].clusters[c].alternatives[a].key, in: hint.text)
+                    }
+                }
+                if heard { slots[s].clusters[c].alternatives.sort(by: better) }
+            }
+        }
+        return slots
+    }
+
     /// Regions where passes reading different scripts disagree closely
     /// enough that a re-read of just that region should decide.
-    public static func disputedRegions(_ passes: [OCRPass], liveTextLines: [String] = [], limit: Int = 6) -> [CGRect] {
+    public static func disputedRegions(_ slots: [Slot], limit: Int = 6) -> [CGRect] {
         var regions: [CGRect] = []
-        for slot in slots(passes, liveTextLines: liveTextLines) {
+        for slot in slots {
             for cluster in slot.clusters where cluster.alternatives.count >= 2 {
                 let first = cluster.alternatives[0], second = cluster.alternatives[1]
                 guard second.bestWeight >= 0.3 || second.score >= 0.5 * first.score,
@@ -322,15 +342,16 @@ public enum TextRecognitionFusion {
         return Array(regions.prefix(limit))
     }
 
-    /// Fuses several passes over the same image into line segments.
-    public static func fuse(_ passes: [OCRPass], liveTextLines: [String] = [],
+    /// Fuses several passes over the same image into line segments. `slots`:
+    /// theirs, if they were already made (9.2: they were made twice).
+    public static func fuse(_ passes: [OCRPass], slots known: [Slot]? = nil, liveTextLines: [String] = [],
                      regionHints: [(region: CGRect, text: String)] = []) -> [TextLayoutLine] {
         if passes.count == 1 {
             return passes[0].observations.filter { !key($0.text).isEmpty }
                 .map { TextLayoutLine(text: $0.text, box: $0.box, confidence: $0.confidence) }
         }
         var lines: [TextLayoutLine] = []
-        for slot in slots(passes, liveTextLines: liveTextLines, regionHints: regionHints) {
+        for slot in slots(known ?? slots(passes, liveTextLines: liveTextLines), hearing: regionHints) {
             let winners = slot.clusters.compactMap { cluster -> Alternative? in
                 guard let best = cluster.alternatives.first, best.score >= 0.12 else { return nil }
                 return best

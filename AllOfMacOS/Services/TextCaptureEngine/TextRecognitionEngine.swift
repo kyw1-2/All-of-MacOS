@@ -112,8 +112,9 @@ enum TextRecognitionEngine {
         // Mixed-script disagreements are settled by Live Text re-reading
         // just the disputed region, where it no longer has to guess the script.
         var hints: [(region: CGRect, text: String)] = []
-        if useLiveText {
-            let disputes = TextRecognitionFusion.disputedRegions(passes, liveTextLines: liveLines)
+        let slots = passes.count > 1 ? TextRecognitionFusion.slots(passes, liveTextLines: liveLines) : nil
+        if useLiveText, let slots {
+            let disputes = TextRecognitionFusion.disputedRegions(slots)
             // 7.27: the (up to six) re-reads run side by side, kept in order.
             let rereads = await withTaskGroup(of: (Int, String?).self) { group -> [Int: String] in
                 for (index, region) in disputes.enumerated() {
@@ -134,8 +135,7 @@ enum TextRecognitionEngine {
             print("[OCR] passes=\(passes.count) observations=\(observations) live=\(transcript != nil) hints=\(hints.count)")
         }
 #endif
-        let fusedWorking = TextRecognitionFusion.fuse(passes, liveTextLines: liveLines,
-                                                      regionHints: hints)
+        let fusedWorking = TextRecognitionFusion.fuse(passes, slots: slots, liveTextLines: liveLines, regionHints: hints)
         let fused = fusedWorking.map { line -> TextLayoutLine in
             var l = line
             l.box = CGRect(x: line.box.minX / scale, y: line.box.minY / scale,
