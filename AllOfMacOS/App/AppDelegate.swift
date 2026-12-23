@@ -354,7 +354,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 AOMSystemSound.prewarm()
                 ShortcutConflicts.resolveIfNeeded()
                 DispatchQueue.global(qos: .utility).async { _ = TextPostProcessor.linkDetector }
-                TextCaptureHUDController.shared.prewarm()
             }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS

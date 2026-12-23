@@ -394,6 +394,9 @@ final class CaptureCoordinator {
         let keepBreaks = keepsLineBreaks ?? TextCaptureSettings.shared.keepsLineBreaks
         Self.textLog.info("capture-text requested (native selector)")
         TextRecognitionEngine.prewarm()
+        // The result's window too, once the selection is up. 9.2: it was made
+        // after every launch, for a capture that may never come.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { TextCaptureHUDController.shared.prewarm() }
         run(kind: .area, appliesSelfTimer: false, appliesDesktopSettings: false,
             afterCaptureOverride: .doNothing, completion: completion) {
             let image = try await ScreenCaptureService.withoutPassiveHUD { _ in

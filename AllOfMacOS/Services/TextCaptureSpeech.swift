@@ -12,12 +12,12 @@ final class TextCaptureSpeech: NSObject, ObservableObject {
     static let shared = TextCaptureSpeech()
 
     @Published private(set) var isSpeaking = false
-    private let synthesizer = AVSpeechSynthesizer()
-
-    override init() {
-        super.init()
+    /// 9.2: made with the first text read aloud.
+    private lazy var synthesizer: AVSpeechSynthesizer = {
+        let synthesizer = AVSpeechSynthesizer()
         synthesizer.delegate = self
-    }
+        return synthesizer
+    }()
 
     /// Best installed voice language for a BCP-47 code ("ko" → "ko-KR").
     nonisolated static func voiceLanguage(for code: String?,
@@ -52,6 +52,7 @@ final class TextCaptureSpeech: NSObject, ObservableObject {
     }
 
     func stop() {
+        guard isSpeaking else { return }
         if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
         isSpeaking = false
     }
