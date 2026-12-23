@@ -119,4 +119,41 @@ final class AOM92LauncherTests: XCTestCase {
             XCTAssertEqual(reader.blocks(of: "Another answer\n\nwith two parts"), [.paragraph("Another answer"), .paragraph("with two parts")])
         }
     }
+
+    /// Re-review 06-12: folders that didn't change aren't read again, and an
+    /// app that was added in one, or one level down, is found.
+    func testTheInstalledAppsAreReadAgainOnlyWhenAFolderChanged() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOMApps-\(UUID().uuidString)")
+        let vendor = folder.appendingPathComponent("Vendor")
+        func add(_ url: URL) throws { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+        try add(vendor.appendingPathComponent("Inner.app"))
+        try add(folder.appendingPathComponent("Top.app"))
+        let saved = PaletteApplications.scanner
+        defer {
+            PaletteApplications.scanner = saved
+            PaletteApplications.reset()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        func idle() async throws {
+            for _ in 0..<600 where PaletteApplications.isRefreshing { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertFalse(PaletteApplications.isRefreshing)
+        }
+        try await idle()
+        PaletteApplications.scanner = { PaletteApplications.read([folder]) }
+        PaletteApplications.reset()
+        PaletteApplications.refresh()
+        try await idle()
+        XCTAssertEqual(PaletteApplications.all().map(\.name), ["Inner", "Top"])
+
+        let scans = PaletteApplications.scans
+        PaletteApplications.refresh()
+        try await idle()
+        XCTAssertEqual(PaletteApplications.scans, scans, "nothing changed: nothing is read")
+        XCTAssertEqual(PaletteApplications.all().map(\.name), ["Inner", "Top"])
+
+        try add(vendor.appendingPathComponent("New.app"))
+        PaletteApplications.refresh()
+        try await idle()
+        XCTAssertEqual(PaletteApplications.all().map(\.name), ["Inner", "New", "Top"])
+    }
 }

@@ -286,7 +286,7 @@ final class AOM737Tests: XCTestCase {
         let apps = (0..<500).map {
             PaletteApplications.App(name: "App \($0)", url: URL(fileURLWithPath: "/Applications/Vendor \($0 / 50)/App \($0).app"))
         }
-        PaletteApplications.scanner = { gate.pass("scan"); return apps }
+        PaletteApplications.scanner = { gate.pass("scan"); return (apps, [:]) }
         PaletteApplications.reset()
         let scansBefore = PaletteApplications.scans
         let running = [URL(fileURLWithPath: "/Volumes/External/Tool.app")]

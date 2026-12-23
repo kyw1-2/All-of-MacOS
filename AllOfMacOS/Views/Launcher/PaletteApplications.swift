@@ -44,6 +44,15 @@ enum PaletteApplications {
             self.at = at
         }
 
+        /// The same apps, looked at again just now.
+        func seen(at date: Date) -> Snapshot {
+            Snapshot(apps: apps, known: known, keys: keys, bundleIDs: bundleIDs, at: date)
+        }
+
+        func lists(theSameAs other: Snapshot) -> Bool {
+            apps == other.apps && keys == other.keys && bundleIDs == other.bundleIDs
+        }
+
         /// The same snapshot without one app (after it was uninstalled).
         func removing(_ url: URL) -> Snapshot {
             Snapshot(apps: apps.filter { $0.url.standardizedFileURL.path != url.standardizedFileURL.path },
@@ -68,6 +77,8 @@ enum PaletteApplications {
 
     static let lock = NSLock()
     private static var snapshot: Snapshot?
+    /// The folders the snapshot was read from, as they were (`FolderStamps`).
+    private static var readFolders: FolderStamps = [:]
     private static var refreshing = false
     private static var refreshAgain = false
     private static var bundleIDCache: [String: String?] = [:]
@@ -80,7 +91,10 @@ enum PaletteApplications {
         return refreshing
     }
     /// What a refresh lists; tests pass a slow or counting one.
-    static var scanner: @Sendable () -> [App] = { scan(folders) }
+    static var scanner: @Sendable () -> (apps: [App], folders: FolderStamps) = { read(folders) }
+    /// Each folder's path and what it was like before it was read. An app
+    /// added, removed, renamed or replaced by its update changes its folder.
+    typealias FolderStamps = [String: String]
 
     static var folders: [URL] {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -134,15 +148,27 @@ enum PaletteApplications {
     }
 
     private static func runRefresh() {
-        let fresh = Snapshot(apps: scanner())
         lock.lock()
-        snapshot = fresh
-        scans += 1
+        let last = snapshot, folders = readFolders
+        lock.unlock()
+        // 9.2 (re-review 06-12): with the folders as they were, their apps
+        // are too; each opening read every Info.plist again.
+        let fresh = last != nil && !folders.isEmpty && folders.allSatisfy { stamp($0.key) == $0.value } ? nil : scanner()
+        let read = fresh.map { Snapshot(apps: $0.apps) }
+        lock.lock()
+        let changed = read.map { read in !(snapshot.map(read.lists(theSameAs:)) ?? false) } ?? false
+        if let fresh, let read {
+            snapshot = read
+            readFolders = fresh.folders
+            scans += 1
+        } else {
+            snapshot = snapshot?.seen(at: Date())
+        }
         let again = refreshAgain
         refreshAgain = false
         refreshing = again
         lock.unlock()
-        DispatchQueue.main.async { NotificationCenter.default.post(name: didRefresh, object: nil) }
+        if changed { DispatchQueue.main.async { NotificationCenter.default.post(name: didRefresh, object: nil) } }
         if again { runRefresh() }
     }
 
@@ -151,6 +177,7 @@ enum PaletteApplications {
     static func invalidate(removing url: URL? = nil) {
         lock.lock()
         if let url, let current = snapshot { snapshot = current.removing(url) }
+        readFolders = [:]
         bundleIDCache.removeAll()
         lock.unlock()
         if url != nil { DispatchQueue.main.async { NotificationCenter.default.post(name: didRefresh, object: nil) } }
@@ -161,6 +188,7 @@ enum PaletteApplications {
     static func reset() {
         lock.lock()
         snapshot = nil
+        readFolders = [:]
         bundleIDCache.removeAll()
         lock.unlock()
     }
@@ -217,9 +245,15 @@ enum PaletteApplications {
 
     /// The folders' apps and, one level down, apps in plain subfolders
     /// ("/Applications/Adobe Photoshop 2026/Adobe Photoshop 2026.app").
-    static func scan(_ folders: [URL]) -> [App] {
+    static func scan(_ folders: [URL]) -> [App] { read(folders).apps }
+
+    /// Empty for a folder that isn't there.
+    private static func stamp(_ path: String) -> String { PaletteScripts.stamp(URL(fileURLWithPath: path)) ?? "" }
+
+    static func read(_ folders: [URL]) -> (apps: [App], folders: FolderStamps) {
         var seen = Set<URL>()
         var apps: [App] = []
+        var stamps: FolderStamps = [:]
         func add(_ url: URL) {
             let name = url.deletingPathExtension().lastPathComponent
             guard seen.insert(url.resolvingSymlinksInPath().standardizedFileURL).inserted else { return }
@@ -227,6 +261,7 @@ enum PaletteApplications {
         }
         let scannedPaths = Set(folders.map { $0.standardizedFileURL.path })
         for folder in folders {
+            stamps[folder.path] = stamp(folder.path)
             let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey],
                                                                      options: [.skipsHiddenFiles])) ?? []
             for url in urls {
@@ -234,15 +269,17 @@ enum PaletteApplications {
                 // Utilities is scanned on its own; packages are not folders.
                 guard !scannedPaths.contains(url.standardizedFileURL.path), url.pathExtension.isEmpty,
                       (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+                stamps[url.path] = stamp(url.path)
                 let inner = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil,
                                                                           options: [.skipsHiddenFiles])) ?? []
                 for app in inner where app.pathExtension == "app" { add(app) }
             }
         }
-        return apps.sorted {
+        apps.sort {
             let order = $0.name.localizedStandardCompare($1.name)
             return order == .orderedSame ? $0.url.path < $1.url.path : order == .orderedAscending
         }
+        return (apps, stamps)
     }
 
     /// Name prefix first, then any word that starts with the query, then
