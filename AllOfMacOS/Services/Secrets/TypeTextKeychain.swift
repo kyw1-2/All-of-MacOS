@@ -87,6 +87,12 @@ struct TypeTextKeychainEditor: View {
     @State private var value = ""
     @State private var status: String?
     @State private var refresh = 0
+    /// Nil until the Keychain has answered. 9.2 (re-review 04-32): it was
+    /// asked at every pass of the editor, on the main thread.
+    @State private var isStored: Bool?
+
+    /// What the answer stands for: the item's name and the last change to it.
+    private struct Asked: Hashable { var item: String?; var change: Int }
 
     init(trigger: Trigger, action: TriggerAction, typedText: Binding<String>, save: @escaping ((inout TriggerAction) -> Void) -> Void) {
         self.trigger = trigger
@@ -101,10 +107,15 @@ struct TypeTextKeychainEditor: View {
     var body: some View {
         Group { rows }
             .aomSheet(isPresented: $storing) { storeSheet }
+            .task(id: Asked(item: action.parameters.keychainItem, change: refresh)) {
+                let item = action.parameters.keychainItem ?? ""
+                let found = item.isEmpty ? nil : await Task.detached { TypeTextSecrets.exists(item) }.value
+                if !Task.isCancelled, isStored != found { isStored = found }
+            }
     }
 
     @ViewBuilder private var rows: some View {
-        let exists = usesKeychain && TypeTextSecrets.exists(action.parameters.keychainItem ?? "")
+        let exists = isStored ?? true
         if usesKeychain {
             AOMSettingRow("Keychain item", detail: exists ? "Stored in the login Keychain" : "Not in the Keychain yet: Store Value…",
                           symbol: exists ? "key.fill" : "key") {
