@@ -47,6 +47,10 @@ final class AOM815Tests: XCTestCase {
 
     func testPatternsFailClosedAndBounded() {
         XCTAssertEqual(SmartPinboardEngine.verdict(rule([.init(.pattern, "[unclosed")]), clip("x")), .invalidPattern)
+        // 9.2 (re-review 04-6): a pattern that could hang the copy it checks.
+        XCTAssertEqual(SmartPinboardEngine.verdict(rule([.init(.pattern, "(a+)+$")]), clip("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab")), .riskyPattern)
+        XCTAssertEqual(SmartPinboardEngine.problem(in: rule([.init(.pattern, "(a+)+$")])), SmartPinboardVerdict.riskyPattern.reason)
+        XCTAssertNil(SmartPinboardEngine.problem(in: rule([.init(.pattern, "^INV-[0-9]+$")])))
         XCTAssertEqual(SmartPinboardEngine.verdict(rule([.init(.pattern, String(repeating: "a", count: 300))]), clip("a")),
                        .invalidPattern)
         let email = rule([.init(.pattern, "[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", option: true)])

@@ -66,6 +66,7 @@
 - A timed pause of the clipboard ends at its time, also when the Mac slept in between, and no longer redraws the panel, the shelf and the Clipboard page every second until then.
 - A copied picture without any text is looked through once for the clipboard’s search, not four or five times.
 - A clipboard search by meaning compares faster, and lets go of its language models and up to 12 MB of numbers five minutes later. They stayed until AOM quit.
+- A Smart Rule refuses a pattern that could take forever, such as (a+)+$, and says why. Rules run on every copy, and one like it could freeze AOM.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

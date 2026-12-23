@@ -79,7 +79,7 @@ public struct SmartPinboardCandidate: Equatable, Sendable {
 }
 
 public enum SmartPinboardVerdict: Equatable, Sendable {
-    case matched, noMatch, off, secret, invalidPattern, tooLarge, empty
+    case matched, noMatch, off, secret, invalidPattern, riskyPattern, tooLarge, empty
 
     /// A short reason for the rule editor. Never contains the copy's text.
     public var reason: String {
@@ -89,6 +89,7 @@ public enum SmartPinboardVerdict: Equatable, Sendable {
         case .off: return "Rule is off"
         case .secret: return "Secret copies are never filed"
         case .invalidPattern: return "The pattern isn’t valid"
+        case .riskyPattern: return "The pattern repeats a repeat and could take forever"
         case .tooLarge: return "Too long to check against a pattern"
         case .empty: return "Add a condition"
         }
@@ -134,7 +135,8 @@ public enum SmartPinboardEngine {
     }
 
     /// What keeps a rule from working, for its editor: no condition, or a
-    /// pattern that is empty, too long or not a valid regular expression.
+    /// pattern that is empty, too long or not a valid regular expression, or
+    /// (9.2) one that could take forever: rules run on every copy.
     public static func problem(in rule: SmartPinboardRule) -> String? {
         if rule.conditions.isEmpty { return SmartPinboardVerdict.empty.reason }
         for condition in rule.conditions where condition.field == .pattern {
@@ -142,6 +144,7 @@ public enum SmartPinboardEngine {
             if pattern.isEmpty || pattern.count > maximumPatternLength || (try? NSRegularExpression(pattern: pattern)) == nil {
                 return SmartPinboardVerdict.invalidPattern.reason
             }
+            if AOMRegexCache.isRisky(pattern) { return SmartPinboardVerdict.riskyPattern.reason }
         }
         return nil
     }
@@ -163,6 +166,7 @@ public enum SmartPinboardEngine {
             guard !value.isEmpty, value.count <= maximumPatternLength,
                   let regex = try? NSRegularExpression(pattern: value, options: condition.option ? [.caseInsensitive] : [])
             else { return .invalidPattern }
+            guard !AOMRegexCache.isRisky(value) else { return .riskyPattern }
             guard let text = candidate.text else { return .noMatch }
             guard text.utf8.count <= maximumPatternTextBytes else { return .tooLarge }
             return result(regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil)
