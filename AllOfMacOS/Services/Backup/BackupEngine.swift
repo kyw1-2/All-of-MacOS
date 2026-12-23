@@ -176,6 +176,15 @@ enum BackupPlanner {
         return plan
     }
 
+    /// `problem` of each set that has one, away from the main thread (9.2,
+    /// re-review 10-43): it follows links on the disk, and the sheet asked for
+    /// every set each time the progress moved.
+    static func problems(in sets: [BackupSet]) async -> [UUID: String] {
+        var found: [UUID: String] = [:]
+        for set in sets { found[set.id] = problem(source: set.source, destination: set.destination) }
+        return found
+    }
+
     /// Why a set may not run, or nil. Paths are standardized first.
     static func problem(source: String, destination: String) -> String? {
         if source.isEmpty || destination.isEmpty { return "Choose a source and a destination." }

@@ -8,6 +8,8 @@ struct BackupSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editing: BackupSet?
     @State private var confirmingFirst: BackupSet?
+    /// Why a set can't run, looked up when the folders change.
+    @State private var problems: [UUID: String] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
@@ -43,6 +45,9 @@ struct BackupSheet: View {
         }
         .padding(AOMSpace.x5)
         .frame(width: 620)
+        .task(id: model.sets.map { [$0.id.uuidString, $0.source, $0.destination] }) {
+            problems = await BackupPlanner.problems(in: model.sets)
+        }
         .aomSheet(item: $editing) { set in
             BackupSetEditor(set: set) { saved in
                 model.store(saved)
@@ -93,7 +98,7 @@ struct BackupSheet: View {
                 Button("Back Up Now") {
                     if set.lastRun == nil { confirmingFirst = set } else { model.run(set.id) }
                 }
-                .disabled(model.running != nil || BackupPlanner.problem(source: set.source, destination: set.destination) != nil)
+                .disabled(model.running != nil || problems[set.id] != nil)
                 AOMIconMenu(label: "More for \(set.name)") {
                     Button("Edit…") { editing = set }
                     Button("Show Destination") { NSWorkspace.shared.open(URL(fileURLWithPath: set.destination)) }
@@ -110,9 +115,12 @@ private struct BackupSetEditor: View {
     @State var set: BackupSet
     let save: (BackupSet) -> Void
     let cancel: () -> Void
+    /// What `BackupPlanner` said of the two folders it was asked about.
+    @State private var checked: (folders: [String], problem: String?)?
 
     var body: some View {
-        let problem = BackupPlanner.problem(source: set.source, destination: set.destination)
+        let folders = [set.source, set.destination]
+        let problem = checked?.folders == folders ? checked?.problem : nil
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             Text("Backup Set").font(AOMFont.headline)
             Form {
@@ -131,11 +139,16 @@ private struct BackupSetEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Save") { save(set) }.aomPrimaryButton().keyboardShortcut(.defaultAction).disabled(problem != nil || set.name.isEmpty)
+                Button("Save") { save(set) }.aomPrimaryButton().keyboardShortcut(.defaultAction)
+                    .disabled(checked?.folders != folders || problem != nil || set.name.isEmpty)
             }
         }
         .padding(AOMSpace.x5)
         .frame(width: 520)
+        .task(id: folders) {
+            let problem = await BackupPlanner.problems(in: [set])[set.id]
+            if !Task.isCancelled { checked = (folders, problem) }
+        }
     }
 
     private func folderRow(_ title: String, path: Binding<String>) -> some View {
