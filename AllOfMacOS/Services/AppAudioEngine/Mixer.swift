@@ -115,24 +115,34 @@ nonisolated enum Mixer {
             // route (`beginRender`).
             box.overdriveProcessor.process(left: box.left, right: box.right, frames: count,
                                            multiplier: box.renderOverdrive)
+            let left = box.left, right = box.right
             for index in 0..<count {
-                let frame = offset + index
                 // Preserve peaks until the linked limiter on the final summing bus.
-                let l = box.left[index].isFinite ? box.left[index] : 0
-                let r = box.right[index].isFinite ? box.right[index] : 0
-                peak = max(peak, max(abs(l), abs(r)))
-                var channel = 0
-                for buffer in outputs {
-                    let width = Int(buffer.mNumberChannels)
-                    if width > 0, let data = buffer.mData?.assumingMemoryBound(to: Float.self),
-                       frame < Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * width) {
-                        for slot in 0..<width {
-                            let target = channel + slot
-                            data[frame * width + slot] = outputChannels == 1 ? (l + r) * 0.5
-                                : (target == box.leftOutputChannel ? l : (target == box.rightOutputChannel ? r : 0))
-                        }
+                if !left[index].isFinite { left[index] = 0 }
+                if !right[index].isFinite { right[index] = 0 }
+                peak = max(peak, max(abs(left[index]), abs(right[index])))
+            }
+            // 9.2: one channel after the other. How long each buffer is was
+            // worked out for every frame, with a division, and each channel
+            // asked for every frame whose it is.
+            var channel = 0
+            for buffer in outputs {
+                let width = Int(buffer.mNumberChannels)
+                defer { channel += width }
+                guard width > 0, let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                let room = min(count, Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * width) - offset)
+                guard room > 0 else { continue }
+                let start = data + offset * width
+                for slot in 0..<width {
+                    let to = start + slot
+                    if outputChannels == 1 {
+                        for index in 0..<room { to[index * width] = (left[index] + right[index]) * 0.5 }
+                    } else if channel + slot == box.leftOutputChannel {
+                        for index in 0..<room { to[index * width] = left[index] }
+                    } else if channel + slot == box.rightOutputChannel {
+                        for index in 0..<room { to[index * width] = right[index] }
                     }
-                    channel += width
+                    // Any other channel is silent already.
                 }
             }
             offset += count
