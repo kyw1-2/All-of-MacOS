@@ -3,6 +3,8 @@ import SwiftUI
 
 struct LiveTouchView: View {
     @ObservedObject private var touchState = LiveTouchState.shared
+    @State private var isSeen = false
+    @State private var isReading = false
     // The drawer and its detached window both provide the app accent.
     // Touch rendering must not require the main window's environment object.
 
@@ -93,14 +95,21 @@ struct LiveTouchView: View {
             }
         }
         .aspectRatio(1.4, contentMode: .fit)
-        .onAppear { touchState.visualizerCount += 1 }
-        .onDisappear {
-            touchState.visualizerCount = max(0, touchState.visualizerCount - 1)
-            if touchState.visualizerCount == 0 { touchState.present([], pressed: false, visible: false) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-            touchState.present([], pressed: false, visible: false)
-        }
+        // 9.2: while it can be seen. A main window that is closed goes on
+        // living, and each frame of a finger that moved the pointer came to
+        // the main thread to be drawn nowhere.
+        .aomOnPageVisibilityChange { isSeen = $0; read($0 && NSApp.isActive) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in read(false) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in read(isSeen) }
+        .onDisappear { read(false) }
+    }
+
+    /// Counts this display among those the touches are read for, or not.
+    private func read(_ reads: Bool) {
+        guard reads != isReading else { return }
+        isReading = reads
+        touchState.visualizerCount = max(0, touchState.visualizerCount + (reads ? 1 : -1))
+        if touchState.visualizerCount == 0 { touchState.present([], pressed: false, visible: false) }
     }
 }
 

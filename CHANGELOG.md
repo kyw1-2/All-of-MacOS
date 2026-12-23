@@ -140,6 +140,7 @@
 - An automation with a condition on the window’s title waits a fifth of a second at most for an app that hangs, not several seconds for each step.
 - AOM starts sooner: it waited for its trackpad database to be written anew at every launch, with what was in it already. The database is written when an automation changed.
 - The rings of a Focus round, a timer and a sign-in code are drawn once a second. Each second’s step, too small to see, was animated.
+- The Touch Visualizer reads the trackpad only while it can be seen and AOM is in front. With the main window closed every movement of the pointer was still read for it.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
