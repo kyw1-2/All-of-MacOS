@@ -109,20 +109,17 @@ extension ScrollIndicatorVisibility {
 /// No global preferences, method swizzling or wheel event interception.
 ///
 /// Performance: `NSWindow.didUpdateNotification` fires after *every* event
-/// (mouse move, hover, scroll, key). Walking whole view trees on each one made
-/// hover and scrolling in floating panels stall, so a refresh now covers only
-/// the window that posted, at most a few times per second, and skips
-/// non-activating panels — those own their scroll chrome via
-/// `NativeScrollChrome` already.
+/// (mouse move, hover, scroll, key), and the views of a window are many. They
+/// are looked through after a click or a key, which is what new lists come
+/// with, and not in non-activating panels — those own their scroll chrome via
+/// `NativeScrollChrome` already. 9.2 (re-review 13-12): moving the pointer had
+/// them looked through every second.
 @MainActor
 public final class AOMScrollChromePolicy {
     public static let shared = AOMScrollChromePolicy()
     private var notificationTokens: [NSObjectProtocol] = []
-    private let surfaces = NSMapTable<NSScrollView, Surface>(keyOptions: .weakMemory, valueOptions: .strongMemory)
-    private var pendingWindows: [ObjectIdentifier: (window: NSWindow, due: CFTimeInterval)] = [:]
-    private var lastRefresh: [ObjectIdentifier: CFTimeInterval] = [:]
-    private var flushScheduled = false
-    public static let minimumInterval: CFTimeInterval = 1.0
+    /// Windows being looked through, and those asked for again meanwhile.
+    private var looking = Set<ObjectIdentifier>(), asked = Set<ObjectIdentifier>()
 
     public func start() {
         guard notificationTokens.isEmpty else { return }
@@ -132,7 +129,7 @@ public final class AOMScrollChromePolicy {
                 MainActor.assumeIsolated {
                     guard let self, let window else { return }
                     if name == NSWindow.didBecomeKeyNotification { self.followUpdates(of: window) }
-                    self.scheduleRefresh(window)
+                    self.look(through: window)
                 }
             })
         }
@@ -158,8 +155,8 @@ public final class AOMScrollChromePolicy {
                                                              queue: .main) { [weak self] note in
             let window = note.object as? NSWindow
             MainActor.assumeIsolated {
-                guard let window, window.isKeyWindow else { return }
-                self?.scheduleRefresh(window)
+                guard let window, window.isKeyWindow, let type = NSApp.currentEvent?.type, type == .leftMouseUp || type == .keyDown else { return }
+                self?.look(through: window)
             }
         }
     }
@@ -172,38 +169,21 @@ public final class AOMScrollChromePolicy {
         return window.styleMask.contains(.titled)
     }
 
-    private func scheduleRefresh(_ window: NSWindow) {
+    /// A moment from now, when what was clicked has been drawn, and a second
+    /// after that for what took longer; once a second while it goes on.
+    private func look(through window: NSWindow) {
         guard Self.isManaged(window) else { return }
         let key = ObjectIdentifier(window)
-        guard pendingWindows[key] == nil else { return }
-        let now = CACurrentMediaTime()
-        let due = max(now, (lastRefresh[key] ?? 0) + Self.minimumInterval)
-        pendingWindows[key] = (window, due)
-        guard !flushScheduled else { return }
-        flushScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, due - now)) { [weak self] in
-            MainActor.assumeIsolated { self?.flush() }
-        }
-    }
-
-    private func flush() {
-        flushScheduled = false
-        let now = CACurrentMediaTime()
-        var nextDue: CFTimeInterval?
-        for (key, item) in pendingWindows {
-            if item.due <= now + 0.005 {
-                pendingWindows[key] = nil
-                lastRefresh[key] = now
-                refresh(item.window)
-            } else {
-                nextDue = min(nextDue ?? item.due, item.due)
+        asked.insert(key)
+        guard looking.insert(key).inserted else { return }
+        Task { [weak self, weak window] in
+            try? await Task.sleep(for: .milliseconds(100))
+            if let window { self?.refresh(window) }
+            while let self, self.asked.remove(key) != nil {
+                try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(200))
+                if let window { self.refresh(window) }
             }
-        }
-        if let nextDue {
-            flushScheduled = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, nextDue - now)) { [weak self] in
-                MainActor.assumeIsolated { self?.flush() }
-            }
+            self?.looking.remove(key)
         }
     }
 
@@ -212,12 +192,15 @@ public final class AOMScrollChromePolicy {
         attach(in: content)
     }
 
+    /// A scroll view keeps its own `Surface`, and takes it along when it goes.
     public func attach(in view: NSView) {
-        if let scroll = view as? NSScrollView, surfaces.object(forKey: scroll) == nil {
-            surfaces.setObject(Surface(scroll), forKey: scroll)
+        if let scroll = view as? NSScrollView, objc_getAssociatedObject(scroll, &Self.surfaceKey) == nil {
+            objc_setAssociatedObject(scroll, &Self.surfaceKey, Surface(scroll), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         }
         for child in view.subviews { attach(in: child) }
     }
+
+    private static var surfaceKey: UInt8 = 0
 
     @MainActor
     private final class Surface {
