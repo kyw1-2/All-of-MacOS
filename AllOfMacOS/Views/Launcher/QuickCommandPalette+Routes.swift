@@ -89,6 +89,10 @@ extension QuickCommandPalette {
             sendingClip = nil
         case .soundDevices:
             screens.clearSound()
+        case .browserTabs:
+            screens.clearBrowserTabs()
+        case .menuBarItems:
+            screens.clearMenuBarItems()
         case .confirm:
             confirmation = nil
         case .clipboardDiff:

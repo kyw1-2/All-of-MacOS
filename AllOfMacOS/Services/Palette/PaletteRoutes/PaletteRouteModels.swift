@@ -285,26 +285,48 @@ final class PaletteRouteModels: ObservableObject {
 
     func clearSound() { soundTicket &+= 1; sound = nil }
 
+    // Tabs and menu bar items: read when the screen opens, let go when it closes.
+
+    private var tabsTask: Task<Void, Never>?
+    private var menuBarTask: Task<Void, Never>?
+
     func loadBrowserTabs() {
-        browserTabs = nil
-        Task { [weak self] in
+        clearBrowserTabs()
+        tabsTask = Task { [weak self] in
             let scan = await PaletteBrowserTabs.scan()
-            self?.browserTabs = scan
+            guard let self, !Task.isCancelled else { return }
+            self.browserTabs = scan
         }
     }
 
+    func clearBrowserTabs() {
+        tabsTask?.cancel()
+        tabsTask = nil
+        if browserTabs != nil { browserTabs = nil }
+    }
+
     func loadMenuBarItems() {
-        Task { [weak self] in
+        clearMenuBarItems()
+        menuBarTask = Task { [weak self] in
             let items = await PaletteMenuBarItems.scan()
-            self?.menuBarItems = items
+            guard let self, !Task.isCancelled else { return }
+            self.menuBarItems = items
         }
+    }
+
+    func clearMenuBarItems() {
+        menuBarTask?.cancel()
+        menuBarTask = nil
+        if menuBarItems != nil { menuBarItems = nil }
     }
 
     func end() {
         watchApps(false)
         watchProcesses(false)
         endUninstall()
-        sound = nil
+        clearSound()
+        clearBrowserTabs()
+        clearMenuBarItems()
         notice = nil
     }
 }
