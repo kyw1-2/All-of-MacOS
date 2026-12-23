@@ -25,6 +25,20 @@ public enum FileTools {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
+    static let edge = 64 * 1024
+
+    /// The hash of a file's first and last 64 KB.
+    public static func edgeHash(fileAt url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        if let start = try handle.read(upToCount: edge) { hasher.update(data: start) }
+        let size = try handle.seekToEnd()
+        try handle.seek(toOffset: size > UInt64(edge) ? size - UInt64(edge) : 0)
+        if let end = try handle.read(upToCount: edge) { hasher.update(data: end) }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     /// A 64-character hex SHA-256 found in the text, for "matches the
     /// clipboard" checks after hashing a download.
     public static func expectedHash(in text: String?) -> String? {
@@ -152,11 +166,15 @@ public enum FileTools {
 
     /// The scan: groups as `duplicateGroups`, with each copy's fingerprint
     /// read before and after its hash, so a file that changed while it was
-    /// read is left out of its set.
+    /// read is left out of its set. 9.2: the ends of the large files are
+    /// compared first. Two videos of one size were both read to their end.
     public static func duplicateSets(_ files: [SizedFile], fingerprint: (URL) -> Fingerprint? = FileTools.fingerprint,
+                              edges: (URL) throws -> String = { try FileTools.edgeHash(fileAt: $0) },
+                              isCancelled: () -> Bool = { false },
                               hash: (URL) throws -> String) -> [DuplicateSet] {
         var seen: [URL: (Fingerprint, String)] = [:]
-        let groups = duplicateGroups(files) { url in
+        let groups = duplicateGroups(alike(files, edges: edges, isCancelled: isCancelled)) { url in
+            if isCancelled() { throw CancellationError() }
             guard let before = fingerprint(url) else { throw CocoaError(.fileNoSuchFile) }
             let digest = try hash(url)
             guard fingerprint(url) == before else { throw CocoaError(.fileReadUnknown) }
@@ -168,6 +186,21 @@ public enum FileTools {
             guard members.count == group.count, let digest = group.first.flatMap({ seen[$0.url]?.1 }) else { return nil }
             return DuplicateSet(hash: digest, members: members)
         }
+    }
+
+    /// The files that share their size with another and, when they are large,
+    /// their first and last 64 KB too: the only ones that can be duplicates.
+    static func alike(_ files: [SizedFile], edges: (URL) throws -> String, isCancelled: () -> Bool = { false }) -> [SizedFile] {
+        var groups: [String: [SizedFile]] = [:]
+        for (size, sameSize) in Dictionary(grouping: files.filter { $0.size > 0 }, by: \.size) where sameSize.count > 1 {
+            for file in sameSize {
+                if isCancelled() { return [] }
+                guard size > Int64(4 * edge) else { groups["\(size)", default: []].append(file); continue }
+                guard let ends = try? edges(file.url) else { continue }
+                groups["\(size) \(ends)", default: []].append(file)
+            }
+        }
+        return groups.values.filter { $0.count > 1 }.flatMap { $0 }
     }
 
     /// Review rows of the sets (the same rows `duplicateCandidates` makes).

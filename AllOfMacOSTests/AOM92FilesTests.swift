@@ -263,4 +263,26 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertLessThan(cut.items.count, 2)
         XCTAssertEqual(asked, 3, "it ends at the next item")
     }
+
+    func testOnlyFilesWithTheSameEndsAreReadInFull() throws {
+        let folder = try folder()
+        let size = 600_000
+        var other = Data(repeating: 1, count: size)
+        other[size - 1] = 2
+        var middle = Data(repeating: 1, count: size)
+        middle[size / 2] = 3
+        for (name, data) in [("a", Data(repeating: 1, count: size)), ("b", Data(repeating: 1, count: size)), ("end", other), ("middle", middle),
+                             ("small1", Data("xy".utf8)), ("small2", Data("xy".utf8)), ("alone", Data("xyz".utf8))] {
+            try data.write(to: folder.appendingPathComponent(name))
+        }
+        let files = FileTools.sizedFiles(in: folder, minimumBytes: 1)
+        var read: [String] = []
+        let sets = FileTools.duplicateSets(files) { url in
+            read.append(url.lastPathComponent)
+            return try FileTools.sha256Hex(fileAt: url)
+        }
+        XCTAssertEqual(read.sorted(), ["a", "b", "middle", "small1", "small2"])
+        XCTAssertEqual(sets.map { Set($0.members.map(\.url.lastPathComponent)) }, [["a", "b"], ["small1", "small2"]])
+        XCTAssertTrue(FileTools.duplicateSets(files, isCancelled: { true }) { _ in XCTFail("nothing is read"); return "" }.isEmpty)
+    }
 }

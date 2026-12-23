@@ -405,6 +405,8 @@ final class SystemToolsModel: ObservableObject {
                 self.running.remove(id)
                 switch outcome {
                 case .success(let value): done(value)
+                // Stopped by the person: there is nothing to report.
+                case .failure(is CancellationError): break
                 case .failure(let error): self.fail(id, error)
                 }
             }
@@ -1148,11 +1150,17 @@ final class SystemToolsModel: ObservableObject {
     /// Called by the Free Up Space sheet when the sidebar's choice changes.
     func selectCleanup(_ scan: CleanupScan) {
         guard scan != cleanupScan else { return }
+        stopCleanup()
         cleanupScan = scan
         cleanupReview = nil
         storageMap?.cancel()
         storageMap = nil
     }
+
+    /// Ends a search for duplicates that nobody waits for any more (9.2: it
+    /// read every candidate to its end, with the sheet closed).
+    func stopCleanup() { cleanupStop.set() }
+    private var cleanupStop = AOMCancelFlag()
 
     /// Starts one scan of the Free Up Space sheet.
     func startCleanup(_ scan: CleanupScan) {
@@ -1346,8 +1354,13 @@ final class SystemToolsModel: ObservableObject {
 
     private func duplicates(minimum: Int64, in folder: URL) {
         toast = "Looking for duplicates in \(folder.lastPathComponent)…"
+        let stop = AOMCancelFlag()
+        cleanupStop = stop
         scanInBackground({ () -> (sets: [FileTools.DuplicateSet], items: [CleanupCandidate], preselected: Set<String>, wasted: Int64) in
-            let sets = FileTools.duplicateSets(FileTools.sizedFiles(in: folder, minimumBytes: minimum)) { try FileTools.sha256Hex(fileAt: $0) }
+            let isCancelled = { stop.isSet }
+            let files = FileTools.sizedFiles(in: folder, minimumBytes: minimum, isCancelled: isCancelled)
+            let sets = FileTools.duplicateSets(files, isCancelled: isCancelled) { try FileTools.sha256Hex(fileAt: $0, isCancelled: isCancelled) }
+            if stop.isSet { throw CancellationError() }
             let rows = FileTools.duplicateCandidates(sets)
             let wasted = sets.reduce(Int64(0)) { $0 + ($1.members.first?.fingerprint.size ?? 0) * Int64($1.members.count - 1) }
             return (sets, rows.items, rows.preselected, wasted)
