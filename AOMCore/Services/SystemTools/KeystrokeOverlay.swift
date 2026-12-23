@@ -182,12 +182,14 @@ public final class KeystrokeOverlay: ObservableObject {
         panel.orderFrontRegardless()
         // Secure Input may start in the same app and withhold every subsequent
         // key. Check only while content is visible, never while the HUD is idle.
+        // 9.2 (re-review 12-34): four times a second, not eight; each key checks too.
         if privacyTimer == nil {
-            let timer = Timer(timeInterval: 0.125, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
                     if IsSecureEventInputEnabled() { self?.clearPresentation() }
                 }
             }
+            timer.tolerance = 0.05
             RunLoop.main.add(timer, forMode: .common)
             privacyTimer = timer
         }
