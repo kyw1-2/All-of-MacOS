@@ -96,6 +96,11 @@ final class DrawingGestureMonitor {
             self?.process(event)
         }
     }
+    /// A place on the screen as the shapes count it. 9.2: theirs grow
+    /// downwards and the screen's upwards, so Up matched Down, Down matched
+    /// Up, and of the rest only Left and Right were recognized.
+    static func sample(at point: CGPoint) -> DrawingPoint { DrawingPoint(x: Double(point.x), y: -Double(point.y)) }
+
     private func reset() {
         path.removeAll(keepingCapacity: true); started = nil; startedApp = nil; drawing = false
     }
@@ -111,20 +116,20 @@ final class DrawingGestureMonitor {
             startedApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             drawing = true
             let point = NSEvent.mouseLocation
-            path.append(DrawingPoint(x: Double(point.x), y: Double(point.y)))
+            path.append(Self.sample(at: point))
         case .leftMouseDragged:
             guard drawing else { return }
             guard active, startedApp == NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { reset(); return }
             guard path.count < maxPoints else { return }
             let point = NSEvent.mouseLocation
-            path.append(DrawingPoint(x: Double(point.x), y: Double(point.y)))
+            path.append(Self.sample(at: point))
         case .leftMouseUp:
             defer { reset() }
             guard drawing, active, let origin = started,
                   startedApp == NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
                   path.count >= 8 else { return }
             let last = NSEvent.mouseLocation
-            path.append(DrawingPoint(x: Double(last.x), y: Double(last.y)))
+            path.append(Self.sample(at: last))
             let minX = path.map(\.x).min() ?? 0, maxX = path.map(\.x).max() ?? 0
             let minY = path.map(\.y).min() ?? 0, maxY = path.map(\.y).max() ?? 0
             guard hypot(maxX-minX,maxY-minY) >= 35, hypot(Double(last.x-origin.x), Double(last.y-origin.y)) >= 0 else { return }

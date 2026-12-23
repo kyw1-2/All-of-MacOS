@@ -22,6 +22,7 @@
 **Keys**
 
 - Running a numbered launcher row is ⌥1–⌥9 (hold ⌥ to see the numbers), and choosing Class, Build or Everyday in the main window is ⌃⌥1–⌃⌥3. Both used ⌃1–⌃9, which macOS keeps for "Switch to Desktop"; with those on, they never reached AOM.
+- Drawing gestures recognize every shape again. The screen counts up and the shapes count down, so drawing up ran Down, and L, Z, M, Check, Circle and Rectangle were never recognized.
 
 **Captures**
 
