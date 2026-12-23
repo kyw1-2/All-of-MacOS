@@ -79,4 +79,44 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertEqual(models.first?.title, known.title)
         XCTAssertEqual(AOMAIConfig.models(from: Data("[]".utf8), for: .anthropic).map(\.id), AOMAIProvider.anthropic.suggestedModels.map(\.id))
     }
+
+    /// Re-review 06-2: an answer read as it grows is the answer read at once.
+    func testAGrowingAnswerReadsTheSame() {
+        let answer = """
+        # Title
+        First words
+        and more **bold** ones.
+
+        - one
+        - two
+          goes on
+        1. first
+
+        > quoted
+        > twice
+
+        ```swift
+        let a = 1
+
+        let b = 2
+        ```
+        | a | b |
+        |---|---|
+        | 한글 | 2 |
+        ---
+
+           \u{20}
+        Last line, still coming
+        """
+        let bytes = Array(answer.utf8)
+        for step in [1, 7, 40] {
+            let reader = AOMMarkdownReader()
+            for end in stride(from: 0, through: bytes.count + step - 1, by: step) {
+                // A letter cut in half never reaches the screen.
+                guard let part = String(bytes: bytes.prefix(end), encoding: .utf8) else { continue }
+                XCTAssertEqual(reader.blocks(of: part), AOMMarkdown.parse(part), "\(step) bytes at a time, after \(end)")
+            }
+            XCTAssertEqual(reader.blocks(of: "Another answer\n\nwith two parts"), [.paragraph("Another answer"), .paragraph("with two parts")])
+        }
+    }
 }

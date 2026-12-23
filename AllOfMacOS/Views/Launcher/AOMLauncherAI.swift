@@ -22,7 +22,14 @@ enum AOMMarkdown {
 
     /// Pure: Markdown split into blocks. An unclosed code fence (the answer
     /// is still streaming) runs to the end.
-    static func parse(_ text: String) -> [Block] {
+    static func parse(_ text: String) -> [Block] { read(text[...]).blocks }
+
+    /// The blocks, how many of them an empty line outside a code fence has
+    /// closed, and where the text after that line starts: more text changes
+    /// only what follows it.
+    static func read(_ text: Substring) -> (blocks: [Block], settled: Int, rest: String.Index) {
+        var settled = 0
+        var rest = text.startIndex
         var blocks: [Block] = []
         var paragraph: [String] = []
         var listItems: [String] = []
@@ -45,7 +52,8 @@ enum AOMMarkdown {
         }
         func flushAll() { flushParagraph(); flushList(); flushQuote(); flushTable() }
 
-        for raw in text.components(separatedBy: "\n") {
+        for piece in text.utf8.split(separator: 0x0A, omittingEmptySubsequences: false) {
+            let raw = String(Substring(piece))
             let line = raw.trimmingCharacters(in: .whitespaces)
             if code != nil {
                 if line.hasPrefix("```"), let open = code {
@@ -61,7 +69,12 @@ enum AOMMarkdown {
                 code = (String(line.dropFirst(3)).trimmingCharacters(in: .whitespaces), [])
                 continue
             }
-            if line.isEmpty { flushAll(); continue }
+            if line.isEmpty {
+                flushAll()
+                // The last line may still get its words.
+                if piece.endIndex < text.endIndex { (settled, rest) = (blocks.count, text.utf8.index(after: piece.endIndex)) }
+                continue
+            }
             if line.hasPrefix("|"), line.hasSuffix("|"), line.count > 1 {
                 flushParagraph(); flushList(); flushQuote()
                 let cells = line.dropFirst().dropLast().split(separator: "|", omittingEmptySubsequences: false)
@@ -107,7 +120,7 @@ enum AOMMarkdown {
         }
         if let open = code { blocks.append(.code(language: open.language, text: open.lines.joined(separator: "\n"))) }
         flushAll()
-        return blocks
+        return (blocks, settled, rest)
     }
 
     private static func headingLevel(_ line: String) -> Int? {
@@ -143,24 +156,51 @@ enum AOMMarkdown {
     }
 }
 
+/// Reads an answer as it grows: what an empty line has closed is kept, and
+/// only the text after it is read again (9.2, re-review 06-2: each update read
+/// the whole answer from its first word).
+final class AOMMarkdownReader {
+    private var settled: [AOMMarkdown.Block] = []
+    private var known = ""
+
+    func blocks(of text: String) -> [AOMMarkdown.Block] {
+        if !text.utf8.starts(with: known.utf8) { (settled, known) = ([], "") }
+        let new = text[text.utf8.index(text.startIndex, offsetBy: known.utf8.count)...]
+        let (blocks, closed, rest) = AOMMarkdown.read(new)
+        if rest > new.startIndex {
+            settled += blocks.prefix(closed)
+            known = String(text[..<rest])
+        }
+        return settled + blocks.dropFirst(closed)
+    }
+}
+
 struct AOMMarkdownView: View {
     let text: String
     var fontSize: CGFloat = 13.5
     var streaming = false
+    @State private var reader = AOMMarkdownReader()
 
     var body: some View {
-        let blocks = AOMMarkdown.parse(text)
+        let blocks = reader.blocks(of: text)
         VStack(alignment: .leading, spacing: 9) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(for: block, isLast: index == blocks.count - 1)
+                AOMMarkdownBlockView(block: block, fontSize: fontSize, caret: streaming && index == blocks.count - 1).equatable()
             }
         }
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    @ViewBuilder
-    private func view(for block: AOMMarkdown.Block, isLast: Bool) -> some View {
+/// Equal to the one before it: its words aren't read for bold and links again.
+private struct AOMMarkdownBlockView: View, Equatable {
+    let block: AOMMarkdown.Block
+    let fontSize: CGFloat
+    /// The end of an answer that is still coming.
+    let caret: Bool
+
+    var body: some View {
         switch block {
         case .heading(let level, let title):
             Text(AOMMarkdown.inline(title))
@@ -168,7 +208,7 @@ struct AOMMarkdownView: View {
                 .foregroundStyle(AOMCraftColor.ink)
                 .padding(.top, 2)
         case .paragraph(let body):
-            paragraph(body, caret: streaming && isLast)
+            paragraph(body)
         case .list(let ordered, let items):
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
@@ -208,7 +248,7 @@ struct AOMMarkdownView: View {
         }
     }
 
-    private func paragraph(_ body: String, caret: Bool) -> some View {
+    private func paragraph(_ body: String) -> some View {
         var string = AOMMarkdown.inline(body)
         if caret {
             var mark = AttributedString(" ▍")
@@ -431,7 +471,8 @@ struct AOMAITranscriptView: View {
             ScrollView { AOMOverlayScrollers {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(chat.messages) { message in
-                        messageView(message).id(message.id)
+                        AOMAIMessageView(message: message, model: chat.model, isStreaming: chat.isRunning && message.id == chat.messages.last?.id,
+                                         fontSize: fontSize, onCopy: onCopy).equatable()
                     }
                     Color.clear.frame(height: 1).id("ai.bottom")
                 }
@@ -444,9 +485,23 @@ struct AOMAITranscriptView: View {
             .onAppear { proxy.scrollTo("ai.bottom", anchor: .bottom) }
         }
     }
+}
 
-    @ViewBuilder
-    private func messageView(_ message: PaletteAIChat.Message) -> some View {
+/// One question or answer. The earlier ones stay as they are drawn while the
+/// last one grows.
+private struct AOMAIMessageView: View, Equatable {
+    let message: PaletteAIChat.Message
+    /// The model chosen now, for an answer saved without its own.
+    let model: AOMAIModelRef
+    let isStreaming: Bool
+    let fontSize: CGFloat
+    let onCopy: ((String) -> Void)?
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.message == rhs.message && lhs.model == rhs.model && lhs.isStreaming == rhs.isStreaming && lhs.fontSize == rhs.fontSize
+    }
+
+    var body: some View {
         switch message.role {
         case .user:
             HStack(alignment: .top, spacing: 10) {
@@ -476,14 +531,14 @@ struct AOMAITranscriptView: View {
         case .assistant:
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    AOMAIProviderGlyph(provider: chat.model.provider, size: 16)
-                    Text(message.model ?? chat.model.title)
+                    AOMAIProviderGlyph(provider: model.provider, size: 16)
+                    Text(message.model ?? model.title)
                         .aomText(AOMFont.caption.weight(.semibold), AOMCraftColor.inkSecondary)
-                    if isStreaming(message) {
+                    if isStreaming {
                         ProgressView().controlSize(.mini)
                     }
                     Spacer(minLength: 0)
-                    if !message.text.isEmpty, !isStreaming(message) {
+                    if !message.text.isEmpty, !isStreaming {
                         Button {
                             if let onCopy { onCopy(message.text) } else {
                                 AOMPlainText.write(message.text)
@@ -501,13 +556,13 @@ struct AOMAITranscriptView: View {
                 if message.text.isEmpty {
                     AOMThinkingDots(label: message.thinking ? "Thinking…" : "Writing…")
                 } else {
-                    AOMMarkdownView(text: message.text, fontSize: fontSize, streaming: isStreaming(message))
+                    AOMMarkdownView(text: message.text, fontSize: fontSize, streaming: isStreaming)
                 }
                 if let notice = message.notice {
                     Label(notice, systemImage: "info.circle")
                         .aomText(AOMFont.caption, AOMCraftColor.inkSecondary)
                 }
-                if let receipt = message.receipt, !isStreaming(message) || !receipt.used.isEmpty {
+                if let receipt = message.receipt, !isStreaming || !receipt.used.isEmpty {
                     AOMAIReceiptLine(receipt: receipt)
                 }
             }
@@ -523,10 +578,6 @@ struct AOMAITranscriptView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(AOMColor.danger.opacity(0.09), in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
         }
-    }
-
-    private func isStreaming(_ message: PaletteAIChat.Message) -> Bool {
-        chat.isRunning && message.id == chat.messages.last?.id
     }
 }
 

@@ -415,8 +415,8 @@ final class PaletteAIChat: ObservableObject {
     private func flushSoon() {
         guard !flushScheduled else { return }
         flushScheduled = true
-        // About one screen update per frame however fast tokens arrive.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+        // As often as words can be followed, however fast tokens arrive.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { [weak self] in
             MainActor.assumeIsolated { self?.flush() }
         }
     }
