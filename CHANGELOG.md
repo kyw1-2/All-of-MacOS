@@ -130,6 +130,7 @@
 - Recent Downloads in the menu bar menu opens at once, however many files the folder holds, and fills in what is new a moment later.
 - With Shake to Open on, selecting text or moving a window costs AOM next to nothing: a drag is followed only once it carries something.
 - Changing the Drop Shelf writes its shelves away from the main thread, and several quick changes as one.
+- Dragging many pictures from Safari or Photos onto the Drop Shelf puts them there in groups as they arrive, instead of going through the whole shelf and saving it for each one.
 
 **Lighter**
 

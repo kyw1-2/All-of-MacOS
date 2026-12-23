@@ -157,10 +157,11 @@ public final class FilesShelfStore: ObservableObject {
         commit()
     }
 
-    /// Another shelf than `shelfID` names the file at `path`.
+    /// Another shelf than `shelfID` names the file at `path`. (An item's path is
+    /// its key: `add` and `relocate` store that.)
     public func isReferenced(_ path: String, outside shelfID: UUID) -> Bool {
         let key = FilesPath.key(path)
-        return library.shelves.contains { $0.id != shelfID && $0.items.contains { FilesPath.key($0.path) == key } }
+        return library.shelves.contains { $0.id != shelfID && $0.items.contains { $0.path == key } }
     }
 
     /// Pure: `name`, or "name 2", "name 3" when another shelf has it.
@@ -189,7 +190,9 @@ public final class FilesShelfStore: ObservableObject {
         var fresh: [FilesShelfItem] = []
         let date = now()
         // 7.3: one map instead of a search of the shelf per added file.
-        var known = Dictionary(library.shelves[index].items.map { (FilesPath.key($0.path), $0) }, uniquingKeysWith: { first, _ in first })
+        // 9.2 (re-review 10-28): by the paths as they are stored; each was looked
+        // up on the disk again for every file that arrived.
+        var known = Dictionary(library.shelves[index].items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         for url in urls where url.isFileURL {
             let key = FilesPath.key(url.path)
             if let existing = known[key] {
@@ -213,11 +216,11 @@ public final class FilesShelfStore: ObservableObject {
     public func copy(_ ids: Set<UUID>, from source: UUID? = nil, to target: UUID) -> [FilesShelfItem] {
         let originals = items(ids, in: source)
         guard !originals.isEmpty, shelf(target) != nil, target != (source ?? activeID) else { return [] }
-        let receivedPaths = Set(originals.filter(\.received).map { FilesPath.key($0.path) })
+        let receivedPaths = Set(originals.filter(\.received).map(\.path))
         let added = add(originals.map(\.url), to: target)
         // A received file stays "received" on every shelf that names it.
         if !receivedPaths.isEmpty, let index = index(of: target) {
-            for position in library.shelves[index].items.indices where receivedPaths.contains(FilesPath.key(library.shelves[index].items[position].path)) {
+            for position in library.shelves[index].items.indices where receivedPaths.contains(library.shelves[index].items[position].path) {
                 library.shelves[index].items[position].received = true
             }
             commit()
@@ -264,14 +267,14 @@ public final class FilesShelfStore: ObservableObject {
         var oldToNew: [String: String] = [:]
         for (id, url) in moves {
             guard let item = library.shelves.lazy.flatMap(\.items).first(where: { $0.id == id }) else { continue }
-            oldToNew[FilesPath.key(item.path)] = FilesPath.key(url.path)
+            oldToNew[item.path] = FilesPath.key(url.path)
         }
         guard !oldToNew.isEmpty else { return }
         let receivedFolder = FilesStorage.receivedFolder
         var changed = false
         for shelfIndex in library.shelves.indices {
             for position in library.shelves[shelfIndex].items.indices {
-                guard let new = oldToNew[FilesPath.key(library.shelves[shelfIndex].items[position].path)] else { continue }
+                guard let new = oldToNew[library.shelves[shelfIndex].items[position].path] else { continue }
                 library.shelves[shelfIndex].items[position].path = new
                 // Moved out of the Received folder, it is the person's file now (7.3).
                 if library.shelves[shelfIndex].items[position].received,

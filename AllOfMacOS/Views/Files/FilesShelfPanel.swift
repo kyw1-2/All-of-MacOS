@@ -371,30 +371,48 @@ final class FilesShelfPanelController: NSObject {
             promise.receivePromisedFiles(atDestination: destination, options: [:], operationQueue: queue) { url, error in
                 AOMMain.async {
                     let controller = FilesShelfPanelController.shared
-                    if let error {
-                        batch.failures.append(.init(url: url, reason: FilesFileActions.reason(error)))
-                    } else {
-                        batch.received.append(contentsOf: controller.store.add([url], received: true, to: shelfID).map(\.id))
-                    }
+                    if let error { batch.failures.append(.init(url: url, reason: FilesFileActions.reason(error))) } else { batch.arrived.append(url) }
                     batch.finished += 1
-                    guard !batch.gaveUp else { return }
-                    controller.showReceiveProgress()
-                    guard batch.finished >= batch.total else { return }
-                    if controller.store.activeID == shelfID {
-                        controller.model.selection = Set(batch.alreadyAdded + batch.received)
-                    } else {
-                        controller.model.selections[shelfID] = Set(batch.alreadyAdded + batch.received)
+                    if batch.finished >= batch.total {
+                        controller.takeIn(batch, to: shelfID)
+                    } else if !batch.isWaiting {
+                        batch.isWaiting = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            MainActor.assumeIsolated {
+                                batch.isWaiting = false
+                                controller.takeIn(batch, to: shelfID)
+                            }
+                        }
                     }
-                    if let failure = batch.failures.first {
-                        let others = batch.failures.count > 1 ? " (and \(batch.failures.count - 1) more)" : ""
-                        controller.model.show("Received \(batch.received.count) of \(batch.total). Couldn't receive “\(failure.url.lastPathComponent)”\(others) because \(failure.reason)", tone: .danger)
-                    }
-                    FilesActivityLog.shared.record("Received \(batch.received.count) of \(batch.total) promised files", tool: "Drop Shelf",
-                                                   files: controller.store.items(Set(batch.received), in: shelfID).map(\.url), failures: batch.failures)
                 }
             }
         }
         return true
+    }
+
+    /// Puts what has arrived on the shelf. 9.2 (re-review 10-28): files that come
+    /// within a fifth of a second go together. Each was a change of its own that
+    /// went through the whole shelf, drew it and saved it.
+    private func takeIn(_ batch: FilesReceiveBatch, to shelfID: UUID) {
+        if !batch.arrived.isEmpty {
+            batch.received += store.add(batch.arrived, received: true, to: shelfID).map(\.id)
+            batch.arrived = []
+        }
+        guard !batch.gaveUp, !batch.isDone else { return }
+        showReceiveProgress()
+        guard batch.finished >= batch.total else { return }
+        batch.isDone = true
+        if store.activeID == shelfID {
+            model.selection = Set(batch.alreadyAdded + batch.received)
+        } else {
+            model.selections[shelfID] = Set(batch.alreadyAdded + batch.received)
+        }
+        if let failure = batch.failures.first {
+            let others = batch.failures.count > 1 ? " (and \(batch.failures.count - 1) more)" : ""
+            model.show("Received \(batch.received.count) of \(batch.total). Couldn't receive “\(failure.url.lastPathComponent)”\(others) because \(failure.reason)", tone: .danger)
+        }
+        FilesActivityLog.shared.record("Received \(batch.received.count) of \(batch.total) promised files", tool: "Drop Shelf",
+                                       files: store.items(Set(batch.received), in: shelfID).map(\.url), failures: batch.failures)
     }
 
     // MARK: Actions (on the selection, or every item when nothing is selected)
@@ -1312,6 +1330,10 @@ final class FilesReceiveBatch {
     let total: Int
     let alreadyAdded: [UUID]
     var finished = 0
+    /// Here, and not on the shelf yet.
+    var arrived: [URL] = []
+    var isWaiting = false
+    var isDone = false
     var received: [UUID] = []
     var failures: [FilesTransfer.Failure] = []
     /// Waited too long; later files are added without touching the status row.
