@@ -86,16 +86,24 @@ final class DictationController: ObservableObject {
     private var globalMonitor: Any?
     private var lastFn: TimeInterval?
     private var fnHeld = false
+    private var fnWait: Task<Void, Never>?
     private var hotkey: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private var activationObserver: NSObjectProtocol?
     /// The input device changed (AirPods, a dock, sleep): AVAudioEngine stops and the recognizer hears silence.
     private var configurationObserver: NSObjectProtocol?
 
+    private var registered: DictationSettings.Shortcut?
+
+    /// Every setting that changes comes here. 9.2: the same shortcut stays
+    /// registered; it was taken away and registered again each time.
     func refreshShortcut() {
+        let shortcut = DictationSettings.shortcut
+        guard shortcut != registered || shortcut == .function else { return }
         unregisterShortcut()
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-        switch DictationSettings.shortcut {
+        registered = shortcut
+        switch shortcut {
         case .off: shortcutStatus = ""
         case .function:
             shortcutStatus = DictationSettings.systemDictationIsOff
@@ -122,6 +130,7 @@ final class DictationController: ObservableObject {
             let result = status == noErr ? RegisterEventHotKey(2, UInt32(controlKey | optionKey), id,
                                                                GetApplicationEventTarget(), 0, &hotkey) : status
             shortcutStatus = result == noErr ? "Hold ⌃⌥D to speak, then release to insert." : "Couldn’t register ⌃⌥D (\(result))."
+            if result != noErr { registered = nil }
         }
         refreshMonitors()
     }
@@ -129,6 +138,7 @@ final class DictationController: ObservableObject {
     private func unregisterShortcut() {
         if let hotkey { UnregisterEventHotKey(hotkey); self.hotkey = nil }
         if let handler { RemoveEventHandler(handler); self.handler = nil }
+        registered = nil
         lastFn = nil
         fnHeld = false
     }
@@ -137,8 +147,13 @@ final class DictationController: ObservableObject {
         if let localMonitor { NSEvent.removeMonitor(localMonitor); self.localMonitor = nil }
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor); self.globalMonitor = nil }
         let watchesFn = DictationSettings.shortcut == .function
-        guard watchesFn || id != nil else { return }
-        let mask: NSEvent.EventTypeMask = watchesFn ? [.keyDown, .flagsChanged] : .keyDown
+        // 9.2: keys while dictating, for Escape, and for a moment after an fn,
+        // which another key makes no double press of. Each key pressed in any
+        // app came to the main thread all day.
+        let watchesKeys = id != nil || lastFn != nil
+        guard watchesFn || watchesKeys else { return }
+        var mask: NSEvent.EventTypeMask = watchesFn ? .flagsChanged : []
+        if watchesKeys { mask.insert(.keyDown) }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
             MainActor.assumeIsolated {
                 self?.handle(type: event.type, code: event.keyCode, down: event.modifierFlags.contains(.function),
@@ -153,7 +168,7 @@ final class DictationController: ObservableObject {
 
     private func handle(type: NSEvent.EventType, code: UInt16, down: Bool, at time: TimeInterval) -> Bool {
         if type == .keyDown {
-            lastFn = nil
+            if lastFn != nil { endFnPress() }
             if code == 53, id != nil { cancel(); return true }
         }
         guard type == .flagsChanged, code == 63,
@@ -166,7 +181,22 @@ final class DictationController: ObservableObject {
             return start()
         }
         lastFn = time
+        refreshMonitors()
+        fnWait?.cancel()
+        fnWait = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { self?.endFnPress() }
+        }
         return false
+    }
+
+    /// One fn stayed one, or another key came: no need to hear of keys.
+    private func endFnPress() {
+        fnWait?.cancel()
+        fnWait = nil
+        lastFn = nil
+        // Not while the monitor that called this is still running.
+        AOMMain.async { [weak self] in self?.refreshMonitors() }
     }
 
     func authorize() async -> Bool {
