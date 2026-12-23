@@ -28,6 +28,7 @@
 - A recording with a background plays and exports with less work: the wallpaper and the shadow are drawn once, not for every frame.
 - A cut without effects exports straight to the encoder instead of drawing every frame first.
 - A recording with your voice and the Mac’s sound is ready sooner after Stop, and keeps the picture as it was recorded. Mixing the two encoded the whole video again.
+- A recording goes on while one of AOM’s menus is open or a slider is dragged. The picture stood still for as long.
 
 **Permissions**
 

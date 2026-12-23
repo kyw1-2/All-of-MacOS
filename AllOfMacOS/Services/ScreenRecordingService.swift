@@ -857,9 +857,11 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
 
     private func startCursorSampling() {
         stopCursorSampling()
-        cursorSampler = Timer.scheduledTimer(withTimeInterval: AOMCursorSampler.recordingSpacing, repeats: true) { [weak self] _ in
+        let sampler = Timer(timeInterval: AOMCursorSampler.recordingSpacing, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.sampleCursor() }
         }
+        RunLoop.main.add(sampler, forMode: .common)
+        cursorSampler = sampler
     }
     private func sampleCursor() {
         guard isRecording, !isPaused, let start = firstSampleTime else { return }
@@ -902,7 +904,10 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     private func stopCursorSampling() { cursorSampler?.invalidate(); cursorSampler = nil }
     private func startTimer() {
         stopTimer()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / Double(CaptureSettings.recordingFPS), repeats: true) { [weak self] _ in
+        // 9.2: in every mode of the run loop. A menu of AOM's, a slider or a
+        // scroll bar in use runs it in another one, and the movie stood still
+        // for as long, with the sound going on.
+        let frames = Timer(timeInterval: 1.0 / Double(CaptureSettings.recordingFPS), repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.isRecording, !self.isStopping, !self.isPaused else { return }
                 // A full disk or encoder failure used to stop writing silently
@@ -925,6 +930,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 }
             }
         }
+        RunLoop.main.add(frames, forMode: .common)
+        timer = frames
     }
     private func stopTimer() { timer?.invalidate(); timer = nil }
     private static func makeFallbackThumbnail(size: CGSize) -> CGImage {
