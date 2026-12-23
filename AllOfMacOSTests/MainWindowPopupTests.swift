@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import AOMCore
 
@@ -27,31 +28,35 @@ final class MainWindowPopupTests: XCTestCase {
             fromKeyEvent: false, keyWindowIsMain: false, hasKeyWindow: true, keyWindowIsPanel: true))
     }
 
-    func testALateActivationIsStillPutRight() {
-        XCTAssertGreaterThan(AOMOverlayActivation.lateActivationLimit, AOMOverlayActivation.settleDelays.last ?? 0)
+    // 9.2: AOM comes forward without its main window (AOMStandIn).
+
+    private func window(_ number: Int, of pid: pid_t, layer: Int = 0, alpha: Double = 1) -> [String: Any] {
+        [kCGWindowNumber as String: number, kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer, kCGWindowAlpha as String: alpha]
     }
 
-    // 8.15: the keys go back to the captured app as the card or editor closes.
-
-    func testTheKeysGoBackWhenTheClosingOverlayOrNothingHasThem() {
-        typealias A = AOMOverlayActivation
-        XCTAssertTrue(A.handsKeyboardBack(hasTarget: true, appIsActive: true, key: .closingWindow))
-        XCTAssertTrue(A.handsKeyboardBack(hasTarget: true, appIsActive: true, key: .none))
+    func testTheMainWindowIsTheOneInFrontOnlyIfNoOtherAppCoversIt() {
+        let menuBar = window(1, of: 1, layer: 25), safari = window(20, of: 2), own = window(30, of: 100), notes = window(40, of: 3)
+        XCTAssertNil(AOMStandIn.topWindow(in: [menuBar, safari, own, notes], of: 100), "open behind Safari")
+        XCTAssertEqual(AOMStandIn.topWindow(in: [menuBar, own, safari, notes], of: 100), 30)
+        XCTAssertNil(AOMStandIn.topWindow(in: [], of: 100))
     }
 
-    func testTheKeysStayWhileAnotherAOMWindowOrTheMainWindowIsInUse() {
-        typealias A = AOMOverlayActivation
-        XCTAssertFalse(A.handsKeyboardBack(hasTarget: true, appIsActive: true, key: .otherWindow), "the editor opened from the card")
-        XCTAssertFalse(A.handsKeyboardBack(hasTarget: true, appIsActive: true, key: .mainWindow))
-        XCTAssertFalse(A.handsKeyboardBack(hasTarget: true, appIsActive: false, key: .closingWindow), "already back")
-        XCTAssertFalse(A.handsKeyboardBack(hasTarget: false, appIsActive: true, key: .closingWindow), "AOM was in front first")
+    func testAPanelOrAWindowNobodySeesDoesNotCountAsInFront() {
+        let card = window(50, of: 100, layer: 3), clear = window(51, of: 100, alpha: 0), safari = window(20, of: 2)
+        XCTAssertNil(AOMStandIn.topWindow(in: [card, clear, safari], of: 100))
     }
 
-    func testTheMainWindowGoesBackUnlessThePersonChoseIt() {
+    func testTheKeysGoToTheAppWhoseWindowIsInFrontOfTheOthers() {
+        let own = window(30, of: 100), safari = window(20, of: 2), notes = window(40, of: 3)
+        XCTAssertEqual(AOMStandIn.ownerOfTopWindow(in: [own, safari, notes], except: 100), 2)
+        XCTAssertNil(AOMStandIn.ownerOfTopWindow(in: [own], except: 100), "only the desktop is left")
+    }
+
+    func testOpeningAOMAgainShowsTheMainWindowUnlessACaptureOrTheLauncherIsAtWork() {
         typealias A = AOMOverlayActivation
-        XCTAssertTrue(A.putsBackMainWindowOnKey(guarded: true, clickedInIt: false, explicitOpenSince: false))
-        XCTAssertFalse(A.putsBackMainWindowOnKey(guarded: true, clickedInIt: true, explicitOpenSince: false))
-        XCTAssertFalse(A.putsBackMainWindowOnKey(guarded: true, clickedInIt: false, explicitOpenSince: true))
-        XCTAssertFalse(A.putsBackMainWindowOnKey(guarded: false, clickedInIt: false, explicitOpenSince: false))
+        let now = Date()
+        XCTAssertTrue(A.shouldShowMainWindowOnReopen(overlayHasKeys: false, suppressUntil: .distantPast, now: now))
+        XCTAssertFalse(A.shouldShowMainWindowOnReopen(overlayHasKeys: true, suppressUntil: .distantPast, now: now))
+        XCTAssertFalse(A.shouldShowMainWindowOnReopen(overlayHasKeys: false, suppressUntil: now.addingTimeInterval(1), now: now))
     }
 }

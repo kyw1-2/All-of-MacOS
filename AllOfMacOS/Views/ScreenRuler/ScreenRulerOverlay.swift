@@ -101,23 +101,13 @@ final class ScreenRulerOverlayController {
         }
 
         // The panel takes the keys by itself (9.0-t); AOM comes forward only
-        // to hide the pointer, which the front app alone can do. Anything of
-        // AOM's that this brings back on screen is put away again.
+        // to hide the pointer, which the front app alone can do.
         previousFrontmost = SelectionOverlayFocusPolicy.frontmostOtherApp()
-        let visibleBefore = Set(NSApp.windows.filter(\.isVisible).map(ObjectIdentifier.init))
         if session.options.hidesCursor { AOMOverlayActivation.activateForOverlay() }
         let pointer = currentPointer()
         if let keyPanel = panels.first(where: { $0.rulerDisplay.contains(pointer) }) ?? panels.first {
             keyPanel.makeKey()
             keyPanel.makeFirstResponder(keyPanel.rulerView)
-        }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !self.didFinish else { return }
-            let ours = Set(self.panels.map(ObjectIdentifier.init))
-            for window in NSApp.windows where window.isVisible && !ours.contains(ObjectIdentifier(window))
-                && !visibleBefore.contains(ObjectIdentifier(window)) {
-                window.orderOut(nil)
-            }
         }
 
         installMonitors()

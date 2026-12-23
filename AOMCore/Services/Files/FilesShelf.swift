@@ -551,7 +551,8 @@ public enum FilesFileActions {
     public static func airDrop(_ urls: [URL]) -> Bool {
         guard !AOMUIPreview.isActive, let service = NSSharingService(named: .sendViaAirDrop),
               service.canPerform(withItems: urls) else { return false }
-        AOMOverlayActivation.activateForOverlay()
+        // AirDrop takes a moment to look around before its window comes.
+        AOMOverlayActivation.activateForOverlay(patience: 6)
         service.perform(withItems: urls)
         return true
     }

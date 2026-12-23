@@ -209,7 +209,7 @@ public enum CapturePrintController {
         } else {
             operation.run()
             active = nil
-            MainActor.assumeIsolated { AOMOverlayActivation.handKeyboardBack(closing: nil) }
+            MainActor.assumeIsolated { AOMStandIn.shared.giveBack() }
         }
     }
 

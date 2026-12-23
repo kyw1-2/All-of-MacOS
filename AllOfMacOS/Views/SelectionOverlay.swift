@@ -294,7 +294,7 @@ final class SelectionOverlayController {
             previousFrontmost = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.returnFocusDelay) {
                 guard Self.returnsFocusAfterCapture(
-                    keyWindowIsAOMs: NSApp.keyWindow.map { $0 !== AOMOverlayActivation.mainWindow && $0.isVisible } ?? false) else { return }
+                    keyWindowIsAOMs: AOMOverlayActivation.keyWindow.map { $0 !== AOMOverlayActivation.mainWindow } ?? false) else { return }
                 SelectionOverlayFocusPolicy.restore(previous)
             }
             // A successful capture requires one runloop turn for the selection

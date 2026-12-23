@@ -93,8 +93,12 @@ public enum AOMLauncher {
         if !PresetManager.isUIPreview && !PresetManager.isRunningTests {
             let path = FileManager.default.temporaryDirectory.appendingPathComponent("allofmacos-input-owner.lock").path
             guard let lease = SingleInstanceLease(path: path) else {
-                NSRunningApplication.runningApplications(withBundleIdentifier: AOMApp.bundleID)
-                    .first { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }?.activate(options: [])
+                // Opened again, not only brought forward: the running copy shows its window.
+                if let running = NSRunningApplication.runningApplications(withBundleIdentifier: AOMApp.bundleID)
+                    .first(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier })?.bundleURL {
+                    let open = try? Process.run(URL(fileURLWithPath: "/usr/bin/open"), arguments: ["--", running.path])
+                    open?.waitUntilExit()
+                }
                 return
             }
             instanceLease = lease
@@ -257,7 +261,7 @@ struct BackupSettingsView: View {
                         HStack(spacing: AOMSpace.x2) {
                             Button("Choose…") {
                                 let panel = AOMFilePicker.open(files: false, folders: true, createsFolders: true)
-                                if panel.runModal() == .OK, let url = panel.url {
+                                if AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url {
                                     setFolder(url)
                                 }
                             }
@@ -367,7 +371,7 @@ struct BackupSettingsView: View {
                                        message: "Choose a preset_backup_… JSON file in the current backup folder.",
                                        prompt: "Review")
         panel.resolvesAliases = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         guard let choice = listing.nominated(url, from: visit, current: PresetManager.configuredBackupDirectory) else {
             appState.presetOperationReporter("Backup Unavailable", "Choose an AOM backup in the current folder.", .failure)
             return
@@ -417,7 +421,7 @@ struct BackupSettingsView: View {
         alert.addButton(withTitle: "Restore Automations")
         if hasSettings { alert.addButton(withTitle: "Restore Automations and Settings") }
         alert.addButton(withTitle: "Cancel")
-        guard let confirmed = BackupFolderListing.confirmed(source, response: alert.runModal()),
+        guard let confirmed = BackupFolderListing.confirmed(source, response: AOMOverlayActivation.runModal(alert)),
               check(confirmed.url, from: visit, nominated: nominated) else { return }
         appState.restorePresetBackup(confirmed)
         refresh()

@@ -8,18 +8,6 @@ import XCTest
 final class AOM68Tests: XCTestCase {
     // MARK: Windows
 
-    func testTheWindowDirectlyAboveIsTheLastOtherAppNormalWindowListed() {
-        let own: pid_t = 100
-        let above: [[String: Any]] = [
-            [kCGWindowLayer as String: 25, kCGWindowOwnerPID as String: pid_t(1), kCGWindowNumber as String: CGWindowID(1)], // menu bar
-            [kCGWindowLayer as String: 0, kCGWindowOwnerPID as String: pid_t(2), kCGWindowNumber as String: CGWindowID(20)],  // Safari, front
-            [kCGWindowLayer as String: 0, kCGWindowOwnerPID as String: own, kCGWindowNumber as String: CGWindowID(30)],      // AOM's own
-            [kCGWindowLayer as String: 0, kCGWindowOwnerPID as String: pid_t(3), kCGWindowNumber as String: CGWindowID(40)],  // Notes, just above
-        ]
-        XCTAssertEqual(AOMOverlayActivation.windowDirectlyAbove(in: above, ownPID: own), 40)
-        XCTAssertNil(AOMOverlayActivation.windowDirectlyAbove(in: [], ownPID: own), "a front window stays in front")
-    }
-
     @MainActor
     func testTheMenuBarPanelOpensUnderItsIconInsideTheScreen() {
         let visible = CGRect(x: 0, y: 0, width: 1440, height: 875)

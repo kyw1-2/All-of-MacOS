@@ -38,7 +38,7 @@ LAUNCHER_STATES = ("launcher-results", "launcher-detail", "launcher-actions")
 LAUNCHER_PROBES = ("launcher-inactive",)
 DESIGN_LAUNCHER_STATES = ("launcher-actions-filter", "launcher-actions-hotkey", "launcher-actions-alias")
 HUD_PROBE = ("feedback-hud", "feedback-hud-textedit")
-# 9.0: a capture and the launcher over another app with the main window closed.
+# 9.2: everything that comes up over another app, AOM's main window open behind it and closed.
 OVERLAY_PROBE = ("overlay-raise",)
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"
 

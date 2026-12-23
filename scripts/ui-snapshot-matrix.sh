@@ -92,10 +92,10 @@ shot() { # name, extra args...
   # of its own.
   "$BIN" -NSTreatUnknownArgumentsAsOpen NO -NSApplicationCrashOnExceptions YES --aom-ui-preview "$pdir" --aom-preview-snapshot "$sdir" --aom-preview-snapshot-delay "${SNAPSHOT_DELAY:-7}" "$@" ${setting[@]+"${setting[@]}"} >/dev/null 2>"$sdir.err" &
   local pid=$!
-  for _ in $(seq 1 40); do
+  for _ in $(seq 1 $((${SNAPSHOT_DELAY:-7} + 33))); do
     sleep 1
     # Workspace may be written before the launcher. Do not kill the
-    # renderer on the first PNG; retain the same hard 40-second bound.
+    # renderer on the first PNG; retain the same hard bound.
     if [[ "$name" == launcher-quick-copy-* || "$name" == launcher-favorites-* ]]; then
       local pairs=0 file
       for file in "$sdir"/window-*.png; do
@@ -313,9 +313,11 @@ sys.exit(1)
 PY_LAUNCHER
 }
 
-# 9.0: the main window, closed, never shows for a capture, the launcher or an
-# overlay's activation, the app in front stays there for the first two, and the
-# window opens when it is asked for.
+# 9.2: with TextEdit over the open main window, and with that window closed, a
+# capture, the launcher, a question, a file picker, the editor, Settings and an
+# activation nothing follows never bring it forward; TextEdit stays the app in
+# front for the first two and has the keys again after every one; and the window
+# opens when it is asked for.
 check_overlay_raise() {
   python3 -I - "$OUT" "$1" <<'PY_RAISE' || echo "$1: the main window jumped up, or the overlay did not behave" >> "$OUT/failures.txt"
 import json, pathlib, sys
@@ -324,9 +326,11 @@ for path in sorted(pathlib.Path(sys.argv[1]).glob(sys.argv[2] + "-w*.json")):
     if not facts:
         continue
     print(sys.argv[2], json.dumps(facts, ensure_ascii=False, sort_keys=True))
-    ok = facts.get("end") == "done" and facts.get("jumps") == [] and facts.get("frontTaken") == [] and facts.get("looks", 0) > 60
-    ok = ok and all(facts.get(key) is True for key in ("closedAndVeiled", "captureHasTheKeys", "escEndsTheCapture",
-                                                       "launcher 1 open", "launcher 2 open", "opensOnPurpose"))
+    ok = facts.get("end") == "done" and facts.get("looks", 0) > 600
+    ok = ok and all(facts.get(key) == [] for key in ("jumps", "frontTaken", "notGivenBack"))
+    ok = ok and all(facts.get(key) is True for key in ("captureHasTheKeys", "escEndsTheCapture", "launcherHasTheKeys",
+                                                       "questionHasTheKeys", "answered", "pickerCancelled", "editorHasTheKeys",
+                                                       "settingsHasTheKeys", "opensOnPurpose", "closedAndVeiled", "opensAgain"))
     sys.exit(0 if ok else 1)
 print(sys.argv[2], "no record")
 sys.exit(1)
@@ -457,7 +461,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     if [ "$LIST_ONLY" != 1 ]; then check_launcher_inactive "launcher-inactive-${mode}"; fi
   fi
   if [ "$EXTRAS" != all ] && wants overlay-raise; then
-    SNAPSHOT_DELAY=15 shot "overlay-raise-${mode}" --aom-preview-overlay-raise
+    SNAPSHOT_DELAY=34 shot "overlay-raise-${mode}" --aom-preview-overlay-raise
     if [ "$LIST_ONLY" != 1 ]; then check_overlay_raise "overlay-raise-${mode}"; fi
   fi
   if [ "$EXTRAS" != all ]; then

@@ -394,13 +394,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 AOMOverlayActivation.registerMainWindow(window)
                 window.delegate = self
             }
+            // 9.2: from here on AOM comes forward without its main window.
+            MainActor.assumeIsolated { AOMStandIn.shared.install() }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
             // Isolated previews can be reviewed as the active app, so window
             // chrome, selection and glass render in their key-window state.
             if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-activate") {
                 NSApp.setActivationPolicy(.regular)
-                NSApp.activate(ignoringOtherApps: true)
-                mainWindow?.makeKeyAndOrderFront(nil)
+                showMainWindow()
             }
             // 7.10: `--aom-menubar-selftest <folder>` (real launches only).
             if !PresetManager.isUIPreview { MainActor.assumeIsolated { MenuBarSelfTest.runIfRequested() } }
@@ -690,8 +691,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         // 7.53: AOM decides alone. `true` let AppKit/SwiftUI run their own
         // reopen as well, which brought the main window up even when the
         // guard had just declined (a capture or overlay on screen).
-        guard AOMOverlayActivation.shouldHandleReopen(hasVisibleWindows: flag) else { return false }
-        let hadWindow = mainWindow != nil || NSApp.windows.contains { $0.canBecomeMain }
+        guard AOMOverlayActivation.shouldHandleReopen() else { return false }
+        let hadWindow = AOMOverlayActivation.mainWindow != nil
         showMainWindow()
         // Only with no window at all does SwiftUI make one.
         return !hadWindow
@@ -713,7 +714,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             let saved = try AudioEventLog.shared.save()
             NSWorkspace.shared.activateFileViewerSelecting([saved])
         } catch {
-            NSAlert(error: error).runModal()
+            AOMOverlayActivation.runModal(NSAlert(error: error))
         }
     }
     // MARK: - Menu Bar
@@ -1165,7 +1166,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     /// title (6.5: "Settings" never matched a localized "설정…").
     @objc func openSettingsWindow() {
         // Settings is a window of its own: the main window stays where it was.
-        AOMOverlayActivation.activateForOverlay()
+        // The first time takes a while.
+        AOMOverlayActivation.activateForOverlay(patience: 6)
         if let appMenu = NSApp.mainMenu?.item(at: 0)?.submenu,
            let item = appMenu.items.first(where: { $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command })
                ?? appMenu.items.first(where: { $0.title.contains("Settings") || $0.title.contains("Preferences") }),
@@ -1196,10 +1198,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     // MARK: - Window management
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        sender.orderOut(nil)
-        // 8.19: closed, it can no longer be raised into view by an overlay's
-        // activation; Open All of MacOS (showMainWindow) shows it again.
-        if sender === mainWindow { MainActor.assumeIsolated { AOMOverlayActivation.veilClosedMainWindow(sender) } }
+        MainActor.assumeIsolated {
+            // The app behind it gets the keys (9.2), not another window of
+            // AOM's from behind that app.
+            if sender === mainWindow { AOMStandIn.shared.mainWindowClosed() }
+            sender.orderOut(nil)
+            // 8.19: closed, it can no longer be raised into view by an overlay's
+            // activation; Open All of MacOS (showMainWindow) shows it again.
+            if sender === mainWindow { AOMOverlayActivation.veilClosedMainWindow(sender) }
+        }
         return false
     }
 
@@ -1210,7 +1217,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             window.makeKeyAndOrderFront(nil)
         } else {
             // Find any suitable window
-            for window in NSApp.windows where window.canBecomeMain {
+            for window in NSApp.windows where window.canBecomeMain && !(window is NSPanel) {
                 mainWindow = window
                 AOMOverlayActivation.registerMainWindow(window)
                 window.delegate = self

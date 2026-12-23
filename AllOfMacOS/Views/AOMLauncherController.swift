@@ -295,7 +295,7 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         let own = ProcessInfo.processInfo.processIdentifier
         let origin = NSWorkspace.shared.frontmostApplication
         invocationApp = origin.flatMap { $0.processIdentifier == own ? nil : $0 }
-        focusReturn = invocationApp == nil ? AOMFocusReturn.capture(NSApp.keyWindow) : nil
+        focusReturn = invocationApp == nil ? AOMFocusReturn.capture(AOMOverlayActivation.keyWindow) : nil
         if let front = invocationApp {
             previousApp = front
         } else {
