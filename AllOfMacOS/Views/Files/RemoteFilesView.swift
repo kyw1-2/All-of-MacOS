@@ -9,7 +9,7 @@ import SwiftUI
 final class RemoteFilesModel: ObservableObject {
     static let shared = RemoteFilesModel()
     static let connectionsKey = "AOMRemoteConnections"
-    static let baselineKey = "AOMRemoteSyncBaselines"
+    nonisolated static let baselineKey = "AOMRemoteSyncBaselines"
 
     @Published private(set) var connections: [RemoteConnection] = [] {
         // 7.40.1: rows listed with settings that were edited or removed since go.
@@ -282,13 +282,19 @@ final class RemoteFilesModel: ObservableObject {
 
     // MARK: Sync
 
-    private func baselines(_ key: String) -> [String: FileSyncPlanner.Baseline] {
+    /// 9.2: the files of a sync are looked at, moved and compared off the main
+    /// thread. With thousands of them, or on a slow disk, AOM stuttered.
+    private nonisolated static func aside<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
+        try await Task.detached(priority: .userInitiated, operation: work).value
+    }
+
+    private nonisolated static func baselines(_ key: String) -> [String: FileSyncPlanner.Baseline] {
         guard let all = UserDefaults.standard.dictionary(forKey: Self.baselineKey) as? [String: Data],
               let data = all[key] else { return [:] }
         return (try? JSONDecoder().decode([String: FileSyncPlanner.Baseline].self, from: data)) ?? [:]
     }
 
-    private func saveBaselines(_ baseline: [String: FileSyncPlanner.Baseline], key: String) {
+    private nonisolated static func saveBaselines(_ baseline: [String: FileSyncPlanner.Baseline], key: String) {
         var all = UserDefaults.standard.dictionary(forKey: Self.baselineKey) as? [String: Data] ?? [:]
         all[key] = try? JSONEncoder().encode(baseline)
         UserDefaults.standard.set(all, forKey: Self.baselineKey)
@@ -304,23 +310,19 @@ final class RemoteFilesModel: ObservableObject {
         let revision = syncRevision
         work("Comparing…") {
             let root = try RemoteSyncLocalRoot(context.localFolder)
-            let local = try await Task.detached { try Self.scanLocal(root) }.value
+            let local = try await Self.aside { try Self.scanLocal(root) }
             let listing = try await RemoteClients.make(context.connection).listRecursively(context.remoteFolder)
+            let compared = try await Self.aside {
+                Comparison(Self.comparable(local, listing), baseline: Self.baselines(context.baselineKey(for: root)), context: context, root: root)
+            }
             // 7.35 (P0-02): an answer for folders or options left since is dropped.
-            let comparable = await Task.detached { Self.comparable(local, listing) }.value
             guard self.syncRevision == revision, self.currentContext == context else { return }
             try root.checkSelection()
-            self.localSnapshot = comparable.local
+            self.localSnapshot = compared.entries.local
             self.localVersions = local.versions
             self.failures = []
-            let plan = FileSyncPlanner.plan(local: comparable.local, remote: comparable.remote,
-                                            baseline: self.baselines(context.baselineKey(for: root)),
-                                            direction: context.direction, policy: context.policy,
-                                            localComplete: comparable.localComplete, remoteComplete: comparable.remoteComplete,
-                                            skippedUnsafeCount: comparable.unsafeCount,
-                                            caseSensitiveLocalNames: root.caseSensitiveNames)
-            self.previewSkipped = Self.skipReasons(comparable, plan: plan)
-            self.plan = plan
+            self.previewSkipped = compared.skipped
+            self.plan = compared.plan
             self.planContext = context
             self.planRoot = root
         }
@@ -361,11 +363,11 @@ final class RemoteFilesModel: ObservableObject {
                     }
                     try await Self.retrying {
                         guard self.syncRevision == revision, self.currentContext == context else { throw RemoteSyncLocalRoot.Failure.contextChanged }
-                        let expected = reviewedLocal[operation.path]
-                        let version = reviewedVersions[operation.path]
+                        let path = operation.path
+                        let expected = reviewedLocal[path]
+                        let version = reviewedVersions[path]
                         switch operation {
                         case .upload:
-                            let path = operation.path
                             let snapshot = try await Task.detached {
                                 try root.snapshotForUpload(path, expected: version)
                             }.value
@@ -374,19 +376,23 @@ final class RemoteFilesModel: ObservableObject {
                             try root.checkSelection()
                             try await client.upload(snapshot.file, to: remote)
                         case .download:
-                            try root.checkDownloadDestination(operation.path, expected: expected, reviewedVersion: version)
-                            let stage = try root.makeDownloadStage()
+                            let stage = try await Self.aside {
+                                try root.checkDownloadDestination(path, expected: expected, reviewedVersion: version)
+                                return try root.makeDownloadStage()
+                            }
                             defer { try? FileManager.default.removeItem(at: stage) }
                             let temporary = stage.appendingPathComponent("download")
                             try await client.download(remote, to: temporary)
                             guard self.syncRevision == revision, self.currentContext == context else { throw RemoteSyncLocalRoot.Failure.contextChanged }
-                            try root.commitDownload(temporary, relativePath: operation.path, expected: expected,
-                                                    reviewedVersion: version)
+                            try await Self.aside {
+                                try root.commitDownload(temporary, relativePath: path, expected: expected, reviewedVersion: version)
+                            }
                         case .deleteRemote:
-                            _ = try root.matchingFile(operation.path, expected: nil)
+                            try await Self.aside { _ = try root.matchingFile(path, expected: nil) }
+                            guard self.syncRevision == revision, self.currentContext == context else { throw RemoteSyncLocalRoot.Failure.contextChanged }
                             try await client.delete(remote)
                         case .deleteLocal:
-                            try root.trashReviewedFile(operation.path, expected: version)
+                            try await Self.aside { try root.trashReviewedFile(path, expected: version) }
                         }
                     }
                 } catch RemoteSyncLocalRoot.Failure.rootChanged {
@@ -415,26 +421,24 @@ final class RemoteFilesModel: ObservableObject {
             // synced (a failed one keeps its old entry, so the next preview
             // offers it again), and nothing new when a side was read in part.
             try root.checkSelection()
-            let local = try await Task.detached { try Self.scanLocal(root) }.value
+            let local = try await Self.aside { try Self.scanLocal(root) }
             let listing = try await client.listRecursively(context.remoteFolder)
-            let comparable = await Task.detached { Self.comparable(local, listing) }.value
             guard self.syncRevision == revision, self.currentContext == context else { return }
             try root.checkSelection()
-            let baseline = FileSyncPlanner.nextBaseline(old: self.baselines(context.baselineKey(for: root)),
-                                                        local: comparable.local, remote: comparable.remote,
-                                                        failed: failed.union(plan.conflicts).union(plan.held),
-                                                        complete: comparable.localComplete && comparable.remoteComplete,
-                                                        caseSensitiveLocalNames: root.caseSensitiveNames)
-            self.saveBaselines(baseline, key: context.baselineKey(for: root))
-            self.localSnapshot = comparable.local
+            let unsettled = failed.union(plan.conflicts).union(plan.held)
+            let compared = try await Self.aside {
+                let entries = Self.comparable(local, listing), key = context.baselineKey(for: root)
+                let baseline = FileSyncPlanner.nextBaseline(old: Self.baselines(key), local: entries.local, remote: entries.remote,
+                                                            failed: unsettled, complete: entries.localComplete && entries.remoteComplete,
+                                                            caseSensitiveLocalNames: root.caseSensitiveNames)
+                Self.saveBaselines(baseline, key: key)
+                return Comparison(entries, baseline: baseline, context: context, root: root)
+            }
+            guard self.syncRevision == revision, self.currentContext == context else { return }
+            self.localSnapshot = compared.entries.local
             self.localVersions = local.versions
-            let nextPlan = FileSyncPlanner.plan(local: comparable.local, remote: comparable.remote, baseline: baseline,
-                                                direction: context.direction, policy: context.policy,
-                                                localComplete: comparable.localComplete, remoteComplete: comparable.remoteComplete,
-                                                skippedUnsafeCount: comparable.unsafeCount,
-                                                caseSensitiveLocalNames: root.caseSensitiveNames)
-            self.previewSkipped = Self.skipReasons(comparable, plan: nextPlan)
-            self.plan = nextPlan
+            self.previewSkipped = compared.skipped
+            self.plan = compared.plan
             self.planContext = context
             self.planRoot = root
         }
@@ -457,6 +461,22 @@ final class RemoteFilesModel: ObservableObject {
         let remoteComplete: Bool
         let unsafeCount: Int
         let reasons: [String]
+    }
+
+    /// Both sides, what syncing them would do and what is left out and why.
+    private struct Comparison: Sendable {
+        let entries: ComparableEntries
+        let plan: FileSyncPlanner.Plan
+        let skipped: [String]
+
+        init(_ entries: ComparableEntries, baseline: [String: FileSyncPlanner.Baseline], context: SyncContext, root: RemoteSyncLocalRoot) {
+            self.entries = entries
+            plan = FileSyncPlanner.plan(local: entries.local, remote: entries.remote, baseline: baseline,
+                                        direction: context.direction, policy: context.policy,
+                                        localComplete: entries.localComplete, remoteComplete: entries.remoteComplete,
+                                        skippedUnsafeCount: entries.unsafeCount, caseSensitiveLocalNames: root.caseSensitiveNames)
+            skipped = RemoteFilesModel.skipReasons(entries, plan: plan)
+        }
     }
 
     /// Hidden files stay out of both sides. Paths of unsupported shape or

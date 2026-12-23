@@ -38,12 +38,12 @@ public enum FileSyncPlanner {
 
     /// What both sides looked like after the last sync, for two-way: tells a
     /// deletion on one side from a new file on the other.
-    public struct Baseline: Codable, Equatable {
+    public struct Baseline: Codable, Equatable, Sendable {
         public var local: Entry
         public var remote: Entry
     }
 
-    public enum Operation: Hashable {
+    public enum Operation: Hashable, Sendable {
         case upload(String), download(String), deleteLocal(String), deleteRemote(String)
         public var path: String {
             switch self {
@@ -52,7 +52,7 @@ public enum FileSyncPlanner {
         }
     }
 
-    public struct Plan: Equatable {
+    public struct Plan: Equatable, Sendable {
         public var operations: [Operation] = []
         public var conflicts: [String] = []
         public var unchanged = 0
