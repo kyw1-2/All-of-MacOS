@@ -23,8 +23,12 @@ struct ClipboardImageInspector: View {
     @State private var readTask: Task<Void, Never>?
 
     private var imageSize: CGSize { CGSize(width: image.width, height: image.height) }
-    private var terms: [String] { ClipboardSearchQuery(query).highlightValues }
-    private var matches: [CGRect] { ClipboardImageText.matchBoxes(in: lines, terms: terms) }
+    /// The places the search was found at. 9.2: found again when the text or the
+    /// search changes, not with every move of a selection being drawn.
+    @State private var matches: [CGRect] = []
+    private func findMatches() {
+        matches = ClipboardImageText.matchBoxes(in: lines, terms: ClipboardSearchQuery(query).highlightValues)
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -76,12 +80,15 @@ struct ClipboardImageInspector: View {
         }
         .overlay(alignment: .bottom) { regionBar }
         .onChange(of: [entry.id, entry.contentVersion]) { _, _ in clear() }
+        .onChange(of: query) { findMatches() }
         .task(id: [entry.id, entry.contentVersion]) {
             lines = entry.recognizedLines ?? []
+            findMatches()
             if entry.recognizedLines == nil {
                 let result = await store.recognizedLayout(for: entry.id, revision: entry.contentVersion)
                 guard !Task.isCancelled else { return }
                 lines = result
+                findMatches()
             }
         }
         .onDisappear { readTask?.cancel() }
