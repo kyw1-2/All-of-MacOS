@@ -197,6 +197,28 @@ final class PaletteContacts: ObservableObject {
         let organization: String?
         let emails: [String]
         let phones: [String]
+        /// What a search compares, made once: 5,000 people's names were
+        /// lowercased again for each letter typed (9.2, re-review 06-16).
+        fileprivate let key: Key
+
+        fileprivate struct Key: Hashable {
+            let name: String
+            let words: [String]
+            let organization: String?
+            let emails: [String]
+            let phones: [String]
+        }
+
+        init(id: String, name: String, organization: String?, emails: [String], phones: [String]) {
+            self.id = id
+            self.name = name
+            self.organization = organization
+            self.emails = emails
+            self.phones = phones
+            let lowered = name.lowercased()
+            key = Key(name: lowered, words: lowered.split(separator: " ").map(String.init), organization: organization?.lowercased(),
+                      emails: emails.map { $0.lowercased() }, phones: phones.map { $0.filter(\.isNumber) })
+        }
     }
 
     @Published private(set) var people: [Person]?
@@ -206,6 +228,11 @@ final class PaletteContacts: ObservableObject {
     @Published private(set) var truncated = false
     private let store = CNContactStore()
     private var loading = false
+    /// The address book changed while it was being read.
+    private var changedMeanwhile = false
+    /// A read that ends after `reset()` belongs to a launcher that is gone.
+    private var session = 0
+    private var changes: NSObjectProtocol?
 
     var access: PaletteSchedule.Access {
         if PresetManager.isUIPreview { return .granted }
@@ -223,12 +250,18 @@ final class PaletteContacts: ObservableObject {
     }
 
     /// Everyone once per launcher session (names, companies, addresses,
-    /// numbers); searching filters this list.
+    /// numbers), and again when the address book changes; searching filters
+    /// this list.
     func load() {
         if PresetManager.isUIPreview { people = Self.samples; return }
         guard access == .granted, !loading else { return }
         loading = true
-        let store = self.store
+        if changes == nil {
+            changes = NotificationCenter.default.addObserver(forName: .CNContactStoreDidChange, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.changed() }
+            }
+        }
+        let store = self.store, session = self.session
         Task.detached(priority: .userInitiated) {
             let keys: [CNKeyDescriptor] = [CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
                                            CNContactOrganizationNameKey as CNKeyDescriptor,
@@ -250,15 +283,28 @@ final class PaletteContacts: ObservableObject {
             } } catch { failure = error.localizedDescription }
             let result = found, problem = failure, truncated = more
             await MainActor.run { [weak self] in
-                self?.people = result
-                self?.lastError = problem
-                self?.truncated = truncated
-                self?.loading = false
+                guard let self, self.session == session else { return }
+                self.loading = false
+                self.people = result
+                self.lastError = problem
+                self.truncated = truncated
+                if self.changedMeanwhile { self.changedMeanwhile = false; self.load() }
             }
         }
     }
 
-    func reset() { people = nil }
+    private func changed() {
+        if loading { changedMeanwhile = true } else if people != nil { load() }
+    }
+
+    /// Lets everyone go: with the launcher's screen, and before Try Again.
+    func reset() {
+        session &+= 1
+        loading = false
+        changedMeanwhile = false
+        people = nil
+        lastError = nil
+    }
 
     /// Pure: name prefix, a word of the name, the company, then an address or number.
     nonisolated static func matching(_ query: String, in people: [Person], limit: Int) -> [Person] {
@@ -266,12 +312,12 @@ final class PaletteContacts: ObservableObject {
         guard !needle.isEmpty else { return Array(people.prefix(limit)) }
         let digits = needle.filter(\.isNumber)
         func rank(_ person: Person) -> Int? {
-            let name = person.name.lowercased()
-            if name.hasPrefix(needle) { return 0 }
-            if name.split(separator: " ").contains(where: { $0.hasPrefix(needle) }) { return 1 }
-            if name.contains(needle) || person.organization?.lowercased().contains(needle) == true { return 2 }
-            if person.emails.contains(where: { $0.lowercased().contains(needle) }) { return 3 }
-            if digits.count >= 3, person.phones.contains(where: { $0.filter(\.isNumber).contains(digits) }) { return 3 }
+            let key = person.key
+            if key.name.hasPrefix(needle) { return 0 }
+            if key.words.contains(where: { $0.hasPrefix(needle) }) { return 1 }
+            if key.name.contains(needle) || key.organization?.contains(needle) == true { return 2 }
+            if key.emails.contains(where: { $0.contains(needle) }) { return 3 }
+            if digits.count >= 3, key.phones.contains(where: { $0.contains(digits) }) { return 3 }
             return nil
         }
         return people.compactMap { person in rank(person).map { (person, $0) } }

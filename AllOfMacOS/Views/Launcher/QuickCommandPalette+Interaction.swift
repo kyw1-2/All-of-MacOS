@@ -378,6 +378,7 @@ extension QuickCommandPalette {
 
     func end72() {
         data.end()
+        contacts.reset()
         hotkeys.resume()
         brew.launcherConfirm = nil
         vpn.stopLive()
