@@ -398,4 +398,41 @@ final class AOM92InputTests: XCTestCase {
         XCTAssertFalse(edge(.right, 999, 400), "the border between the two")
         XCTAssertFalse(edge(.bottom, 500, 20))
     }
+
+    /// 9.2 (08-18): one timer, for the next time anything is due.
+    func testWhenAScheduleIsDueNext() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let friday = Date(timeIntervalSince1970: 1_800_000_000) // 08:00
+        func at(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+            friday.addingTimeInterval(Double(day * 86_400 + (hour - 8) * 3_600 + minute * 60))
+        }
+        let id = UUID()
+        var memory = ScheduleMemory()
+        func next(_ kind: SystemTriggerKind, after date: Date) -> Date? { memory.next(id, kind, after: date, calendar: calendar) }
+        XCTAssertEqual(next(.daily(hour: 9, minute: 0), after: at(0, 8, 59)), at(0, 9, 0))
+        XCTAssertEqual(next(.daily(hour: 9, minute: 0), after: at(0, 9, 0)), at(1, 9, 0), "it ran")
+        XCTAssertEqual(next(.weekly(days: [2, 4], hour: 18, minute: 30), after: friday), at(3, 18, 30), "on Monday")
+        XCTAssertNil(next(.weekly(days: [], hour: 18, minute: 30), after: friday))
+        XCTAssertNil(next(.screenLocked, after: friday))
+
+        memory.adopt([id: 30], now: friday)
+        XCTAssertEqual(next(.everyMinutes(30), after: at(0, 8, 10)), at(0, 8, 30))
+        XCTAssertEqual(next(.everyMinutes(30), after: at(0, 8, 31)), at(0, 8, 31), "at once when it is late")
+        func often(_ window: TriggerTimeWindow, after date: Date) -> Date? { next(.everyMinutesInWindow(interval: 30, window: window), after: date) }
+        var work = TriggerTimeWindow(weekdays: Array(2...6), startMinute: 540, endMinute: 1_020)
+        XCTAssertEqual(often(work, after: friday), at(0, 9, 0), "when it opens")
+        XCTAssertEqual(often(work, after: at(0, 11, 0)), at(0, 11, 0))
+        XCTAssertEqual(often(work, after: at(0, 17, 1)), at(3, 9, 0), "on Monday")
+        work.firstDate = at(5, 12, 0)
+        XCTAssertEqual(often(work, after: friday), at(5, 9, 0))
+        work.firstDate = nil
+        work.lastDate = at(0, 12, 0)
+        XCTAssertNil(often(work, after: at(0, 17, 1)), "it doesn't open again")
+        var night = TriggerTimeWindow(startMinute: 1_320, endMinute: 360)
+        XCTAssertEqual(often(night, after: friday), at(0, 22, 0))
+        XCTAssertEqual(often(night, after: at(1, 3, 0)), at(1, 3, 0))
+        night.firstDate = at(5, 12, 0)
+        XCTAssertEqual(often(night, after: friday), at(5, 0, 0), "the part of a night after midnight")
+    }
 }

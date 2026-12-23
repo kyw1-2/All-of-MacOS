@@ -38,13 +38,49 @@ struct ScheduleMemory {
         counts[id] = (minutes, now)
         return true
     }
+
+    /// When an automation is due next, nil for one that isn't about the time.
+    func next(_ id: UUID, _ kind: SystemTriggerKind, after now: Date, calendar: Calendar = .current) -> Date? {
+        func time(_ hour: Int, _ minute: Int, on weekday: Int? = nil, after date: Date) -> Date? {
+            guard (0...23).contains(hour), (0...59).contains(minute), weekday.map({ (1...7).contains($0) }) ?? true else { return nil }
+            return calendar.nextDate(after: date, matching: DateComponents(hour: hour, minute: minute, second: 0, weekday: weekday),
+                                     matchingPolicy: .nextTime)
+        }
+        switch kind {
+        case .daily(let hour, let minute): return time(hour, minute, after: now)
+        case .weekly(let days, let hour, let minute): return days.compactMap { time(hour, minute, on: $0, after: now) }.min()
+        case .everyMinutes(let minutes): return counted(id, minutes, after: now)
+        case .everyMinutesInWindow(let minutes, let window):
+            guard let due = counted(id, minutes, after: now) else { return nil }
+            if window.contains(due, calendar: calendar) { return due }
+            // When the window opens after that, at the latest a week on.
+            var date = due
+            if let first = window.firstDate.map({ calendar.startOfDay(for: $0) }), first > due {
+                if window.contains(first, calendar: calendar) { return first }
+                date = first
+            }
+            for _ in 0..<8 {
+                guard let opening = time(window.startMinute / 60, window.startMinute % 60, after: date) else { return nil }
+                if window.contains(opening, calendar: calendar) { return opening }
+                date = opening
+            }
+            return nil
+        default: return nil
+        }
+    }
+
+    private func counted(_ id: UUID, _ minutes: Int, after now: Date) -> Date? {
+        guard minutes > 0 else { return nil }
+        return max(now, (counts[id]?.since ?? now).addingTimeInterval(Double(minutes) * 60))
+    }
 }
 
 /// Fires triggers that have no physical input: scheduled times and system
 /// events. This is the AOM counterpart of BTT's Other Triggers section, which
 /// covers everything that is not a trackpad, keyboard, or mouse gesture.
 ///
-/// The monitor owns one timer plus a set of notification observers, and only
+/// The monitor owns one timer, for the next time anything is due, plus a set
+/// of notification observers, and only
 /// installs the ones its registered triggers actually need. A preset with no
 /// scheduled triggers therefore costs nothing.
 final class SystemTriggerMonitor {
@@ -91,6 +127,7 @@ final class SystemTriggerMonitor {
 
     private var timer: Timer?
     private var schedule = ScheduleMemory()
+    private var clockObservers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var observers: [NSObjectProtocol] = []
     private var workspaceObservers: [NSObjectProtocol] = []
 
@@ -120,7 +157,7 @@ final class SystemTriggerMonitor {
             default: return nil
             }
         }, uniquingKeysWith: { first, _ in first }), now: Date())
-        startTimerIfNeeded()
+        followSchedule()
         guard !entries.isEmpty else { return }
 
         runningBundleIDs = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
@@ -220,7 +257,7 @@ final class SystemTriggerMonitor {
 
     func unregisterAll() {
         stopSources()
-        timer?.invalidate(); timer = nil
+        followSchedule()
     }
 
     /// Everything but the clock, which goes on while automations are edited.
@@ -246,21 +283,51 @@ final class SystemTriggerMonitor {
         }
     }
 
-    private func startTimerIfNeeded() {
-        guard needsTimer else { timer?.invalidate(); timer = nil; return }
-        guard timer == nil else { return }
-        // 20s is frequent enough that a minute boundary is never missed, and
-        // cheap enough to leave running for a whole session.
-        let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in self?.tick() }
-        // Ticks stay at most 22 s apart, still well inside every minute.
-        timer.tolerance = 2
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
-        tick()
+    /// Follows the clock while an automation needs it. The minute AOM starts
+    /// in counts, and so does a time that has come while the automations were
+    /// registered again.
+    private func followSchedule() {
+        guard needsTimer else {
+            timer?.invalidate(); timer = nil
+            clockObservers.forEach { $0.center.removeObserver($0.token) }
+            clockObservers.removeAll()
+            return
+        }
+        if clockObservers.isEmpty {
+            // A timer stands still while the Mac sleeps, and doesn't know of
+            // another time or time zone.
+            for (center, name) in [(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification),
+                                   (.default, .NSSystemClockDidChange), (.default, .NSSystemTimeZoneDidChange)] {
+                clockObservers.append((center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    self?.lookAtClock()
+                }))
+            }
+            lookAtClock()
+        } else if let timer, timer.fireDate <= Date() {
+            lookAtClock()
+        } else {
+            planNextLook()
+        }
     }
 
-    /// Called on a timer and once when it starts. Evaluates the clock against
-    /// every scheduled entry.
+    private func lookAtClock() {
+        tick()
+        planNextLook()
+    }
+
+    /// 9.2 (re-review 08-18): one timer, for the next time anything is due. It
+    /// looked at the clock every 20 seconds, 4,320 times a day for one
+    /// automation at 09:00.
+    private func planNextLook(now: Date = Date()) {
+        timer?.invalidate(); timer = nil
+        guard let next = entries.compactMap({ schedule.next($0.id, $0.kind, after: now) }).min() else { return }
+        let timer = Timer(fire: next, interval: 0, repeats: false) { [weak self] _ in self?.lookAtClock() }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    /// Evaluates the clock against every scheduled entry.
     func tick(now: Date = Date()) {
         let calendar = Calendar.current
         let components = calendar.dateComponents([.hour, .minute, .weekday, .year, .day], from: now)
