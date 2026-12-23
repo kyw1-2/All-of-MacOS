@@ -158,7 +158,7 @@ struct StartupDiskSheet: View {
     @ObservedObject var model: SystemToolsModel
     /// Its own (survey 13-5): as an observed object a new, never started one
     /// replaced it each time the page redrew, and the sheet stayed at "Reading".
-    @StateObject private var monitor = SystemStatusMonitor()
+    @ObservedObject private var monitor = SystemStatusMonitor.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -189,8 +189,8 @@ struct StartupDiskSheet: View {
         .padding(AOMSpace.x4)
         .frame(width: 460)
         .background(AOMColor.canvas)
-        .onAppear { monitor.start() }
-        .onDisappear { monitor.stop() }
+        .onAppear { monitor.follow("Free Up Space", true) }
+        .onDisappear { monitor.follow("Free Up Space", false) }
         .onExitCommand { dismiss() }
     }
 }

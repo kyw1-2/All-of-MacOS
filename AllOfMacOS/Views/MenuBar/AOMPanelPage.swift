@@ -265,7 +265,7 @@ struct AOMToolsPage: View {
     @State private var layout = AOMTileLayout.load()
     @State private var editing = false
     @Environment(\.aomTilesEditing) private var startsEditing
-    @StateObject private var monitor = SystemStatusMonitor()
+    @ObservedObject private var monitor = SystemStatusMonitor.shared
     @ObservedObject private var clipboard = ClipboardStore.shared
     @ObservedObject private var warmth = DisplayWarmthController.shared
 
@@ -290,10 +290,10 @@ struct AOMToolsPage: View {
                 .frame(maxWidth: .infinity)
         }
         .onAppear {
-            monitor.start()
+            monitor.follow("Panel tools", true)
             if startsEditing { editing = true }
         }
-        .onDisappear { monitor.stop() }
+        .onDisappear { monitor.follow("Panel tools", false) }
         .onChange(of: layout) { _, value in
             value.save()
             DispatchQueue.main.async { actions.resized() }

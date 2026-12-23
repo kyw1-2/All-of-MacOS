@@ -1,4 +1,5 @@
 import AOMCore
+import CoreWLAN
 import Foundation
 import IOKit
 import IOKit.ps
@@ -255,6 +256,10 @@ enum SystemStatus {
 /// Samples the strip every couple of seconds while the page is on screen.
 @MainActor
 final class SystemStatusMonitor: ObservableObject {
+    /// One reading for all small views: the panel's two pages, Today's card
+    /// and Free Up Space (9.2: each read the Mac by itself).
+    static let shared = SystemStatusMonitor()
+
     struct Snapshot: Equatable, Sendable {
         var cpuPercent: Double?
         var memory: SystemStatus.Memory?
@@ -274,6 +279,21 @@ final class SystemStatusMonitor: ObservableObject {
         var cpuSamples: [CPUSample] = []
         /// When the processor's ticks were last read: the chart's "now".
         var cpuSampledAt: Date?
+
+        /// The figures as they are shown: whole percents, minutes of uptime.
+        struct Figures: Equatable {
+            var numbers: [Int?]
+            var pressure: Int?
+            var battery: SystemStatus.Battery?
+            var words: [String?]
+        }
+        var figures: Figures {
+            func percent(_ part: UInt64, of total: UInt64) -> Int? { total > 0 ? Int((Double(part) / Double(total) * 100).rounded()) : nil }
+            return Figures(numbers: [cpuPercent.map { Int($0.rounded()) }, memory.flatMap { percent($0.used, of: $0.total) },
+                                     disk.map { Int($0.available / 100_000_000) }, hasBattery ? 1 : 0, Int(uptime / 60), thermal.rawValue],
+                           pressure: memory?.pressureLevel, battery: battery,
+                           words: [address.map { "\($0.interface) \($0.address)" }, wifiSSID, networkKind])
+        }
     }
 
     /// One processor reading: the share of time busy between two tick reads.
@@ -305,7 +325,7 @@ final class SystemStatusMonitor: ObservableObject {
         (history + [sample].compactMap { $0 }).filter { now.timeIntervalSince($0.end) <= window }
     }
 
-    @Published private(set) var snapshot = Snapshot()
+    private(set) var snapshot = Snapshot()
     var cpuPercent: Double? { snapshot.cpuPercent }
     var memory: SystemStatus.Memory? { snapshot.memory }
     var disk: SystemStatus.Disk? { snapshot.disk }
@@ -315,8 +335,12 @@ final class SystemStatusMonitor: ObservableObject {
     var wifiSSID: String? { snapshot.wifiSSID }
     var networkKind: String? { snapshot.networkKind }
 
+    /// 9.2: told when a figure on show changes, and with the chart at each
+    /// reading. The uptime and the moment of the reading are never the same
+    /// twice, so every two seconds each page was laid out for the same numbers.
     func publish(_ next: Snapshot) {
-        if next != snapshot { snapshot = next }
+        if next.figures != snapshot.figures || showsChart && next.cpuSamples != snapshot.cpuSamples { objectWillChange.send() }
+        snapshot = next
     }
 
     private var lastTicks: SystemStatus.CPUTicks?
@@ -326,6 +350,8 @@ final class SystemStatusMonitor: ObservableObject {
     private var generation: UInt64 = 0
     private var samplingTask: Task<Void, Never>?
     private let read: @Sendable (Snapshot, Bool) -> Reading
+    private let showsChart: Bool
+    private var viewers: Set<String> = []
 
     struct Reading: Sendable {
         var snapshot: Snapshot
@@ -334,10 +360,18 @@ final class SystemStatusMonitor: ObservableObject {
         var readAt = Date()
     }
 
-    init(read: @escaping @Sendable (Snapshot, Bool) -> Reading = { previous, slow in
+    init(showsChart: Bool = false, read: @escaping @Sendable (Snapshot, Bool) -> Reading = { previous, slow in
         SystemStatusMonitor.readSystem(previous, slow)
     }) {
+        self.showsChart = showsChart
         self.read = read
+    }
+
+    /// One more view shows the figures, or one less; the last to go ends the
+    /// readings.
+    func follow(_ viewer: String, _ follows: Bool) {
+        if follows { viewers.insert(viewer) } else { viewers.remove(viewer) }
+        if viewers.isEmpty { stop() } else { start() }
     }
 
     func start() {
@@ -423,7 +457,7 @@ final class SystemStatusMonitor: ObservableObject {
             next.battery = SystemStatus.battery()
             next.hasBattery = next.battery != nil
             next.address = SystemStatus.preferredAddress(SystemStatus.ipv4Addresses())
-            next.wifiSSID = NetworkTools.wifiDetails()?.ssid
+            next.wifiSSID = CWWiFiClient.shared().interface()?.ssid()
             next.networkKind = next.address.flatMap { SystemStatus.interfaceKind(bsdName: $0.interface) }
         }
         return Reading(snapshot: next, ticks: ticks, readAt: readAt)

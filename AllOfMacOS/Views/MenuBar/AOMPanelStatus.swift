@@ -173,7 +173,7 @@ enum AOMPanelStatus {
 /// open System Tools; the battery opens its charging choices. The monitor
 /// samples every 2 s only while the panel is on screen.
 struct AOMPanelStatusCard: View {
-    @StateObject private var monitor = SystemStatusMonitor()
+    @ObservedObject private var monitor = SystemStatusMonitor.shared
     @ObservedObject private var battery = HardwareCareModel.shared
     let onOpenSystemTools: () -> Void
 
@@ -225,9 +225,9 @@ struct AOMPanelStatusCard: View {
             // Sampling runs only while the panel is on screen, never in tests
             // or snapshots (they show `AOMPanelStatus.sample`).
             guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-            monitor.start()
+            monitor.follow("Panel status", true)
         }
-        .onDisappear { monitor.stop() }
+        .onDisappear { monitor.follow("Panel status", false) }
     }
 
     private func help(_ meter: AOMPanelStatus.Meter) -> String {

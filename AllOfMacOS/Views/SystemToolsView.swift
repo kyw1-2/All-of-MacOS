@@ -12,7 +12,7 @@ final class SystemToolsReadings: ObservableObject {
     private(set) var running = false
 
     init(monitor: SystemStatusMonitor) { self.monitor = monitor }
-    convenience init() { self.init(monitor: SystemStatusMonitor()) }
+    convenience init() { self.init(monitor: SystemStatusMonitor(showsChart: true)) }
 
     func update(visible: Bool? = nil, showingStrip: Bool) {
         if let visible { self.visible = visible }

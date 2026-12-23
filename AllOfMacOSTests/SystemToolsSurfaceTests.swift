@@ -65,6 +65,33 @@ final class SystemToolsSurfaceTests: XCTestCase {
         XCTAssertFalse(SystemToggleTile.exposesToggle(.bluetooth, state: .on("Connected")))
     }
 
+    /// 9.2: a second more of uptime and a few pages of memory are no news.
+    @MainActor
+    func testTheSameFiguresAreToldOnce() {
+        let monitor = SystemStatusMonitor(), chart = SystemStatusMonitor(showsChart: true)
+        var told = 0, drawn = 0
+        let a = monitor.objectWillChange.sink { told += 1 }, b = chart.objectWillChange.sink { drawn += 1 }
+        defer { a.cancel(); b.cancel() }
+        var next = SystemStatusMonitor.Snapshot()
+        next.cpuPercent = 12.1
+        next.memory = .init(used: 8_000_000_000, total: 16_000_000_000, pressureLevel: 1)
+        next.uptime = 3_600
+        monitor.publish(next); chart.publish(next)
+        XCTAssertEqual(told, 1)
+        next.cpuPercent = 12.4
+        next.memory = .init(used: 8_010_000_000, total: 16_000_000_000, pressureLevel: 1)
+        next.uptime = 3_602
+        next.cpuSampledAt = Date()
+        next.cpuSamples = [.init(start: Date(), end: Date(), percent: 12.4)]
+        monitor.publish(next); chart.publish(next)
+        XCTAssertEqual(told, 1)
+        XCTAssertEqual(monitor.cpuPercent, 12.4, "kept all the same")
+        XCTAssertEqual(drawn, 2, "the chart shows each reading")
+        next.memory = .init(used: 8_010_000_000, total: 16_000_000_000, pressureLevel: 2)
+        monitor.publish(next)
+        XCTAssertEqual(told, 2)
+    }
+
     @MainActor
     func testOnlyVisibleFiguresObserveSensorReadings() {
         let monitor = SystemStatusMonitor { previous, _ in

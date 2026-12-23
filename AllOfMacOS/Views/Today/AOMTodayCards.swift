@@ -92,7 +92,7 @@ struct AOMTodayFocusCard: View {
 /// their figures. Sampled every two seconds only while the page is on screen.
 struct AOMTodayMacCard: View {
     let openPage: () -> Void
-    @StateObject private var monitor = SystemStatusMonitor()
+    @ObservedObject private var monitor = SystemStatusMonitor.shared
     @ObservedObject private var battery = HardwareCareModel.shared
 
     var body: some View {
@@ -102,7 +102,7 @@ struct AOMTodayMacCard: View {
         }
         .aomOnPageVisibilityChange { visible in
             guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-            if visible { monitor.start() } else { monitor.stop() }
+            monitor.follow("Today", visible)
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.mac", ["score": health.score, "word": health.word])
