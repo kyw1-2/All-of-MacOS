@@ -172,4 +172,15 @@ final class AOM92WindowTests: XCTestCase {
         wait(for: [sent], timeout: 10)
         XCTAssertEqual(places.value, [1, 9])
     }
+
+    /// 09-11: where no title-bar gesture starts is just what the band leaves.
+    func testAWindowsBodyStartsBelowItsTopBand() {
+        let window = CGRect(x: 100, y: 50, width: 800, height: 600)
+        let body = SwishSnap.belowPreFilterBand(of: window)
+        for y in stride(from: 50.0, through: 649, by: 0.5) {
+            XCTAssertNotEqual(body.contains(CGPoint(x: 300, y: y)),
+                              SwishSnap.inPreFilterBand(pointerY: y, windowTop: window.minY, anywhere: false), "\(y)")
+        }
+        XCTAssertTrue(SwishSnap.belowPreFilterBand(of: CGRect(x: 0, y: 0, width: 300, height: 90)).isNull)
+    }
 }

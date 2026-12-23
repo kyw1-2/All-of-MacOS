@@ -177,6 +177,14 @@ enum SwishSnap {
         return anywhere || pointerY - windowTop <= tabBarBand
     }
 
+    /// Pure: the rest of the window, where no gesture starts; empty for a
+    /// window no taller than the band.
+    static func belowPreFilterBand(of window: CGRect) -> CGRect {
+        guard window.height > tabBarBand else { return .null }
+        // Half a point: the band's lower edge still belongs to it.
+        return CGRect(x: window.minX, y: window.minY + tabBarBand + 0.5, width: window.width, height: window.height - tabBarBand - 0.5)
+    }
+
     /// Pure (F04): the places a title-bar gesture may start: the title bar or
     /// a toolbar (the hit-test found an AXToolbar, the window itself or a
     /// window button), a tab bar (an AXTabGroup), the top `band` of the

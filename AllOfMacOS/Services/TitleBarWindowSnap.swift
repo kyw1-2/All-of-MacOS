@@ -845,6 +845,11 @@ final class TitleBarWindowSnap {
         }
     }
 
+    /// 9.2 (re-review 09-11): the part of a window that has no title bar, for a
+    /// second after the pointer was found there: most touches scroll a document,
+    /// and each asked the window server twice what is under the pointer.
+    private var lastBody: (place: CGRect, until: TimeInterval)?
+
     /// The window whose title bar (or toolbar) is under the pointer, or nil.
     /// 3.3.2 review: the Accessibility hit-test goes to the window's owner,
     /// the PID the window server reports for it, never to the system-wide
@@ -869,6 +874,8 @@ final class TitleBarWindowSnap {
         // fingers land lets the gesture start anywhere on the window.
         let anywhere = Self.superAnywhereOn()
             && SwishSnap.ModifierRoles.load(.standard).held(NSEvent.modifierFlags).contains(.superKey)
+        let at = ProcessInfo.processInfo.systemUptime
+        if !anywhere, let body = lastBody, at < body.until, body.place.contains(pointerTopLeft) { return nil }
         // Window-server pre-filter: an ordinary (layer 0) window of another
         // app AOM must not touch, with the pointer in its top band (title bar,
         // toolbar, tab bar).
@@ -878,11 +885,13 @@ final class TitleBarWindowSnap {
               (info[kCGWindowLayer as String] as? Int ?? 0) == 0,
               let owner = info[kCGWindowOwnerPID as String] as? pid_t,
               owner > 0, owner != ProcessInfo.processInfo.processIdentifier,
-              !Self.protectedApp(owner),
               let boundsDictionary = info[kCGWindowBounds as String] as? NSDictionary,
-              let bounds = CGRect(dictionaryRepresentation: boundsDictionary),
-              SwishSnap.inPreFilterBand(pointerY: pointerTopLeft.y, windowTop: bounds.minY, anywhere: anywhere) else { return nil }
-        let at = ProcessInfo.processInfo.systemUptime
+              let bounds = CGRect(dictionaryRepresentation: boundsDictionary) else { return nil }
+        guard SwishSnap.inPreFilterBand(pointerY: pointerTopLeft.y, windowTop: bounds.minY, anywhere: anywhere) else {
+            lastBody = (SwishSnap.belowPreFilterBand(of: bounds), at + 1)
+            return nil
+        }
+        guard !Self.protectedApp(owner) else { return nil }
         if let hit = WindowManager.shared.titleBarHit(atMousePoint: mouse, pid: owner, anywhere: anywhere),
            let frame = Self.boundedFrame(of: hit.target),
            SwishSnap.sameWindow(accessibilityFrame: frame, windowServerBounds: bounds),
