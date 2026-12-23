@@ -274,7 +274,6 @@ struct AOMToolsPage: View {
     @State private var layout = AOMTileLayout.load()
     @State private var editing = false
     @Environment(\.aomTilesEditing) private var startsEditing
-    @ObservedObject private var monitor = SystemStatusMonitor.shared
     @ObservedObject private var clipboard = ClipboardStore.shared
     @ObservedObject private var warmth = DisplayWarmthController.shared
 
@@ -300,11 +299,7 @@ struct AOMToolsPage: View {
             Button(editing ? "Done" : "Edit Controls") { withAnimation(AOMMotion.quickCurve) { editing.toggle() } }
                 .frame(maxWidth: .infinity)
         }
-        .onAppear {
-            monitor.follow("Panel tools", true)
-            if startsEditing { editing = true }
-        }
-        .onDisappear { monitor.follow("Panel tools", false) }
+        .onAppear { if startsEditing { editing = true } }
         .onChange(of: layout) { _, value in
             value.save()
             DispatchQueue.main.async { actions.resized() }
@@ -334,6 +329,8 @@ struct AOMToolsPage: View {
         let move = { layout.move(spec.id, by: $0) }
         if spec.id == "volume" {
             AOMVolumeTileHost(spec: spec, editing: editing, resize: resize, remove: remove, move: move)
+        } else if spec.id == "memory" {
+            AOMMemoryTileHost(spec: spec, editing: editing, open: showMemory, resize: resize, remove: remove, move: move)
         } else {
             AOMTileView(spec: spec, state: state(spec.id), editing: editing, resize: resize, remove: remove, move: move)
         }
@@ -372,12 +369,8 @@ struct AOMToolsPage: View {
     private func state(_ id: String) -> AOMTileState {
         switch id {
         case "memory":
-            let memory = monitor.memory
-            let percent = memory.map { $0.total > 0 ? Int(Double($0.used) / Double($0.total) * 100) : 0 }
-            return AOMTileState(title: "Memory", subtitle: memory.map { "Pressure \($0.pressure.lowercased())" } ?? "Reading",
-                                symbol: "memorychip", isOn: nil,
-                                fraction: percent.map { Double($0) / 100 }, value: percent.map { "\($0)%" },
-                                run: { close { AppDelegate.current?.showMainWindow(on: .tools) } })
+            // Its name in Edit Controls; the tile reads the Mac itself.
+            return AOMMemoryTileHost.state(nil, open: showMemory)
         case "snap":
             let trusted = model.accessibilityTrusted
             return AOMTileState(title: "Drag to Snap",
@@ -454,9 +447,36 @@ struct AOMToolsPage: View {
         }
     }
 
+    private func showMemory() { close { AppDelegate.current?.showMainWindow(on: .tools) } }
+
     private func close(after delay: TimeInterval = 0, _ work: @escaping () -> Void) {
         actions.close()
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+}
+
+/// The Memory tile reads the Mac while it is on the page. 9.2 (re-review
+/// 04-7): the whole page did, every 2 seconds, with or without this tile.
+private struct AOMMemoryTileHost: View {
+    let spec: AOMTileSpec
+    let editing: Bool
+    let open: () -> Void
+    let resize: () -> Void
+    let remove: () -> Void
+    let move: (Int) -> Void
+    @ObservedObject private var monitor = SystemStatusMonitor.shared
+
+    var body: some View {
+        AOMTileView(spec: spec, state: Self.state(monitor.memory, open: open), editing: editing, resize: resize, remove: remove, move: move)
+            .onAppear { monitor.follow("Memory tile", true) }
+            .onDisappear { monitor.follow("Memory tile", false) }
+    }
+
+    static func state(_ memory: SystemStatus.Memory?, open: @escaping () -> Void) -> AOMTileState {
+        let percent = memory.map { $0.total > 0 ? Int(Double($0.used) / Double($0.total) * 100) : 0 }
+        return AOMTileState(title: "Memory", subtitle: memory.map { "Pressure \($0.pressure.lowercased())" } ?? "Reading",
+                            symbol: "memorychip", isOn: nil,
+                            fraction: percent.map { Double($0) / 100 }, value: percent.map { "\($0)%" }, run: open)
     }
 }
 
