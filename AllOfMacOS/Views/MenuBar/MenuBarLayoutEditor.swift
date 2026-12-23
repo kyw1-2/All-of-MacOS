@@ -41,6 +41,7 @@ struct MenuBarLayoutEditor: View {
     @State private var showsScenes = false
     /// The page owns the overlay so it remains visible at any scroll position.
     let toast: AOMToastModel
+    let trusted: Bool
     @State private var presetName = ""
     /// Selecting on the map brings its controls next to the map.
     @State private var selectedID: String?
@@ -55,8 +56,9 @@ struct MenuBarLayoutEditor: View {
     @FocusState private var findFocused: Bool
     @AppStorage("AOMMenuBarShowNames") private var showNames = true
 
-    init(toast: AOMToastModel) {
+    init(toast: AOMToastModel, trusted: Bool) {
         self.toast = toast
+        self.trusted = trusted
     }
 
     private var hiderOn: Bool { modules.isOn(.menuBarHider) || model.isSample }
@@ -66,7 +68,7 @@ struct MenuBarLayoutEditor: View {
         // the selected-item row open. Button and icon hit areas are unchanged.
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             if let applied { presetRow(applied).disabled(model.mirrorReadOnly) }
-            if !AXIsProcessTrusted() && !model.isSample {
+            if !trusted && !model.isSample {
                 permissionNotice
             } else {
                 let lanes = model.lanes
@@ -329,7 +331,7 @@ struct MenuBarLayoutEditor: View {
                     .help("Allow Screen Recording to draw each icon as it looks")
             }
             presetMenu.disabled(model.mirrorReadOnly || model.busy)
-            if !model.isSample && AXIsProcessTrusted() && (!hiderOn || model.lastScanComplete) {
+            if !model.isSample && trusted && (!hiderOn || model.lastScanComplete) {
                 Button { model.refresh() } label: {
                     Label("Read Icons Again", systemImage: "arrow.clockwise")
                 }
@@ -933,6 +935,7 @@ private struct DraggableUnlessLocked<Preview: View>: ViewModifier {
 /// Every app with a menu bar icon, one group each: "Menu bar item should:"
 /// for the app, and under it each icon with its search name.
 struct MenuBarItemSettingsList: View {
+    let trusted: Bool
     @ObservedObject private var model = MenuBarLayoutModel.shared
     @ObservedObject private var modules = AOMModuleSwitches.shared
     @State private var filter = ""
@@ -962,7 +965,7 @@ struct MenuBarItemSettingsList: View {
             .background(AOMColor.sunken, in: Capsule())
             .aomFocusRing(filterFocused, radius: AOMSize.rowStandard / 2)
             let apps = filtered
-            if !model.isSample && !AXIsProcessTrusted() {
+            if !model.isSample && !trusted {
                 AOMNotice(.warning, "Allow Accessibility to read icons", detail: "Your saved choices stay in place.") {
                     Button("Allow…") { AOMMenuShelfController.shared.requestPermission() }.controlSize(.small)
                 }

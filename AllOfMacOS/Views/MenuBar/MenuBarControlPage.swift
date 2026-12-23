@@ -61,6 +61,9 @@ struct MenuBarControlPage: View {
     @State private var setup = false
     @StateObject private var feedback = AOMToastModel()
     @AppStorage(MenuBarPrefs.setupKey) private var setupDone = false
+    /// Accessibility, looked at as the page opens and when AOM comes forward,
+    /// as after a visit to System Settings (9.2, re-review 05-29).
+    @State private var trusted = AOMPermissionCache.accessibilityTrusted
 
     private var tab: MenuBarSettingsTab { MenuBarSettingsTab(rawValue: tabRaw) ?? .layout }
 
@@ -69,9 +72,9 @@ struct MenuBarControlPage: View {
         switch tab {
         case .general: MenuBarGeneralPane()
         case .layout:
-            MenuBarLayoutEditor(toast: feedback)
+            MenuBarLayoutEditor(toast: feedback, trusted: trusted)
         case .items:
-            AOMSection("Icons by App", padding: 14) { MenuBarItemSettingsList() }
+            AOMSection("Icons by App", padding: 14) { MenuBarItemSettingsList(trusted: trusted) }
         case .bar: MenuBarBarPane()
         case .hotkeys: MenuBarHotkeysPane()
         case .advanced: MenuBarAdvancedPane()
@@ -101,7 +104,7 @@ struct MenuBarControlPage: View {
             AOMPageHeader(tab == .layout ? "Menu Bar Layout" : tab.shortTitle, subtitle: summary,
                           status: headline.map { AOMStatus($0, tone: headerTone) }) {
                 if showsReadAgain { readAgainButton }
-                if tab == .layout, !layout.isSample, !modules.isOn(.menuBarHider), AXIsProcessTrusted() {
+                if tab == .layout, !layout.isSample, !modules.isOn(.menuBarHider), trusted {
                     Button("Turn On Hiding") { _ = modules.set(.menuBarHider, on: true) }
                         .controlSize(.small)
                         .help("Apply Hidden and Always Hidden placements")
@@ -119,7 +122,7 @@ struct MenuBarControlPage: View {
 
     private var headerTone: AOMTone {
         if layout.isSample || layout.busy || !modules.isOn(.menuBarHider) { return .neutral }
-        return !AXIsProcessTrusted() || (layout.lastRefresh != nil && !layout.lastScanComplete) ? .warning : .neutral
+        return !trusted || (layout.lastRefresh != nil && !layout.lastScanComplete) ? .warning : .neutral
     }
 
     @ViewBuilder private var moveFailure: some View {
@@ -171,7 +174,9 @@ struct MenuBarControlPage: View {
         .aomToast(feedback)
         .aomSheet(isPresented: $setup) { MenuBarSetupGuide { setup = false } }
         .onReceive(NotificationCenter.default.publisher(for: .aomMenuBarSetup)) { _ in setup = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in trusted = AXIsProcessTrusted() }
         .onAppear {
+            trusted = AXIsProcessTrusted()
             if let raw = MenuBarPreviewFlags.tab {
                 tabRaw = raw
             } else if MenuBarLayoutModel.showsSample {
@@ -194,7 +199,7 @@ struct MenuBarControlPage: View {
     /// layout and the selection stay as they are while it reads.
     private var showsReadAgain: Bool {
         MenuBarReadAgain.shows(hidingOn: modules.isOn(.menuBarHider) || tab == .items, isSample: layout.isSample,
-                               canRead: AXIsProcessTrusted(), onMap: tab == .layout,
+                               canRead: trusted, onMap: tab == .layout,
                                lastScanComplete: layout.lastScanComplete)
     }
 
@@ -239,14 +244,14 @@ struct MenuBarControlPage: View {
     /// 7.67 (redesign P1): none on Layout while all is well — the map's
     /// brackets and the lanes already count the icons.
     private var headline: String? {
-        if layout.busy && !layout.isSample && modules.isOn(.menuBarHider) && AXIsProcessTrusted() {
+        if layout.busy && !layout.isSample && modules.isOn(.menuBarHider) && trusted {
             return "Updating the menu bar…"
         }
-        if tab == .layout && (layout.isSample || (modules.isOn(.menuBarHider) && AXIsProcessTrusted() && layout.lastScanComplete && layout.lastRefresh != nil)) {
+        if tab == .layout && (layout.isSample || (modules.isOn(.menuBarHider) && trusted && layout.lastScanComplete && layout.lastRefresh != nil)) {
             return nil
         }
         return MenuBarHeadline.text(hidingOn: modules.isOn(.menuBarHider) || layout.isSample,
-                             canRead: layout.isSample || AXIsProcessTrusted(),
+                             canRead: layout.isSample || trusted,
                              readOnce: layout.isSample || layout.lastRefresh != nil,
                              complete: layout.isSample || layout.lastScanComplete,
                              hiddenOwners: ((layout.lanes[.hidden] ?? []) + (layout.lanes[.alwaysHidden] ?? [])).map(\.item.ownerBundleID))
@@ -256,7 +261,7 @@ struct MenuBarControlPage: View {
         guard modules.isOn(.menuBarHider) || layout.isSample else {
             return "Turn on hiding to apply the Hidden and Always Hidden placements. Panel controls and status readings work independently."
         }
-        guard layout.isSample || AXIsProcessTrusted() else { return "Allow Accessibility to read menu bar items." }
+        guard layout.isSample || trusted else { return "Allow Accessibility to read menu bar items." }
         if layout.busy && !layout.isSample {
             return layout.lastRefresh == nil ? "Finding icons on this Mac." : "Your layout stays in view until the update finishes."
         }
