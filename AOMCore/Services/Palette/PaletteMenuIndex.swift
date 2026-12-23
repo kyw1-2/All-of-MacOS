@@ -202,7 +202,7 @@ public enum PaletteMenuReader {
         var menus: [PaletteMenuNode] = []
         // The first menu-bar item is the Apple menu (About This Mac, Shut Down…).
         for barItem in barItems.dropFirst() {
-            guard !limit.isSpent, var node = readItem(barItem, limit: limit, depth: 0, count: &count, maximum: maximumItems) else { continue }
+            guard !limit.isSpent, !Task.isCancelled, var node = readItem(barItem, limit: limit, depth: 0, count: &count, maximum: maximumItems) else { continue }
             node.element = barItem
             menus.append(node)
         }
@@ -211,7 +211,7 @@ public enum PaletteMenuReader {
 
     private static func readItem(_ item: AXUIElement, limit: AXDeadline, depth: Int, count: inout Int,
                                  maximum: Int) -> PaletteMenuNode? {
-        guard depth <= 6, count < maximum, limit.allow(item) else { return nil }
+        guard depth <= 6, count < maximum, !Task.isCancelled, limit.allow(item) else { return nil }
         count += 1
         var values: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(item, attributes as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0),
@@ -297,13 +297,14 @@ public final class PaletteMenuIndex: @unchecked Sendable {
         return snapshot
     }
 
-    /// The app's menus, from the cache when fresh enough, else read now.
-    /// Call off the main thread.
+    /// The app's menus, from the cache when fresh enough, else read now, until
+    /// the task that asked is cancelled. Call off the main thread.
     public func snapshot(pid: pid_t, appName: String, bundleID: String?, version: String?,
                   maxAge: TimeInterval = PaletteMenuIndex.paletteLifetime) -> Result<PaletteMenuSnapshot, Failure> {
         if let cached = cached(pid: pid, maxAge: maxAge), cached.version == version { return .success(cached) }
         guard isTrusted() else { return .failure(.notTrusted) }
-        guard let menus = reader(pid) else { return .failure(.unreadable) }
+        // One given up on is part of the menus: never kept as all of them.
+        guard let menus = reader(pid), !Task.isCancelled else { return .failure(.unreadable) }
         let flat = PaletteMenuFlattener.flatten(menus)
         var elements: [String: AXUIElement] = [:]
         for entry in flat { if let element = entry.element { elements[entry.item.id] = element } }

@@ -46,7 +46,6 @@ final class PaletteSession: ObservableObject {
     }
 
     func begin(frontApp: NSRunningApplication? = nil) {
-        guard tasks.isEmpty else { return }
         if PresetManager.isUIPreview {
             loadPreviewSamples()
             return
@@ -57,12 +56,23 @@ final class PaletteSession: ObservableObject {
             let target = TargetApp(pid: app.processIdentifier, name: app.localizedName ?? "App", bundleID: app.bundleIdentifier,
                                    version: version, url: app.bundleURL)
             self.target = target
+        }
+    }
+
+    /// The menus and bookmarks that typing finds. 9.2: read with the first
+    /// letter or ↓, not each time the launcher opened: collapsed, it shows
+    /// none of them, and most openings end without a search.
+    func readSources() {
+        guard tasks.isEmpty, !PresetManager.isUIPreview, !AOMSupportDirectory.isRunningTests else { return }
+        if let target {
             menu = .loading
+            let read = Task.detached(priority: .userInitiated) {
+                PaletteMenuIndex.shared.snapshot(pid: target.pid, appName: target.name, bundleID: target.bundleID,
+                                                 version: target.version)
+            }
+            // Ended with the launcher, not up to a second and a half later.
             tasks.append(Task { [weak self] in
-                let result = await Task.detached(priority: .userInitiated) {
-                    PaletteMenuIndex.shared.snapshot(pid: target.pid, appName: target.name, bundleID: target.bundleID,
-                                                     version: target.version)
-                }.value
+                let result = await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
                 guard let self, !Task.isCancelled else { return }
                 switch result {
                 case .success(let snapshot): self.menu = .ready(snapshot)

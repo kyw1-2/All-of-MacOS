@@ -44,8 +44,9 @@ extension QuickCommandPalette {
     // 9.0: the body in four parts. As one chain of sixty modifiers it took the
     // compiler 15 s, and every source of rows was a view layer of its own.
     var body: some View {
-        let items = results
-        // Collapsed, no row is on screen, so none is what Return acts on.
+        // Collapsed, no row is on screen, so none is what Return acts on, and
+        // none is made (9.2).
+        let items = isCollapsed ? [] : results
         let selected = isCollapsed ? nil : selection(in: items)
         let actions = presentedActions(for: selected)
         let size = host == .launcher ? AOMLauncherController.shared.panelSize
@@ -103,6 +104,7 @@ extension QuickCommandPalette {
             .onChange(of: height, initial: true) { _, height in
                 if host == .launcher { AOMLauncherController.shared.fitContent(height) }
             }
+            .onChange(of: isCollapsed) { _, collapsed in if !collapsed { readSources() } }
             .onAppear {
                 appear()
                 // 7.30: the launcher opens many times a day, so it appears at
@@ -521,7 +523,7 @@ extension QuickCommandPalette {
         if let initialQuery, !initialQuery.isEmpty, navigation.isRoot { query = initialQuery }
         session.begin(frontApp: host == .launcher ? AOMLauncherController.shared.frontApp : nil)
         PaletteApplications.prewarm()
-        recentFiles.start()
+        if !isCollapsed { readSources() }
         appear72()
         if let runItem { runHotkeyItem(runItem) }
         guard PresetManager.isUIPreview else { return }
@@ -614,6 +616,13 @@ extension QuickCommandPalette {
                 PaletteShortcutSheet.shared.showPreviewSample()
             }
         }
+    }
+
+    /// What the rows are found in, besides AOM's own: the front app's menus,
+    /// the bookmarks and the recent files.
+    private func readSources() {
+        session.readSources()
+        recentFiles.start()
     }
 
     func hasAdditionalActions(_ item: PaletteItem?) -> Bool {
