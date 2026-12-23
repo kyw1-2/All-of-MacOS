@@ -57,6 +57,11 @@ final class TextSelectionAnchorBox: @unchecked Sendable {
     var pid: pid_t = 0
     var anchor: TextSelectionAnchor?
     var focusedAnchor: TextSelectionAnchor?
+    /// The press was on a button, a scroll bar or the like: nothing is
+    /// selected from there, so its end isn't looked at.
+    var isOnControl = false
+    /// Set by the next click: what this one found is no use any more.
+    let isStale = AOMCancelFlag()
 }
 
 /// 9.1 (survey 06-1): what one look at an app has learnt about its elements.
@@ -181,11 +186,11 @@ enum TextSelectionReader {
         return result
     }
 
-    private static func selectedTextInAncestors(of start: AXUIElement, timeout: Float,
-                                                memo: TextSelectionMemo<TextSelectionElement>) -> Read {
+    private static func selectedTextInAncestors(of start: AXUIElement, timeout: Float, memo: TextSelectionMemo<TextSelectionElement>,
+                                                stale: AOMCancelFlag?) -> Read {
         let deadline = ProcessInfo.processInfo.systemUptime + (timeout == anchorTimeout ? 0.35 : 0.8)
-        let result = probe(start: TextSelectionElement(start), metadata: memo.metadata, selection: memo.selection,
-                           parent: memo.parent, expired: { ProcessInfo.processInfo.systemUptime >= deadline })
+        let result = probe(start: TextSelectionElement(start), metadata: memo.metadata, selection: memo.selection, parent: memo.parent,
+                           expired: { stale?.isSet == true || ProcessInfo.processInfo.systemUptime >= deadline })
         return (result.attributes, result.node)
     }
 
@@ -205,6 +210,7 @@ enum TextSelectionReader {
         }
         attributes.role = role
         attributes.subrole = values[1] as? String
+        attributes.isControl = TextActionsGate.isControl(role: role, inPage: values[3] is [String])
         let parent = CFGetTypeID(values[2]) == AXUIElementGetTypeID() ? TextSelectionElement(values[2] as! AXUIElement) : nil
         if TextActionsGate.isPasswordField(role: role, subrole: attributes.subrole) {
             attributes.isBlocked = true
@@ -222,59 +228,72 @@ enum TextSelectionReader {
         var focused: Read?
         /// The one to act on: the pointer's, or the focused element's.
         var target: Read?
+        /// The press was on a control, and nothing else was asked.
+        var isOnControl = false
     }
 
-    static func readAttributes(pid: pid_t, pointer: CGPoint? = nil, primaryHeight: CGFloat = 0,
-                               timeout: Float = readTimeout, dragAnchor: TextSelectionAnchor? = nil) -> Read? {
-        look(at: pid, pointer: pointer, primaryHeight: primaryHeight, timeout: timeout, dragAnchor: dragAnchor).target
+    static func readAttributes(pid: pid_t, pointer: CGPoint? = nil, primaryHeight: CGFloat = 0, timeout: Float = readTimeout,
+                               dragAnchor: TextSelectionAnchor? = nil, stale: AOMCancelFlag? = nil) -> Read? {
+        look(at: pid, pointer: pointer, primaryHeight: primaryHeight, timeout: timeout, dragAnchor: dragAnchor, stale: stale).target
     }
 
+    /// `isPress`: what the pointer is on is asked first, and nothing more when
+    /// that is a control. 9.2 (re-review 14-2): each click on a button or a
+    /// scroll bar went up the app's whole tree twice, some twenty questions
+    /// answered on that app's main thread, and once more at its end.
     private static func look(at pid: pid_t, pointer: CGPoint?, primaryHeight: CGFloat, timeout: Float,
-                             dragAnchor: TextSelectionAnchor?) -> Look {
+                             dragAnchor: TextSelectionAnchor?, isPress: Bool = false, stale: AOMCancelFlag?) -> Look {
         dispatchPrecondition(condition: .notOnQueue(.main))
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, timeout)
         let memo = TextSelectionMemo<TextSelectionElement>(context: { readContext(of: $0.element, timeout: timeout) },
                                                            selection: { readSelection(of: $0.element, metadata: $1) })
+        let pressed = isPress ? element(in: app, at: pointer, primaryHeight: primaryHeight) : nil
+        if let pressed, memo.metadata(TextSelectionElement(pressed)).isControl { return Look(isOnControl: true) }
         let focused = element(app, kAXFocusedUIElementAttribute)
         // Includes the focused node itself, including Chromium media metadata.
         let initial = focused.map { node -> Read in
-            var result = selectedTextInAncestors(of: node, timeout: timeout, memo: memo)
+            var result = selectedTextInAncestors(of: node, timeout: timeout, memo: memo, stale: stale)
             // Focus alone never proves that a click landed on this text.
             result.attributes.isTextTarget = false
             return result
         }
-        return Look(focused: initial, target: target(in: app, focused: initial, pointer: pointer, primaryHeight: primaryHeight,
-                                                     timeout: timeout, dragAnchor: dragAnchor, memo: memo))
+        guard stale?.isSet != true else { return Look() }
+        return Look(focused: initial, target: target(focused: initial, dragAnchor: dragAnchor, memo: memo, timeout: timeout, stale: stale) {
+            pressed ?? element(in: app, at: pointer, primaryHeight: primaryHeight)
+        })
     }
 
-    private static func target(in app: AXUIElement, focused initial: Read?, pointer: CGPoint?, primaryHeight: CGFloat,
-                               timeout: Float, dragAnchor: TextSelectionAnchor?,
-                               memo: TextSelectionMemo<TextSelectionElement>) -> Read? {
+    /// What is under the pointer (AppKit's coordinates).
+    private static func element(in app: AXUIElement, at pointer: CGPoint?, primaryHeight: CGFloat) -> AXUIElement? {
+        guard let pointer, primaryHeight > 0, pointer.x.isFinite, pointer.y.isFinite else { return nil }
+        var found: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(app, Float(pointer.x), Float(primaryHeight - pointer.y), &found) == .success else { return nil }
+        return found
+    }
+
+    private static func target(focused initial: Read?, dragAnchor: TextSelectionAnchor?, memo: TextSelectionMemo<TextSelectionElement>,
+                               timeout: Float, stale: AOMCancelFlag?, underPointer: () -> AXUIElement?) -> Read? {
         if let initial, TextActionsGate.isPasswordField(role: initial.attributes.role, subrole: initial.attributes.subrole) ||
             TextActionsGate.mediaRoles.contains(initial.attributes.role ?? "") { return initial }
 
-        if let pointer, primaryHeight > 0, pointer.x.isFinite, pointer.y.isFinite {
-            var underPointer: AXUIElement?
-            if AXUIElementCopyElementAtPosition(app, Float(pointer.x), Float(primaryHeight - pointer.y),
-                                                &underPointer) == .success, let underPointer {
-                let hit = selectedTextInAncestors(of: underPointer, timeout: timeout, memo: memo)
-                // A verified selecting drag may finish just over an adjacent
-                // image/list. Passwords, media and incomplete walks still win.
-                if TextActionsGate.isBlocked(hit.attributes) {
-                    if hit.attributes.isVerifiedContext, let initial, let dragAnchor,
-                       TextActionsGate.mayUseFocusedDragSelection(initial.attributes,
-                        sameElement: dragAnchor.element.isSame(as: initial.element),
-                        initialText: dragAnchor.selectedText, initialRange: dragAnchor.range,
-                        initialBounds: dragAnchor.bounds,
-                        startedOnText: dragAnchor.isTextTarget && dragAnchor.isVerifiedContext && !dragAnchor.isBlocked,
-                        endpointRole: hit.attributes.role) { return initial }
-                    return hit
-                }
-                if TextActionsGate.check(hit.attributes) == nil { return hit }
-                if let initial, TextActionsGate.check(initial.attributes) == nil { return initial }
+        if let underPointer = underPointer() {
+            let hit = selectedTextInAncestors(of: underPointer, timeout: timeout, memo: memo, stale: stale)
+            // A verified selecting drag may finish just over an adjacent
+            // image/list. Passwords, media and incomplete walks still win.
+            if TextActionsGate.isBlocked(hit.attributes) {
+                if hit.attributes.isVerifiedContext, let initial, let dragAnchor,
+                   TextActionsGate.mayUseFocusedDragSelection(initial.attributes,
+                    sameElement: dragAnchor.element.isSame(as: initial.element),
+                    initialText: dragAnchor.selectedText, initialRange: dragAnchor.range,
+                    initialBounds: dragAnchor.bounds,
+                    startedOnText: dragAnchor.isTextTarget && dragAnchor.isVerifiedContext && !dragAnchor.isBlocked,
+                    endpointRole: hit.attributes.role) { return initial }
                 return hit
             }
+            if TextActionsGate.check(hit.attributes) == nil { return hit }
+            if let initial, TextActionsGate.check(initial.attributes) == nil { return initial }
+            return hit
         }
         return initial
     }
@@ -328,10 +347,17 @@ enum TextSelectionReader {
 
     /// Both snapshots of a mouse down, from one look: what the pointer is on,
     /// found as at the gesture's other end, and the focused element.
-    static func readAnchors(pid: pid_t, pointer: CGPoint,
-                            primaryHeight: CGFloat) -> (target: TextSelectionAnchor?, focused: TextSelectionAnchor?) {
-        let found = look(at: pid, pointer: pointer, primaryHeight: primaryHeight, timeout: anchorTimeout, dragAnchor: nil)
-        return (anchor(from: found.target), anchor(from: found.focused))
+    static func fill(_ box: TextSelectionAnchorBox, pid: pid_t, pointer: CGPoint, primaryHeight: CGFloat) {
+        box.pid = pid
+        guard !box.isStale.isSet else { return }
+        let found = look(at: pid, pointer: pointer, primaryHeight: primaryHeight, timeout: anchorTimeout, dragAnchor: nil,
+                         isPress: true, stale: box.isStale)
+        (box.anchor, box.focusedAnchor, box.isOnControl) = (anchor(from: found.target), anchor(from: found.focused), found.isOnControl)
+        // A stale focused selection must not turn a scrollbar/image drag
+        // into a selecting drag merely because its end hit text.
+        box.focusedAnchor?.isTextTarget = box.anchor?.isTextTarget == true
+        box.focusedAnchor?.isVerifiedContext = box.anchor?.isVerifiedContext == true
+        box.focusedAnchor?.isBlocked = box.anchor?.isBlocked == true
     }
 
     private static func anchor(from read: Read?) -> TextSelectionAnchor? {

@@ -415,6 +415,7 @@
 - The helper for fans and Discharge ends five minutes after it was last needed, and starts again with the next request. It ran for good and looked for an update of itself every minute.
 - A step that stores its result in variables saves them once, and not at all when they are what they were.
 - Saving the automations checks what it writes once and reads the settings for a backup once. Each was done twice.
+- With Text Actions on, a click on a button, a scroll bar or a toolbar asks the app two short questions instead of some twenty, and nothing at its end. A click no longer waits for looks at earlier ones in an app that is slow to answer, so the bar appears sooner there.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

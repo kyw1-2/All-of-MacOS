@@ -56,6 +56,8 @@ final class TextActionsController {
     /// older selection is dropped.
     private var generation = 0
     private var anchorBox: TextSelectionAnchorBox?
+    /// The look at a selection that goes on or waits its turn.
+    private var reading: AOMCancelFlag?
     private var cancellables: Set<AnyCancellable> = []
     private var observers: [NSObjectProtocol] = []
     private var gateObservation: NSKeyValueObservation?
@@ -118,7 +120,7 @@ final class TextActionsController {
             notify(block)
             return
         }
-        generation &+= 1
+        supersede()
         read(app: app, pointer: nil, automatic: false, anchor: nil, token: generation)
     }
 
@@ -196,9 +198,10 @@ final class TextActionsController {
     // MARK: Reading the selection
 
     private func mouseDown(at point: CGPoint, clickCount: Int) {
-        generation &+= 1
+        supersede()
         // A double or triple click is compared with the selection before its first click.
         guard TextSelectionMonitor.startsNewAnchor(clickCount: clickCount) || anchorBox == nil else { return }
+        anchorBox?.isStale.set()
         anchorBox = nil
         let settings = preferences.settings
         guard settings.showsOnDrag || settings.showsOnDoubleClick, let app = NSWorkspace.shared.frontmostApplication,
@@ -207,19 +210,21 @@ final class TextActionsController {
         anchorBox = box
         let pid = app.processIdentifier
         let primaryHeight = NSScreen.screens.first?.frame.maxY ?? 0
-        TextSelectionReader.queue.async {
-            box.pid = pid
-            (box.anchor, box.focusedAnchor) = TextSelectionReader.readAnchors(pid: pid, pointer: point, primaryHeight: primaryHeight)
-            // A stale focused selection must not turn a scrollbar/image drag
-            // into a selecting drag merely because its end hit text.
-            box.focusedAnchor?.isTextTarget = box.anchor?.isTextTarget == true
-            box.focusedAnchor?.isVerifiedContext = box.anchor?.isVerifiedContext == true
-            box.focusedAnchor?.isBlocked = box.anchor?.isBlocked == true
-        }
+        TextSelectionReader.queue.async { TextSelectionReader.fill(box, pid: pid, pointer: point, primaryHeight: primaryHeight) }
+    }
+
+    /// Whatever is being read is of an older selection. 9.2 (re-review 14-9):
+    /// in an app that was slow to answer, looks at clicks long past still
+    /// took their time one after the other, and the bar for the real
+    /// selection waited behind them.
+    private func supersede() {
+        generation &+= 1
+        reading?.set()
+        reading = nil
     }
 
     private func selectionEnded(_ gesture: TextSelectionMonitor.Gesture) {
-        if gesture.kind == .keyboard { generation &+= 1 }
+        if gesture.kind == .keyboard { supersede() }
         let token = generation
         let settings = preferences.settings
         guard let app = NSWorkspace.shared.frontmostApplication,
@@ -241,10 +246,13 @@ final class TextActionsController {
         let pid = app.processIdentifier
         // NSScreen is main-actor state; capture the coordinate transform here.
         let primaryHeight = NSScreen.screens.first?.frame.maxY ?? 0
+        let stale = AOMCancelFlag()
+        reading = stale
         TextSelectionReader.queue.async { [weak self] in
             let before = anchor?.pid == pid ? anchor : nil
+            guard !stale.isSet, before?.isOnControl != true else { return }
             let read = TextSelectionReader.readAttributes(pid: pid, pointer: pointer, primaryHeight: primaryHeight,
-                dragAnchor: gesture == .drag ? (before?.focusedAnchor ?? before?.anchor) : nil)
+                dragAnchor: gesture == .drag ? (before?.focusedAnchor ?? before?.anchor) : nil, stale: stale)
             let unchanged = read.map { read in
                 [before?.anchor, before?.focusedAnchor].compactMap { $0 }.contains { snapshot in
                     TextActionsGate.isUnchangedSelection(anchor: snapshot.range, final: read.attributes.range,

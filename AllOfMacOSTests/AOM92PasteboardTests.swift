@@ -50,4 +50,15 @@ final class AOM92PasteboardTests: XCTestCase {
         XCTAssertEqual(copy, PasteboardSnapshot.capture(board))
         XCTAssertEqual(copy?.size, 1_005)
     }
+
+    /// 14-2: a press on a control of the app's own is the end of the look.
+    func testAPressOnAControlSelectsNothing() {
+        XCTAssertTrue(TextActionsGate.isControl(role: "AXButton", inPage: false))
+        XCTAssertTrue(TextActionsGate.isControl(role: "AXScrollBar", inPage: false))
+        XCTAssertFalse(TextActionsGate.isControl(role: "AXButton", inPage: true), "a page's button can be a card of text")
+        for role in TextActionsGate.textRoles.union(["AXWebArea", "AXGroup", "AXWindow", "AXComboBox", "AXLink", "AXCell"]) {
+            XCTAssertFalse(TextActionsGate.isControl(role: role, inPage: false), role)
+        }
+        XCTAssertFalse(TextActionsGate.isControl(role: nil, inPage: false))
+    }
 }

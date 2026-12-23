@@ -26,6 +26,8 @@ struct TextSelectionAttributes: Equatable {
     var isVerifiedContext = false
     /// An incomplete/cyclic AX walk must not authorize clipboard recovery.
     var isBlocked = false
+    /// A control of the app's own (`TextActionsGate.isControl`).
+    var isControl = false
 }
 
 /// The state of the Mac when a selection ends, as plain values.
@@ -203,6 +205,19 @@ enum TextActionsGate {
     static let collectionRoles: Set<String> = ["AXList", "AXTable", "AXOutline", "AXGrid"]
     static let textRoles: Set<String> = ["AXStaticText", "AXTextField", "AXTextArea"]
     static let contentListSubroles: Set<String> = ["AXContentList", "AXDescriptionList"]
+    /// What a press works rather than selects in.
+    static let controlRoles: Set<String> = [
+        "AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXDisclosureTriangle", "AXColorWell",
+        "AXIncrementor", "AXSlider", "AXScrollBar", "AXValueIndicator", "AXSplitter", "AXToolbar", "AXMenu", "AXMenuItem",
+        "AXMenuBar", "AXMenuBarItem", "AXLevelIndicator", "AXProgressIndicator"
+    ]
+
+    /// Whether no selection can begin at this element. A page's "button" can
+    /// be a card whose words are selected like any others, so only an app's
+    /// own controls count.
+    static func isControl(role: String?, inPage: Bool) -> Bool {
+        !inPage && role.map(controlRoles.contains) ?? false
+    }
 
     static func isForbiddenSelectionTarget(role: String?, subrole: String?, hasTextSelection: Bool = false) -> Bool {
         if isPasswordField(role: role, subrole: subrole) { return true }
