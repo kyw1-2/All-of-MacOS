@@ -293,9 +293,7 @@ struct ClipboardStackThumbnail: View {
     private func decode() async {
         guard decoded?.revision != entry.contentVersion else { return }
         let snapshot = entry
-        let result = await ClipboardThumbnailCache.shared.cancellablePreview(
-            id: snapshot.id, revision: snapshot.contentVersion, maximumPixels: Self.maximumPixels,
-            load: { snapshot.imageData(caching: false) })
+        let result = await ClipboardThumbnailCache.shared.preview(of: snapshot, maximumPixels: Self.maximumPixels)
         guard !Task.isCancelled, let image = result?.image else { return }
         decoded = (snapshot.contentVersion, image)
     }

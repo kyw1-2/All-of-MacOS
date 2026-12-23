@@ -71,3 +71,13 @@ public final class ClipboardThumbnailCache: @unchecked Sendable {
         return Task.isCancelled ? nil : preview
     }
 }
+
+extension ClipboardThumbnailCache {
+    /// An image item's preview. 9.2: its file is read, decrypted and checked
+    /// only when the picture isn't here yet; every card did that first and
+    /// asked afterwards. Nil when the image can't be read, or the asker left.
+    public func preview(of entry: ClipboardEntry, maximumPixels: Int = 600) async -> Preview? {
+        await cancellablePreview(id: entry.id, revision: entry.contentVersion, maximumPixels: maximumPixels,
+                                 load: { entry.imageData(caching: false) })
+    }
+}

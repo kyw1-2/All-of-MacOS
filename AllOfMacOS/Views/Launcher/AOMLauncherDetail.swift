@@ -63,12 +63,7 @@ struct AOMLauncherClipDetail: View {
                 let count = await Task.detached(priority: .utility) { snapshot.text?.count }.value
                 if !Task.isCancelled { characterCount = count }
             } else if snapshot.kind == .image {
-                let data = await Task.detached(priority: .userInitiated) { snapshot.imageData }.value
-                guard !Task.isCancelled else { return }
-                guard let data else { imageUnavailable = true; return }
-                let result = await ClipboardThumbnailCache.shared.cancellablePreview(
-                    id: snapshot.id, revision: snapshot.contentVersion, data: data
-                )
+                let result = await ClipboardThumbnailCache.shared.preview(of: snapshot)
                 if !Task.isCancelled { thumbnail = result; imageUnavailable = result?.image == nil }
             }
         }

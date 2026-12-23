@@ -62,6 +62,7 @@
 - The hue and contrast sliders in Settings › Appearance move their two previews as you drag, and AOM's windows once, when you let go. Each step used to save the theme and redraw every window.
 - The island never asks where the pointer is. macOS says when the pointer comes to it; while only a coding agent is at work it isn't followed at all, and a click opens the island.
 - A preview you detached from the clipboard and closed lets go of its picture and its web page.
+- A clipboard picture that comes back into view is shown from memory. Its file was read, decrypted and checked first each time, and a list’s 32 point marks kept 600 pixel pictures.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

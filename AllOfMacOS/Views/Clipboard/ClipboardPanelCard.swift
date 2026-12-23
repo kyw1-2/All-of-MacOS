@@ -154,9 +154,7 @@ struct ClipboardCardView: View, Equatable {
         .task(id: entry.contentVersion) {
             guard entry.kind == .image else { return }
             let snapshot = entry
-            let data = await Task.detached(priority: .userInitiated) { snapshot.imageData }.value
-            guard !Task.isCancelled, let data else { return }
-            let preview = await ClipboardThumbnailCache.shared.cancellablePreview(id: snapshot.id, revision: snapshot.contentVersion, data: data)
+            let preview = await ClipboardThumbnailCache.shared.preview(of: snapshot)
             guard !Task.isCancelled else { return }
             decoded = preview.map { (snapshot.contentVersion, $0) }
         }

@@ -2050,10 +2050,8 @@ private struct ClipboardRowLead: View {
     private func decode() async {
         guard decoded?.revision != entry.contentVersion else { return }
         let snapshot = entry
-        let data = await Task.detached(priority: .userInitiated) { snapshot.imageData }.value
-        guard let data, !Task.isCancelled,
-              let result = await ClipboardThumbnailCache.shared.cancellablePreview(
-                  id: snapshot.id, revision: snapshot.contentVersion, data: data),
+        // Three times the row's side covers any display.
+        guard let result = await ClipboardThumbnailCache.shared.preview(of: snapshot, maximumPixels: Int(Self.side) * 3),
               !Task.isCancelled, pageActivity.isActive, let image = result.image else { return }
         decoded = (snapshot.contentVersion, image)
     }
@@ -2292,14 +2290,10 @@ extension ClipboardStudioCard {
                 let blocked = (concealed ?? ClipboardSecretDisplay.conceals(entry)) && revealedVersion != entry.contentVersion
                 content.aomVisibleTask(id: blocked ? nil : entry.contentVersion) {
                     guard thumbnail == nil, !blocked else { return }
-                    // Resolving the data can include reading an encrypted blob.
                     let snapshot = entry
-                    let data = await Task.detached(priority: .userInitiated) { snapshot.imageData }.value
-                    guard !Task.isCancelled else { return }
-                    guard let data else { onImageSummary?("Image unavailable"); return }
-                    guard let result = await ClipboardThumbnailCache.shared.cancellablePreview(
-                              id: snapshot.id, revision: snapshot.contentVersion, data: data),
-                          !Task.isCancelled, pageActivity.isActive else { return }
+                    let result = await ClipboardThumbnailCache.shared.preview(of: snapshot)
+                    guard !Task.isCancelled, pageActivity.isActive else { return }
+                    guard let result else { onImageSummary?("Image unavailable"); return }
                     decoded = (snapshot.contentVersion, result)
                     onImageSummary?(result.dimensions == "Image" ? "Image" : "\(result.dimensions) pixels")
                 }
