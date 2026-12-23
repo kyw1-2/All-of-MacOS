@@ -296,7 +296,7 @@ public enum ZipArchive {
         }
         var crc: uLong = 0
         var produced: Int64 = 0
-        let sink: (UnsafeRawBufferPointer) throws -> Void = { bytes in
+        func sink(_ bytes: UnsafeRawBufferPointer) throws {
             produced += Int64(bytes.count)
             guard produced <= entry.size else { throw Failure.damaged("\(entry.name) holds more than its listed size") }
             crc = crc32(crc, bytes.bindMemory(to: Bytef.self).baseAddress, uInt(bytes.count))
@@ -314,24 +314,29 @@ public enum ZipArchive {
         var remaining = entry.compressedSize
         let chunk = 1 << 20
         if entry.method == 0 {
+            // 9.2: a pool for each chunk, so a large entry isn't in memory whole.
             while remaining > 0 {
-                if isCancelled() { throw CancellationError() }
-                guard let data = try handle.read(upToCount: Int(min(Int64(chunk), remaining))), !data.isEmpty else {
-                    throw Failure.damaged("\(entry.name) ends early")
+                try autoreleasepool {
+                    if isCancelled() { throw CancellationError() }
+                    guard let data = try handle.read(upToCount: Int(min(Int64(chunk), remaining))), !data.isEmpty else {
+                        throw Failure.damaged("\(entry.name) ends early")
+                    }
+                    remaining -= Int64(data.count)
+                    try data.withUnsafeBytes(sink)
                 }
-                remaining -= Int64(data.count)
-                try data.withUnsafeBytes(sink)
             }
         } else {
             let inflater = try Inflater()
             var ended = false
             while remaining > 0, !ended {
-                if isCancelled() { throw CancellationError() }
-                guard let data = try handle.read(upToCount: Int(min(Int64(chunk), remaining))), !data.isEmpty else {
-                    throw Failure.damaged("\(entry.name) ends early")
+                try autoreleasepool {
+                    if isCancelled() { throw CancellationError() }
+                    guard let data = try handle.read(upToCount: Int(min(Int64(chunk), remaining))), !data.isEmpty else {
+                        throw Failure.damaged("\(entry.name) ends early")
+                    }
+                    remaining -= Int64(data.count)
+                    ended = try inflater.process(data, last: remaining == 0, sink: sink)
                 }
-                remaining -= Int64(data.count)
-                ended = try inflater.process(data, last: remaining == 0, sink: sink)
             }
             guard ended else { throw Failure.damaged("\(entry.name)'s compressed data ends early") }
         }

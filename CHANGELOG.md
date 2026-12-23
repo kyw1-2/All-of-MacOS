@@ -118,6 +118,7 @@
 - While a download isn’t finished, Folder Rules look at its folder again, not at all of them, and a cloud file that doesn’t come is asked for less and less often, down to every five minutes.
 - The preview of a folder rule opens only the PDFs the rule can still match, and stops when the rule is edited. Each pause in typing had every PDF of the folder read, scans included, one preview after the other.
 - With Meeting Alerts on, Today, the island and the menu bar follow the next event when it changes or is a minute nearer. All of them were worked out again every 15 seconds, all day, also behind another page or with no window open.
+- Checksums, the duplicate search and unpacking a ZIP take a megabyte of memory, not the size of the file.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
