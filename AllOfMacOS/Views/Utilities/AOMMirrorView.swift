@@ -16,8 +16,9 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var phase: Phase = .asking
     @Published private(set) var cameras: [AVCaptureDevice] = []
     @Published private(set) var cameraID: String?
-    /// 0…1; nil while the microphone isn't being checked.
-    @Published private(set) var level: Double?
+    @Published private(set) var checksMicrophone = false
+    /// The bar alone follows it (9.2: the window did, picture and all).
+    let level = AOMMirrorLevel()
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "aom.mirror")
     private var audioOutput: AVCaptureAudioDataOutput?
@@ -62,8 +63,10 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     private func begin() async {
-        cameras = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
-                                                   mediaType: .video, position: .unspecified).devices
+        cameras = await Task.detached(priority: .userInitiated) {
+            AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
+                                             mediaType: .video, position: .unspecified).devices
+        }.value
         guard !cameras.isEmpty else { phase = .noCamera; return }
         phase = .asking
         guard await AVCaptureDevice.requestAccess(for: .video) else { phase = .denied; return }
@@ -79,6 +82,9 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
         queue.async {
             session.beginConfiguration()
             for input in session.inputs where (input as? AVCaptureDeviceInput)?.device.hasMediaType(.video) == true { session.removeInput(input) }
+            // The window is 400 points wide: no need of the camera's best.
+            let preset: AVCaptureSession.Preset = device.supportsSessionPreset(.hd1280x720) ? .hd1280x720 : .high
+            if session.canSetSessionPreset(preset) { session.sessionPreset = preset }
             if let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) { session.addInput(input) }
             session.commitConfiguration()
             if !session.isRunning { session.startRunning() }
@@ -87,15 +93,19 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
 
     /// The microphone is asked for only when its button is pressed.
     func checkMicrophone() {
-        guard level == nil else { stopMicrophone(); return }
+        guard !checksMicrophone else { stopMicrophone(); return }
+        checksMicrophone = true
         Task {
             guard await AVCaptureDevice.requestAccess(for: .audio), let device = AVCaptureDevice.default(for: .audio) else {
+                checksMicrophone = false
                 GestureHUD.shared.show(title: "Mirror", detail: "Allow Microphone in System Settings", icon: "mic.slash.fill")
                 return
             }
+            // Pressed again or closed while macOS asked. A second press used
+            // to start a second timer that nothing could stop.
+            guard checksMicrophone, audioOutput == nil, panel?.isVisible == true else { return }
             let output = AVCaptureAudioDataOutput()
             audioOutput = output
-            level = 0
             let session = session
             queue.async {
                 session.beginConfiguration()
@@ -106,22 +116,25 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
             let timer = Timer(timeInterval: 0.08, repeats: true) { _ in
                 MainActor.assumeIsolated { AOMMirror.shared.readLevel() }
             }
+            timer.tolerance = 0.02
             RunLoop.main.add(timer, forMode: .common)
+            meter?.invalidate()
             meter = timer
         }
     }
 
     private func readLevel() {
-        guard level != nil, let channel = audioOutput?.connections.first?.audioChannels.first else { return }
+        guard let channel = audioOutput?.connections.first?.audioChannels.first else { return }
         let next = Self.bar(channel.averagePowerLevel)
         // Fast up, slow down, as a meter falls.
-        level = max(next, (level ?? 0) - 0.06)
+        level.accept(max(next, level.value - 0.06))
     }
 
     private func stopMicrophone() {
         meter?.invalidate()
         meter = nil
-        level = nil
+        checksMicrophone = false
+        level.accept(0)
         let output = audioOutput
         audioOutput = nil
         let session = session
@@ -146,6 +159,31 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
     }
 }
 
+@MainActor
+final class AOMMirrorLevel: ObservableObject {
+    @Published private(set) var value = 0.0
+
+    func accept(_ next: Double) {
+        let step = (min(1, max(0, next)) * 100).rounded() / 100
+        if step != value { value = step }
+    }
+}
+
+/// How loud you are, as a bar.
+private struct AOMMirrorMeter: View {
+    @ObservedObject var level: AOMMirrorLevel
+
+    var body: some View {
+        Capsule().fill(.white.opacity(0.25))
+            .overlay(alignment: .leading) {
+                GeometryReader { Capsule().fill(level.value > 0.9 ? AOMTint.red.tile : AOMTint.green.tile).frame(width: $0.size.width * level.value) }
+            }
+            .frame(width: AOMSpace.x12 * 2, height: AOMSpace.x2)
+            .accessibilityLabel("Microphone level")
+            .accessibilityValue("\(Int(level.value * 100)) percent")
+    }
+}
+
 struct AOMMirrorView: View {
     @ObservedObject var mirror: AOMMirror
     @State private var hovering = false
@@ -159,7 +197,7 @@ struct AOMMirrorView: View {
             case .denied: message("video.slash.fill", "AOM can't use the camera", "Allow it in System Settings, Privacy & Security, Camera")
             case .noCamera: message("video.slash.fill", "No camera found", "Connect one, or use your iPhone as a camera")
             }
-            if mirror.phase == .running { controls.opacity(hovering || mirror.level != nil ? 1 : 0) }
+            if mirror.phase == .running { controls.opacity(hovering || mirror.checksMicrophone ? 1 : 0) }
         }
         .ignoresSafeArea()
         .onHover { hovering = $0 }
@@ -178,18 +216,10 @@ struct AOMMirrorView: View {
                     .menuStyle(.button).buttonStyle(.plain).fixedSize()
             }
             Button { mirror.checkMicrophone() } label: {
-                Label(mirror.level == nil ? "Check Mic" : "Mic On", systemImage: mirror.level == nil ? "mic" : "mic.fill")
+                Label(mirror.checksMicrophone ? "Mic On" : "Check Mic", systemImage: mirror.checksMicrophone ? "mic.fill" : "mic")
             }
             .buttonStyle(.plain)
-            if let level = mirror.level {
-                Capsule().fill(.white.opacity(0.25))
-                    .overlay(alignment: .leading) {
-                        GeometryReader { Capsule().fill(level > 0.9 ? AOMTint.red.tile : AOMTint.green.tile).frame(width: $0.size.width * level) }
-                    }
-                    .frame(width: AOMSpace.x12 * 2, height: AOMSpace.x2)
-                    .accessibilityLabel("Microphone level")
-                    .accessibilityValue("\(Int(level * 100)) percent")
-            }
+            if mirror.checksMicrophone { AOMMirrorMeter(level: mirror.level) }
         }
         .font(AOMFont.headline)
         .foregroundStyle(.white)
