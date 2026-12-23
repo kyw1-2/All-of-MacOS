@@ -405,6 +405,7 @@
 - Browse Actions and the notice above the list of automations are drawn again when something they show changed, not for every change in the automations.
 - The bar shown while you record steps counts them as they come. It made all steps of the recording anew for every key and click.
 - An automation that runs finds itself at once among hundreds, where it looked through the list from the start three times.
+- Groups of automations with conditions hear from macOS when power or displays change, instead of looking each second of typing, and the list of open windows is read only while a group asks for one.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

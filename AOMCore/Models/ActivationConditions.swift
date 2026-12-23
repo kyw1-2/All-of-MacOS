@@ -99,15 +99,57 @@ public enum ActivationConditionsContext {
     /// 7.27: once any group needed the window list, every fresh read keeps
     /// it; a read without it replaced the cache, so each windows-needing
     /// group missed and listed the windows synchronously.
-    private static var windowsWanted = false
+    private(set) static var windowsWanted = false
+    /// macOS tells about power and displays while `follow` has conditions.
+    private static var isTold = false
+    private static var power: UUID?
+    private static var screens: NSObjectProtocol?
+
+    /// The conditions of the groups in use, said again when they change. 9.2
+    /// (re-review 13-18): the window list was read for good once a group had
+    /// asked for it, also after its condition was gone, and power and displays
+    /// were read again for each second of typing.
+    @MainActor
+    public static func follow(_ conditions: [ActivationConditions]) {
+        let used = conditions.filter { !$0.isEmpty }
+        lock.lock()
+        windowsWanted = used.contains { !($0.requiresWindowOfBundleID ?? "").isEmpty }
+        let was = isTold
+        isTold = !used.isEmpty
+        // What was read before anyone told of changes may be old.
+        if isTold != was { cached = nil }
+        lock.unlock()
+        if !was, !used.isEmpty {
+            power = AOMPowerSourceMonitor.shared.add { readSoon() }
+            screens = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil,
+                                                             queue: nil) { _ in readSoon() }
+            readSoon()
+        } else if was, used.isEmpty {
+            AOMPowerSourceMonitor.shared.remove(power)
+            power = nil
+            if let screens { NotificationCenter.default.removeObserver(screens) }
+            screens = nil
+        }
+    }
+
+    private static func readSoon() {
+        refreshQueue.async {
+            lock.lock(); let windows = windowsWanted; lock.unlock()
+            let fresh = read(needsWindows: windows)
+            lock.lock()
+            if isTold { cached = (ProcessInfo.processInfo.systemUptime, fresh) }
+            lock.unlock()
+        }
+    }
 
     public static func current(needsWindows requested: Bool) -> ActivationConditions.Snapshot {
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
-        if requested { windowsWanted = true }
+        if requested, !isTold { windowsWanted = true }
         let needsWindows = requested || windowsWanted
-        let use = cacheUse(age: cached.map { now - $0.time }, hasWindows: cached?.value.bundleIDsWithWindows != nil,
-                           needsWindows: needsWindows)
+        // What is told is right until the next word; only other apps' windows have to be looked at.
+        let use = isTold && !requested && cached != nil ? .fresh
+            : cacheUse(age: cached.map { now - $0.time }, hasWindows: cached?.value.bundleIDsWithWindows != nil, needsWindows: needsWindows)
         if use != .miss, var value = cached?.value {
             value.date = Date()
             let refresh = use == .stale && !refreshing

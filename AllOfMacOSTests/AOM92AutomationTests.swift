@@ -1,4 +1,4 @@
-import AOMCore
+@testable import AOMCore
 @testable import AllOfMacOS
 import XCTest
 
@@ -119,5 +119,21 @@ final class AOM92AutomationTests: XCTestCase {
         AOMTypingSave.allNow()
         XCTAssertEqual(saved, ["one", "two"], "also of an editor that is gone")
         XCTAssertFalse(AOMTypingSave.isWaiting)
+    }
+
+    // MARK: 13-18: what the groups' conditions read
+
+    func testTheWindowListIsReadOnlyWhileAGroupAsksForIt() {
+        defer { ActivationConditionsContext.follow([]) }
+        ActivationConditionsContext.follow([.init(requiresWindowOfBundleID: "com.example.app"), .init()])
+        XCTAssertTrue(ActivationConditionsContext.windowsWanted)
+        XCTAssertNotNil(ActivationConditionsContext.current(needsWindows: true).bundleIDsWithWindows)
+        ActivationConditionsContext.follow([.init(minimumDisplayCount: 1)])
+        XCTAssertFalse(ActivationConditionsContext.windowsWanted, "its condition is gone")
+        ActivationConditionsContext.follow([])
+        ActivationConditionsContext.follow([.init(minimumDisplayCount: 1)])
+        XCTAssertNil(ActivationConditionsContext.current(needsWindows: false).bundleIDsWithWindows)
+        XCTAssertNotNil(ActivationConditionsContext.current(needsWindows: true).bundleIDsWithWindows)
+        XCTAssertFalse(ActivationConditionsContext.windowsWanted, "one look asks for no more")
     }
 }

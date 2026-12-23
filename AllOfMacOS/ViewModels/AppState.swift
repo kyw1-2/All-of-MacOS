@@ -514,6 +514,7 @@ class AppState: ObservableObject {
         if globalEnabled { ClipboardStore.shared.start() } else { ClipboardStore.shared.stop() }
         let all = globalEnabled ? currentPreset.triggers.filter(\.isEnabled) : []
         let groups = currentPreset.activationGroups
+        ActivationConditionsContext.follow(globalEnabled ? groups.filter(\.isEnabled).compactMap(\.conditions) : [])
         if let changed = monitorBook.changes(all, groups: groups, force: force) {
             ActionExecutor.registerTriggers(all, groups: groups)
             if changed.contains(.keyboard) { keyboardMonitor.registerTriggers(all, groups: groups) }
