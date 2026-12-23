@@ -78,6 +78,7 @@
 - On a Mac that hides its menu bar, AOM no longer checks every three seconds whether its own hide arrow is still there.
 - While hidden menu bar icons are shown, AOM reads the list of all windows when it is time to hide them again, not twice a second. A pointer move that isn’t on the menu bar costs it next to nothing.
 - A rule that switches menu bar presets watches only what it is about, and one for a time of day waits for that time instead of looking every minute.
+- Choosing a menu item from the shortcut sheet no longer holds AOM while a slow app answers.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

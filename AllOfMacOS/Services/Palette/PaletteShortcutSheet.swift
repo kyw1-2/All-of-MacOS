@@ -210,12 +210,7 @@ final class PaletteShortcutSheet {
                 let run: ((PaletteMenuItem) -> Void)? = sticky ? { [weak self] item in
                     self?.hide()
                     app.activate(options: [])
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        let error = PaletteMenuIndex.shared.press(item, in: snapshot)
-                        if error != .success {
-                            GestureHUD.shared.show(title: "Menu Item Not Run", detail: PaletteMenuIndex.failureReason(error))
-                        }
-                    }
+                    Self.press(item, in: snapshot)
                 } : nil
                 self.showPanel(PaletteShortcutSheetContent(appName: name, icon: icon, groups: groups, sticky: sticky, onRun: run), sticky: sticky)
             case .failure(.notTrusted):
@@ -223,6 +218,18 @@ final class PaletteShortcutSheet {
             case .failure(.unreadable):
                 if sticky { GestureHUD.shared.show(title: "Couldn't Read Menus", detail: "\(name) didn't answer.") }
             }
+        }
+    }
+
+    /// Chooses a menu item once its app has come forward. 9.2: off the main
+    /// thread, where an app that is slow to answer, or that rebuilt its menus,
+    /// held AOM for up to two seconds.
+    static func press(_ item: PaletteMenuItem, in snapshot: PaletteMenuSnapshot) {
+        Task.detached(priority: .userInitiated) {
+            try? await Task.sleep(for: .milliseconds(150))
+            let error = PaletteMenuIndex.shared.press(item, in: snapshot)
+            guard error != .success else { return }
+            await MainActor.run { GestureHUD.shared.show(title: "Menu Item Not Run", detail: PaletteMenuIndex.failureReason(error)) }
         }
     }
 

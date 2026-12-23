@@ -242,10 +242,7 @@ struct CheatSheetView: View {
         guard let snapshot else { return }
         close()
         running?.activate(options: [])
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            let error = PaletteMenuIndex.shared.press(item, in: snapshot)
-            if error != .success { GestureHUD.shared.show(title: "Menu Item Not Run", detail: PaletteMenuIndex.failureReason(error)) }
-        }
+        PaletteShortcutSheet.press(item, in: snapshot)
     }
 
     /// Pure: the menus dealt into two columns, each to the one with fewer rows.
