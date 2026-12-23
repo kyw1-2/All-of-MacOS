@@ -261,7 +261,10 @@ final class HotspotSaver: ObservableObject {
     }
 
     static func name(_ bundleID: String) -> String? {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-            .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") }
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map(name(of:))
+    }
+
+    nonisolated static func name(of app: URL) -> String {
+        FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
     }
 }

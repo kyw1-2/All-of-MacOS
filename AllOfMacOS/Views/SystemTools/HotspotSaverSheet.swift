@@ -11,6 +11,22 @@ struct HotspotSaverSheet: View {
     @AppStorage(HotspotSaver.Key.reopen) private var reopen = true
     @AppStorage(HotspotSaver.Key.budgetMB) private var budgetMB = 0.0
     @AppStorage(HotspotSaver.Key.keepClosed) private var keepClosed = false
+    /// The listed apps, looked up when the list changes (9.2, re-review 12-37):
+    /// each row asked for its app three times with every drawing.
+    @State private var rows: [Row] = []
+
+    private struct Row: Identifiable {
+        let id: String
+        let name: String
+        let path: String?
+
+        init(_ bundleID: String) {
+            id = bundleID
+            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+            path = url?.path
+            name = url.map(HotspotSaver.name(of:)) ?? bundleID
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
@@ -25,19 +41,19 @@ struct HotspotSaverSheet: View {
                     Text(status).foregroundStyle(model.isCostly ? AOMColor.warningText : AOMColor.textGuide)
                 }
                 Section("Quit on a hotspot") {
-                    ForEach(model.apps, id: \.self) { bundleID in
+                    ForEach(rows) { row in
                         HStack {
-                            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-                                Image(nsImage: AOMIconCache.file(url.path)).resizable().frame(width: 16, height: 16)
+                            if let path = row.path {
+                                Image(nsImage: AOMIconCache.file(path)).resizable().frame(width: 16, height: 16)
                                     .accessibilityHidden(true)
                             }
-                            Text(HotspotSaver.name(bundleID) ?? bundleID)
-                            if model.paused.contains(bundleID) {
+                            Text(row.name)
+                            if model.paused.contains(row.id) {
                                 Text("Quit now").font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
                             }
                             Spacer()
-                            Button { model.apps.removeAll { $0 == bundleID } } label: { Image(systemName: "minus.circle") }
-                                .buttonStyle(.borderless).accessibilityLabel("Remove \(HotspotSaver.name(bundleID) ?? bundleID)")
+                            Button { model.apps.removeAll { $0 == row.id } } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(.borderless).accessibilityLabel("Remove \(row.name)")
                         }
                     }
                     Button("Add App…", action: addApp)
@@ -58,6 +74,7 @@ struct HotspotSaverSheet: View {
         }
         .padding(AOMSpace.x5)
         .frame(width: 520, height: 560)
+        .onChange(of: model.apps, initial: true) { _, apps in rows = apps.map(Row.init) }
     }
 
     private var status: String {
