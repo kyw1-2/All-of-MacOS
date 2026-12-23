@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import CoreAudio
 import Darwin
@@ -178,12 +179,16 @@ enum FocusSystemProbes {
 
 /// "412 MB", "1.2 GB" (memory, base 1024 like Activity Monitor); "0 MB" for nothing.
 enum FocusByteFormat {
-    static func string(_ bytes: UInt64) -> String {
-        guard bytes > 0 else { return "0 MB" }
+    /// One for every size (9.2, re-review 12-36); each row made its own.
+    private static let formatter: AOMLocked<ByteCountFormatter> = {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .memory
         formatter.allowedUnits = [.useMB, .useGB]
-        formatter.includesUnit = true
-        return formatter.string(fromByteCount: Int64(min(bytes, UInt64(Int64.max))))
+        return AOMLocked(formatter)
+    }()
+
+    static func string(_ bytes: UInt64) -> String {
+        guard bytes > 0 else { return "0 MB" }
+        return formatter.withValue { $0.string(fromByteCount: Int64(min(bytes, UInt64(Int64.max)))) }
     }
 }

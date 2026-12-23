@@ -372,6 +372,7 @@
 - While Homebrew runs, only its output is drawn as it comes, not the lists of packages with it, and the list of installed packages is read from brew's answer in the background.
 - The display of pressed keys looks for a password field four times a second instead of eight.
 - The list of local snapshots waits for its command's end instead of looking every 50 ms.
+- The Focus page writes its memory sizes with one formatter instead of making one for each.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
