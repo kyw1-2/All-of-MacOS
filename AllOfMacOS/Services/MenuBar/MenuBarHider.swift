@@ -32,7 +32,7 @@ final class MenuBarHider: NSObject {
     /// The check that the chevron stayed on its display (cancelled by any change).
     private var visibilityCheck: DispatchWorkItem?
     fileprivate(set) var isCollapsed = false
-    /// 7.8 (Codex HB-01): the countdown to hiding again, checked twice a
+    /// 7.8 (Codex HB-01): the countdown to hiding again, checked every
     /// second; it starts over while the menu bar is in use.
     private var rehideTimer: Timer?
     private var rehideDeadline: TimeInterval = 0
@@ -603,10 +603,10 @@ final class MenuBarHider: NSObject {
         let seconds = Self.rehideSeconds
         guard seconds > 0 else { return }
         rehideDeadline = ProcessInfo.processInfo.systemUptime + seconds
-        let timer = Timer(timeInterval: 0.5, repeats: true) { _ in
+        let timer = Timer(timeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated { MenuBarHider.shared.tickRehide() }
         }
-        timer.tolerance = 0.1
+        timer.tolerance = 0.25
         RunLoop.main.add(timer, forMode: .common)
         rehideTimer = timer
     }
@@ -622,8 +622,10 @@ final class MenuBarHider: NSObject {
     private func tickRehide() {
         guard !isCollapsed, toggle != nil, !MenuBarTriggers.shared.wideHold else { cancelRehide(); return }
         let now = ProcessInfo.processInfo.systemUptime
+        // 9.2: whether a menu is open takes the list of every window, so it is
+        // asked when the time is up, not twice a second until then.
         let busy = MenuBarRehidePolicy.isBusy(pointerInMenuBar: Self.pointerInMenuBar(),
-                                               menuOpen: Self.menuIsOpen(),
+                                               menuOpen: now >= rehideDeadline && Self.menuIsOpen(),
                                                buttonsDown: NSEvent.pressedMouseButtons != 0)
         rehideDeadline = MenuBarRehidePolicy.deadline(now: now, current: rehideDeadline, busy: busy, seconds: Self.rehideSeconds)
         if MenuBarRehidePolicy.shouldCollapse(now: now, deadline: rehideDeadline, busy: busy) {

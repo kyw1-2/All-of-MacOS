@@ -392,6 +392,10 @@ final class MenuBarTriggers {
     }
 
     private func receive(_ event: NSEvent) {
+        // 9.2: almost every move and scroll is somewhere else, and says so
+        // before the event is made into one of Core Graphics'.
+        if [.mouseMoved, .leftMouseDragged, .scrollWheel].contains(event.type), !revealedByHover, hoverWork == nil,
+           !inBar(NSEvent.mouseLocation) { return }
         // AOM's own synthetic clicks (item hotkeys, ⌘-drag moves) are not the user's.
         if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == SyntheticInput.selfTag { return }
         var delta: CGFloat = 0
