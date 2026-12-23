@@ -81,4 +81,24 @@ final class AOM92WindowTests: XCTestCase {
         XCTAssertNil(cache.image(for: 7))
         XCTAssertEqual(SwitcherThumbnailCache.keptAfterClosing, 300)
     }
+
+    /// 09-6: a drag is followed only while a window can be coming along.
+    func testADragOfTextIsLeftAloneAfterAMoment() {
+        let window = CGRect(x: 100, y: 100, width: 800, height: 600)
+        let text = SnapDragWatch(window: window, press: CGPoint(x: 400, y: 500), began: 10)
+        XCTAssertEqual(text.verdict(window, pointer: CGPoint(x: 450, y: 500), at: 10.1), .wait)
+        XCTAssertEqual(text.verdict(window, pointer: CGPoint(x: 410, y: 500), at: 12), .wait, "hardly moved yet")
+        XCTAssertEqual(text.verdict(window, pointer: CGPoint(x: 480, y: 500), at: 10.4), .somethingElse)
+        XCTAssertEqual(text.verdict(nil, pointer: CGPoint(x: 410, y: 500), at: 10.1), .somethingElse, "it closed")
+    }
+
+    func testAWindowIsFollowedByItsTitleBarAndByItsBackground() {
+        let window = CGRect(x: 100, y: 100, width: 800, height: 600)
+        let background = SnapDragWatch(window: window, press: CGPoint(x: 400, y: 500), began: 10)
+        XCTAssertEqual(background.verdict(window.offsetBy(dx: 40, dy: 0), pointer: CGPoint(x: 440, y: 500), at: 10.4), .moved)
+        let title = SnapDragWatch(window: window, press: CGPoint(x: 400, y: 110), began: 10)
+        XCTAssertEqual(title.verdict(window, pointer: CGPoint(x: 400, y: 30), at: 15), .wait, "held against the menu bar")
+        let wider = CGRect(x: 100, y: 100, width: 900, height: 600)
+        XCTAssertNotEqual(title.verdict(wider, pointer: CGPoint(x: 500, y: 110), at: 10.4), .moved, "an edge was pulled")
+    }
 }

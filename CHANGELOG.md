@@ -47,6 +47,7 @@
 - Started at login, AOM stays in the menu bar. Its window came up at every login; now it opens when you ask for it.
 - The window switcher opens at once also when an app is slow to answer, and lists the minimized windows of the apps after it. The apps were asked one after another, with five requests for each window.
 - Snapping with title bars forgets a window when it closes, and AOM no longer stops for an app that answers late while you drag a snapped window.
+- Drag to Snap hears only presses of the mouse button until a window really follows the pointer. It heard every key and every drag on the Mac all day, and asked the app under each drag about its window 13 times a second.
 
 **Clipboard**
 

@@ -20,61 +20,122 @@ struct SnapDragCenter {
     }
 }
 
+/// 9.2 (re-review 09-6): whether a drag takes the window it began on along,
+/// told by where the window server has that window. Text being selected or a
+/// file being carried shows after a moment.
+struct SnapDragWatch {
+    enum Verdict { case wait, moved, somethingElse }
+    static let patience: TimeInterval = 0.3
+    static let reach: CGFloat = 24
+
+    /// The window before it moved, and the press, both top-left based.
+    let window: CGRect
+    let press: CGPoint
+    let began: TimeInterval
+
+    func verdict(_ now: CGRect?, pointer: CGPoint, at time: TimeInterval) -> Verdict {
+        guard let now else { return .somethingElse }
+        if WindowGeometry.windowActuallyMoved(from: window, to: now) { return .moved }
+        // Held by its top it may push against the menu bar for a while first.
+        if SwishSnap.inPreFilterBand(pointerY: press.y, windowTop: window.minY, anywhere: false) { return .wait }
+        return time - began > Self.patience && hypot(pointer.x - press.x, pointer.y - press.y) > Self.reach ? .somethingElse : .wait
+    }
+}
+
 /// BTT-style regular window drag into a zone. Mouse events pass through.
-/// AX movement proves this is a window drag (not ordinary text selection).
-/// No monitor exists until a valid enabled snap zone has been saved.
+/// The window's own movement proves this is a window drag (not ordinary text
+/// selection). No monitor exists until a valid enabled snap zone has been saved.
+///
+/// 9.2 (re-review 09-6): only presses of the button are heard. A press hears
+/// the drag that follows, a window that moves hears the keys, and its app is
+/// asked about it for the first time then. Every key and every drag on the Mac
+/// used to come here, and each drag asked its app 13 times a second.
 final class CustomSnapZoneMonitor {
-    private var globalMonitor: Any?
-    private var localMonitor: Any?
+    private struct Watched {
+        let id: CGWindowID
+        let pid: pid_t
+        let watch: SnapDragWatch
+        var nextLook: TimeInterval
+    }
+    private struct Dragged {
+        let target: WindowManager.Target
+        let start: CGRect
+        let center: SnapDragCenter?
+    }
+    private enum Phase {
+        case idle
+        case pressed(CGPoint)
+        case watching(Watched)
+        case dragging(Dragged)
+    }
+
+    private var phase = Phase.idle
+    private var pressMonitors: [Any] = []
+    private var dragMonitors: [Any] = []
     private var zones: [CustomSnapZone] = []
-    private var startWindow: WindowManager.Target?
-    private var startFrame: CGRect?
     private let preview = SnapDragOverlay()
-    private var windowMoved = false
-    private var lastFrameProbe: TimeInterval = 0
-    private var dragCenter: SnapDragCenter?
     private var overlayScreen: NSScreen?
     private var overlayZoneScreen: NSScreen?
     private var overlayZoneID: UUID?
-    /// Where the button went down. The window under it is only looked up
-    /// once the mouse is actually dragged: an Accessibility hit-test per
-    /// click is a synchronous IPC round trip (and, for AOM's own SwiftUI
-    /// windows, a full accessibility-tree rebuild on the main thread).
-    private var downPoint: CGPoint?
-    private var probedStart = false
 
-    var isMonitoring: Bool { globalMonitor != nil && !zones.isEmpty }
+    private(set) var isMonitoring = false
     private var requiresOption = false
     private var showsPreview = true
+
     func registerZones(_ newZones: [CustomSnapZone], requiresOption: Bool = false, showsPreview: Bool = true) {
         self.requiresOption = requiresOption; self.showsPreview = showsPreview
         unregister()
         zones = newZones.filter { $0.isEnabled && $0.isValid }
         guard !zones.isEmpty else { return }
-        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .keyDown, .flagsChanged]
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
-            self?.handle(event)
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp]
+        let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+            self?.press(event)
         }
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+        let here = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
             // AOM's floating panels (clipboard shelf, Quick Access, HUDs) are
             // never snap targets; their clicks and drags stay untouched.
             if let window = event.window, window.styleMask.contains(.nonactivatingPanel) || !window.styleMask.contains(.titled) {
                 return event
             }
-            self?.handle(event)
+            self?.press(event)
             return event
         }
+        pressMonitors = [elsewhere, here].compactMap { $0 }
+        isMonitoring = elsewhere != nil
         GestureLog.shared.logFromAnyThread(
-            globalMonitor != nil ? "Window snapping listening (\(zones.count) layouts, normal drag)" :
-                                  "Window snapping: global mouse monitoring unavailable", level: globalMonitor != nil ? .detect : .error)
+            isMonitoring ? "Window snapping listening (\(zones.count) layouts, normal drag)" :
+                           "Window snapping: global mouse monitoring unavailable", level: isMonitoring ? .detect : .error)
     }
+
+    private func follow(_ mask: NSEvent.EventTypeMask) {
+        let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in self?.handle(event) }
+        let here = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in self?.handle(event); return event }
+        dragMonitors += [elsewhere, here].compactMap { $0 }
+    }
+
     private func clear() {
-        downPoint = nil; probedStart = false
-        startWindow = nil; startFrame = nil
-        windowMoved = false; lastFrameProbe = 0; dragCenter = nil; overlayZoneScreen = nil
-        overlayScreen = nil; overlayZoneID = nil
+        phase = .idle
+        dragMonitors.forEach(NSEvent.removeMonitor)
+        dragMonitors.removeAll()
+        hidePreview()
+    }
+
+    /// Nothing more to follow until the next press. Called from the monitors
+    /// that go away with it, so they go once it returned.
+    private func rest() {
+        phase = .idle
+        hidePreview()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, case .idle = self.phase else { return }
+            self.clear()
+        }
+    }
+
+    private func hidePreview() {
+        overlayScreen = nil; overlayZoneScreen = nil; overlayZoneID = nil
         preview.hide()
     }
+
     /// The zone under the drag, judged from the cursor first and the window's
     /// own centre second.
     ///
@@ -103,91 +164,122 @@ final class CustomSnapZoneMonitor {
         guard let zone = CustomSnapZone.matching(zones, x: normalized.x, y: normalized.y) else { return nil }
         return (zone, screen)
     }
+    /// Ctrl+Option drag is reserved for AOM drawing gestures.
+    private static func isDrawing(_ event: NSEvent) -> Bool { event.modifierFlags.contains([.control, .option]) }
+
+    private static func topLeft(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x, y: AOMScreenCoords.primaryHeight - point.y) }
+
+    /// The window server's word, without asking the app.
+    private static func describe(_ id: CGWindowID) -> (pid: pid_t, frame: CGRect)? {
+        guard let info = WindowInfoQuery.descriptions(for: [id])?.first,
+              let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid > 0,
+              let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
+        return (pid, frame)
+    }
+
+    private func press(_ event: NSEvent) {
+        if event.type == .leftMouseUp {
+            if case .watching(let watched) = phase { look(at: watched, now: ProcessInfo.processInfo.systemUptime) }
+            guard case .dragging(let drag) = phase else { clear(); return }
+            drop(drag, with: event)
+        } else {
+            clear()
+            guard !Self.isDrawing(event) else { return }
+            phase = .pressed(NSEvent.mouseLocation)
+            follow(.leftMouseDragged)
+        }
+    }
+
     private func handle(_ event: NSEvent) {
-        // Ctrl+Option drag is reserved for AOM drawing gestures.
-        if event.modifierFlags.contains(.control) && event.modifierFlags.contains(.option) {
-            clear(); return
-        }
-        if event.type == .keyDown {
-            if event.keyCode == 53 { clear() }; return
-        }
-        if event.type == .flagsChanged {
-            if requiresOption && !event.modifierFlags.contains(.option) { preview.hide(); overlayScreen = nil; overlayZoneID = nil }
-            return
-        }
+        if Self.isDrawing(event) { rest(); return }
         switch event.type {
-        case .leftMouseDown:
-            clear()
-            downPoint = NSEvent.mouseLocation
+        case .keyDown:
+            if event.keyCode == 53 { rest() }
+        case .flagsChanged:
+            if requiresOption && !event.modifierFlags.contains(.option) { hidePreview() }
         case .leftMouseDragged:
-            if !probedStart, let point = downPoint {
-                probedStart = true
-                // Hit test the clicked window, not the previous focused window.
-                let target = WindowManager.shared.captureTarget(atMousePoint: point)
-                startWindow = target
-                startFrame = target.flatMap { WindowManager.shared.frame(of: $0, within: 0.1) }
+            let now = ProcessInfo.processInfo.systemUptime
+            if case .pressed(let point) = phase {
+                let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
+                guard number > 0, let window = Self.describe(CGWindowID(number)) else { rest(); return }
+                phase = .watching(Watched(id: CGWindowID(number), pid: window.pid,
+                                          watch: SnapDragWatch(window: window.frame, press: Self.topLeft(point), began: now), nextLook: now + 0.075))
+            } else if case .watching(let watched) = phase, now >= watched.nextLook {
+                look(at: watched, now: now)
             }
-            guard let initial = startFrame, let target = startWindow else { return }
-            // AX queries are throttled; the overlay is only updated when its
-            // active zone or display changes, not on every drag event.
-            if !windowMoved, ProcessInfo.processInfo.systemUptime - lastFrameProbe > 0.075 {
-                lastFrameProbe = ProcessInfo.processInfo.systemUptime
-                let probed = WindowManager.shared.frame(of: target, within: 0.05)
-                // An app that doesn't answer is left alone for half a second.
-                if probed == nil { lastFrameProbe += 0.5 }
-                if let current = probed {
-                    windowMoved = WindowGeometry.windowActuallyMoved(from: initial, to: current)
-                    if windowMoved, let top = NSScreen.screens.first?.frame.maxY {
-                        dragCenter = SnapDragCenter(frame: current, pointer: NSEvent.mouseLocation, primaryTop: top)
-                    }
-                }
-            }
-            guard windowMoved else { return }
-            guard showsPreview, !requiresOption || event.modifierFlags.contains(.option) else {
-                preview.hide(); overlayScreen = nil; overlayZoneID = nil; return
-            }
-            let pointer = NSEvent.mouseLocation
-            guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else {
-                preview.hide(); overlayScreen = nil; overlayZoneID = nil; return
-            }
-            let hit = hitZone(at: pointer, center: dragCenter)
-            let zoneScreen = hit?.1 ?? screen
-            if overlayScreen !== screen || overlayZoneScreen !== zoneScreen || overlayZoneID != hit?.0.id {
-                overlayScreen = screen
-                overlayZoneScreen = zoneScreen
-                overlayZoneID = hit?.0.id
-                preview.show(zones: zones, pointerScreen: screen, zoneScreen: zoneScreen,
-                             active: hit?.0, windowFrame: initial)
-            }
-        case .leftMouseUp:
-            // The final cursor position, not the last throttled drag event,
-            // determines the target; the configured Option requirement is checked below.
-            guard let initial = startFrame, let target = startWindow,
-                  let current = WindowManager.shared.frame(of: target, within: 0.1) else { clear(); return }
-            let didMove = WindowGeometry.windowActuallyMoved(from: initial, to: current)
-            let permitted = !requiresOption || event.modifierFlags.contains(.option)
-            let pointer = NSEvent.mouseLocation
-            // Re-read the real frame for the drop: a window may have been
-            // constrained by its app or the display boundary during the drag.
-            let center = NSScreen.screens.first.flatMap {
-                SnapDragCenter(frame: current, pointer: pointer, primaryTop: $0.frame.maxY)
-            }
-            let matched = didMove && permitted ? hitZone(at: pointer, center: center)?.0 : nil
-            clear()
-            guard let matched else { return }
-            WindowManager.shared.execute(.customSnapWindow, target: target,
-                parameters: matched.actionParameters, referenceFrame: initial) { success in
-                GestureLog.shared.logFromAnyThread(
-                    success ? "Snapped window: \(matched.name)" : "Snap failed: \(matched.name)",
-                    level: success ? .action : .error)
-            }
+            if case .dragging(let drag) = phase { showZones(for: drag, with: event) }
         default: break
         }
     }
+
+    private func look(at watched: Watched, now: TimeInterval) {
+        var watched = watched
+        let window = Self.describe(watched.id)
+        switch watched.watch.verdict(window?.frame, pointer: Self.topLeft(NSEvent.mouseLocation), at: now) {
+        case .wait:
+            watched.nextLook = now + 0.075
+            phase = .watching(watched)
+        case .somethingElse:
+            rest()
+        case .moved:
+            // The window came along with the pointer, so it is still under it.
+            guard let window, let target = WindowManager.shared.captureTarget(atMousePoint: NSEvent.mouseLocation),
+                  let frame = WindowManager.shared.frame(of: target, within: 0.1) else {
+                // An app that doesn't answer is left alone for half a second.
+                watched.nextLook = now + 0.5
+                phase = .watching(watched)
+                return
+            }
+            // An app can name another of its windows; that one stays where it is.
+            guard target.pid == watched.pid, abs(frame.width - window.frame.width) <= 4, abs(frame.height - window.frame.height) <= 4,
+                  hypot(frame.minX - window.frame.minX, frame.minY - window.frame.minY) < 200 else { rest(); return }
+            phase = .dragging(Dragged(target: target, start: watched.watch.window,
+                                      center: SnapDragCenter(frame: frame, pointer: NSEvent.mouseLocation, primaryTop: AOMScreenCoords.primaryHeight)))
+            follow([.keyDown, .flagsChanged])
+        }
+    }
+
+    /// The overlay is only updated when its active zone or display changes,
+    /// not on every drag event.
+    private func showZones(for drag: Dragged, with event: NSEvent) {
+        let pointer = NSEvent.mouseLocation
+        guard showsPreview, !requiresOption || event.modifierFlags.contains(.option),
+              let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else { hidePreview(); return }
+        let hit = hitZone(at: pointer, center: drag.center)
+        let zoneScreen = hit?.1 ?? screen
+        if overlayScreen !== screen || overlayZoneScreen !== zoneScreen || overlayZoneID != hit?.0.id {
+            overlayScreen = screen
+            overlayZoneScreen = zoneScreen
+            overlayZoneID = hit?.0.id
+            preview.show(zones: zones, pointerScreen: screen, zoneScreen: zoneScreen, active: hit?.0, windowFrame: drag.start)
+        }
+    }
+
+    /// The final cursor position, not the last throttled drag event, determines
+    /// the target.
+    private func drop(_ drag: Dragged, with event: NSEvent) {
+        defer { clear() }
+        guard !requiresOption || event.modifierFlags.contains(.option), !Self.isDrawing(event),
+              let current = WindowManager.shared.frame(of: drag.target, within: 0.1),
+              WindowGeometry.windowActuallyMoved(from: drag.start, to: current) else { return }
+        let pointer = NSEvent.mouseLocation
+        // Re-read the real frame for the drop: a window may have been
+        // constrained by its app or the display boundary during the drag.
+        let center = SnapDragCenter(frame: current, pointer: pointer, primaryTop: AOMScreenCoords.primaryHeight)
+        guard let matched = hitZone(at: pointer, center: center)?.0 else { return }
+        WindowManager.shared.execute(.customSnapWindow, target: drag.target,
+            parameters: matched.actionParameters, referenceFrame: drag.start) { success in
+            GestureLog.shared.logFromAnyThread(
+                success ? "Snapped window: \(matched.name)" : "Snap failed: \(matched.name)",
+                level: success ? .action : .error)
+        }
+    }
+
     func unregister() {
-        if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
-        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
-        globalMonitor = nil; localMonitor = nil
+        pressMonitors.forEach(NSEvent.removeMonitor)
+        pressMonitors.removeAll()
+        isMonitoring = false
         clear()
     }
     deinit { unregister() }
