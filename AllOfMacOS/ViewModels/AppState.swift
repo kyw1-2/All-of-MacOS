@@ -64,6 +64,8 @@ class AppState: ObservableObject {
 
     /// What the window's frame, its commands and the highlight color show.
     private(set) lazy var shell = AOMShellModel(of: self)
+    /// What Today shows, made when Today is first opened.
+    private(set) lazy var today = AOMTodayState(of: self)
 
     @Published private(set) var displayIDs = DisplayTopology.currentIDs
     @Published private(set) var snapMonitoring = false

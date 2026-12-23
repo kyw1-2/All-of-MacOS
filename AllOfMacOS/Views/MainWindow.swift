@@ -72,7 +72,7 @@ struct MainWindow: View {
                      appearance: appearance) {
             // Pages are kept once visited; the host observes the selection,
             // so this window body does not re-render on a page change.
-            AOMPageHost { tab in Self.page(tab) }
+            AOMPageHost { [appState] tab in Self.page(tab, of: appState) }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -88,9 +88,9 @@ struct MainWindow: View {
     }
 
     @ViewBuilder
-    private static func page(_ tab: AOMMainTab) -> some View {
+    private static func page(_ tab: AOMMainTab, of appState: AppState) -> some View {
         switch tab {
-        case .home: AOMHomeView()
+        case .home: AOMHomeView(appState: appState)
         // 7.0: the two heaviest pages draw a skeleton first and build
         // on the next turn of the run loop, so the sidebar answers at once.
         case .gestures: AOMProgressiveHydration { AOMPageSkeleton() } content: { ModernGesturesWorkspace() }

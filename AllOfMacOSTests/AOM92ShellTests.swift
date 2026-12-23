@@ -82,4 +82,30 @@ final class AOM92ShellTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(asked.value, count, "nobody follows")
     }
+
+    /// 15-10: typing in an automation is no news for Today; pinning one is.
+    func testTodayHearsOnlyOfWhatItShows() {
+        let appState = AppState()
+        var tidy = Trigger(name: "Tidy", input: .namedTrigger("tidy"))
+        appState.currentPreset.triggers = [tidy]
+        let state = AOMTodayState(of: appState)
+        XCTAssertFalse(state.automations.isEmpty)
+        XCTAssertEqual(state.engineOn, appState.globalEnabled)
+        XCTAssertEqual(state.snapping.draft.zones, appState.effectiveSnapZones)
+        var changes = 0
+        let watch = state.objectWillChange.sink { changes += 1 }
+        defer { watch.cancel() }
+        tidy.name = "Tidy up"
+        appState.currentPreset.triggers = [tidy]
+        appState.selectedTriggerCategory = .trackpad
+        appState.selectedTrigger = tidy
+        XCTAssertEqual(changes, 0)
+        tidy.isFavorite = true
+        appState.currentPreset.triggers = [tidy]
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(state.automations.pinned.map(\.name), ["Tidy up"])
+        appState.currentPreset.snappingEnabled.toggle()
+        XCTAssertEqual(changes, 2)
+        XCTAssertEqual(state.snapping.isOn, appState.currentPreset.snappingEnabled)
+    }
 }

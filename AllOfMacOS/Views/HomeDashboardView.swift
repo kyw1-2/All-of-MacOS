@@ -11,30 +11,24 @@ import SwiftUI
 /// system card) is gone with the code that fed it. Nothing here reads the
 /// gesture log or counts a week again on a redraw.
 struct AOMHomeView: View {
-    @EnvironmentObject private var appState: AppState
+    /// Read in actions, not observed; what Today shows of it is in `state`.
+    let appState: AppState
+    private let state: AOMTodayState
+    private let keepAwake = KeepAwakeService.shared
+    private let access = AOMAccessWatch.shared
+    /// What Today shows and in which order (Customize Today).
+    private let layout = AOMWorkspaceLayout.shared
+    /// The four above, followed only while Today is on screen (9.2): a page
+    /// that was opened once stays alive behind the others.
+    @StateObject private var observation: AOMPageObservation
     private let clipboard = ClipboardStore.shared
     private let recording = ScreenRecordingService.shared
     /// 7.53: the stores are read in actions, not observed. The page redraws
     /// from these summaries, which change only when what it shows changes.
     @StateObject private var stores = WorkspaceValueProjection(clipboard: ClipboardStore.shared,
                                                                recorder: ScreenRecordingService.shared)
-    @ObservedObject private var keepAwake = KeepAwakeService.shared
-    @ObservedObject private var access = AOMAccessWatch.shared
-    /// What Today shows and in which order (Customize Today).
-    @ObservedObject private var layout = AOMWorkspaceLayout.shared
     @StateObject private var toast = AOMToastModel()
-
-    // Polled while the page is on screen: nothing publishes these.
-    /// When the status was last polled: coming back within a poll interval
-    /// waits for the rest of it instead of polling at once.
-    @State private var statusClock = AOMRefreshClock()
-    @State private var shortcutConflict: ShortcutConflicts.Conflict?
-    @State private var automationPause: TriggerSuppression.GlobalPause?
-    @State private var titleBarSnapOn = false
-    @State private var micMuted = false
-    @State private var moduleAttention: [AOMModule: String] = [:]
-
-    @State private var hasFired = GestureStatistics.shared.totalFired > 0
+    @AppStorage(TitleBarWindowSnap.enabledKey) private var titleBarSnapOn = false
     @State private var runStates: [UUID: AOMRunState] = [:]
     @State private var showsCustomize = false
     @SceneStorage("workspace.showAllCommands") private var showsAllActions = false
@@ -55,9 +49,13 @@ struct AOMHomeView: View {
     /// Read in actions, not observed: the page body never depends on it.
     @Environment(\.aomPageActivity) private var pageActivity
 
-    static let statusInterval: TimeInterval = 4
-
-    private var triggers: [Trigger] { appState.currentPreset.triggers }
+    init(appState: AppState) {
+        self.appState = appState
+        state = appState.today
+        _observation = StateObject(wrappedValue: AOMPageObservation([
+            appState.today.aomChanges, KeepAwakeService.shared.aomChanges,
+            AOMAccessWatch.shared.aomChanges, AOMWorkspaceLayout.shared.aomChanges]))
+    }
 
     private var showsToday: Bool {
         get {
@@ -137,21 +135,17 @@ struct AOMHomeView: View {
             if showsToday { AOMLauncherController.shared.show() } else { focusDirectorySearch = true }
         })
         .aomPageFocusedSceneValue(\.pageNewItem, AOMPageNewItem(title: "New Automation", run: newAutomation))
-        .onReceive(GestureStatistics.shared.hasFiredPublisher) { hasFired = $0 }
+        .aomObserving(observation)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if pageActivity.isActive { state.lookForConflict() }
+        }
         .aomVisibleTask {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
             // Isolated previews only (`--aom-preview-panel-appearance`).
             AOMFeaturePreview.applyPanelAppearance()
 #endif
-            async let accesses: Void = AOMAccessWatch.shared.follow()
-            while !Task.isCancelled {
-                let wait = statusClock.remaining(of: Self.statusInterval)
-                if wait > 0 { do { try await Task.sleep(for: .seconds(wait)) } catch { break } }
-                statusClock.mark()
-                await refreshStatus()
-                do { try await Task.sleep(for: .seconds(Self.statusInterval)) } catch { break }
-            }
-            await accesses
+            state.lookForConflict()
+            await access.follow()
         }
         .aomToast(toast)
     }
@@ -174,39 +168,19 @@ struct AOMHomeView: View {
 
     // MARK: Status
 
-    private func refreshStatus() async {
-        let shortcut = ClipboardShortcuts.shared.shortcut(for: .history)
-        let conflict = await Task.detached(priority: .utility) {
-            ShortcutConflicts.clipboardHistoryConflict(shortcut: shortcut)
-        }.value
-        guard !Task.isCancelled else { return }
-        if conflict != shortcutConflict { shortcutConflict = conflict }
-        let pause = TriggerSuppression.shared.globalPause
-        if pause != automationPause { automationPause = pause }
-        let titleBar = UserDefaults.standard.bool(forKey: TitleBarWindowSnap.enabledKey)
-        if titleBar != titleBarSnapOn { titleBarSnapOn = titleBar }
-        var attention: [AOMModule: String] = [:]
-        for status in AOMModuleStatusBoard.all {
-            if let text = status.attention, !text.isEmpty { attention[status.module] = text }
-        }
-        if attention != moduleAttention { moduleAttention = attention }
-        let mic = MicMuteController.shared.isMuted
-        if mic != micMuted { micMuted = mic }
-    }
-
     private var hero: WorkspaceHeroState {
         // Match the sidebar badge: count every missing permission, not just
         // the two that stop the engine.
         if let first = access.blocking { return .blocked(first, count: access.missing.count) }
-        if !appState.globalEnabled {
-            return .paused(detail: automationPause == nil ? nil : "Automations have a separate pause.")
+        if !state.engineOn {
+            return .paused(detail: state.pause == nil ? nil : "Automations have a separate pause.")
         }
-        if let automationPause { return .automationsPaused(automationPause) }
+        if let pause = state.pause { return .automationsPaused(pause) }
         return .running
     }
 
     private var needsFirstAutomation: Bool {
-        WorkspaceEntryPolicy.needsFirstAutomation(hasTriggers: !triggers.isEmpty, hasFired: hasFired)
+        WorkspaceEntryPolicy.needsFirstAutomation(hasTriggers: !state.automations.isEmpty, hasFired: state.hasFired)
     }
 
     // MARK: Today
@@ -279,7 +253,6 @@ struct AOMHomeView: View {
             return note("pause.fill", .graphite, "Resume") {
                 guard appState.globalEnabled else { return }
                 TriggerSuppression.shared.resumeGlobalPause(matching: pause)
-                automationPause = TriggerSuppression.shared.globalPause
             }
         case .blocked(let permission, _):
             return note("hand.raised.fill", .orange, "Allow…") { _ = permission.openSettings() }
@@ -307,18 +280,17 @@ struct AOMHomeView: View {
             }
         }
         for module in AOMModule.allCases {
-            guard let text = moduleAttention[module] else { continue }
+            guard let text = state.attention[module] else { continue }
             found.append(AOMTodayNote(id: "module.\(module.rawValue)", symbol: module.identity.symbol, tint: module.tint,
                                       title: module.title, detail: text, button: "Open") { appState.selectedMainTab = module.tab })
         }
-        if let conflict = shortcutConflict {
+        if let conflict = state.conflict {
             let alternative = ShortcutConflicts.alternativeHistoryShortcut
             found.append(AOMTodayNote(id: "conflict.history", symbol: "keyboard.fill", tint: .orange,
                                       title: "\(conflict.shortcut.displayString) is also used by \(conflict.appName)",
                                       detail: "Clipboard History may not open with it.",
                                       button: "Use \(alternative.displayString)") {
                 ClipboardShortcuts.shared.setShortcut(alternative, for: .history)
-                shortcutConflict = nil
             })
         }
         if needsFirstAutomation, !layout.hidden.contains(Self.firstAutomation) {
@@ -333,22 +305,21 @@ struct AOMHomeView: View {
 
     /// What to try; shown once Suggestions is turned on.
     private var suggestions: [AOMTodayNote] {
-        guard let offer = WorkspaceEntryPolicy.tilingOffer(engine: appState.globalEnabled,
-                                                          drag: appState.currentPreset.snappingEnabled,
-                                                          swipe: titleBarSnapOn, zones: appState.effectiveSnapZones) else { return [] }
+        let snapping = state.snapping
+        guard let offer = WorkspaceEntryPolicy.tilingOffer(engine: state.engineOn, drag: snapping.isOn,
+                                                          swipe: titleBarSnapOn, zones: snapping.draft.zones) else { return [] }
         let id = "suggest.tiling"
         return [AOMTodayNote(id: id, symbol: AOMModule.tiling.identity.symbol, tint: AOMModule.tiling.tint, title: "Snap windows by dragging them",
                              detail: offer == .enable ? "Your saved snap zones are ready to use."
                                  : "Choose where to drop windows and preview the layout first.",
-                             button: offer == .enable ? "Turn On" : "Set Up", run: tilingOffer(offer)) {
+                             button: offer == .enable ? "Turn On" : "Set Up", run: tilingOffer(offer, for: snapping.draft)) {
             hide(id, name: "Suggestion", title: "Suggestion")
         }]
     }
 
     /// The offer runs on the layout it was made for: displays that changed in
     /// the meantime send people to the page instead of switching it on.
-    private func tilingOffer(_ offer: WorkspaceEntryPolicy.TilingOffer) -> () -> Void {
-        let draft = SnapProfileDraft(preset: appState.currentPreset, displays: appState.displayIDs)
+    private func tilingOffer(_ offer: WorkspaceEntryPolicy.TilingOffer, for draft: SnapProfileDraft) -> () -> Void {
         return {
             guard appState.globalEnabled, !appState.currentPreset.snappingEnabled,
                   !UserDefaults.standard.bool(forKey: TitleBarWindowSnap.enabledKey) else { return }
@@ -374,14 +345,13 @@ struct AOMHomeView: View {
                                      detail: "The Mac stays awake \(keepAwake.remainingDescription ?? "until you turn this off")",
                                      button: "Turn Off") { keepAwake.stop() })
         }
-        if micMuted {
+        if state.micMuted {
             rows.append(AOMTodayNote(id: "mic", symbol: "mic.slash.fill", tint: .red, title: "Microphone muted",
                                      detail: "Apps hear silence until you unmute", button: "Unmute") {
                 if MicMuteController.shared.isMuted { MicMuteModule.toggleMute() }
-                micMuted = MicMuteController.shared.isMuted
             })
         }
-        if stores.value.history.allowsCollection(true, engineOn: appState.globalEnabled) {
+        if stores.value.history.allowsCollection(true, engineOn: state.engineOn) {
             let minutes = stores.value.clipboardPauseMinutes
             rows.append(AOMTodayNote(id: "clipboard", symbol: "pause.fill", tint: AOMModule.clipboard.tint,
                                      title: "Clipboard history paused",
@@ -410,7 +380,7 @@ struct AOMHomeView: View {
     /// The user's pinned automations, then the built-in actions in their
     /// order; one row until Show All.
     private var quickActions: some View {
-        let pins = triggers.filter(\.isFavorite)
+        let pins = state.automations.pinned
         let kinds = layout.visibleQuickActions
         let total = pins.count + kinds.count
         let columns = AOMTodayActionGrid.columns(width: contentWidth)
@@ -440,17 +410,15 @@ struct AOMHomeView: View {
     }
 
     private func actionTile(_ kind: WorkspaceQuickActionKind) -> some View {
-        let command = WorkspaceCommand(kind, recording: stores.value.recording, muted: micMuted)
+        let command = WorkspaceCommand(kind, recording: stores.value.recording, muted: state.micMuted)
         let perform = {
-            // Never restart a session (or mute a mic) from a stale Stop or
-            // Unmute while the four-second poll catches up.
+            // Never restart a session (or mute a mic) from a Stop or Unmute
+            // whose state changed under the pointer.
             guard command.matches(recording: recording.isRecording, muted: MicMuteController.shared.isMuted) else {
-                micMuted = MicMuteController.shared.isMuted
                 toast.show("The state changed. Check the updated action and try again.")
                 return
             }
             if kind == .recordScreen && recording.isRecording { stopRecording() } else { kind.run() }
-            if kind == .muteMicrophone { micMuted = MicMuteController.shared.isMuted }
         }
         return AOMTodayActionTile(title: command.title, symbol: command.symbol,
                                   tint: command.endsRecording ? .red : kind.module.tint,
@@ -497,7 +465,7 @@ struct AOMHomeView: View {
     }
 
     private func validate(_ trigger: Trigger) -> Bool {
-        guard WorkspaceEntryPolicy.stillCurrent(trigger, in: triggers) else {
+        guard WorkspaceEntryPolicy.stillCurrent(trigger, in: appState.currentPreset.triggers) else {
             toast.show("This automation changed. Check the updated action and try again.")
             return false
         }

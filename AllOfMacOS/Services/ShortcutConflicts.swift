@@ -22,6 +22,9 @@ enum ShortcutConflicts {
         ("com.wiheads.paste-setapp", "activationShortcut"),
     ]
 
+    /// Whether an app that starts or quits can change the answer.
+    static func involves(_ bundleID: String?) -> Bool { knownApps.contains { $0.bundleID == bundleID } }
+
     static func clipboardHistoryConflict(
         shortcut: KeyboardShortcut? = MainActor.assumeIsolated { ClipboardShortcuts.shared.shortcut(for: .history) },
         running: [NSRunningApplication] = NSWorkspace.shared.runningApplications,
