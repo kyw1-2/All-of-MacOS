@@ -2662,7 +2662,8 @@ private struct CaptureStageCanvas<Picture: View>: View {
     @Binding var pan: CGSize
     let onEdit: () -> Void
     @ViewBuilder let picture: () -> Picture
-    @State private var panStart: CGSize?
+    /// Where the picture is while it is dragged.
+    @State private var dragged: CGSize?
 
     /// The capture's size in points: its pixels at its own scale.
     private var contentSize: CGSize {
@@ -2678,16 +2679,19 @@ private struct CaptureStageCanvas<Picture: View>: View {
                 if actualSize {
                     picture()
                         .frame(width: contentSize.width, height: contentSize.height)
-                        .offset(CaptureStageGeometry.clamped(pan, content: contentSize, mat: mat))
+                        .offset(CaptureStageGeometry.clamped(dragged ?? pan, content: contentSize, mat: mat))
                         .gesture(DragGesture()
                             .onChanged { drag in
-                                let start = panStart ?? pan
-                                if panStart == nil { panStart = pan }
-                                pan = CaptureStageGeometry.clamped(CGSize(width: start.width + drag.translation.width,
-                                                          height: start.height + drag.translation.height),
-                                                   content: contentSize, mat: mat)
+                                // 9.2: the page hears of it at the end. Every step
+                                // had it work out its filmstrip and inspector anew.
+                                dragged = CaptureStageGeometry.clamped(CGSize(width: pan.width + drag.translation.width,
+                                                                              height: pan.height + drag.translation.height),
+                                                                       content: contentSize, mat: mat)
                             }
-                            .onEnded { _ in panStart = nil })
+                            .onEnded { _ in
+                                if let dragged { pan = dragged }
+                                dragged = nil
+                            })
                 } else {
                     picture()
                         .frame(width: fit.width, height: fit.height)

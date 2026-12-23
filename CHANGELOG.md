@@ -186,6 +186,7 @@
 - Pinned screenshots that are locked look for the pointer less often the further away it is, one timer for all of them, and pins hear of no keys unless one is locked. Each locked pin looked ten times a second all day.
 - While you record, the Capture page draws its clock each second and not the whole gallery, and a capture you looked at large is let go when you leave the page.
 - Coming back to AOM no longer waits for how much disk space there is for recordings.
+- Dragging a capture at 100 % moves the picture and nothing else on the Capture page.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
