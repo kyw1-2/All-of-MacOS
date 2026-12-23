@@ -83,8 +83,10 @@ public final class AOMJob: ObservableObject, Identifiable {
     public var onLetGo: (() -> Void)?
     /// Does what failed again, as a job of its own.
     public var onRetry: (() -> Void)?
-    /// Shows what came of it, or the tool; with the button's title.
+    /// Shows what came of it, with the button's title: "Show in Finder".
     public var onShow: (title: String, action: () -> Void)?
+    /// Brings up its tool's window, from the list.
+    public var onOpen: (() -> Void)?
 
     private weak var list: AOMJobs?
     /// Whether a window of its tool shows it.
@@ -94,6 +96,7 @@ public final class AOMJob: ObservableObject, Identifiable {
     /// How many of its tool's rows are on screen: a success seen there needs
     /// no place in the list.
     fileprivate var watchers = 0
+    fileprivate var wasWatched = false
 
     init(_ kind: Kind, _ title: String, state: AOMJobState, list: AOMJobs) {
         self.kind = kind
@@ -158,6 +161,17 @@ public final class AOMJob: ObservableObject, Identifiable {
         letGo?()
     }
 
+    /// It runs long enough for the list to have it, whoever looks.
+    public var isLong: Bool { (list?.now() ?? 0) - state.startedAt >= AOMJobState.listedAfter }
+
+    /// Nobody waits for it any more: it stops, and goes without a word.
+    public func drop() {
+        let stop = onStop
+        guard end(AOMJobEnd(.stopped, "Stopped")) else { return }
+        stop?()
+        list?.remove(self)
+    }
+
     /// The first end counts: what a job that was let go says later is ignored.
     @discardableResult
     public func end(_ end: AOMJobEnd) -> Bool {
@@ -183,7 +197,10 @@ public final class AOMJob: ObservableObject, Identifiable {
     }
 
     /// Its tool's window shows it.
-    public func watch() { watchers += 1 }
+    public func watch() {
+        watchers += 1
+        wasWatched = true
+    }
 
     /// Its tool's window closed: the work goes on, in the list. An end that was
     /// seen in the window goes with it.
@@ -191,6 +208,14 @@ public final class AOMJob: ObservableObject, Identifiable {
         watchers = max(0, watchers - 1)
         guard watchers == 0 else { return }
         if state.isEnded, !state.isListed { list?.remove(self) } else { change { $0.isOnItsOwn = true } }
+        if list?.all.contains(where: { $0 === self }) != true { forget() }
+    }
+
+    /// Neither a window nor the list has it: what its buttons kept (a tool with
+    /// its files, to open its window again) can go.
+    fileprivate func forget() {
+        guard watchers == 0 else { return }
+        (onShow, onOpen, onRetry) = (nil, nil, nil)
     }
 
     public func dismiss() { list?.remove(self) }
@@ -252,15 +277,18 @@ public final class AOMJobs: ObservableObject {
             if state != job.state { job.state = state }
         }
         // A success somebody saw, or that was over before the list had it.
-        all.removeAll { job in
+        let gone = all.filter { job in
             guard let end = job.state.end, !end.hasTrouble else { return false }
             return !job.state.isListed || job.watchers > 0
         }
+        if !gone.isEmpty { all.removeAll { job in gone.contains { $0 === job } } }
         let shown = Array(all.filter(\.state.isListed).reversed())
         if shown.map(\.id) != listed.map(\.id) { listed = shown }
         reported()
         schedule(next, now: now)
         stayAwake(all.contains { !$0.state.isEnded })
+        // One no window had yet may be over before it is drawn there.
+        for job in gone where job.wasWatched { job.forget() }
     }
 
     /// A job said how far it is.
@@ -307,14 +335,17 @@ public final class AOMJobs: ObservableObject {
     public var hasEnded: Bool { listed.contains(where: \.state.isEnded) }
 
     private func clear(_ goes: (AOMJobEnd) -> Bool) {
-        let count = all.count
-        all.removeAll { job in job.state.isListed && job.state.end.map(goes) == true }
-        if all.count != count { look() }
+        let gone = all.filter { $0.state.isListed && $0.state.end.map(goes) == true }
+        guard !gone.isEmpty else { return }
+        all.removeAll { job in gone.contains { $0 === job } }
+        look()
+        gone.forEach { $0.forget() }
     }
 
     fileprivate func remove(_ job: AOMJob) {
         all.removeAll { $0 === job }
         look()
+        job.forget()
     }
 }
 
@@ -340,10 +371,10 @@ extension AOMJobs {
                                   choices: [.init("replace", "Replace"), .init("keepBoth", "Keep Both"), .init("skip", "Skip")])) { _ in }
         stopping.onLetGo = {}
         stopping.stop()
-        done.onShow = ("Show", {})
+        done.onShow = ("Show in Finder", {})
         done.end(AOMJobEnd(.done, "6 files converted, 1.2 GB saved"))
         failed.onRetry = {}
-        failed.onShow = ("Show", {})
+        for job in [done, failed, stopping, asking, reading, copying] { job.onOpen = {} }
         failed.end(AOMJobEnd(.done, "17 of 19 files uploaded", failures: [
             AOMJobFailure("IMG_2041.heic", "The server has no room left"), AOMJobFailure("Clip 7.mov", "The connection was lost")]))
         time += 12

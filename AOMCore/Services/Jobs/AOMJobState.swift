@@ -18,6 +18,12 @@ public enum AOMJobUnit: Equatable, Sendable {
         }
     }
 
+    /// For a title: "1 Item", "12 Items".
+    public func titled(_ number: Int) -> String {
+        let word = self == .files ? "File" : self == .items ? "Item" : "Byte"
+        return "\(number.formatted()) \(word)\(number == 1 ? "" : "s")"
+    }
+
     /// "13 of 19 files", "1.2 GB of 3 GB".
     public func share(_ done: Int64, of total: Int64) -> String {
         self == .bytes ? "\(count(done)) of \(count(total))" : "\(done.formatted()) of \(count(total))"
@@ -64,6 +70,33 @@ public struct AOMJobProgress: Equatable, Sendable {
         let word = verb.isEmpty ? "Working" : verb
         return done > 0 ? "\(word) \(unit.count(done))…" : "\(word)…"
     }
+}
+
+/// One bar for a job of several items: the bytes done of the one it is at, and
+/// each before it whole, however it was done — a clone writes nothing. An item
+/// weighs a little beside its bytes, so a thousand empty files move the bar too.
+public struct AOMJobTally: Sendable {
+    static let item: Int64 = 64 << 10
+
+    private let whole: Int64
+    private var behind: Int64 = 0
+    private var size: Int64 = 0
+    private var inside: Int64 = 0
+
+    public init(bytes: Int64, items: Int) { whole = max(1, bytes + Int64(items) * Self.item) }
+
+    /// The next item; the one before it is whole.
+    public mutating func next(_ bytes: Int64) { (behind, size, inside) = (behind + size, bytes + Self.item, 0) }
+
+    /// Bytes done of it since this was last called.
+    public mutating func add(_ bytes: Int64) { inside = min(size, inside + bytes) }
+
+    /// What is left is less than was thought: the bar goes on from there.
+    public mutating func leave(bytes: Int64, items: Int) {
+        (behind, size, inside) = (max(behind + inside, whole - bytes - Int64(items) * Self.item), 0, 0)
+    }
+
+    public var part: Double { min(1, Double(behind + inside) / Double(whole)) }
 }
 
 /// How long is left, from how fast it went lately. The words move in steps and
@@ -269,6 +302,11 @@ public struct AOMJobState: Equatable, Sendable {
         case .stopping: canForceStop ? "Not stopped yet" : "Stopping…"
         case .ended(let end): end.summary
         }
+    }
+
+    /// What Copy Details takes: the title, the line and what didn't work.
+    public func details(of title: String) -> String {
+        ([title, text] + (end?.failures ?? []).map { "\($0.item): \($0.reason)" }).joined(separator: "\n")
     }
 
     /// Whether the row has a bar: it doesn't while it asks, or once it ended.

@@ -103,6 +103,51 @@ final class AOM93JobsTests: XCTestCase {
         XCTAssertTrue(list.glance.isEmpty)
     }
 
+    /// A tool's model is kept by its task's buttons only while somebody can press them.
+    func testATaskLetsItsToolGo() {
+        final class Tool {}
+        let list = makeList()
+        func start(_ watched: Bool) -> (AOMJob, () -> Bool) {
+            let tool = Tool(), job = list.start(.compare, "Copy 2 Items")
+            if watched { job.watch() }
+            job.onOpen = { _ = tool }
+            job.onRetry = { _ = tool }
+            return (job, { [weak tool] in tool != nil })
+        }
+        // Seen in its window, which then closes.
+        let (seen, seenIsKept) = start(true)
+        seen.end(AOMJobEnd(.done, "2 items copied"))
+        XCTAssertTrue(seenIsKept(), "its row is still there")
+        seen.unwatch()
+        XCTAssertFalse(seenIsKept())
+        // Over after the window closed: the list keeps the way back.
+        let (left, leftIsKept) = start(true)
+        time += 2; list.look()
+        left.unwatch()
+        left.end(AOMJobEnd(.done, "2 items copied"))
+        XCTAssertTrue(leftIsKept())
+        list.seen()
+        XCTAssertFalse(leftIsKept())
+        // Nobody waited for it.
+        let (dropped, droppedIsKept) = start(false)
+        var stops = 0
+        dropped.onStop = { stops += 1 }
+        XCTAssertFalse(dropped.isLong)
+        time += 10
+        XCTAssertTrue(dropped.isLong)
+        dropped.drop()
+        XCTAssertEqual(stops, 1)
+        XCTAssertTrue(dropped.line.isStopped)
+        XCTAssertFalse(droppedIsKept())
+        XCTAssertTrue(list.all.isEmpty)
+    }
+
+    func testDetailsHaveEveryReason() {
+        var state = AOMJobState(startedAt: 0)
+        state.phase = .ended(AOMJobEnd(.done, "1 of 3 files copied", failures: [AOMJobFailure("a", "no room"), AOMJobFailure("b", "gone")]))
+        XCTAssertEqual(state.details(of: "Copy 3 Files"), "Copy 3 Files\n1 of 3 files copied\na: no room\nb: gone")
+    }
+
     func testAWindowThatClosesLeavesItsWorkInTheList() {
         let list = makeList()
         let job = list.start(.compare, "Copy 2 Items")
@@ -201,5 +246,33 @@ final class AOM93JobsTests: XCTestCase {
         line.report(AOMJobProgress(done: 1, total: 900))
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertEqual(job.state.progress.done, 900)
+    }
+
+    func testOneBarForSeveralItems() {
+        var tally = AOMJobTally(bytes: 300, items: 2)
+        XCTAssertEqual(tally.part, 0)
+        tally.next(100)
+        XCTAssertEqual(tally.part, 0, "it has only begun")
+        // A clone writes nothing: the item is whole when the next one comes.
+        tally.next(200)
+        let first = tally.part
+        XCTAssertEqual(first, Double(100 + AOMJobTally.item) / Double(300 + 2 * AOMJobTally.item), accuracy: 0.0001)
+        tally.add(50)
+        XCTAssertGreaterThan(tally.part, first)
+        tally.add(1 << 30)
+        XCTAssertEqual(tally.part, 1, "never more than the item was said to be")
+        // Less is left than was thought: the bar never goes back.
+        var short = AOMJobTally(bytes: 1_000_000, items: 4)
+        short.next(500_000)
+        short.leave(bytes: 0, items: 1)
+        XCTAssertEqual(short.part, 1 - Double(AOMJobTally.item) / Double(1_000_000 + 4 * AOMJobTally.item), accuracy: 0.0001)
+        let before = short.part
+        short.leave(bytes: 900_000, items: 4)
+        XCTAssertEqual(short.part, before)
+        XCTAssertEqual(AOMJobTally(bytes: 0, items: 0).part, 0)
+    }
+
+    func testTitlesCount() {
+        XCTAssertEqual([AOMJobUnit.items.titled(1), AOMJobUnit.files.titled(12)], ["1 Item", "12 Files"])
     }
 }

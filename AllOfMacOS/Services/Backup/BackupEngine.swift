@@ -279,7 +279,8 @@ struct BackupResult: Equatable {
     var unchanged = 0
     var movedToSafetyNet = 0
     var verified = 0
-    var failures: [String] = []
+    /// What wasn't copied or moved, and why.
+    var failures: [AOMJobFailure] = []
     var verifyFailures: [String] = []
     var cancelled = false
     /// 7.35 (P0-01): what couldn't be read, and the removals held for it.
@@ -301,6 +302,13 @@ struct BackupResult: Equatable {
     var failed: Bool { !failures.isEmpty || !verifyFailures.isEmpty }
     /// Copied what it could, but part of a side wasn't read.
     var partial: Bool { !unreadable.isEmpty }
+
+    /// How its row ends. The next run copies what failed again.
+    var end: AOMJobEnd {
+        AOMJobEnd(cancelled ? .stopped : .done, summary,
+                  failures: failures + verifyFailures.map { AOMJobFailure($0, "The copy isn't the same as the original") }
+                      + unreadable.map { AOMJobFailure($0, "Couldn't be read") })
+    }
 }
 
 /// The file work. Runs off the main thread.
@@ -390,9 +398,11 @@ enum BackupEngine {
         return scan
     }
 
-    /// `reading` hears how many items were found so far, before there is a plan.
+    /// 9.3 (U1): `report` hears how far it is, also inside a big file. One bar
+    /// for the copies and their checks, by their bytes: ten photos and one film
+    /// are not eleven equal steps.
     static func run(_ set: BackupSet, now: Date = Date(), isCancelled: () -> Bool = { false },
-                    reading: (Int) -> Void = { _ in }, progress: (Int, Int) -> Void = { _, _ in }) throws -> BackupResult {
+                    report: (AOMJobProgress) -> Void = { _ in }) throws -> BackupResult {
         if let problem = BackupPlanner.problem(source: set.source, destination: set.destination) { throw Failure.unsafe(problem) }
         let fm = FileManager.default
         let source = URL(fileURLWithPath: set.source, isDirectory: true)
@@ -402,6 +412,7 @@ enum BackupEngine {
         guard BackupPlanner.isConnected(set.destination) else { throw Failure.missing(set.destination) }
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
 
+        func reading(_ found: Int) { report(AOMJobProgress("Reading", done: Int64(found), unit: .items)) }
         let sourceScan = scanReport(source, isCancelled: isCancelled, found: reading)
         let destinationScan = scanReport(destination, skipping: safetyNetFolder, isCancelled: isCancelled) {
             reading(sourceScan.entries.count + $0)
@@ -419,21 +430,31 @@ enum BackupEngine {
         result.heldDeletions = plan.heldDeletions
         // Every copy is read back, with a sample of what was there already.
         let sample = BackupPlanner.verifySample(plan.unchanged)
-        let total = 2 * plan.copies.count + plan.deletions.count + sample.count
-        var done = 0
-        progress(done, total)
+        func size(_ path: String) -> Int64 { sourceScan.entries[path]?.size ?? 0 }
+        func size(_ paths: [String]) -> Int64 { paths.reduce(0) { $0 + size($1) } }
+        var tally = AOMJobTally(bytes: 2 * size(plan.copies) + size(sample), items: 2 * plan.copies.count + plan.deletions.count + sample.count)
+        func say(_ verb: String, _ number: Int, of total: Int, _ path: String) {
+            report(AOMJobProgress(verb, done: Int64(number + 1), total: Int64(total), part: tally.part, detail: path))
+        }
         var copied: [String] = []
-        for path in plan.copies {
+        for (number, path) in plan.copies.enumerated() {
             if isCancelled() { result.cancelled = true; break }
+            tally.next(size(path))
+            say("Copying", number, of: plan.copies.count, path)
             let from = source.appendingPathComponent(path), to = destination.appendingPathComponent(path)
             do {
-                try copy(from, to: to)
+                try copy(from, to: to, isCancelled: isCancelled) { bytes in
+                    tally.add(bytes)
+                    say("Copying", number, of: plan.copies.count, path)
+                }
                 copied.append(path)
                 result.copied += 1
+            } catch is CancellationError {
+                result.cancelled = true
+                break
             } catch {
-                result.failures.append("\(path): \(error.localizedDescription)")
+                result.failures.append(AOMJobFailure(path, error.localizedDescription))
             }
-            done += 1; progress(done, total)
         }
         if !result.cancelled, !plan.deletions.isEmpty, !result.failures.isEmpty {
             // A blocked file may have collided with a whole destination
@@ -441,8 +462,10 @@ enum BackupEngine {
             result.heldDeletions += plan.deletions.count
         } else if !result.cancelled, !plan.deletions.isEmpty {
             let net = destination.appendingPathComponent(safetyNetFolder).appendingPathComponent(safetyNetFormatter.string(from: now))
-            for path in plan.deletions {
+            for (number, path) in plan.deletions.enumerated() {
                 if isCancelled() { result.cancelled = true; break }
+                tally.next(0)
+                say("Moving", number, of: plan.deletions.count, path)
                 let item = destination.appendingPathComponent(path), kept = net.appendingPathComponent(path)
                 do {
                     guard try CopyLeaf(item) != nil else { throw Failure.missing(path) }
@@ -450,17 +473,24 @@ enum BackupEngine {
                     try fm.moveItem(at: item, to: kept)
                     result.movedToSafetyNet += 1
                 } catch {
-                    result.failures.append("\(path): \(error.localizedDescription)")
+                    result.failures.append(AOMJobFailure(path, error.localizedDescription))
                 }
-                done += 1; progress(done, total)
             }
         }
-        for path in copied + sample {
-            let isSame = sameContents(source.appendingPathComponent(path), destination.appendingPathComponent(path), isCancelled: isCancelled)
+        // What failed isn't checked: the bar goes on from where the checks begin.
+        let checks = copied + sample
+        tally.leave(bytes: size(checks), items: checks.count)
+        for (number, path) in checks.enumerated() {
+            if result.cancelled || isCancelled() { result.cancelled = true; break }
+            tally.next(size(path))
+            say("Checking", number, of: checks.count, path)
+            let isSame = sameContents(source.appendingPathComponent(path), destination.appendingPathComponent(path), isCancelled: isCancelled) { bytes in
+                tally.add(bytes / 2) // both sides are read
+                say("Checking", number, of: checks.count, path)
+            }
             // A file read half-way says nothing.
             if isCancelled() { result.cancelled = true; break }
             if isSame { result.verified += 1 } else { result.verifyFailures.append(path) }
-            done += 1; progress(done, total)
         }
         // 7.35 (P0-01): old SafetyNet copies expire only after a run that
         // finished, verified and read both sides in full.
@@ -514,13 +544,17 @@ enum BackupEngine {
     /// Stage beside the target. Replacing a file or the link itself with
     /// rename cannot replace a directory with a non-directory. If a volume
     /// refuses, report the failure; never move a tree aside or remove it.
-    static func copy(_ from: URL, to: URL) throws {
+    static func copy(_ from: URL, to: URL, isCancelled: () -> Bool = { false }, wrote: (Int64) -> Void = { _ in }) throws {
         let fm = FileManager.default
         guard let source = try CopyLeaf(from) else { throw Failure.missing(from.lastPathComponent) }
         let original = try CopyLeaf(to)
         try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
         let temporary = to.deletingLastPathComponent().appendingPathComponent(".aom-copy-\(UUID().uuidString)")
-        try fm.copyItem(at: from, to: temporary)
+        do { try AOMFileCopy.item(at: from, to: temporary, isCancelled: isCancelled, wrote: wrote) } catch {
+            // Half a copy is of no use to anyone. It was a file or a link: never a folder.
+            _ = unlink(temporary.path)
+            throw error
+        }
         guard let staged = try CopyLeaf(temporary) else { throw Failure.missing(temporary.lastPathComponent) }
         var committed = false
         defer {
@@ -538,7 +572,8 @@ enum BackupEngine {
         committed = true
     }
 
-    static func sameContents(_ a: URL, _ b: URL, isCancelled: () -> Bool = { false }) -> Bool {
+    /// `read` hears the bytes of both files as they are read.
+    static func sameContents(_ a: URL, _ b: URL, isCancelled: () -> Bool = { false }, read: (Int64) -> Void = { _ in }) -> Bool {
         if let linkA = try? FileManager.default.destinationOfSymbolicLink(atPath: a.path) {
             return (try? FileManager.default.destinationOfSymbolicLink(atPath: b.path)) == linkA
         }
@@ -546,8 +581,8 @@ enum BackupEngine {
         if FolderCompare.areClones(a, b) { return true }
         var first = stat(), second = stat()
         guard stat(a.path, &first) == 0, stat(b.path, &second) == 0, first.st_size == second.st_size,
-              let hashA = sha256(a, isCancelled: isCancelled),
-              let hashB = sha256(b, fromDisk: true, isCancelled: isCancelled) else { return false }
+              let hashA = sha256(a, isCancelled: isCancelled, read: read),
+              let hashB = sha256(b, fromDisk: true, isCancelled: isCancelled, read: read) else { return false }
         return hashA == hashB
     }
 
@@ -555,7 +590,8 @@ enum BackupEngine {
     /// 9.2: a file just copied was read back from there, which says nothing
     /// about the disk. Neither way are the pages read kept in memory, where
     /// they pushed out what other apps had there.
-    static func sha256(_ url: URL, fromDisk: Bool = false, isCancelled: () -> Bool = { false }) -> SHA256.Digest? {
+    static func sha256(_ url: URL, fromDisk: Bool = false, isCancelled: () -> Bool = { false },
+                       read: (Int64) -> Void = { _ in }) -> SHA256.Digest? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         let file = handle.fileDescriptor
@@ -570,7 +606,9 @@ enum BackupEngine {
         _ = fcntl(file, F_NOCACHE, 1)
         return sha256(reading: {
             if isCancelled() { throw CancellationError() }
-            return try handle.read(upToCount: 1 << 20)
+            let chunk = try handle.read(upToCount: 1 << 20)
+            read(Int64(chunk?.count ?? 0))
+            return chunk
         })
     }
 
@@ -608,9 +646,15 @@ final class BackupModel: ObservableObject {
 
     @Published var isPresented = false
     @Published var sets: [BackupSet] = [] { didSet { save() } }
-    @Published private(set) var running: UUID?
-    /// While both folders are read there is no total yet; `done` counts their items.
-    @Published private(set) var progress: (done: Int, total: Int) = (0, 0)
+    /// 9.3 (U1): the sets that run, wait for their turn or had trouble, each
+    /// with its row. One that ended well says so in its own line.
+    @Published private(set) var jobs: [UUID: AOMJob] = [:]
+    /// One at a time: two would only take the disk from each other.
+    private var running: UUID?
+    /// Each set's last run; the next one takes its place in the list.
+    private var last: [UUID: AOMJob] = [:]
+    /// Those that run because it is time for them.
+    private var automatic = Set<UUID>()
     private var timer: Timer?
     private var mountObserver: NSObjectProtocol?
 
@@ -657,15 +701,15 @@ final class BackupModel: ObservableObject {
     }
     private var didScheduleInitialCheck = false
 
-    /// The due sets that wait for the one that runs. 9.2: every due set gets
+    /// Those whose turn hasn't come, the next one first. 9.2: every due set gets
     /// its turn. Only the first was run, and one that kept failing stayed the
     /// first, so those after it never ran.
     private var waiting: [UUID] = []
 
     func runDue(because occasion: BackupSet.Occasion, now: Date = Date()) {
-        let due = Self.due(sets, because: occasion, now: now) { BackupPlanner.isConnected($0.destination) }
-        waiting += due.filter { $0 != running && !waiting.contains($0) }
-        runNext()
+        for id in Self.due(sets, because: occasion, now: now, isConnected: { BackupPlanner.isConnected($0.destination) }) {
+            run(id, isOnItsOwn: true)
+        }
     }
 
     /// Pure: the sets to run now, the one with the oldest backup first.
@@ -676,12 +720,51 @@ final class BackupModel: ObservableObject {
             .map(\.id)
     }
 
+    /// It runs or waits for its turn.
+    func isBusy(_ id: UUID) -> Bool { jobs[id].map { !$0.state.isEnded } ?? false }
+
+    /// `isOnItsOwn`: nobody asked for it now, so no window shows it.
+    func run(_ id: UUID, isOnItsOwn: Bool = false) {
+        guard !isBusy(id), let set = sets.first(where: { $0.id == id }) else { return }
+        last[id]?.dismiss()
+        if isOnItsOwn { automatic.insert(id) } else { automatic.remove(id) }
+        let job = AOMJobs.shared.start(.backup, "Back Up \(set.name)", AOMJobProgress("Reading", unit: .items),
+                                       waits: running != nil, isOnItsOwn: isOnItsOwn)
+        job.onStop = { [weak self] in self?.stopWaiting(id) }
+        job.onRetry = { [weak self] in self?.run(id) }
+        job.onOpen = { AOMFileToolsLauncher.backups() }
+        jobs[id] = job
+        last[id] = job
+        waiting.append(id)
+        runNext()
+    }
+
+    /// Stop before its turn: nothing has to come to a halt.
+    private func stopWaiting(_ id: UUID) {
+        guard running != id, let job = jobs[id] else { return }
+        waiting.removeAll { $0 == id }
+        end(id, job, AOMJobEnd(.stopped, "Stopped before it began"))
+    }
+
+    private func end(_ id: UUID, _ job: AOMJob, _ end: AOMJobEnd) {
+        job.end(end)
+        jobs[id] = end.hasTrouble ? job : nil
+    }
+
+    /// The window closed: what went wrong was seen, and a set's own line says it from now on.
+    func windowClosed() { jobs = jobs.filter { !$0.value.state.isEnded } }
+
     private func runNext() {
         while running == nil, !waiting.isEmpty {
             let id = waiting.removeFirst()
+            guard let job = jobs[id] else { continue }
             // Its disk may be gone by the time it is its turn.
-            guard let set = sets.first(where: { $0.id == id }), BackupPlanner.isConnected(set.destination) else { continue }
-            run(id)
+            guard let set = sets.first(where: { $0.id == id }), BackupPlanner.isConnected(set.destination) else {
+                // One that was due waits for its disk without a word.
+                end(id, job, AOMJobEnd(automatic.contains(id) ? .stopped : .failed, "Its disk isn't connected"))
+                continue
+            }
+            start(set, job)
         }
     }
 
@@ -694,93 +777,55 @@ final class BackupModel: ObservableObject {
         if let index = sets.firstIndex(where: { $0.id == set.id }) { sets[index] = set } else { sets.append(set) }
     }
 
-    func run(_ id: UUID) {
-        guard running == nil, let set = sets.first(where: { $0.id == id }) else { return }
+    private func start(_ set: BackupSet, _ job: AOMJob) {
+        let id = set.id, line = job.line
         running = id
-        Self.cancelFlag.value = false
-        progress = (0, 0)
+        job.begin()
+        // Force Stop: a disk that doesn't answer keeps the others waiting no longer.
+        job.onLetGo = { [weak self, weak job] in
+            if let job { self?.finish(id, job, .success(BackupResult(cancelled: true))) }
+        }
         DispatchQueue.global(qos: .utility).async {
-            let outcome: Result<BackupResult, Error> = Result {
-                try BackupEngine.run(set, isCancelled: { BackupModel.cancelFlag.value },
-                                     reading: { found in
-                                         guard Self.progressThrottle.allows(done: found, total: .max) else { return }
-                                         DispatchQueue.main.async { MainActor.assumeIsolated { BackupModel.shared.progress = (found, 0) } }
-                                     },
-                                     progress: { done, total in
-                                         // 7.27: at most ten updates a second (and the last one),
-                                         // not one main-thread publish per copied file.
-                                         guard Self.progressThrottle.allows(done: done, total: total) else { return }
-                                         DispatchQueue.main.async { MainActor.assumeIsolated { BackupModel.shared.progress = (done, total) } }
-                                     })
-            }
+            let outcome = Result { try BackupEngine.run(set, isCancelled: { line.isStopped }, report: { line.report($0) }) }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { BackupModel.shared.finish(id, outcome) }
+                MainActor.assumeIsolated { BackupModel.shared.finish(id, job, outcome) }
             }
         }
     }
 
-    /// Read off the main thread by the copy loop.
-    nonisolated static let cancelFlag = BackupCancelFlag()
-    nonisolated static let progressThrottle = BackupProgressThrottle()
-
-    private func finish(_ id: UUID, _ outcome: Result<BackupResult, Error>) {
+    private func finish(_ id: UUID, _ job: AOMJob, _ outcome: Result<BackupResult, Error>) {
+        // One that was let go comes back late: another may run by now, or this set again.
+        guard running == id, last[id] === job else { return }
         running = nil
-        Self.cancelFlag.value = false
         defer { runNext() }
-        guard let index = sets.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = sets.firstIndex(where: { $0.id == id }) else {
+            last[id] = nil
+            end(id, job, AOMJobEnd(.stopped, "The backup was removed"))
+            return
+        }
+        var set = sets[index]
         switch outcome {
         case .success(let result):
             // 7.35 (P0-01): a partial read is a problem to see, not a success.
-            let problems = result.failed || result.partial
-            var set = sets[index]
             set.ended(result.cancelled ? .stopped : .finished, at: Date())
             set.lastSummary = result.summary
-            set.lastFailed = problems
-            sets[index] = set
-            GestureHUD.shared.show(title: problems ? "Backup finished with problems" : result.cancelled ? "Backup stopped" : "Backup finished",
-                                   detail: "\(sets[index].name): \(result.summary)",
-                                   icon: problems ? "exclamationmark.triangle.fill" : result.cancelled ? "stop.circle" : "externaldrive.badge.checkmark")
+            set.lastFailed = result.failed || result.partial
             if !result.verifyFailures.isEmpty {
-                GestureLog.shared.logFromAnyThread("Backup \(sets[index].name): verification failed for \(result.verifyFailures.prefix(20).joined(separator: ", "))", level: .error)
+                GestureLog.shared.logFromAnyThread("Backup \(set.name): verification failed for \(result.verifyFailures.prefix(20).joined(separator: ", "))", level: .error)
             }
+            sets[index] = set
+            end(id, job, result.end)
         case .failure(let error):
-            var set = sets[index]
             set.ended(.failed, at: Date())
             set.lastSummary = error.localizedDescription
             set.lastFailed = true
             sets[index] = set
-            GestureHUD.shared.show(title: "Backup didn't run", detail: "\(sets[index].name): \(error.localizedDescription)",
-                                   icon: "exclamationmark.triangle.fill")
+            end(id, job, AOMJobEnd(.failed, error.localizedDescription))
         }
     }
-
-    func requestCancel() { Self.cancelFlag.value = true }
 
     private func save() {
         if let data = try? JSONEncoder().encode(sets) { UserDefaults.standard.set(data, forKey: Self.key) }
         startScheduler()
-    }
-}
-
-/// 7.27: lets through a progress report every 100 ms, and the last one.
-final class BackupProgressThrottle: @unchecked Sendable {
-    private let lock = NSLock()
-    private var last: TimeInterval = 0
-    func allows(done: Int, total: Int) -> Bool {
-        let now = ProcessInfo.processInfo.systemUptime
-        lock.lock(); defer { lock.unlock() }
-        guard done >= total || done == 0 || now - last >= 0.1 else { return false }
-        last = now
-        return true
-    }
-}
-
-/// A flag the background copy reads.
-final class BackupCancelFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var flag = false
-    var value: Bool {
-        get { lock.lock(); defer { lock.unlock() }; return flag }
-        set { lock.lock(); flag = newValue; lock.unlock() }
     }
 }

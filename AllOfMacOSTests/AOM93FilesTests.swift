@@ -1,0 +1,126 @@
+import Darwin
+import XCTest
+@testable import AOMCore
+@testable import AllOfMacOS
+
+/// 9.3 (U1): what the file tools say while they work, and how they stop.
+final class AOM93FilesTests: XCTestCase {
+    private func folder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("aom93-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    // MARK: Copying
+
+    func testACopyKeepsWhatAnItemHasWithoutAWordOnTheSameDisk() throws {
+        let root = try folder(), source = root.appendingPathComponent("From", isDirectory: true)
+        try FileManager.default.createDirectory(at: source.appendingPathComponent("사진"), withIntermediateDirectories: true)
+        let file = source.appendingPathComponent("사진/a.txt"), date = Date(timeIntervalSince1970: 1_600_000_000)
+        try Data("hello".utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: date, .posixPermissions: 0o640], ofItemAtPath: file.path)
+        try (file as NSURL).setResourceValue(["Work"], forKey: .tagNamesKey)
+        try FileManager.default.createSymbolicLink(atPath: source.appendingPathComponent("link").path, withDestinationPath: "사진/a.txt")
+
+        for (name, way) in [("Clone", COPYFILE_CLONE | COPYFILE_ACL), ("Bytes", AOMFileCopy.everyByte)] {
+            let copy = root.appendingPathComponent(name, isDirectory: true)
+            try AOMFileCopy.item(at: source, to: copy, way, isCancelled: { false }, wrote: { _ in })
+            let there = copy.appendingPathComponent("사진/a.txt")
+            XCTAssertEqual(try Data(contentsOf: there), Data("hello".utf8), name)
+            let attributes = try FileManager.default.attributesOfItem(atPath: there.path)
+            XCTAssertEqual(attributes[.modificationDate] as? Date, date, name)
+            XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o640, name)
+            XCTAssertEqual(FinderTags.read(there), ["Work"], name)
+            XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: copy.appendingPathComponent("link").path), "사진/a.txt", name)
+        }
+    }
+
+    func testACopySaysItsBytesAndStopsInsideAFile() throws {
+        let root = try folder(), big = root.appendingPathComponent("big.bin"), size = 24 << 20
+        try Data(count: size).write(to: big)
+        var told: [Int64] = []
+        try AOMFileCopy.item(at: big, to: root.appendingPathComponent("copy.bin"), AOMFileCopy.everyByte, isCancelled: { false }) { told.append($0) }
+        XCTAssertEqual(told.reduce(0, +), Int64(size))
+        XCTAssertGreaterThan(told.count, 1, "said while it is copied")
+
+        var isStopped = false, written: Int64 = 0
+        XCTAssertThrowsError(try AOMFileCopy.item(at: big, to: root.appendingPathComponent("half.bin"), AOMFileCopy.everyByte,
+                                                  isCancelled: { isStopped }) { bytes in
+            written += bytes
+            isStopped = true
+        }) { XCTAssertTrue($0 is CancellationError, "\($0)") }
+        XCTAssertLessThan(written, Int64(size))
+
+        // The count is of the whole folder, file after file.
+        let tree = root.appendingPathComponent("Tree", isDirectory: true)
+        try FileManager.default.createDirectory(at: tree, withIntermediateDirectories: true)
+        for name in ["a", "b"] { try Data(count: 3 << 20).write(to: tree.appendingPathComponent(name)) }
+        var sum: Int64 = 0
+        try AOMFileCopy.item(at: tree, to: root.appendingPathComponent("Copy"), AOMFileCopy.everyByte, isCancelled: { false }) { sum += $0 }
+        XCTAssertEqual(sum, 6 << 20)
+    }
+
+    func testACopyThatFailsNamesTheItem() throws {
+        let root = try folder(), tree = root.appendingPathComponent("Tree", isDirectory: true)
+        try FileManager.default.createDirectory(at: tree, withIntermediateDirectories: true)
+        let secret = tree.appendingPathComponent("secret.txt")
+        try Data("x".utf8).write(to: secret)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: secret.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: secret.path) }
+        func path(_ error: Error) -> String { ((error as NSError).userInfo[NSFilePathErrorKey] as? String).map { ($0 as NSString).lastPathComponent } ?? "\(error)" }
+        XCTAssertThrowsError(try AOMFileCopy.item(at: tree, to: root.appendingPathComponent("Copy"))) {
+            XCTAssertEqual(path($0), "secret.txt")
+            XCTAssertEqual(($0 as? CocoaError)?.code, .fileReadNoPermission)
+        }
+        // An item in the way stays as it is: copyfile puts one into a folder of that name.
+        let there = root.appendingPathComponent("There", isDirectory: true)
+        try FileManager.default.createDirectory(at: there, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try AOMFileCopy.item(at: tree, to: there)) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteFileExists) }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: there.path), [])
+        XCTAssertThrowsError(try AOMFileCopy.item(at: root.appendingPathComponent("gone"), to: root.appendingPathComponent("x"))) {
+            XCTAssertEqual(($0 as? CocoaError)?.code, .fileReadNoSuchFile)
+        }
+    }
+
+    // MARK: Backups
+
+    func testABackupsBarGoesOneWay() throws {
+        let root = try folder(), source = root.appendingPathComponent("From"), destination = root.appendingPathComponent("To")
+        for folder in [source, destination] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        for (name, size) in [("film.mov", 5 << 20), ("a.txt", 10), ("b.txt", 20), ("secret.txt", 30)] {
+            try Data(count: size).write(to: source.appendingPathComponent(name))
+        }
+        let secret = source.appendingPathComponent("secret.txt")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: secret.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: secret.path) }
+
+        var said: [AOMJobProgress] = []
+        let set = BackupSet(name: "T", source: source.path, destination: destination.path)
+        let result = try BackupEngine.run(set, report: { said.append($0) })
+        XCTAssertEqual([result.copied, result.verified], [3, 3])
+        XCTAssertEqual(result.failures.map(\.item), ["secret.txt"])
+        XCTAssertEqual(result.end.kind, .done)
+        XCTAssertTrue(result.end.hasTrouble)
+        let parts = said.compactMap(\.part)
+        XCTAssertEqual(parts, parts.sorted(), "one bar for the copies and the checks")
+        XCTAssertEqual(parts.first, 0)
+        XCTAssertLessThanOrEqual(parts.last ?? 2, 1)
+        XCTAssertGreaterThan(parts.last ?? 0, 0.5)
+        XCTAssertEqual(said.last?.verb, "Checking")
+        XCTAssertEqual(said.first { $0.verb == "Copying" }?.text, "Copying 1 of 4 files")
+    }
+
+    func testAStoppedBackupLeavesNoHalfFile() throws {
+        let root = try folder(), source = root.appendingPathComponent("From"), destination = root.appendingPathComponent("To")
+        for folder in [source, destination] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        for name in ["a.txt", "b.txt"] { try Data(name.utf8).write(to: source.appendingPathComponent(name)) }
+        var isStopped = false
+        let set = BackupSet(name: "T", source: source.path, destination: destination.path)
+        let result = try BackupEngine.run(set, isCancelled: { isStopped }, report: { isStopped = $0.text == "Copying 2 of 2 files" })
+        XCTAssertTrue(result.cancelled)
+        XCTAssertEqual(result.copied, 1)
+        XCTAssertEqual(result.end.kind, .stopped)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path).filter { $0.hasPrefix(".aom") }, [])
+    }
+}

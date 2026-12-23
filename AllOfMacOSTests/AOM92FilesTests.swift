@@ -628,16 +628,16 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: destination.path), ["kept.txt"], "a part of a folder removes nothing")
 
         // Stopped once everything is copied: what is only half checked doesn't count.
-        var steps: [(Int, Int)] = [], isStopped = false
-        let late = try BackupEngine.run(set, isCancelled: { isStopped }, progress: { done, total in
-            steps.append((done, total))
-            isStopped = done == 5
+        var steps: [AOMJobProgress] = [], isStopped = false
+        let late = try BackupEngine.run(set, isCancelled: { isStopped }, report: {
+            steps.append($0)
+            isStopped = $0.verb == "Checking"
         })
         XCTAssertTrue(late.cancelled)
         XCTAssertEqual([late.copied, late.movedToSafetyNet, late.verified], [4, 1, 0])
         XCTAssertTrue(late.verifyFailures.isEmpty)
-        XCTAssertEqual(steps.first?.0, 0)
-        XCTAssertEqual(steps.last?.1, 9, "four copies, one removal, four checks")
+        XCTAssertEqual(steps.first?.verb, "Reading")
+        XCTAssertEqual(steps.last?.text, "Checking 1 of 4 files")
         XCTAssertNil(BackupEngine.sha256(source.appendingPathComponent("a.txt"), isCancelled: { true }))
     }
 

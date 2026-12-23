@@ -45,6 +45,7 @@ struct BackupSheet: View {
         }
         .padding(AOMSpace.x5)
         .frame(width: 620)
+        .onDisappear { model.windowClosed() }
         .task(id: model.sets.map { [$0.id.uuidString, $0.source, $0.destination] }) {
             problems = await BackupPlanner.problems(in: model.sets)
         }
@@ -69,7 +70,7 @@ struct BackupSheet: View {
     }
 
     private func row(_ set: BackupSet) -> some View {
-        let isRunning = model.running == set.id
+        let job = model.jobs[set.id]
         return HStack(spacing: AOMSpace.x3) {
             Image(systemName: set.mode == .mirror ? "arrow.triangle.2.circlepath" : "externaldrive.badge.plus")
                 .font(AOMFont.title).foregroundStyle(AOMColor.accent).frame(width: 28)
@@ -78,27 +79,17 @@ struct BackupSheet: View {
                 Text(set.name).font(AOMFont.body.weight(.medium))
                 Text("\((set.source as NSString).abbreviatingWithTildeInPath) → \((set.destination as NSString).abbreviatingWithTildeInPath)")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
-                if isRunning, model.progress.total > 0 {
-                    ProgressView(value: Double(model.progress.done), total: Double(model.progress.total))
-                        .progressViewStyle(.linear)
-                } else if isRunning {
-                    Text(model.progress.done > 0 ? "Reading \(model.progress.done.formatted()) items…" : "Reading…")
-                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
-                } else {
-                    Text([set.mode.title, set.schedule.title, set.lastRun.map { "Last \($0.formatted(.relative(presentation: .named)))" } ?? "Never run"]
-                        .aomMetaLine() + (set.lastSummary.map { ". \($0)" } ?? "") + (nextTry(of: set).map { ". \($0)" } ?? ""))
-                        .aomText(AOMFont.caption, set.lastFailed ? AOMColor.dangerText : AOMColor.textGuide)
-                        .lineLimit(2)
-                }
+                if let job { AOMJobFoot(job: job, isStatusLine: false) { story(of: set) } } else { story(of: set) }
             }
-            Spacer()
-            if isRunning {
-                Button("Stop") { model.requestCancel() }
-            } else {
+            Spacer(minLength: 0)
+            // One that had trouble offers to try that again.
+            if job == nil {
                 Button("Back Up Now") {
                     if set.lastRun == nil { confirmingFirst = set } else { model.run(set.id) }
                 }
-                .disabled(model.running != nil || problems[set.id] != nil)
+                .disabled(problems[set.id] != nil)
+            }
+            if !model.isBusy(set.id) {
                 AOMIconMenu(label: "More for \(set.name)") {
                     Button("Edit…") { editing = set }
                     Button("Show Destination") { NSWorkspace.shared.open(URL(fileURLWithPath: set.destination)) }
@@ -108,6 +99,14 @@ struct BackupSheet: View {
             }
         }
         .aomContentCard(radius: AOMRadius.card, padding: AOMSpace.x3)
+    }
+
+    /// "Mirror, every day, last yesterday. 12 copied …"
+    private func story(of set: BackupSet) -> some View {
+        Text([set.mode.title, set.schedule.title, set.lastRun.map { "Last \($0.formatted(.relative(presentation: .named)))" } ?? "Never run"]
+            .aomMetaLine() + (set.lastSummary.map { ". \($0)" } ?? "") + (nextTry(of: set).map { ". \($0)" } ?? ""))
+            .aomText(AOMFont.caption, set.lastFailed ? AOMColor.dangerText : AOMColor.textGuide)
+            .lineLimit(2)
     }
 }
 

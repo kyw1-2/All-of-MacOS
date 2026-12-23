@@ -31,50 +31,95 @@ extension AOMJob.Kind {
 }
 
 /// A task in a list: the tool's tile, what it does, how far it is, its way out.
+/// A click on it brings up its tool's window.
 struct AOMJobRow: View {
     @ObservedObject var job: AOMJob
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x3) {
-                AOMIconTile(job.kind.symbol, tint: job.kind.tint, size: AOMIcon.launcherTile)
-                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text(job.title).aomText(AOMFont.headline, AOMColor.text).lineLimit(1).truncationMode(.middle).help(job.title)
-                    AOMJobStatus(state: job.state)
+                if let open = job.onOpen {
+                    Button(action: open) { heading }.buttonStyle(.plain).help("\(job.title). Click to show its window.")
+                } else {
+                    heading.help(job.title)
                 }
-                Spacer(minLength: AOMSpace.x2)
                 AOMJobButtons(job: job)
                 if job.state.isEnded { AOMIconButton("xmark", label: "Remove from List") { job.dismiss() } }
             }
             if job.state.showsBar { AOMJobBar(progress: job.state.progress) }
             AOMJobMore(job: job)
         }
+        .contextMenu { AOMJobMenu(job: job, isInList: true) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(job.title)
     }
+
+    private var heading: some View {
+        HStack(spacing: AOMSpace.x3) {
+            AOMIconTile(job.kind.symbol, tint: job.kind.tint, size: AOMIcon.launcherTile)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(job.title).aomText(AOMFont.headline, AOMColor.text).lineLimit(1).truncationMode(.middle)
+                AOMJobStatus(state: job.state)
+            }
+            Spacer(minLength: AOMSpace.x2)
+        }
+        .contentShape(Rectangle())
+    }
 }
 
-/// The same task at the foot of its tool's window, which says what it is.
-/// Nothing shows for work that is over within a second.
-struct AOMJobFoot: View {
+/// Everything a task offers, in the order of its buttons.
+struct AOMJobMenu: View {
+    @ObservedObject var job: AOMJob
+    let isInList: Bool
+
+    var body: some View {
+        switch job.state.phase {
+        case .waiting, .running, .asking: Button("Stop") { job.stop() }
+        case .stopping: Button("Force Stop") { job.forceStop() }.disabled(!job.state.canForceStop)
+        case .ended(let end):
+            if job.onRetry != nil, end.hasTrouble { Button(AOMJobState.retryTitle(end)) { job.retry() } }
+            if let show = job.onShow { Button(show.title, action: show.action) }
+        }
+        Divider()
+        if isInList, let open = job.onOpen { Button("Show Window", action: open) }
+        Button("Copy Details") { AOMPlainText.write(job.state.details(of: job.title)) }
+        if isInList, job.state.isEnded { Button("Remove from List") { job.dismiss() } }
+    }
+}
+
+/// The same task at the foot of its tool's window, which says what it is. It
+/// shows nothing for the first second, and how it ended.
+struct AOMJobFoot<Before: View>: View {
     @ObservedObject var job: AOMJob
     /// Under a window's content, with a line over it; else in a row of the
     /// tool's own.
-    var isStatusLine = true
+    let isStatusLine: Bool
+    /// What is in its place for that first second.
+    private let before: Before
+
+    init(job: AOMJob, isStatusLine: Bool = true, @ViewBuilder before: () -> Before = { EmptyView() }) {
+        self.job = job
+        self.isStatusLine = isStatusLine
+        self.before = before()
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if job.state.isShown {
+        VStack(alignment: .leading, spacing: 0) {
+            if job.state.isShown || job.state.isEnded {
                 if isStatusLine {
                     AOMDivider()
                     row.padding(.horizontal, AOMSpace.x4).padding(.vertical, AOMSpace.x2)
                 } else {
                     row
                 }
+            } else {
+                before
             }
         }
         .onAppear { job.watch() }
         .onDisappear { job.unwatch() }
+        // The next task is another row, watched from its own start.
+        .id(job.id)
     }
 
     private var row: some View {
@@ -87,6 +132,8 @@ struct AOMJobFoot: View {
             }
             AOMJobMore(job: job)
         }
+        .contentShape(Rectangle())
+        .contextMenu { AOMJobMenu(job: job, isInList: false) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(job.title)
     }
@@ -103,7 +150,6 @@ struct AOMJobStatus: View {
                 .aomText(AOMFont.callout.monospacedDigit(), state.end?.hasTrouble == true ? AOMColor.warningText : AOMColor.textGuide)
                 .lineLimit(state.question == nil && !state.isEnded ? 1 : 3)
                 .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
         }
         .help(state.progress.detail)
     }
@@ -181,11 +227,9 @@ struct AOMJobMore: View {
                         .help("\(failure.item): \(failure.reason)")
                 }
                 if failures.count > Self.shown {
-                    Button("Copy All \(failures.count.formatted())") {
-                        AOMPlainText.write(failures.map { "\($0.item): \($0.reason)" }.joined(separator: "\n"))
-                    }
-                    .controlSize(.small)
-                    .help("Copies every one of them with its reason")
+                    Button("Copy All \(failures.count.formatted())") { AOMPlainText.write(job.state.details(of: job.title)) }
+                        .controlSize(.small)
+                        .help("Copies every one of them with its reason")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -312,8 +356,7 @@ struct AOMJobsMenuItem: View {
 enum AOMJobNews {
     static func start() {
         AOMJobs.shared.onEnd = { job in
-            // A backup says it itself, also when it took a moment.
-            guard job.kind != .backup, !job.isWatched, let end = job.state.end, end.kind != .stopped else { return }
+            guard !job.isWatched, let end = job.state.end, end.kind != .stopped else { return }
             GestureHUD.shared.show(title: job.title, detail: end.summary,
                                    icon: end.hasTrouble ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
         }
