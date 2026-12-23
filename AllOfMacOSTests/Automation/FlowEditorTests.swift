@@ -71,4 +71,26 @@ final class FlowEditorTests: XCTestCase {
         XCTAssertTrue(formatted.contains("\n"))
         XCTAssertTrue(formatted.contains("Seoul"))
     }
+
+    /// 9.2 (08-16): worked out once for the list, the editor and its steps.
+    func testSharedInputNamesCountEveryAutomation() {
+        let base = Trigger(name: "Back", input: .mouseButton(.button4))
+        var off = Trigger(name: "Off", input: base.input)
+        off.isEnabled = false
+        let other = Trigger(name: "Other", input: .trackpadGesture(.threeFingerTap))
+        XCTAssertEqual(AutomationInputIndex([base, off, other]).sharedNames, [base.input.displayName], "on or off")
+        XCTAssertTrue(AutomationInputIndex([base, other]).sharedNames.isEmpty)
+    }
+
+    func testASingleStepIsOpenFromTheStart() {
+        let step = TriggerAction(actionType: .openURL)
+        XCTAssertEqual(AutomationEditorDraft.opening([step]).expandedSteps, [step.id])
+        XCTAssertTrue(AutomationEditorDraft.opening([]).expandedSteps.isEmpty)
+        XCTAssertTrue(AutomationEditorDraft.opening([step, TriggerAction(actionType: .openURL)]).expandedSteps.isEmpty)
+        var container = TriggerAction(actionType: .ifElse)
+        container.parameters.children = []
+        XCTAssertEqual(AutomationEditorDraft.opening([container]).expandedSteps, [container.id])
+        container.parameters.elseChildren = [step]
+        XCTAssertTrue(AutomationEditorDraft.opening([container]).expandedSteps.isEmpty)
+    }
 }

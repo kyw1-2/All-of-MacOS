@@ -60,13 +60,6 @@ struct ModernGesturesWorkspace: View {
     /// the step inspector only appears where list, editor and inspector fit.
     @AppStorage("AOMAutomationStepInspector") private var showsStepInspector = true
     @AppStorage("AOMAutomationStepInspectorWidth") private var stepInspectorWidth = Double(AOMSize.inspectorIdeal)
-    /// The inspector only opens on an explicit step selection.
-    private var inspectedStepID: UUID? {
-        guard let trigger = selectedTrigger, let id = editorMemory[identity(trigger)]?.inspectedStep,
-              ActionTree.rows(trigger.actions).contains(where: { $0.id == id }) else { return nil }
-        return id
-    }
-
     private static var stepInspectorRange: ClosedRange<Double> {
         Double(AOMSize.inspectorWidth.lowerBound)...Double(AOMSize.inspectorWidth.upperBound)
     }
@@ -229,14 +222,22 @@ struct ModernGesturesWorkspace: View {
         return sortOrder.isEmpty ? base : base.sorted(using: sortOrder)
     }
 
-    private var selection: Binding<UUID?> {
-        Binding(get: { explicitTrigger?.id }, set: { id in
-            let trigger = id.flatMap { id in filteredTriggers.first { $0.id == id } }
-            explicitSelection = trigger.map(identity)
-            appState.selectedTrigger = trigger
-            appState.selectedAction = nil
-            if trigger != nil { compactShowsEditor = true }
-        })
+    private func select(_ id: UUID?) {
+        let trigger = id.flatMap { id in filteredTriggers.first { $0.id == id } }
+        explicitSelection = trigger.map(identity)
+        appState.selectedTrigger = trigger
+        appState.selectedAction = nil
+        if trigger != nil { compactShowsEditor = true }
+    }
+
+    /// The table reads this many times over: it filters nothing again.
+    private func tableSelection(_ page: Presentation) -> Binding<UUID?> {
+        let shown = Set(page.filteredIDs)
+        return Binding(get: {
+            guard let chosen = explicitSelection, chosen.preset == appState.currentPreset.id,
+                  shown.contains(chosen.trigger) else { return nil }
+            return chosen.trigger
+        }, set: select)
     }
 
     private var explicitTrigger: Trigger? { explicit(in: filteredTriggers) }
@@ -272,23 +273,31 @@ struct ModernGesturesWorkspace: View {
         let ordered: [Trigger]
         let explicit: Trigger?
         let selected: Trigger?
-        let stepIDs: [UUID]
+        /// The selected automation's steps, containers opened up.
+        let steps: [ActionTree.Row]
+        /// The inspector only opens on an explicit step selection.
         let inspectedStep: UUID?
+        let inputs: AutomationInputIndex
+        var stepIDs: [UUID] { steps.map(\.id) }
     }
 
     /// No cross-frame storage: a preset edit, scope change, text edit or
     /// replacement of nested actions is always visible on the next render.
+    /// 9.2 (re-review 08-16): the list, the editor and its steps read this one.
+    /// Dragging the window's edge filtered the list again for every width, and
+    /// every step's card opened up all steps for itself.
     private func presentation() -> Presentation {
         let scoped = scopedTriggers
         let matches = filtered(in: scoped)
         let ordered = sortOrder.isEmpty ? matches : matches.sorted(using: sortOrder)
         let chosen = explicit(in: ordered)
         let selected = preview(in: ordered, chosen: chosen)
-        let ids = selected.map { ActionTree.rows($0.actions).map(\.id) } ?? []
+        let steps = selected.map { ActionTree.rows($0.actions) } ?? []
         let step = selected.flatMap { editorMemory[identity($0)]?.inspectedStep }
         return Presentation(scoped: scoped, filteredIDs: matches.map(\.id), ordered: ordered,
-                            explicit: chosen, selected: selected, stepIDs: ids,
-                            inspectedStep: step.flatMap { ids.contains($0) ? $0 : nil })
+                            explicit: chosen, selected: selected, steps: steps,
+                            inspectedStep: step.flatMap { id in steps.contains { $0.id == id } ? id : nil },
+                            inputs: AutomationInputIndex(appState.currentPreset.triggers))
     }
 
     private func identity(_ trigger: Trigger) -> AutomationEditorID {
@@ -297,9 +306,7 @@ struct ModernGesturesWorkspace: View {
 
     private func draft(_ trigger: Trigger) -> Binding<AutomationEditorDraft> {
         let id = identity(trigger)
-        let steps = ActionTree.rows(trigger.actions)
-        let initial = AutomationEditorDraft(expandedSteps: steps.count == 1 ? Set(steps.map(\.id)) : [])
-        return Binding(get: { editorMemory[id] ?? initial }, set: { editorMemory[id] = $0 })
+        return Binding(get: { editorMemory[id] ?? .opening(trigger.actions) }, set: { editorMemory[id] = $0 })
     }
 
     private var subtitle: String {
@@ -319,14 +326,14 @@ struct ModernGesturesWorkspace: View {
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
-            .onAppear { updateArrangement(geometry.size.width) }
-            .onChange(of: geometry.size.width) { _, width in updateArrangement(width) }
+            .onAppear { updateArrangement(geometry.size.width, page) }
+            .onChange(of: geometry.size.width) { _, width in updateArrangement(width, page) }
             // The table needs more room than the list (420 vs 300 pt).
-            .onChange(of: viewMode) { _, _ in updateArrangement(geometry.size.width) }
-            .onChange(of: showsStepInspector) { _, _ in updateArrangement(geometry.size.width) }
-            .onChange(of: page.inspectedStep) { _, _ in updateArrangement(geometry.size.width) }
-            .onChange(of: listWidth) { _, _ in updateArrangement(geometry.size.width) }
-            .onChange(of: tableWidth) { _, _ in updateArrangement(geometry.size.width) }
+            .onChange(of: viewMode) { _, _ in updateArrangement(geometry.size.width, page) }
+            .onChange(of: showsStepInspector) { _, _ in updateArrangement(geometry.size.width, page) }
+            .onChange(of: page.inspectedStep) { _, _ in updateArrangement(geometry.size.width, page) }
+            .onChange(of: listWidth) { _, _ in updateArrangement(geometry.size.width, page) }
+            .onChange(of: tableWidth) { _, _ in updateArrangement(geometry.size.width, page) }
         }
         .aomPageGround()
         .aomToolbarSubtitle(subtitle)
@@ -529,12 +536,12 @@ struct ModernGesturesWorkspace: View {
     /// (the shared resolver, D02), one at a time below that; the step
     /// inspector beside the editor only while all three fit. Each threshold
     /// needs 20 pt to spare to come back.
-    private func updateArrangement(_ width: CGFloat) {
+    private func updateArrangement(_ width: CGFloat, _ page: Presentation) {
         guard width > 0 else { return }
         let next = AOMWorkbenchArrangement.resolve(
             available: width, listMinimum: CGFloat(listRange.lowerBound), detailMinimum: AOMSize.editorMinimum,
             inspectorMinimum: AOMSize.inspectorWidth.lowerBound, inspectorRequested: showsStepInspector,
-            current: arrangement, list: splitListWidth(width, inspecting: inspectedStepID != nil))
+            current: arrangement, list: splitListWidth(width, inspecting: page.inspectedStep != nil))
         if next != arrangement { arrangement = next }
     }
 
@@ -547,7 +554,6 @@ struct ModernGesturesWorkspace: View {
         let compact = arrangement == .drillIn
         let showsEditor = !compact || (compactShowsEditor && selectedTrigger != nil)
         let showsList = !compact || !showsEditor
-        let inputs = AutomationInputIndex(appState.currentPreset.triggers)
         let splitWidth = splitListWidth(totalWidth, inspecting: inspectedStepID != nil)
         let listShown: CGFloat = compact ? (showsList ? totalWidth : 0) : splitWidth
         let inspectorRoom = AOMWorkbenchPolicy.inspectorRoom(available: totalWidth, list: splitWidth,
@@ -561,7 +567,7 @@ struct ModernGesturesWorkspace: View {
             "inspector": showsEditor && showsStepInspector && selectedTrigger != nil && inspectedStepID != nil,
             "inspectorBeside": stepInspectorShown && inspectedStepID != nil])
         return HStack(spacing: 0) {
-            listPane(inputs, page: page)
+            listPane(page)
                 .aomPaneCard(compact ? .all : [.leading, .vertical])
                 .frame(width: listShown)
                 .clipped()
@@ -580,7 +586,7 @@ struct ModernGesturesWorkspace: View {
                     // the empty state, not a second instruction to select it.
                     filterRecovery(page)
                 } else {
-                    editorPane(compact: compact, visible: showsEditor, inputs: inputs, current: selectedTrigger)
+                    editorPane(compact: compact, visible: showsEditor, page: page)
                         .frame(maxWidth: .infinity)
                 }
                 Group {
@@ -592,7 +598,7 @@ struct ModernGesturesWorkspace: View {
                     }
                 }
                 if showsStepInspector, let trigger = selectedTrigger, let step = inspectedStepID {
-                    stepInspector(trigger, selectedStep: step)
+                    stepInspector(trigger, selectedStep: step, rows: page.steps)
                         .id(AutomationEditorID(preset: trigger.id, trigger: step))
                         .frame(width: stepInspectorShown ? inspectorShown : nil)
                         .frame(maxHeight: stepInspectorShown ? .infinity : 220)
@@ -630,8 +636,7 @@ struct ModernGesturesWorkspace: View {
 
     /// D12: the selected step's options, the same `ActionConfigView` the
     /// card expands to, with what the step is and whether it can run above.
-    @ViewBuilder private func stepInspector(_ trigger: Trigger, selectedStep: UUID) -> some View {
-        let rows = ActionTree.rows(trigger.actions)
+    private func stepInspector(_ trigger: Trigger, selectedStep: UUID, rows: [ActionTree.Row]) -> some View {
         AOMInspector {
             if let position = rows.firstIndex(where: { $0.id == selectedStep }) {
                 let action = rows[position].action
@@ -702,7 +707,7 @@ struct ModernGesturesWorkspace: View {
     private func beginEditing(_ id: AutomationEditorID) -> Trigger? {
         if explicitSelection == id { return actionable(id) }
         guard pageActivity.isActive, let visible = selectedTrigger, identity(visible) == id else { return nil }
-        selection.wrappedValue = visible.id
+        select(visible.id)
         return visible
     }
 
@@ -750,7 +755,7 @@ struct ModernGesturesWorkspace: View {
         }
     }
 
-    private func listPane(_ inputs: AutomationInputIndex, page: Presentation) -> some View {
+    private func listPane(_ page: Presentation) -> some View {
         let current = page.ordered
         return VStack(spacing: 0) {
             AutomationStatusNotice()
@@ -765,9 +770,9 @@ struct ModernGesturesWorkspace: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             } else if viewMode == .table {
-                table(current, previewID: arrangement != .drillIn && page.explicit == nil ? page.selected?.id : nil)
+                table(current, page: page, previewID: arrangement != .drillIn && page.explicit == nil ? page.selected?.id : nil)
             } else {
-                list(current, inputs: inputs, page: page)
+                list(current, page: page)
             }
             if !current.isEmpty { listSummary(current) }
             // The list's + − ⋯ bar (design-3.4.0 b.2, System Settings #230).
@@ -817,7 +822,8 @@ struct ModernGesturesWorkspace: View {
         return nil
     }
 
-    private func list(_ current: [Trigger], inputs: AutomationInputIndex, page: Presentation) -> some View {
+    private func list(_ current: [Trigger], page: Presentation) -> some View {
+        let inputs = page.inputs
         let selectedID = page.explicit?.id
         let previewID = arrangement != .drillIn && selectedID == nil ? page.selected?.id : nil
         let stats = GestureStatistics.shared
@@ -825,10 +831,6 @@ struct ModernGesturesWorkspace: View {
             target.bundleID.map { ($0, target.name) } }, uniquingKeysWith: { first, _ in first })
         let groupNames = Dictionary(appState.currentPreset.activationGroups.map { ($0.id, $0.name) },
                                     uniquingKeysWith: { first, _ in first })
-        // 7.37 (D1): inputs more than one automation uses; their older runs
-        // (recorded by input name only) are no single automation's.
-        let sharedInputs = Set(Dictionary(appState.currentPreset.triggers.map { ($0.input.displayName, 1) },
-                                          uniquingKeysWith: +).filter { $0.value > 1 }.keys)
         func scope(_ trigger: Trigger) -> String? {
             if let group = trigger.activationGroupID { return groupNames[group].map { "Group: " + $0 } }
             if let id = trigger.appBundleID, !id.isEmpty { return appNames[id] ?? AOMAppDisplayName.name(id) }
@@ -852,14 +854,14 @@ struct ModernGesturesWorkspace: View {
                             deviceGroupHeader(group, members: members, expanded: expanded, searching: searching)
                             if expanded {
                                 ForEach(members) { trigger in
-                                    automationListRow(trigger, selectedID: selectedID, previewID: previewID, shared: inputs.shared(trigger), scope: scope(trigger), stats: stats, sharedInputs: sharedInputs)
+                                    automationListRow(trigger, selectedID: selectedID, previewID: previewID, scope: scope(trigger), stats: stats, inputs: inputs)
                                         .padding(.leading, AOMSpace.x3)
                                 }
                             }
                         }
                     }
                     ForEach(ungrouped) { trigger in
-                        automationListRow(trigger, selectedID: selectedID, previewID: previewID, shared: inputs.shared(trigger), scope: scope(trigger), stats: stats, sharedInputs: sharedInputs)
+                        automationListRow(trigger, selectedID: selectedID, previewID: previewID, scope: scope(trigger), stats: stats, inputs: inputs)
                     }
                 }
                 .padding(.horizontal, AOMSpace.x2)
@@ -895,7 +897,7 @@ struct ModernGesturesWorkspace: View {
             if expanded {
                 expandedDeviceGroups.remove(group)
                 if let selected = explicitTrigger, Self.deviceGroup(for: selected) == group {
-                    selection.wrappedValue = nil
+                    select(nil)
                 }
             } else { expandedDeviceGroups.insert(group) }
         } label: {
@@ -916,18 +918,18 @@ struct ModernGesturesWorkspace: View {
         .accessibilityValue(expanded ? "Expanded" : "Collapsed")
     }
 
-    private func automationListRow(_ trigger: Trigger, selectedID: UUID?, previewID: UUID?, shared: Bool, scope: String?, stats: GestureStatistics,
-                                   sharedInputs: Set<String>) -> some View {
+    private func automationListRow(_ trigger: Trigger, selectedID: UUID?, previewID: UUID?, scope: String?, stats: GestureStatistics,
+                                   inputs: AutomationInputIndex) -> some View {
         AutomationListRow(trigger: trigger, isSelected: selectedID == trigger.id,
-                          isPreviewed: previewID == trigger.id, sharedInput: shared,
+                          isPreviewed: previewID == trigger.id, sharedInput: inputs.shared(trigger),
                           lastRun: stats.lastRun(of: trigger.id, input: trigger.input.displayName,
-                                                 sharedInput: sharedInputs.contains(trigger.input.displayName)),
+                                                 sharedInput: inputs.sharedNames.contains(trigger.input.displayName)),
                           scope: scope,
                           setEnabled: { appState.setTriggerEnabled($0, triggerID: trigger.id) })
             .equatable()
             .modifier(FiredFlash(triggerID: trigger.id))
             .id(trigger.id)
-            .aomTapTarget(isSelected: selectedID == trigger.id) { selection.wrappedValue = trigger.id; listFocused = true }
+            .aomTapTarget(isSelected: selectedID == trigger.id) { select(trigger.id); listFocused = true }
             .contextMenu { triggerMenu(trigger) }
     }
 
@@ -935,12 +937,12 @@ struct ModernGesturesWorkspace: View {
         guard !list.isEmpty else { return }
         let index = list.firstIndex { $0.id == (explicitSelection?.trigger ?? appState.selectedTrigger?.id) } ?? (step > 0 ? -1 : list.count)
         let next = min(max(index + step, 0), list.count - 1)
-        selection.wrappedValue = list[next].id
+        select(list[next].id)
         proxy.scrollTo(list[next].id, anchor: nil)
     }
 
-    private func table(_ rows: [Trigger], previewID: UUID?) -> some View {
-        Table(rows, selection: selection, sortOrder: $sortOrder) {
+    private func table(_ rows: [Trigger], page: Presentation, previewID: UUID?) -> some View {
+        Table(rows, selection: tableSelection(page), sortOrder: $sortOrder) {
             TableColumn("On") { trigger in
                 Toggle(trigger.displayName, isOn: Binding(get: { trigger.isEnabled },
                                                           set: { appState.setTriggerEnabled($0, triggerID: trigger.id) }))
@@ -1083,7 +1085,7 @@ struct ModernGesturesWorkspace: View {
     private func duplicate(_ trigger: Trigger) {
         let copy = TriggerClipboard.duplicate(trigger)
         appState.addTrigger(copy)
-        selection.wrappedValue = copy.id
+        select(copy.id)
         toast.show("Duplicated “\(trigger.displayName)”")
     }
 
@@ -1119,8 +1121,8 @@ struct ModernGesturesWorkspace: View {
 
     // MARK: - Editor
 
-    @ViewBuilder private func editorPane(compact: Bool, visible: Bool, inputs: AutomationInputIndex, current: Trigger?) -> some View {
-        if let current {
+    @ViewBuilder private func editorPane(compact: Bool, visible: Bool, page: Presentation) -> some View {
+        if let current = page.selected {
             let memory = draft(current)
             VStack(spacing: 0) {
                 if compact {
@@ -1138,10 +1140,10 @@ struct ModernGesturesWorkspace: View {
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                        editorHeader(current, visible: visible).id("header")
+                        editorHeader(current, visible: visible, inputs: page.inputs).id("header")
                         editorStatus(current).id("status")
-                        whenSection(current, inputs: inputs).id("when")
-                        doSection(current).id("then")
+                        whenSection(current, inputs: page.inputs).id("when")
+                        doSection(current, rows: page.steps).id("then")
                         optionsSection(current).id("options")
                     }
                     .scrollTargetLayout()
@@ -1180,27 +1182,27 @@ struct ModernGesturesWorkspace: View {
 
     /// The automation as its page would open: the name, where and when it last
     /// ran, then Run and the switch. What starts it is drawn under When.
-    private func editorHeader(_ trigger: Trigger, visible: Bool) -> some View {
+    private func editorHeader(_ trigger: Trigger, visible: Bool, inputs: AutomationInputIndex) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: AOMSpace.x3) {
-                editorName(trigger, visible: visible).frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+                editorName(trigger, visible: visible, inputs: inputs).frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
                 editorControls(trigger)
             }
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                editorName(trigger, visible: visible).frame(maxWidth: .infinity, alignment: .leading)
+                editorName(trigger, visible: visible, inputs: inputs).frame(maxWidth: .infinity, alignment: .leading)
                 editorControls(trigger)
             }
         }
     }
 
     /// "Every app · Ran 3 min ago".
-    private func editorSubtitle(_ trigger: Trigger) -> String {
-        let shared = appState.currentPreset.triggers.filter { $0.input.displayName == trigger.input.displayName }.count > 1
-        let last = GestureStatistics.shared.lastRun(of: trigger.id, input: trigger.input.displayName, sharedInput: shared)
+    private func editorSubtitle(_ trigger: Trigger, inputs: AutomationInputIndex) -> String {
+        let last = GestureStatistics.shared.lastRun(of: trigger.id, input: trigger.input.displayName,
+                                                    sharedInput: inputs.sharedNames.contains(trigger.input.displayName))
         return [recipeScope(trigger), AOMAutomationRow.lastRunText(last)].compactMap { $0 }.aomMetaLine()
     }
 
-    @ViewBuilder private func editorName(_ trigger: Trigger, visible: Bool) -> some View {
+    @ViewBuilder private func editorName(_ trigger: Trigger, visible: Bool, inputs: AutomationInputIndex) -> some View {
         let id = identity(trigger)
         let memory = draft(trigger)
         if memory.name.wrappedValue != nil {
@@ -1252,7 +1254,7 @@ struct ModernGesturesWorkspace: View {
                 .buttonStyle(.plain)
                 .help("Rename automation")
                 .accessibilityLabel("Rename \(trigger.displayName)")
-                Text(editorSubtitle(trigger)).aomText(AOMFont.body, AOMColor.textGuide).lineLimit(1)
+                Text(editorSubtitle(trigger, inputs: inputs)).aomText(AOMFont.body, AOMColor.textGuide).lineLimit(1)
             }
         }
     }
@@ -1418,7 +1420,7 @@ struct ModernGesturesWorkspace: View {
             ForEach(peers) { peer in
                 Button(peer.displayName) {
                     searchQuery = ""
-                    selection.wrappedValue = peer.id
+                    select(peer.id)
                 }
             }
         } label: {
@@ -1432,8 +1434,7 @@ struct ModernGesturesWorkspace: View {
     }
 
     /// Then: the steps in order on one card; Run is in the header, its result here.
-    private func doSection(_ trigger: Trigger) -> some View {
-        let rows = ActionTree.rows(trigger.actions)
+    private func doSection(_ trigger: Trigger, rows: [ActionTree.Row]) -> some View {
         let id = identity(trigger)
         let runState = runStates[id] ?? .idle
         let canRun = runState != .running && trigger.canRunEditorSteps
@@ -1746,8 +1747,8 @@ struct ModernGesturesWorkspace: View {
         }
         // Keep the actual page layout and selection policy in the snapshot.
         // An optional explicit recipe preview gives nested steps coverage too.
-        if ProcessInfo.processInfo.arguments.contains("--aom-preview-editor-open"), selection.wrappedValue == nil,
-           let first = appState.currentPreset.triggers.first { selection.wrappedValue = first.id }
+        if ProcessInfo.processInfo.arguments.contains("--aom-preview-editor-open"), explicitTrigger == nil,
+           let first = appState.currentPreset.triggers.first { select(first.id) }
 #endif
     }
 

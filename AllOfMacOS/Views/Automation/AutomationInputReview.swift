@@ -33,9 +33,15 @@ struct AutomationInputIndex {
     }
 
     private let buckets: [Key: [Trigger]]
+    /// 7.37 (D1): the names of inputs more than one automation uses, on or
+    /// off. Their older runs were recorded by that name only, so they are no
+    /// single automation's.
+    let sharedNames: Set<String>
 
     init(_ triggers: [Trigger]) {
         buckets = Dictionary(grouping: triggers.filter(\.isEnabled), by: Key.init)
+        var seen = Set<String>()
+        sharedNames = Set(triggers.map(\.input.displayName).filter { !seen.insert($0).inserted })
     }
 
     func shared(_ trigger: Trigger) -> Bool {

@@ -29,6 +29,13 @@ struct AutomationEditorDraft {
     var scrollAnchor: String?
     var inspectedStep: UUID?
 
+    /// A single step is open from the start.
+    static func opening(_ steps: [TriggerAction]) -> AutomationEditorDraft {
+        guard steps.count == 1, let only = steps.first, only.parameters.children?.isEmpty != false,
+              only.parameters.elseChildren?.isEmpty != false else { return AutomationEditorDraft() }
+        return AutomationEditorDraft(expandedSteps: [only.id])
+    }
+
     mutating func reconcileSteps(_ live: Set<UUID>) {
         expandedSteps.formIntersection(live)
         if let inspectedStep, !live.contains(inspectedStep) { self.inspectedStep = nil }
