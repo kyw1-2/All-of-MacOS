@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
@@ -19,9 +20,15 @@ public enum AOMAX {
     public static func point(_ element: AXUIElement, _ name: String) -> CGPoint? { value(attribute(element, name), .cgPoint, CGPoint.zero) }
     public static func range(_ element: AXUIElement, _ name: String) -> CFRange? { value(attribute(element, name), .cfRange, CFRange()) }
 
-    /// The system-wide focused element, with a short answer limit.
-    public static func focusedElement(timeout: Float) -> AXUIElement? {
-        guard let element = element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute) else { return nil }
+    /// The focused element of the app that has the keys, or of `pid`, with a
+    /// short answer limit. 9.2: for finding it too. macOS was asked for it
+    /// system-wide, and waited its own seconds for an app that hangs.
+    public static func focusedElement(timeout: Float, pid: pid_t? = nil) -> AXUIElement? {
+        guard let app = pid.map(AXUIElementCreateApplication)
+                ?? element(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute)
+                ?? (NSWorkspace.shared.frontmostApplication?.processIdentifier).map(AXUIElementCreateApplication) else { return nil }
+        AXUIElementSetMessagingTimeout(app, timeout)
+        guard let element = element(app, kAXFocusedUIElementAttribute) else { return nil }
         AXUIElementSetMessagingTimeout(element, timeout)
         return element
     }
@@ -30,8 +37,8 @@ public enum AOMAX {
     /// app tells: an empty range at the insertion point, else the character
     /// before it (some apps need one). The input source badge, the snippet
     /// form and the recorder's typing marks read it; two copies before.
-    public static func caretRect(timeout: Float = 0.08) -> CGRect? {
-        guard AXIsProcessTrusted(), let element = focusedElement(timeout: timeout),
+    public static func caretRect(timeout: Float = 0.08, pid: pid_t? = nil) -> CGRect? {
+        guard AXIsProcessTrusted(), let element = focusedElement(timeout: timeout, pid: pid),
               let selection = range(element, kAXSelectedTextRangeAttribute) else { return nil }
         var caret = CFRange(location: selection.location + selection.length, length: 0)
         for attempt in 0..<2 {
@@ -45,6 +52,21 @@ public enum AOMAX {
             return CGRect(x: attempt == 1 ? rect.maxX : rect.minX, y: rect.minY, width: max(1, rect.width), height: rect.height)
         }
         return nil
+    }
+
+    /// The caret read off the main thread, or nil when the app has none or
+    /// hasn't answered after `limit` seconds.
+    public static func caretRect(within limit: TimeInterval, pid: pid_t? = nil,
+                                 read: @escaping @Sendable (Float, pid_t?) -> CGRect? = { caretRect(timeout: $0, pid: $1) }) async -> CGRect? {
+        await withCheckedContinuation { continuation in
+            let waiting = AOMLocked(true)
+            let answer: @Sendable (CGRect?) -> Void = { rect in
+                guard waiting.withValue({ value in defer { value = false }; return value }) else { return }
+                continuation.resume(returning: rect)
+            }
+            DispatchQueue.global(qos: .userInteractive).async { answer(read(Float(limit), pid)) }
+            DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + limit) { answer(nil) }
+        }
     }
 
     /// The app's focused window, asked with a short answer limit.

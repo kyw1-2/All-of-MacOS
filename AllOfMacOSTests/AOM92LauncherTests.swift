@@ -57,4 +57,14 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertEqual(QuickCommandPalette.previewFile(gone)?.path, "/Volumes/Away/Report.pdf")
         XCTAssertNil(QuickCommandPalette.previewFile(ClipboardEntry(title: "Text", kind: .text, items: [])))
     }
+
+    func testTheCaretIsNotWaitedForLongerThanALimit() async {
+        let place = CGRect(x: 10, y: 20, width: 1, height: 16)
+        let answered = await AOMAX.caretRect(within: 5) { _, pid in pid == nil ? place : nil }
+        XCTAssertEqual(answered, place)
+        let start = Date()
+        let late = await AOMAX.caretRect(within: 0.05, pid: 1) { _, _ in usleep(400_000); return place }
+        XCTAssertNil(late)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.35)
+    }
 }

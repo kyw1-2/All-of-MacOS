@@ -370,6 +370,8 @@ final class DictationController: ObservableObject {
         app = nil
         target = nil
         latest = ""
+        placing?.cancel()
+        placing = nil
         panel?.orderOut(nil)
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
         activationObserver = nil
@@ -411,11 +413,19 @@ final class DictationController: ObservableObject {
             panel.contentView = NSHostingView(rootView: DictationHUDView(model: hud))
         }
         if !panel.isVisible {
-            let caret = InputSourceBadge.caretRect()
-            let anchor = caret ?? CGRect(origin: NSEvent.mouseLocation, size: .zero)
-            let frame = InputSourceBadgeLogic.frame(size: size, anchor: anchor, isCaret: caret != nil,
-                                                    screens: NSScreen.screens.map(\.visibleFrame))
-            panel.setFrame(frame, display: false)
+            // 9.2: once the app in front has said where the caret is, which
+            // the main thread waited for, or a tenth of a second is over.
+            guard placing == nil else { return }
+            placing = Task { [weak self] in
+                let caret = await InputSourceBadge.caretRect()
+                guard let self, !Task.isCancelled else { return }
+                placing = nil
+                let anchor = caret ?? CGRect(origin: NSEvent.mouseLocation, size: .zero)
+                let frame = InputSourceBadgeLogic.frame(size: CGSize(width: hud.width, height: 36), anchor: anchor, isCaret: caret != nil,
+                                                        screens: NSScreen.screens.map(\.visibleFrame))
+                panel.setFrame(frame, display: false)
+                panel.orderFrontRegardless()
+            }
         } else if abs(panel.frame.width - size.width) > 0.5 {
             var frame = panel.frame
             frame.size.width = size.width
@@ -423,8 +433,8 @@ final class DictationController: ObservableObject {
                frame.maxX > screen.maxX { frame.origin.x = max(screen.minX, screen.maxX - frame.width) }
             panel.setFrame(frame, display: true)
         }
-        if !panel.isVisible { panel.orderFrontRegardless() }
     }
+    private var placing: Task<Void, Never>?
 
     private static func cleaned(_ transcript: String, style: DictationSettings.Style) async -> String {
         guard UserDefaults.standard.bool(forKey: DictationSettings.cleanupKey) else { return transcript }

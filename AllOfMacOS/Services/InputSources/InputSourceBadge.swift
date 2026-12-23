@@ -162,6 +162,7 @@ final class InputSourceBadge {
     func stop() {
         if let token { InputSourceChangeHub.shared.unsubscribe(token) }
         token = nil
+        shown &+= 1
         hide(animated: false)
     }
 
@@ -176,10 +177,22 @@ final class InputSourceBadge {
              name: Self.property(source, kTISPropertyLocalizedName) ?? id)
     }
 
-    /// Shows the badge now (also Settings' Preview).
+    /// Shows the badge now (also Settings' Preview), by the caret as soon as
+    /// the app in front has said where that is, else by the pointer.
     func show(_ glyph: String, name: String) {
+        shown &+= 1
+        guard InputSourceBadgeSettings.position == .caret else { show(glyph, name: name, caret: nil); return }
+        let ticket = shown
+        Task {
+            let caret = await Self.caretRect()
+            guard shown == ticket else { return }
+            show(glyph, name: name, caret: caret)
+        }
+    }
+    private var shown: UInt64 = 0
+
+    private func show(_ glyph: String, name: String, caret: CGRect?) {
         let size = CGSize(width: max(34, CGFloat(glyph.count) * 16 + 18), height: 30)
-        let caret = InputSourceBadgeSettings.position == .caret ? Self.caretRect() : nil
         let mouse = NSEvent.mouseLocation
         let anchor = caret ?? CGRect(origin: mouse, size: .zero)
         let displays = NSScreen.screens
@@ -233,9 +246,10 @@ final class InputSourceBadge {
         return panel
     }
 
-    /// The focused text caret in Cocoa screen coordinates, if the app tells.
-    static func caretRect() -> CGRect? {
-        AOMAX.caretRect().map { SnippetCaretGeometry.flipped($0, primaryHeight: NSScreen.screens.first?.frame.height ?? 0) }
+    /// The focused text caret in Cocoa screen coordinates, if the app tells
+    /// within a tenth of a second. 9.2: the main thread asked and waited.
+    static func caretRect() async -> CGRect? {
+        await AOMAX.caretRect(within: 0.1).map { SnippetCaretGeometry.flipped($0, primaryHeight: NSScreen.screens.first?.frame.height ?? 0) }
     }
 
     /// 7.27: the one screen-lock test (`ScreenLock`), not a second copy.

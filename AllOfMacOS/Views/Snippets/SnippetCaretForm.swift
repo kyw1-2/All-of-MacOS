@@ -13,11 +13,12 @@ import SwiftUI
 /// (AX bounds of the selected range), else near the pointer. Pure helpers
 /// for the geometry so tests can check the clamping.
 enum SnippetCaretGeometry {
-    /// The focused text caret in AppKit global coordinates (origin bottom-
-    /// left), or nil when the app doesn't say.
+    /// The text caret of `app`, or of the app that has the keys, in AppKit
+    /// global coordinates (origin bottom-left); nil when it doesn't say.
     @MainActor
-    static func caretRect() -> CGRect? {
-        AOMAX.caretRect(timeout: 0.15).map { flipped($0, primaryHeight: NSScreen.screens.first?.frame.height ?? 0) }
+    static func caretRect(in app: NSRunningApplication? = nil) async -> CGRect? {
+        await AOMAX.caretRect(within: 0.15, pid: app?.processIdentifier)
+            .map { flipped($0, primaryHeight: NSScreen.screens.first?.frame.height ?? 0) }
     }
 
     /// AX (top-left origin) → AppKit (bottom-left origin).
@@ -61,27 +62,37 @@ final class SnippetCaretForm: ObservableObject {
     @Published private(set) var request: Request?
     private var panel: NSPanel?
     private var keyMonitor: Any?
+    private var opening: Task<Void, Never>?
 
     /// Opens the form for a typed abbreviation. The caret is asked for at
     /// once and again after 200 ms (some apps update it late); the screen
-    /// centre is the fallback.
+    /// centre is the fallback. 9.2: off the main thread, and of the app the
+    /// abbreviation was typed in, also once the form has the keys.
     func present(_ request: Request) {
         close()
         self.request = request
         values = Self.initialValues(request.fields)
+        opening = Task { [weak self] in
+            var caret = await SnippetCaretGeometry.caretRect(in: request.target)
+            guard let self, !Task.isCancelled else { return }
+            open(at: caret)
+            try? await Task.sleep(for: .milliseconds(200))
+            caret = await SnippetCaretGeometry.caretRect(in: request.target)
+            guard !Task.isCancelled, let panel, let caret else { return }
+            place(size: panel.frame.size, caret: caret)
+        }
+    }
+
+    private func open(at caret: CGRect?) {
         let panel = SnippetCaretPanel.make(contentRect: CGRect(x: 0, y: 0, width: 340, height: 120))
         let host = NSHostingView(rootView: SnippetCaretFormView(form: self))
         panel.contentView = host
         self.panel = panel
         let size = host.fittingSize
-        place(size: CGSize(width: max(300, size.width), height: size.height), caret: SnippetCaretGeometry.caretRect())
+        place(size: CGSize(width: max(300, size.width), height: size.height), caret: caret)
         panel.orderFrontRegardless()
         panel.makeKey()
         installKeys()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            guard let self, self.panel === panel, let caret = SnippetCaretGeometry.caretRect() else { return }
-            self.place(size: panel.frame.size, caret: caret)
-        }
     }
 
     nonisolated static func initialValues(_ fields: [SnippetField]) -> [String: String] {
@@ -171,6 +182,8 @@ final class SnippetCaretForm: ObservableObject {
     }
 
     private func close() {
+        opening?.cancel()
+        opening = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         panel?.orderOut(nil)
