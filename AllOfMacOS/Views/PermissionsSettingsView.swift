@@ -6,7 +6,8 @@ import SwiftUI
 /// Authorization changes are always made by the user in macOS System Settings.
 struct PermissionsSettingsView: View {
     @State private var statuses: [AOMPermission: AOMPermissionStatus] = [:]
-    @State private var refreshDate = Date()
+    /// Not observed here: only the line that says it is drawn again.
+    @State private var lastCheck = LastCheck()
     @State private var failedDestination: AOMPermission?
     @State private var showsAllowed = false
     @State private var showsOptional = false
@@ -100,14 +101,30 @@ struct PermissionsSettingsView: View {
         }
     }
 
+    /// When the permissions were last read. 9.2 (re-review 12-27): the time
+    /// was the page's own, so every check drew all of it again.
+    private final class LastCheck: ObservableObject {
+        @Published var date = Date()
+    }
+
+    private struct LastCheckText: View {
+        @ObservedObject var check: LastCheck
+
+        var body: some View {
+            Text("Checked \(check.date.formatted(date: .omitted, time: .standard))")
+                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+        }
+    }
+
     private var header: some View {
         let state = progress
         let title = state.isChecking ? "Checking permissions…" : state.complete
             ? "All required permissions are allowed"
             : "\(state.unresolved.count) required permission\(state.unresolved.count == 1 ? " needs" : "s need") setup"
         return AOMPageHeader(title,
-                             subtitle: "Checked \(refreshDate.formatted(date: .omitted, time: .standard)) · updates automatically",
+                             subtitle: "Updates by itself while it is open",
                              help: "This is a read-only check. Change permissions in System Settings › Privacy & Security.") {
+            LastCheckText(check: lastCheck)
             Button {
                 refresh()
             } label: {
@@ -204,7 +221,7 @@ struct PermissionsSettingsView: View {
                 ? "\(text). Restart the app if macOS has not applied the change."
                 : "\(text). Access is rechecked automatically."
         }
-        statuses = updated
-        refreshDate = Date()
+        if statuses != updated { statuses = updated }
+        lastCheck.date = Date()
     }
 }
