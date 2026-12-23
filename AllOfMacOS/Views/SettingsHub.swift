@@ -407,6 +407,10 @@ struct HubSliderRow: View {
     var decimals = 1
 
     @State private var liveValue: Double?
+    /// 9.2 (re-review 15-8): each step of a drag is written, so what reads the
+    /// value shows it, but the parts of AOM that apply settings are told once,
+    /// when the slider rests. Eight of them read theirs again at every step.
+    @State private var notice = AOMTypingSave()
 
     /// The nearest step from the lower bound, as a stepped slider rounds
     /// (`AOMRowSlider` decides whether ticks are drawn).
@@ -433,7 +437,7 @@ struct HubSliderRow: View {
                     // Persist on the fly so other surfaces observe it too;
                     // the label updates from liveValue without waiting.
                     UserDefaults.standard.set(snapped, forKey: key)
-                    NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+                    notice.soon(after: 0.2) { NotificationCenter.default.post(name: .aomSettingChanged, object: nil) }
                 }), in: range, step: step > 0 ? step : nil, format: { label($0) })
                 .labelsHidden()
         }
@@ -1084,7 +1088,9 @@ private struct SettingsSearchStrip: View {
 }
 
 struct SettingsHubView: View {
-    @EnvironmentObject var appState: AppState
+    /// For the sheets and in actions; not observed.
+    let appState: AppState
+    @StateObject private var rows = SettingsRows()
     @State private var query = ""
     @State private var category: SettingsCategory = .general
     @State private var history = SettingsPaneHistory()
@@ -1095,9 +1101,10 @@ struct SettingsHubView: View {
         let row: String
         let token = UUID()
     }
-    @State private var sheet: AdvancedSheet?
-    @State private var savedFlash = false
-    @State private var flashTask: Task<Void, Never>?
+    private var sheet: AdvancedSheet? {
+        get { rows.sheet }
+        nonmutating set { rows.sheet = newValue }
+    }
     /// D31: the row a search result was revealed at, marked for a moment.
     @State private var revealedRowID: String?
     @State private var revealTask: Task<Void, Never>?
@@ -1111,9 +1118,6 @@ struct SettingsHubView: View {
     @AppStorage("AOMSettingsLastCategory") private var storedCategory = SettingsCategory.general.rawValue
     @AppStorage("AOMSettingsReturnQuery") private var storedReturnQuery = ""
 
-    /// 7.19 (R09): the catalog is built once per window, not on every body —
-    /// each row's view observes its own state, so a cached row stays live.
-    @State private var catalog: SettingsSearch.WindowIndex?
     @State private var searchScope: SettingsCategory?
     @State private var returnScope: SettingsCategory?
     @Environment(\.locale) private var locale
@@ -1123,10 +1127,6 @@ struct SettingsHubView: View {
 
     private var isSearching: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func makeCatalog() -> SettingsSearch.WindowIndex {
-        SettingsSearch.WindowIndex(SettingsCatalog.items(sheet: $sheet))
     }
 
     /// The category's rows in their groups, in catalog order.
@@ -1160,7 +1160,6 @@ struct SettingsHubView: View {
     // notifications and sheet); one chain took 1.8–4.2 s to type-check.
     var body: some View {
         splitView
-            .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in flashSaved() }
             .onReceive(NotificationCenter.default.publisher(for: .aomRestartTutorial)) { _ in startTutorial() }
             .onReceive(NotificationCenter.default.publisher(for: .aomResetPreferences)) { _ in confirmReset() }
             .onReceive(NotificationCenter.default.publisher(for: .aomOpenReleaseNotes)) { _ in openReleaseNotes() }
@@ -1187,7 +1186,7 @@ struct SettingsHubView: View {
                     sheet = preview
                 }
             }
-            .aomSheet(item: $sheet) { sheet in
+            .aomSheet(item: $rows.sheet) { sheet in
                 // Resizable from a sensible minimum, so long lists and editors
                 // (shortcuts, presets) can use a larger Settings window.
                 SettingsSheetHost(sheet: sheet)
@@ -1234,8 +1233,7 @@ struct SettingsHubView: View {
                 }
             }
         }
-        .onAppear { if catalog == nil { catalog = makeCatalog() } }
-        .onChange(of: locale) { _, _ in catalog = makeCatalog() }
+        .onChange(of: locale) { _, _ in rows.make() }
         .onAppear {
             // 7.36 (§14): Settings opens where it was left, with its way back
             // to the results. Isolated previews always open on General.
@@ -1318,11 +1316,11 @@ struct SettingsHubView: View {
     }
 
     private var searchContext: SettingsSearchNavigation.Context {
-        .init(query: query, scope: searchScope, generation: catalog?.generation)
+        .init(query: query, scope: searchScope, generation: rows.index.generation)
     }
 
     private var detailPane: some View {
-        let results = (catalog ?? makeCatalog()).results(query: query, category: category, scope: searchScope)
+        let results = rows.index.results(query: query, category: category, scope: searchScope)
         let displayed = searchContext
         return VStack(spacing: 0) {
             if isSearching {
@@ -1349,15 +1347,7 @@ struct SettingsHubView: View {
                 // itself starts with its icon, name and purpose.
                 ToolbarItemGroup(placement: .navigation) { paneNavigation }
                 ToolbarItem(placement: .automatic) { jumpMenu(results.sections) }
-                ToolbarItem(placement: .automatic) {
-                    if savedFlash {
-                        Label("Saved", systemImage: "checkmark.circle.fill")
-                            .labelStyle(.titleAndIcon)
-                            .aomText(AOMFont.caption.weight(.medium), AOMColor.successText)
-                            .transition(.opacity)
-                            .accessibilityLabel("Settings saved")
-                    }
-                }
+                ToolbarItem(placement: .automatic) { SettingsSavedMark() }
             }
     }
 
@@ -1707,16 +1697,6 @@ struct SettingsHubView: View {
             .aomText(AOMFont.caption, AOMColor.textGuide)
             .padding(.leading, AOMSpace.x1)
             .padding(.top, AOMSpace.x2)
-    }
-
-    private func flashSaved() {
-        flashTask?.cancel()
-        withAnimation(AOMMotion.resolve(.easeOut(duration: 0.15))) { savedFlash = true }
-        flashTask = Task {
-            try? await Task.sleep(nanoseconds: 1_400_000_000)
-            guard !Task.isCancelled else { return }
-            await MainActor.run { withAnimation(AOMMotion.resolve(.easeIn(duration: 0.2))) { savedFlash = false } }
-        }
     }
 
     private func startTutorial() {

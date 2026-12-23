@@ -120,4 +120,33 @@ final class AOM92ShellTests: XCTestCase {
         XCTAssertEqual(seen.last?.actionColumns, 6)
         XCTAssertEqual(seen.last?.listsSideBySide, true)
     }
+
+    /// 15-11: Settings makes its rows once, and a row opens a sheet of the window.
+    func testSettingsMakesItsRowsOnce() {
+        let rows = SettingsRows()
+        let first = rows.index.generation
+        XCTAssertGreaterThan(rows.index.results(query: "", category: .general, scope: nil).sections.flatMap(\.items).count, 3)
+        rows.sheet = .shortcuts
+        XCTAssertEqual(rows.index.generation, first)
+        rows.make()
+        XCTAssertNotEqual(rows.index.generation, first, "for another language")
+        XCTAssertEqual(rows.sheet, .shortcuts)
+    }
+
+    /// 15-8: "Saved" shows for a moment after the last of several changes.
+    func testSavedShowsForAMomentAfterTheLastChange() async throws {
+        let flash = SettingsSavedFlash(shownFor: .milliseconds(80))
+        XCTAssertFalse(flash.isOn)
+        var shown = 0
+        let watch = flash.$isOn.dropFirst().sink { if $0 { shown += 1 } }
+        defer { watch.cancel() }
+        for _ in 0..<5 {
+            NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(flash.isOn)
+        for _ in 0..<100 where flash.isOn { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(flash.isOn)
+        XCTAssertEqual(shown, 1)
+    }
 }

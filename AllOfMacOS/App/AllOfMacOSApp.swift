@@ -205,7 +205,7 @@ struct AllOfMacOSApp: App {
 
         Settings {
             AOMAccentRoot(appState: appState) {
-                SettingsView()
+                SettingsHubView(appState: appState)
                     .scrollIndicators(.aomQuiet)
                     .environmentObject(appState)
             }
@@ -213,12 +213,6 @@ struct AllOfMacOSApp: App {
         // One toolbar row: the pane title sits at the leading edge as in
         // System Settings, instead of a centred title over an empty bar.
         .windowToolbarStyle(.unified)
-    }
-}
-
-struct SettingsView: View {
-    var body: some View {
-        SettingsHubView()
     }
 }
 
