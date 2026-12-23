@@ -13,8 +13,7 @@ class TrackpadMonitor {
     private var lifecycleObservers: [Any] = []
     private var healthTimer: Timer?
     private var suspended = false
-    private var lastRecovery: TimeInterval = 0
-    private var lastDeviceScan: TimeInterval = 0
+    private var deviceWatch: AOMDeviceWatch?
     private var hardwareFourFingerFrames = 0
     private var hardwareDetections: [String] = []
     private var recoveries = 0
@@ -256,7 +255,6 @@ class TrackpadMonitor {
         }
         source.start()
         updateEventMonitors()
-        lastRecovery = ProcessInfo.processInfo.systemUptime
         recoveries += 1
         GestureLog.shared.logFromAnyThread("Trackpad connected: \(source.deviceIDs.count) device(s), \(reason)" , level: .detect)
         writeDiagnostics()
@@ -291,10 +289,17 @@ class TrackpadMonitor {
         MainActor.assumeIsolated {
             LiveTouchState.shared.onVisibleChange = { [weak self] in self?.updateOneFingerInterest() }
         }
-        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.checkHardwareHealth() }
-        // Recovery acts on 5 s and 10 s windows, so a 25 % slack costs
-        // nothing and lets this all-day timer share wake-ups with others.
-        timer.tolerance = 0.5
+        // 9.2: IOKit says when a trackpad comes or goes. Its stream can take a
+        // moment longer, so the list is read twice.
+        deviceWatch = AOMDeviceWatch("AppleMultitouchDevice") { [weak self] _, _ in
+            for delay in [0.5, 3] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.checkHardwareHealth() }
+            }
+        }
+        // For a stream that ends without a word. It looked every two seconds;
+        // a diagnostics run still does, for the file it writes.
+        let timer = Timer(timeInterval: Self.diagnosticsURL == nil ? 45 : 2, repeats: true) { [weak self] _ in self?.checkHardwareHealth() }
+        timer.tolerance = timer.timeInterval / 4
         healthTimer = timer
         RunLoop.main.add(timer, forMode: .common)
     }
@@ -302,16 +307,8 @@ class TrackpadMonitor {
     func checkHardwareHealth() {
         let layersNeedHardware = MainActor.assumeIsolated { TrackpadUtilityGestures.shared.anyLayerEnabled }
         guard systemMonitoringEnabled, !suspended, !registeredTriggers.isEmpty || layersNeedHardware else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        if circleDrawingActive && now >= suppressionDeadline { stopSuppressingMouse() }
-        if now - lastRecovery >= 5 {
-            if !source.running { startHardware(reason: "device recovery") }
-            else if now - lastDeviceScan >= 10 {
-                lastDeviceScan = now
-                if source.availableDeviceIDs() != Set(source.deviceIDs) { startHardware(reason: "device change") }
-            }
-        }
-        updateEventMonitors()
+        if !source.running { startHardware(reason: "device recovery") }
+        else if source.availableDeviceIDs() != Set(source.deviceIDs) { startHardware(reason: "device change") }
         writeDiagnostics()
     }
 
@@ -650,9 +647,16 @@ class TrackpadMonitor {
                     DispatchQueue.main.async { [weak owner] in owner?.stopSuppressingMouse() }
                     return .passUnretained(event)
                 }
+                // Nothing drawn for a moment: the pointer moves on without the tap.
+                if ProcessInfo.processInfo.systemUptime >= owner.suppressionDeadline {
+                    DispatchQueue.main.async { [weak owner] in
+                        guard let owner, ProcessInfo.processInfo.systemUptime >= owner.suppressionDeadline else { return }
+                        owner.stopSuppressingMouse()
+                    }
+                    return .passUnretained(event)
+                }
                 if !TriggerSuppression.shared.allows(kind: .trackpad) ||
-                   event.getIntegerValueField(.eventSourceUserData) == SyntheticInput.selfTag ||
-                   ProcessInfo.processInfo.systemUptime >= owner.suppressionDeadline || NSEvent.pressedMouseButtons & 1 == 0 {
+                   event.getIntegerValueField(.eventSourceUserData) == SyntheticInput.selfTag || NSEvent.pressedMouseButtons & 1 == 0 {
                     return .passUnretained(event)
                 }
                 return nil
@@ -1529,6 +1533,7 @@ class TrackpadMonitor {
         tearDownClickSuppressionTap()
         removeEventMonitors()
         healthTimer?.invalidate(); healthTimer = nil
+        deviceWatch = nil
         lifecycleObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         lifecycleObservers.removeAll()
     }

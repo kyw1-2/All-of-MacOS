@@ -343,13 +343,7 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     private var defaultsToken: NSObjectProtocol?
     private var batterySource: UUID? // 7.27: AOMPowerSourceMonitor token (weak, no unretained pointer)
     private var wifiDelegate: WiFiDelegate?
-    private final class USBContext {
-        weak var provider: LiveSystemSignalProvider?
-        let connected: Bool
-        init(provider: LiveSystemSignalProvider, connected: Bool) { self.provider = provider; self.connected = connected }
-    }
-    private var usbContexts: [USBContext] = []
-    private var usbPorts: [(IONotificationPortRef, [io_iterator_t])] = []
+    private var usbWatch: AOMDeviceWatch?
     private var bluetoothTokens: [IOBluetoothUserNotification] = []
     private var bluetoothDisconnectTokens: [String: IOBluetoothUserNotification] = [:]
     private var audioListener: (AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)?
@@ -417,12 +411,7 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
         AOMPowerSourceMonitor.shared.remove(batterySource)
         batterySource = nil
         if let wifiDelegate { CWWiFiClient.shared().delegate = nil; try? CWWiFiClient.shared().stopMonitoringAllEvents(); _ = wifiDelegate; self.wifiDelegate = nil }
-        for (port, iterators) in usbPorts { iterators.forEach { IOObjectRelease($0) }; IONotificationPortDestroy(port) }
-        // 7.27: callbacks the port already queued on main still dereference
-        // their context, so the contexts live until main has run them.
-        let retiredContexts = usbContexts
-        if !retiredContexts.isEmpty { DispatchQueue.main.async { withExtendedLifetime(retiredContexts) {} } }
-        usbPorts.removeAll(); usbContexts.removeAll()
+        usbWatch = nil
         bluetoothTokens.forEach { $0.unregister() }; bluetoothTokens.removeAll()
         bluetoothDisconnectTokens.values.forEach { $0.unregister() }; bluetoothDisconnectTokens.removeAll()
         if let (address, block) = audioListener {
@@ -438,20 +427,12 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
         emit = nil
     }
 
-    /// 7.27: the battery and USB callbacks hold unretained pointers; a
-    /// provider released without stop() left them pointing at freed memory.
+    /// 7.27: the battery's callback holds an unretained pointer; a provider
+    /// released without stop() left it pointing at freed memory.
     deinit {
         if Thread.isMainThread { stop(); return }
-        // Off main, only what can be torn down from any thread now; the USB
-        // port runs on main, so it goes there (its contexts' provider is weak).
+        // Off main, only what can be torn down from any thread now.
         AOMPowerSourceMonitor.shared.remove(batterySource)
-        let ports = usbPorts, contexts = usbContexts
-        if !ports.isEmpty {
-            DispatchQueue.main.async {
-                for (port, iterators) in ports { iterators.forEach { IOObjectRelease($0) }; IONotificationPortDestroy(port) }
-                withExtendedLifetime(contexts) {}
-            }
-        }
     }
 
     private func send(_ signal: SystemSignal) { emit?(signal) }
@@ -549,39 +530,17 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     // MARK: USB (IOKit)
 
     private func observeUSB() {
-        guard let port = IONotificationPortCreate(kIOMainPortDefault) else { return }
-        IONotificationPortSetDispatchQueue(port, .main)
-        var iterators: [io_iterator_t] = []
-        for (notification, connected) in [(kIOFirstMatchNotification, true), (kIOTerminatedNotification, false)] {
-            var iterator: io_iterator_t = 0
-            let box = USBContext(provider: self, connected: connected)
-            usbContexts.append(box)
-            let matching = IOServiceMatching("IOUSBHostDevice")
-            let status = IOServiceAddMatchingNotification(port, notification, matching, { ctx, iterator in
-                guard let ctx else { return }
-                let box = Unmanaged<USBContext>.fromOpaque(ctx).takeUnretainedValue()
-                box.provider?.drain(iterator, connected: box.connected, emit: true)
-            }, Unmanaged.passUnretained(box).toOpaque(), &iterator)
-            guard status == KERN_SUCCESS else { continue }
-            drain(iterator, connected: connected, emit: false) // arm; devices already attached are not "connects"
-            iterators.append(iterator)
+        usbWatch = AOMDeviceWatch("IOUSBHostDevice") { [weak self] device, connected in
+            self?.send(.usb(name: Self.usbName(device), connected: connected))
         }
-        usbPorts.append((port, iterators))
     }
 
-    private func drain(_ iterator: io_iterator_t, connected: Bool, emit shouldEmit: Bool) {
-        while case let service = IOIteratorNext(iterator), service != 0 {
-            defer { IOObjectRelease(service) }
-            guard shouldEmit else { continue }
-            var name = ""
-            if let product = IORegistryEntryCreateCFProperty(service, "USB Product Name" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String { name = product }
-            else {
-                var buffer = [CChar](repeating: 0, count: 128)
-                IORegistryEntryGetName(service, &buffer)
-                name = String(cString: buffer)
-            }
-            send(.usb(name: name, connected: connected))
-        }
+    private static func usbName(_ device: io_service_t) -> String {
+        if let product = IORegistryEntryCreateCFProperty(device, "USB Product Name" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? String { return product }
+        var buffer = [CChar](repeating: 0, count: 128)
+        IORegistryEntryGetName(device, &buffer)
+        return String(cString: buffer)
     }
 
     // MARK: Bluetooth (IOBluetooth)
