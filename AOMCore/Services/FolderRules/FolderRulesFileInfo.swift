@@ -298,34 +298,46 @@ public enum FolderRuleFileReader {
         case unreadable(String)
     }
 
+    struct Entry {
+        var url: URL
+        /// Rules may look into it: a folder, not a package or a link to one.
+        var opens: Bool
+    }
+
+    /// One folder's items, in Finder's order.
+    static func contents(of directory: URL) throws -> [Entry] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey]
+        return try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
+            .map { (url: $0, name: $0.lastPathComponent) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            .map { item in
+                let values = try? item.url.resourceValues(forKeys: keys)
+                return Entry(url: item.url, opens: values?.isDirectory == true && values?.isPackage != true && values?.isSymbolicLink != true)
+            }
+    }
+
     /// The items a rule may look at: the top level, plus subfolders (never
     /// inside packages) when `includeSubfolders`. Unfinished downloads,
     /// hidden items and links are left out by `read`.
-    public static func list(_ folder: URL, includeSubfolders: Bool, maxItems: Int = 5_000,
-                     maxDepth: Int = 8) -> Result<[(url: URL, depth: Int)], ListingError> {
-        let fileManager = FileManager.default
+    static func list(_ folder: URL, includeSubfolders: Bool, maxItems: Int = 5_000, maxDepth: Int = 8,
+                     contents: (URL) throws -> [Entry] = FolderRuleFileReader.contents(of:)) -> Result<[(url: URL, depth: Int)], ListingError> {
         var found: [(url: URL, depth: Int)] = []
         var queue: [(URL, Int)] = [(folder, 0)]
         var first = true
         while !queue.isEmpty, found.count < maxItems {
             let (directory, depth) = queue.removeFirst()
-            let entries: [URL]
+            let entries: [Entry]
             do {
-                entries = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys:
-                                                                [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey],
-                                                              options: [.skipsHiddenFiles])
+                entries = try contents(directory)
             } catch {
                 if first { return .failure(classify(error)) }
                 continue
             }
             first = false
-            for entry in entries.sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }) {
-                found.append((entry, depth))
+            for entry in entries {
+                found.append((entry.url, depth))
                 if found.count >= maxItems { break }
-                guard includeSubfolders, depth + 1 <= maxDepth,
-                      let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey]),
-                      values.isDirectory == true, values.isPackage != true, values.isSymbolicLink != true else { continue }
-                queue.append((entry, depth + 1))
+                if includeSubfolders, depth + 1 <= maxDepth, entry.opens { queue.append((entry.url, depth + 1)) }
             }
         }
         return .success(found)

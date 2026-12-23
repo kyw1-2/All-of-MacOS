@@ -82,6 +82,8 @@ public final class FolderRulesEngine: ObservableObject {
 
     private var started = false
     private var sweepTimer: Timer?
+    private var remoteFolders: Set<UUID> = []
+    private var lastFullPass = Date.distantPast
     private var scheduledPass: DispatchWorkItem?
     private var scheduledDeadline: Date?
     /// Folders the next pass covers: nil for all, empty for none yet.
@@ -100,8 +102,12 @@ public final class FolderRulesEngine: ObservableObject {
     private var cancellables: Set<AnyCancellable> = []
     private var configSave: DispatchWorkItem?
 
-    /// How often the sweep re-checks time-based conditions.
+    /// How often a folder is looked at with nothing said to have changed: where
+    /// a rule asks how old an item is, and one macOS doesn't tell about.
     public static let sweepInterval: TimeInterval = 300
+    /// The same for every folder, in case a change went unnoticed. 9.2: every
+    /// rule had its folder read every five minutes, all day.
+    static let fullSweepInterval: TimeInterval = 3_600
 
     public init(store: FolderRulesStore, environment: FolderRulesEnvironment, publishesStatus: Bool) {
         self.store = store
@@ -136,8 +142,8 @@ public final class FolderRulesEngine: ObservableObject {
                                                                           queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.schedulePass(nil, after: 10) }
         })
-        watcher.onChange = { [weak self] paths in
-            MainActor.assumeIsolated { self?.foldersChanged(paths) }
+        watcher.onChange = { [weak self] changes in
+            MainActor.assumeIsolated { self?.foldersChanged(changes) }
         }
         updateActivity()
         schedulePass(nil, after: 3)
@@ -165,20 +171,36 @@ public final class FolderRulesEngine: ObservableObject {
         if isActive {
             let deep = Set(activeRules.filter(\.looksIntoSubfolders).map(\.folderID))
             watcher.watch(watchedFolders.map(\.path), deep: Set(watchedFolders.filter { deep.contains($0.id) }.map(\.path)))
-            if sweepTimer == nil {
-                let timer = Timer(timeInterval: Self.sweepInterval, repeats: true) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.schedulePass(nil, after: 0) }
-                }
-                timer.tolerance = 60
-                RunLoop.main.add(timer, forMode: .common)
-                sweepTimer = timer
-            }
         } else {
             watcher.stop()
-            sweepTimer?.invalidate()
-            sweepTimer = nil
         }
+        updateSweep()
         refreshStatus()
+    }
+
+    /// The folders to look at every five minutes.
+    var sweptFolders: Set<UUID> {
+        Set(activeRules.filter(\.changesWithTime).map(\.folderID)).union(watchedFolders.map(\.id).filter {
+            remoteFolders.contains($0) || folderStates[$0]?.problem != nil
+        })
+    }
+
+    private func updateSweep() {
+        let interval = started && isActive ? (sweptFolders.isEmpty ? Self.fullSweepInterval : Self.sweepInterval) : nil
+        guard sweepTimer?.timeInterval != interval else { return }
+        sweepTimer?.invalidate()
+        sweepTimer = nil
+        guard let interval else { return }
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let isDue = Date().timeIntervalSince(self.lastFullPass) >= Self.fullSweepInterval * 0.9
+                self.schedulePass(isDue ? nil : self.sweptFolders, after: 0)
+            }
+        }
+        timer.tolerance = interval / 5
+        RunLoop.main.add(timer, forMode: .common)
+        sweepTimer = timer
     }
 
     private func gateMayHaveChanged() {
@@ -192,9 +214,11 @@ public final class FolderRulesEngine: ObservableObject {
         }
     }
 
-    private func foldersChanged(_ paths: [String]) {
-        let ids = Set(config.folders.filter { paths.contains($0.path) }.map(\.id))
+    private func foldersChanged(_ changes: FolderRulesWatcher.Changes) {
+        let ids = Set(config.folders.filter { changes.keys.contains($0.path) }.map(\.id))
         guard !ids.isEmpty else { return }
+        let runner = runner
+        runner.queue.async { changes.values.forEach { runner.readings.changed($0) } }
         schedulePass(ids, after: 1.5)
     }
 
@@ -231,6 +255,7 @@ public final class FolderRulesEngine: ObservableObject {
     private func startPass() {
         let folders = scheduledFolders
         scheduledFolders = []
+        guard folders != [] else { return }
         // 7.3: a module switched off runs no pass (a timer or a late event included).
         guard moduleOn, config.isEnabled, !activeRules.isEmpty else { return }
         guard gateIsOpen() else { deferredWhilePaused = true; refreshStatus(); return }
@@ -249,6 +274,7 @@ public final class FolderRulesEngine: ObservableObject {
         }
         passRunning = true
         jobs += 1
+        if folders == nil { lastFullPass = Date() }
         refreshStatus()
         let now = runner.environment.now()
         grants = grants.filter { now.timeIntervalSince($0.value) < 86_400 }
@@ -271,6 +297,9 @@ public final class FolderRulesEngine: ObservableObject {
         if wasPass { passRunning = false }
         lastPass = runner.environment.now()
         for (id, state) in output.folderStates { folderStates[id] = state }
+        remoteFolders.subtract(output.folderStates.keys)
+        remoteFolders.formUnion(output.remoteFolders)
+        updateSweep()
         for key in output.consumedGrants { grants.removeValue(forKey: key) }
         absorb(output)
         scheduleRechecks(output)

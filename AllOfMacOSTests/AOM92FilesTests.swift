@@ -215,6 +215,80 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(hits(["/Volumes/Work/"]), [deep.watched], "the folder above was moved")
         XCTAssertEqual(hits(["/Users/me/Downloads 2/"]), [])
         XCTAssertEqual(hits(["/Users/me/", "/Volumes/Work/Projects/"]), [plain.watched, deep.watched])
+
+        // What changed, as the rules know it; nil where macOS can't say.
+        let changes = { FolderRulesWatcher.changes($0, vague: ["/Volumes/Work/Projects/big/"], in: [plain, deep]) }
+        XCTAssertEqual(changes(["/Volumes/Work/Projects/a/b/", "/Volumes/Work/Projects/"]), ["/link/Projects": ["/link/Projects/a/b", "/link/Projects"]])
+        XCTAssertEqual(changes(["/Volumes/Work/Projects/big/", "/Volumes/Work/Projects/a/"]), ["/link/Projects": nil as Set<String>?])
+        XCTAssertEqual(changes(["/"]), [plain.watched: nil, deep.watched: nil] as FolderRulesWatcher.Changes, "macOS lost count")
+    }
+
+    // MARK: Re-review 10-12 and 11-4
+
+    func testAnItemThatDidNotChangeIsNotReadAgain() throws {
+        let folder = try folder()
+        let file = folder.appendingPathComponent("a.txt")
+        for name in ["a.txt", "b.txt"] { try Data(name.utf8).write(to: folder.appendingPathComponent(name)) }
+        var now = Date().addingTimeInterval(10)
+        let readings = FolderRuleReadings { now }
+        func look() throws -> [FolderRuleFileInfo] {
+            try readings.list(folder, includeSubfolders: false).get().compactMap { readings.read($0.url, depth: $0.depth, directorySizes: false) }
+        }
+        XCTAssertEqual(try look().map(\.name), ["a.txt", "b.txt"])
+        XCTAssertEqual(try look(), try look())
+        XCTAssertEqual(readings.reads, 2, "once each")
+
+        try Data("longer than before".utf8).write(to: file)
+        XCTAssertEqual(try look().first?.size, 18)
+        FolderRuleMetadata.setAttribute(FolderRuleMetadata.screenCaptureAttribute,
+                                        try PropertyListSerialization.data(fromPropertyList: true, format: .binary, options: 0), at: file.path)
+        XCTAssertEqual(try look().first?.isScreenCapture, true, "an attribute counts too")
+        try FileManager.default.moveItem(at: file, to: folder.appendingPathComponent("c.txt"))
+        XCTAssertEqual(try look().map(\.name), ["b.txt", "c.txt"])
+        XCTAssertEqual(readings.reads, 5)
+        now = now.addingTimeInterval(FolderRuleReadings.longest)
+        _ = try look()
+        XCTAssertEqual(readings.reads, 7, "now and then all of it")
+    }
+
+    func testAnItemThatIsStillChangingIsReadEachTime() throws {
+        let folder = try folder()
+        try Data("a".utf8).write(to: folder.appendingPathComponent("a.txt"))
+        let readings = FolderRuleReadings()
+        for _ in 0..<2 {
+            for entry in try readings.list(folder, includeSubfolders: false).get() { _ = readings.read(entry.url, depth: 0, directorySizes: false) }
+        }
+        XCTAssertEqual(readings.reads, 2)
+    }
+
+    func testAFolderIsMeasuredAgainWhenSomethingInItChanged() throws {
+        let root = try folder(), inner = root.appendingPathComponent("Project/src", isDirectory: true)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        let file = inner.appendingPathComponent("a.bin")
+        try Data(count: 1_000).write(to: file)
+        let readings = FolderRuleReadings { Date().addingTimeInterval(120) }
+        func size() throws -> Int64? {
+            try readings.list(root, includeSubfolders: false).get().first.flatMap { readings.read($0.url, depth: 0, directorySizes: true)?.size }
+        }
+        XCTAssertEqual(try size(), 1_000)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(count: 500))
+        try handle.close()
+        XCTAssertEqual(try size(), 1_000, "not walked through again")
+        readings.changed([inner.path])
+        XCTAssertEqual(try size(), 1_500)
+    }
+
+    @MainActor
+    func testOnlyRulesAboutAgeHaveTheirFolderSwept() throws {
+        let (first, name) = try rulesFolder([]), (second, plain) = try rulesFolder([])
+        var aged = plain
+        aged.conditions = [.date(.dateAdded, .olderThan, 30, .days)]
+        let store = FolderRulesStore(directory: try folder())
+        try store.save(FolderRulesConfig(isEnabled: true, folders: [first, second], rules: [name, aged]))
+        let engine = FolderRulesEngine(store: store, environment: .live, publishesStatus: false)
+        XCTAssertEqual(engine.sweptFolders, [second.id])
     }
 
     private func rulesFolder(_ names: [String]) throws -> (FolderRuleFolder, FolderRule) {

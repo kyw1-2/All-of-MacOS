@@ -253,6 +253,8 @@ public struct FolderRulePassOutput: Equatable {
     /// Look at these folders again this soon: items still changing, or a rate
     /// limit.
     var rechecks: [UUID: TimeInterval] = [:]
+    /// The folders on a server, where macOS doesn't tell of every change.
+    var remoteFolders: Set<UUID> = []
     /// Rules the loop guard stopped, with the reason.
     public var stoppedRules: [UUID: String] = [:]
     var consumedGrants: Set<String> = []
@@ -432,6 +434,11 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// 7.12 (NEW-2): PDFs already recorded as needing review, by key, with
     /// the version seen — recorded once per version, not once per pass.
     private var reviewed: [String: Date] = [:]
+    /// What was read of the folders, for the next pass.
+    let readings = FolderRuleReadings()
+    /// A run that failed is tried again after this long, if nothing happens
+    /// in the folder before.
+    static let retryDelay: TimeInterval = 300
     /// At most this many runs per pass, so one pass never holds the queue long.
     static let maxRunsPerPass = 200
     /// When each cloud-only file was first asked for, by path.
@@ -486,6 +493,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
         var seenPaths: Set<String> = []
         var listed: [(url: URL, recursive: Bool)] = []
         var runsThisPass = 0
+        if input.folderIDs == nil { readings.startFullPass() }
         for folder in input.config.folders where input.folderIDs?.contains(folder.id) ?? true {
             let rules = input.config.rules(in: folder.id).filter { $0.isEnabled && $0.problems.isEmpty }
             guard !rules.isEmpty else { continue }
@@ -493,7 +501,8 @@ public final class FolderRulesRunner: @unchecked Sendable {
             // executing rule's own signature even if an import duplicated an ID.
             let signatures = rules.map(encodeSignature)
             let first = Dictionary(zip(rules.map(\.id), signatures), uniquingKeysWith: { a, _ in a })
-            let listing = FolderRuleFileReader.list(folder.url, includeSubfolders: rules.contains(where: \.includeSubfolders))
+            let listing = readings.list(folder.url, includeSubfolders: rules.contains(where: \.includeSubfolders))
+            if !readings.isLocal { output.remoteFolders.insert(folder.id) }
             let entries: [(url: URL, depth: Int)]
             switch listing {
             case .failure(let error):
@@ -506,7 +515,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
             }
             let sizes = rules.contains { $0.conditions.contains { $0.attribute == .size } }
             for entry in entries {
-                guard var info = FolderRuleFileReader.read(entry.url, depth: entry.depth, directorySizes: sizes) else { continue }
+                guard var info = readings.read(entry.url, depth: entry.depth, directorySizes: sizes) else { continue }
                 seenPaths.insert(info.url.path)
                 guard stability.isStable(info, now: now) else {
                     output.recheck(folder.id, after: FolderRuleStability.quietPeriod + 0.5)
@@ -558,6 +567,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     runsThisPass += 1
                     if input.granted.contains(key) { output.consumedGrants.insert(key) }
                     run(rule, signature: signatures[index], info: info, key: key, folder: folder, now: now, into: &output)
+                    if !memory.isSettled(key, signature: signatures[index]) { output.recheck(folder.id, after: Self.retryDelay) }
                     break
                 }
             }
@@ -566,6 +576,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
             stability.prune(inFolders: listed, keeping: seenPaths)
         } else {
             stability.prune(keeping: seenPaths)
+            readings.endFullPass(seen: seenPaths)
         }
         if cloudSince.count > 2_000 { cloudSince.removeAll() }
         memory.prune(now: now, ruleIDs: Set(input.config.rules.map(\.id)))

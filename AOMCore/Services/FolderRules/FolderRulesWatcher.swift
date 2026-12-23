@@ -20,8 +20,11 @@ public final class FolderRulesWatcher {
         var isDeep = false
     }
     private let folders = AOMLocked<[Folder]>([])
-    /// Called on the main queue with the watched folder paths that changed.
-    public var onChange: (([String]) -> Void)?
+    /// What changed: the watched folder, and the folders in it (itself
+    /// included) whose contents did; nil when macOS can't say which.
+    public typealias Changes = [String: Set<String>?]
+    /// Called on the main queue.
+    public var onChange: ((Changes) -> Void)?
 
     deinit { stop() }
 
@@ -81,25 +84,43 @@ public final class FolderRulesWatcher {
     /// whose contents changed. 9.2: one below a watched folder counts only if
     /// a rule looks there. A build or a sync in some subfolder of Downloads had
     /// every item of Downloads read again every few seconds.
-    static func hits(_ changed: [String], in folders: [Folder]) -> Set<String> {
-        var hits: Set<String> = []
+    /// `vague`: those of `changed` below which anything may have changed.
+    static func changes(_ changed: [String], vague: Set<String> = [], in folders: [Folder]) -> Changes {
+        var changes: Changes = [:]
         for path in changed {
             let real = (path as NSString).standardizingPath
-            for folder in folders where !hits.contains(folder.watched) {
-                let isOwn = real == folder.real || real == folder.watched
-                let isBelow = folder.isDeep && (real.hasPrefix(folder.real + "/") || real.hasPrefix(folder.watched + "/"))
-                // A parent of the folder changed (WatchRoot: moved or deleted).
-                if isOwn || isBelow || folder.real.hasPrefix(real + "/") { hits.insert(folder.watched) }
+            for folder in folders {
+                if real == "/" || folder.real.hasPrefix(real + "/") {
+                    // A parent of the folder changed (WatchRoot: moved or
+                    // deleted), or macOS lost count.
+                    changes.updateValue(nil, forKey: folder.watched)
+                    continue
+                }
+                let below = [folder.real, folder.watched].first { real == $0 || folder.isDeep && real.hasPrefix($0 + "/") }
+                guard let below else { continue }
+                if vague.contains(path) {
+                    changes.updateValue(nil, forKey: folder.watched)
+                } else if let known = changes[folder.watched] {
+                    if var inside = known {
+                        inside.insert(folder.watched + real.dropFirst(below.count))
+                        changes.updateValue(inside, forKey: folder.watched)
+                    }
+                } else {
+                    changes.updateValue([folder.watched + real.dropFirst(below.count)], forKey: folder.watched)
+                }
             }
         }
-        return hits
+        return changes
     }
 
+    static func hits(_ changed: [String], in folders: [Folder]) -> Set<String> { Set(changes(changed, in: folders).keys) }
+
     private func received(_ changed: [String], flags: [FSEventStreamEventFlags]) {
-        let hits = Self.hits(changed, in: folders.value)
-        guard !hits.isEmpty else { return }
-        let folders = Array(hits)
-        DispatchQueue.main.async { [weak self] in self?.onChange?(folders) }
+        let lost = FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs)
+        let vague = Set(zip(changed, flags).filter { $1 & lost != 0 }.map(\.0))
+        let changes = Self.changes(changed, vague: vague, in: folders.value)
+        guard !changes.isEmpty else { return }
+        DispatchQueue.main.async { [weak self] in self?.onChange?(changes) }
     }
 
     public init() {}

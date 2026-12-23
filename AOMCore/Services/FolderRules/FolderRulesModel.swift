@@ -174,6 +174,11 @@ public struct FolderRule: Codable, Equatable, Identifiable, Sendable {
     /// items from there, or asks how large a folder is.
     var looksIntoSubfolders: Bool { includeSubfolders || conditions.contains { $0.attribute == .size } }
 
+    /// Whether an item can come to match while nothing happens to it: it gets older.
+    var changesWithTime: Bool {
+        conditions.contains { [.dateAdded, .dateCreated, .dateModified, .dateLastOpened].contains($0.attribute) }
+    }
+
     /// 7.12 (NEW-2): the rule reads a PDF's first page — a PDF Text condition,
     /// or {after:…} / {pdfdate} in a Rename. Only then is any PDF opened.
     public var readsPDFText: Bool {
