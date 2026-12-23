@@ -16,8 +16,6 @@ struct FocusPage: View {
     init() {}
 
     var body: some View {
-        // FocusMemorySection owns both the initial pressure read and the
-        // visible-only refresh. Do not perform a second probe on appearance.
         AOMPage {
             // 7.2.3 (audit B08): a Focus file that couldn't be read is kept, never replaced.
             ForEach([lists.problem, activity.problem].compactMap { $0 }, id: \.file) { problem in
@@ -41,6 +39,14 @@ struct FocusPage: View {
                 AOMLogSection("Activity", entries: activity.items.map(\.logEntry), limit: 6, emptySymbol: "list.bullet.rectangle",
                               emptyMessage: "No Focus activity yet.",
                               clear: { activity.clear() })
+            }
+        }
+        // The idle apps and the memory section show what is read here; a rule
+        // added is looked at right away.
+        .aomVisibleTask(id: lists.lists.idleRules.map(\.bundleID)) {
+            while !Task.isCancelled {
+                idle.lookForPage()
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
             }
         }
         .aomPage("Focus")

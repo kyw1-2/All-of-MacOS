@@ -45,7 +45,10 @@ final class FocusIdleAppsController: ObservableObject {
     @Published private(set) var pressure: FocusMemoryPressure = .unknown
     @Published private(set) var swapUsedBytes: UInt64?
     /// Footprints by pid, refreshed while the page shows them and before a quit.
-    @Published private(set) var memory: [pid_t: UInt64] = [:]
+    private(set) var memory: [pid_t: UInt64] = [:]
+    /// The page's rows, as of `lookedAt`.
+    @Published private(set) var shownRows: [FocusIdleRow] = []
+    private(set) var lookedAt = Date.distantPast
     @Published private(set) var isActive = false
 
     let settings: FocusSettingsStore
@@ -112,6 +115,7 @@ final class FocusIdleAppsController: ObservableObject {
     func refresh() {
         if shouldRun { activate() } else { deactivate() }
         updatePressureSource()
+        if lookedAt != .distantPast { showRows() }
         onChange?()
     }
 
@@ -378,15 +382,14 @@ final class FocusIdleAppsController: ObservableObject {
         }
     }
 
-    /// Reads the pressure level and swap now (the page, on appear).
-    func refreshPressure() {
-        pressure = system.memoryPressure()
-        swapUsedBytes = FocusSystemProbes.swapUsedBytes()
+    private func show(_ level: FocusMemoryPressure) {
+        if level != pressure { pressure = level }
+        let swap = FocusSystemProbes.swapUsedBytes()
+        if swap != swapUsedBytes { swapUsedBytes = swap }
     }
 
     func pressureChanged(_ level: FocusMemoryPressure) {
-        pressure = level
-        swapUsedBytes = FocusSystemProbes.swapUsedBytes()
+        show(level)
         onChange?()
         if level.isHigh { relievePressure() }
     }
@@ -438,6 +441,21 @@ final class FocusIdleAppsController: ObservableObject {
 
     // MARK: Page
 
+    /// Reads everything the page shows: every 10 seconds while it is in
+    /// front. 9.2 (re-review 11-27): three loops did, the listed apps and every
+    /// sound on the Mac each five seconds.
+    func lookForPage() {
+        show(system.memoryPressure())
+        showRows()
+        if hasRules { refreshMemory() }
+    }
+
+    private func showRows() {
+        lookedAt = clock()
+        let rows = hasRules ? rows(now: lookedAt) : []
+        if rows != shownRows { shownRows = rows }
+    }
+
     /// The rules with their live state. Reads audio state once.
     func rows(now: Date) -> [FocusIdleRow] {
         let apps = system.runningApps()
@@ -464,15 +482,16 @@ final class FocusIdleAppsController: ObservableObject {
         }
     }
 
-    /// Measures the listed apps that run (the page calls it every few seconds).
-    func refreshMemory() {
+    /// Measures the listed apps that run.
+    private func refreshMemory() {
         let pids = system.runningApps().filter { app in rules.contains { $0.bundleID == app.bundleID } }.map(\.pid)
         system.appFootprints(for: pids) { [weak self] totals in
             guard let self else { return }
             var updated = self.memory.filter { pids.contains($0.key) }
             for (pid, bytes) in totals { updated[pid] = bytes }
-            if updated != self.memory { self.memory = updated }
+            guard updated != self.memory else { return }
+            self.memory = updated
+            self.showRows()
         }
     }
-
 }

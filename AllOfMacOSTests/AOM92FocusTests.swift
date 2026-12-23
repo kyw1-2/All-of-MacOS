@@ -1,4 +1,5 @@
 import AOMCore
+import Combine
 @testable import AllOfMacOS
 import XCTest
 
@@ -44,5 +45,52 @@ final class AOM92FocusTests: XCTestCase {
         XCTAssertEqual(next(nil, due: false, at: now.addingTimeInterval(600)), 600)
         XCTAssertEqual(next(.waitingToQuit, at: now.addingTimeInterval(600)), 600)
         XCTAssertEqual(next(nil, from: now.addingTimeInterval(120)), 121)
+    }
+
+    @MainActor private final class StillMac: FocusSystem {
+        var apps: [FocusRunningApp] = []
+        func runningApps() -> [FocusRunningApp] { apps }
+        var frontmostBundleID: String?
+        func hide(pid: pid_t) -> Bool { false }
+        func terminate(pid: pid_t) -> Bool { false }
+        func isRunning(pid: pid_t) -> Bool { true }
+        func audioActivity() -> FocusAudioActivity? { nil }
+        func appFootprints(for pids: [pid_t], completion: @escaping ([pid_t: UInt64]) -> Void) {
+            completion(Dictionary(uniqueKeysWithValues: pids.map { ($0, 1_000) }))
+        }
+        func memoryPressure() -> FocusMemoryPressure { .normal }
+        func showHUD(symbol: String, title: String, detail: String?, seconds: TimeInterval) {}
+        var isAOMPaused = false
+        var pausedApps: Set<String> = []
+        var secondsSinceLastInput: TimeInterval = 0
+        var holdsReminders = false
+    }
+
+    /// 11-27: what the Focus page shows is read together and drawn when it differs.
+    @MainActor func testTheFocusPageIsReadTogether() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM92-focus-\(UUID().uuidString)", isDirectory: true)
+        defer { FocusStorage.flush(); try? FileManager.default.removeItem(at: folder) }
+        let mac = StillMac()
+        mac.apps = [FocusRunningApp(pid: 7, bundleID: "com.example.editor", name: "Editor")]
+        let lists = FocusListsStore(directory: folder)
+        let idle = FocusIdleAppsController(system: mac, settings: FocusSettingsStore(defaults: TriggerSuppression.defaultsForCurrentProcess(tag: "AOM92Focus")),
+                                           lists: lists, activity: FocusActivityStore(directory: folder),
+                                           clock: { Date(timeIntervalSinceReferenceDate: 1_000) }, schedules: false)
+        lists.onChange = { _, _ in idle.refresh() }
+        idle.lookForPage()
+        XCTAssertTrue(idle.shownRows.isEmpty)
+        lists.addIdleRule(for: FocusAppRef(bundleID: "com.example.editor", name: "Editor"))
+        XCTAssertEqual(idle.shownRows.map(\.app?.pid), [7], "a new rule shows at once")
+        idle.lookForPage()
+        XCTAssertEqual(idle.shownRows.first?.memoryBytes, 1_000)
+        var drawn = 0
+        let token = idle.$shownRows.dropFirst().sink { _ in drawn += 1 }
+        idle.lookForPage()
+        XCTAssertEqual(drawn, 0)
+        mac.apps = []
+        idle.lookForPage()
+        XCTAssertEqual(drawn, 1)
+        XCTAssertNil(idle.shownRows.first?.app)
+        token.cancel()
     }
 }

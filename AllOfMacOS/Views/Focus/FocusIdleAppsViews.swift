@@ -42,16 +42,13 @@ struct FocusIdleAppsSection: View {
             if let rule = Self.sampleRule {
                 FocusIdleRuleRow(row: FocusIdleRow(rule: rule), now: .distantPast, update: { _ in }, remove: {})
             } else if !rules.isEmpty {
-                AOMPageTimeline(every: 5) { context in
-                    let rows = idle.rows(now: context.date)
-                    ForEach(rows) { row in
-                        FocusIdleRuleRow(row: row, now: context.date, update: { changed in
-                            // A picker or menu can outlive another edit. Never
-                            // restore older timers or quit permissions with it.
-                            guard lists.lists.idleRules.first(where: { $0.id == row.id }) == row.rule else { return }
-                            lists.updateIdleRule(changed)
-                        }, remove: { remove(row.rule) })
-                    }
+                ForEach(idle.shownRows) { row in
+                    FocusIdleRuleRow(row: row, now: idle.lookedAt, update: { changed in
+                        // A picker or menu can outlive another edit. Never
+                        // restore older timers or quit permissions with it.
+                        guard lists.lists.idleRules.first(where: { $0.id == row.id }) == row.rule else { return }
+                        lists.updateIdleRule(changed)
+                    }, remove: { remove(row.rule) })
                 }
             }
             HStack(spacing: AOMSpace.x2) {
@@ -85,15 +82,6 @@ struct FocusIdleAppsSection: View {
             .padding(.horizontal, AOMSpace.rowInset)
             .padding(.vertical, AOMSpace.x2)
             .overlay(alignment: .top) { AOMRowDivider() }
-        }
-        // An empty rule list needs neither a 10-second timer nor a scan
-        // of running apps. Re-evaluate immediately on add or removal.
-        .aomVisibleTask(id: rules.map(\.bundleID)) {
-            guard Self.sampleRule == nil, !rules.isEmpty else { return }
-            while !Task.isCancelled {
-                idle.refreshMemory()
-                do { try await Task.sleep(for: .seconds(10)) } catch { return }
-            }
         }
     }
 
@@ -243,14 +231,6 @@ struct FocusMemorySection: View {
                 }
             }
             .disabled(!options.idleAppsEnabled || !options.memoryPressureEnabled)
-        }
-        .aomPageLifecycle(minimumInterval: 5, onActivate: { idle.refreshPressure() })
-        .aomVisibleTask {
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                guard !Task.isCancelled else { return }
-                idle.refreshPressure()
-            }
         }
     }
 
