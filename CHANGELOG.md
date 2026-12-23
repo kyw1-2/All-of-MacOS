@@ -141,6 +141,7 @@
 - Compare Files keeps two photos as large as your screen shows them, not three of the camera's full size; that took some 290 MB while the window was open. They are still compared at full size.
 - Folder Rules with Kind conditions ask macOS about each type of file once, not for each rule and file.
 - A Folder Rules question that gains files keeps its place and your tick at “Don't ask again for this rule”, and VoiceOver reads it once.
+- Folder Rules looking at a folder where nothing happened no longer redraws its page; “Working” shows for runs longer than a third of a second.
 
 **Lighter**
 

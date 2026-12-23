@@ -49,8 +49,10 @@ public final class FolderRulesEngine: ObservableObject {
     @Published public private(set) var activity: [FolderRuleActivity]
     @Published public private(set) var approvals: [FolderRuleApproval] = []
     @Published public private(set) var folderStates: [UUID: FolderRuleFolderState] = [:]
+    /// A run is on. Set for one that takes longer than `showsRunsAfter`: 9.2
+    /// (re-review 10-27), a look at a folder where nothing happened drew the
+    /// Folder Rules page and the status several times.
     @Published public private(set) var isRunning = false
-    @Published private(set) var lastPass: Date?
     /// Rules the loop guard turned off, with why.
     @Published public private(set) var stoppedRules: [UUID: String] = [:]
     /// Set when rules.json couldn't be read and was set aside.
@@ -91,7 +93,10 @@ public final class FolderRulesEngine: ObservableObject {
     private var passRunning = false
     private var rerunRequested = false
     private var rerunFolders: Set<UUID>? = []
-    private var jobs = 0 { didSet { isRunning = jobs > 0 } }
+    private var jobs = 0 { didSet { showRun() } }
+    private var runShows: DispatchWorkItem?
+    /// Tests change it.
+    var showsRunsAfter: TimeInterval = 0.3
     private var grants: [String: Date] = [:]
     private var deferredWhilePaused = false
     // Review availability changes on pause/resume even when no rule,
@@ -252,6 +257,25 @@ public final class FolderRulesEngine: ObservableObject {
         schedulePass(nil, after: 0)
     }
 
+    private func showRun() {
+        guard jobs > 0 else {
+            runShows?.cancel()
+            runShows = nil
+            if isRunning { isRunning = false }
+            return
+        }
+        guard !isRunning, runShows == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.runShows = nil
+                self.isRunning = self.jobs > 0
+            }
+        }
+        runShows = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + showsRunsAfter, execute: work)
+    }
+
     private func startPass() {
         let folders = scheduledFolders
         scheduledFolders = []
@@ -275,7 +299,6 @@ public final class FolderRulesEngine: ObservableObject {
         passRunning = true
         jobs += 1
         if folders == nil { lastFullPass = Date() }
-        refreshStatus()
         let now = runner.environment.now()
         grants = grants.filter { now.timeIntervalSince($0.value) < 86_400 }
         let input = FolderRulesRunner.PassInput(config: config, folderIDs: folders,
@@ -295,8 +318,8 @@ public final class FolderRulesEngine: ObservableObject {
     private func finishPass(_ output: FolderRulePassOutput, wasPass: Bool = true) {
         jobs = max(0, jobs - 1)
         if wasPass { passRunning = false }
-        lastPass = runner.environment.now()
-        for (id, state) in output.folderStates { folderStates[id] = state }
+        let states = folderStates.merging(output.folderStates) { $1 }
+        if states != folderStates { folderStates = states }
         remoteFolders.subtract(output.folderStates.keys)
         remoteFolders.formUnion(output.remoteFolders)
         updateSweep()

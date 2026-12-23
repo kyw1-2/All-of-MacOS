@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -727,5 +728,41 @@ final class AOM92FilesTests: XCTestCase {
             XCTAssertEqual(info("a.zip").primaryKind, .archive)
             XCTAssertEqual(info("a.png", folder: true).kinds, [.folder])
         }
+    }
+
+    @MainActor private func rulesEngine(_ config: FolderRulesConfig, in directory: URL? = nil) throws -> FolderRulesEngine {
+        let store = FolderRulesStore(directory: try directory ?? folder())
+        try store.save(config)
+        let engine = FolderRulesEngine(store: store, environment: .live, publishesStatus: false)
+        engine.gateIsOpen = { true }
+        return engine
+    }
+
+    /// Until `isDone`, 10 seconds at most.
+    @MainActor private func wait(_ isDone: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(10)
+        while !isDone(), Date() < end { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(isDone())
+    }
+
+    /// 10-27: a look at a folder where nothing happened draws nothing anew.
+    @MainActor func testAQuietFolderRuleRunPublishesNothing() async throws {
+        let (watched, rule) = try rulesFolder(["other.txt"])
+        let engine = try rulesEngine(FolderRulesConfig(isEnabled: true, folders: [watched], rules: [rule]))
+        engine.showsRunsAfter = 60
+        engine.runNow()
+        try await wait { engine.folderStates[watched.id] == .ok(items: 1) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        var changes = 0
+        let token = engine.objectWillChange.sink { changes += 1 }
+        defer { token.cancel() }
+        engine.runNow()
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(changes, 0)
+        try Data("x".utf8).write(to: watched.url.appendingPathComponent("second.txt"))
+        engine.runner.queue.sync { engine.runner.readings.changed([watched.path]) }
+        engine.runNow()
+        try await wait { engine.folderStates[watched.id] == .ok(items: 2) }
+        XCTAssertEqual(changes, 1)
     }
 }
