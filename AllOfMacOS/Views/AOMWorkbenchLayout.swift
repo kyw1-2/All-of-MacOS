@@ -264,8 +264,11 @@ struct AOMInspectorRowLayout: Layout {
         !readOnly || label > labelWidth || available < 2 * labelWidth + gap
     }
 
-    private func measure(_ width: CGFloat, _ views: Subviews) -> (CGPoint, ProposedViewSize, ProposedViewSize, CGFloat) {
-        let stacked = stacks(label: views[0].sizeThatFits(.unspecified).width, available: width)
+    /// The label's whole width, measured once for as long as the row stays
+    /// the same (9.2, re-review 15-26): each pass measured it up to three times.
+    func makeCache(subviews: Subviews) -> CGFloat { subviews.first?.sizeThatFits(.unspecified).width ?? 0 }
+
+    private func measure(_ width: CGFloat, _ views: Subviews, stacked: Bool) -> (CGPoint, ProposedViewSize, ProposedViewSize, CGFloat) {
         let labelProposal = ProposedViewSize(width: stacked ? width : labelWidth, height: nil)
         let valueProposal = ProposedViewSize(width: stacked ? width : max(0, width - labelWidth - gap), height: nil)
         let label = views[0].dimensions(in: labelProposal)
@@ -281,15 +284,14 @@ struct AOMInspectorRowLayout: Layout {
                 max(labelY + label.height, valueY + value.height))
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? (max(labelWidth, subviews[0].sizeThatFits(.unspecified).width)
-                                      + gap + subviews[1].sizeThatFits(.unspecified).width)
-        return CGSize(width: width, height: measure(width, subviews).3)
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache label: inout CGFloat) -> CGSize {
+        let width = proposal.width ?? (max(labelWidth, label) + gap + subviews[1].sizeThatFits(.unspecified).width)
+        return CGSize(width: width, height: measure(width, subviews, stacked: stacks(label: label, available: width)).3)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let (positions, label, value, _) = measure(bounds.width, subviews)
-        let stacked = stacks(label: subviews[0].sizeThatFits(.unspecified).width, available: bounds.width)
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache labelIdeal: inout CGFloat) {
+        let stacked = stacks(label: labelIdeal, available: bounds.width)
+        let (positions, label, value, _) = measure(bounds.width, subviews, stacked: stacked)
         subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + (stacked ? 0 : positions.x)),
                           anchor: .topLeading, proposal: label)
         subviews[1].place(at: CGPoint(x: bounds.minX + (stacked ? 0 : labelWidth + gap), y: bounds.minY + positions.y),
