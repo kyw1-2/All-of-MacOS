@@ -10,9 +10,9 @@ import CoreImage
 /// structural, so snapshots are both simpler and impossible to get wrong.
 public struct AnnotationDocument {
     /// The unmodified capture. Every render starts from this.
-    public var baseImage: CGImage { didSet { updateCrop() } }
+    public var baseImage: CGImage { didSet { if baseImage === oldValue { revision = AnnotationRevision.next() } else { updateCrop() } } }
     /// Crop applied to the base, in image pixel coordinates. Nil means uncropped.
-    public var cropRect: CGRect? { didSet { updateCrop() } }
+    public var cropRect: CGRect? { didSet { if cropRect == oldValue { revision = AnnotationRevision.next() } else { updateCrop() } } }
     public var objects: [AnnotationObject] = [] { didSet { revision = AnnotationRevision.next() } }
     /// Background settings, applied behind the image when the canvas is expanded.
     public var background: AnnotationBackground = AnnotationBackground() { didSet { revision = AnnotationRevision.next() } }
@@ -354,6 +354,14 @@ public struct AnnotationDocument {
             let amount = min(1, max(0, background.shadow))
             context.setShadow(offset: CGSize(width: 0, height: -20 * amount * scale), blur: 40 * amount * scale,
                               color: NSColor.black.withAlphaComponent(0.7 * amount).cgColor)
+        }
+        // 9.2: nothing to round off and nothing behind it: straight onto the
+        // canvas. The usual capture went through a second bitmap of its size.
+        guard expanded else {
+            context.restoreGState()
+            context.draw(image, in: imageRect)
+            drawObjects(renderedObjects, in: context, imageRect: imageRect, scale: scale, base: image)
+            return context.makeImage()
         }
         // Composite screenshot + annotations as one rounded floating layer so
         // both the preview and exported image share the same mask and shadow.

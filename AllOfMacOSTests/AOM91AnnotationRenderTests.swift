@@ -261,4 +261,24 @@ final class AOM91AnnotationRenderTests: XCTestCase {
         while drawn.canUndo { drawn.undo(); steps += 1 }
         XCTAssertEqual(steps, 40)
     }
+
+    /// 9.2: what is worked out from the cropped picture is kept by that object.
+    func testTheCroppedPictureIsOneObjectWhileTheCropStands() throws {
+        var document = AnnotationDocument(baseImage: try base())
+        document.setCrop(CGRect(x: 10, y: 10, width: 200, height: 100))
+        let cropped = document.croppedImage
+        document.add(object(.arrow, CGRect(x: 1, y: 1, width: 9, height: 9)))
+        document.undo()
+        XCTAssertTrue(document.croppedImage === cropped)
+        document.undo()
+        XCTAssertFalse(document.croppedImage === cropped)
+        XCTAssertEqual(document.croppedImage.width, 480)
+    }
+
+    func testAPlainCaptureIsDrawnAsItsFlatPicture() throws {
+        var document = try document()
+        document.background = AnnotationBackground()
+        XCTAssertFalse(document.background.isExpanded)
+        XCTAssertEqual(try difference(document.render(scale: scale), document.renderFlat(objects: document.objects, scale: scale)), 0)
+    }
 }

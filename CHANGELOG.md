@@ -160,6 +160,7 @@
 - Playing on a HomePod does less with each hundredth of a second of sound: some 20 counts that nothing had read since the diagnostics file went, and a record of the last 256 wake-ups for each output.
 - Without Direct Stream, what sends sound to a HomePod stops when no app of the mixer uses it. It kept its clock of a hundredth of a second going for as long as any app ran.
 - The Headphone EQ card follows its curves and the output. Every setting saved anywhere in AOM had it read both again.
+- A capture without a background is drawn straight in the annotation editor, not through a second picture of its size, and Undo keeps what was worked out from a crop that didn’t change.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
