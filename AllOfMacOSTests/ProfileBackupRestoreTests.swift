@@ -324,6 +324,44 @@ final class ProfileBackupRestoreTests: XCTestCase {
                        "the newer foreign file is not restored")
     }
 
+    // MARK: 9.2 (re-review 14-5): automatic backups
+
+    private func automatic(_ index: Int, at date: Date, in directory: URL, _ settings: UserDefaults) throws {
+        var preset = profile()
+        preset.name = "Edit \(index)"
+        XCTAssertNotNil(PresetManager.saveBackup(data: try PresetCodec.encode(preset), directory: directory, settings: settings,
+                                                 automatic: true, now: date))
+    }
+
+    private func madeAt(_ directory: URL) throws -> [Date] {
+        try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix("preset_backup_") && $0.hasSuffix(".json") }
+            .compactMap(PresetManager.backupDate).sorted(by: >)
+    }
+
+    func testPausesInAnEditMakeOneBackupEveryTwentyMinutes() throws {
+        let directory = try folder(), settings = try defaults()
+        let noon = Calendar.current.startOfDay(for: Date()).addingTimeInterval(12 * 3_600)
+        for minute in stride(from: 0, through: 60, by: 5) {
+            try automatic(minute, at: noon.addingTimeInterval(Double(minute) * 60), in: directory, settings)
+        }
+        XCTAssertEqual(try madeAt(directory).map { $0.timeIntervalSince(noon) / 60 }, [60, 40, 20, 0])
+        XCTAssertEqual(PresetManager.loadLatestBackup(in: directory)?.name, "Edit 60", "the newest is what was saved last")
+    }
+
+    func testTheLastBackupOfEachDayIsKeptForAWeek() throws {
+        let directory = try folder(), settings = try defaults()
+        let calendar = Calendar.current
+        let noon = calendar.startOfDay(for: Date()).addingTimeInterval(12 * 3_600)
+        for day in (1...10).reversed() {
+            let date = try XCTUnwrap(calendar.date(byAdding: .day, value: -day, to: noon))
+            try automatic(1_000 + day, at: date, in: directory, settings)
+        }
+        for index in 0..<8 { try automatic(index, at: noon.addingTimeInterval(Double(index) * 1_800), in: directory, settings) }
+        let made = try madeAt(directory)
+        XCTAssertEqual(made.filter { calendar.isDate($0, inSameDayAs: noon) }.count, PresetManager.maxBackups)
+        XCTAssertEqual(made.filter { !calendar.isDate($0, inSameDayAs: noon) }.count, 7)
+    }
+
     func testASafetySnapshotSurvivesLaterRollingBackups() throws {
         let backups = try folder()
         let manager = PresetManager(directory: try folder())

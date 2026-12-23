@@ -245,8 +245,8 @@ struct BackupSettingsView: View {
                     AOMToggleRow("Enable automatic backups",
                                  detail: "A copy of your automations, profiles and settings each time they change",
                                  symbol: "clock.arrow.circlepath", isOn: $backupsEnabled)
-                    AOMSettingRow("Backups to keep", detail: "Only verified backups created on this Mac are removed automatically",
-                                  symbol: "archivebox") {
+                    AOMSettingRow("Backups to keep", detail: "And the last one of each day for a week", symbol: "archivebox",
+                                  help: "While you go on editing, a newer backup takes the place of the last one, so those kept are at least 20 minutes apart. Only verified backups created on this Mac are removed automatically.") {
                         // The shared row slider (track and value widths of
                         // every settings slider; twenty steps slide freely).
                         AOMRowSlider("Backups to keep", value: $maxBackups, in: 1...20, step: 1,

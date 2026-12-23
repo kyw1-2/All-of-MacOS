@@ -359,7 +359,8 @@ class PresetManager {
     /// snapshots. Only a fully committed pair can replace an earlier one.
     @discardableResult
     static func saveBackup(data: Data, reason: String? = nil, directory: URL = backupDirectory,
-                           settings defaults: UserDefaults = .standard, protecting: URL? = nil) -> URL? {
+                           settings defaults: UserDefaults = .standard, protecting: URL? = nil,
+                           automatic: Bool = false, now: Date = Date()) -> URL? {
         backupSaveLock.lock()
         defer { backupSaveLock.unlock() }
         do {
@@ -374,11 +375,14 @@ class PresetManager {
                 url = store.url(newest)
                 settings = pair.settings
             } else {
-                let timestamp = AOMFormatters.date("yyyy-MM-dd_HH-mm-ss").string(from: Date())
+                let timestamp = backupClock.string(from: now)
                 let suffix = reason.map { "-\($0)" } ?? ""
                 let name = "preset_backup_\(timestamp)\(suffix)-\(UUID().uuidString).json"
                 settings = try settingsData(from: defaults)
-                url = try store.publish(data, settings: settings, name: name, protecting: protecting)
+                let rolling = store.pairs.filter { !isSafetySnapshot(store.url($0)) }
+                let replaces = automatic && isStillEditing(rolling.compactMap { backupDate($0.name) }, now: now)
+                url = try store.publish(data, settings: settings, name: name, protecting: protecting,
+                                        replacing: replaces ? rolling.first : nil)
             }
             do { try store.updateMirror(settings) }
             catch { presetLog.notice("The legacy settings file was left alone; the complete backup was saved.") }
@@ -387,6 +391,23 @@ class PresetManager {
             presetLog.error("Could not save a complete backup: \(error.localizedDescription, privacy: .private)")
             return nil
         }
+    }
+
+    private static var backupClock: DateFormatter { AOMFormatters.date("yyyy-MM-dd_HH-mm-ss") }
+
+    /// When a backup was made, by its name.
+    static func backupDate(_ name: String) -> Date? { backupClock.date(from: String(name.dropFirst("preset_backup_".count).prefix(19))) }
+
+    /// How far apart automatic backups are kept.
+    static let backupSpacing: TimeInterval = 20 * 60
+
+    /// Pure: whether the newest automatic backup (`made`, newest first) is one
+    /// of an edit that goes on, and makes way for the next one. 9.2: each
+    /// pause in editing made a backup of its own, and five of them pushed out
+    /// those of yesterday and last week within minutes.
+    static func isStillEditing(_ made: [Date], now: Date) -> Bool {
+        guard made.count > 1, now >= made[0], Calendar.current.isDate(made[0], inSameDayAs: now) else { return false }
+        return made[0].timeIntervalSince(made[1]) < backupSpacing
     }
 
     /// The settings saved with one preset backup:
@@ -799,7 +820,7 @@ class PresetManager {
             try data.write(to: masterPresetURL, options: .atomic)
             trackpadStore?.saveAsync(preset)
             if createBackup {
-                Self.saveBackup(data: data)
+                Self.saveBackup(data: data, automatic: true)
             }
             persistErrorLock.lock(); persistError = nil; persistErrorLock.unlock()
         } catch {

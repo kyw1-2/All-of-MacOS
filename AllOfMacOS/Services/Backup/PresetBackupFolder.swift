@@ -165,9 +165,13 @@ final class PresetBackupFolder {
         _ = unlinkat(fd, name, 0)
     }
 
+    /// The days before today whose last backup is kept beside the rolling ones.
+    static let keptDays = 7
+
     /// The private receipt publishes the pair only after *both* writes.
     /// A crash before publication cannot create an automatic fallback.
-    func publish(_ preset: Data, settings: Data, name: String, protecting: URL?) throws -> URL {
+    /// `replacing`: a pair the new one takes the place of.
+    func publish(_ preset: Data, settings: Data, name: String, protecting: URL?, replacing: Pair? = nil) throws -> URL {
         guard PresetManager.isPresetBackup(folder.appendingPathComponent(name)) else {
             throw CocoaError(.fileWriteInvalidFileName)
         }
@@ -183,15 +187,22 @@ final class PresetBackupFolder {
         var rolling = 0, safety = 0
         let keep = protecting?.resolvingSymlinksInPath().path
         let rollingLimit = PresetManager.maxBackups
+        let today = Calendar.current.startOfDay(for: PresetManager.backupDate(name) ?? Date())
+        var days = Set<Date>()
         let excess = updated.pairs.filter { pair in
             let backup = url(pair)
             let over: Bool
+            if pair.name == replacing?.name, keep == nil || backup.resolvingSymlinksInPath().path != keep { return true }
             if PresetManager.isSafetySnapshot(backup) {
                 safety += 1
                 over = safety > PresetManager.maxSafetySnapshots
             } else {
                 rolling += 1
-                over = rolling > rollingLimit
+                // Newest first, so the first of a day is the last one made that day.
+                let day = PresetManager.backupDate(pair.name).map(Calendar.current.startOfDay)
+                let isLastOfDay = day.map { days.insert($0).inserted
+                    && $0 >= today.addingTimeInterval(-Double(Self.keptDays) * 86_400) } ?? false
+                over = rolling > rollingLimit && !isLastOfDay
             }
             return over && (keep == nil || backup.resolvingSymlinksInPath().path != keep)
         }
