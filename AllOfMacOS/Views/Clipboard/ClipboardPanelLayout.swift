@@ -75,6 +75,7 @@ struct PastePanelResizeGrip: NSViewRepresentable {
     final class ResizableGripView: NSView {
         private var initialY: CGFloat = 0
         private var initialHeight: CGFloat = 0
+        private var dragged: CGFloat?
 
         override func resetCursorRects() {
             addCursorRect(bounds, cursor: .resizeUpDown)
@@ -102,7 +103,13 @@ struct PastePanelResizeGrip: NSViewRepresentable {
             var frame = window.frame
             frame.size.height = height
             window.setFrame(frame, display: true)
-            UserDefaults.standard.set(Double(height), forKey: "AOMClipboardPanelHeight")
+            dragged = height
+        }
+
+        /// 9.2: once, not with each step of the drag.
+        override func mouseUp(with event: NSEvent) {
+            if let dragged { UserDefaults.standard.set(Double(dragged), forKey: "AOMClipboardPanelHeight") }
+            dragged = nil
         }
     }
 }
