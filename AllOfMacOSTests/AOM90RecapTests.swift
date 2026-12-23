@@ -90,9 +90,8 @@ final class AOM90RecapTests: XCTestCase {
     }
 
     func testCaptureCardsStackThreeAtTheBottomLeft220Wide() {
-        XCTAssertEqual(OverlaySize.small.panelWidth, AOMSize.captureCard)
-        XCTAssertEqual(AOMSize.captureCard, 220)
-        XCTAssertEqual(QuickAccessPolicy.maximumVisible, AOMSize.captureCardLimit)
+        XCTAssertEqual(OverlaySize.small.panelWidth, 220)
+        XCTAssertEqual(QuickAccessPolicy.maximumVisible, 3)
         XCTAssertEqual(OverlayCorner.pickerOrder.first, .bottomLeft)
         XCTAssertEqual(AOMMotion.islandTransientSeconds, 1.6)
     }

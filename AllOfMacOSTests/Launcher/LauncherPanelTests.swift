@@ -194,7 +194,7 @@ final class AOM65ReviewDefectTests: XCTestCase {
 
     func testTranslucencyFollowsAccessibilityAndTheSetting() {
         XCTAssertEqual(AOMTranslucency.pageAlpha(enabled: true, reduceTransparency: false, increaseContrast: false, dark: false),
-                       AOMTranslucency.pageAlphaLight)
+                       AOMTranslucency.Level.balanced.page.light)
         XCTAssertEqual(AOMTranslucency.pageAlpha(enabled: true, reduceTransparency: true, increaseContrast: false, dark: true), 1)
         XCTAssertEqual(AOMTranslucency.pageAlpha(enabled: true, reduceTransparency: false, increaseContrast: true, dark: true), 1)
         XCTAssertEqual(AOMTranslucency.pageAlpha(enabled: false, reduceTransparency: false, increaseContrast: false, dark: true), 1)

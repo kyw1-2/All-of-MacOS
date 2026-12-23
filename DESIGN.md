@@ -424,7 +424,7 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   numbered row; a Quick Key is 1–12 letters or digits and is shown on its row as a keycap. A Settings page has no
   big title of its own (the toolbar names it). A Recap figure compares only with your own last week, in words
   ("+12 % vs last week"); a heatmap square names its hour and count to VoiceOver and in its help. A tool header holds
-  at most three actions (`AOMSize.toolHeaderActions`). Raw sizes for all of this live in `AOMTokens.swift`.
+  at most three actions (`scripts/test_tool_headers.py` counts them). Raw sizes for all of this live in `AOMTokens.swift`.
 
 - since 9.0-t (the Ghidra comparison of AlDente, Audio Hijack, Homerow and TextSniper): a value that was asked for and
   one that is in force are two readings while they differ ("Asked for 85%, In force 80%"; "Asked for 72%; the display

@@ -167,12 +167,12 @@ enum AOMSize {
     /// In the smallest window, where all thirteen pages have to fit.
     static let sidebarRowShort: CGFloat = 26
     static let sidebarRail: CGFloat = 56
-    /// Menu bar panel: 360 wide, tiles 76 (1×1) and 160 (2×1, 2×2), each row
-    /// high enough for a name on two lines over its state (9.0-q).
+    /// Menu bar panel: 360 wide, tiles 76 (1×1) and twice that with the gap
+    /// between (2×1, 2×2), each row high enough for a name on two lines over
+    /// its state (9.0-q).
     static let menuPanelWidth: CGFloat = 360
     static let tileUnit: CGFloat = 76
     static let tileRow: CGFloat = 88
-    static let tileWide: CGFloat = 160
     /// Today's first line on its sky (9.0-p).
     static let skyBand: CGFloat = 120
     /// Today's two lists stand side by side from this width, the one of what
@@ -233,9 +233,7 @@ enum AOMSize {
     static let recapHeatCell: CGFloat = 22
     static let recapHeatLabel: CGFloat = 76
     static let recapExportWidth: CGFloat = 760
-    /// Capture cards (bottom-left stack of three) and clipboard strip cards.
-    static let captureCard: CGFloat = 220
-    static let captureCardLimit = 3
+    /// Clipboard strip cards.
     static let clipCard: CGFloat = 180
     static let clipCardRange: ClosedRange<CGFloat> = 140...240
     /// 9.0: the Mirror's picture, the Color Studio and a QR code.
@@ -247,8 +245,6 @@ enum AOMSize {
     static let settingsWindow = CGSize(width: 780, height: 560)
     static let settingsWindowMin = CGSize(width: 680, height: 480)
     static let settingsSidebar: CGFloat = 200
-    /// Tool page header: pageTitle, a status pill and up to three actions.
-    static let toolHeaderActions = 3
     /// The island's status dot, value bar and action capsule.
     static let islandDot: CGFloat = 8
     static let islandBar = CGSize(width: 40, height: 4)
@@ -465,7 +461,6 @@ enum AOMColor {
     static let chromeHover = Color.primary.opacity(0.06)
     static let chromeSelection = Color.primary.opacity(0.10)
     static let chromeRim = Color(nsColor: .separatorColor)
-    static let lighterEdge = Color(nsColor: .controlHighlightColor)
     /// Groups of rows and content blocks: opaque white in light mode, one
     /// clear step above the canvas, never tinted (9.0: white / #2D2D31).
     static let surface = AOMThemePalette.color(.object)
@@ -1099,9 +1094,6 @@ enum AOMTranslucency {
     static var level: Level {
         Level(rawValue: UserDefaults.standard.string(forKey: levelKey) ?? "") ?? .balanced
     }
-
-    static var pageAlphaLight: CGFloat { level.page.light }
-
 
     /// Pure: the page tint's alpha for these settings.
     static func pageAlpha(enabled: Bool, reduceTransparency: Bool, increaseContrast: Bool, dark: Bool,

@@ -106,8 +106,8 @@ final class AOM90MenuBarTests: XCTestCase {
             AOMTileLayout.frame(column: column, row: 0, size: size, unit: AOMSize.tileUnit, height: AOMSize.tileRow, gap: AOMSpace.tileGap)
         }
         XCTAssertEqual(frame(0, .unit).size, CGSize(width: 76, height: 88))
-        XCTAssertEqual(frame(2, .wide).size, CGSize(width: AOMSize.tileWide, height: 88))
-        XCTAssertEqual(frame(0, .large).size, CGSize(width: AOMSize.tileWide, height: 2 * 88 + AOMSpace.tileGap))
+        XCTAssertEqual(frame(2, .wide).size, CGSize(width: 160, height: 88))
+        XCTAssertEqual(frame(0, .large).size, CGSize(width: 160, height: 2 * 88 + AOMSpace.tileGap))
         XCTAssertLessThanOrEqual(frame(2, .wide).maxX, AOMSize.menuPanelWidth - AOMSpace.x3 * 2)
     }
 

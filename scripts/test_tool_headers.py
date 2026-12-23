@@ -1,5 +1,5 @@
 """9.0-h (spec §9): a tool page header is one line — its title, a status
-pill and at most three actions (AOMSize.toolHeaderActions). Counts the
+pill and at most three actions. Counts the
 controls placed directly in each AOMPageHeader's trailing closure, looking
 through `if`/`else` and plain stacks but not into a Menu's or a Picker's
 own items."""

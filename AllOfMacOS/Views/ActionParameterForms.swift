@@ -507,9 +507,6 @@ struct ActionParameterForm: View {
     private func intBinding(_ key: WritableKeyPath<ActionParameters, Int?>, default value: Int) -> Binding<Int> {
         Binding(get: { action.parameters[keyPath: key] ?? value }, set: { new in save { $0.parameters[keyPath: key] = new } })
     }
-    private func doubleBinding(_ key: WritableKeyPath<ActionParameters, Double?>, default value: Double) -> Binding<Double> {
-        Binding(get: { action.parameters[keyPath: key] ?? value }, set: { new in save { $0.parameters[keyPath: key] = new } })
-    }
 
     // MARK: Wording (static so tests can read it)
 
