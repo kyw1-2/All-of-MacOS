@@ -153,7 +153,10 @@ extension QuickCommandPalette {
             ClipboardPreferences.shared.$concealSecrets.dropFirst().removeDuplicates().map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
             PaletteUninstallFlow.recentDidChange.map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
             // 7.37 (F3): installed apps join the rows when a scan lands.
-            note(PaletteApplications.didRefresh), note(AOMAIConfig.didChange), note(.NSProcessInfoPowerStateDidChange, .power)
+            note(PaletteApplications.didRefresh), note(AOMAIConfig.didChange), note(.NSProcessInfoPowerStateDidChange, .power),
+            // 9.2: the rows kept from letter to letter hear of these too.
+            note(AOMTimers.didChange), note(FocusSession.didChange), object(SceneStore.shared), object(PaletteFolderFavorites.shared),
+            object(TwoFactorVault.shared), object(FilesShelfStore.shared), object(savedSearches)
         ]
     }
 

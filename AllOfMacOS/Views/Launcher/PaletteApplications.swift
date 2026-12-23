@@ -379,6 +379,29 @@ final class PaletteResultsCache: ObservableObject {
     var items: [QuickCommandPalette.PaletteItem] = []
     private(set) var builds = 0
 
+    /// What the rows that don't depend on the letters typed are made from.
+    struct FixedKey: Equatable {
+        let refresh: Int
+        let generation: Int
+        let isSearching: Bool
+        /// Some say how long ago or how long still.
+        let minute: Int
+    }
+    private var fixedKey: FixedKey?
+    private var fixed: [String: [QuickCommandPalette.PaletteItem]] = [:]
+
+    /// Those rows, made once until a source changes (9.2, re-review 07-5):
+    /// some 400 commands, pages and automations, with their actions, were
+    /// made again for each letter.
+    func fixed(_ part: String, for key: FixedKey,
+               build: () -> [QuickCommandPalette.PaletteItem]) -> [QuickCommandPalette.PaletteItem] {
+        if key != fixedKey { fixedKey = key; fixed.removeAll(keepingCapacity: true) }
+        if let kept = fixed[part] { return kept }
+        let rows = build()
+        fixed[part] = rows
+        return rows
+    }
+
     func items(for key: Key, build: () -> [QuickCommandPalette.PaletteItem]) -> [QuickCommandPalette.PaletteItem] {
         if key == self.key { return items }
         items = build()

@@ -255,4 +255,57 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertNil(AOMWorldClock.zone(named: "seou"))
         XCTAssertNil(AOMWorldClock.zone(named: "asia"))
     }
+
+    private func row(_ id: String, _ title: String, _ subtitle: String = "", keywords: String = "", aliases: [String] = [],
+                     section: QuickCommandPalette.Section = .commands) -> QuickCommandPalette.PaletteItem {
+        var item = QuickCommandPalette.PaletteItem(id: id, title: title, subtitle: subtitle, icon: "app", section: section,
+                                                   primary: .init(title: "Open") {})
+        item.keywords = keywords
+        item.aliases = aliases
+        return item
+    }
+
+    /// Re-review 07-5: the commands and pages are made once, not per letter.
+    func testFixedRowsAreMadeOnceUntilASourceChanges() {
+        let cache = PaletteResultsCache()
+        var made: [String] = []
+        func rows(_ part: String, generation: Int = 0, searching: Bool = true, minute: Int = 0) {
+            _ = cache.fixed(part, for: .init(refresh: 0, generation: generation, isSearching: searching, minute: minute)) {
+                made.append(part)
+                return []
+            }
+        }
+        rows("commands"); rows("places"); rows("commands"); rows("places")
+        XCTAssertEqual(made, ["commands", "places"])
+        rows("commands", generation: 1)
+        XCTAssertEqual(made.count, 3, "a source changed")
+        rows("places", generation: 1)
+        XCTAssertEqual(made.count, 4, "the other part is as old")
+        rows("commands", generation: 1, minute: 1)
+        rows("commands", generation: 1, searching: false, minute: 1)
+        XCTAssertEqual(made.count, 6)
+    }
+
+    /// The words kept with a row find what comparing them each time did.
+    func testKeptWordsAreComparedLikeTheTextItself() {
+        let search = QuickCommandPalette.PaletteSearch.self
+        let mixer = row("mixer", "Floating Mixer", "Per-app Volume and mute", keywords: "audio 볼륨 믹서", aliases: ["Sound Mix"])
+        XCTAssertEqual(search.rank(of: mixer, matching: "FLOAT"), 0)
+        XCTAssertEqual(search.rank(of: mixer, matching: "sound mix"), 0)
+        XCTAssertEqual(search.rank(of: mixer, matching: "sou"), 2)
+        XCTAssertEqual(search.rank(of: mixer, matching: "mixer"), 1)
+        XCTAssertEqual(search.rank(of: mixer, matching: "volume"), 2)
+        XCTAssertEqual(search.rank(of: mixer, matching: "믹서  floating"), 2, "each word somewhere")
+        XCTAssertNil(search.rank(of: mixer, matching: "믹서 영상"))
+        XCTAssertEqual(search.rank(of: mixer, matching: "command"), 3)
+        XCTAssertNil(search.rank(of: mixer, matching: "command", matchingSection: false))
+        let file = row("file", "보고서".decomposedStringWithCanonicalMapping)
+        XCTAssertEqual(search.rank(of: file, matching: "보고"), 0, "a file name comes with its letters apart")
+        XCTAssertEqual(search.rank(of: file, matching: "고서"), 1)
+        XCTAssertEqual(search.rank(of: row("cafe", "Café Notes"), matching: "CAFÉ"), 0)
+        var renamed = mixer
+        renamed.keywords = "loudness"
+        XCTAssertEqual(search.rank(of: renamed, matching: "loudness"), 2)
+        XCTAssertNil(search.rank(of: mixer, matching: "loudness"), "the copy's words are its own")
+    }
 }

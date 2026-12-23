@@ -169,6 +169,30 @@ extension QuickCommandPalette {
     var trimmed: String { PaletteSearch.trimmedQuery(query) }
     var isSearching: Bool { !trimmed.isEmpty }
 
+    /// Rows that stay as they are from letter to letter; `part` names them.
+    private func fixedRows(_ part: String, _ build: () -> [PaletteItem]) -> [PaletteItem] {
+        resultsCache.fixed(part, for: .init(refresh: refreshToken, generation: generation, isSearching: isSearching,
+                                            minute: Int(Date().timeIntervalSinceReferenceDate / 60))) {
+            build().map(withHotkey)
+        }
+    }
+
+    /// A running timer's row counts by the second, so it is made each time.
+    private func commandRows() -> [PaletteItem] {
+        var rows = fixedRows("commands", commandItems)
+        let timers = AOMTimers.shared.timers
+        guard !timers.isEmpty, let place = rows.firstIndex(where: { $0.id == "tool.mirror" }) else { return rows }
+        rows.insert(contentsOf: timers.map { timer in
+            var item = PaletteItem(id: "timer.cancel." + timer.id.uuidString, title: "Cancel \(timer.title)",
+                                   subtitle: "\(AOMIslandModel.clock(Int(timer.remaining(at: Date())))) left · 타이머 취소", icon: "timer",
+                                   section: .commands, primary: PaletteAction(title: "Run") { close(); AOMTimers.shared.cancel(timer.id) })
+            item.usesCatalogCaption = true
+            item.keywords = "timer cancel stop \(timer.label) 타이머 취소 끄기"
+            return withHotkey(item)
+        }, at: place)
+        return rows
+    }
+
     private var allItems: [PaletteItem] {
         var items: [PaletteItem] = []
         // Build only the requested providers, before allocating action
@@ -178,15 +202,16 @@ extension QuickCommandPalette {
             return applicationItems().map(withHotkey)
         case .tools:
             let related = isSearching ? menuItems() : []
-            let commands = timerItems() + makerItems() + keepAwakeDurationItems() + focusDurationItems() + commandItems()
-            return (commands + navigationItems() + coachItems() + related).map(withHotkey)
+            let typed = timerItems() + makerItems() + keepAwakeDurationItems() + focusDurationItems()
+            return typed.map(withHotkey) + commandRows()
+                + fixedRows("places") { navigationItems() + coachItems() } + related.map(withHotkey)
         // 9.0-f: Clips and Captures list deeper than the All scope does.
         case .clips:
-            return clipboardItems(limit: 60).map(withHotkey)
+            return fixedRows("clips.60") { clipboardItems(limit: 60) }
         case .captures:
-            return captureItems(limit: 30).map(withHotkey)
+            return fixedRows("captures.30") { captureItems(limit: 30) }
         case .actions:
-            return (automationItems() + sceneRootItems() + scriptRootItems() + snippetRootItems()).map(withHotkey)
+            return fixedRows("actions") { automationItems() + sceneRootItems() + scriptRootItems() + snippetRootItems() }
         case .files:
             let search = isSearching ? [fileSearchItem()] : []
             return (recentFileItems() + folderFavoriteRows() + search).map(withHotkey)
@@ -206,29 +231,16 @@ extension QuickCommandPalette {
         let quicklink = PaletteQuicklinks.match(query, in: quicklinks.links)
         items += quicklinkItems(quicklink)
         items += scriptInlineArgumentItems()
-        items += commandItems()
-        items += automationItems()
-        items += clipboardItems()
-        items += captureItems()
-        items += recentFileItems()
-        items += navigationItems()
-        items += coachItems()
-        if isSearching {
-            items += applicationItems()
-            items += snippetRootItems()
-            items += sceneRootItems()
-            items += finderRootItems()
-            items += folderFavoriteRows()
-            items += scriptRootItems()
-            items += contactRootItems()
-            items += eventSearchItems()
-            items += menuItems()
-            items += bookmarkItems()
-            items += fallbackItems(searchesWeb: quicklink == nil)
-        } else {
-            items += suggestedApplicationItems()
-        }
-        return items.map(withHotkey)
+        items = items.map(withHotkey)
+        items += commandRows()
+        items += fixedRows("library") { automationItems() + clipboardItems() + captureItems() }
+        items += recentFileItems().map(withHotkey)
+        items += fixedRows("places") { navigationItems() + coachItems() }
+        guard isSearching else { return items + suggestedApplicationItems().map(withHotkey) }
+        items += applicationItems().map(withHotkey)
+        items += fixedRows("saved") { snippetRootItems() + sceneRootItems() + finderRootItems() + folderFavoriteRows() + scriptRootItems() }
+        let found = contactRootItems() + eventSearchItems() + menuItems() + bookmarkItems() + fallbackItems(searchesWeb: quicklink == nil)
+        return items + found.map(withHotkey)
     }
 
     func copyToClipboard(_ text: String, announce: String) {
@@ -553,10 +565,6 @@ extension QuickCommandPalette {
             }
         }
         // 9.0: the small utilities.
-        for timer in AOMTimers.shared.timers {
-            command("timer.cancel." + timer.id.uuidString, "Cancel \(timer.title)", "\(AOMIslandModel.clock(Int(timer.remaining(at: Date())))) left · 타이머 취소", "timer",
-                    keywords: "timer cancel stop \(timer.label) 타이머 취소 끄기") { AOMTimers.shared.cancel(timer.id) }
-        }
         command("tool.mirror", "Mirror", "Check the camera and microphone before a meeting · 거울 카메라 확인", "video.fill",
                 keywords: "mirror camera webcam selfie microphone mic check preview meeting zoom 거울 카메라 웹캠 마이크 확인") { AOMMirror.shared.toggle() }
         command("tool.cleaning", "Cleaning Mode", "Locks the keys and blacks out the screen for a minute · 청소 모드", "lock.display",

@@ -177,7 +177,7 @@ struct QuickCommandPalette: View {
         let primary: PaletteAction
         /// ⌘↩ runs the first, ⇧↩ the second; all of them are in the Actions panel (⌘K).
         private(set) var secondaries: [PaletteAction]
-        var keywords: String = ""
+        var keywords: String = "" { didSet { searchText = SearchText() } }
         var placement: Placement = .ranked
         /// Short trailing text: a folder, a time, a profile.
         var accessory: String?
@@ -203,8 +203,11 @@ struct QuickCommandPalette: View {
         var group: String?
         /// 6.7: names typed for this row ("killapps", "앱 삭제"); an exact
         /// alias ranks with a title prefix.
-        var aliases: [String] = []
+        var aliases: [String] = [] { didSet { searchText = SearchText() } }
         var userAlias: String?
+        /// The row's words as a search compares them, shared by its copies.
+        private var searchText = SearchText()
+        fileprivate var folded: FoldedText { searchText.folded(self) }
         /// 9.0-f: the Quick Key that put this row first, shown as a keycap.
         var quickKey: String?
         /// 6.7: a checklist row (the uninstall review): ticked or not.
@@ -268,6 +271,34 @@ struct QuickCommandPalette: View {
 
         /// The primary action first, then the secondaries.
         var actions: [PaletteAction] { [primary] + secondaries }
+    }
+
+    /// Text in lower case, composed, as UTF-8.
+    fileprivate static func folded(_ text: String) -> [UInt8] {
+        Array(text.precomposedStringWithCanonicalMapping.lowercased().utf8)
+    }
+
+    fileprivate struct FoldedText {
+        let title: [UInt8]
+        let subtitle: [UInt8]
+        let keywords: [UInt8]
+        let aliases: [[UInt8]]
+    }
+
+    /// Folded at the first search that looks at the row, then kept with it
+    /// (9.2, re-review 07-5): each letter typed lowercased the title, subtitle
+    /// and keywords of some 500 rows again.
+    private final class SearchText {
+        private var kept: FoldedText?
+
+        func folded(_ item: PaletteItem) -> FoldedText {
+            if let kept { return kept }
+            let text = FoldedText(title: QuickCommandPalette.folded(item.title), subtitle: QuickCommandPalette.folded(item.subtitle),
+                                  keywords: QuickCommandPalette.folded(item.keywords),
+                                  aliases: item.aliases.map(QuickCommandPalette.folded))
+            kept = text
+            return text
+        }
     }
 
     enum Section: String, CaseIterable {
@@ -361,44 +392,46 @@ struct QuickCommandPalette: View {
         /// Normalize the query once, including Korean initial consonants.
         /// Keep the fuzzy score for the tie-breaker instead of scoring twice.
         private struct Matcher {
-            let query: String
-            let needle: String
+            let needle: [UInt8]
             let allowAliasPrefix: Bool
             let aliasNeedle: String
             let fuzzy: PaletteFuzzy.Query?
-            let words: [Substring]
+            let words: [[UInt8]]
+            let sections: Set<Section>
 
             init(_ text: String) {
-                query = text
-                let lower = text.lowercased()
-                needle = lower
-                allowAliasPrefix = lower.count >= 3
+                let folded = QuickCommandPalette.folded(text)
+                needle = folded
+                allowAliasPrefix = text.lowercased().count >= 3
                 aliasNeedle = LauncherAliasStore.canonical(text)
                 fuzzy = PaletteFuzzy.Query(text)
-                words = lower.split(whereSeparator: { $0.isWhitespace })
+                words = text.split(whereSeparator: \.isWhitespace).map { QuickCommandPalette.folded(String($0)) }
+                sections = Set(Section.allCases.filter { Self.contains(QuickCommandPalette.folded($0.rawValue), folded) })
+            }
+
+            private static func contains(_ text: [UInt8], _ part: [UInt8]) -> Bool {
+                guard !part.isEmpty, part.count <= text.count else { return part.isEmpty }
+                return text.withUnsafeBytes { text in
+                    part.withUnsafeBytes { part in memmem(text.baseAddress!, text.count, part.baseAddress!, part.count) != nil }
+                }
             }
 
             func match(_ item: PaletteItem, matchingSection: Bool) -> (rank: Int, closeness: Int)? {
                 if item.userAlias == aliasNeedle, !item.isDimmed { return (-1, 0) }
-                let title = item.title.lowercased()
-                if title.hasPrefix(needle) { return (0, 0) }
+                let text = item.folded
+                if text.title.starts(with: needle) { return (0, 0) }
                 var aliasPrefix = false
-                for alias in item.aliases {
-                    let lower = alias.lowercased()
-                    if lower == needle { return (0, 0) }
-                    if allowAliasPrefix && lower.hasPrefix(needle) { aliasPrefix = true }
+                for alias in text.aliases {
+                    if alias == needle { return (0, 0) }
+                    if allowAliasPrefix && alias.starts(with: needle) { aliasPrefix = true }
                 }
                 if aliasPrefix { return (2, 0) }
-                if item.title.localizedCaseInsensitiveContains(query) { return (1, 0) }
-                if item.subtitle.localizedCaseInsensitiveContains(query) { return (2, 0) }
-                if !item.keywords.isEmpty {
-                    let subtitle = item.subtitle.lowercased()
-                    let keywords = item.keywords.lowercased()
-                    if words.allSatisfy({ title.contains($0) || subtitle.contains($0) || keywords.contains($0) }) {
-                        return (2, 0)
-                    }
-                }
-                if matchingSection, item.section.rawValue.localizedCaseInsensitiveContains(query) { return (3, 0) }
+                if Self.contains(text.title, needle) { return (1, 0) }
+                if Self.contains(text.subtitle, needle) { return (2, 0) }
+                if !text.keywords.isEmpty, words.allSatisfy({ word in
+                    Self.contains(text.title, word) || Self.contains(text.subtitle, word) || Self.contains(text.keywords, word)
+                }) { return (2, 0) }
+                if matchingSection, sections.contains(item.section) { return (3, 0) }
                 guard let fuzzy, let score = PaletteFuzzy.score(fuzzy, text: item.title),
                       score >= PaletteFuzzy.subsequenceFloor + 40 else { return nil }
                 return (4, -score)
