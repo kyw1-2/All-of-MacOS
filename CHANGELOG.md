@@ -152,6 +152,7 @@
 - The Files page looks up your favorite folders in the background, so one on a sleeping disk or a lost server no longer holds it, and names an excluded app once.
 - Finder's tag names and colors are read once, and again when you rename them in Finder.
 - Rows of recent files find their linked items in a list made when the links change.
+- Folder Rules open a PDF once for each version of it. In a folder with more than 64 PDFs every pass opened them again, and recognized scans again; what a page says is still never stored, only whether the rule matched.
 
 **Lighter**
 

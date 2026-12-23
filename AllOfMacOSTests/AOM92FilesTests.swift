@@ -932,4 +932,54 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(index[ItemLinks.key(URL(fileURLWithPath: "/tmp/aom92/a.pdf"))]?.map(\.title), [items[2].title, items[1].title])
         XCTAssertNil(index[ItemLinks.key(URL(fileURLWithPath: "/tmp/aom92/alone.txt"))])
     }
+
+    private func pdf(_ text: String, at url: URL, age: TimeInterval) throws {
+        var box = CGRect(x: 0, y: 0, width: 400, height: 200)
+        let context = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &box, nil))
+        context.beginPDFPage(nil)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        (text as NSString).draw(at: CGPoint(x: 20, y: 100), withAttributes: [.font: NSFont.systemFont(ofSize: 18)])
+        NSGraphicsContext.restoreGraphicsState()
+        context.endPDFPage()
+        context.closePDF()
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: url.path)
+    }
+
+    /// 11-5: a PDF is opened again when it or the rule changed, or when the rule has to act on it.
+    func testAPDFIsOpenedOnceForEachVersion() throws {
+        let (folder, plain) = try rulesFolder([])
+        let one = folder.url.appendingPathComponent("one.pdf"), two = folder.url.appendingPathComponent("two.pdf")
+        try pdf("Invoice 2026-11-03", at: one, age: 3_600)
+        try pdf("Letter", at: two, age: 3_600)
+        var rule = plain
+        rule.conditions = [FolderRuleCondition(attribute: .pdfText, values: ["Invoice"])]
+        var runner = runner(at: Date())
+        func pass() -> [Int] {
+            FolderRulePDFText.clearCache()
+            let before = FolderRulePDFText.openedCount.value
+            let output = runner.pass(.init(config: FolderRulesConfig(isEnabled: true, folders: [folder], rules: [rule]), folderIDs: nil))
+            return [FolderRulePDFText.openedCount.value - before, output.runs.count]
+        }
+        XCTAssertEqual(pass(), [2, 1])
+        XCTAssertEqual(pass(), [0, 0])
+        try pdf("Invoice two", at: two, age: 1_800)
+        XCTAssertEqual(pass(), [1, 1], "a new version is read")
+        let saved = try JSONEncoder().encode(runner.memory)
+        XCTAssertFalse(String(decoding: saved, as: UTF8.self).contains("Invoice"), "what is on the page isn't kept")
+        runner = self.runner(at: Date())
+        runner.adopt(try JSONDecoder().decode(FolderRuleMemory.self, from: saved))
+        XCTAssertEqual(pass(), [0, 0], "nor after AOM was opened again")
+        runner.forget(rule: rule.id)
+        XCTAssertEqual(pass(), [2, 2], "to act, a rule reads the page")
+        rule.conditions = [FolderRuleCondition(attribute: .pdfText, values: ["two"])]
+        XCTAssertEqual(pass(), [2, 1], "another question")
+        rule.conditions = [FolderRuleCondition(attribute: .pdfText, values: ["Invoice two"])]
+        rule.actions = [.init(kind: .rename, pattern: "{pdfdate} {name}")]
+        XCTAssertEqual(pass(), [2, 1], "it has no date, so it needs review")
+        XCTAssertEqual(pass(), [0, 0], "and is said once")
+        try FileManager.default.removeItem(at: one)
+        _ = pass()
+        XCTAssertEqual(runner.memory.pdfAnswers[rule.id.uuidString]?.files.count, 1, "a file that is gone is forgotten")
+    }
 }

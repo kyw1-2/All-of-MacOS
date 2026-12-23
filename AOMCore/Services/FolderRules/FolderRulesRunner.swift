@@ -24,13 +24,43 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
     /// Entries for items not seen for this long are dropped.
     public static let retention: TimeInterval = 30 * 86_400
 
+    /// What a PDF's first page says to a rule that reads it — never what is on it.
+    struct PDFAnswer: Codable, Equatable, Sendable {
+        enum Kind: Int, Codable, Sendable { case no, yes, review }
+        var kind: Kind
+        /// The version of the file it was read in.
+        var modified: Double
+        var size: Int64
+
+        init(_ kind: Kind, _ info: FolderRuleFileInfo) {
+            self.kind = kind
+            modified = info.dateModified?.timeIntervalSinceReferenceDate ?? 0
+            size = info.size
+        }
+
+        func isFor(_ info: FolderRuleFileInfo) -> Bool { self == PDFAnswer(kind, info) }
+
+        private enum CodingKeys: String, CodingKey { case kind = "a", modified = "m", size = "s" }
+    }
+
+    struct PDFAnswers: Codable, Equatable, Sendable {
+        /// What the rule asked (`FolderRule.pdfQuestion`).
+        var question: String
+        /// By volume and inode.
+        var files: [String: PDFAnswer] = [:]
+    }
+
     public var entries: [String: Entry] = [:]
     /// The next `{counter}` per rule.
     public var counters: [String: Int] = [:]
+    /// By rule. 9.2 (re-review 11-5): a page was kept for ten minutes and 64
+    /// files, so a folder with more had its PDFs opened, and scans recognized,
+    /// in every pass.
+    var pdfAnswers: [String: PDFAnswers] = [:]
 
     public init() {}
 
-    public enum CodingKeys: String, CodingKey { case entries, counters }
+    public enum CodingKeys: String, CodingKey { case entries, counters, pdfAnswers }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -38,6 +68,28 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
         // reach loadMemoryReport, or old files may be handled again.
         entries = c.contains(.entries) ? try c.decode([String: Entry].self, forKey: .entries) : [:]
         counters = c.contains(.counters) ? try c.decode([String: Int].self, forKey: .counters) : [:]
+        // These can be found again.
+        pdfAnswers = (try? c.decodeIfPresent([String: PDFAnswers].self, forKey: .pdfAnswers)) ?? [:]
+    }
+
+    static func fileKey(_ info: FolderRuleFileInfo) -> String { "\(info.device)|\(info.inode)" }
+
+    func pdfAnswer(to question: String, of rule: UUID, _ info: FolderRuleFileInfo) -> PDFAnswer.Kind? {
+        guard let answers = pdfAnswers[rule.uuidString], answers.question == question,
+              let answer = answers.files[Self.fileKey(info)], answer.isFor(info) else { return nil }
+        return answer.kind
+    }
+
+    mutating func note(_ kind: PDFAnswer.Kind, to question: String, of rule: UUID, _ info: FolderRuleFileInfo) {
+        if pdfAnswers[rule.uuidString]?.question != question { pdfAnswers[rule.uuidString] = PDFAnswers(question: question) }
+        pdfAnswers[rule.uuidString]?.files[Self.fileKey(info)] = PDFAnswer(kind, info)
+    }
+
+    /// Keeps the answers of these files.
+    mutating func keepPDFAnswers(of files: Set<String>) {
+        for (rule, answers) in pdfAnswers where answers.files.contains(where: { !files.contains($0.key) }) {
+            pdfAnswers[rule]?.files = answers.files.filter { files.contains($0.key) }
+        }
     }
 
     /// The item's identity: volume, inode and creation date, so a rename or
@@ -102,6 +154,7 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
             return now.timeIntervalSince(entry.lastSeen) < Self.retention
         }
         counters = counters.filter { live.contains($0.key) }
+        pdfAnswers = pdfAnswers.filter { live.contains($0.key) }
     }
 
     public func counter(for rule: UUID) -> Int { max(1, counters[rule.uuidString] ?? 1) }
@@ -505,6 +558,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
         var seenPaths: Set<String> = []
         var listed: [(url: URL, recursive: Bool)] = []
         var runsThisPass = 0
+        var pdfs = Set<String>()
         if input.folderIDs == nil { readings.startFullPass() }
         for folder in input.config.folders where input.folderIDs?.contains(folder.id) ?? true {
             let rules = input.config.rules(in: folder.id).filter { $0.isEnabled && $0.problems.isEmpty }
@@ -548,23 +602,29 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     continue
                 }
                 if !cloudSince.isEmpty { cloudSince.removeValue(forKey: info.url.path) }
-                Self.attachPDF(&info, rules: Self.pdfReaders(rules, of: info, now: now))
+                let asked = askPDF(&info, for: rules, signatures: signatures, first: first, pending: input.pending, now: now)
+                if !asked.isEmpty { pdfs.insert(FolderRuleMemory.fileKey(info)) }
                 for (index, rule) in rules.enumerated() {
                     let key = FolderRuleMemory.key(rule: rule.id, info)
+                    let known = asked[index]?.known
+                    if known == .review { break }
                     // 7.12 (NEW-2): a PDF the rule can't decide is recorded for
                     // review and given to no later rule in this pass.
-                    if let reason = Self.reviewReason(rule, info, now: now) {
+                    if known == nil, let reason = Self.reviewReason(rule, info, now: now) {
                         if !memory.isSettled(key, signature: first[rule.id] ?? signatures[index]), reviewed[key] != (info.dateModified ?? .distantPast) {
                             if reviewed.count > 2_000 { reviewed.removeAll() }
                             reviewed[key] = info.dateModified ?? .distantPast
                             output.runs.append(Self.reviewRecord(rule, info: info, folder: folder, reason: reason))
                         }
+                        note(.review, asked[index], info)
                         break
                     }
-                    guard FolderRuleMatcher.matches(rule, info, now: now) else {
+                    guard known.map({ $0 == .yes }) ?? FolderRuleMatcher.matches(rule, info, now: now) else {
+                        note(.no, asked[index], info)
                         memory.forget(key)
                         continue
                     }
+                    note(.yes, asked[index], info)
                     memory.touch(key, now: now)
                     if memory.isSettled(key, signature: first[rule.id] ?? signatures[index]) { continue }
                     if input.pending.contains(key) { break }
@@ -589,10 +649,45 @@ public final class FolderRulesRunner: @unchecked Sendable {
         } else {
             stability.prune(keeping: seenPaths)
             readings.endFullPass(seen: seenPaths)
+            memory.keepPDFAnswers(of: pdfs)
         }
         if cloudSince.count > 2_000 { cloudSince.removeAll() }
         memory.prune(now: now, ruleIDs: Set(input.config.rules.map(\.id)))
         return output
+    }
+
+    /// A rule that reads this PDF, and what the page said to it if that is known.
+    private struct PDFQuestion {
+        var rule: FolderRule
+        var question: String
+        var known: FolderRuleMemory.PDFAnswer.Kind?
+    }
+
+    /// The rules the PDF's text decides for, by their place in `rules`. The
+    /// page is opened when one has no answer for this version of the file, or
+    /// is about to act on it: its actions may need the text.
+    private func askPDF(_ info: inout FolderRuleFileInfo, for rules: [FolderRule], signatures: [String],
+                        first: [UUID: String], pending: Set<String>, now: Date) -> [Int: PDFQuestion] {
+        guard info.kinds.contains(.pdf), !info.isDirectory else { return [:] }
+        var asked: [Int: PDFQuestion] = [:]
+        for (index, rule) in rules.enumerated() where rule.readsPDFText && FolderRuleMatcher.matchesApartFromPDF(rule, info, now: now) {
+            var ask = PDFQuestion(rule: rule, question: rule.pdfQuestion(signatures[index]))
+            ask.known = memory.pdfAnswer(to: ask.question, of: rule.id, info)
+            if ask.known == .yes {
+                let key = FolderRuleMemory.key(rule: rule.id, info)
+                if !memory.isSettled(key, signature: first[rule.id] ?? signatures[index]), !pending.contains(key) { ask.known = nil }
+            }
+            asked[index] = ask
+        }
+        Self.attachPDF(&info, rules: asked.values.filter { $0.known == nil }.map(\.rule))
+        return asked
+    }
+
+    /// With “any”, another condition can decide now and not later, so its
+    /// answer says nothing about the text.
+    private func note(_ kind: FolderRuleMemory.PDFAnswer.Kind, _ asked: PDFQuestion?, _ info: FolderRuleFileInfo) {
+        guard let asked, asked.known == nil, asked.rule.match != .any, info.pdf?.isFinal == true else { return }
+        memory.note(kind, to: asked.question, of: asked.rule.id, info)
     }
 
     /// Runs the items the person approved, if they still match.

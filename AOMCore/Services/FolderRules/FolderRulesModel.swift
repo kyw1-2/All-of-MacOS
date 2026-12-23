@@ -200,6 +200,12 @@ public struct FolderRule: Codable, Equatable, Identifiable, Sendable {
             || actions.contains { $0.kind == .rename && FolderRulePatterns.usesPDFTokens($0.pattern) }
     }
 
+    /// What the rule asks of a PDF's text: its conditions (`signature`) and
+    /// what a Rename takes from the page.
+    func pdfQuestion(_ signature: String) -> String {
+        ([signature] + actions.filter { $0.kind == .rename }.map(\.pattern)).joined(separator: "|")
+    }
+
     /// The actions that change or remove the item, which ask first unless
     /// the rule runs without asking.
     /// 7.53.6: whether `other` does the same thing to the same items — the

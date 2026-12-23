@@ -4,8 +4,8 @@ import Vision
 
 /// 7.12 (Codex NEW-2, Hazel's content conditions): what a PDF's first page
 /// says, for a rule that asks. Read on the Folder Rules queue, one document
-/// at a time; the text is never written to disk or logged (history keeps
-/// only the verdict). 7.13 (GPT F10): it is kept in memory only briefly —
+/// at a time; the text is never written to disk or logged (the history and
+/// `FolderRuleMemory.pdfAnswers` keep only the verdict). 7.13 (GPT F10): it is kept in memory only briefly —
 /// at most 64 pages, 4 MB and 10 minutes — so change notices for the same
 /// file read it once.
 public struct FolderRulePDFContent: Equatable, Sendable {
@@ -25,6 +25,11 @@ public struct FolderRulePDFContent: Equatable, Sendable {
     public var state: State
     public var text = ""
     public var recognized = false
+    /// Recognizing the scan went wrong; another try may read it.
+    public var mayBeTriedAgain = false
+
+    /// The same file says the same next time.
+    var isFinal: Bool { state != .unreadable && !mayBeTriedAgain }
 
     public var readText: String? { state == .read ? text : nil }
 
@@ -46,6 +51,8 @@ public enum FolderRulePDFText {
     private static let dayFirstDateRegex = try! NSRegularExpression(pattern: #"(?i)\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+(\d{4})\b"#)
     /// Recognitions done since launch (tests check a text PDF needs none).
     public nonisolated(unsafe) static var recognitionCount = 0
+    /// PDFs opened since launch (tests).
+    static let openedCount = AOMLocked(0)
     private static let lock = NSLock()
     /// One entry per file version (volume, inode, modification, size, OCR):
     /// three change notices for the same file read it once.
@@ -142,6 +149,7 @@ public enum FolderRulePDFText {
     }
 
     public static func readUncached(_ url: URL, recognizesScans: Bool) -> FolderRulePDFContent {
+        openedCount.withValue { $0 += 1 }
         guard FileManager.default.isReadableFile(atPath: url.path), let document = PDFDocument(url: url) else {
             return FolderRulePDFContent(state: .unreadable)
         }
@@ -151,7 +159,7 @@ public enum FolderRulePDFText {
         if !layer.isEmpty { return FolderRulePDFContent(state: .read, text: layer) }
         guard recognizesScans else { return FolderRulePDFContent(state: .noText) }
         lock.lock(); recognitionCount += 1; lock.unlock()
-        guard let image = render(page) else { return FolderRulePDFContent(state: .recognitionFailed) }
+        guard let image = render(page) else { return FolderRulePDFContent(state: .recognitionFailed, mayBeTriedAgain: true) }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["ko-KR", "en-US"]
@@ -159,7 +167,7 @@ public enum FolderRulePDFText {
         do {
             try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
         } catch {
-            return FolderRulePDFContent(state: .recognitionFailed)
+            return FolderRulePDFContent(state: .recognitionFailed, mayBeTriedAgain: true)
         }
         let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
         let text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
