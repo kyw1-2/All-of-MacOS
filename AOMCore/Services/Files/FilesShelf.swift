@@ -318,18 +318,16 @@ public final class FilesShelfStore: ObservableObject {
         return (FilesShelfLibrary(activeID: shelf.id, shelves: [shelf]), loaded.problem("Your Drop Shelf"))
     }
 
-    private func encoded() -> Data? {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try? encoder.encode(library)
-    }
-
     private func commit() {
         let active = activeShelf.items
         if active != items { items = active }
-        guard !blocksSaving, let data = encoded() else { return }
-        FilesAtomicWriter.write(data, to: fileURL)
+        guard !blocksSaving else { return }
+        FilesAtomicWriter.write(to: fileURL) { [library] in
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = .sortedKeys
+            return try encoder.encode(library)
+        }
     }
 }
 

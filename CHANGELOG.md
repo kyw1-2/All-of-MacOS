@@ -129,6 +129,7 @@
 - A file still being downloaded no longer has the Files page drawn anew again and again: the recent files are shown again only when they differ.
 - Recent Downloads in the menu bar menu opens at once, however many files the folder holds, and fills in what is new a moment later.
 - With Shake to Open on, selecting text or moving a window costs AOM next to nothing: a drag is followed only once it carries something.
+- Changing the Drop Shelf writes its shelves away from the main thread, and several quick changes as one.
 
 **Lighter**
 

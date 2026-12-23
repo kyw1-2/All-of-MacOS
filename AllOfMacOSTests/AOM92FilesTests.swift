@@ -509,4 +509,18 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertFalse(model.downloadsReadable)
         heard.cancel()
     }
+
+    /// 10-34: of saves that wait for one file only the newest is made.
+    func testOnlyTheNewestSaveIsMade() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("aom-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let go = DispatchSemaphore(value: 0), started = expectation(description: "the first save began"), made = AOMLocked([Int]())
+        FilesAtomicWriter.write(to: file) { made.withValue { $0.append(0) }; started.fulfill(); go.wait(); return Data("0".utf8) }
+        wait(for: [started], timeout: 10)
+        for number in 1...5 { FilesAtomicWriter.write(to: file) { made.withValue { $0.append(number) }; return Data("\(number)".utf8) } }
+        go.signal()
+        FilesAtomicWriter.flush()
+        XCTAssertEqual(made.value, [0, 5])
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "5")
+    }
 }

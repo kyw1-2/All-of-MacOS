@@ -141,6 +141,25 @@ public enum FilesAtomicWriter {
         queue.async { attempt(data, to: url, retry: retry) }
     }
 
+    private static let newest = AOMLocked([URL: Int]())
+
+    /// 9.2 (re-review 10-34): `encode` runs on the writer's queue too, and only
+    /// the newest of several saves that wait for one file is made.
+    public static func write(to url: URL, _ encode: @escaping () throws -> Data) {
+        let mine = newest.withValue { counts -> Int in
+            counts[url, default: 0] += 1
+            return counts[url] ?? 0
+        }
+        queue.async {
+            guard newest.value[url] == mine else { return }
+            do { attempt(try encode(), to: url, retry: true) }
+            catch { GestureLog.shared.logFromAnyThread("Files: couldn't save \(url.lastPathComponent): \(error.localizedDescription)", level: .error) }
+        }
+    }
+
+    /// For the tests: every save asked for so far was made.
+    static func flush() { queue.sync {} }
+
     private static func attempt(_ data: Data, to url: URL, retry: Bool) {
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
