@@ -9,7 +9,9 @@ struct FilesWorkspaceBar: View {
     @ObservedObject var left: FilesPaneModel
     @ObservedObject var right: FilesPaneModel
     let toast: AOMToastModel
-    @State private var workspaces = FilesWorkspaces.load()
+    /// Read when the bar appears. 9.2 (re-review 10-38): as its first value it
+    /// was read and decoded each time the browser made this view.
+    @State private var workspaces: [FilesWorkspace] = []
     @AppStorage("AOMFilesCurrentWorkspace") private var currentID = ""
 
     private var current: FilesWorkspace? { workspaces.first { $0.id.uuidString == currentID } }
@@ -51,6 +53,7 @@ struct FilesWorkspaceBar: View {
         }
         .padding(.horizontal, AOMSpace.x3)
         .frame(minHeight: AOMSize.rowSingle)
+        .onAppear { workspaces = FilesWorkspaces.load() }
     }
 
     private func pane(_ model: FilesPaneModel) -> FilesWorkspace.Pane {
