@@ -334,6 +334,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 try await stream.startCapture()
             }
             isRecording = true
+            stayAwake()
             RecordingFocus.engage()
             startCursorSampling()
             startClickMonitoring()
@@ -553,7 +554,45 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         }
     }
 
+    // MARK: Sleep
+
+    /// 9.2: holds the display and the Mac awake for the length of a take.
+    /// Nothing did, so a long one that nobody touched could end with the
+    /// display's sleep.
+    private var awake: NSObjectProtocol?
+    private var sleepObserver: NSObjectProtocol?
+
+    private func stayAwake() {
+        letSleep()
+        awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Recording the screen")
+        // Heard where it is posted, not through the main queue: what closes
+        // the movie needs that queue while this waits.
+        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil,
+                                                                          queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finishBeforeSleep() }
+        }
+    }
+
+    private func letSleep() {
+        if let awake { ProcessInfo.processInfo.endActivity(awake) }
+        awake = nil
+        if let sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver) }
+        sleepObserver = nil
+    }
+
+    /// The lid was closed or Sleep chosen. macOS waits up to half a minute for
+    /// this to return: the movie is closed first, and what was recorded is
+    /// there after the wake instead of as fragments to recover.
+    private func finishBeforeSleep() {
+        guard isRecording, !isStopping else { return }
+        interruption = "The Mac went to sleep."
+        Task { _ = try? await stopRecording() }
+        let end = Date().addingTimeInterval(20)
+        while writer != nil, Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
+    }
+
     private func clearSession() {
+        letSleep()
         stopOverlays(); stopTimer(); stopCursorSampling()
         streams.removeAll(); frames.removeAll(); displayRects.removeAll()
         cameraWriter = nil; cameraInput = nil; cameraAdaptor = nil; cameraStarted = false

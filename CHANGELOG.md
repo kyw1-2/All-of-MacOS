@@ -67,6 +67,7 @@
 - With a background preset applied to every capture, AOM doesn’t stop while the capture gets its background and shadow.
 - A recording with the camera in a circle plays and exports with less work: the camera’s movie is read in order, not searched for each frame.
 - Mirror: pressing Check Mic twice while macOS asks for the microphone turns it off again, and Mirror uses less of the camera and of the Mac.
+- The display and the Mac stay awake while you record. When you close the lid or choose Sleep, the recording is finished and saved first; a long one could end as fragments to recover.
 
 **Permissions**
 
