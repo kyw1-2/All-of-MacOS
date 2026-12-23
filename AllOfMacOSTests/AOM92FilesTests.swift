@@ -537,4 +537,39 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(facts[items[2]].name, "gone.pdf")
         XCTAssertTrue(FilesShelfFacts()[items[2]].exists, "until it was read")
     }
+
+    /// 10-14: a destination read once finds what each file's own check found.
+    func testASelectionIsCheckedAsEachFileWas() {
+        func alone(_ source: URL, _ folder: URL) -> FilesDualPanePlan.Obstacle? {
+            let from = source.standardizedFileURL.path, to = folder.standardizedFileURL.path
+            if source.deletingLastPathComponent().standardizedFileURL.path == to { return .sameFolder }
+            return to == from || to.hasPrefix(from.hasSuffix("/") ? from : from + "/") ? .insideSelection : nil
+        }
+        let places = ["/", "/a", "/a/b", "/a/b/c", "/a/b/c.txt", "/x/c", "/x/../a/b", "/a/./b", "/a/b/..", "/tmp", "/private/tmp", "/private/tmp/한글"]
+            .map { URL(fileURLWithPath: $0) }
+        for folder in places {
+            for source in places {
+                XCTAssertEqual(FilesDualPanePlan.firstObstacle([source], into: folder), alone(source, folder), "\(source.path) into \(folder.path)")
+            }
+            XCTAssertEqual(FilesDualPanePlan.firstObstacle(places, into: folder), places.lazy.compactMap { alone($0, folder) }.first)
+        }
+    }
+
+    @MainActor func testThePanesSelectionFollowsWhatChanges() async throws {
+        let model = FilesPaneModel(side: UUID().uuidString) { folder in
+            .success(["a", "b", "c"].map { .init(url: folder.appendingPathComponent($0), isFolder: false, size: 0, modified: nil, tags: $0 == "c" ? [] : ["Red"]) })
+        }
+        let deadline = Date().addingTimeInterval(5)
+        while model.loading, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        let elsewhere = URL(fileURLWithPath: "/elsewhere")
+        model.selection = Set(model.items.map(\.id))
+        XCTAssertEqual(model.selectedURLs.count, 3)
+        XCTAssertEqual(model.obstacle(into: model.folder), .sameFolder)
+        XCTAssertNil(model.obstacle(into: elsewhere), "another destination is another question")
+        model.toggleTagFilter("Red")
+        XCTAssertEqual(model.selectedURLs.map(\.lastPathComponent), ["a", "b"])
+        model.selection = []
+        XCTAssertTrue(model.selectedURLs.isEmpty)
+        XCTAssertNil(model.obstacle(into: model.folder))
+    }
 }

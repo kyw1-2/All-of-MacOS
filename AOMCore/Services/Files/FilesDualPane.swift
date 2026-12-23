@@ -40,24 +40,44 @@ public enum FilesDualPanePlan {
         case sameFolder, insideSelection
     }
 
-    private static func obstacle(_ source: URL, into folder: URL) -> Obstacle? {
-        let from = source.standardizedFileURL.path, to = folder.standardizedFileURL.path
-        if source.deletingLastPathComponent().standardizedFileURL.path == to { return .sameFolder }
-        if to == from || to.hasPrefix(from.hasSuffix("/") ? from : from + "/") { return .insideSelection }
-        return nil
+    /// A destination, read once for a whole selection. 9.2 (re-review 10-14): its
+    /// path, each file's and each file's folder's were worked out for every file.
+    struct Route {
+        private let to: String
+        private let names: Set<String>
+        private var leadsBack: [URL: Bool] = [:]
+
+        init(into folder: URL) {
+            let path = folder.standardizedFileURL.path
+            to = path
+            names = Set(path.split(separator: "/").map(String.init))
+        }
+
+        mutating func obstacle(_ source: URL) -> Obstacle? {
+            let parent = source.deletingLastPathComponent()
+            let same = leadsBack[parent] ?? (parent.standardizedFileURL.path == to)
+            leadsBack[parent] = same
+            if same { return .sameFolder }
+            // A folder the destination is in is one of the names in its path.
+            let name = source.lastPathComponent
+            guard names.contains(name) || ["/", ".", "..", ""].contains(name) else { return nil }
+            let from = source.standardizedFileURL.path
+            return to == from || to.hasPrefix(from.hasSuffix("/") ? from : from + "/") ? .insideSelection : nil
+        }
     }
 
     /// Validate a whole selection before offering a transfer. Silently dropping
     /// just one folder from a multi-item Move leaves the user guessing.
     public static func firstObstacle(_ sources: [URL], into folder: URL) -> Obstacle? {
+        var route = Route(into: folder)
         for source in sources {
-            if let issue = obstacle(source, into: folder) { return issue }
+            if let issue = route.obstacle(source) { return issue }
         }
         return nil
     }
 
     static func isNoOp(_ source: URL, into folder: URL) -> Bool {
-        obstacle(source, into: folder) != nil
+        firstObstacle([source], into: folder) != nil
     }
 }
 
@@ -147,8 +167,9 @@ public final class FilesTransferQueue: ObservableObject {
     public nonisolated static func batch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
                                          reviewed: [String: String] = [:]) -> [FilesTransferJob] {
         let sourceFolders = Set(sources.map { $0.deletingLastPathComponent() })
+        var route = FilesDualPanePlan.Route(into: folder)
         return sources.compactMap { source in
-            guard !FilesDualPanePlan.isNoOp(source, into: folder) else { return nil }
+            guard route.obstacle(source) == nil else { return nil }
             return FilesTransferJob(source: source, folder: folder, move: move, sourceFolders: sourceFolders, choice: choice,
                                     reviewedDestination: choice == .replace ? reviewed[source.lastPathComponent] : nil,
                                     sourceIdentity: FileTools.anyIdentity(source))

@@ -295,21 +295,55 @@ final class FilesPaneModel: ObservableObject {
         let size: Int64
         let modified: Date?
         /// 8.17 (U08): the item's Finder tags, read with the listing.
-        var tags: [String] = []
-        var id: String { url.path }
+        let tags: [String]
+        /// The path, made once: a URL makes its text anew each time.
+        let id: String
+
+        init(url: URL, isFolder: Bool, size: Int64, modified: Date?, tags: [String] = []) {
+            self.url = url
+            self.isFolder = isFolder
+            self.size = size
+            self.modified = modified
+            self.tags = tags
+            id = url.path
+        }
     }
 
     let side: String
-    @Published private(set) var folder: URL
-    @Published private(set) var items: [Item] = []
-    @Published var selection: Set<String> = []
+    @Published private(set) var folder: URL { didSet { chosen = nil } }
+    @Published private(set) var items: [Item] = [] {
+        didSet {
+            tagCounts = FinderTags.counts(items.map(\.tags))
+            relist()
+        }
+    }
+    @Published var selection: Set<String> = [] { didSet { chosen = nil } }
     /// 8.17 (U08): tag chips over the list; items with any chosen tag show.
-    @Published var tagFilter: [String] = []
+    @Published var tagFilter: [String] = [] { didSet { relist() } }
     @Published private(set) var problem: String?
     /// 7.37 (F2): the folder is read off the main thread; true meanwhile.
     @Published private(set) var loading = false
     /// The folder `items` and `problem` belong to (nil before the first read).
-    @Published private(set) var listedFolder: URL?
+    @Published private(set) var listedFolder: URL? { didSet { chosen = nil } }
+
+    // 9.2 (re-review 10-14): worked out when something they come from changes.
+    // Every row that was drawn went through the whole folder for them.
+    /// 8.17 (U08): the rows the list shows — every item, or those with a chosen tag.
+    private(set) var visibleItems: [Item] = []
+    private(set) var tagCounts: [(tag: String, count: Int)] = []
+    private var chosen: Chosen?
+
+    private struct Chosen {
+        let urls: [URL]
+        var obstacle: (folder: URL, issue: FilesDualPanePlan.Obstacle?)?
+    }
+
+    private func relist() {
+        chosen = nil
+        visibleItems = tagFilter.isEmpty ? items : items.filter { item in
+            item.tags.contains { tag in tagFilter.contains { FinderTags.same($0, tag) } }
+        }
+    }
     /// Reads are numbered: only the newest one lands, so moving A → B → C
     /// ends with C's list, error and selection even when A answers last.
     private var request = 0
@@ -429,14 +463,6 @@ final class FilesPaneModel: ObservableObject {
         }
     }
 
-    /// 8.17 (U08): the rows the list shows — every item, or those with a chosen tag.
-    var visibleItems: [Item] {
-        guard !tagFilter.isEmpty else { return items }
-        return items.filter { item in item.tags.contains { tag in tagFilter.contains { FinderTags.same($0, tag) } } }
-    }
-
-    var tagCounts: [(tag: String, count: Int)] { FinderTags.counts(items.map(\.tags)) }
-
     func toggleTagFilter(_ tag: String) {
         if let index = tagFilter.firstIndex(where: { FinderTags.same($0, tag) }) { tagFilter.remove(at: index) }
         else { tagFilter.append(tag) }
@@ -448,8 +474,19 @@ final class FilesPaneModel: ObservableObject {
     }
 
     var selectedURLs: [URL] {
-        guard listedFolder == folder, !selection.isEmpty else { return [] }
-        return visibleItems.filter { selection.contains($0.id) }.map(\.url)
+        if let chosen { return chosen.urls }
+        let isListed = listedFolder == folder && !selection.isEmpty
+        let urls = isListed ? visibleItems.filter { selection.contains($0.id) }.map(\.url) : []
+        chosen = Chosen(urls: urls)
+        return urls
+    }
+
+    /// What keeps the selection from going to `destination`.
+    func obstacle(into destination: URL) -> FilesDualPanePlan.Obstacle? {
+        if let known = chosen?.obstacle, known.folder == destination { return known.issue }
+        let issue = FilesDualPanePlan.firstObstacle(selectedURLs, into: destination)
+        chosen?.obstacle = (destination, issue)
+        return issue
     }
 
     var singleSelection: Item? {
@@ -478,9 +515,28 @@ final class FilesPaneModel: ObservableObject {
     }
 }
 
-extension FilesPaneColumn {
-    /// Kind · size · age for a row's second line; a folder has no size.
-    static func meta(_ item: FilesPaneModel.Item) -> String {
+/// A row's icon, name and second line, drawn again when the item differs or
+/// a minute has passed, not at each change of the selection.
+private struct FilesPaneRowLabel: View {
+    let item: FilesPaneModel.Item
+    let minute: Int
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x2) {
+            // 7.37 (F2): the shared icon cache, not a lookup per redraw.
+            Image(nsImage: AOMIconCache.file(item.id))
+                .resizable().frame(width: AOMIcon.row + AOMSpace.x2, height: AOMIcon.row + AOMSpace.x2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                // Kind, size and age in one quiet line, as Finder's list does.
+                Text(meta).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+            }
+        }
+    }
+
+    /// Kind · size · age; a folder has no size.
+    private var meta: String {
         let kind = item.isFolder ? "Folder" : (item.url.pathExtension.isEmpty ? "File" : item.url.pathExtension.uppercased())
         var parts = [kind]
         if !item.isFolder { parts.append(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)) }
@@ -489,11 +545,45 @@ extension FilesPaneColumn {
     }
 }
 
-extension FilesPaneColumn {
-    /// Distinct from Copy/Move: no drag, transfer or preference write.
-    private func inspectButton(_ item: FilesPaneModel.Item) -> some View {
+/// A row's menu, worked out when it opens.
+private struct FilesPaneRowMenu: View {
+    let model: FilesPaneModel
+    let item: FilesPaneModel.Item
+    let destination: URL
+    let opposite: FilesPaneModel
+    let send: ([URL], URL, Bool) -> Bool
+
+    var body: some View {
+        let urls = model.urls(for: item)
+        let issue = FilesDualPanePlan.firstObstacle(urls, into: destination)
+        if item.isFolder, model.singleSelection == item {
+            FilesPaneInspectButton(model: model, item: item, destination: destination, opposite: opposite)
+            Divider()
+        }
+        if let issue { Text(issue.message) }
+        Button("Copy to Other Side") { _ = send(model.urls(for: item), destination, false) }
+            .disabled(urls.isEmpty || issue != nil)
+        Button("Move to Other Side") { _ = send(model.urls(for: item), destination, true) }
+            .disabled(urls.isEmpty || issue != nil)
+        Divider()
+        Button("Show in Finder") {
+            let current = model.urls(for: item)
+            if !current.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(current) }
+        }
+        .disabled(urls.isEmpty)
+    }
+}
+
+/// Distinct from Copy/Move: no drag, transfer or preference write.
+private struct FilesPaneInspectButton: View {
+    let model: FilesPaneModel
+    let item: FilesPaneModel.Item
+    let destination: URL
+    let opposite: FilesPaneModel
+
+    var body: some View {
         let side = model.side == "left" ? "Right" : "Left"
-        return Button("Open in \(side) Pane") {
+        Button("Open in \(side) Pane") {
             guard !FilesPageSamples.enabled else { return }
             model.inspect(item, in: opposite, expecting: destination)
         }
@@ -502,13 +592,15 @@ extension FilesPaneColumn {
         .help("Browse \(FolderRulesSafety.display(item.url)) without moving or copying anything")
         .accessibilityLabel("Open \(item.url.lastPathComponent) in the \(side.lowercased()) pane")
     }
+}
 
+extension FilesPaneColumn {
     /// The destination is part of the action, not just a name in another
     /// pane. Keep the full path available even with two identically named folders.
     @ViewBuilder private var selectionBar: some View {
         let chosen = model.selectedURLs
         if !chosen.isEmpty {
-            let issue = FilesDualPanePlan.firstObstacle(chosen, into: destination)
+            let issue = model.obstacle(into: destination)
             let path = FolderRulesSafety.display(destination)
             AOMDivider()
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
@@ -517,7 +609,7 @@ extension FilesPaneColumn {
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     Spacer(minLength: 0)
                     if let item = model.singleSelection, item.isFolder {
-                        inspectButton(item)
+                        FilesPaneInspectButton(model: model, item: item, destination: destination, opposite: opposite)
                     }
                     // 8.17 (U08): Finder tags for every selected item at once.
                     FilesTagsButton(urls: chosen) { model.reload() }
@@ -647,44 +739,18 @@ struct FilesPaneColumn: View {
     }
 
     private var rows: some View {
-        List(model.visibleItems, selection: $model.selection) { item in
-            HStack(spacing: AOMSpace.x2) {
-                // 7.37 (F2): the shared icon cache, not a lookup per redraw.
-                Image(nsImage: AOMIconCache.file(item.url.path))
-                    .resizable().frame(width: AOMIcon.row + AOMSpace.x2, height: AOMIcon.row + AOMSpace.x2)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                    // Kind, size and age in one quiet line, as Finder's list does.
-                    Text(Self.meta(item))
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+        let minute = Int(Date().timeIntervalSinceReferenceDate / 60)
+        return List(model.visibleItems, selection: $model.selection) { item in
+            FilesPaneRowLabel(item: item, minute: minute)
+                .tag(item.id)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { open(item) }
+                .accessibilityAction(named: "Open") { open(item) }
+                .modifier(FilesPaneRowDrag(model: model, item: item, scope: dragScope))
+                .modifier(FilesSpringFolderRow(item: item, model: model, spring: spring, send: send))
+                .contextMenu {
+                    FilesPaneRowMenu(model: model, item: item, destination: destination, opposite: opposite, send: send)
                 }
-            }
-            .tag(item.id)
-            .contentShape(Rectangle())
-            .onTapGesture(count: 2) { open(item) }
-            .accessibilityAction(named: "Open") { open(item) }
-            .modifier(FilesPaneRowDrag(model: model, item: item, scope: dragScope))
-            .modifier(FilesSpringFolderRow(item: item, model: model, spring: spring, send: send))
-            .contextMenu {
-                let urls = model.urls(for: item)
-                let issue = FilesDualPanePlan.firstObstacle(urls, into: destination)
-                if item.isFolder, model.singleSelection == item {
-                    inspectButton(item)
-                    Divider()
-                }
-                if let issue { Text(issue.message) }
-                Button("Copy to Other Side") { _ = send(model.urls(for: item), destination, false) }
-                    .disabled(urls.isEmpty || issue != nil)
-                Button("Move to Other Side") { _ = send(model.urls(for: item), destination, true) }
-                    .disabled(urls.isEmpty || issue != nil)
-                Divider()
-                Button("Show in Finder") {
-                    let current = model.urls(for: item)
-                    if !current.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(current) }
-                }
-                .disabled(urls.isEmpty)
-            }
         }
         .listStyle(.inset)
         .accessibilityLabel("Files in \(model.side) pane")
