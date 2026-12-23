@@ -290,12 +290,16 @@ public enum CleanupTools {
         guard values.isDirectory == true else {
             return Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
         }
+        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys), options: [],
+                                                              errorHandler: { _, _ in true }) else { return 0 }
         var total: Int64 = 0
-        let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys), options: [], errorHandler: { _, _ in true })
-        while let file = enumerator?.nextObject() as? URL {
-            let size = (try? file.resourceValues(forKeys: keys)).flatMap { $0.totalFileAllocatedSize ?? $0.fileAllocatedSize } ?? 0
-            total += Int64(size)
-        }
+        // 9.2 (re-review 12-10): a pool per item. The files' URLs and values
+        // stayed in memory until the whole folder was gone through.
+        var finished = false
+        while !finished { autoreleasepool {
+            guard let file = enumerator.nextObject() as? URL else { finished = true; return }
+            total += Int64((try? file.resourceValues(forKeys: keys)).flatMap { $0.totalFileAllocatedSize ?? $0.fileAllocatedSize } ?? 0)
+        } }
         return total
     }
 
@@ -470,7 +474,8 @@ public enum CleanupTools {
         while !finished { autoreleasepool {
             guard let url = enumerator.nextObject() as? URL else { finished = true; return }
             if isCancelled() { finished = true; return }
-            if url.standardizedFileURL.path == skipped { enumerator.skipDescendants(); return }
+            // 9.2 (re-review 12-24): its name first; a path was made for every item of the disk.
+            if url.lastPathComponent == "Library", url.standardizedFileURL.path == skipped { enumerator.skipDescendants(); return }
             guard let values = try? url.resourceValues(forKeys: keySet), values.isRegularFile == true else { return }
             let size = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
             if size >= minimumBytes {
