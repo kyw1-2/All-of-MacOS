@@ -65,4 +65,16 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertFalse(set.isDue(now: now.addingTimeInterval(60), because: .mounted("/Volumes/Disk"), destinationAvailable: true))
         XCTAssertTrue(set.isDue(now: now.addingTimeInterval(3_601), because: .mounted("/Volumes/Disk"), destinationAvailable: true))
     }
+
+    func testEveryDueBackupGetsItsTurn() {
+        let now = Date()
+        var failing = backup(.daily), old = backup(.daily), recent = backup(.weekly), fresh = backup(.daily)
+        failing.ended(.failed, at: now.addingTimeInterval(-3_601))
+        old.lastRun = now.addingTimeInterval(-3 * 86_400)
+        recent.lastRun = now.addingTimeInterval(-8 * 86_400)
+        fresh.lastRun = now.addingTimeInterval(-3_600)
+        let due = { (sets: [BackupSet]) in BackupModel.due(sets, because: .timer, now: now) { $0.id != recent.id } }
+        XCTAssertEqual(due([failing, old, fresh]), [failing.id, old.id])
+        XCTAssertEqual(due([old, failing, recent]), [failing.id, old.id], "one whose disk is away isn't asked for")
+    }
 }

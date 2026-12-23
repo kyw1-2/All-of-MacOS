@@ -594,12 +594,31 @@ final class BackupModel: ObservableObject {
     }
     private var didScheduleInitialCheck = false
 
+    /// The due sets that wait for the one that runs. 9.2: every due set gets
+    /// its turn. Only the first was run, and one that kept failing stayed the
+    /// first, so those after it never ran.
+    private var waiting: [UUID] = []
+
     func runDue(because occasion: BackupSet.Occasion, now: Date = Date()) {
-        guard running == nil else { return }
-        if let due = sets.first(where: { set in
-            set.isDue(now: now, because: occasion, destinationAvailable: BackupPlanner.isConnected(set.destination))
-        }) {
-            run(due.id)
+        let due = Self.due(sets, because: occasion, now: now) { BackupPlanner.isConnected($0.destination) }
+        waiting += due.filter { $0 != running && !waiting.contains($0) }
+        runNext()
+    }
+
+    /// Pure: the sets to run now, the one with the oldest backup first.
+    nonisolated static func due(_ sets: [BackupSet], because occasion: BackupSet.Occasion, now: Date,
+                                isConnected: (BackupSet) -> Bool) -> [UUID] {
+        sets.filter { set in set.isDue(now: now, because: occasion, destinationAvailable: isConnected(set)) }
+            .sorted { ($0.lastRun ?? .distantPast) < ($1.lastRun ?? .distantPast) }
+            .map(\.id)
+    }
+
+    private func runNext() {
+        while running == nil, !waiting.isEmpty {
+            let id = waiting.removeFirst()
+            // Its disk may be gone by the time it is its turn.
+            guard let set = sets.first(where: { $0.id == id }), BackupPlanner.isConnected(set.destination) else { continue }
+            run(id)
         }
     }
 
@@ -640,6 +659,7 @@ final class BackupModel: ObservableObject {
     private func finish(_ id: UUID, _ outcome: Result<BackupResult, Error>) {
         running = nil
         Self.cancelFlag.value = false
+        defer { runNext() }
         guard let index = sets.firstIndex(where: { $0.id == id }) else { return }
         switch outcome {
         case .success(let result):
