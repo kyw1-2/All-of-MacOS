@@ -209,6 +209,7 @@
 - Reading text from a picture in several scripts compares the readings once instead of twice.
 - The window that shows captured text is made when a text capture starts, not after every launch.
 - A key in the shelf doesn’t go through the whole history to find the one item that is selected.
+- While a paste stack is open, only ⌘V waits for AOM. Every key typed in any app did.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

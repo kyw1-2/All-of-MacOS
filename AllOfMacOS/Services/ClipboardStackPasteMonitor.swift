@@ -4,67 +4,46 @@ import AppKit
 /// A stack owns Cmd-V only while its floating session is open. A consuming event
 /// tap prevents the destination from reading the previous clipboard value before
 /// the next stack item has been written. Our injected events bypass every AOM tap.
+///
+/// 9.2: on the thread of AOM's other taps. Every key typed anywhere waited for
+/// AOM's main thread while a stack was open; only V with ⌘ does.
 @MainActor
 final class ClipboardStackPasteMonitor {
-    private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
-    private var swallowedV = false
+    private var tap: KeyTap?
     var onPaste: ((Bool) -> Bool)?
+
+    private static let v: UInt16 = 9
+    /// ⌘V with every other modifier: which one pastes plain text can be changed
+    /// while a stack is open.
+    nonisolated static let chords: Set<KeyTapChord> = {
+        let others: [CGEventFlags] = [.maskShift, .maskAlternate, .maskControl]
+        return Set((0..<8).map { bits in
+            let flags = others.indices.filter { bits & (1 << $0) != 0 }.reduce(CGEventFlags.maskCommand) { $0.union(others[$1]) }
+            return KeyTapChord(keyCode: 9, modifiers: flags.rawValue)
+        })
+    }()
 
     @discardableResult
     func start() -> Bool {
         guard tap == nil else { return true }
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return false }
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue | 1 << CGEventType.keyUp.rawValue)
-        tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
-            options: .defaultTap, eventsOfInterest: mask,
-            callback: { _, type, event, context in
-                guard let context else { return Unmanaged.passUnretained(event) }
-                let owner = Unmanaged<ClipboardStackPasteMonitor>.fromOpaque(context).takeUnretainedValue()
-                return MainActor.assumeIsolated {
-                    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                        owner.swallowedV = false
-                        if let tap = owner.tap { CGEvent.tapEnable(tap: tap, enable: true) }
-                        return Unmanaged.passUnretained(event)
-                    }
-                    guard event.getIntegerValueField(.eventSourceUserData) != SyntheticInput.selfTag,
-                          event.getIntegerValueField(.keyboardEventKeycode) == 9 else {
-                        return Unmanaged.passUnretained(event)
-                    }
-                    if type == .keyUp, owner.swallowedV {
-                        owner.swallowedV = false
-                        return nil
-                    }
-                    let modifiers = NSEvent.ModifierFlags(rawValue: UInt(event.flags.rawValue)).intersection([.command, .option, .control, .shift])
-                    let allowed = NSEvent.ModifierFlags.command.union(ClipboardPreferences.shared.plainModifier.flags)
-                    guard type == .keyDown, !KeyboardMonitor.isRecordingShortcut,
-                          modifiers.contains(.command), modifiers.subtracting(allowed).isEmpty else {
-                        return Unmanaged.passUnretained(event)
-                    }
-                    if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
-                        return owner.swallowedV ? nil : Unmanaged.passUnretained(event)
-                    }
-                    guard owner.onPaste?(ClipboardPreferences.shared.isPlain(modifiers)) == true else {
-                        return Unmanaged.passUnretained(event)
-                    }
-                    owner.swallowedV = true
-                    return nil
-                }
-            }, userInfo: Unmanaged.passUnretained(self).toOpaque())
-        guard let tap else { return false }
-        source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        guard let source else { CFMachPortInvalidate(tap); self.tap = nil; return false }
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        return true
+        tap = KeyTap(plan: KeyTapPlan(bound: Self.chords), ignoring: SyntheticInput.selfTag, followsTyping: { false },
+                     judge: { Self.chords.contains(KeyTapChord($0)) ? .ask : .theirs },
+                     answer: { [weak self] key in MainActor.assumeIsolated { self?.takes(key) ?? false } }, lost: {})
+        return tap != nil
+    }
+
+    private func takes(_ key: KeyTapKey) -> Bool {
+        guard key.standing == .asked, key.kind == .down, key.keyCode == Self.v, !KeyboardMonitor.isRecordingShortcut else { return false }
+        let modifiers = NSEvent.ModifierFlags(rawValue: UInt(key.flags.rawValue)).intersection([.command, .option, .control, .shift])
+        let allowed = NSEvent.ModifierFlags.command.union(ClipboardPreferences.shared.plainModifier.flags)
+        guard modifiers.contains(.command), modifiers.subtracting(allowed).isEmpty else { return false }
+        return onPaste?(ClipboardPreferences.shared.isPlain(modifiers)) == true
     }
 
     func stop() {
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
-        source = nil
+        tap?.invalidate()
         tap = nil
-        swallowedV = false
     }
 
     static func isFrontmost(_ target: NSRunningApplication) -> Bool {

@@ -80,4 +80,16 @@ final class AOM92ClipboardPictureTests: XCTestCase {
         XCTAssertEqual(TextRecognitionFusion.fuse(passes, slots: slots, regionHints: [(disputed[0], "한국어")]).map(\.text),
                        ["한국어", "Below"])
     }
+
+    /// 9.2: with a paste stack open only V with ⌘ waits for AOM.
+    func testAPasteStackAsksAboutPastesOnly() {
+        let plan = KeyTapPlan(bound: ClipboardStackPasteMonitor.chords)
+        func key(_ code: UInt16, _ flags: CGEventFlags = []) -> KeyTapKey { KeyTapKey(kind: .down, keyCode: code, flags: flags, text: "v") }
+        XCTAssertEqual(plan.route(key(9, .maskCommand)), .judge)
+        XCTAssertEqual(plan.route(key(9, [.maskCommand, .maskShift])), .judge)
+        XCTAssertEqual(plan.route(key(9)), .pass, "typing a v")
+        XCTAssertEqual(plan.route(key(9, .maskControl)), .pass)
+        XCTAssertEqual(plan.route(key(0, .maskCommand)), .pass)
+        XCTAssertEqual(ClipboardStackPasteMonitor.chords.count, 8)
+    }
 }
