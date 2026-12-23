@@ -1,5 +1,4 @@
 import Foundation
-import IOKit
 
 /// 6.10: AlDente's power flow and health from the AppleSmartBattery registry
 /// entry — reading is allowed for any user (writing is gated on macOS 27).
@@ -49,16 +48,6 @@ public struct BatteryTelemetry: Equatable {
             }
         }
         return t
-    }
-
-    public static func read() -> BatteryTelemetry? {
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
-        guard service != 0 else { return nil }
-        defer { IOObjectRelease(service) }
-        var properties: Unmanaged<CFMutableDictionary>?
-        guard IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
-              let dictionary = properties?.takeRetainedValue() as? [String: Any] else { return nil }
-        return from(dictionary)
     }
 
     /// The level "Hold Here" asks macOS for: the current one rounded up to

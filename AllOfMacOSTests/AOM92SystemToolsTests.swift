@@ -83,4 +83,27 @@ final class AOM92SystemToolsTests: XCTestCase {
         let entries = try PropertyListDecoder().decode([String: SMCWriteSession.Entry].self, from: Data(contentsOf: journal))
         XCTAssertTrue(entries.isEmpty)
     }
+
+    /// 12-15, 12-32: a hardware reading brings only what it is for and leaves the rest as it was.
+    func testAHardwareReadingBringsOnlyWhatItIsFor() {
+        let battery = HardwareReader().sample(sensors: false, battery: [
+            "CurrentCapacity": 80, "MaxCapacity": 100, "Temperature": 3_050, "Voltage": 12_000,
+            "InstantAmperage": NSNumber(value: UInt64(bitPattern: -500)), "ExternalConnected": true, "IsCharging": false,
+        ])
+        XCTAssertTrue(battery.sensors.isEmpty)
+        XCTAssertNil(battery.fanCount)
+        XCTAssertEqual(battery.batteryPercent, 80)
+        XCTAssertEqual(battery.batteryTemperature, 30.5)
+        XCTAssertEqual(battery.batteryWatts, -6)
+        XCTAssertTrue(battery.onAC)
+        var last = HardwareSample()
+        last.sensors = [.init(id: "Tp09", name: "CPU sensor", value: 50, unit: "°C")]
+        last.fanCount = 0
+        last.batteryPercent = 70
+        let whole = battery.completed(from: last, having: [.battery, .limit])
+        XCTAssertEqual(whole.sensors, last.sensors)
+        XCTAssertEqual(whole.fanCount, 0)
+        XCTAssertEqual(whole.batteryPercent, 80)
+        XCTAssertEqual(HardwareSample().completed(from: last, having: .sensors).batteryPercent, 70)
+    }
 }

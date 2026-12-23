@@ -70,7 +70,10 @@ final class SensorHistory: ObservableObject {
     func refresh() {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
         let model = HardwareCareModel.shared
-        model.onRead = { [weak self] sample, power in self?.record(sample, power: power) }
+        model.onRead = { [weak self] sample, power, parts in
+            // The page's graphs and the alerts need the sensors; the battery alone is for others.
+            if parts.contains([.sensors, .battery]) { self?.record(sample, power: power) }
+        }
         let visible = metric != .off
         if visible, menuItem == nil {
             menuItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -80,7 +83,7 @@ final class SensorHistory: ObservableObject {
         }
         let needed = visible || alerts
         if needed, timer == nil {
-            let timer = Timer(timeInterval: alerts ? 8 : 30, repeats: true) { _ in HardwareCareModel.shared.refreshBattery() }
+            let timer = Timer(timeInterval: alerts ? 8 : 30, repeats: true) { _ in HardwareCareModel.shared.read([.sensors, .battery]) }
             timer.tolerance = 1
             self.timer = timer
             RunLoop.main.add(timer, forMode: .common)
@@ -100,7 +103,7 @@ final class SensorHistory: ObservableObject {
         lastAlertSettings = next
         lastMenuUpdate = .distantPast
         updateMenu(entries.last)
-        if needed { model.refreshBattery() }
+        if needed { model.read([.sensors, .battery]) }
     }
 
     func stop() {

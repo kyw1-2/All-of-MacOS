@@ -41,7 +41,8 @@ final class HardwareCareModel: ObservableObject {
         return curve
     }
 
-    var onRead: ((HardwareSample, BatteryTelemetry?) -> Void)?
+    /// Told each reading with what it holds.
+    var onRead: ((HardwareSample, BatteryTelemetry?, Part) -> Void)?
     static let topUpKey = "AOMBatteryTopUpRestore"
 
     private let worker = DispatchQueue(label: "com.kyw.allofmacos.hardware.read", qos: .utility)
@@ -54,6 +55,8 @@ final class HardwareCareModel: ObservableObject {
     private var lease: Timer?
     private var demand = 0
     private var samplingInFlight = false
+    private var reading: Part = []
+    private var asked: Part = []
     private var generation = 0
     private var timeout: DispatchWorkItem?
     private var terminating = false
@@ -82,40 +85,76 @@ final class HardwareCareModel: ObservableObject {
         if demand == 0 { sampling?.invalidate(); sampling = nil }
     }
 
-    private func sampleNow() {
-        guard !terminating, !samplingInFlight else { return }
+    /// What a reading is for. 9.2 (re-review 12-15): the percentage in the
+    /// menu bar read every sensor and asked macOS for its charge limit.
+    struct Part: OptionSet {
+        let rawValue: Int
+        /// The SMC: temperatures, watts and fans.
+        static let sensors = Part(rawValue: 1)
+        /// The battery's entry in the IO registry.
+        static let battery = Part(rawValue: 2)
+        /// macOS's charge limit, asked of its service.
+        static let limit = Part(rawValue: 4)
+        static let all: Part = [.sensors, .battery, .limit]
+    }
+
+    private func sampleNow(_ wished: Part = .all) {
+        guard !terminating else { return }
+        // An open card shows all of it.
+        let parts = demand > 0 ? .all : wished
+        // What a reading under way doesn't bring is read right after it.
+        guard !samplingInFlight else { asked.formUnion(parts.subtracting(reading)); return }
         samplingInFlight = true
+        reading = parts
         worker.async {
-            let snapshot = self.reader.sample()
-            let telemetry = BatteryTelemetry.read()
-            if !self.nativeChecked { self.native = NativeChargeLimit(); self.nativeChecked = true }
-            var text = "Native charge limit unavailable; optional helper required"
-            var current: NativeChargeLimit.State?
-            if let native = self.native {
-                do {
-                    current = try native.state()
-                    text = current!.enabled ? "macOS charge limit: \(current!.percent)%" : "macOS native charge limit available"
-                } catch { text = error.localizedDescription }
-            }
+            let registry = parts.contains(.battery) ? BatteryRegistry.read() : nil
+            let snapshot = self.reader.sample(sensors: parts.contains(.sensors), battery: registry)
+            let telemetry = registry.map(BatteryTelemetry.from)
+            let limit = parts.contains(.limit) ? self.readLimit() : nil
             DispatchQueue.main.async {
                 self.samplingInFlight = false
                 guard !self.terminating else { return }
-                if self.sample != snapshot { self.sample = snapshot }
-                if self.nativeStatus != text { self.nativeStatus = text }
-                if self.power != telemetry { self.power = telemetry }
-                let available = self.native != nil
-                if self.nativeAvailable != available { self.nativeAvailable = available }
-                if let current {
-                    let limit = current.enabled ? current.percent : nil
-                    if self.nativeLimit != limit { self.nativeLimit = limit }
-                }
-                self.onRead?(snapshot, telemetry)
-                self.followUp(telemetry)
-                if !self.busy, self.helperBattery == .off {
-                    let next: BatteryCareMode = current?.enabled == true && current?.percent == 80 ? .limit80 : .off
-                    if self.battery != next { self.battery = next }
-                }
+                let next = snapshot.completed(from: self.sample, having: parts)
+                if self.sample != next { self.sample = next }
+                if parts.contains(.battery), self.power != telemetry { self.power = telemetry }
+                if let limit { self.show(limit) }
+                self.onRead?(snapshot, telemetry, parts)
+                if parts.contains(.battery) { self.followUp(telemetry) }
+                guard !self.asked.isEmpty else { return }
+                let rest = self.asked
+                self.asked = []
+                self.sampleNow(rest)
             }
+        }
+    }
+
+    private struct LimitReading {
+        let text: String
+        let state: NativeChargeLimit.State?
+        let isAvailable: Bool
+    }
+
+    /// On the worker queue.
+    private func readLimit() -> LimitReading {
+        if !nativeChecked { native = NativeChargeLimit(); nativeChecked = true }
+        guard let native else { return LimitReading(text: "Native charge limit unavailable; optional helper required", state: nil, isAvailable: false) }
+        do {
+            let state = try native.state()
+            return LimitReading(text: state.enabled ? "macOS charge limit: \(state.percent)%" : "macOS native charge limit available",
+                                state: state, isAvailable: true)
+        } catch { return LimitReading(text: error.localizedDescription, state: nil, isAvailable: true) }
+    }
+
+    private func show(_ reading: LimitReading) {
+        if nativeStatus != reading.text { nativeStatus = reading.text }
+        if nativeAvailable != reading.isAvailable { nativeAvailable = reading.isAvailable }
+        if let state = reading.state {
+            let limit = state.enabled ? state.percent : nil
+            if nativeLimit != limit { nativeLimit = limit }
+        }
+        if !busy, helperBattery == .off {
+            let next: BatteryCareMode = reading.state?.enabled == true && reading.state?.percent == 80 ? .limit80 : .off
+            if battery != next { battery = next }
         }
     }
 
@@ -237,10 +276,12 @@ final class HardwareCareModel: ObservableObject {
 
     // MARK: 6.10 battery controls
 
-    /// One read now (menu bar panel, launcher), whether or not the page shows.
-    func refreshBattery() {
+    /// The battery and its limit now (menu bar, launcher), whether or not the page shows.
+    func refreshBattery() { read([.battery, .limit]) }
+
+    func read(_ parts: Part) {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
-        sampleNow()
+        sampleNow(parts)
     }
 
     /// Top Up ends at 100 % or when the adapter goes; Discharge ends at its target.
@@ -309,7 +350,7 @@ final class HardwareCareModel: ObservableObject {
                 done?(self.message)
                 // What was refused changed nothing. 9.2: reading again at once
                 // had a refused restore asked for again without a pause.
-                if case .success = result { self.sampleNow() }
+                if case .success = result { self.sampleNow([.battery, .limit]) }
             }
         }
     }
@@ -359,12 +400,12 @@ final class HardwareCareModel: ObservableObject {
         let needed = Self.needsBackgroundWatch(topUpRestore: topUpRestore, dischargeTarget: dischargeTarget,
                                                terminating: terminating)
         if needed, powerSource == nil {
-            powerSource = AOMPowerSourceMonitor.shared.add { [weak self] in self?.sampleNow() } // 7.27: shared
-            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.sampleNow() }
+            powerSource = AOMPowerSourceMonitor.shared.add { [weak self] in self?.sampleNow(.battery) } // 7.27: shared
+            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.sampleNow(.battery) }
             timer.tolerance = 10
             backgroundTimer = timer
             RunLoop.main.add(timer, forMode: .common)
-            sampleNow()
+            sampleNow(.battery)
         } else if !needed, powerSource != nil || backgroundTimer != nil {
             AOMPowerSourceMonitor.shared.remove(powerSource)
             powerSource = nil
@@ -387,7 +428,7 @@ final class HardwareCareModel: ObservableObject {
             self.updateBackgroundWatch()
             if success { self.message = "Discharging to \(target)%: the adapter is cut; it comes back at \(target)%, on sleep, or if AOM quits" }
             done?(self.message)
-            self.sampleNow()
+            self.sampleNow([.battery, .limit])
         }
     }
 
@@ -399,7 +440,7 @@ final class HardwareCareModel: ObservableObject {
         configureHelper(battery: .off, fan: fan) { _ in
             self.message = reached.map { "Reached \($0)%; the adapter is back" } ?? "Discharge stopped; the adapter is back"
             done?(self.message)
-            self.sampleNow()
+            self.sampleNow([.battery, .limit])
         }
     }
 
@@ -565,5 +606,25 @@ struct ChargeLimitRetry: Equatable {
         waitsUntil = now.addingTimeInterval(Self.waits[refusals])
         refusals += 1
         return true
+    }
+}
+
+extension HardwareSample {
+    /// This reading with what it left out taken from the one before.
+    func completed(from last: HardwareSample, having parts: HardwareCareModel.Part) -> HardwareSample {
+        var whole = self
+        if !parts.contains(.sensors) {
+            whole.sensors = last.sensors
+            whole.fans = last.fans
+            whole.fanCount = last.fanCount
+        }
+        if !parts.contains(.battery) {
+            whole.batteryPercent = last.batteryPercent
+            whole.batteryTemperature = last.batteryTemperature
+            whole.batteryWatts = last.batteryWatts
+            whole.onAC = last.onAC
+            whole.charging = last.charging
+        }
+        return whole
     }
 }

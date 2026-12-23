@@ -362,6 +362,7 @@
 - The Bluetooth Batteries window asks for the microphones when one comes or goes, not each time it is drawn, and a microphone that is kept but unplugged reads "Not connected" instead of nothing.
 - Keep Awake looks at the battery and the displays only while its display rule is on or a session can end by the battery; it did at every change of the battery.
 - The hardware helper writes its safety journal when it takes a fan or gives it back, not again every five seconds while Quiet rests.
+- The battery's percentage in the menu bar reads the battery only. It read every temperature sensor and fan too, asked macOS for the charge limit each time, and copied the whole of the battery's record twice.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
