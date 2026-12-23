@@ -14,8 +14,11 @@ final class TextActionsPreferences: ObservableObject {
         didSet {
             guard settings != oldValue, !reloading, let defaults else { return }
             settings.save(to: defaults)
+            stored = defaults.data(forKey: TextActionsSettings.defaultsKey)
         }
     }
+    /// What they were read from, or saved as.
+    private var stored: Data?
 
     private let defaults: UserDefaults?
     private var reloading = false
@@ -23,6 +26,7 @@ final class TextActionsPreferences: ObservableObject {
 
     init(defaults: UserDefaults? = (PresetManager.isRunningTests || PresetManager.isUIPreview) ? nil : .standard) {
         self.defaults = defaults
+        stored = defaults?.data(forKey: TextActionsSettings.defaultsKey)
         settings = defaults.map(TextActionsSettings.load(from:)) ?? TextActionsSettings()
         // Reset Preferences and a restored backup rewrite the stored value.
         observer = NotificationCenter.default.addObserver(forName: .aomSettingChanged, object: nil, queue: .main) { [weak self] _ in
@@ -32,10 +36,14 @@ final class TextActionsPreferences: ObservableObject {
 
     func reload() {
         guard let defaults else { return }
-        let stored = TextActionsSettings.load(from: defaults)
-        guard stored != settings else { return }
+        // Told of every setting in AOM; these are read only when they changed.
+        let data = defaults.data(forKey: TextActionsSettings.defaultsKey)
+        guard data != stored else { return }
+        stored = data
+        let next = TextActionsSettings.load(from: defaults)
+        guard next != settings else { return }
         reloading = true
-        settings = stored
+        settings = next
         reloading = false
     }
 }

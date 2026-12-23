@@ -65,11 +65,10 @@ struct TextActionsAppList: View {
         add(panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier })
     }
 
+    /// Kept once found (9.2): the filter looked every app up again at each letter.
     static func name(_ bundleID: String) -> String {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-        }
-        return knownNames[bundleID.lowercased()] ?? bundleID
+        let name = AOMAppDisplayName.name(bundleID)
+        return name == bundleID ? knownNames[bundleID.lowercased()] ?? bundleID : name
     }
 
     /// Names for the default list when the app is not installed here.

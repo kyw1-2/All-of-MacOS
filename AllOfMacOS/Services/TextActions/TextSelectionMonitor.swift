@@ -89,7 +89,7 @@ final class TextSelectionMonitor {
         switch event.type {
         case .leftMouseDown:
             downPoint = point
-            downDragCount = NSPasteboard(name: .drag).changeCount
+            if options.drag { downDragCount = NSPasteboard(name: .drag).changeCount }
             onMouseDown?(point, event.clickCount)
         case .leftMouseUp:
             guard let start = downPoint else { return }
@@ -106,11 +106,12 @@ final class TextSelectionMonitor {
 
     /// Which selection a mouse-up ended, if any. ⌘-click opens links and
     /// ⌃-click is a right click; a drag and drop (files, moved text) writes
-    /// the drag pasteboard; a plain click selects nothing.
-    static func gesture(clickCount: Int, distance: CGFloat, flags: NSEvent.ModifierFlags, dragged: Bool,
+    /// the drag pasteboard, which only a drag has to be asked about; a plain
+    /// click selects nothing.
+    static func gesture(clickCount: Int, distance: CGFloat, flags: NSEvent.ModifierFlags, dragged: @autoclosure () -> Bool,
                         options: Options) -> Gesture.Kind? {
-        guard !flags.contains(.command), !flags.contains(.control), !dragged else { return nil }
-        if distance >= dragThreshold { return options.drag ? .drag : nil }
+        guard !flags.contains(.command), !flags.contains(.control) else { return nil }
+        if distance >= dragThreshold { return options.drag && !dragged() ? .drag : nil }
         if clickCount >= 3 { return options.clicks ? .tripleClick : nil }
         if clickCount == 2 { return options.clicks ? .doubleClick : nil }
         if flags.contains(.shift) { return options.drag ? .shiftClick : nil }

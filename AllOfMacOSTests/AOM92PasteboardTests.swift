@@ -1,5 +1,7 @@
 import AppKit
+import Combine
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 9.2 (re-review 04-5, 14-3): what Text Actions did to the clipboard on the
@@ -60,5 +62,39 @@ final class AOM92PasteboardTests: XCTestCase {
             XCTAssertFalse(TextActionsGate.isControl(role: role, inPage: false), role)
         }
         XCTAssertFalse(TextActionsGate.isControl(role: nil, inPage: false))
+    }
+
+    func testOnlyADragAsksForTheDragPasteboard() {
+        var asked = 0
+        func gesture(_ clicks: Int, _ distance: CGFloat, dragged: Bool = false,
+                     _ options: TextSelectionMonitor.Options = .init(drag: true, clicks: true)) -> TextSelectionMonitor.Gesture.Kind? {
+            TextSelectionMonitor.gesture(clickCount: clicks, distance: distance, flags: [], dragged: { asked += 1; return dragged }(),
+                                         options: options)
+        }
+        XCTAssertNil(gesture(1, 0))
+        XCTAssertEqual(gesture(2, 1), .doubleClick)
+        XCTAssertNil(gesture(1, 200, .init(drag: false, clicks: true)))
+        XCTAssertEqual(asked, 0)
+        XCTAssertEqual(gesture(1, 200), .drag)
+        XCTAssertNil(gesture(1, 200, dragged: true), "a file was dragged")
+        XCTAssertEqual(asked, 2)
+    }
+
+    func testTextActionsSettingsAreReadAgainOnlyWhenTheyChanged() throws {
+        let suite = "AOM92TextActions-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = TextActionsPreferences(defaults: defaults)
+        var told = 0
+        let watch = preferences.$settings.dropFirst().sink { _ in told += 1 }
+        defer { watch.cancel() }
+        preferences.settings.isOn.toggle()
+        let saved = preferences.settings
+        preferences.reload()
+        XCTAssertEqual(told, 1)
+        XCTAssertEqual(TextActionsPreferences(defaults: defaults).settings, saved)
+        defaults.removeObject(forKey: TextActionsSettings.defaultsKey)
+        preferences.reload()
+        XCTAssertEqual(preferences.settings, TextActionsSettings(), "Reset Preferences")
     }
 }
