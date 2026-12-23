@@ -163,4 +163,17 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertEqual(scan.root.children.first?.modified, changed)
         XCTAssertEqual(StorageColoring.age(of: scan.root.children.first?.modified), .older)
     }
+
+    /// 12-30: macOS's store tells of network services, and tells nothing after stop.
+    func testNetworkServicesAreWatched() throws {
+        let watch = try XCTUnwrap(NetworkServiceWatch { XCTFail("nothing may be told after stop") })
+        watch.stop()
+        watch.stop()
+        for key in NetworkServiceWatch.keys {
+            let pattern = try NSRegularExpression(pattern: "^" + key + "$")
+            let path = "State:/Network/Service/FB2D4BFB-7674-4BF8-8B57-98D4E7E5C8FA/VPN"
+            let hits = pattern.numberOfMatches(in: path, range: NSRange(path.startIndex..., in: path))
+            XCTAssertEqual(hits, key.hasPrefix("State:") ? 1 : 0)
+        }
+    }
 }

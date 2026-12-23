@@ -3,9 +3,10 @@ import AppKit
 import SwiftUI
 
 /// VPN state for the System Tools tiles and the VPN sheet. The VPN list
-/// comes from `scutil --nc list` (fast, local); Tailscale's CLI is asked at
-/// most every 20 s for the tiles and every 4 s while the sheet is open.
-/// Nothing runs while neither is on screen.
+/// comes from `scutil --nc list` (fast, local), read again when macOS tells of
+/// a change; Tailscale's CLI is asked then too, and at most every 20 s for the
+/// tiles and every 10 s while the sheet is open. Nothing runs while neither
+/// is on screen.
 @MainActor
 final class VPNModel: ObservableObject {
     static let shared = VPNModel()
@@ -20,29 +21,45 @@ final class VPNModel: ObservableObject {
     let toasts = AOMToastModel()
 
     private var reading = false
+    private var readsAgain = false
     private var readingTailscale = false
     private var lastTailscaleRead: TimeInterval = -.infinity
     private var timer: Timer?
+    private var watch: NetworkServiceWatch?
+    private var told: DispatchWorkItem?
 
-    var hasTailscale: Bool { VPNTools.tailscaleExecutable() != nil }
-    var openVPNURL: URL? { VPNTools.openVPNConnectURL() }
+    /// Looked for when a VPN screen opens (9.2, re-review 12-30): each drawing
+    /// asked the disk and Launch Services for them.
+    @Published private(set) var hasTailscale = false
+    @Published private(set) var openVPNURL: URL?
+
+    private func findApps() {
+        let tailscale = VPNTools.tailscaleExecutable() != nil, openVPN = VPNTools.openVPNConnectURL()
+        if hasTailscale != tailscale { hasTailscale = tailscale }
+        if openVPNURL != openVPN { openVPNURL = openVPN }
+    }
 
     func present() {
+        findApps()
         isPresented = true
         refresh()
         refreshTailscale(force: true)
     }
 
-    /// The sheet's live state, every 2 s while it is open.
+    /// The live state while the sheet is open: macOS tells of a change (9.2,
+    /// re-review 12-30; scutil ran every 2 s). The slow look is for what
+    /// nothing tells: an exit node, a login.
     func startLive() {
         guard timer == nil else { return }
-        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+        findApps()
+        watch = NetworkServiceWatch { [weak self] in MainActor.assumeIsolated { self?.networkChanged() } }
+        let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.refresh()
-                self?.refreshTailscale(force: false, interval: 4)
+                self?.refreshTailscale(force: false, interval: 9)
             }
         }
-        timer.tolerance = 0.5
+        timer.tolerance = 2
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -50,6 +67,23 @@ final class VPNModel: ObservableObject {
     func stopLive() {
         timer?.invalidate()
         timer = nil
+        told?.cancel()
+        told = nil
+        watch?.stop()
+        watch = nil
+    }
+
+    /// One connection changes several entries at once: read when they rest.
+    private func networkChanged() {
+        told?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.refresh()
+                self?.refreshTailscale(force: true)
+            }
+        }
+        told = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
 
     /// Called with the page's throttled slow refresh while it is visible.
@@ -59,16 +93,21 @@ final class VPNModel: ObservableObject {
     }
 
     func refresh() {
-        guard !reading else { return }
+        // A change that comes during a read is read after it.
+        guard !reading else { readsAgain = true; return }
         reading = true
         Task.detached(priority: .utility) {
             let output = try? SystemToolsCommand.run(VPNTools.scutil.path, VPNTools.listArguments())
             let list = output.map { VPNTools.parseServiceList($0.stdout) }
             await MainActor.run {
                 self.reading = false
-                guard let list else { return }
-                if list != self.services { self.services = list }
-                if self.lastServices != list { self.lastServices = list }
+                if let list {
+                    if list != self.services { self.services = list }
+                    if self.lastServices != list { self.lastServices = list }
+                }
+                guard self.readsAgain else { return }
+                self.readsAgain = false
+                self.refresh()
             }
         }
     }

@@ -368,6 +368,7 @@
 - Measuring a large folder in Free Up Space no longer holds every file of it in memory, and the search for large files compares names before paths.
 - The storage map adds up files too small to show without making an entry for each, and reads each name once.
 - The storage rings are worked out once for a folder, not again for each segment the pointer crosses, and By Age colors files by the date the scan read instead of asking the disk while drawing.
+- The VPN window hears from macOS when a connection changes. It ran a command every 2 seconds while it was open, asked Tailscale every 4, and looked for the Tailscale and OpenVPN apps with every drawing.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
