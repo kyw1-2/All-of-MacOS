@@ -73,10 +73,34 @@ final class AOMTimers: ObservableObject {
         NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
 
+    /// The clock the alarm counts on stands still while the Mac sleeps, and
+    /// setting the Mac's clock moves the end: the alarm is set anew after
+    /// either. 9.2: a timer rang as much later as the Mac had slept.
+    private var clockObservers: [(NotificationCenter, NSObjectProtocol)] = []
+
+    private func followClock(_ follows: Bool) {
+        guard follows == clockObservers.isEmpty else { return }
+        for (center, token) in clockObservers { center.removeObserver(token) }
+        clockObservers = []
+        guard follows else { return }
+        for (center, name) in [(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification), (.default, .NSSystemClockDidChange)] {
+            clockObservers.append((center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.clockMoved() }
+            }))
+        }
+    }
+
+    func clockMoved(now: Date = Date()) {
+        if timers.contains(where: { $0.isDone(at: now) }) { ring(now: now) } else { schedule() }
+    }
+
     private func schedule() {
         alarm?.invalidate()
         alarm = nil
-        guard !PresetManager.isRunningTests, let end = timers.compactMap(\.end).min() else { return }
+        guard !PresetManager.isRunningTests else { return }
+        let end = timers.compactMap(\.end).min()
+        followClock(end != nil)
+        guard let end else { return }
         let timer = Timer(fire: end, interval: 0, repeats: false) { _ in
             MainActor.assumeIsolated { AOMTimers.shared.ring() }
         }

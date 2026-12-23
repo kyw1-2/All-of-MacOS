@@ -3,6 +3,7 @@
 **Today**
 
 - A class, an event, a Focus round, a recording, an automation, a D-day and a waiting agent have one color each, on the board, in The Day and in the panel's day alike. A class was orange in one and blue in the next, an automation amber or grey.
+- A timer rings on time when the Mac slept meanwhile. It rang as much later as the Mac had slept.
 
 **Menu bar panel**
 

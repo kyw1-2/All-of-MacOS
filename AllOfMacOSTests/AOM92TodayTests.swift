@@ -22,4 +22,18 @@ final class AOM92TodayTests: XCTestCase {
         XCTAssertNotEqual(first, MeetingAlerts.Standing(event: standup, now: now, hasOwnItem: true))
         XCTAssertEqual(MeetingAlerts.Standing(event: nil, now: now), MeetingAlerts.Standing(event: nil, now: now.addingTimeInterval(900)))
     }
+
+    func testATimerThatEndedWhileTheMacSleptRingsAtTheWake() throws {
+        let suite = "AOM92Today-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let center = AOMTimers(defaults: defaults), now = Date()
+        center.start(seconds: 60, label: "Tea", now: now)
+        center.start(seconds: 600, label: "Rice", now: now)
+        center.clockMoved(now: now.addingTimeInterval(30))
+        XCTAssertEqual(center.timers.count, 2)
+        center.clockMoved(now: now.addingTimeInterval(300))
+        XCTAssertEqual(center.done.map(\.label), ["Tea"])
+        XCTAssertEqual(center.timers.map(\.label), ["Rice"])
+    }
 }
