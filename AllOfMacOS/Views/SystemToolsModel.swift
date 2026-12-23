@@ -288,30 +288,46 @@ final class SystemToolsModel: ObservableObject {
 
     // MARK: - States
 
+    private var statesReading: Task<Void, Never>?
+
+    /// 9.2: what macOS has to be asked for is asked off the main thread, each
+    /// preference file once. One reading waited for about 14 of them there.
     func refreshStates() {
         guard isVisible else { return }
         lastStatesRefresh = ProcessInfo.processInfo.systemUptime
+        statesReading?.cancel()
+        let preferences = preferences
+        statesReading = Task { [weak self] in
+            let system = await Task.detached(priority: .userInitiated) { Self.systemStates(preferences) }.value
+            guard let self, !Task.isCancelled else { return }
+            let next = system.merging(self.ownStates()) { _, own in own }
+            if next != self.states { self.states = next }
+        }
+    }
+
+    /// What macOS says about itself.
+    private nonisolated static func systemStates(_ store: SystemPreferenceStore) -> [SystemToolID: SystemToolState] {
         let interval = AOMPerformance.begin("SystemTools.refresh")
         defer { AOMPerformance.end("SystemTools.refresh", interval) }
+        let tweaks: [(SystemToolID, SystemTweak)] = [(.extensions, .showAllExtensions), (.pathbar, .pathBar), (.statusbar, .statusBar),
+                                                     (.posixtitle, .fullPathInTitle), (.dockactive, .dockActiveAppsOnly),
+                                                     (.dockdelay, .dockInstantAutoHide), (.dockrecents, .dockRecentApps),
+                                                     (.shotshadow, .screenshotShadows)]
+        let preferences = store.broughtUpToDate([CFPreferenceStore.globalDomain, SystemTweak.finder, SystemTweak.dock,
+                                                 SystemTweak.screenshotFormat.domain, SystemTweak.screenshotFolder.domain]
+                                                + tweaks.map(\.1.domain))
         var next: [SystemToolID: SystemToolState] = [:]
         let style = preferences.value("AppleInterfaceStyle", domain: CFPreferenceStore.globalDomain) as? String
         next[.darkMode] = SystemToolState(style?.caseInsensitiveCompare("Dark") == .orderedSame)
-        let awake = KeepAwakeService.shared
-        next[.keepAwake] = awake.isActive ? .on(awake.origin == .externalDisplay ? "Display connected" : awake.endsAt.map { "Until " + $0.formatted(date: .omitted, time: .shortened) } ?? "On") : .off()
         let finder = UserDefaults(suiteName: SystemTweak.finder)
         next[.hidden] = SystemToolState(MacMagicSystemToolService.finderFlag("AppleShowAllFiles", in: finder, default: false))
         next[.desktop] = SystemToolState(MacMagicSystemToolService.finderFlag("CreateDesktop", in: finder, default: true))
         next[.dockAutoHide] = SystemToolState(SystemTweak.bool(preferences.value("autohide", domain: SystemTweak.dock)) ?? false)
         next[.hideMenuBar] = SystemToolState(SystemTweak.bool(preferences.value("_HIHideMenuBar", domain: CFPreferenceStore.globalDomain)) ?? false)
         next[.lowPower] = SystemToolState(ProcessInfo.processInfo.isLowPowerModeEnabled)
-        next[.windowDim] = SystemToolState(WindowDimmer.shared.isEnabled)
         next[.wifi] = CWWiFiClient.shared().interface().map { SystemToolState($0.powerOn()) } ?? .value("Unavailable")
-        let tweaks: [(SystemToolID, SystemTweak)] = [(.extensions, .showAllExtensions), (.pathbar, .pathBar), (.statusbar, .statusBar),
-                                                     (.posixtitle, .fullPathInTitle), (.dockactive, .dockActiveAppsOnly),
-                                                     (.dockdelay, .dockInstantAutoHide), (.dockrecents, .dockRecentApps),
-                                                     (.shotshadow, .screenshotShadows)]
         for (id, tweak) in tweaks { next[id] = SystemToolState(tweak.isOn(in: preferences) ?? false) }
-        next[.showLibrary] = SystemToolState(!Self.isLibraryHidden())
+        next[.showLibrary] = SystemToolState(!isLibraryHidden())
         next[.shotformat] = .value((SystemTweak.screenshotFormat.currentString(in: preferences) ?? "png").uppercased())
         next[.shotfolder] = .value(URL(fileURLWithPath: SystemTweak.screenshotFolder.currentString(in: preferences) ?? "~/Desktop").lastPathComponent)
         if let mode = DisplayControlService.currentMode(CGMainDisplayID()) {
@@ -322,6 +338,15 @@ final class SystemToolsModel: ObservableObject {
         let level = DisplayControlService.supportsHardwareBrightness(main)
             ? DisplayControlService.combinedBrightness(main) : (DisplayControlService.softwareDim(main) ?? 1)
         if let text = DisplaySoundState.percentText(level) { next[.brightness] = .value(text) }
+        return next
+    }
+
+    /// What AOM knows itself.
+    private func ownStates() -> [SystemToolID: SystemToolState] {
+        var next: [SystemToolID: SystemToolState] = [:]
+        let awake = KeepAwakeService.shared
+        next[.keepAwake] = awake.isActive ? .on(awake.origin == .externalDisplay ? "Display connected" : awake.endsAt.map { "Until " + $0.formatted(date: .omitted, time: .shortened) } ?? "On") : .off()
+        next[.windowDim] = SystemToolState(WindowDimmer.shared.isEnabled)
         let timer = SleepTimerService.shared
         next[.sleepTimer] = timer.isActive ? .on("At " + (timer.firesAt?.formatted(date: .omitted, time: .shortened) ?? "")) : .off()
         next[.awakeWhileApp] = SystemToolState(AppAwakeService.shared.isActive)
@@ -329,7 +354,7 @@ final class SystemToolsModel: ObservableObject {
         if let outdated = HomebrewModel.shared.outdated {
             next[.homebrew] = outdated.isEmpty ? .on("Up to date") : .value("\(outdated.count) to upgrade")
         }
-        if next != states { states = next }
+        return next
     }
 
     /// VPN status delegates to a throttled reader; VPNModel owns in-flight deduplication.

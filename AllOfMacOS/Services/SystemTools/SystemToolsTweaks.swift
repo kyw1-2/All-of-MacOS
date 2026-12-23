@@ -7,9 +7,18 @@ protocol SystemPreferenceStore {
     func value(_ key: String, domain: String) -> Any?
     /// `nil` removes the key (back to Apple's default).
     func set(_ value: Any?, key: String, domain: String) throws
+    /// For a look at many keys: the store with these domains brought up to
+    /// date once, not again for each key.
+    func broughtUpToDate(_ domains: [String]) -> SystemPreferenceStore
+}
+
+extension SystemPreferenceStore {
+    func broughtUpToDate(_ domains: [String]) -> SystemPreferenceStore { self }
 }
 
 struct CFPreferenceStore: SystemPreferenceStore {
+    private var isUpToDate = false
+
     /// `NSGlobalDomain` is CFPreferences' "any application".
     static let globalDomain = "NSGlobalDomain"
 
@@ -17,8 +26,15 @@ struct CFPreferenceStore: SystemPreferenceStore {
         domain == Self.globalDomain ? kCFPreferencesAnyApplication : domain as CFString
     }
 
+    func broughtUpToDate(_ domains: [String]) -> SystemPreferenceStore {
+        for domain in Set(domains) { CFPreferencesAppSynchronize(cfDomain(domain)) }
+        var store = self
+        store.isUpToDate = true
+        return store
+    }
+
     func value(_ key: String, domain: String) -> Any? {
-        CFPreferencesAppSynchronize(cfDomain(domain))
+        if !isUpToDate { CFPreferencesAppSynchronize(cfDomain(domain)) }
         return CFPreferencesCopyAppValue(key as CFString, cfDomain(domain))
     }
 
