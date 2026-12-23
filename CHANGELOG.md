@@ -228,6 +228,7 @@
 - On the Clipboard page a new copy, a pin or an edit draws only the cards that change.
 - The Clipboard page's reader cuts and colors a long clip once, not at every pass.
 - Writing in a long clip's editor stays quick: the text is copied when you save and counted once you pause.
+- Dragging a picture out of the Clipboard page starts at once; the picture is read when the other app takes it.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

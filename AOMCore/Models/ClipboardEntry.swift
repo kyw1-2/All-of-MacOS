@@ -106,6 +106,12 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
         items.contains { item in Self.imageTypes.contains { item[$0] != nil } }
     }
 
+    /// The kind of picture `imageData` gives.
+    public var imageType: String? {
+        for item in items { if let type = Self.imageTypes.first(where: { item[$0] != nil }) { return type } }
+        return nil
+    }
+
     public var imageData: Data? { imageData(caching: true) }
 
     /// `caching: false` for one-pass work over many items (the OCR backlog, 7.31).

@@ -2494,13 +2494,30 @@ enum ClipboardStudioDrag {
         if let url = entry.fileURLs.first {
             return NSItemProvider(object: url as NSURL)
         }
-        if entry.kind == .image, let data = entry.imageData, let image = NSImage(data: data) {
-            return NSItemProvider(object: image)
-        }
+        if entry.kind == .image, let type = entry.imageType { return picture(entry, type: type) }
         if entry.kind == .link, let url = URL(string: (entry.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) {
             return NSItemProvider(object: url as NSURL)
         }
         return NSItemProvider(object: (entry.text ?? entry.title) as NSString)
+    }
+
+    /// The picture as it was copied, and as TIFF for an app that takes only
+    /// that. 9.2 (re-review 04-17): read when an app asks for it, off the main
+    /// thread; taking hold of a card decrypted and decoded it first.
+    private static func picture(_ entry: ClipboardEntry, type: String) -> NSItemProvider {
+        let provider = NSItemProvider()
+        let tiff = NSPasteboard.PasteboardType.tiff.rawValue
+        for wanted in type == tiff ? [tiff] : [type, tiff] {
+            provider.registerDataRepresentation(forTypeIdentifier: wanted, visibility: .all) { done in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let data = entry.imageData(caching: false)
+                    let picture = wanted == type ? data : data.flatMap { NSBitmapImageRep(data: $0)?.tiffRepresentation }
+                    done(picture, picture == nil ? CocoaError(.fileReadUnknown) : nil)
+                }
+                return nil
+            }
+        }
+        return provider
     }
 }
 

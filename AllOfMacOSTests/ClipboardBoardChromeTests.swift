@@ -67,6 +67,27 @@ final class ClipboardBoardChromeTests: XCTestCase {
         XCTAssertFalse(ClipboardSnippet("한글과 글", limit: 5).isCut, "exactly as long")
     }
 
+    /// Re-review 04-17: a dragged picture is read when an app asks for it.
+    func testADraggedPictureIsHandedOverAsItWasCopied() throws {
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 3, bitsPerSample: 8, samplesPerPixel: 4,
+                                                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        let entry = ClipboardEntry(title: "Image", kind: .image, items: [[NSPasteboard.PasteboardType.png.rawValue: png]])
+        let provider = ClipboardStudioDrag.provider(for: entry)
+        XCTAssertEqual(Array(provider.registeredTypeIdentifiers.prefix(2)), ["public.png", "public.tiff"])
+        let handed = expectation(description: "both kinds")
+        handed.expectedFulfillmentCount = 2
+        provider.loadDataRepresentation(forTypeIdentifier: "public.png") { data, _ in
+            XCTAssertEqual(data, png)
+            handed.fulfill()
+        }
+        provider.loadDataRepresentation(forTypeIdentifier: "public.tiff") { data, _ in
+            XCTAssertEqual(data.flatMap { NSBitmapImageRep(data: $0) }?.pixelsWide, 4)
+            handed.fulfill()
+        }
+        wait(for: [handed], timeout: 10)
+    }
+
     /// Re-review 04-16: the editor counts once the typing rests, not at every letter.
     func testTheClipEditorsCount() {
         XCTAssertEqual(ClipboardPreviewCache.summary(of: "one two\r\nthree").line, "13 characters · 3 words · 2 lines")
