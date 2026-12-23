@@ -134,12 +134,15 @@ enum AOMDeepSeekHarness {
         let folder = runtimeFolder()
         let marker = folder.appendingPathComponent(".complete")
         if bundledCLI != nil {
-            guard AOMCodeSignature.isValid(app) else {
+            guard AOMCodeSignature.isStillValid(app) else {
                 throw AOMAIError(message: "DeepSeek Harness's signature isn't valid; reinstall it.")
             }
+            let patch = proxyPatchText(baseURL: proxyBaseURL(ProcessInfo.processInfo.environment))
+            // 9.2: ready since the last question, as it mostly is.
+            if FileManager.default.fileExists(atPath: marker.path),
+               (try? String(contentsOf: proxyPatch(in: folder), encoding: .utf8)) == patch { return folder }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let baseURL = proxyBaseURL(ProcessInfo.processInfo.environment)
-            try proxyPatchText(baseURL: baseURL).write(to: proxyPatch(in: folder), atomically: true, encoding: .utf8)
+            try patch.write(to: proxyPatch(in: folder), atomically: true, encoding: .utf8)
             try Data().write(to: marker)
             // 7.30: the Electron runtime earlier releases needed (134 MB here
             // for 0.1.0-rc.22) is no longer read once the app has its own CLI.
