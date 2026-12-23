@@ -161,21 +161,32 @@ enum FilesModule {
 }
 
 /// Fills the status menu's Recent Downloads when it opens (not when the
-/// status menu opens), so Downloads is read only when someone looks.
+/// status menu opens), so Downloads is read only when someone looks. 9.2
+/// (re-review 10-31): with what is known, and again once Downloads was read,
+/// away from the main thread; the menu waited for a folder of any size.
 @MainActor
 final class FilesRecentDownloadsMenu: NSObject, NSMenuDelegate {
     static let shared = FilesRecentDownloadsMenu()
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        fill(menu)
+        let model = FilesRecentModel.shared
+        let shown = model.found
+        model.refreshDownloads { [weak menu] in
+            if model.downloadsReadable { FilesSettings.shared.defaults.set(true, forKey: FilesModule.downloadsReadKey) }
+            if let menu, model.found != shown { self.fill(menu) }
+        }
+    }
+
+    private func fill(_ menu: NSMenu) {
         menu.removeAllItems()
         let model = FilesRecentModel.shared
-        let files = model.downloadsNow(limit: 10)
-        if model.downloadsReadable { FilesSettings.shared.defaults.set(true, forKey: FilesModule.downloadsReadKey) }
+        let files = model.downloads.prefix(10)
         if files.isEmpty {
-            let empty = NSMenuItem(title: model.downloadsReadable ? "No Recent Downloads" : "Downloads Can't Be Read",
-                                   action: nil, keyEquivalent: "")
+            let title = !model.downloadsRead ? "Reading Downloads…" : model.downloadsReadable ? "No Recent Downloads" : "Downloads Can't Be Read"
+            let empty = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             empty.isEnabled = false
-            if !model.downloadsReadable {
+            if model.downloadsRead, !model.downloadsReadable {
                 empty.toolTip = "Allow All of MacOS to read the Downloads folder in System Settings › Privacy & Security › Files and Folders"
             }
             menu.addItem(empty)

@@ -114,16 +114,17 @@ public final class FilesRecentModel: ObservableObject {
     /// What the reads found: one value, published only when it differs. 9.2
     /// (re-review 10-26): it was six, so a file still being downloaded drew the
     /// whole Files page anew several times for each part that arrived.
-    struct Found: Equatable {
+    public struct Found: Equatable {
         var downloads: [FilesRecentFile] = []
         var downloadsToday = 0
         var downloadsReadable = false
+        var downloadsRead = false
         var screenshots: [FilesRecentFile] = []
         var screenshotFolder: URL
         var loaded = false
     }
 
-    @Published private(set) var found: Found
+    @Published public private(set) var found: Found
     public let downloadsFolder: URL
     public var downloads: [FilesRecentFile] { found.downloads }
     public var screenshots: [FilesRecentFile] { found.screenshots }
@@ -134,6 +135,8 @@ public final class FilesRecentModel: ObservableObject {
     public var downloadsToday: Int { found.downloadsToday }
     /// The last read of Downloads succeeded (privacy settings allow it).
     public var downloadsReadable: Bool { found.downloadsReadable }
+    /// Whether Downloads was read at all since AOM opened.
+    public var downloadsRead: Bool { found.downloadsRead }
 
     nonisolated static let downloadLimit = 12
     nonisolated static let screenshotLimit = 12
@@ -207,15 +210,16 @@ public final class FilesRecentModel: ObservableObject {
         return shots
     }
 
-    /// Reads Downloads now, for the status menu (bounded by the folder size).
-    public func downloadsNow(limit: Int = 10) -> [FilesRecentFile] {
-        let read = FilesRecentScanner.read(downloadsFolder, limit: limit)
-        let items = read ?? []
-        take {
-            $0.downloadsReadable = read != nil
-            $0.downloads = Array(items.prefix(Self.downloadLimit))
+    /// Reads Downloads alone, for the status menu, so macOS asks for no other
+    /// folder because of it; `done` when what was found is in `downloads`.
+    public func refreshDownloads(_ done: @escaping @MainActor () -> Void) {
+        let folder = downloadsFolder
+        Task(priority: .userInitiated) { [weak self] in
+            let read = await Self.readDownloads(folder)
+            guard let self else { return }
+            self.take { $0.show(read) }
+            done()
         }
-        return items
     }
 
     private func armWatchers() {
@@ -259,5 +263,6 @@ extension FilesRecentModel.Found {
         downloads = Array(files.prefix(FilesRecentModel.downloadLimit))
         downloadsToday = files.filter { $0.added >= dayAgo }.count
         downloadsReadable = read != nil
+        downloadsRead = true
     }
 }
