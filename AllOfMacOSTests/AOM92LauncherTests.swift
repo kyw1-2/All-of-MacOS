@@ -226,4 +226,22 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertNotNil(PaletteFuzzy.score("МОСКВА", "москва"))
         XCTAssertNotNil(PaletteFuzzy.score("한글", "한글 문서"))
     }
+
+    /// Re-review 06-26: menus past their ten minutes aren't kept.
+    func testMenusReadLongAgoAreLetGo() {
+        let index = PaletteMenuIndex()
+        var now = Date()
+        index.now = { now }
+        index.isTrusted = { true }
+        index.reader = { _ in [PaletteMenuNode(title: "File", children: [PaletteMenuNode(title: "New")])] }
+        for pid in [pid_t(1), 2] {
+            guard case .success = index.snapshot(pid: pid, appName: "App", bundleID: nil, version: nil) else { return XCTFail("not read") }
+        }
+        now.addTimeInterval(PaletteMenuIndex.sheetLifetime - 1)
+        XCTAssertNotNil(index.cached(pid: 1, maxAge: .infinity))
+        index.invalidate(pid: 2)
+        XCTAssertNil(index.cached(pid: 2, maxAge: .infinity), "the app quit")
+        now.addTimeInterval(2)
+        XCTAssertNil(index.cached(pid: 1, maxAge: .infinity))
+    }
 }

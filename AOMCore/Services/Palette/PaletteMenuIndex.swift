@@ -271,7 +271,7 @@ public struct PaletteMenuSnapshot {
 /// the palette reuses them for 60 s, the shortcut sheet (keys rarely change)
 /// for 10 minutes. At most four apps are kept.
 public final class PaletteMenuIndex: @unchecked Sendable {
-    public static let shared = PaletteMenuIndex()
+    public static let shared = PaletteMenuIndex(watchingApps: true)
 
     public enum Failure: Error, Equatable {
         /// AOM may not use Accessibility.
@@ -287,13 +287,27 @@ public final class PaletteMenuIndex: @unchecked Sendable {
     private let lock = NSLock()
     private var cache: [pid_t: PaletteMenuSnapshot] = [:]
     private var recency: [pid_t] = []
+    private var dropsLater = false
     public var now: () -> Date = Date.init
     /// Test seam: the reader (the real one asks Accessibility).
     public var reader: (pid_t) -> [PaletteMenuNode]? = { PaletteMenuReader.read(pid: $0) }
     public var isTrusted: () -> Bool = { AXIsProcessTrusted() }
 
+    /// The shared one forgets an app's menus when the app quits.
+    private init(watchingApps: Bool) {
+        guard watchingApps else { return }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification,
+                                                          object: nil, queue: nil) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            self?.invalidate(pid: app.processIdentifier)
+        }
+    }
+
+    public convenience init() { self.init(watchingApps: false) }
+
     public func cached(pid: pid_t, maxAge: TimeInterval) -> PaletteMenuSnapshot? {
         lock.lock(); defer { lock.unlock() }
+        dropOld()
         guard let snapshot = cache[pid], now().timeIntervalSince(snapshot.readAt) < maxAge else { return nil }
         return snapshot
     }
@@ -321,8 +335,34 @@ public final class PaletteMenuIndex: @unchecked Sendable {
         recency.removeAll { $0 == pid }
     }
 
+    /// Under the lock: what nobody would use any more. An app's menus stayed,
+    /// with every item's element, until four others had been read.
+    private func dropOld() {
+        let limit = now().addingTimeInterval(-Self.sheetLifetime)
+        for (pid, snapshot) in cache where snapshot.readAt < limit {
+            cache[pid] = nil
+            recency.removeAll { $0 == pid }
+        }
+    }
+
+    /// Looks again when the menus just read are past their time, whether or
+    /// not anything asks for menus by then.
+    private func dropLater() {
+        guard !dropsLater else { return }
+        dropsLater = true
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.sheetLifetime + 1) { [weak self] in
+            guard let self else { return }
+            self.lock.lock(); defer { self.lock.unlock() }
+            self.dropsLater = false
+            self.dropOld()
+            if !self.cache.isEmpty { self.dropLater() }
+        }
+    }
+
     private func store(_ snapshot: PaletteMenuSnapshot) {
         lock.lock(); defer { lock.unlock() }
+        dropLater()
+        dropOld()
         cache[snapshot.pid] = snapshot
         recency.removeAll { $0 == snapshot.pid }
         recency.insert(snapshot.pid, at: 0)
