@@ -345,7 +345,30 @@ public enum FolderCompare {
         public var skipped: [String: String] = [:]
         public var cancelled = false
     }
+}
 
+extension FolderCompare.Comparison {
+    /// The comparison after a copy: what was copied is on both sides, so it is
+    /// never copied twice. Reads each copy from the disk.
+    public func copying(_ result: FolderCompare.CopyResult, _ direction: FolderCompare.Direction) -> Self {
+        let copied = Set(result.copied)
+        var next = self
+        for index in next.items.indices where copied.contains(next.items[index].id) {
+            next.items[index].status = .same
+            next.items[index].note = "Copied \(direction.title)"
+            // The copy is the other side now.
+            guard let source = direction == .leftToRight ? next.items[index].left : next.items[index].right,
+                  let parent = next.items[index].otherParent,
+                  let copy = FolderCompare.side(parent.appendingPathComponent(source.url.lastPathComponent)) else { continue }
+            let filled = copy.isFolder ? FolderCompare.Side(url: copy.url, size: source.size, modified: copy.modified, isFolder: true,
+                                                            isLink: false, files: source.files, fingerprint: copy.fingerprint) : copy
+            if direction == .leftToRight { next.items[index].right = filled } else { next.items[index].left = filled }
+        }
+        return next
+    }
+}
+
+extension FolderCompare {
     /// Copies the picked items that are missing on the other side. Each is
     /// checked again first (the source still what was compared, the name
     /// still free on the other side), copied to a hidden temporary name

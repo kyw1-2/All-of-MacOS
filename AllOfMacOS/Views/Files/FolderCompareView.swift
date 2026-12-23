@@ -104,27 +104,16 @@ final class FolderCompareModel: ObservableObject {
             let result = FolderCompare.copyMissing(items, direction: direction, isCancelled: { flag.isSet }) { number in
                 Task { @MainActor in self.copyProgress = number }
             }
+            // 9.2: with thousands of items the comparison took seconds to go
+            // through, and the main thread did it.
+            let before = await MainActor.run { self.comparison }
+            let after = before?.copying(result, direction)
+            let sources = Dictionary(items.map { ($0.id, ($0.left ?? $0.right)?.url) }, uniquingKeysWith: { first, _ in first })
             await MainActor.run {
                 self.copying = false
                 self.stop = nil
-                for id in result.copied { self.notes[id] = "Copied" }
-                for (id, why) in result.skipped { self.notes[id] = why }
-                // Copied items are on both sides now: never copied twice.
-                if var comparison = self.comparison {
-                    for index in comparison.items.indices where result.copied.contains(comparison.items[index].id) {
-                        comparison.items[index].status = .same
-                        comparison.items[index].note = "Copied \(direction.title)"
-                        // The copy is the other side now.
-                        if let source = direction == .leftToRight ? comparison.items[index].left : comparison.items[index].right,
-                           let parent = comparison.items[index].otherParent,
-                           let copy = FolderCompare.side(parent.appendingPathComponent(source.url.lastPathComponent)) {
-                            let filled = copy.isFolder ? FolderCompare.Side(url: copy.url, size: source.size, modified: copy.modified, isFolder: true,
-                                                                            isLink: false, files: source.files, fingerprint: copy.fingerprint) : copy
-                            if direction == .leftToRight { comparison.items[index].right = filled } else { comparison.items[index].left = filled }
-                        }
-                    }
-                    self.comparison = comparison
-                }
+                self.notes.merge(result.copied.map { ($0, "Copied") } + result.skipped.map { ($0.key, $0.value) }) { $1 }
+                if let after { self.comparison = after }
                 self.picked.subtract(result.copied)
                 var text = "Copied \(result.copied.count) of \(items.count) \(direction.title)"
                 if result.cancelled { text = "Stopped: " + text }
@@ -132,7 +121,7 @@ final class FolderCompareModel: ObservableObject {
                 self.message = text
                 FilesActivityLog.shared.record(text, tool: "Compare Folders", files: result.written,
                                                failures: result.skipped.compactMap { id, why in
-                                                   items.first { $0.id == id }.map { FilesTransfer.Failure(url: ($0.left ?? $0.right)!.url, reason: why) }
+                                                   sources[id]?.map { FilesTransfer.Failure(url: $0, reason: why) }
                                                })
             }
         }

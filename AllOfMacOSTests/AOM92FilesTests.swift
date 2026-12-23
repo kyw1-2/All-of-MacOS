@@ -119,4 +119,21 @@ final class AOM92FilesTests: XCTestCase {
         try bytes.write(to: b)
         XCTAssertEqual(FolderCompare.sameContents(a, b), false)
     }
+
+    func testWhatWasCopiedIsOnBothSides() throws {
+        let folder = try folder()
+        let left = folder.appendingPathComponent("left"), right = folder.appendingPathComponent("right")
+        for side in [left, right] { try FileManager.default.createDirectory(at: side, withIntermediateDirectories: true) }
+        for name in ["a.txt", "b.txt"] { try Data(name.utf8).write(to: left.appendingPathComponent(name)) }
+        try Data("c".utf8).write(to: right.appendingPathComponent("c.txt"))
+        let comparison = try XCTUnwrap(try FolderCompare.compare(left, right, isCancelled: { false }) { _ in })
+        let missing = comparison.items.filter { $0.status == .leftOnly }
+        XCTAssertEqual(missing.count, 2)
+        let result = FolderCompare.copyMissing([missing[0]], direction: .leftToRight, isCancelled: { false }) { _ in }
+        XCTAssertEqual(result.copied, [missing[0].id])
+        let after = comparison.copying(result, .leftToRight)
+        XCTAssertEqual(after.count(.same), 1)
+        XCTAssertEqual(after.count(.leftOnly), 1)
+        XCTAssertEqual(after.items.first { $0.status == .same }?.right?.url.lastPathComponent, missing[0].left?.url.lastPathComponent)
+    }
 }
