@@ -127,6 +127,10 @@
 
 - A list of focus rounds that can't be read is kept as it is, and the Focus page says so. The next round was saved over it.
 
+**Automations**
+
+- Wait For looks in the background, four times a second instead of ten, and goes on the moment an app starts, ends or comes to the front. An app that hangs no longer holds AOM while it waits for a window, and doesn't count as another window.
+
 **Files**
 
 - Convert Image keeps a portrait photo upright. It came out on its side.

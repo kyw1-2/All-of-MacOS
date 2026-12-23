@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 
 extension Notification.Name {
     /// userInfo: "selector" (String), "enabled" (Bool). Observed by AppState,
@@ -73,76 +74,168 @@ enum TriggerSelector {
     }
 }
 
-/// Environment a Wait For… poll reads. Replaced in tests.
+/// Environment a Wait For… step reads, off the main thread. Replaced in tests.
 struct WaitProbe {
-    var runningBundleIDs: () -> Set<String>
+    var isRunning: (String) -> Bool
     var frontmostBundleID: () -> String?
     var fileExists: (String) -> Bool
     var clipboardChangeCount: () -> Int
     var now: () -> TimeInterval
-    /// "bundleID|title" of the focused window, for the window conditions.
+    /// "bundleID|title" of the focused window, for the window conditions; nil
+    /// when the app in front doesn't answer.
     var focusedWindow: () -> String? = { nil }
 
     static let live = WaitProbe(
-        runningBundleIDs: { Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)) },
+        isRunning: { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty },
         frontmostBundleID: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
         fileExists: { FileManager.default.fileExists(atPath: ($0 as NSString).expandingTildeInPath) },
         clipboardChangeCount: { NSPasteboard.general.changeCount },
         now: { ProcessInfo.processInfo.systemUptime },
-        focusedWindow: {
-            guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
-            var window: CFTypeRef?
-            var title: CFTypeRef?
-            if AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXFocusedWindowAttribute as CFString, &window) == .success,
-               let window, CFGetTypeID(window) == AXUIElementGetTypeID() {
-                AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &title)
-            }
-            return "\(app.bundleIdentifier ?? "\(app.processIdentifier)")|\(title as? String ?? "")"
-        })
+        focusedWindow: { WaitProbe.readFocusedWindow() })
+
+    private static func readFocusedWindow() -> String? {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        let pid = app.processIdentifier, name = app.bundleIdentifier ?? "\(pid)"
+        // AOM's own windows belong to the main thread.
+        if pid == getpid() { return DispatchQueue.main.sync { "\(name)|\(NSApp.keyWindow?.title ?? "")" } }
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(element, 0.25)
+        var window: CFTypeRef?, title: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &window) != .cannotComplete else { return nil }
+        if let window = AOMAX.cast(window) {
+            AXUIElementSetMessagingTimeout(window, 0.25)
+            guard AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &title) != .cannotComplete else { return nil }
+        }
+        return "\(name)|\(title as? String ?? "")"
+    }
 }
 
 enum WaitFor {
     /// Conditions that need no target text.
     static let targetless: Set<String> = ["clipboardChange", "windowChange"]
 
-    static func isSatisfied(condition: String, target: String, baselineClipboard: Int, probe: WaitProbe,
-                            baselineWindow: String? = nil) -> Bool {
+    /// How things were when the wait began.
+    struct Baseline {
+        var clipboard = 0
+        var window: String?
+    }
+
+    /// `window`: the focused one as just read, for the window conditions. One
+    /// that didn't answer is no other window.
+    static func isSatisfied(condition: String, target: String, since baseline: Baseline, window: String?, probe: WaitProbe) -> Bool {
         switch condition {
-        case "appRunning": return probe.runningBundleIDs().contains(target)
+        case "appRunning": return probe.isRunning(target)
         case "appFrontmost": return probe.frontmostBundleID() == target
-        case "appQuit": return !target.isEmpty && !probe.runningBundleIDs().contains(target)
+        case "appQuit": return !target.isEmpty && !probe.isRunning(target)
         case "fileExists": return !target.isEmpty && probe.fileExists(target)
         case "fileGone": return !target.isEmpty && !probe.fileExists(target)
-        case "clipboardChange": return probe.clipboardChangeCount() != baselineClipboard
+        case "clipboardChange": return probe.clipboardChangeCount() != baseline.clipboard
         // BTT's "wait for focused window change": another window, or a new title.
-        case "windowChange": return probe.focusedWindow() != baselineWindow
+        case "windowChange": return window != nil && baseline.window != nil && window != baseline.window
         case "windowTitleContains":
-            guard let window = probe.focusedWindow(), let bar = window.firstIndex(of: "|") else { return false }
+            guard let window, let bar = window.firstIndex(of: "|") else { return false }
             return window[window.index(after: bar)...].localizedCaseInsensitiveContains(target)
         default: return false
         }
     }
 
-    /// Polls on the main queue every `interval` seconds until the condition holds
-    /// (true), the timeout passes (`continueOnTimeout`), or `isCancelled` says stop.
-    static func run(_ p: ActionParameters, probe: WaitProbe = .live, interval: TimeInterval = 0.1,
+    /// Looks every `interval` seconds until the condition holds (true), the
+    /// timeout passes (`continueOnTimeout`), or `isCancelled` says stop.
+    /// Answers on the main thread.
+    static func run(_ p: ActionParameters, probe: WaitProbe = .live, interval: TimeInterval = 0.25,
                     isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void) {
         let condition = p.waitCondition ?? "appRunning"
         let target = (p.waitTarget ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard ActionParameterValidation.waitConditions.contains(condition),
               targetless.contains(condition) || !target.isEmpty else { completion(false); return }
-        let timeout = Double(p.waitTimeoutMs ?? 30_000) / 1000
-        let baseline = probe.clipboardChangeCount()
-        let baselineWindow = condition == "windowChange" ? probe.focusedWindow() : nil
-        let started = probe.now()
-        func poll() {
-            guard !isCancelled() else { completion(false); return }
-            if isSatisfied(condition: condition, target: target, baselineClipboard: baseline, probe: probe,
-                           baselineWindow: baselineWindow) { completion(true); return }
-            if probe.now() - started >= timeout { completion(p.waitContinueOnTimeout == true); return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + interval, execute: poll)
+        AOMMain.now {
+            Waiting(condition: condition, target: target, probe: probe, interval: interval,
+                    deadline: probe.now() + Double(p.waitTimeoutMs ?? 30_000) / 1000,
+                    goesOnAfterTimeout: p.waitContinueOnTimeout == true, isCancelled: isCancelled, completion: completion).begin()
         }
-        poll()
+    }
+
+    private static let queue = DispatchQueue(label: "com.kyw.allofmacos.wait-for", qos: .userInitiated, attributes: .concurrent)
+
+    /// One wait. 9.2 (re-review 13-8): it looked ten times a second on the main
+    /// thread, at a set of all running apps or with two questions to the app
+    /// in front that had no limit. It looks in the background, and macOS tells
+    /// when an app starts, ends or comes to the front.
+    @MainActor
+    private final class Waiting {
+        private let condition: String, target: String
+        private let probe: WaitProbe
+        private let interval: TimeInterval, deadline: TimeInterval
+        private let goesOnAfterTimeout: Bool
+        private let isCancelled: () -> Bool
+        private let completion: (Bool) -> Void
+        private var baseline = Baseline()
+        private var news: AnyCancellable?
+        private var timer: Timer?
+        private var isLooking = false, looksAgain = false, isOver = false
+
+        init(condition: String, target: String, probe: WaitProbe, interval: TimeInterval, deadline: TimeInterval,
+             goesOnAfterTimeout: Bool, isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
+            self.condition = condition
+            self.target = target
+            self.probe = probe
+            self.interval = interval
+            self.deadline = deadline
+            self.goesOnAfterTimeout = goesOnAfterTimeout
+            self.isCancelled = isCancelled
+            self.completion = completion
+        }
+
+        func begin() {
+            switch condition {
+            case "clipboardChange": baseline.clipboard = probe.clipboardChangeCount()
+            case "appRunning", "appQuit": news = follow(NSWorkspace.shared.publisher(for: \.runningApplications).map { _ in }.eraseToAnyPublisher())
+            case "appFrontmost": news = follow(NSWorkspace.shared.publisher(for: \.frontmostApplication).map { _ in }.eraseToAnyPublisher())
+            default: break
+            }
+            look()
+        }
+
+        private func follow(_ changes: AnyPublisher<Void, Never>) -> AnyCancellable {
+            changes.dropFirst().sink { [weak self] in AOMMain.now { self?.look() } }
+        }
+
+        private func look() {
+            guard !isOver else { return }
+            if isCancelled() { end(false); return }
+            guard !isLooking else { looksAgain = true; return }
+            isLooking = true
+            timer?.invalidate()
+            timer = nil
+            WaitFor.queue.async { [condition, target, probe, baseline] in
+                let window = condition.hasPrefix("window") ? probe.focusedWindow() : nil
+                let holds = WaitFor.isSatisfied(condition: condition, target: target, since: baseline, window: window, probe: probe)
+                AOMMain.async { self.saw(holds, window: window) }
+            }
+        }
+
+        private func saw(_ holds: Bool, window: String?) {
+            isLooking = false
+            guard !isOver else { return }
+            if baseline.window == nil { baseline.window = window }
+            if isCancelled() { end(false); return }
+            if holds { end(true); return }
+            let left = deadline - probe.now()
+            if left <= 0 { end(goesOnAfterTimeout); return }
+            if looksAgain { looksAgain = false; look(); return }
+            let next = Timer(timeInterval: min(interval, left), repeats: false) { _ in MainActor.assumeIsolated { self.look() } }
+            next.tolerance = next.timeInterval / 5
+            RunLoop.main.add(next, forMode: .common)
+            timer = next
+        }
+
+        private func end(_ held: Bool) {
+            isOver = true
+            news = nil
+            timer?.invalidate()
+            timer = nil
+            completion(held)
+        }
     }
 }
 
