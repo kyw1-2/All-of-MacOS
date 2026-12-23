@@ -36,4 +36,16 @@ final class AOM92TodayTests: XCTestCase {
         XCTAssertEqual(center.done.map(\.label), ["Tea"])
         XCTAssertEqual(center.timers.map(\.label), ["Rice"])
     }
+
+    func testARefusedChargeLimitIsAskedForAFewMoreTimes() {
+        var retry = ChargeLimitRetry(), now = Date()
+        XCTAssertTrue(retry.mayTry(at: now))
+        for wait in ChargeLimitRetry.waits {
+            XCTAssertTrue(retry.refused(at: now))
+            XCTAssertFalse(retry.mayTry(at: now.addingTimeInterval(wait - 1)))
+            now += wait
+            XCTAssertTrue(retry.mayTry(at: now))
+        }
+        XCTAssertFalse(retry.refused(at: now), "enough")
+    }
 }

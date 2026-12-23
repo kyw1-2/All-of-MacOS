@@ -246,19 +246,27 @@ final class HardwareCareModel: ObservableObject {
     /// Top Up ends at 100 % or when the adapter goes; Discharge ends at its target.
     private func followUp(_ telemetry: BatteryTelemetry?) {
         guard let telemetry, let percent = telemetry.percent else { return }
-        if let restore = topUpRestore, percent >= 100 || telemetry.fullyCharged || !telemetry.externalConnected {
+        if let restore = topUpRestore, percent >= 100 || telemetry.fullyCharged || !telemetry.externalConnected,
+           !busy, restoreRetry.mayTry(at: Date()) {
             // 7.27: the message once the limit is really back (it was set at
             // once and then replaced by setLimit's own message).
             let note = percent >= 100 ? "Topped up to 100%; the \(restore)% limit is back" : "Unplugged; the \(restore)% limit is back"
-            setLimit(restore, endingTopUp: true) { [weak self] _ in
-                guard let self, self.topUpRestore == nil else { return }
-                self.message = note
+            setLimit(restore, endingTopUp: true) { [weak self] result in
+                guard let self else { return }
+                guard self.topUpRestore != nil else { self.message = note; return }
+                guard !self.restoreRetry.refused(at: Date()) else { return }
+                // Asked often enough: the Top Up ends without its limit, and says so.
+                self.setTopUpRestore(nil)
+                self.message = "macOS didn't take the \(restore)% limit back. Choose it again here or in Battery settings."
+                GestureHUD.shared.show(title: "Charge Limit Is Off", detail: "\(restore)% wasn't taken back: \(result)", kind: .failure)
             }
         }
         if let target = dischargeTarget, percent <= target, !busy {
             stopDischarge(reached: target)
         }
     }
+
+    private var restoreRetry = ChargeLimitRetry()
 
     /// The limits macOS takes, shared by the card, the menu bar and the launcher.
     static let limits = [80, 85, 90, 95, 100]
@@ -288,7 +296,7 @@ final class HardwareCareModel: ObservableObject {
                 switch result {
                 case .success(let state):
                     // 7.1: the Top Up ends once the limit is really back; a
-                    // failed restore keeps it, so the next sample tries again.
+                    // failed restore keeps it, to be tried again (`restoreRetry`).
                     if endingTopUp { self.setTopUpRestore(nil) }
                     self.nativeLimit = state.enabled ? state.percent : nil
                     self.battery = state.enabled && state.percent == 80 ? .limit80 : .off
@@ -299,7 +307,9 @@ final class HardwareCareModel: ObservableObject {
                 }
                 self.pendingNativeLimit = nil
                 done?(self.message)
-                self.sampleNow()
+                // What was refused changed nothing. 9.2: reading again at once
+                // had a refused restore asked for again without a pause.
+                if case .success = result { self.sampleNow() }
             }
         }
     }
@@ -331,6 +341,7 @@ final class HardwareCareModel: ObservableObject {
 
     private func setTopUpRestore(_ value: Int?) {
         topUpRestore = value
+        restoreRetry = ChargeLimitRetry()
         if let value { UserDefaults.standard.set(value, forKey: Self.topUpKey) } else { UserDefaults.standard.removeObject(forKey: Self.topUpKey) }
         updateBackgroundWatch()
     }
@@ -536,5 +547,23 @@ final class HardwareCareModel: ObservableObject {
         // Connection invalidation independently restores controls on the daemon.
         connection?.invalidate()
         connection = nil
+    }
+}
+
+/// When the limit a Top Up puts back is asked for again after macOS refused
+/// it: after 1, 5, 15 and 30 minutes, and then no more.
+struct ChargeLimitRetry: Equatable {
+    static let waits: [TimeInterval] = [60, 300, 900, 1_800]
+    private(set) var refusals = 0
+    private var waitsUntil: Date?
+
+    func mayTry(at now: Date) -> Bool { waitsUntil.map { now >= $0 } ?? true }
+
+    /// Notes a refusal, and says whether it is worth another try.
+    mutating func refused(at now: Date) -> Bool {
+        guard refusals < Self.waits.count else { return false }
+        waitsUntil = now.addingTimeInterval(Self.waits[refusals])
+        refusals += 1
+        return true
     }
 }

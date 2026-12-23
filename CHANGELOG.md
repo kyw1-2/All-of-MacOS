@@ -125,6 +125,7 @@
 - Comparing a folder with one on a server takes far fewer steps: S3 is asked for the whole tree at once, a thousand files at a time, and WebDAV for five folders at a time. Each folder was waited for before the next.
 - Comparing and syncing a folder with a server no longer makes AOM stutter: the files are looked at, moved into place and compared in the background.
 - A ZIP with many files opens without stopping its window while the list is sorted.
+- A charge limit that macOS doesn’t take back after a Top Up is asked for again after 1, 5, 15 and 30 minutes, and then AOM says so. It asked without a pause, for as long as macOS refused.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
