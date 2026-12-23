@@ -140,10 +140,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     private var liveStatusObservers: [AnyCancellable] = []
     @MainActor private lazy var statusClock = MenuBarStatusClock { [weak self] stats in
         guard let self, statusItem != nil else { return }
-        if stats { StatsReadout.shared.refresh() }
-        updateStatusTitle()
+        if stats {
+            StatsReadout.shared.refresh()
+            updateStatusReading()
+        } else {
+            updateStatusTitle()
+        }
     }
     private var statusExpiryTip: String?
+    /// What stands beside the reading, until a minute of it moves or a change
+    /// is told.
+    private var statusBesideReading: (live: AOMMenuBarStatus.Live?, tokens: [(MenuBarToken, String)], until: Date?)?
     private var enabledObserver: AnyCancellable?
     private var featureSettingsObserver: AnyCancellable?
 
@@ -1468,7 +1475,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         let now = Date()
         statusClock.follow(AOMMenuBarStatus.needs(live: live, pinned: pinned,
                                                   countdowns: AOMMenuBarStatus.countdowns(live: live, now: now), now: now))
+        statusBesideReading = pinned.isStat ? (live, tokens, MenuBarStatusClock.nextMinute(
+            after: now, towards: AOMMenuBarStatus.countdowns(live: live, now: now))) : nil
         applyStatusTitle(to: button, live: live, tokens: tokens, pinned: pinnedText, spokenReading: StatsReadout.shared.value?.spoken)
+    }
+
+    /// A pinned reading moves every 2 seconds, and only it. 9.2 (re-review
+    /// 04-20): the recording, the meeting, Focus, the tokens and the dates
+    /// were asked again with each one.
+    @MainActor private func updateStatusReading() {
+        guard let button = statusItem?.button, let beside = statusBesideReading, beside.until.map({ Date() < $0 }) ?? true else {
+            updateStatusTitle()
+            return
+        }
+        let reading = StatsReadout.shared.value
+        applyStatusTitle(to: button, live: beside.live, tokens: beside.tokens, pinned: reading?.text, spokenReading: reading?.spoken)
     }
 
     @MainActor private func applyStatusTitle(to button: NSStatusBarButton, live: AOMMenuBarStatus.Live?,
@@ -1483,11 +1504,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         }
         if button.title != title { button.title = title }
         let tips = [live?.spoken] + shownTokens.map { Optional($0) } + [spokenReading, statusExpiryTip]
-        let tip = tips.compactMap { $0 }
-        button.toolTip = tip.isEmpty ? nil : tip.joined(separator: " · ")
+        let tip = tips.compactMap { $0 }.joined(separator: " · ")
+        if (button.toolTip ?? "") != tip { button.toolTip = tip.isEmpty ? nil : tip }
         let context = "\(AOMContextStore.shared.state.current.title) context"
         let spoken = ["All of MacOS", context, live?.spoken] + shownTokens.map { Optional($0) } + [spokenReading]
-        button.setAccessibilityLabel(spoken.compactMap { $0 }.joined(separator: ", "))
+        let label = spoken.compactMap { $0 }.joined(separator: ", ")
+        if button.accessibilityLabel() != label { button.setAccessibilityLabel(label) }
     }
 
     /// 7.42.2: the recording's minutes, a mic muted or unmuted and the
