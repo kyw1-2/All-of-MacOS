@@ -21,7 +21,9 @@ struct AOMRing: View {
                 .stroke(tint.bottomColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
-        .animation(reduceMotion ? nil : AOMMotion.standardCurve, value: share)
+        // 9.2: for a step of a fiftieth. A clock moves its ring by a 1500th
+        // each second, and that was drawn over a third of the second.
+        .animation(reduceMotion ? nil : AOMMotion.standardCurve, value: Int(share * 50))
         .accessibilityHidden(true)
     }
 }
