@@ -223,11 +223,11 @@ final class PaletteRouteModels: ObservableObject {
     func loadProcesses() {
         processTicket &+= 1
         let ticket = processTicket
-        let apps = PaletteProcesses.runningApps()
+        let apps = PaletteProcesses.runningApps(), shown = processes ?? []
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let list = PaletteProcesses.snapshot(apps: apps)
+            let list = PaletteProcesses.steadied(PaletteProcesses.snapshot(apps: apps), shown: shown)
             AOMMain.async {
-                guard let self, ticket == self.processTicket else { return }
+                guard let self, ticket == self.processTicket, self.processes != list else { return }
                 self.processes = list
             }
         }

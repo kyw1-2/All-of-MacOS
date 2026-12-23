@@ -201,4 +201,18 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertNil(PaletteSchedule.meetingLink(in: ["See https://example.com/agenda", "zoom.us.example.com"]))
         XCTAssertNil(PaletteSchedule.meetingLink(in: [nil, ""]))
     }
+
+    /// Re-review 06-23: a list in which nothing happened stays the same list.
+    func testProcessesKeepTheirPlacesWhileNothingHappens() {
+        func entry(_ pid: pid_t, _ megabytes: UInt64) -> PaletteProcesses.Entry {
+            .init(pid: pid, name: "p\(pid)", path: nil, started: 1, kind: .process, owner: nil, bundleID: nil,
+                  memory: megabytes << 20, isProtected: false)
+        }
+        let shown = [entry(1, 400), entry(2, 101), entry(3, 100), entry(4, 9)]
+        XCTAssertEqual(PaletteProcesses.steadied(PaletteProcesses.ordered([entry(1, 412), entry(2, 100), entry(3, 102), entry(4, 10)]),
+                                                 shown: shown), shown)
+        let grown = PaletteProcesses.steadied([entry(1, 400), entry(2, 100), entry(3, 180), entry(4, 9)], shown: shown)
+        XCTAssertEqual(grown.map(\.pid), [1, 3, 2, 4], "one that grew moves up")
+        XCTAssertEqual(PaletteProcesses.steadied([entry(2, 101)], shown: shown).map(\.pid), [2], "one that ended goes")
+    }
 }

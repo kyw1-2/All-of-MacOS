@@ -31,7 +31,7 @@ enum PaletteProcesses {
         /// The app a helper lives in, or the app a command-line process runs under.
         let owner: String?
         let bundleID: String?
-        let memory: UInt64?
+        var memory: UInt64?
         let isProtected: Bool
         var id: String { "proc.\(pid).\(started)" }
     }
@@ -127,6 +127,22 @@ enum PaletteProcesses {
             return byName == .orderedSame ? lhs.pid < rhs.pid : byName == .orderedAscending
         }
         return entries.filter { !$0.isProtected }.sorted(by: rank) + entries.filter(\.isProtected).sorted(by: rank)
+    }
+
+    /// Pure: `new`, with the size shown so far for those that grew or shrank
+    /// by less than a twentieth (and 4 MB): the rows keep their places while
+    /// nothing happens (9.2, re-review 06-23: 500 of them were made again
+    /// every three seconds).
+    static func steadied(_ new: [Entry], shown: [Entry]) -> [Entry] {
+        guard !shown.isEmpty else { return new }
+        let sizes = Dictionary(shown.map { ($0.id, $0.memory) }, uniquingKeysWith: { first, _ in first })
+        return ordered(new.map { entry in
+            guard let now = entry.memory, let before = sizes[entry.id] ?? nil,
+                  (now > before ? now - before : before - now) < max(4 << 20, before / 20) else { return entry }
+            var entry = entry
+            entry.memory = before
+            return entry
+        })
     }
 
     /// Every process of this user, read off the main thread. `apps` comes
