@@ -70,7 +70,8 @@ public final class AnalyzerDictationSpeech: DictationSpeechSession {
     private let fail: (Error) -> Void
     private var continuation: AsyncStream<AnalyzerInput>.Continuation?
     private var collector: Task<Void, Never>?
-    private var finalized: [String] = []
+    /// What was said for certain, as one text.
+    private var finalized = ""
 
     public static func prepare(locale: Locale, vocabulary: [String], update: @escaping (String, Bool) -> Void,
                         fail: @escaping (Error) -> Void) async throws -> AnalyzerDictationSpeech {
@@ -124,11 +125,12 @@ public final class AnalyzerDictationSpeech: DictationSpeechSession {
                 for try await result in transcriber.results {
                     guard let self, !Task.isCancelled else { return }
                     let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-                    if result.isFinal, !text.isEmpty { self.finalized.append(text) }
-                    self.update((self.finalized + (result.isFinal ? [] : [text])).joined(separator: " "), false)
+                    let whole = self.finalized.isEmpty || text.isEmpty ? self.finalized + text : self.finalized + " " + text
+                    if result.isFinal { self.finalized = whole }
+                    self.update(whole, false)
                 }
                 guard !Task.isCancelled, let self else { return }
-                self.update(self.finalized.joined(separator: " "), true)
+                self.update(self.finalized, true)
             } catch {
                 if !Task.isCancelled { self?.fail(error) }
             }

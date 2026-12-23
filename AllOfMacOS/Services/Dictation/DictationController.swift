@@ -424,7 +424,14 @@ final class DictationController: ObservableObject {
         return min(340, max(120, ceil(textWidth) + 18 + 16 + 8))
     }
 
-    private func showHUD(_ text: String) {
+    /// The end of what was said is what the capsule has room for. 9.2: a
+    /// minute of speech was measured whole 10–30 times a second.
+    nonisolated static func shownEnd(of text: String) -> String {
+        text.utf16.count > 120 ? String(text.suffix(80)) : text
+    }
+
+    private func showHUD(_ whole: String) {
+        let text = Self.shownEnd(of: whole)
         let size = CGSize(width: Self.hudWidth(for: text), height: 36)
         let panel: NSPanel
         if let existing = self.panel {

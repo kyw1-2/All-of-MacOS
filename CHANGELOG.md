@@ -173,6 +173,7 @@
 - The annotation editor reads its saved backgrounds, your colors and the list of fonts once, not with every drawing.
 - A new capture writes the history’s index once and draws the pages that show it once, not twice and five times.
 - Dictation starts and stops without holding AOM while a Bluetooth microphone wakes up or lets go.
+- A long dictation stays as quick as a short one: its capsule measures the words it shows, not all that was said, 10 to 30 times a second.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
