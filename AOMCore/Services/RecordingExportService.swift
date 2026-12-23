@@ -184,20 +184,21 @@ public enum RecordingExportService {
 
     /// Mix separately captured microphone/system tracks into one universally
     /// playable AAC track. Replace only after the full export has completed.
+    ///
+    /// 9.2: the picture is copied as it was recorded. Mixing the sound encoded
+    /// the whole video a second time, which took as long as an export and cost
+    /// a generation of quality.
     public static func mixRecordedAudio(in source: URL) async throws {
         let asset = AVURLAsset(url: source)
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         guard tracks.count > 1 else { return }
-        let composition = AVMutableComposition()
         let duration = try await asset.load(.duration)
         let range = CMTimeRange(start: .zero, duration: duration)
-        for original in try await asset.loadTracks(withMediaType: .video) {
-            guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
-                throw ExportError.failed("Could not create the video track.")
-            }
-            try track.insertTimeRange(range, of: original, at: .zero)
-            track.preferredTransform = try await original.load(.preferredTransform)
-        }
+        let mixed = source.deletingLastPathComponent().appendingPathComponent(".mixed-\(UUID().uuidString)")
+        let sound = mixed.appendingPathExtension("m4a"), movie = mixed.appendingPathExtension("mp4")
+        defer { for file in [sound, movie] { try? FileManager.default.removeItem(at: file) } }
+
+        let composition = AVMutableComposition()
         var parameters: [AVMutableAudioMixInputParameters] = []
         for original in tracks {
             guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
@@ -213,15 +214,34 @@ public enum RecordingExportService {
         }
         let mix = AVMutableAudioMix()
         mix.inputParameters = parameters
-        guard let exporter = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
+        guard let mixer = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetAppleM4A) else {
             throw ExportError.failed("Audio mixing is unavailable.")
         }
-        let temporary = source.deletingLastPathComponent().appendingPathComponent(".mixed-\(UUID().uuidString).mp4")
-        defer { try? FileManager.default.removeItem(at: temporary) }
-        exporter.outputURL = temporary; exporter.outputFileType = .mp4
-        exporter.audioMix = mix
-        try await complete(exporter)
-        _ = try FileManager.default.replaceItemAt(source, withItemAt: temporary)
+        mixer.outputURL = sound; mixer.outputFileType = .m4a
+        mixer.audioMix = mix
+        try await complete(mixer)
+
+        let joined = AVMutableComposition()
+        for original in try await asset.loadTracks(withMediaType: .video) {
+            guard let track = joined.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+                throw ExportError.failed("Could not create the video track.")
+            }
+            try track.insertTimeRange(range, of: original, at: .zero)
+            track.preferredTransform = try await original.load(.preferredTransform)
+        }
+        let mixedAsset = AVURLAsset(url: sound)
+        guard let voice = try await mixedAsset.loadTracks(withMediaType: .audio).first,
+              let track = joined.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+            throw ExportError.failed("Could not create the mixed audio track.")
+        }
+        let length = CMTimeMinimum(duration, try await mixedAsset.load(.duration))
+        try track.insertTimeRange(CMTimeRange(start: .zero, duration: length), of: voice, at: .zero)
+        guard let writer = AVAssetExportSession(asset: joined, presetName: AVAssetExportPresetPassthrough) else {
+            throw ExportError.failed("Audio mixing is unavailable.")
+        }
+        writer.outputURL = movie; writer.outputFileType = .mp4
+        try await complete(writer)
+        _ = try FileManager.default.replaceItemAt(source, withItemAt: movie)
     }
 
     /// Fragmented MP4 files keep completed fragments usable after a stream or

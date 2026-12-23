@@ -27,6 +27,7 @@
 - Saving an annotation project and adding a picture to one no longer stop the editor while their PNGs are made, and copying an object draws that object, not the whole canvas.
 - A recording with a background plays and exports with less work: the wallpaper and the shadow are drawn once, not for every frame.
 - A cut without effects exports straight to the encoder instead of drawing every frame first.
+- A recording with your voice and the Mac’s sound is ready sooner after Stop, and keeps the picture as it was recorded. Mixing the two encoded the whole video again.
 
 **Permissions**
 
