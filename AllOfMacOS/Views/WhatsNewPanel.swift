@@ -29,6 +29,25 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.2.0
+        Item(version: "9.2.0", symbol: "macwindow.on.rectangle", title: "AOM Stays Behind",
+             detail: "Its window no longer comes up with the launcher, after a capture, with a question or at login. Opening AOM from Finder or Spotlight always shows it.",
+             note: "Fixed"),
+        Item(version: "9.2.0", symbol: "bolt.fill", title: "Out of Your Way",
+             detail: "Typing, scrolling and moving windows no longer wait for AOM, long lists stay quick, and what you can't see rests.",
+             note: "Improved"),
+        Item(version: "9.2.0", symbol: "keyboard", title: "Keys macOS Doesn't Take",
+             detail: "⌥1 to ⌥9 run a numbered launcher row, and ⌃⌥1 to ⌃⌥3 choose a context. macOS keeps ⌃1 to ⌃9 for its desktops.",
+             note: "Changed"),
+        Item(version: "9.2.0", symbol: "record.circle", title: "Recordings Finish",
+             detail: "The Mac stays awake while you record, and closing the lid saves what there is. A recording with your voice and the Mac's sound is ready sooner.",
+             note: "Improved"),
+        Item(version: "9.2.0", symbol: "archivebox.fill", title: "Archives Keep Everything",
+             detail: "An app or script out of a ZIP, 7z or tar.xz opens again: the right to run and the links inside are kept, both ways.",
+             note: "Fixed"),
+        Item(version: "9.2.0", symbol: "sun.horizon.fill", title: "A Day You Can Open",
+             detail: "Every event under Now and Next opens its call or Calendar, each kind of event has one color everywhere, and the weather has its own switch.",
+             note: "Improved"),
         // 9.1.0
         Item(version: "9.1.0", symbol: "square.on.square", title: "A Quieter Look",
              detail: "macOS's own fields and pop-ups, four corner sizes, flat colors and plain titles. The gradients and glows are gone. Every page reads better with Increase Contrast.",
