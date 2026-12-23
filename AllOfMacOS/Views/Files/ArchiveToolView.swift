@@ -8,16 +8,38 @@ import UniformTypeIdentifiers
 @MainActor
 final class ArchiveToolModel: ObservableObject {
     @Published var archive: URL?
-    @Published var entries: [AOMArchive.Entry] = []
+    @Published private(set) var entries: [AOMArchive.Entry] = []
+    @Published private(set) var totals: Totals?
     @Published var selection = Set<String>()
-    @Published var password = ""
+    /// Not published: each letter would draw the list.
+    var password = ""
     @Published var needsPassword = false
+    /// The archive asked for a password, or one was typed.
+    @Published private(set) var showsPassword = false
     @Published var busy = false
     @Published var message: String?
     // Create
     @Published var sources: [URL] = []
     @Published var format: AOMArchive.Format = .zip
     @Published var newPassword = ""
+    /// What the list holds. 9.2 (re-review 10-20): counted once, when it was
+    /// read; an archive of 100,000 entries was gone through several times at
+    /// each letter of the password and each row chosen.
+    struct Totals: Equatable, Sendable {
+        var files = 0
+        var size: Int64 = 0
+        var isProtected = false
+
+        init(_ entries: [AOMArchive.Entry]) {
+            for entry in entries {
+                if entry.encrypted { isProtected = true }
+                guard !entry.isDirectory else { continue }
+                files += 1
+                size += max(0, entry.size)
+            }
+        }
+    }
+
     /// A fresh flag per operation (a set flag stays set).
     private var cancel = AOMCancelFlag()
     /// 7.37: listings are numbered; only the newest one fills the list. An
@@ -45,8 +67,10 @@ final class ArchiveToolModel: ObservableObject {
         guard canOpen else { return }
         archive = url
         entries = []
+        totals = nil
         selection = []
         needsPassword = false
+        showsPassword = !password.isEmpty
         message = nil
         load()
     }
@@ -66,24 +90,24 @@ final class ArchiveToolModel: ObservableObject {
         let cancel = AOMCancelFlag()
         self.cancel = cancel
         Task.detached(priority: .userInitiated) {
-            let result = Result { try lister(archive, password, cancel) }
+            let result = Result { try lister(archive, password, cancel) }.map { ($0, Totals($0.entries)) }
             await MainActor.run {
                 guard request == self.listingRequest, self.archive == archive else { return }
                 self.busy = false
                 self.listing = false
                 switch result {
-                case .success(let listing):
-                    let entries = listing.entries
-                    self.entries = entries
-                    self.needsPassword = entries.contains(where: \.encrypted) && password.isEmpty
-                    let files = entries.filter { !$0.isDirectory }.count
+                case .success(let (listing, totals)):
+                    self.entries = listing.entries
+                    self.totals = totals
+                    self.needsPassword = totals.isProtected && password.isEmpty
                     self.message = listing.truncated
-                        ? "Showing the first \(entries.count.formatted()) entries (\(files.formatted()) files); Extract All still unpacks every one."
-                        : "\(files) files"
+                        ? "Showing the first \(listing.entries.count.formatted()) entries (\(totals.files.formatted()) files); Extract All still unpacks every one."
+                        : "\(totals.files) files"
                 case .failure(let error):
                     self.needsPassword = (error as? AOMArchive.Failure) == .needsPassword
                     self.message = error.localizedDescription
                 }
+                self.showsPassword = self.needsPassword || !self.password.isEmpty
             }
         }
     }
@@ -109,6 +133,7 @@ final class ArchiveToolModel: ObservableObject {
                     if let first = done.written.first { NSWorkspace.shared.activateFileViewerSelecting([first]) }
                 case .failure(let error):
                     self.needsPassword = (error as? AOMArchive.Failure) == .needsPassword
+                    if self.needsPassword { self.showsPassword = true }
                     self.message = error.localizedDescription
                 }
             }
@@ -187,8 +212,6 @@ struct ArchiveToolView: View {
 
     // MARK: Focus
 
-    private var files: [AOMArchive.Entry] { model.entries.filter { !$0.isDirectory } }
-
     private var focus: String? {
         if tab == 0 { return model.archive?.lastPathComponent }
         return model.sources.isEmpty ? nil : "\(model.sources.count) item\(model.sources.count == 1 ? "" : "s")"
@@ -196,10 +219,9 @@ struct ArchiveToolView: View {
 
     private var focusDetail: String? {
         if tab == 0 {
-            guard model.archive != nil, !model.entries.isEmpty else { return nil }
-            let size = ByteCountFormatter.string(fromByteCount: files.reduce(0) { $0 + max(0, $1.size) }, countStyle: .file)
-            let locked = model.entries.contains(where: \.encrypted) ? " · protected" : ""
-            return "\(files.count.formatted()) files · \(size)\(locked)"
+            guard model.archive != nil, !model.entries.isEmpty, let totals = model.totals else { return nil }
+            let size = ByteCountFormatter.string(fromByteCount: totals.size, countStyle: .file)
+            return "\(totals.files.formatted()) files · \(size)\(totals.isProtected ? " · protected" : "")"
         }
         guard !model.sources.isEmpty else { return nil }
         return "into \(model.format.title)" + (model.newPassword.isEmpty ? "" : " · AES-256")
@@ -222,12 +244,9 @@ struct ArchiveToolView: View {
 
     private var openContent: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            if model.needsPassword || !model.password.isEmpty {
+            if model.showsPassword {
                 AOMNotice(.info, "This archive is protected") {
-                    SecureField("Password", text: $model.password)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 200)
-                        .onSubmit { model.load() }
+                    ArchivePasswordField(model: model)
                     Button("Unlock") { model.load() }
                 }
             }
@@ -325,6 +344,25 @@ struct ArchiveToolView: View {
         guard let urls = AOMFileToolsLauncher.pick("Choose files and folders to pack.", contentTypes: [], multiple: true,
                                                    files: true, folders: true) else { return }
         model.sources += urls.filter { !model.sources.contains($0) }
+    }
+}
+
+/// The password of the open archive; typing in it draws only this field.
+private struct ArchivePasswordField: View {
+    let model: ArchiveToolModel
+    @State private var text: String
+
+    init(model: ArchiveToolModel) {
+        self.model = model
+        _text = State(initialValue: model.password)
+    }
+
+    var body: some View {
+        SecureField("Password", text: $text)
+            .textFieldStyle(.roundedBorder)
+            .frame(width: 200)
+            .onChange(of: text) { _, text in model.password = text }
+            .onSubmit { model.load() }
     }
 }
 

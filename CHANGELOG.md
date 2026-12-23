@@ -145,6 +145,7 @@
 - Folder Rules checks its rules when they change, not each time it writes its line of status.
 - AOM starts without reading Folder Rules' activity and list of handled files; they are read in the background when the rules are on or the page opens.
 - Folder Rules' list of handled files is a tenth of its size: it kept each rule's conditions beside every file. The old list is taken over.
+- A large archive stays quick while you type its password or pick files in it: its totals are counted once.
 
 **Lighter**
 

@@ -846,4 +846,29 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertTrue(store.loadMemoryReport().isSaved)
         XCTAssertLessThan(try Data(contentsOf: store.stateURL).count, 320)
     }
+
+    /// 10-20: what an archive holds is counted when it was read, and typing its
+    /// password draws nothing else.
+    @MainActor func testAnArchivesTotalsAreCountedOnce() async throws {
+        let entries: [AOMArchive.Entry] = [.init(path: "a", size: 0, isDirectory: true, encrypted: false),
+                                           .init(path: "a/1.txt", size: 10, isDirectory: false, encrypted: true),
+                                           .init(path: "a/2.txt", size: -1, isDirectory: false, encrypted: false)]
+        let model = ArchiveToolModel(lister: { _, _, _ in AOMArchive.Listing(entries: entries) })
+        model.open(URL(fileURLWithPath: "/tmp/one.7z"))
+        XCTAssertNil(model.totals)
+        try await wait { !model.busy }
+        let totals = try XCTUnwrap(model.totals)
+        XCTAssertEqual(totals.files, 2)
+        XCTAssertEqual(totals.size, 10)
+        XCTAssertTrue(totals.isProtected && model.needsPassword && model.showsPassword)
+        var changes = 0
+        let token = model.objectWillChange.sink { changes += 1 }
+        model.password = "secret"
+        XCTAssertEqual(changes, 0)
+        token.cancel()
+        model.load()
+        try await wait { !model.busy }
+        XCTAssertFalse(model.needsPassword)
+        XCTAssertTrue(model.showsPassword, "the field stays")
+    }
 }
