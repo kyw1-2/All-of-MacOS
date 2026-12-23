@@ -53,13 +53,13 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     private var cursorSamples = AOMCursorSampler(spacing: AOMCursorSampler.recordingSpacing)
     /// Clicks or keystrokes beyond the 60,000-event track limit were seen.
     private var inputEventsOverflowed = false
-    /// Recording time of the last crash-recovery sidecar write.
-    private var lastSidecarWrite: Double = 0
-    /// Sidecar encoding (several MB for long takes) stays off the main
-    /// thread, where it competed with the frame timer. Serial, so the final
-    /// write at stop always lands after every periodic one.
+    /// What of the pointer, clicks and keys the journal has.
+    private var journal: AOMCursorJournal?
+    private var journalTimer: Timer?
+    private var journaled = (pointTime: -1.0, clicks: 0, keys: 0, activity: 0)
+    /// Encoding stays off the main thread. Serial, so the final write at stop
+    /// always lands after every line of the journal.
     private let sidecarQueue = DispatchQueue(label: "com.kyw.allofmacos.recording-sidecar", qos: .utility)
-    private var sidecarWriteInFlight = false
     /// The last sidecar failure logged for this take. A folder that stays
     /// unwritable fails every 2 s; logging each one filled the 500-line
     /// recording event log in about 17 minutes and pushed out how earlier
@@ -270,7 +270,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         isSessionStarted = false; elapsedSeconds = 0
         frames.removeAll(); displayRects.removeAll(); cursorSamples.removeAll(); clickEvents.removeAll(); keyEvents.removeAll()
         activityEvents.removeAll(); lastActivityAt.removeAll()
-        inputEventsOverflowed = false; lastSidecarWrite = 0; loggedSidecarFailure = nil; interruption = nil
+        inputEventsOverflowed = false; loggedSidecarFailure = nil; interruption = nil
+        journal = AOMCursorJournal(movie: url); journaled = (-1, 0, 0, 0)
         do {
             try RecordingRecovery.add(url)
             if CaptureSettings.recordingCameraOverlay {
@@ -347,6 +348,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             for stream in streams { try? await stream.stopCapture() }
             await drainRenders() // 7.27.1: no append racing the cancel
             writer.cancelWriting(); cameraWriter?.cancelWriting(); try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url)); try? FileManager.default.removeItem(at: AOMCursorTrack.sidecarURL(for: url)); try? FileManager.default.removeItem(at: url)
+            AOMCursorJournal.remove(for: url)
             RecordingRecovery.remove(url); clearSession()
             throw error
         }
@@ -547,7 +549,10 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 try? FileManager.default.removeItem(at: url); try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url))
                 // Behind any periodic sidecar write still running, so a
                 // discarded take cannot leave its pointer/keystroke track.
-                sidecarQueue.async { try? FileManager.default.removeItem(at: AOMCursorTrack.sidecarURL(for: url)) }
+                sidecarQueue.async {
+                    try? FileManager.default.removeItem(at: AOMCursorTrack.sidecarURL(for: url))
+                    AOMCursorJournal.remove(for: url)
+                }
                 RecordingRecovery.remove(url)
             }
             if announce { GestureHUD.shared.show(title: "Recording Discarded", detail: "") }
@@ -604,7 +609,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         firstImage = nil; firstImageRequested = false; rendersInFlight = 0
         clickEvents.removeAll(keepingCapacity: false); keyEvents.removeAll(keepingCapacity: false)
         activityEvents.removeAll(keepingCapacity: false)
-        sidecarWriteInFlight = false
+        journal = nil
         sessionContext?.clearCaches(); sessionContext = nil
     }
 
@@ -896,6 +901,15 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
 
     private func startCursorSampling() {
         stopCursorSampling()
+        let writer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keepJournal() }
+        }
+        writer.tolerance = 0.2
+        RunLoop.main.add(writer, forMode: .common)
+        journalTimer = writer
+        // 9.2: only for what draws the pointer or its highlight afterwards.
+        // Every take followed it 60 times a second and threw the path away.
+        guard recordsPointerPath else { return }
         let sampler = Timer(timeInterval: AOMCursorSampler.recordingSpacing, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.sampleCursor() }
         }
@@ -910,23 +924,27 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         let seconds = CMTimeGetSeconds(CMTimeSubtract(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()), pausedDuration), start))
         guard sx.isFinite, sy.isFinite, seconds.isFinite, seconds >= 0 else { return }
         cursorSamples.append(AOMCursorPoint(time: seconds, x: Double(min(1, max(0, sx))), y: Double(min(1, max(0, sy))), visible: (0...1).contains(sx) && (0...1).contains(sy)))
-        // Crash-recovery copy every two seconds of recording, encoded and
-        // written off the main thread; a write still running is not doubled.
-        if seconds - lastSidecarWrite >= 2, !sidecarWriteInFlight, let url = outputURL {
-            lastSidecarWrite = seconds
-            sidecarWriteInFlight = true
-            let track = currentTrack(points: cursorSamples.points)
-            sidecarQueue.async { [weak self] in
-                let failure: String?
-                do { try track.write(for: url); failure = nil } catch { failure = error.localizedDescription }
-                AOMMain.async {
-                    guard let self else { return }
-                    self.sidecarWriteInFlight = false
-                    if let failure, failure != self.loggedSidecarFailure {
-                        self.loggedSidecarFailure = failure
-                        RecordingEventLog.record("sidecar-write-failed", file: url, detail: failure)
-                    }
-                }
+    }
+
+    /// Adds what came since the last line, encoded and written off the main
+    /// thread, for the recovery of a take that doesn't end by itself.
+    private func keepJournal() {
+        guard isRecording, let journal, let url = outputURL else { return }
+        let points = cursorSamples.points
+        let first = points.lastIndex { $0.time <= journaled.pointTime }.map { $0 + 1 } ?? 0
+        let news = AOMCursorTrack(points: Array(points[first...]), clicks: Array(clickEvents[journaled.clicks...]),
+                                  keystrokes: Array(keyEvents[journaled.keys...]), activity: Array(activityEvents[journaled.activity...]),
+                                  pointerInVideo: recordsPointerPath ? capturesSystemPointer : nil)
+        guard !news.points.isEmpty || clickEvents.count + keyEvents.count + activityEvents.count > journaled.clicks + journaled.keys + journaled.activity else { return }
+        journaled = (points.last?.time ?? journaled.pointTime, clickEvents.count, keyEvents.count, activityEvents.count)
+        sidecarQueue.async { [weak self] in
+            let failure: String?
+            do { try journal.add(news); failure = nil } catch { failure = error.localizedDescription }
+            guard let failure else { return }
+            AOMMain.async {
+                guard let self, failure != self.loggedSidecarFailure else { return }
+                self.loggedSidecarFailure = failure
+                RecordingEventLog.record("sidecar-write-failed", file: url, detail: failure)
             }
         }
     }
@@ -935,12 +953,18 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     private func writeFinalTrack(_ track: AOMCursorTrack, for url: URL) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             sidecarQueue.async {
-                do { try track.write(for: url); continuation.resume() }
-                catch { continuation.resume(throwing: error) }
+                do {
+                    try track.write(for: url)
+                    AOMCursorJournal.remove(for: url)
+                    continuation.resume()
+                } catch { continuation.resume(throwing: error) }
             }
         }
     }
-    private func stopCursorSampling() { cursorSampler?.invalidate(); cursorSampler = nil }
+    private func stopCursorSampling() {
+        cursorSampler?.invalidate(); cursorSampler = nil
+        journalTimer?.invalidate(); journalTimer = nil
+    }
     private func startTimer() {
         stopTimer()
         // 9.2: in every mode of the run loop. A menu of AOM's, a slider or a

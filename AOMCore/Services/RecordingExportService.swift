@@ -261,7 +261,7 @@ public enum RecordingExportService {
         do {
             try await complete(exporter)
             try await mixRecordedAudio(in: target)
-            if let track = AOMCursorTrack.read(for: source) { try track.write(for: target) }
+            if let track = AOMCursorTrack.read(for: source) ?? AOMCursorJournal.read(for: source) { try track.write(for: target) }
             let camera = AOMStudioCameraFrames.url(for: source)
             if FileManager.default.fileExists(atPath: camera.path) {
                 try FileManager.default.copyItem(at: camera, to: AOMStudioCameraFrames.url(for: target))

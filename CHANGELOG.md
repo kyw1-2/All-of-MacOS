@@ -179,6 +179,7 @@
 - With dictation on fn, AOM hears of other keys only while you dictate and for 0.4 seconds after an fn. Every key pressed in any app woke it.
 - An app that plays through AOM costs less with each sample: where it goes is worked out once for a buffer, not for every one of 48,000 frames a second.
 - The batteries of Bluetooth devices are read every ten minutes while one is connected, and a device that connects during a reading gets its own.
+- A long recording writes what is new of the pointer, clicks and keys every two seconds, not everything since its start, and follows the pointer only when it draws one afterwards.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
