@@ -132,6 +132,7 @@
 - Network Info reads the traffic with a twentieth of the work, and stops while its window can’t be seen. It asked nettop for the names of addresses it doesn’t show; where those are slow to come, the list said that nettop didn’t answer.
 - Recap’s Ready to Turn On list is worked out again when Recap is on screen, and once for a slider. Every step of any slider did it, on every page, once Recap had been opened.
 - Folder Sizes keeps far less in memory: what is too small to see in the map is summed as it is read, each item holds its name and not a whole address, and closing the sheet lets go of the map.
+- An automation that presses a button in another app no longer stops AOM until the dialog that button opens is closed.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

@@ -32,6 +32,8 @@ enum AccessibilityAutomation {
             let names = [kAXTitleAttribute, kAXIdentifierAttribute, kAXRoleAttribute, kAXChildrenAttribute] as CFArray
             while offset < queue.count, offset < 2_000, ProcessInfo.processInfo.systemUptime < deadline {
                 let (element, depth) = queue[offset]; offset += 1
+                // A limit holds for the element it is set on only.
+                AXUIElementSetMessagingTimeout(element, 0.2)
                 var values: CFArray?
                 guard AXUIElementCopyMultipleAttributeValues(element, names, [], &values) == .success,
                       let list = values as? [AnyObject], list.count == 4 else { continue }
@@ -42,13 +44,24 @@ enum AccessibilityAutomation {
             }
             DispatchQueue.main.async {
                 guard !isCancelled(), !target.isTerminated, let found else { completion(false); return }
-                let succeeded: Bool
-                if action.actionType == .setAccessibilityValue {
-                    succeeded = AXUIElementSetAttributeValue(found, kAXValueAttribute as CFString, (p.uiElementValue ?? "") as CFString) == .success
-                } else { succeeded = AXUIElementPerformAction(found, kAXPressAction as CFString) == .success }
-                completion(succeeded)
+                let value = action.actionType == .setAccessibilityValue ? p.uiElementValue ?? "" : nil
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let succeeded = use(found, settingTo: value)
+                    DispatchQueue.main.async { completion(succeeded) }
+                }
             }
         }
+    }
+
+    /// Presses an element, or gives it a value. 9.2: off the main thread, with
+    /// a limit. A button that opens a dialog answers in many apps only when the
+    /// dialog is closed, and all of AOM waited with it. An answer that is late
+    /// isn't a failure: the press got there.
+    private static func use(_ element: AXUIElement, settingTo value: String?) -> Bool {
+        AXUIElementSetMessagingTimeout(element, 1)
+        if let value { return AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, value as CFString) == .success }
+        let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
+        return result == .success || result == .cannotComplete
     }
 
     static func sendShortcut(_ p: ActionParameters) -> Bool {
