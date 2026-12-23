@@ -41,7 +41,8 @@ final class ClipboardImageIdentityTests: XCTestCase {
                 await store?.flush()
                 return recognized
             }
-            let entry = try XCTUnwrap(store.createImageItem(image))
+            let made = await store.createImageItem(image)
+            let entry = try XCTUnwrap(made)
             XCTAssertGreaterThan(entry.byteCount, ClipboardStore.blobThreshold)
             await store.finishImageIndexing()
             let indexed = try XCTUnwrap(store.entries.first)
@@ -62,7 +63,8 @@ final class ClipboardImageIdentityTests: XCTestCase {
     func testShelfRetainsOnlyThePendingLayoutAcrossEviction() async throws {
         try await usingStore { store, image in
             store.imageRecognitionOverride = { _ in nil }
-            let entry = try XCTUnwrap(store.createImageItem(image))
+            let made = await store.createImageItem(image)
+            let entry = try XCTUnwrap(made)
             await store.finishImageIndexing()
             store.defersBackgroundUpdates = true
             store.imageRecognitionOverride = { [recognized = self.recognized] _ in recognized }
@@ -96,7 +98,8 @@ final class ClipboardImageIdentityTests: XCTestCase {
                     }
                     return recognized
                 }
-                let entry = try XCTUnwrap(store.createImageItem(image))
+                let made = await store.createImageItem(image)
+                let entry = try XCTUnwrap(made)
                 await store.finishImageIndexing()
                 let current = try XCTUnwrap(store.entries.first)
                 XCTAssertEqual(current.id, entry.id)
@@ -110,7 +113,8 @@ final class ClipboardImageIdentityTests: XCTestCase {
     func testDeletedAndRestoredPreviewCannotPublishOrReturnStaleLines() async throws {
         try await usingStore { store, image in
             store.imageRecognitionOverride = { _ in nil }
-            let entry = try XCTUnwrap(store.createImageItem(image))
+            let made = await store.createImageItem(image)
+            let entry = try XCTUnwrap(made)
             await store.finishImageIndexing()
             store.defersBackgroundUpdates = true
             store.imageRecognitionOverride = { [weak store, recognized = self.recognized] _ in

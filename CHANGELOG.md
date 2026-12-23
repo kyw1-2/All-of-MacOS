@@ -200,6 +200,7 @@
 - Reading the text of a copied picture for the clipboard’s search leaves the fast cores to what you are doing, and doesn’t work out where every word is.
 - Reading the text of a copied picture file unpacks it in the background.
 - Dragging the shelf’s edge saves its height once, when you let go.
+- Removing a clip’s background and copying a part of a picture read, cut and pack it in the background.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

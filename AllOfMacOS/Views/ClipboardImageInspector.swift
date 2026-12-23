@@ -139,13 +139,16 @@ struct ClipboardImageInspector: View {
     }
 
     private func copyImage() {
-        guard let region = selection, let data = entry.imageData,
-              let crop = ClipboardImageText.croppedImage(imageData: data, region: region) else {
-            onStatus("Select a larger area to copy.")
-            return
+        guard let region = selection else { return }
+        let entry = entry
+        Task {
+            let crop = await Task.detached(priority: .userInitiated) {
+                entry.imageData.flatMap { ClipboardImageText.croppedImage(imageData: $0, region: region) }
+            }.value
+            guard let crop else { onStatus("Select a larger area to copy."); return }
+            do { try await store.copyDerivedImage(crop); onStatus("Selected area copied as an image.") }
+            catch { onStatus(error.localizedDescription) }
         }
-        do { try store.copyDerivedImage(crop); onStatus("Selected area copied as an image.") }
-        catch { onStatus(error.localizedDescription) }
     }
 
     private func clear() {

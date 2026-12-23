@@ -1755,11 +1755,16 @@ final class ClipboardStore: ObservableObject {
         for task in tasks { await task.value }
     }
 
+    /// 9.2: off the main thread; a large screenshot takes a good part of a second.
+    private nonisolated static func png(_ image: CGImage) async -> Data? {
+        await Task.detached(priority: .userInitiated) { NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) }.value
+    }
+
     /// Adds an image as a new clipboard item (used for edits that keep the
     /// original, such as Remove Background). Pinboards of the source carry over.
     @discardableResult
-    func createImageItem(_ image: CGImage, from source: ClipboardEntry? = nil) -> ClipboardEntry? {
-        guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return nil }
+    func createImageItem(_ image: CGImage, from source: ClipboardEntry? = nil) async -> ClipboardEntry? {
+        guard let data = await Self.png(image) else { return nil }
         guard data.count <= Self.maximumEntryBytes else { lastError = StoreError.tooLarge.localizedDescription; return nil }
         var entry = ClipboardEntry.captured(items: [[NSPasteboard.PasteboardType.png.rawValue: data]],
                                             sourceName: AOMApp.displayName, sourceBundleID: AOMApp.bundleID, at: now())
@@ -1912,10 +1917,8 @@ final class ClipboardStore: ObservableObject {
     }
 
     /// Copies part of an image item as PNG, also without a new history item.
-    func copyDerivedImage(_ image: CGImage) throws {
-        guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
-            throw StoreError.cannotWrite
-        }
+    func copyDerivedImage(_ image: CGImage) async throws {
+        guard let data = await Self.png(image) else { throw StoreError.cannotWrite }
         guard data.count <= Self.maximumEntryBytes else { throw StoreError.tooLarge }
         pasteboard.clearContents()
         let written = pasteboard.setData(data, forType: .png)

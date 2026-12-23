@@ -241,7 +241,8 @@ final class AOM727Tests: XCTestCase {
         let context = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         let image = context.makeImage()!
-        let entry = try XCTUnwrap(store.createImageItem(image))
+        let made = await store.createImageItem(image)
+        let entry = try XCTUnwrap(made)
         let big = try XCTUnwrap(entry.items.first?["public.png"])
         XCTAssertGreaterThan(big.count, ClipboardStore.blobThreshold)
         await store.flush()

@@ -754,15 +754,16 @@ final class ClipboardPanelController {
     /// Paste 7's Edit Image ▸ Remove Background: the cut-out is a new item
     /// right after the original, which is kept untouched.
     func removeBackground(_ entry: ClipboardEntry) {
-        guard let data = entry.imageData, let source = NSBitmapImageRep(data: data)?.cgImage else {
-            state.status = "This item has no image to edit."
-            return
-        }
         state.status = "Removing background…"
         Task { @MainActor in
+            let source = await Task.detached(priority: .userInitiated) { entry.imageData.flatMap { NSBitmapImageRep(data: $0)?.cgImage } }.value
+            guard let source else {
+                state.status = "This item has no image to edit."
+                return
+            }
             do {
                 let output = try await BackgroundRemoval.removingBackground(source)
-                guard let created = store.createImageItem(output, from: entry) else {
+                guard let created = await store.createImageItem(output, from: entry) else {
                     state.status = store.lastError ?? "Could not add the image."
                     return
                 }
