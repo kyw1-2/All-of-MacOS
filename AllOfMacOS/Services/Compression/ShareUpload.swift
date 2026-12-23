@@ -147,13 +147,42 @@ final class ClipboardImageOptimizer {
         !types.isEmpty && types.allSatisfy { UTType($0)?.conforms(to: .image) == true }
     }
 
-    nonisolated static func pruneOriginals(now: Date = Date(), in directory: URL = originals) {
+    /// Says when the next one is old enough; nil when none is left.
+    @discardableResult
+    nonisolated static func pruneOriginals(now: Date = Date(), in directory: URL = originals) -> Date? {
         let manager = FileManager.default
         let entries = (try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        for entry in entries {
-            if let date = try? entry.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-               now.timeIntervalSince(date) >= originalsLifetime { try? manager.removeItem(at: entry) }
+        return entries.compactMap { entry in
+            guard let date = try? entry.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
+            if now.timeIntervalSince(date) < originalsLifetime { return date.addingTimeInterval(originalsLifetime) }
+            try? manager.removeItem(at: entry)
+            return nil
+        }.min()
+    }
+
+    private nonisolated static let isPruning = AOMLocked(false)
+
+    /// 9.2 (re-review 04-12): an original is deleted when its week is over,
+    /// also with the option turned off. That waited for the next picture.
+    nonisolated static func keepPruning(after delay: TimeInterval) {
+        guard isPruning.withValue({ let first = !$0; $0 = true; return first }) else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(wallDeadline: .now() + delay) {
+            isPruning.value = false
+            if let next = pruneOriginals() { keepPruning(after: max(3_600, next.timeIntervalSinceNow)) }
         }
+    }
+
+    /// The plain image on the clipboard, read off the main thread: it can be 80
+    /// MB, and the app it comes from may have to make it first (9.2, re-review 04-13).
+    private nonisolated static func plainImage(version: Int) async -> (data: Data, type: String)? {
+        await Task.detached(priority: .utility) {
+            let board = NSPasteboard(name: .general)
+            guard board.changeCount == version, let items = board.pasteboardItems, items.count == 1, let item = items.first,
+                  isPlainImage(item.types.map(\.rawValue)),
+                  let type = [NSPasteboard.PasteboardType.png, .tiff, .init("public.jpeg")].first(where: { item.types.contains($0) }),
+                  let data = item.data(forType: type), (1_000_000...80_000_000).contains(data.count), board.changeCount == version else { return nil }
+            return (data, type.rawValue)
+        }.value
     }
     private var timer: Timer?
     private var lastChange = 0
@@ -167,8 +196,9 @@ final class ClipboardImageOptimizer {
     /// history is off or stopped.
     func refresh() {
         stop()
-        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview,
-              UserDefaults.standard.bool(forKey: ShareUpload.clipboardEnabledKey) else { return }
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        Self.keepPruning(after: 90)
+        guard UserDefaults.standard.bool(forKey: ShareUpload.clipboardEnabledKey) else { return }
         lastChange = NSPasteboard.general.changeCount
         samplingObserver = NotificationCenter.default.addObserver(
             forName: ClipboardStore.samplingDidChange, object: ClipboardStore.shared, queue: .main) { [weak self] _ in
@@ -222,20 +252,18 @@ final class ClipboardImageOptimizer {
         guard version != lastChange else { return }
         lastChange = version
         pending?.cancel()
-        guard Self.replacementIsAllowed,
-              let items = pasteboard.pasteboardItems, items.count == 1, let item = items.first,
-              Self.isPlainImage(item.types.map(\.rawValue)),
-              let type = [NSPasteboard.PasteboardType.png, .tiff, .init("public.jpeg")].first(where: { item.types.contains($0) }),
-              let data = item.data(forType: type), (1_000_000...80_000_000).contains(data.count) else { return }
+        guard Self.replacementIsAllowed else { return }
         pending = Task {
-            guard let result = try? await CompressionEngine.clipboardImage(data),
+            guard let (data, rawType) = await Self.plainImage(version: version), !Task.isCancelled,
+                  let result = try? await CompressionEngine.clipboardImage(data),
                   !Task.isCancelled, pasteboard.changeCount == version, Self.replacementIsAllowed else { return }
-            let sourceExtension = UTType(type.rawValue)?.preferredFilenameExtension ?? "image"
+            let type = NSPasteboard.PasteboardType(rawType)
+            let sourceExtension = UTType(rawType)?.preferredFilenameExtension ?? "image"
             let directory = Self.originals
             let saved: URL
             do {
                 saved = try await Task.detached(priority: .utility) {
-                    Self.pruneOriginals(in: directory)
+                    Self.keepPruning(after: 60)
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
                     let output = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(sourceExtension)
                     try data.write(to: output, options: .atomic)

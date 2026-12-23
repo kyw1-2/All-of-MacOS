@@ -72,8 +72,11 @@ final class ShareCompressionTests: XCTestCase {
         try Data([2]).write(to: fresh)
         let now = Date()
         try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-8 * 86_400)], ofItemAtPath: old.path)
-        ClipboardImageOptimizer.pruneOriginals(now: now, in: folder)
+        let next = try XCTUnwrap(ClipboardImageOptimizer.pruneOriginals(now: now, in: folder), "the fresh one has its own day")
+        XCTAssertEqual(next.timeIntervalSince(now), ClipboardImageOptimizer.originalsLifetime, accuracy: 60)
         XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: fresh.path))
+        XCTAssertNil(ClipboardImageOptimizer.pruneOriginals(now: next, in: folder))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fresh.path))
     }
 }

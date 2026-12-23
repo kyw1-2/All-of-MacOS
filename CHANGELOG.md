@@ -224,6 +224,7 @@
 - macOS tells AOM when a trackpad is connected or taken away. AOM asked every two seconds, all day.
 - A pinned window is looked at when its app says that it moved, and otherwise once a second. That was almost seven times a second for as long as anything was pinned, and the window being worked in was asked about on the main thread.
 - The main window, its sidebar and toolbar are no longer built again for every letter typed into an automation.
+- A big picture copied from another app is read off the main thread before Image Optimizer shrinks it, and its original is deleted after 7 days even when nothing else is copied.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
