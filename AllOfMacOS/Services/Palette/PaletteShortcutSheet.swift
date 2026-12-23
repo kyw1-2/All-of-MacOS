@@ -62,6 +62,8 @@ final class PaletteShortcutSheet {
     static let defaultHold = 1.2
 
     private var monitors: [Any] = []
+    /// Keys, clicks and scrolling end a hold: they are watched during one only.
+    private var holdMonitors: [Any] = []
     private var detector = PaletteHoldDetector()
     private var timer: DispatchWorkItem?
     private var prefetch: DispatchWorkItem?
@@ -93,20 +95,32 @@ final class PaletteShortcutSheet {
     }
 
     private func install() {
-        let global = NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown,
-                                                                  .otherMouseDown, .scrollWheel]) { [weak self] event in
+        monitors = watch([.flagsChanged], inAOM: [.flagsChanged])
+    }
+
+    /// In every app, and in AOM's own windows.
+    private func watch(_ events: NSEvent.EventTypeMask, inAOM own: NSEvent.EventTypeMask) -> [Any] {
+        let global = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
         }
-        let local = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+        let local = NSEvent.addLocalMonitorForEvents(matching: own) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
             return event
         }
-        monitors = [global, local].compactMap { $0 }
+        return [global, local].compactMap { $0 }
+    }
+
+    private func watchHold(_ on: Bool) {
+        holdMonitors.forEach { NSEvent.removeMonitor($0) }
+        holdMonitors = on ? watch([.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel],
+                                  inAOM: [.keyDown, .leftMouseDown, .rightMouseDown]) : []
     }
 
     private func uninstall() {
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors.removeAll()
+        watchHold(false)
+        detector = PaletteHoldDetector()
         cancelTimers()
         if !sticky { hide() }
     }
@@ -120,8 +134,11 @@ final class PaletteShortcutSheet {
         }
         switch detector.handle(input) {
         case .none: break
-        case .arm: arm()
+        case .arm:
+            watchHold(true)
+            arm()
         case .disarm:
+            watchHold(false)
             cancelTimers()
             if !sticky { hide() }
         }

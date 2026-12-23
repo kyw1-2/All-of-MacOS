@@ -261,6 +261,7 @@
 - Moving the pointer over the icons in Menu Bar Layout draws the plate under it, not the whole page.
 - A folder named in a question to the AI (@~/Projects) is looked up once in two seconds, not at every letter and redraw.
 - An answer of the AI no longer gets slower the longer it is: only its last paragraph is read and drawn again as words arrive, about 14 times a second, and the earlier questions and answers are left alone.
+- Holding ⌘ to see an app's shortcuts: AOM hears keys, clicks and scrolling only while ⌘ is down. With the option on it woke at every key and scroll in every app, all day.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
