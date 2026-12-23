@@ -55,10 +55,11 @@ final class InputSourcesSettingsModel: ObservableObject {
 
     /// Running apps people type in, for Add App (not AOM, not those with a rule).
     var runningCandidates: [NSRunningApplication] {
-        NSWorkspace.shared.runningApplications
+        let listed = Set(rules.map(\.bundleID))
+        return NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil
                 && $0.bundleIdentifier != Bundle.main.bundleIdentifier
-                && !rules.map(\.bundleID).contains($0.bundleIdentifier ?? "") }
+                && !listed.contains($0.bundleIdentifier ?? "") }
             .sorted { ($0.localizedName ?? "").localizedStandardCompare($1.localizedName ?? "") == .orderedAscending }
     }
 }
@@ -100,16 +101,8 @@ struct InputSourcesRulesRows: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: AOMSpace.x3)
-                Menu("Add App") {
-                    ForEach(model.runningCandidates, id: \.processIdentifier) { app in
-                        Button(app.localizedName ?? app.bundleIdentifier ?? "App") {
-                            model.add(bundleID: app.bundleIdentifier ?? "", name: app.localizedName ?? app.bundleIdentifier ?? "")
-                        }
-                    }
-                    if !model.runningCandidates.isEmpty { Divider() }
-                    Button("Choose App…") { chooseApp() }
-                }
-                .fixedSize()
+                Menu("Add App") { InputSourcesAddMenu(model: model, choose: chooseApp) }
+                    .fixedSize()
                 .help("Add an open app, or choose one from Applications")
             }
             .padding(.horizontal, AOMSpace.rowInset)
@@ -125,7 +118,7 @@ struct InputSourcesRulesRows: View {
 
     private func ruleRow(_ rule: AppInputSourcesRule) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            Image(nsImage: Self.icon(for: rule.bundleID))
+            Image(nsImage: AppMetadataCache.shared.icon(for: rule.bundleID) ?? NSWorkspace.shared.icon(for: .applicationBundle))
                 .resizable().aspectRatio(contentMode: .fit)
                 .frame(width: AOMIcon.row, height: AOMIcon.row)
                 .accessibilityHidden(true)
@@ -152,19 +145,30 @@ struct InputSourcesRulesRows: View {
         }
     }
 
-    private static func icon(for bundleID: String) -> NSImage {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return AOMIconCache.file(url.path)
-        }
-        return NSWorkspace.shared.icon(for: .applicationBundle)
-    }
-
     private func chooseApp() {
         let panel = AOMFilePicker.open(multiple: false, types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"))
         guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url, let bundle = Bundle(url: url),
               let bundleID = bundle.bundleIdentifier else { return }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
         model.add(bundleID: bundleID, name: name)
+    }
+}
+
+/// What Add App lists, looked up when it opens. 9.2 (re-review 07-28): the
+/// running apps were filtered and sorted twice at each draw of the rows.
+private struct InputSourcesAddMenu: View {
+    let model: InputSourcesSettingsModel
+    let choose: () -> Void
+
+    var body: some View {
+        let running = model.runningCandidates
+        ForEach(running, id: \.processIdentifier) { app in
+            Button(app.localizedName ?? app.bundleIdentifier ?? "App") {
+                model.add(bundleID: app.bundleIdentifier ?? "", name: app.localizedName ?? app.bundleIdentifier ?? "")
+            }
+        }
+        if !running.isEmpty { Divider() }
+        Button("Choose App…", action: choose)
     }
 }
 
