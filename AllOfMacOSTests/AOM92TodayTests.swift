@@ -70,4 +70,17 @@ final class AOM92TodayTests: XCTestCase {
         XCTAssertEqual(AOMTodayBoard.nothingLeft(AOMTodayBoard.rows(events: [over], now: now)), "Nothing more today")
         XCTAssertEqual(AOMTodayBoard.nothingLeft([]), "Nothing planned today")
     }
+
+    /// 11-34: VoiceOver reads the panel's band as one sentence.
+    func testTheDaysBandIsOneSentence() {
+        func block(_ id: String, _ kind: AOMRibbonBlock.Kind, _ start: Double, _ end: Double) -> AOMRibbonBlock {
+            AOMRibbonBlock(id: id, kind: kind, title: id, start: start, end: end)
+        }
+        let day = [block("class", .classwork, 9, 10), block("lunch", .event, 12, 13), block("focus", .focus, 18.5, 19)]
+        XCTAssertEqual(AOMDayRibbon.summary(day, nowHour: 11), "Today's 2 events and 1 Focus round, the next at 12:00")
+        XCTAssertEqual(AOMDayRibbon.summary(day, nowHour: 14), "Today's 2 events and 1 Focus round, the next at 18:30")
+        XCTAssertEqual(AOMDayRibbon.summary(day, nowHour: 18.75), "Today's 2 events and 1 Focus round, none after this")
+        XCTAssertEqual(AOMDayRibbon.summary(day, nowHour: 20), "Today's 2 events and 1 Focus round, all over")
+        XCTAssertNil(AOMDayRibbon.summary([], nowHour: 8))
+    }
 }

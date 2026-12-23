@@ -3,8 +3,8 @@ import SwiftUI
 
 /// The day from 06 to 24 as one short band of coloured blocks with a line at
 /// now — the menu bar's Now page. Today can show the full one
-/// (`AOMTodayDayCard`); both read `AOMDayRibbon`. VoiceOver skips it: the
-/// lines above it say the same things by name and time (9.2).
+/// (`AOMTodayDayCard`); both read `AOMDayRibbon`. VoiceOver reads it as one
+/// sentence: the lines above it name the next things (9.2).
 struct AOMDayRibbonView: View {
     let blocks: [AOMRibbonBlock]
     let nowHour: Double
@@ -32,11 +32,10 @@ struct AOMDayRibbonView: View {
             }
         }
         .frame(height: AOMSize.ribbonMini)
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AOMDayRibbon.summary(blocks, nowHour: nowHour) ?? "")
+        .accessibilityHidden(blocks.isEmpty)
     }
 
-    static func clock(_ hour: Double) -> String {
-        let minutes = Int((hour * 60).rounded())
-        return String(format: "%02d:%02d", minutes / 60 % 24, minutes % 60)
-    }
+    static func clock(_ hour: Double) -> String { AOMDayRibbon.clock(hour) }
 }

@@ -254,6 +254,24 @@ public enum AOMDayRibbon {
         return placed
     }
 
+    /// "18:30".
+    public static func clock(_ hour: Double) -> String {
+        let minutes = Int((hour * 60).rounded())
+        return String(format: "%02d:%02d", minutes / 60 % 24, minutes % 60)
+    }
+
+    /// The band in one sentence, nil when nothing is on it: "Today's 3 events
+    /// and 2 Focus rounds, the next at 18:30".
+    public static func summary(_ blocks: [AOMRibbonBlock], nowHour: Double) -> String? {
+        let rounds = blocks.filter { $0.kind == .focus }.count, events = blocks.count - rounds
+        let parts = [events > 0 ? "\(events) \(events == 1 ? "event" : "events")" : nil,
+                     rounds > 0 ? "\(rounds) Focus \(rounds == 1 ? "round" : "rounds")" : nil].compactMap { $0 }
+        guard !parts.isEmpty else { return nil }
+        let next = blocks.map(\.start).filter { $0 > nowHour }.min().map { "the next at \(clock($0))" }
+            ?? (blocks.contains { $0.end > nowHour } ? "none after this" : "all over")
+        return "Today's \(parts.joined(separator: " and ")), \(next)"
+    }
+
     /// 0…1 along the axis.
     public static func position(_ hour: Double) -> Double {
         (min(hours.upperBound, max(hours.lowerBound, hour)) - hours.lowerBound) / (hours.upperBound - hours.lowerBound)

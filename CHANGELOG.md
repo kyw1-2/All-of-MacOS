@@ -20,6 +20,7 @@
 - A menu bar preset that a rule applied goes when the rule no longer holds, also when AOM was opened again in between, and when you turn off or delete the last rule.
 - The Bar with your hidden menu bar icons opens without photographing every display first.
 - The Scratchpad opens when the pointer comes to the right edge and stays there. It opened only if the pointer kept moving after a quarter of a second.
+- VoiceOver reads the day's band as one sentence: how many events and Focus rounds there are and when the next one starts.
 
 **Island**
 
