@@ -101,6 +101,11 @@ public final class FilesShakeMonitor {
     private var detector = FilesShakeDetector(sensitivity: .medium)
     private var dragBaseline: Int?
     private var dragHandled = false
+    /// 9.2 (re-review 10-30): the drag carries something, by the drag pasteboard.
+    /// Until it does, a drag (selecting text, moving a window) is only asked
+    /// about ten times a second.
+    private var dragCarries = false
+    private var nextAsk: TimeInterval = 0
     private var shiftEnabled = false
     private var shakeEnabled = false
     private var edgeEnabled = false
@@ -144,14 +149,22 @@ public final class FilesShakeMonitor {
             // window move, which drag the mouse without it.
             dragBaseline = NSPasteboard(name: .drag).changeCount
             dragHandled = false
+            dragCarries = false
+            nextAsk = 0
             detector.reset()
         case .leftMouseUp:
             dragBaseline = nil
             detector.reset()
         case .leftMouseDragged:
-            guard shakeEnabled || edgeEnabled, !dragHandled, dragBaseline != nil else { return }
+            guard shakeEnabled || edgeEnabled, !dragHandled, let baseline = dragBaseline else { return }
+            if !dragCarries {
+                guard event.timestamp >= nextAsk else { return }
+                nextAsk = event.timestamp + 0.1
+                guard NSPasteboard(name: .drag).changeCount != baseline else { return }
+                dragCarries = true
+            }
             let location = NSEvent.mouseLocation
-            if edgeEnabled, let edge = FilesEdgeDetector.edge(at: location, screens: NSScreen.screens.map(\.frame)) {
+            if edgeEnabled, let edge = FilesEdgeDetector.edge(at: location, screens: AOMScreenCoords.screenFrames) {
                 // The shelf opens beside the edge, inside the screen, so the drop lands on it.
                 trigger(at: FilesEdgeDetector.shelfPoint(for: edge, at: location))
                 return
