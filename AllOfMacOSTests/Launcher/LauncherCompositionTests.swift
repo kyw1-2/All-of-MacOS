@@ -55,7 +55,7 @@ final class LauncherCompositionTests: XCTestCase {
         disabled.isDimmed = true
         XCTAssertNil(stamp(disabled))
         var pushed = source
-        pushed.route = "ai"
+        pushed.route = .ai
         XCTAssertNil(stamp(app, key: pushed))
         for id in ["fallback.ai", "scripts.run", "system.screen.killApps", "clipboard.paste", "favorites.move"] {
             XCTAssertNil(stamp(row(id, .commands)))

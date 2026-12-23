@@ -31,7 +31,7 @@ final class LauncherActionContextTests: XCTestCase {
         XCTAssertNil(Choice(item([edit]), source: source))
         XCTAssertNil(Choice(item([reveal], disabled: true), source: source))
         XCTAssertNil(Choice(item([reveal]), source: nil))
-        XCTAssertNil(Choice(item([reveal]), source: Key(query: "report", refresh: 4, generation: 7, route: "confirm")))
+        XCTAssertNil(Choice(item([reveal]), source: Key(query: "report", refresh: 4, generation: 7, route: .confirm)))
     }
 
     func testQuickButtonValidatesCurrentResultAndFetchesOnlyTheLiveCallback() throws {

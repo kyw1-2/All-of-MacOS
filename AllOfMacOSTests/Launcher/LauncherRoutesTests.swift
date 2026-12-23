@@ -262,7 +262,7 @@ final class AOM67LauncherTests: XCTestCase {
         let cache = PaletteResultsCache()
         var builds = 0
         _ = cache.items(for: .init(query: "", refresh: 0, generation: 0)) { builds += 1; return [] }
-        _ = cache.items(for: .init(query: "", refresh: 0, generation: 0, route: "killApps")) { builds += 1; return [] }
+        _ = cache.items(for: .init(query: "", refresh: 0, generation: 0, route: .killApps)) { builds += 1; return [] }
         XCTAssertEqual(builds, 2, "the root and a screen with the same query are different lists")
     }
 }

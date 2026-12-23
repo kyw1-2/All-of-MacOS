@@ -221,7 +221,7 @@ extension QuickCommandPalette {
 
         @MainActor init?(_ item: PaletteItem?, source: PaletteResultsCache.Key?,
                          store: LauncherFavorites, switches: AOMModuleSwitches) {
-            guard let item, let source, source.route.isEmpty, source.favoritesRevision == store.revision,
+            guard let item, let source, source.route == nil, source.favoritesRevision == store.revision,
                   LauncherFavorites.allows(item, switches: switches) else { return nil }
             id = item.id
             title = item.title
@@ -268,7 +268,7 @@ extension QuickCommandPalette {
     }
 
     func favoriteActions(for item: PaletteItem) -> [PaletteAction] {
-        guard navigation.isRoot, let source = resultsCache.key, source.route.isEmpty else { return [] }
+        guard navigation.isRoot, let source = resultsCache.key, source.route == nil else { return [] }
         let id = item.id
         return launcherFavorites.edits(for: item, in: resultsCache.items, switches: .shared).map { edit in
             PaletteAction(title: edit.label.title, symbol: edit.label.symbol,

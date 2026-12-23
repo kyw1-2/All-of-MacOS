@@ -370,8 +370,8 @@ final class PaletteResultsCache: ObservableObject {
         let query: String
         let refresh: Int
         let generation: Int
-        /// 6.7: the launcher screen the rows belong to ("" at the root).
-        var route: String = ""
+        /// 6.7: the launcher screen the rows belong to (nil at the root).
+        var route: PaletteRoute?
         var scope: QuickCommandPalette.SearchScope = .all
         var favoritesRevision: UInt = 0
     }

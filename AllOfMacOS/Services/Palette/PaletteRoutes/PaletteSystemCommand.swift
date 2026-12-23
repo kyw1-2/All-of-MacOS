@@ -30,8 +30,9 @@ struct PaletteSystemCommand: Identifiable {
     static var all: [PaletteSystemCommand] { fixed + desktops }
 
     static var desktops: [PaletteSystemCommand] {
-        (1...9).map { number in
-            let name = AOMDesktopNames.name(number)
+        let names = AOMDesktopNames.all()
+        return (1...9).map { number in
+            let name = names[number]
             return .init(id: "system.desktop.\(number)", title: name.map { "Desktop \(number) · \($0)" } ?? "Desktop \(number)",
                          subtitle: "↩ Go · ⌘↩ Move the front window here · 데스크탑 \(number)", symbol: "\(number).square",
                          group: "Desktops", kind: .desktop(number),

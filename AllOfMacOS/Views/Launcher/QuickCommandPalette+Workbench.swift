@@ -79,7 +79,7 @@ extension QuickCommandPalette {
         private let sourceIntent: SourceIntent?
 
         init?(_ item: PaletteItem?, source: PaletteResultsCache.Key?) {
-            guard let source, source.route.isEmpty, let item, !item.isDimmed,
+            guard let source, source.route == nil, let item, !item.isDimmed,
                   !item.primary.isDestructive, let action = item.secondaries.first,
                   let role = action.quickRole, !action.isDestructive, action.effect == .close,
                   action.inlineEditor == nil else { return nil }
@@ -121,7 +121,7 @@ extension QuickCommandPalette {
 
         init?(_ item: PaletteItem?, source: PaletteResultsCache.Key?, build: Int,
               selectedID: String?, text: String) {
-            guard let item, let source, source.route.isEmpty, !text.isEmpty,
+            guard let item, let source, source.route == nil, !text.isEmpty,
                   source.query.utf8.elementsEqual(text.utf8),
                   selectedID == nil || selectedID == item.id,
                   item.section == .applications || item.section == .navigation,

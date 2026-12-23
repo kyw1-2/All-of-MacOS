@@ -246,8 +246,8 @@ extension QuickCommandPalette {
     // Uninstall App (Codex spec 04): the installed apps it can remove, then
     // a review in the panel with System Tools' rules.
     private func uninstallListItems() -> [PaletteItem] {
-        let runningKeys = PaletteAppControl.runningKeys()
-        let apps = PaletteApplications.listed(running: runningAppURLs).filter { app in
+        let (listed, runningKeys) = listedApps()
+        let apps = listed.filter { app in
             PaletteAppControl.isUninstallable(bundleID: PaletteApplications.bundleID(for: app.url),
                                               path: PaletteApplications.key(for: app.url))
         }

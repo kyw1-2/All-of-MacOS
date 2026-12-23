@@ -10,8 +10,14 @@ public enum AOMDesktopNames {
     public static let key = "AOMDesktopNames.v1"
 
     public static func name(_ number: Int, defaults: UserDefaults = .standard) -> String? {
+        all(defaults: defaults)[number]
+    }
+
+    /// The names given, by number: read once for a list of them all.
+    public static func all(defaults: UserDefaults = .standard) -> [Int: String] {
         let names = defaults.dictionary(forKey: key) as? [String: String] ?? [:]
-        return names[String(number)].flatMap { $0.isEmpty ? nil : $0 }
+        return Dictionary(names.compactMap { number, name in name.isEmpty ? nil : Int(number).map { ($0, name) } },
+                          uniquingKeysWith: { first, _ in first })
     }
 
     public static func setName(_ name: String, for number: Int, defaults: UserDefaults = .standard) {

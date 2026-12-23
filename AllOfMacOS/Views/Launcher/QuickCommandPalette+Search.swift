@@ -196,12 +196,15 @@ extension QuickCommandPalette {
         items += recentQueryItems()
         items += upNextItems()
         items += emojiRootItems()
-        items += calculatorItems()
-        let world = worldItems()
+        // 9.2 (re-review 07-15): the sum and the quicklink are looked for once.
+        let sum = isSearching ? AOMCalculator.evaluate(trimmed) : nil
+        items += sum.map(calculatorItems) ?? []
+        let world = sum == nil ? worldItems() : []
         items += world
         let duration = timerItems() + makerItems() + keepAwakeDurationItems() + focusDurationItems()
-        items += duration.isEmpty && world.isEmpty ? sentenceItems() : duration
-        items += quicklinkItems()
+        items += duration.isEmpty && world.isEmpty && sum == nil ? sentenceItems() : duration
+        let quicklink = PaletteQuicklinks.match(query, in: quicklinks.links)
+        items += quicklinkItems(quicklink)
         items += scriptInlineArgumentItems()
         items += commandItems()
         items += automationItems()
@@ -221,7 +224,7 @@ extension QuickCommandPalette {
             items += eventSearchItems()
             items += menuItems()
             items += bookmarkItems()
-            items += fallbackItems()
+            items += fallbackItems(searchesWeb: quicklink == nil)
         } else {
             items += suggestedApplicationItems()
         }
@@ -239,7 +242,7 @@ extension QuickCommandPalette {
     /// "3pm pst in seoul"), days to a date ("크리스마스까지", "100일 후") and
     /// money ("100 usd in krw", "10만원"), pinned and copied like a sum.
     private func worldItems() -> [PaletteItem] {
-        guard isSearching, AOMCalculator.evaluate(trimmed) == nil else { return [] }
+        guard isSearching else { return [] }
         var answer = AOMWorldClock.answer(trimmed) ?? AOMDateMath.answer(trimmed)
         if answer == nil {
             let money = PaletteCurrencyRates.shared
@@ -275,8 +278,7 @@ extension QuickCommandPalette {
         return [row]
     }
 
-    private func calculatorItems() -> [PaletteItem] {
-        guard isSearching, let result = AOMCalculator.evaluate(trimmed) else { return [] }
+    private func calculatorItems(_ result: AOMCalculator.Result) -> [PaletteItem] {
         let question = result.expression ?? trimmed
         let kind: String
         switch result.kind {
@@ -396,10 +398,10 @@ extension QuickCommandPalette {
     /// 7.23 (DeepSeek design reference §2.2, Fantastical): a sentence with a
     /// day or time ("내일 3시 회의") offers itself as an event (↩) or a
     /// reminder (⌘↩) above the results. Anything that doesn't parse, names
-    /// no time ("오늘 할일" is a search), or is a calculation searches as
-    /// before, with no error.
+    /// no time ("오늘 할일" is a search), or is a calculation (not asked here)
+    /// searches as before, with no error.
     private func sentenceItems() -> [PaletteItem] {
-        guard isSearching, trimmed.contains(" "), AOMCalculator.evaluate(trimmed) == nil,
+        guard isSearching, trimmed.contains(" "),
               let sentence = QuickEntryParser.parse(trimmed), sentence.hasTime else { return [] }
         let text = trimmed
         func add(_ destination: QuickEntryStore.Destination) {
@@ -420,10 +422,10 @@ extension QuickCommandPalette {
             placement: .pinned, accessory: "Event")]
     }
 
-    private func quicklinkItems() -> [PaletteItem] {
+    private func quicklinkItems(_ match: PaletteQuicklinks.Match?) -> [PaletteItem] {
         guard isSearching else { return [] }
         let links = quicklinks.links
-        if let match = PaletteQuicklinks.match(query, in: links) {
+        if let match {
             let link = match.link
             if link.keyword.lowercased() == "brew", link.template == "https://formulae.brew.sh/formula/{query}" {
                 if LauncherTool.entries.contains(where: { $0.aliases.contains(trimmed.lowercased()) }) { return [] }
@@ -1019,15 +1021,17 @@ extension QuickCommandPalette {
     // BTT / Raycast launcher: installed apps, plus running apps elsewhere
     // (an external volume, Downloads). 6.5: Hide, Quit, Force Quit… and
     // Uninstall… after Show in Finder, so ↩ and ⌘↩ never change meaning.
-    var runningAppURLs: [URL] {
-        NSWorkspace.shared.runningApplications.compactMap { $0.activationPolicy == .regular && !$0.isTerminated ? $0.bundleURL : nil }
+    /// With the running ones' keys: one look at the running apps for both.
+    func listedApps() -> (apps: [PaletteApplications.App], runningKeys: Set<String>) {
+        let running = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
+        return (PaletteApplications.listed(running: running.compactMap { $0.activationPolicy == .regular ? $0.bundleURL : nil }),
+                PaletteAppControl.runningKeys(running))
     }
 
     /// 7.37 (F3): the last complete snapshot plus running apps — no disk
     /// access while typing; installed apps join when the first scan lands.
     private func applicationItems() -> [PaletteItem] {
-        let runningKeys = PaletteAppControl.runningKeys()
-        let apps = PaletteApplications.listed(running: runningAppURLs)
+        let (apps, runningKeys) = listedApps()
         var visible = Self.visibleApps(query: trimmed, apps: apps, runningKeys: runningKeys)
         let aliasNeedle = isSearching ? LauncherAliasStore.canonical(trimmed) : ""
         if !aliasNeedle.isEmpty, let aliasID = aliasStore.aliases.first(where: { $0.value == aliasNeedle })?.key,
@@ -1049,11 +1053,9 @@ extension QuickCommandPalette {
     /// 6.7 (report L3): apps picked from a search come back under
     /// Suggestions in the empty launcher, as the commands always did.
     private func suggestedApplicationItems() -> [PaletteItem] {
-        let apps = PaletteApplications.listed(running: runningAppURLs)
+        let (apps, runningKeys) = listedApps()
         let byID = Dictionary(apps.map { ("app.\($0.url.path)", $0) }, uniquingKeysWith: { first, _ in first })
         let picked = LauncherFavorites.shared.applicationIDs(among: Array(byID.keys), knowledge: PaletteKnowledgeStore.shared.knowledge)
-        guard !picked.isEmpty else { return [] }
-        let runningKeys = PaletteAppControl.runningKeys()
         return picked.compactMap { byID[$0] }.map { applicationItem($0, runningKeys: runningKeys) }
     }
 
@@ -1187,7 +1189,7 @@ extension QuickCommandPalette {
         return items
     }
 
-    private func fallbackItems() -> [PaletteItem] {
+    private func fallbackItems(searchesWeb: Bool) -> [PaletteItem] {
         var items: [PaletteItem] = []
         // Only explicitly selecting this row sends the query from root search.
         // 7.41 (UI/UX review L1): built here, listed last (`fallbackOrder`).
@@ -1196,7 +1198,7 @@ extension QuickCommandPalette {
                                  subtitle: "Sends this text to \(ai.model.title)", icon: AOMSymbol.ask, section: .fallback,
                                  primary: PaletteAction(title: "Ask \(ai.model.title)", symbol: AOMSymbol.ask, effect: .stay) { askAI(question) },
                                  placement: .fallback))
-        if PaletteQuicklinks.match(query, in: quicklinks.links) == nil {
+        if searchesWeb {
             for keyword in ["g", "n"] {
                 guard let link = quicklinks.links.first(where: { $0.isEnabled && $0.keyword == keyword }),
                       let url = PaletteQuicklinks.url(for: link, query: trimmed) else { continue }
@@ -1227,7 +1229,7 @@ extension QuickCommandPalette {
     var results: [PaletteItem] {
         let route = navigation.current
         return resultsCache.items(for: .init(query: query, refresh: refreshToken, generation: generation,
-                                             route: route.map { "\($0)" } ?? "",
+                                             route: route,
                                              scope: route == nil ? searchScope : .all,
                                              favoritesRevision: route == nil ? launcherFavorites.revision : 0)) {
             let items: [PaletteItem]

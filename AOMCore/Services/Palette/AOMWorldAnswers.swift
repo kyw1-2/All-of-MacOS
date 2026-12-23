@@ -42,9 +42,22 @@ public enum AOMWorldClock {
         guard key.count >= 2, key.count <= 32 else { return nil }
         if let id = names[key] { return TimeZone(identifier: id) }
         if key.count <= 4, key.allSatisfy(\.isLetter), let zone = TimeZone(abbreviation: key.uppercased()) { return zone }
-        let city = "/" + key.replacingOccurrences(of: " ", with: "_")
-        return TimeZone.knownTimeZoneIdentifiers.first { $0.lowercased().hasSuffix(city) }.flatMap(TimeZone.init(identifier:))
+        return cities[key.replacingOccurrences(of: " ", with: "_")].flatMap(TimeZone.init(identifier:))
     }
+
+    /// "seoul" → "Asia/Seoul", made once (9.2, re-review 06-20): each letter
+    /// typed lowercased all 440 identifiers, up to three times.
+    private static let cities: [String: String] = {
+        var cities: [String: String] = [:]
+        for identifier in TimeZone.knownTimeZoneIdentifiers {
+            let parts = identifier.lowercased().split(separator: "/")
+            for start in parts.indices.dropFirst() {
+                let city = parts[start...].joined(separator: "/")
+                if cities[city] == nil { cities[city] = identifier }
+            }
+        }
+        return cities
+    }()
 
     /// "3pm", "3:30 pm", "15:00", "오후 3시", "3시 반" → hour and minute.
     static func clock(_ raw: String) -> (hour: Int, minute: Int)? {
@@ -140,6 +153,8 @@ public enum AOMWorldClock {
 // MARK: Dates
 
 public enum AOMDateMath {
+    private static let dates = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue)
+
     /// "days until 12/25", "크리스마스까지", "d-day 2027-01-01", "100일 후",
     /// "in 3 weeks", "today + 30 days", "오늘부터 100일".
     public static func answer(_ text: String, now: Date = Date(), calendar: Calendar = .current,
@@ -250,8 +265,7 @@ public enum AOMDateMath {
             default: return nil
             }
         }
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue),
-              let match = detector.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+        guard let match = dates?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               match.range.length == (text as NSString).length, let date = match.date else { return nil }
         return date
     }

@@ -79,8 +79,8 @@ enum PaletteAppControl {
     }
 
     /// Keys of every running app with a bundle, read once per palette pass.
-    static func runningKeys() -> Set<String> {
-        Set(NSWorkspace.shared.runningApplications.compactMap { $0.isTerminated ? nil : runningKey($0) })
+    static func runningKeys(_ running: [NSRunningApplication] = NSWorkspace.shared.runningApplications) -> Set<String> {
+        Set(running.compactMap { $0.isTerminated ? nil : runningKey($0) })
     }
 
     /// Pure: the instances that are this copy, and only this copy.

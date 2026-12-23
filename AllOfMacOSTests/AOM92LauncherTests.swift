@@ -244,4 +244,15 @@ final class AOM92LauncherTests: XCTestCase {
         now.addTimeInterval(2)
         XCTAssertNil(index.cached(pid: 1, maxAge: .infinity))
     }
+
+    /// Re-review 06-20: the table of cities finds what the list of zones did.
+    func testEveryZoneIsFoundByItsCity() {
+        for identifier in ["Asia/Seoul", "America/Argentina/Buenos_Aires", "Europe/London", "Pacific/Auckland"] {
+            let city = identifier.split(separator: "/").last!.replacingOccurrences(of: "_", with: " ")
+            XCTAssertEqual(AOMWorldClock.zone(named: city)?.identifier, identifier)
+        }
+        XCTAssertEqual(AOMWorldClock.zone(named: "argentina/buenos aires")?.identifier, "America/Argentina/Buenos_Aires")
+        XCTAssertNil(AOMWorldClock.zone(named: "seou"))
+        XCTAssertNil(AOMWorldClock.zone(named: "asia"))
+    }
 }

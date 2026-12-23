@@ -185,9 +185,9 @@ final class LauncherFavoritesTests: XCTestCase {
         key.scope = .apps
         XCTAssertFalse(choice.matches(item, source: key, store: store, switches: switches))
         key.scope = .all
-        key.route = "uninstallApps"
+        key.route = .uninstallApps
         XCTAssertNil(Palette.FavoriteChoice(item, source: key, store: store, switches: switches))
-        key.route = ""
+        key.route = nil
         let differentQuery = PaletteResultsCache.Key(query: "Not", refresh: 1, generation: 1)
         XCTAssertFalse(choice.matches(item, source: differentQuery, store: store, switches: switches))
         var disabled = item

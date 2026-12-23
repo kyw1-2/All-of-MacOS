@@ -272,6 +272,7 @@
 - Claude Code no longer waits in memory for ten minutes after the launcher and AI Chat have closed: it ends within a minute and a half, and the next question goes on in the same conversation.
 - Someone added to Contacts is found in the launcher right away, not after AOM starts again; the list isn't kept in memory once the launcher is gone, and typing no longer lowercases every name.
 - Kill Process: the rows stay where they are until a process really grows, shrinks, starts or ends.
+- The launcher works out a sum, a quicklink, a city's time and the list of running apps once per letter, not two or three times.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
