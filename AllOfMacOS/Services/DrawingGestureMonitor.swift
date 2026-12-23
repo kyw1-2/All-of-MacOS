@@ -90,9 +90,12 @@ struct DrawingStroke {
 
 /// Drawing mode: hold Control+Option and drag the trackpad pointer with one finger.
 /// Observes gestures only when enabled drawing triggers exist. Does not swallow events.
+///
+/// 9.2 (re-review 07-20): it hears clicks, and drags only from a click with
+/// both keys to its end. It woke at every move of every drag in every app.
 final class DrawingGestureMonitor {
-    private var localMonitor: Any?
-    private var globalMonitor: Any?
+    private var clicks: [Any] = []
+    private var drags: [Any] = []
     private var triggers: [Trigger] = []
     private var groups: [ActivationGroup] = []
     private var stroke = DrawingStroke()
@@ -109,15 +112,21 @@ final class DrawingGestureMonitor {
         }
         self.groups = groups
         guard !triggers.isEmpty else { return }
-        let events: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
+        clicks = monitors(for: .leftMouseDown)
+    }
+
+    /// In AOM's windows and in every other app's.
+    private func monitors(for events: NSEvent.EventTypeMask) -> [Any] {
+        let own = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
             self?.process(event)
             return event
         }
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
+        let others = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
             self?.process(event)
         }
+        return [own, others].compactMap { $0 }
     }
+
     /// A place on the screen as the shapes count it. 9.2: theirs grow
     /// downwards and the screen's upwards, so Up matched Down, Down matched
     /// Up, and of the rest only Left and Right were recognized.
@@ -125,6 +134,8 @@ final class DrawingGestureMonitor {
 
     private func reset() {
         stroke = DrawingStroke(); started = nil; startedApp = nil; drawing = false
+        drags.forEach(NSEvent.removeMonitor)
+        drags = []
     }
     private func process(_ event: NSEvent) {
         guard TriggerSuppression.shared.allows(kind: .drawing) else { reset(); return }
@@ -138,6 +149,7 @@ final class DrawingGestureMonitor {
             startedApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             drawing = true
             stroke.add(Self.sample(at: NSEvent.mouseLocation))
+            drags = monitors(for: [.leftMouseDragged, .leftMouseUp])
         case .leftMouseDragged:
             guard drawing else { return }
             guard active, startedApp == NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { reset(); return }
@@ -167,9 +179,9 @@ final class DrawingGestureMonitor {
         }
     }
     func stop() {
-        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
-        if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
-        localMonitor = nil; globalMonitor = nil; reset()
+        clicks.forEach(NSEvent.removeMonitor)
+        clicks = []
+        reset()
     }
     deinit { stop() }
 }

@@ -276,6 +276,7 @@
 - The launcher works out a sum, a quicklink, a city's time and the list of running apps once per letter, not two or three times.
 - Typing in the launcher is lighter: the 400 commands, pages and automations are made once per opening, not once per letter.
 - Typing on the launcher’s Snippets screen no longer reads every snippet’s placeholders three times and the whole clipboard once per letter.
+- With a drawing gesture set up, AOM hears clicks only, and drags from a click with ⌃⌥ held to its end. It woke at every move of every drag in every app.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
