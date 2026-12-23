@@ -160,6 +160,7 @@
 - Compare PDFs reads the two pages' text in the background, once for each page you turn to. It read both twice whenever anything in the window was drawn.
 - The Extract from ZIP window counts its files when a search or a pick changes, not several times for each step of the progress bar.
 - A server's folder is listed in Finder's order (IMG_2 before IMG_10), sorted in the background, and a long list stays quick while files are transferred.
+- A Folder Rules pattern that no rule can run with, one that repeats a repeat, says so in the editor. It only never matched.
 
 **Lighter**
 

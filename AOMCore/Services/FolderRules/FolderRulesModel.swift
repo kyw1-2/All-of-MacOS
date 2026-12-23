@@ -427,7 +427,12 @@ public struct FolderRuleCondition: Codable, Equatable, Identifiable, Sendable {
         switch attribute {
         case .name where comparison == .matchesRegex:
             if pattern.isEmpty { return "Name: enter a pattern." }
-            if (try? NSRegularExpression(pattern: pattern)) == nil { return "Name: “\(pattern)” isn't a valid pattern." }
+            // 9.2 (re-review 11-28): compiled once, as the rule matches with it.
+            // The editor and the rule's row ask for every letter typed.
+            let written = FolderRuleMatcher.normalized(pattern)
+            if AOMRegexCache.regex(written, options: [.caseInsensitive]) == nil { return "Name: “\(pattern)” isn't a valid pattern." }
+            if written.count > AOMRegexCache.longestUserPattern { return "Name: the pattern is longer than \(AOMRegexCache.longestUserPattern) characters." }
+            if AOMRegexCache.isRisky(written) { return "Name: “\(pattern)” repeats a repeat and could take forever." }
             return nil
         case .name, .fileExtension, .downloadedFrom, .tags, .pdfText:
             return cleanValues.isEmpty ? "\(attribute.title): add a value." : nil

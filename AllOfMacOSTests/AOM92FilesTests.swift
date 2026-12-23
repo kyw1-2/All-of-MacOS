@@ -1103,4 +1103,14 @@ final class AOM92FilesTests: XCTestCase {
         let sorted = RemoteFilesModel.sorted([item("IMG_10"), item("b"), item("img_2"), item("Zoo", isFolder: true), item("Archive 2", isFolder: true), item("Archive 10", isFolder: true)])
         XCTAssertEqual(sorted.map(\.name), ["Archive 2", "Archive 10", "Zoo", "b", "img_2", "IMG_10"])
     }
+
+    /// 11-28: a pattern no rule runs with says so; it only never matched.
+    func testARuleSaysWhyItsPatternIsRefused() {
+        func problem(_ pattern: String) -> String? { FolderRuleCondition(attribute: .name, comparison: .matchesRegex, pattern: pattern).problem }
+        XCTAssertNil(problem("^IMG_\\d+$"))
+        XCTAssertEqual(problem(""), "Name: enter a pattern.")
+        XCTAssertEqual(problem("(a"), "Name: “(a” isn't a valid pattern.")
+        XCTAssertEqual(problem("(a+)+$"), "Name: “(a+)+$” repeats a repeat and could take forever.")
+        XCTAssertEqual(problem(String(repeating: "a", count: 513)), "Name: the pattern is longer than 512 characters.")
+    }
 }

@@ -115,10 +115,12 @@ public enum AOMRegexCache {
         return false
     }
 
+    public static let longestUserPattern = 512
+
     /// `regex` for patterns that come from users or presets: a risky one is
     /// refused (nil), as an invalid one is.
     public static func userRegex(_ pattern: String, options: NSRegularExpression.Options = []) -> NSRegularExpression? {
-        guard pattern.count <= 512, !isRisky(pattern) else { return nil }
+        guard pattern.count <= longestUserPattern, !isRisky(pattern) else { return nil }
         return regex(pattern, options: options)
     }
 }
