@@ -64,8 +64,10 @@ final class AOMIslandController: ObservableObject {
         guard !started, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         started = true
         let center = NotificationCenter.default
+        observers.append(center.publisher(for: NSApplication.didChangeScreenParametersNotification).receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.placed = nil; self?.refresh() })
         let names: [Notification.Name] = [FocusSession.didChange, AOMTimers.didChange, AgentAlerts.didChange, MeetingAlerts.didUpdate,
-                                          AOMContextStore.didChange, NSApplication.didChangeScreenParametersNotification]
+                                          AOMContextStore.didChange]
         for name in names {
             observers.append(center.publisher(for: name).receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in self?.refresh() })
@@ -96,7 +98,8 @@ final class AOMIslandController: ObservableObject {
             activities = next
         }
         updateTimer()
-        layout()
+        // 9.2: a figure that counts doesn't move the window.
+        if placed?.mode != mode || placed?.rows != rowCount { layout() }
     }
 
     // MARK: Value changes (from HUDPresenter)
@@ -213,10 +216,25 @@ final class AOMIslandController: ObservableObject {
         return list
     }
 
-    /// One second while a clock is shown; otherwise the sources' own
-    /// notifications are enough.
+    /// Whether a clock on the island runs. 9.2: a paused one, or a Focus round
+    /// that waits to be started, had everything read again each second.
+    private var clockRuns: Bool {
+        let now = Date()
+        let recorder = ScreenRecordingService.shared, focus = FocusSession.shared
+        return activities.contains { activity in
+            switch activity.kind {
+            case .recording: !recorder.isPaused
+            case .focus: !focus.awaitsNextRound && focus.run?.isPaused(at: now) == false
+            case .timer: AOMTimers.shared.timers.contains { !$0.isPaused }
+            default: false
+            }
+        }
+    }
+
+    /// One second while a clock runs; otherwise the sources' own notifications
+    /// are enough.
     private func updateTimer() {
-        let needsSeconds = activities.contains { $0.kind == .focus || $0.kind == .recording || $0.kind == .timer }
+        let needsSeconds = clockRuns
         if needsSeconds, secondTimer == nil {
             let timer = Timer(timeInterval: 1, repeats: true) { _ in
                 MainActor.assumeIsolated { AOMIslandController.shared.refresh() }
@@ -303,10 +321,13 @@ final class AOMIslandController: ObservableObject {
     }
 
     private var rowCount: Int { AOMIslandModel.expanded(activities).rows.count }
+    /// What the window was last placed for; nil after the displays changed.
+    private var placed: (mode: AOMIslandMode, rows: Int)?
 
     private func layout() {
         if activities.isEmpty, hovering { hovering = false; held = false }
         let current = mode
+        placed = (current, rowCount)
         guard current != .hidden, let screen else {
             sensor?.orderOut(nil)
             content?.followed = nil

@@ -212,6 +212,7 @@
 - A key in the shelf doesn’t go through the whole history to find the one item that is selected.
 - While a paste stack is open, only ⌘V waits for AOM. Every key typed in any app did.
 - Opening the Bar at the top center and the Scratchpad at the right edge follow the pointer with one watch that compares it with places measured beforehand. Each asked macOS about displays, and one about the lock screen, with every movement.
+- The island counts seconds only while a clock on it runs. A paused timer or recording, or a Focus round waiting to be started, had everything read again each second.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
