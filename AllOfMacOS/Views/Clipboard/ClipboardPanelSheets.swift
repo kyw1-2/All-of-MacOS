@@ -260,7 +260,9 @@ struct ClipboardPreviewSheet: View {
                 }
             }.buttonStyle(.plain).padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowStandard)
             Group {
-                if current.imageData != nil {
+                // 9.2: whether it has one, not the picture itself, which was
+                // read and decrypted here with each drawing.
+                if current.hasImageRepresentation {
                     Group {
                         if let image = currentContent?.image {
                             // Search matches are highlighted in the picture,

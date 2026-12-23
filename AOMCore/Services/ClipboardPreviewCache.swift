@@ -23,11 +23,28 @@ public final class ClipboardPreviewCache: @unchecked Sendable {
     }
 
     private let cache = NSCache<NSString, Content>()
+    private let counts = NSCache<NSString, NSNumber>()
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.clipboard-preview", qos: .userInitiated)
 
     private init() {
         cache.totalCostLimit = 64 * 1024 * 1024
         cache.countLimit = 200
+        counts.countLimit = 2_000
+    }
+
+    /// How many characters a text clip has, by itself. 9.2: a card that shows
+    /// the number had the whole preview made for it, the formatted text
+    /// included, and kept for as long as there was room.
+    public func characterCount(of entry: ClipboardEntry) async -> Int? {
+        let key = "\(entry.id.uuidString):\(entry.contentVersion.uuidString)" as NSString
+        if let known = counts.object(forKey: key) { return known.intValue }
+        return await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                let count = entry.text?.count
+                if let count { counts.setObject(NSNumber(value: count), forKey: key) }
+                continuation.resume(returning: count)
+            }
+        }
     }
 
     public func content(for entry: ClipboardEntry) async -> Content {
@@ -51,7 +68,7 @@ public final class ClipboardPreviewCache: @unchecked Sendable {
     private static func makeContent(for entry: ClipboardEntry) -> Content {
         var image: CGImage?
         var dimensions: String?
-        if let data = entry.imageData, !data.isEmpty,
+        if let data = entry.imageData(caching: false), !data.isEmpty,
            let source = CGImageSourceCreateWithData(data as CFData,
                 [kCGImageSourceShouldCache: false] as CFDictionary) {
             if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],

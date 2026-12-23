@@ -202,6 +202,7 @@
 - Dragging the shelf’s edge saves its height once, when you let go.
 - Removing a clip’s background and copying a part of a picture read, cut and pack it in the background.
 - Saving the clipboard history after a copy asks the disk less: files it knows are there aren’t looked up again, and leftovers are looked for when something left. A large copy is no longer hashed a second time on the main thread.
+- A card with a long text counts its characters without having its whole preview made, and the preview of a picture no longer reads the picture’s file with every drawing.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

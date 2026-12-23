@@ -146,9 +146,9 @@ struct ClipboardCardView: View, Equatable {
             if !concealed, entry.kind == .text, entry.text != nil, ClipboardCardSnippet.immediateCount(entry.text) == nil {
                 // Grapheme counting is linear for native non-ASCII strings.
                 // A large Korean clip must not block the key/scroll loop.
-                let content = await ClipboardPreviewCache.shared.content(for: entry)
+                let count = await ClipboardPreviewCache.shared.characterCount(of: entry)
                 guard !Task.isCancelled else { return }
-                characterCount = content.characterCount.map { (entry.contentVersion, $0) }
+                characterCount = count.map { (entry.contentVersion, $0) }
             } else { characterCount = nil }
         }
         .task(id: entry.contentVersion) {
