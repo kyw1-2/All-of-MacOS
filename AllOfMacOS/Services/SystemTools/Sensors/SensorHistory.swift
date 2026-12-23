@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 
 enum SensorMenuMetric: String, CaseIterable, Identifiable {
     case off, temperature, fan, charging
@@ -51,9 +52,15 @@ final class SensorHistory: ObservableObject {
     nonisolated static let durationKey = "AOMSensorAlertDuration"
     nonisolated static let snapshotKey = "AOMSensorLatestSnapshot"
     @Published private(set) var entries: [Entry] = []
+    /// The channels the last reading held, nil before the first one.
+    @Published private(set) var reported: Set<String>?
     private var timer: Timer?
     private var menuItem: NSStatusItem?
     private var lastMenuUpdate = Date.distantPast
+    /// The last reading that held what the menu bar and the alerts look at.
+    private var latest: Entry?
+    private var screenUse: AnyCancellable?
+    private var screenInUse = true
     private struct AlertSettings: Equatable {
         let enabled: Bool
         let degrees: Double
@@ -67,13 +74,53 @@ final class SensorHistory: ObservableObject {
     var alerts: Bool { UserDefaults.standard.bool(forKey: Self.alertsKey) }
     private var lastSnapshotWrite = Date.distantPast
 
+    /// What the menu bar's sensor and the alerts read.
+    nonisolated static func parts(metric: SensorMenuMetric, alerts: Bool) -> HardwareCareModel.Part {
+        var parts: HardwareCareModel.Part = []
+        if alerts || metric == .temperature || metric == .fan { parts.insert(.sensors) }
+        if metric == .charging { parts.insert(.battery) }
+        return parts
+    }
+
+    /// Seconds until the next look, nil for none. 9.2 (re-review 12-14): alerts
+    /// read the sensors every eight seconds all day; they do near the alert's
+    /// temperature and while a fan is set by hand, and else twice a minute. A
+    /// sensor in the menu bar rests while nobody is at the screen.
+    nonisolated static func interval(metric: SensorMenuMetric, alerts: Bool, cpu: Double?, threshold: Double,
+                                     fanByHand: Bool, screenInUse: Bool) -> TimeInterval? {
+        guard alerts || metric != .off && screenInUse else { return nil }
+        return alerts && (fanByHand || cpu.map { $0 >= threshold - 10 } ?? false) ? 8 : 30
+    }
+
+    private var threshold: Double { UserDefaults.standard.object(forKey: Self.thresholdKey) as? Double ?? 95 }
+
+    private func schedule() {
+        let cpu = latest?.readings.first { $0.id == "Tp09" }?.value
+        let interval = Self.interval(metric: metric, alerts: alerts, cpu: cpu, threshold: threshold,
+                                     fanByHand: HardwareCareModel.shared.fan != .auto, screenInUse: screenInUse)
+        guard interval != timer?.timeInterval else { return }
+        timer?.invalidate()
+        timer = nil
+        guard let interval else { return }
+        let next = Timer(timeInterval: interval, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.look() } }
+        next.tolerance = interval / 8
+        timer = next
+        RunLoop.main.add(next, forMode: .common)
+    }
+
+    private func look() { HardwareCareModel.shared.read(Self.parts(metric: metric, alerts: alerts)) }
+
+    private func screen(isInUse: Bool) {
+        screenInUse = isInUse
+        schedule()
+        guard isInUse, metric != .off else { return }
+        lastMenuUpdate = .distantPast
+        look()
+    }
+
     func refresh() {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
-        let model = HardwareCareModel.shared
-        model.onRead = { [weak self] sample, power, parts in
-            // The page's graphs and the alerts need the sensors; the battery alone is for others.
-            if parts.contains([.sensors, .battery]) { self?.record(sample, power: power) }
-        }
+        HardwareCareModel.shared.onRead = { [weak self] sample, power, parts in self?.record(sample, power: power, parts: parts) }
         let visible = metric != .off
         if visible, menuItem == nil {
             menuItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -81,41 +128,40 @@ final class SensorHistory: ObservableObject {
             NSStatusBar.system.removeStatusItem(menuItem)
             self.menuItem = nil
         }
-        let needed = visible || alerts
-        if needed, timer == nil {
-            let timer = Timer(timeInterval: alerts ? 8 : 30, repeats: true) { _ in HardwareCareModel.shared.read([.sensors, .battery]) }
-            timer.tolerance = 1
-            self.timer = timer
-            RunLoop.main.add(timer, forMode: .common)
-        } else if !needed || timer?.timeInterval != (alerts ? 8 : 30) {
-            timer?.invalidate()
-            timer = nil
-            if needed { refresh(); return }
+        if !visible {
+            screenUse = nil
+            screenInUse = true
+        } else if screenUse == nil {
+            screenUse = AOMScreenUse.shared.$isInUse.removeDuplicates().dropFirst().sink { [weak self] isInUse in
+                MainActor.assumeIsolated { self?.screen(isInUse: isInUse) }
+            }
         }
+        schedule()
         // General settings changes also call refresh. Keep time already
         // spent above a threshold when only the menu display changed.
         let defaults = UserDefaults.standard
         let next = AlertSettings(enabled: alerts,
-                                 degrees: defaults.object(forKey: Self.thresholdKey) as? Double ?? 95,
+                                 degrees: threshold,
                                  duration: defaults.object(forKey: Self.durationKey) as? Double ?? 300)
         if lastAlertSettings?.enabled != next.enabled { fanAlerts = [:] }
         if lastAlertSettings != next { temperatureAlert = SensorThreshold() }
         lastAlertSettings = next
         lastMenuUpdate = .distantPast
-        updateMenu(entries.last)
-        if needed { model.read([.sensors, .battery]) }
+        updateMenu(latest)
+        if visible || alerts { look() }
     }
 
     func stop() {
         lastAlertSettings = nil
         timer?.invalidate()
         timer = nil
+        screenUse = nil
         if let menuItem { NSStatusBar.system.removeStatusItem(menuItem) }
         menuItem = nil
         HardwareCareModel.shared.onRead = nil
     }
 
-    private func record(_ sample: HardwareSample, power: BatteryTelemetry?, at time: Date = Date()) {
+    private func record(_ sample: HardwareSample, power: BatteryTelemetry?, parts: HardwareCareModel.Part, at time: Date = Date()) {
         let readings = sample.sensors.map { Reading(id: $0.id, title: $0.name, value: $0.value, unit: $0.unit) }
             + sample.fans.map { Reading(id: "fan\($0.id)", title: "Fan \($0.id + 1)", value: $0.rpm, unit: "RPM") }
         var current = readings
@@ -129,11 +175,24 @@ final class SensorHistory: ObservableObject {
             current.append(Reading(id: "adapterRating", title: "Negotiated adapter rating", value: Double(value), unit: "W"))
         }
         let entry = Entry(time: time, readings: current)
-        if let previous = entries.last, time.timeIntervalSince(previous.time) < 5 {
-            entries[entries.count - 1] = entry
-        } else {
-            entries = Array(entries.suffix(59)) + [entry]
+        let wanted = Self.parts(metric: metric, alerts: alerts)
+        let isWanted = !wanted.isEmpty && parts.isSuperset(of: wanted), isWhole = parts.contains([.sensors, .battery])
+        if isWanted || isWhole {
+            let channels = Set(current.map(\.id))
+            if reported != channels { reported = channels }
         }
+        // The page's graphs: an open page reads all of it, so nothing is
+        // published for a page nobody looks at.
+        if isWhole {
+            if let previous = entries.last, time.timeIntervalSince(previous.time) < 5 {
+                entries[entries.count - 1] = entry
+            } else {
+                entries = Array(entries.suffix(59)) + [entry]
+            }
+        }
+        guard isWanted else { return }
+        latest = entry
+        schedule()
         if menuItem != nil, time.timeIntervalSince(lastMenuUpdate) >= 29 {
             lastMenuUpdate = time
             // 7.27: the reading kept for the next launch is written every five
@@ -145,9 +204,8 @@ final class SensorHistory: ObservableObject {
             updateMenu(entry)
         }
         guard alerts else { return }
-        let defaults = UserDefaults.standard
-        let threshold = defaults.object(forKey: Self.thresholdKey) as? Double ?? 95
-        let seconds = defaults.object(forKey: Self.durationKey) as? Double ?? 300
+        let threshold = threshold
+        let seconds = UserDefaults.standard.object(forKey: Self.durationKey) as? Double ?? 300
         let cpu = current.first { $0.id == "Tp09" }
         if temperatureAlert.record(over: cpu.map { $0.value >= threshold } ?? false, at: time, duration: seconds),
            let cpu {

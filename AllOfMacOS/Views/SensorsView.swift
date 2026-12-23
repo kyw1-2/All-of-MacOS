@@ -3,8 +3,11 @@ import Charts
 import SwiftUI
 
 struct SensorsView: View {
-    @ObservedObject private var history = SensorHistory.shared
-    @ObservedObject private var hardware = HardwareCareModel.shared
+    private let history = SensorHistory.shared
+    private let hardware = HardwareCareModel.shared
+    /// Drawn while its page is on screen (9.2, re-review 12-28): a sensor in
+    /// the menu bar drew the graphs of the hidden page as well.
+    @StateObject private var observation = AOMPageObservation([SensorHistory.shared.aomChanges, HardwareCareModel.shared.aomChanges])
     @State private var showsCurve = false
 
     var body: some View {
@@ -34,6 +37,7 @@ struct SensorsView: View {
         .aomSheet(isPresented: $showsCurve) {
             FanCurveEditor(hardware: hardware)
         }
+        .aomObserving(observation)
     }
 
     private func readingCard(_ reading: SensorHistory.Reading, time: Date, entries: [SensorHistory.Entry]) -> some View {
@@ -63,7 +67,8 @@ struct SensorsView: View {
 }
 
 struct SensorSettingsView: View {
-    @ObservedObject private var history = SensorHistory.shared
+    private let history = SensorHistory.shared
+    @StateObject private var observation = AOMPageObservation([SensorHistory.shared.$reported.dropFirst().map { _ in () }.eraseToAnyPublisher()])
     @AppStorage(SensorHistory.menuKey) private var metric = SensorMenuMetric.off
     @AppStorage(SensorHistory.alertsKey) private var alerts = false
     @AppStorage(SensorHistory.thresholdKey) private var degrees = 95.0
@@ -74,7 +79,7 @@ struct SensorSettingsView: View {
         // rest of the page — the picker at its own width (it spanned the
         // card) and the alert a switch (it was the page's only checkbox).
         VStack(alignment: .leading, spacing: 0) {
-            AOMSettingRow("Sensor on the menu bar", detail: Self.guidance(for: metric, latest: history.entries.last),
+            AOMSettingRow("Sensor on the menu bar", detail: Self.guidance(for: metric, reported: history.reported),
                           showsDivider: false) {
                 AOMPopUp("Sensor on the menu bar", selection: $metric) {
                     ForEach(SensorMenuMetric.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -94,16 +99,17 @@ struct SensorSettingsView: View {
                 }
             }
         }
+        .aomObserving(observation)
         .onChange(of: metric) { _, _ in SensorHistory.shared.refresh() }
         .onChange(of: alerts) { _, _ in SensorHistory.shared.refresh() }
         .onChange(of: degrees) { _, _ in SensorHistory.shared.refresh() }
         .onChange(of: seconds) { _, _ in SensorHistory.shared.refresh() }
     }
 
-    static func guidance(for metric: SensorMenuMetric, latest: SensorHistory.Entry?) -> String {
+    static func guidance(for metric: SensorMenuMetric, reported: Set<String>?) -> String {
         guard metric != .off else { return "A sensor appears as a separate item in the menu bar." }
-        guard let latest else { return "Waiting for this Mac to report a reading." }
-        if latest.readings.contains(where: { $0.id == metric.channel }) {
+        guard let reported else { return "Waiting for this Mac to report a reading." }
+        if reported.contains(metric.channel) {
             return "Shown separately from the AOM icon. Choose Off to remove it."
         }
         switch metric {

@@ -106,4 +106,21 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertEqual(whole.batteryPercent, 80)
         XCTAssertEqual(HardwareSample().completed(from: last, having: .sensors).batteryPercent, 70)
     }
+
+    /// 12-14: the sensors are read often only near the alert's temperature or with a fan set by hand.
+    func testSensorsAreReadOftenOnlyWhenAnAlertIsNear() {
+        func interval(_ metric: SensorMenuMetric, alerts: Bool = false, cpu: Double? = nil, byHand: Bool = false, screen: Bool = true) -> TimeInterval? {
+            SensorHistory.interval(metric: metric, alerts: alerts, cpu: cpu, threshold: 95, fanByHand: byHand, screenInUse: screen)
+        }
+        XCTAssertNil(interval(.off))
+        XCTAssertEqual(interval(.temperature, cpu: 99), 30)
+        XCTAssertNil(interval(.temperature, screen: false))
+        XCTAssertEqual(interval(.off, alerts: true, cpu: 60, screen: false), 30, "alerts go on without anybody at the screen")
+        XCTAssertEqual(interval(.off, alerts: true, cpu: 85), 8)
+        XCTAssertEqual(interval(.off, alerts: true, byHand: true), 8)
+        XCTAssertEqual(SensorHistory.parts(metric: .charging, alerts: false), .battery)
+        XCTAssertEqual(SensorHistory.parts(metric: .fan, alerts: false), .sensors)
+        XCTAssertEqual(SensorHistory.parts(metric: .charging, alerts: true), [.sensors, .battery])
+        XCTAssertEqual(SensorHistory.parts(metric: .off, alerts: false), [])
+    }
 }
