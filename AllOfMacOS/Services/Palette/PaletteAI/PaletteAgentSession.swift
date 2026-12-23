@@ -8,7 +8,8 @@ import Combine
 /// next one. Measured on this Mac: the first answer starts ~1.3 s after
 /// launch, a follow-up within 0.1 s. Read-only (plan mode), no MCP servers
 /// (they slow the start); ⌘J resumes the same session in Terminal with
-/// everything. Ends after ten idle minutes, a model change or New Chat.
+/// everything. Ends after ten idle minutes, a model change or New Chat, or
+/// soon after nobody can ask any more: the next question resumes it.
 @MainActor
 final class PaletteAgentSession {
     var onEvents: (([PaletteAIEvent]) -> Void)?
@@ -17,6 +18,10 @@ final class PaletteAgentSession {
     private var input: FileHandle?
     private var key: String?
     private var idleTimer: Timer?
+    private var idleSince: TimeInterval = 0
+    private var unusedLooks = 0
+    /// Whether the next question may be typed now: the launcher or AI Chat is open.
+    var isInUse: () -> Bool = { true }
     private(set) var isBusy = false
 
     static var environment: [String: String] {
@@ -178,8 +183,19 @@ final class PaletteAgentSession {
 
     private func armIdleTimer() {
         idleTimer?.invalidate()
-        idleTimer = Timer.scheduledTimer(withTimeInterval: PaletteAIChat.idleReset, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stop() }
-        }
+        idleSince = ProcessInfo.processInfo.systemUptime
+        unusedLooks = 0
+        let timer = Timer(timeInterval: 45, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.checkUse() } }
+        timer.tolerance = 5
+        RunLoop.main.add(timer, forMode: .common)
+        idleTimer = timer
+    }
+
+    /// 9.2 (re-review 06-24): the process stayed for ten minutes after the
+    /// last question, launcher closed or not.
+    private func checkUse() {
+        unusedLooks = isInUse() ? 0 : unusedLooks + 1
+        let idle = ProcessInfo.processInfo.systemUptime - idleSince
+        if unusedLooks >= 2 || idle >= PaletteAIChat.idleReset { stop() }
     }
 }

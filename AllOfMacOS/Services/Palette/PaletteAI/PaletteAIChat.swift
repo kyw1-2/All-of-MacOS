@@ -121,6 +121,7 @@ final class PaletteAIChat: ObservableObject {
 
     init() {
         model = AOMAIConfig.selectedModel
+        agentSession.isInUse = { AOMLauncherController.shared.isVisible || AOMAIChatWindowController.shared.isOpen }
         agentSession.onEvents = { [weak self] events in self?.applyAgent(events) }
         agentSession.onExit = { [weak self] status, stderr in self?.finishAgent(status: status, stderr: stderr) }
     }

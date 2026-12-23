@@ -10,6 +10,7 @@ import SwiftUI
 final class AOMAIChatWindowController: NSObject, NSWindowDelegate {
     static let shared = AOMAIChatWindowController()
     private var window: NSWindow?
+    var isOpen: Bool { window != nil }
 
     func show() {
         if let window {
