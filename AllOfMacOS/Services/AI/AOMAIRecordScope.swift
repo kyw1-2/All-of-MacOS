@@ -321,9 +321,24 @@ struct AOMAIRecordScope: Equatable, Codable {
         path = path.trimmingCharacters(in: CharacterSet(charactersIn: ",;"))
         guard !path.isEmpty else { return nil }
         let full = AOMAILocalTools.resolve(path, home: home)
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: full, isDirectory: &isDirectory), isDirectory.boolValue else { return nil }
+        guard isFolder(full) else { return nil }
         return URL(fileURLWithPath: full).standardizedFileURL.path
+    }
+
+    /// What was found at a path a moment ago: `parse` runs at every key and
+    /// every redraw of the question, and a path can be on a slow server (9.2,
+    /// re-review 05-31).
+    private static let looked = AOMLocked<[String: (isFolder: Bool, at: TimeInterval)]>([:])
+
+    private static func isFolder(_ path: String, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        if let last = looked.value[path], now - last.at < 2 { return last.isFolder }
+        var isDirectory: ObjCBool = false
+        let found = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+        looked.withValue {
+            if $0.count > 32 { $0.removeAll() }
+            $0[path] = (found, now)
+        }
+        return found
     }
 
     // MARK: Clipboard
