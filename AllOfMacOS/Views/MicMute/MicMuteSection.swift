@@ -126,10 +126,7 @@ struct MicMuteSection: View {
 
     private func openShortcutSettings() {
         guard !PresetManager.isUIPreview else { return }
-        AppDelegate.current?.openSettingsWindow()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.shortcuts.rawValue)
-        }
+        AOMSettingsLink.open(.shortcuts)
     }
 
     private func openAccessibilitySettings() {

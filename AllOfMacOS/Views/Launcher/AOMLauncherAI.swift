@@ -400,7 +400,7 @@ struct AOMAIModelMenu: View {
                 }
             }
             Divider()
-            Button("AI Settings…") { AOMAISettingsLink.open() }
+            Button("AI Settings…") { AOMSettingsLink.open(.ai) }
         } label: {
             HStack(spacing: 6) {
                 AOMAIProviderGlyph(provider: model.provider, size: 16)
@@ -432,25 +432,6 @@ struct AOMAIModelMenu: View {
         case .localProxy: return "not running"
         case .ollama: return "not running"
         case .claudeCode, .codex, .deepSeekHarness: return "not installed"
-        }
-    }
-}
-
-enum AOMAISettingsLink {
-    @MainActor static func open() {
-        let show = {
-            AppDelegate.current?.openSettingsWindow()
-            // Again once the window's view is up to hear it.
-            for delay in [0.05, 0.45] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                    NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.ai.rawValue)
-                }
-            }
-        }
-        if AOMLauncherController.shared.isVisible {
-            AOMLauncherController.shared.dismiss(restoringFocus: false, then: show)
-        } else {
-            show()
         }
     }
 }
@@ -628,7 +609,7 @@ struct AOMAIHomeHeader: View {
             }
             Spacer(minLength: 0)
             if !ready {
-                Button("Set Up…") { AOMAISettingsLink.open() }
+                Button("Set Up…") { AOMSettingsLink.open(.ai) }
                     .controlSize(.small)
             }
         }

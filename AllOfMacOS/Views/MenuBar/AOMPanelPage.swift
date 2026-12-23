@@ -390,7 +390,7 @@ struct AOMToolsPage: View {
                                     switch now.control {
                                     case .toggle: model.setClipboardSaving(!now.isSaving)
                                     case .retry: Task { await ClipboardStore.shared.retrySavingNow() }
-                                    case .settings, .waiting, .pausedWithAOM: AOMModuleSwitches.openSettings(.clipboard)
+                                    case .settings, .waiting, .pausedWithAOM: AOMSettingsLink.open(.clipboard)
                                     }
                                 })
         case "captureArea":

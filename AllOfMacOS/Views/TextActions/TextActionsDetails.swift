@@ -85,7 +85,6 @@ struct TextActionsBarDetail: View {
     var stage: AnyView? = nil
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
     @AppStorage("AOMTextActionsMoreOptions") private var showsMore = false
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
@@ -218,13 +217,7 @@ struct TextActionsBarDetail: View {
 
     private func showShortcutSettings() {
         guard !PresetManager.isUIPreview else { return }
-        openSettings()
-        // The Settings window listens once it exists.
-        for delay in [0.05, 0.35] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.shortcuts.rawValue)
-            }
-        }
+        AOMSettingsLink.open(.shortcuts)
     }
 }
 

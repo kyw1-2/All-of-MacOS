@@ -29,7 +29,6 @@ struct FilesPage: View {
     /// Read in actions, not observed: a page change never re-renders this view.
     @Environment(\.aomPageActivity) private var pageActivity
     @Environment(\.undoManager) private var undoManager
-    @Environment(\.openSettings) private var openSettings
 
     private var moduleOn: Bool { modules.isOn(.files) }
 
@@ -301,12 +300,7 @@ struct FilesPage: View {
         quickLookURL = quickLookURL == urls[index] ? nil : urls[index]
     }
 
-    private func openShortcutSettings() {
-        openSettings()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.shortcuts.rawValue)
-        }
-    }
+    private func openShortcutSettings() { AOMSettingsLink.open(.shortcuts) }
 
     private func refreshFinderPermission() async {
         guard settings.dialogHelper, settings.showsFinderWindows, !PresetManager.isUIPreview else {

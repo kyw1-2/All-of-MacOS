@@ -42,7 +42,7 @@ enum AOMSetupRoute: String, CaseIterable, Identifiable, Hashable {
             return
         }
         guard let page else {
-            AOMModuleSwitches.openSettings(.shortcuts)
+            AOMSettingsLink.open(.shortcuts)
             return
         }
         guard let delegate = AppDelegate.current else { return }

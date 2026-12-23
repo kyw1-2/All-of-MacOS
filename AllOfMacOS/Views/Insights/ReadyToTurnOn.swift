@@ -123,7 +123,7 @@ struct DormantFeature: Identifiable {
         list.append(DormantFeature(
             id: "R04", title: "Input source per app", symbol: "keyboard.badge.ellipsis",
             state: "\(rules) app rule\(rules == 1 ? "" : "s")", why: "English in Codex, Claude and editors; Korean in documents",
-            place: "Settings › Typing & Input", isOn: rules >= 4, kind: .open) { AOMModuleSwitches.openSettings(.input) })
+            place: "Settings › Typing & Input", isOn: rules >= 4, kind: .open) { AOMSettingsLink.open(.input) })
 
         // R05, R07, R08, R16: triggers
         let triggers = AppState.current?.currentPreset.triggers ?? []

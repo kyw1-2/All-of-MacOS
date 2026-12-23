@@ -13,7 +13,6 @@ struct ScreenRulerSection: View {
     @AppStorage(ScreenRulerSettings.guideColorKey) private var guideColorHex: String?
     @AppStorage(ScreenRulerSettings.showsColorKey) private var showsColor = false
     @AppStorage(ScreenRulerSettings.hidesCursorKey) private var hidesCursor = false
-    @Environment(\.openSettings) private var openSettings
 
     private var shortcut: KeyboardShortcut? { shortcuts.shortcut(for: .measureScreen) }
     private var copyFormat: ScreenRulerCopyFormat { ScreenRulerCopyFormat(rawValue: copyFormatRaw) ?? .times }
@@ -96,13 +95,5 @@ struct ScreenRulerSection: View {
     private static let help = "The shortcut freezes every display and measures on it. Move the pointer to see the distance to the nearest edges around it; drag a box to measure an area, which shrinks to the object inside. The numbers are points (what layouts and CSS use) or the display's pixels."
 
     /// Opens Settings on the Shortcuts pane, where Measure Screen is listed under Productivity.
-    private func showShortcutSettings() {
-        openSettings()
-        // The pane switch reaches the Settings window once it is on screen.
-        for delay in [0.0, 0.4] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.shortcuts.rawValue)
-            }
-        }
-    }
+    private func showShortcutSettings() { AOMSettingsLink.open(.shortcuts) }
 }

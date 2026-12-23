@@ -97,7 +97,6 @@ enum AOMDirectoryScope: Hashable {
 
 struct AOMFeatureDirectory: View {
     @EnvironmentObject private var appState: AppState
-    @Environment(\.openSettings) private var openSettings
     @Binding var query: String
     @Binding var scope: AOMDirectoryScope
     @Binding var focusSearch: Bool
@@ -162,12 +161,7 @@ struct AOMFeatureDirectory: View {
                 if !settings.isEmpty {
                     AOMSection("Matching Settings") {
                         ForEach(settings) { category in
-                            Button {
-                                openSettings()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                                    NotificationCenter.default.post(name: .aomShowSettingsCategory, object: category.rawValue)
-                                }
-                            } label: {
+                            Button { AOMSettingsLink.open(category) } label: {
                                 HStack {
                                     Label { Text("\(category.title) Settings") } icon: {
                                         AOMIconTile(identity: category.identity)

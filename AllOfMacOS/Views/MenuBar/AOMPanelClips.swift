@@ -176,7 +176,7 @@ struct AOMPanelClipsCard: View {
             if state.control == .retry {
                 Button("Retry") { Task { await ClipboardStore.shared.retrySavingNow() } }
             } else {
-                Button("Settings…") { actions.close(); AOMModuleSwitches.openSettings(.clipboard) }
+                Button("Settings…") { actions.close(); AOMSettingsLink.open(.clipboard) }
             }
         }
         .padding(.horizontal, AOMSpace.x2)

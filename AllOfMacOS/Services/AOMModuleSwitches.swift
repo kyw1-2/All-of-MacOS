@@ -154,19 +154,6 @@ final class AOMModuleSwitches: ObservableObject {
         GestureHUD.shared.show(title: "\(module.title) Is Off", detail: "Turn it on in Settings › Modules.")
         return false
     }
-
-    /// Opens Settings at the modules list.
-    static func openSettings(_ category: SettingsCategory = .modules) {
-        let show = {
-            AppDelegate.current?.openSettingsWindow()
-            for delay in [0.05, 0.45] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                    NotificationCenter.default.post(name: .aomShowSettingsCategory, object: category.rawValue)
-                }
-            }
-        }
-        if AOMLauncherController.shared.isVisible { AOMLauncherController.shared.dismiss(restoringFocus: false, then: show) } else { show() }
-    }
 }
 
 extension AOMModuleSwitch {

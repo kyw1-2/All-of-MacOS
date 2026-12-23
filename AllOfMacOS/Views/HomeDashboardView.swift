@@ -52,7 +52,6 @@ struct AOMHomeView: View {
 #endif
 
     @Environment(\.undoManager) private var undoManager
-    @Environment(\.openSettings) private var openSettings
     /// Read in actions, not observed: the page body never depends on it.
     @Environment(\.aomPageActivity) private var pageActivity
 
@@ -550,11 +549,7 @@ struct AOMHomeView: View {
 
     private func openUtility(_ link: AOMUtilityLink) {
         switch link.target {
-        case .settings(let pane):
-            openSettings()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                NotificationCenter.default.post(name: .aomShowSettingsCategory, object: pane)
-            }
+        case .settings(let pane): AOMSettingsLink.open(pane)
         case .page(let tab): appState.selectedMainTab = tab
         case .run(let action): action()
         }

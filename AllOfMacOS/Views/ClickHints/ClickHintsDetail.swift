@@ -19,7 +19,6 @@ struct ClickHintsDetail: View {
     @ObservedObject private var suppression = TriggerSuppression.shared
     @State private var trusted = AOMPermissionCache.accessibilityTrusted
     @State private var tryPending = false
-    @Environment(\.openSettings) private var openSettings
 
     /// For renders: forces the Accessibility state shown by the notice.
     var accessibilityOverride: Bool?
@@ -159,13 +158,7 @@ struct ClickHintsDetail: View {
 
     private func showShortcutSettings() {
         guard !PresetManager.isUIPreview else { return }
-        openSettings()
-        // The Settings window listens once it exists.
-        for delay in [0.05, 0.35] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                NotificationCenter.default.post(name: .aomShowSettingsCategory, object: SettingsCategory.shortcuts.rawValue)
-            }
-        }
+        AOMSettingsLink.open(.shortcuts)
     }
 
     /// Runs hint mode on this window after a short pause, so the click on

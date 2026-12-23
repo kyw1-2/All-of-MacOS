@@ -116,6 +116,10 @@
 - While macOS waits for an administrator password (Reindex Spotlight, Low Power Mode, Flush DNS, Restart Core Audio, installing from a disk image), and until the command is done, AOM’s shortcuts, gestures and windows keep working. macOS’s dialog says what AOM wants to do.
 - The Permissions page draws only the time of its check every five seconds, and the rest when an access changed.
 
+**Settings**
+
+- A button that leads to a section of Settings, such as Shortcuts or AI, opens it there the first time too. When Settings took a moment longer to appear, it opened where you had left it.
+
 **Time report**
 
 - An app whose window title keeps changing, such as a player that shows the time played, is counted. All of its time was missing from the report. Time while the Mac slept is no longer given to the app that was in front.

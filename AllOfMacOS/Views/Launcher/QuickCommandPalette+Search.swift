@@ -1004,12 +1004,7 @@ extension QuickCommandPalette {
         items += SettingsCategory.allCases.map { category in
             var item = PaletteItem(id: "settings.\(category.rawValue)", title: "\(category.title) Settings",
                         subtitle: "Settings › \(category.title)", icon: category.symbol, section: .navigation,
-                        primary: PaletteAction(title: "Open Settings", opensOnHangulCommit: true) {
-                            close(); openAOMSettings()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                                NotificationCenter.default.post(name: .aomShowSettingsCategory, object: category.rawValue)
-                            }
-                        })
+                        primary: PaletteAction(title: "Open Settings", opensOnHangulCommit: true) { close(); AOMSettingsLink.open(category) })
             item.keywords = category.discoveryKeywords
             item.identity = category.identity
             return item

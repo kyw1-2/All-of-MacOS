@@ -1166,16 +1166,7 @@ struct SettingsHubView: View {
             .onReceive(NotificationCenter.default.publisher(for: .aomOpenReleaseNotes)) { _ in openReleaseNotes() }
             .onReceive(NotificationCenter.default.publisher(for: .aomOpenCaptureOptions)) { _ in sheet = .captureDetail }
             .onReceive(NotificationCenter.default.publisher(for: .aomShowSettingsCategory)) { note in
-                if let raw = note.object as? String {
-                    if raw.hasPrefix("sheet:"), let targetSheet = AdvancedSheet(rawValue: String(raw.dropFirst(6))) {
-                        query = ""
-                        category = .general
-                        sheet = targetSheet
-                    } else if let target = SettingsCategory(rawValue: raw) {
-                        query = ""
-                        category = target
-                    }
-                }
+                show(note.object as? String ?? AOMSettingsLink.take())
             }
             .onAppear {
                 // Isolated previews can open one pane for review (`--aom-preview-settings-pane permissions`).
@@ -1205,6 +1196,20 @@ struct SettingsHubView: View {
                            minHeight: SettingsHubMetrics.sheetMinHeight, idealHeight: SettingsHubMetrics.sheetIdealHeight,
                            maxHeight: .infinity)
             }
+    }
+
+    /// A section by its name, or one of the sheets ("sheet:linkRules").
+    private func show(_ place: String?) {
+        guard let place else { return }
+        if place.hasPrefix("sheet:"), let target = AdvancedSheet(rawValue: String(place.dropFirst(6))) {
+            sheet = target
+            category = .general
+        } else if let target = SettingsCategory(rawValue: place) {
+            category = target
+        } else { return }
+        query = ""
+        // A window that is only now appearing opens at the stored one.
+        storedCategory = category.rawValue
     }
 
     /// The window's own colour scheme when Appearance is not System.
@@ -1243,6 +1248,7 @@ struct SettingsHubView: View {
                 history = SettingsPaneHistory(last)
             }
             if !storedReturnQuery.isEmpty { returnQuery = storedReturnQuery }
+            show(AOMSettingsLink.take())
         }
         .onChange(of: category) { _, next in
             history.visit(next)

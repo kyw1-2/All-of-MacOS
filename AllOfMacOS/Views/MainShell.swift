@@ -541,7 +541,7 @@ struct AOMSidebar: View, Equatable {
         case .clipboard:
             let store = ClipboardStore.shared
             if !store.settings.enabled {
-                Button("Clipboard History Settings…") { AOMModuleSwitches.openSettings(.clipboard) }
+                Button("Clipboard History Settings…") { AOMSettingsLink.open(.clipboard) }
             } else {
                 Toggle(engineOn ? "Collect Clipboard History" : "History Paused with AOM", isOn: Binding(
                     get: { engineOn && store.settings.enabled && !store.paused },
