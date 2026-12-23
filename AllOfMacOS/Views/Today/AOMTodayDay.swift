@@ -8,8 +8,9 @@ import SwiftUI
 /// passed is struck through and grey (N001, N419). Off until it is turned on
 /// in Customize Today.
 struct AOMTodayDayCard: View {
-    @ObservedObject private var source = AOMTodaySource.shared
-    @ObservedObject private var weather = MenuBarWeather.shared
+    private let source = AOMTodaySource.shared
+    private let weather = MenuBarWeather.shared
+    @StateObject private var observation = AOMPageObservation([AOMTodaySource.shared.aomChanges, MenuBarWeather.shared.aomChanges])
 
     var body: some View {
         AOMBentoCard("The Day") {
@@ -18,6 +19,7 @@ struct AOMTodayDayCard: View {
                 AOMTodayDay(blocks: source.ribbon(now: context.date), nowHour: moment.hour, hours: moment.hours, reading: moment.reading)
             }
         }
+        .aomObserving(observation)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.day", ["events": source.events.count, "weather": weather.current != nil])
 #endif

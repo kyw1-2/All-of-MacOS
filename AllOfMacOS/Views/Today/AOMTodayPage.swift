@@ -22,7 +22,10 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
     @ViewBuilder let live: Live
     @ViewBuilder let folded: Folded
 
-    @ObservedObject private var source = AOMTodaySource.shared
+    /// Followed only while Today is on screen (9.2): a page that was opened
+    /// once stays alive behind the others.
+    private let source = AOMTodaySource.shared
+    @StateObject private var observation = AOMPageObservation([AOMTodaySource.shared.aomChanges])
     @State private var clock = Date()
     @State private var isVisible = false
     @State private var showsWholeDay = false
@@ -49,6 +52,7 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
             AOMCardLink(customizeTitle, symbol: nil, action: customize)
                 .aomCoachAnchor("home.customize")
         }
+        .aomObserving(observation)
         .onAppear {
             source.refresh(now: clock, force: true)
             if PresetManager.isUIPreview { MenuBarWeather.shared.loadSample(now: clock) }

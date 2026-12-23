@@ -241,10 +241,20 @@ enum MenuBarTokens {
 /// 8.18 (spec U04): dates pinned from the launcher ("크리스마스까지" › Pin to
 /// Menu Bar). At most five; each leaves the day after its date.
 enum MenuBarDDays {
+    /// As last read, until a setting changes.
+    private static let known = AOMLocked<(generation: UInt64, pins: [DDayPin])?>(nil)
+
     static var pins: [DDayPin] {
-        get { UserDefaults.standard.decoded([DDayPin].self, forKey: DDayPin.storageKey) ?? [] }
+        get {
+            let generation = AOMDefaultsGeneration.current
+            if let known = known.value, known.generation == generation { return known.pins }
+            let pins = UserDefaults.standard.decoded([DDayPin].self, forKey: DDayPin.storageKey) ?? []
+            known.value = (generation, pins)
+            return pins
+        }
         set {
             UserDefaults.standard.setEncoded(Array(newValue.suffix(DDayPin.limit)), forKey: DDayPin.storageKey)
+            AOMDefaultsGeneration.bump()
             AOMMenuBarStatus.changed()
         }
     }

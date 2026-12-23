@@ -106,6 +106,7 @@ final class MeetingAlerts: NSObject {
         feedLoadedAt = nil
         feedGeneration += 1
         updateStatus(nil, now: Date())
+        announce()
         dismissAlert()
     }
 
@@ -195,6 +196,7 @@ final class MeetingAlerts: NSObject {
             feed = []
             feedLoadedAt = nil
             feedGeneration += 1
+            announce()
             return
         }
         let now = Date()
@@ -205,7 +207,7 @@ final class MeetingAlerts: NSObject {
         }
         let next = Self.next(feed, now: now, window: Double(Self.countdownMinutes) * 60)
         updateStatus(next, now: now)
-        NotificationCenter.default.post(name: Self.didUpdate, object: nil)
+        announce(now: now)
         // An open alert whose event ended, or that a fresh read no longer
         // has (canceled, moved), closes so the next one can show.
         if let shown = shownEvent {
@@ -238,10 +240,32 @@ final class MeetingAlerts: NSObject {
     /// The countdown has its own menu bar item right now.
     var showsCountdownItem: Bool { statusItem != nil }
 
-    /// 8.18: posted after every read of the clock (every 15 s while the alerts
-    /// run), so the band under the notch and the menu bar's next-event token
-    /// follow without a timer of their own.
+    /// 8.18: the next event is another one or a minute nearer, so the band
+    /// under the notch, Today and the menu bar's next-event token follow
+    /// without a timer of their own. 9.2: it was posted every 15 seconds all
+    /// day, next event or none, and each of them worked out the same again.
     static let didUpdate = Notification.Name("AOMMeetingAlertsDidUpdate")
+
+    /// What the others show of the meetings.
+    struct Standing: Equatable {
+        var event: PaletteSchedule.Event?
+        var minutes: Int?
+        var hasOwnItem = false
+
+        init(event: PaletteSchedule.Event? = nil, now: Date = Date(), hasOwnItem: Bool = false) {
+            self.event = event
+            minutes = event.map { MenuBarMeetingCountdown.minutes(until: $0.start, now: now) }
+            self.hasOwnItem = hasOwnItem
+        }
+    }
+    private var announced = Standing()
+
+    private func announce(now: Date = Date()) {
+        let standing = Standing(event: upcoming, now: now, hasOwnItem: showsCountdownItem)
+        guard standing != announced else { return }
+        announced = standing
+        NotificationCenter.default.post(name: Self.didUpdate, object: nil)
+    }
 
     /// 8.18 (spec UI 2): the next timed event in the two hours the alerts read.
     var upcoming: PaletteSchedule.Event? { Self.next(feed, now: Date(), window: 2 * 3600) }
