@@ -391,7 +391,7 @@ class TrackpadMonitor {
         let longTouchDuration = session.lastLongTouchDuration
         sessions[deviceID] = session
         if session.peak >= 2 { rawOwnedUntil = ProcessInfo.processInfo.systemUptime + 0.3 }
-        if systemMonitoringEnabled && deviceID != UInt64.max {
+        if systemMonitoringEnabled && deviceID != UInt64.max, !gestures.isEmpty {
             hardwareDetections.append(contentsOf: gestures.map(\.rawValue))
             hardwareDetections = Array(hardwareDetections.suffix(20))
         }

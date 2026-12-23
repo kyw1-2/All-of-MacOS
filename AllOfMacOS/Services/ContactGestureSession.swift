@@ -153,29 +153,25 @@ struct ContactGestureSession {
         if let lastTimestamp, timestamp < lastTimestamp { return [] }
         let previous = points
         defer { points = next; lastTimestamp = timestamp }
+        // 9.2: with no trigger that applies, as with none set, a frame of a
+        // scroll counts the fingers and how far they went and is done: a tap
+        // is told by that, and nothing else would be reported.
+        guard !enabled.isEmpty else {
+            if previous.isEmpty && !next.isEmpty { land() }
+            measure(next, since: previous.count, timestamp: timestamp)
+            tip = nil
+            if pressed { consumed = true }
+            return next.isEmpty && !previous.isEmpty ? [tapAtLift(timestamp: timestamp, enabled: enabled)].compactMap { $0 } : []
+        }
         var result: [TrackpadGesture] = []
         let ids = Set(next.map(\.id))
         let previousIDs = Set(previous.map(\.id))
         lastLongTouchDuration = nil
         if previous.isEmpty && !next.isEmpty {
-            peak = 0; travel = 0; consumed = false; origins = [:]; swipe = ContactSwipeRecognizer()
-            pinchStart = nil; pairIDs = []
-            touchStartFired.removeAll(); longTouchFired.removeAll(); edgeOrigin2 = nil; edgeSwipeFired = false; consumedByLongTouch = false
+            land()
             if let pending = tip, timestamp - (pending.interruptedAt ?? timestamp) > 0.08 { tip = nil }
         }
-        if next.count != previous.count {
-            countSince = timestamp; holdSince = timestamp
-            holdAnchors = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        }
-        if next.count > peak {
-            peak = next.count; peakTime = timestamp
-            origins = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            travel = 0
-            edgeOrigin2 = next.count == 2 ? Self.twoFingerEdge(next) : nil
-        }
-        for point in next {
-            if let origin = origins[point.id] { travel = max(travel, hypot(point.x - origin.x, point.y - origin.y)) }
-        }
+        measure(next, since: previous.count, timestamp: timestamp)
         if pressed { consume() }
 
         // A TipTap must preserve the resting identities and positions. A third
@@ -329,30 +325,58 @@ struct ContactGestureSession {
             // Release Last Finger fires however the touch ended (tap, swipe, hold).
             if let release = TrackpadGesture.releaseLast(after: peak), enabled.contains(release) { result.append(release) }
             if enabled.contains(.releaseLastFingerRegardless) { result.append(.releaseLastFingerRegardless) }
-            let elapsed = timestamp - peakTime
-            let tap: TrackpadGesture?
-            switch peak {
-            // A single finger resting and lifting without a click is a tap in
-            // its own right; BTT distinguishes it from the click that a
-            // pressed contact produces, and so does this.
-            // A single-finger tap is resolved by where it landed.
-            case 1: tap = ContactGestureSession.positionalTap(at: origins.values.first ?? TouchPoint(id: 0, x: 0.5, y: 0.5, size: 0))
-            case 2: tap = .twoFingerTap
-            case 3:
-                // A tap in the top or bottom band is its own gesture when bound.
-                let centroidY = origins.isEmpty ? 0.5 : origins.values.reduce(Float(0)) { $0 + $1.y } / Float(origins.count)
-                if let region = Self.threeFingerTapRegion(centroidY: centroidY), enabled.contains(region) { tap = region }
-                else { tap = .threeFingerTap }
-            case 4: tap = .fourFingerTap
-            case 5: tap = .fiveFingerTap
-            default: tap = nil
-            }
-            // The tap and swipe travel regions deliberately do not overlap.
-            if let tap, !consumed, tip == nil, elapsed >= 0, elapsed < 0.45,
-               travel < 0.05 { result.append(tap) }
-            origins.removeAll(); restOrigins.removeAll(); pinchStart = nil
+            if let tap = tapAtLift(timestamp: timestamp, enabled: enabled) { result.append(tap) }
         }
         return result
+    }
+
+    /// The first finger landed: a new touch.
+    private mutating func land() {
+        peak = 0; travel = 0; consumed = false; origins = [:]; swipe = ContactSwipeRecognizer()
+        pinchStart = nil; pairIDs = []
+        touchStartFired.removeAll(); longTouchFired.removeAll(); edgeOrigin2 = nil; edgeSwipeFired = false; consumedByLongTouch = false
+    }
+
+    /// How many fingers there are and were at most, where they began, and how
+    /// far one of them has gone.
+    private mutating func measure(_ next: [TouchPoint], since count: Int, timestamp: Double) {
+        if next.count != count {
+            countSince = timestamp; holdSince = timestamp
+            holdAnchors = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        }
+        if next.count > peak {
+            peak = next.count; peakTime = timestamp
+            origins = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            travel = 0
+            edgeOrigin2 = next.count == 2 ? Self.twoFingerEdge(next) : nil
+        }
+        for point in next {
+            if let origin = origins[point.id] { travel = max(travel, hypot(point.x - origin.x, point.y - origin.y)) }
+        }
+    }
+
+    /// The tap a touch was when its last finger lifts, if it was one.
+    private mutating func tapAtLift(timestamp: Double, enabled: Set<TrackpadGesture>) -> TrackpadGesture? {
+        defer { origins.removeAll(); restOrigins.removeAll(); pinchStart = nil }
+        let elapsed = timestamp - peakTime
+        // The tap and swipe travel regions deliberately do not overlap.
+        guard !consumed, tip == nil, elapsed >= 0, elapsed < 0.45, travel < 0.05 else { return nil }
+        switch peak {
+        // A single finger resting and lifting without a click is a tap in
+        // its own right; BTT distinguishes it from the click that a
+        // pressed contact produces, and so does this.
+        // A single-finger tap is resolved by where it landed.
+        case 1: return ContactGestureSession.positionalTap(at: origins.values.first ?? TouchPoint(id: 0, x: 0.5, y: 0.5, size: 0))
+        case 2: return .twoFingerTap
+        case 3:
+            // A tap in the top or bottom band is its own gesture when bound.
+            let centroidY = origins.isEmpty ? 0.5 : origins.values.reduce(Float(0)) { $0 + $1.y } / Float(origins.count)
+            if let region = Self.threeFingerTapRegion(centroidY: centroidY), enabled.contains(region) { return region }
+            return .threeFingerTap
+        case 4: return .fourFingerTap
+        case 5: return .fiveFingerTap
+        default: return nil
+        }
     }
 }
 

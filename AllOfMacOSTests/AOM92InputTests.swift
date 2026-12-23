@@ -43,4 +43,31 @@ final class AOM92InputTests: XCTestCase {
         drag(100, at: 5)
         XCTAssertEqual(fired, 1)
     }
+
+    /// With no gesture to look for, a touch still ends as the tap it was, and
+    /// one that begins to matter halfway is recognized from there.
+    func testATouchWithNothingBoundIsOnlyCounted() {
+        func fingers(_ count: Int, dx: Float = 0) -> [TouchPoint] {
+            (0..<count).map { TouchPoint(id: $0, x: 0.3 + Float($0) * 0.1 + dx, y: 0.5, size: 0.5) }
+        }
+        func gestures(_ frames: [[TouchPoint]], pressed: Bool = false, enabled: (Int) -> Set<TrackpadGesture> = { _ in [] }) -> [TrackpadGesture] {
+            var session = ContactGestureSession()
+            return frames.enumerated().flatMap { index, points in
+                session.update(points, timestamp: Double(index) * 0.01, pressed: pressed, enabled: enabled(index), restTime: 0.12,
+                               minVelocity: { _ in 0 })
+            }
+        }
+        let taps: [TrackpadGesture] = [.oneFingerTap, .twoFingerTap, .threeFingerTap, .fourFingerTap, .fiveFingerTap]
+        for (index, tap) in taps.enumerated() {
+            let touch = Array(repeating: fingers(index + 1), count: 8) + [[]]
+            XCTAssertEqual(gestures(touch), [tap])
+            XCTAssertEqual(gestures(touch, pressed: true), [], "a click isn't a tap")
+        }
+        XCTAssertEqual(gestures(Array(repeating: fingers(2), count: 60) + [[]]), [], "held too long")
+        let slide = (0..<30).map { fingers(2, dx: Float($0) * 0.012) }
+        XCTAssertEqual(gestures(slide + [[]]), [])
+        XCTAssertEqual(gestures(slide + [[]]) { $0 < 5 ? [] : [.twoFingerSwipeRight] }, [.twoFingerSwipeRight])
+        let rest = Array(repeating: fingers(2), count: 80) + [[]]
+        XCTAssertEqual(gestures(rest) { $0 < 20 ? [] : [.twoFingerLongTouch] }, [.twoFingerLongTouch])
+    }
 }
