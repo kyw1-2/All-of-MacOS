@@ -369,8 +369,15 @@ enum ExtendedActions {
         // temporary text is still there restores the clipboard from before
         // the first, not that temporary text.
         let board = ObjectIdentifier(pasteboard)
-        let snapshot = transientOriginal.flatMap { $0.board == board && $0.change == pasteboard.changeCount ? $0.snapshot : nil }
-            ?? PasteboardSnapshot.capture(pasteboard)
+        let original = transientOriginal.flatMap { $0.board == board && $0.change == pasteboard.changeCount ? $0.snapshot : nil }
+            ?? PasteboardSnapshot.bounded(pasteboard)
+        // 9.2: a short text is typed over a clipboard too large to put aside
+        // quickly. A long one still pastes: typing it would take longer.
+        if original == nil, pasteboard == .general, text.utf8.count <= 2_000 {
+            ActionExecutor.typeReplacementText(text) { typed in DispatchQueue.main.async { completion(typed) } }
+            return
+        }
+        let snapshot = original ?? PasteboardSnapshot.capture(pasteboard)
         pasteboard.clearContents()
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)

@@ -103,13 +103,43 @@ enum ShellQuote {
 /// A full copy of a pasteboard so Paste String can put the user's clipboard back.
 struct PasteboardSnapshot: Equatable {
     var items: [[String: Data]]
+    /// However much it is: for what the person asked to be saved.
     static func capture(_ pasteboard: NSPasteboard) -> PasteboardSnapshot {
-        PasteboardSnapshot(items: (pasteboard.pasteboardItems ?? []).map { item in
-            var entry: [String: Data] = [:]
-            for type in item.types { if let data = item.data(forType: type) { entry[type.rawValue] = data } }
-            return entry
-        })
+        read(pasteboard, limit: .max) ?? PasteboardSnapshot(items: [])
     }
+
+    /// 9.2: nil past `limit` bytes. A copy made on the way to something else
+    /// reads the clipboard on the main thread, and a large picture there, or a
+    /// type the app that copied it only makes now, held AOM for as long.
+    static func bounded(_ pasteboard: NSPasteboard, limit: Int = 16 << 20) -> PasteboardSnapshot? { read(pasteboard, limit: limit) }
+
+    /// `complete`: also nil when a type can't be read, which would be lost.
+    fileprivate static func read(_ pasteboard: NSPasteboard, limit: Int, complete: Bool = false) -> PasteboardSnapshot? {
+        var left = limit
+        var items: [[String: Data]] = []
+        for item in pasteboard.pasteboardItems ?? [] {
+            var entry: [String: Data] = [:]
+            for type in item.types {
+                guard let data = item.data(forType: type) else {
+                    if complete { return nil }
+                    continue
+                }
+                guard data.count <= left else { return nil }
+                left -= data.count
+                entry[type.rawValue] = data
+            }
+            items.append(entry)
+        }
+        return PasteboardSnapshot(items: items)
+    }
+
+    /// The clipboard's items as they are, or nil when an item can't be
+    /// copied whole (a promised or lazily provided type), so putting it
+    /// back would lose something (Codex: check before writing).
+    ///
+    /// 7.27: a clipboard over 16 MB (a large image or file) is not copied
+    /// aside just to paste a snippet; the snippet is typed instead.
+    static func whole(_ pasteboard: NSPasteboard = .general) -> PasteboardSnapshot? { read(pasteboard, limit: 16 << 20, complete: true) }
     @discardableResult
     func restore(to pasteboard: NSPasteboard) -> Bool {
         pasteboard.clearContents()

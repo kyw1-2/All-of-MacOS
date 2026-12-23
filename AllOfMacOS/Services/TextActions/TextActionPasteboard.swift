@@ -68,12 +68,14 @@ enum TextActionPasteboard {
 
     /// Reads the selection by pressing ⌘C in `app`, then puts the clipboard
     /// back. Returns the plain text, or nil when nothing text-like was copied
-    /// (files from Finder, an image, nothing at all).
-    static func readSelectionWithCopy(in app: NSRunningApplication, completion: @escaping (String?) -> Void) {
+    /// (files from Finder, an image, nothing at all). `automatic`: nobody
+    /// asked for it by hand, so it isn't done over a clipboard that takes long
+    /// to put aside (9.2).
+    static func readSelectionWithCopy(in app: NSRunningApplication, automatic: Bool, completion: @escaping (String?) -> Void) {
         guard !IsSecureEventInputEnabled() else { completion(nil); return }
         let pasteboard = NSPasteboard.general
         let before = pasteboard.changeCount
-        let saved = PasteboardSnapshot.capture(pasteboard)
+        guard let saved = automatic ? PasteboardSnapshot.bounded(pasteboard) : .capture(pasteboard) else { completion(nil); return }
         let release = holdHistory()
         guard press(keyC, in: app) else { release(); completion(nil); return }
         waitForChange(from: before) { changed in
@@ -89,11 +91,15 @@ enum TextActionPasteboard {
     }
 
     /// Puts `text` on the clipboard (marked transient), presses ⌘V in `app`
-    /// and puts the clipboard back.
+    /// and puts the clipboard back. 9.2: typed instead over a clipboard that
+    /// is too large to put aside.
     static func paste(_ text: String, into app: NSRunningApplication, completion: @escaping (Bool) -> Void) {
         guard !text.isEmpty, !IsSecureEventInputEnabled() else { completion(false); return }
         let pasteboard = NSPasteboard.general
-        let saved = PasteboardSnapshot.capture(pasteboard)
+        guard let saved = PasteboardSnapshot.bounded(pasteboard) else {
+            ActionExecutor.typeReplacementText(text) { typed in DispatchQueue.main.async { completion(typed) } }
+            return
+        }
         let release = holdHistory()
         pasteboard.clearContents()
         let item = NSPasteboardItem()
