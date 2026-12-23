@@ -20,7 +20,10 @@ final class RemoteFilesModel: ObservableObject {
     @Published var path = "/" {
         didSet { if path != oldValue { items = []; listedLocation = nil }; dropStalePlan() }
     }
-    @Published private(set) var items: [RemoteItem] = []
+    @Published private(set) var items: [RemoteItem] = [] { didSet { listedItems = Set(items) } }
+    /// `items`, to find one in. 9.2 (re-review 11-25): each row on screen went
+    /// through the whole list for its menu, with each step of a transfer.
+    private var listedItems: Set<RemoteItem> = []
     /// 7.40.1: the server (its settings) and folder `items` were listed from.
     /// The list is emptied the moment either changes, so a row on screen
     /// never belongs to another server or folder.
@@ -94,7 +97,7 @@ final class RemoteFilesModel: ObservableObject {
     /// The row pinned to where it is listed now; nil when the list on screen
     /// is not the current folder's yet.
     func pin(_ item: RemoteItem) -> PinnedItem? {
-        guard let location, location == listedLocation, items.contains(item) else { return nil }
+        guard let location, location == listedLocation, listedItems.contains(item) else { return nil }
         return PinnedItem(item: item, location: location)
     }
 
@@ -197,20 +200,21 @@ final class RemoteFilesModel: ObservableObject {
         let previousError = preservingError ? error : nil
         guard let location else { items = []; listedLocation = nil; return }
         work("Listing…") {
-            let listed = try await RemoteClients.make(location.connection).list(location.folder)
+            let found = try await RemoteClients.make(location.connection).list(location.folder)
+            let listed = try await Self.aside { Self.sorted(found) }
             // 7.35 (P0-02): a listing that comes back after the folder or the
             // connection changed belongs to neither; it is dropped. 7.40.1:
             // that includes a connection whose settings were edited meanwhile.
             guard self.location == location else { return }
-            self.items = Self.sorted(listed)
+            self.items = listed
             self.listedLocation = location
             if let previousError { self.error = previousError }
         }
     }
 
-    /// Folders first, then by name.
+    /// Folders first, then by name as in Finder (IMG_2 before IMG_10).
     nonisolated static func sorted(_ items: [RemoteItem]) -> [RemoteItem] {
-        items.sorted { ($0.isFolder ? 0 : 1, $0.name.lowercased()) < ($1.isFolder ? 0 : 1, $1.name.lowercased()) }
+        items.sorted { $0.isFolder != $1.isFolder ? $0.isFolder : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     func enter(_ item: RemoteItem) {

@@ -1096,4 +1096,11 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(changes, 2, "nothing is counted anew for the same words and picks")
         token.cancel()
     }
+
+    /// 11-25: a server's folder is listed as Finder would.
+    func testAServersListIsInFindersOrder() {
+        func item(_ name: String, isFolder: Bool = false) -> RemoteItem { RemoteItem(path: "/" + name, name: name, isFolder: isFolder, size: 1, modified: nil) }
+        let sorted = RemoteFilesModel.sorted([item("IMG_10"), item("b"), item("img_2"), item("Zoo", isFolder: true), item("Archive 2", isFolder: true), item("Archive 10", isFolder: true)])
+        XCTAssertEqual(sorted.map(\.name), ["Archive 2", "Archive 10", "Zoo", "b", "img_2", "IMG_10"])
+    }
 }

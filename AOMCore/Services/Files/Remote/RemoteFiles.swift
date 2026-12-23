@@ -58,7 +58,7 @@ public struct RemoteConnection: Codable, Identifiable, Equatable {
     }
 }
 
-public struct RemoteItem: Equatable, Identifiable, Sendable {
+public struct RemoteItem: Hashable, Identifiable, Sendable {
     public var path: String          // absolute on the server, "/" separated, no trailing slash for files
     public var name: String
     public var isFolder: Bool
