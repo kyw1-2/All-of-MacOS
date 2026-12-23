@@ -23,6 +23,7 @@ enum CodexModelCatalog {
 
     private static let lock = NSLock()
     private static var cachedDate: Date?
+    private static var lookedAt: TimeInterval = -.infinity
     private static var cachedOptions: [AOMAIModelOption] = []
     private static let file: URL = {
         let path = ProcessInfo.processInfo.environment["CODEX_HOME"]
@@ -34,13 +35,23 @@ enum CodexModelCatalog {
     static func current() -> [AOMAIModelOption] {
         lock.lock()
         defer { lock.unlock() }
+        // The file is looked at every 2 s at most.
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lookedAt >= 2 else { return cachedOptions }
+        lookedAt = now
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
-              let date = attributes[.modificationDate] as? Date else { return [] }
+              let date = attributes[.modificationDate] as? Date else { return forget() }
         if date != cachedDate {
-            guard let data = try? Data(contentsOf: file) else { return [] }
+            guard let data = try? Data(contentsOf: file) else { return forget() }
             cachedOptions = options(data)
             cachedDate = date
         }
         return cachedOptions
+    }
+
+    private static func forget() -> [AOMAIModelOption] {
+        cachedDate = nil
+        cachedOptions = []
+        return []
     }
 }

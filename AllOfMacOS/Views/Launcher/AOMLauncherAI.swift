@@ -334,7 +334,10 @@ struct AOMAIProviderGlyph: View {
 /// The accessory at the right of the search field on Ask AI (Raycast's
 /// model dropdown): ready models first, the rest say what they need.
 struct AOMAIModelMenu: View {
-    @ObservedObject var chat: PaletteAIChat
+    /// Not observed: the list, which looks for each provider's app, is made
+    /// for a new model, not for each word of an answer.
+    let chat: PaletteAIChat
+    let model: AOMAIModelRef
     @State private var refresh = 0
 
     var body: some View {
@@ -346,7 +349,7 @@ struct AOMAIModelMenu: View {
                         Button {
                             chat.model = ref
                         } label: {
-                            if ref == chat.model {
+                            if ref == model {
                                 Label(option.title, systemImage: "checkmark")
                             } else {
                                 Text(option.title)
@@ -360,8 +363,8 @@ struct AOMAIModelMenu: View {
             Button("AI Settings…") { AOMAISettingsLink.open() }
         } label: {
             HStack(spacing: 6) {
-                AOMAIProviderGlyph(provider: chat.model.provider, size: 16)
-                Text(chat.model.title)
+                AOMAIProviderGlyph(provider: model.provider, size: 16)
+                Text(model.title)
                     .aomText(AOMFont.callout.weight(.medium), AOMCraftColor.ink)
                     .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
@@ -377,7 +380,7 @@ struct AOMAIModelMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Model (⌘P lists them all, ⇥ goes to the next)")
-        .accessibilityLabel("Model: \(chat.model.title)")
+        .accessibilityLabel("Model: \(model.title)")
         .id(refresh)
         .onReceive(NotificationCenter.default.publisher(for: AOMAIConfig.didChange)) { _ in refresh &+= 1 }
     }

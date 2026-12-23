@@ -267,15 +267,25 @@ enum AOMAIConfig {
     /// The models listed for a provider: those fetched from it, else the suggestions.
     static func models(for provider: AOMAIProvider) -> [AOMAIModelOption] {
         if provider == .codex { return provider.suggestedModels + CodexModelCatalog.current() }
-        if let data = UserDefaults.standard.data(forKey: "AOMAIModels_\(provider.rawValue)"),
-           let fetched = try? JSONDecoder().decode([AOMAIModelOption].self, from: data), !fetched.isEmpty {
-            // Keep the curated names for the known ones, add the rest.
-            let suggested = provider.suggestedModels
-            let known = suggested.filter { option in fetched.contains { $0.id == option.id } }
-            let rest = fetched.filter { option in !suggested.contains { $0.id == option.id } }
-            return (known.isEmpty ? suggested : known) + rest
-        }
-        return provider.suggestedModels
+        guard let data = UserDefaults.standard.data(forKey: "AOMAIModels_\(provider.rawValue)") else { return provider.suggestedModels }
+        if let last = lists.value[provider], last.data == data { return last.models }
+        let models = Self.models(from: data, for: provider)
+        lists.withValue { $0[provider] = (data, models) }
+        return models
+    }
+
+    /// Each provider's list and the saved bytes it was read from. 9.2
+    /// (re-review 05-6): a model's name read the list anew each time, three
+    /// times a letter in the launcher.
+    private static let lists = AOMLocked([AOMAIProvider: (data: Data, models: [AOMAIModelOption])]())
+
+    /// Pure: the curated names for the known ones, then the rest.
+    static func models(from data: Data, for provider: AOMAIProvider) -> [AOMAIModelOption] {
+        let suggested = provider.suggestedModels
+        guard let fetched = try? JSONDecoder().decode([AOMAIModelOption].self, from: data), !fetched.isEmpty else { return suggested }
+        let known = suggested.filter { option in fetched.contains { $0.id == option.id } }
+        let rest = fetched.filter { option in !suggested.contains { $0.id == option.id } }
+        return (known.isEmpty ? suggested : known) + rest
     }
 
     static func setFetchedModels(_ models: [AOMAIModelOption], for provider: AOMAIProvider) {

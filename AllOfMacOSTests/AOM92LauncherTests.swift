@@ -67,4 +67,16 @@ final class AOM92LauncherTests: XCTestCase {
         XCTAssertNil(late)
         XCTAssertLessThan(Date().timeIntervalSince(start), 0.35)
     }
+
+    /// Re-review 05-6: the known models keep their names, the rest follow, and
+    /// a list that says nothing leaves the suggestions.
+    func testAProvidersListIsReadFromWhatWasSaved() throws {
+        let known = try XCTUnwrap(AOMAIProvider.anthropic.suggestedModels.first)
+        let saved = try JSONEncoder().encode([AOMAIModelOption(id: "new-model", title: "New", detail: ""),
+                                              AOMAIModelOption(id: known.id, title: "Another Name", detail: "")])
+        let models = AOMAIConfig.models(from: saved, for: .anthropic)
+        XCTAssertEqual(models.map(\.id), [known.id, "new-model"])
+        XCTAssertEqual(models.first?.title, known.title)
+        XCTAssertEqual(AOMAIConfig.models(from: Data("[]".utf8), for: .anthropic).map(\.id), AOMAIProvider.anthropic.suggestedModels.map(\.id))
+    }
 }

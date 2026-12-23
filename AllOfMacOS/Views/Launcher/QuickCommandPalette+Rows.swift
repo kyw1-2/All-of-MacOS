@@ -92,7 +92,7 @@ extension QuickCommandPalette {
             }
             if !showsActions, navigation.current == .ai {
                 // Raycast's model dropdown at the end of the field.
-                AOMAIModelMenu(chat: ai)
+                AOMAIModelMenu(chat: ai, model: ai.model)
             } else if !showsActions, navigation.isRoot {
                 rootSearchControls(compact: compact, previewAvailable: previewAvailable)
             } else if !showsActions, isSearching {

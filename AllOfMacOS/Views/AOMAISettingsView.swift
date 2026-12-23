@@ -103,7 +103,7 @@ struct AOMAISettingsView: View {
                 HStack {
                     Text("Model")
                     Spacer()
-                    AOMAIModelMenu(chat: chat)
+                    AOMAIModelMenu(chat: chat, model: chat.model)
                 }
                 Divider()
                 HStack {

@@ -96,7 +96,7 @@ struct AOMAIChatWindowView: View {
             }
             .background(AOMColor.canvas)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) { AOMAIModelMenu(chat: chat) }
+                ToolbarItem(placement: .primaryAction) { AOMAIModelMenu(chat: chat, model: chat.model) }
                 ToolbarItem(placement: .primaryAction) {
                     Button { chat.regenerate() } label: { Image(systemName: "arrow.clockwise") }
                         .help("Ask Again (⌘R)")

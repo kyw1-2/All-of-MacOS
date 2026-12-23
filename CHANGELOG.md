@@ -247,6 +247,7 @@
 - The Type Text editor asks the Keychain about its item when the item changes, not each time it is drawn.
 - A right-click on AOM's menu bar icon no longer reads every display's modes: the Displays menu is filled when it opens, with one reading for each display.
 - A gesture on the menu bar or the Dock that needs every window (minimize all, restore all, move a display's windows) asks all apps at the same time, with one request for each window; one slow app no longer makes the others wait.
+- The launcher and Ask AI keep each AI provider's list of models in memory. They read it again for every letter typed and every word of an answer, and looked for each provider's app as well.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
