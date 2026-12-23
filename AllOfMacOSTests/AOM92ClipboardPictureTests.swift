@@ -41,4 +41,23 @@ final class AOM92ClipboardPictureTests: XCTestCase {
         XCTAssertEqual(index.kept, 0)
         XCTAssertNotNil(index.rank("travel plans", in: clips), "and are made again")
     }
+
+    /// 9.2: a card is drawn again when its own item looks different.
+    func testACardComparesItsOwnItem() {
+        let entry = ClipboardEntry(title: "A", text: "one", items: [["public.utf8-plain-text": Data("one".utf8)]])
+        XCTAssertTrue(entry.looksLike(entry))
+        func differs(_ change: (inout ClipboardEntry) -> Void, line: UInt = #line) {
+            var other = entry
+            change(&other)
+            XCTAssertFalse(entry.looksLike(other), line: line)
+        }
+        differs { $0.title = "B" }
+        differs { $0.pinboardIDs = [UUID()] }
+        differs { $0.tags = ["work"] }
+        differs { $0.note = "why" }
+        differs { $0.lastCopiedAt = $0.lastCopiedAt.addingTimeInterval(1) }
+        differs { $0.expiresAt = Date() }
+        differs { $0.recognizedText = "seen" }
+        differs { $0.contentRevision = UUID() }
+    }
 }

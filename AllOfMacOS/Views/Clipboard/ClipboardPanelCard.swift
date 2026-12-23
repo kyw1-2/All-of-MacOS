@@ -10,10 +10,6 @@ import QuickLookUI
 @MainActor
 struct ClipboardCardView: View, Equatable {
     let entry: ClipboardEntry
-    /// Store revision: content edits (rename, pin, OCR, image edit) bump it,
-    /// so equality never has to compare megabytes of pasteboard data.
-    let revision: Int
-    let number: Int
     let compact: Bool
     let side: CGFloat
     // Plain values: a card re-renders only when its own inputs change, not on
@@ -52,7 +48,9 @@ struct ClipboardCardView: View, Equatable {
     /// Hover, selection and scrolling elsewhere in the shelf leave unchanged
     /// cards alone instead of re-running every visible card body.
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.entry.id == rhs.entry.id && lhs.revision == rhs.revision && lhs.number == rhs.number
+        // 9.2: this item's own state. It was the whole history's revision and
+        // the card's place, so a new copy drew every card on screen again.
+        lhs.entry.looksLike(rhs.entry)
             && lhs.compact == rhs.compact && lhs.side == rhs.side && lhs.isSelected == rhs.isSelected
             && lhs.quickNumber == rhs.quickNumber && lhs.showsQuickNumber == rhs.showsQuickNumber
             && lhs.searchActive == rhs.searchActive && lhs.searchQuery == rhs.searchQuery && lhs.isPreviewing == rhs.isPreviewing
@@ -214,9 +212,10 @@ struct ClipboardCardView: View, Equatable {
             else { AOMColor.raised }
             previewContent
                 .overlay(alignment: .bottomLeading) {
+                    let search = ClipboardSearchQuery(searchQuery)
                     if !concealed, let ocr = entry.recognizedText, !searchQuery.isEmpty,
-                       ClipboardSearchQuery(searchQuery).highlightValues.contains(where: { ocr.localizedStandardContains($0) }) {
-                        Text(ClipboardSearchQuery(searchQuery).highlighted(ocr, limit: 220))
+                       search.highlightValues.contains(where: { ocr.localizedStandardContains($0) }) {
+                        Text(search.highlighted(ocr, limit: 220))
                             .font(AOMFont.caption).lineLimit(3).padding(AOMSpace.x1 + AOMSpace.x0_5)
                             .aomMediaBadge(radius: AOMRadius.control)
                             .padding(AOMSpace.x1 + AOMSpace.x0_5).allowsHitTesting(false)

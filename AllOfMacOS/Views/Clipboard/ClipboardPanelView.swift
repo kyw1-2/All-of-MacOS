@@ -875,7 +875,7 @@ struct ClipboardPanelView: View {
                                 ForEach(positions) { item in
                                     let index = item.index
                                     let entry = entries[index]
-                                    ClipboardCardView(entry: entry, revision: store.revision, number: index + 1,
+                                    ClipboardCardView(entry: entry,
                                                       compact: compact, side: cardSide,
                                                       isSelected: state.selected.contains(entry.id),
                                                       quickNumber: quickIDs.firstIndex(of: entry.id).map { $0 + 1 },

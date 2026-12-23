@@ -61,6 +61,16 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
     public var tagList: [String] { tags ?? [] }
     public var hasNote: Bool { !(note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    /// Whether two states of an item look the same on a card, without comparing
+    /// the payload: `contentVersion` says when that changed.
+    public func looksLike(_ other: ClipboardEntry) -> Bool {
+        id == other.id && contentVersion == other.contentVersion && title == other.title && kind == other.kind
+            && sourceName == other.sourceName && sourceBundleID == other.sourceBundleID && lastCopiedAt == other.lastCopiedAt
+            && pinboardIDs == other.pinboardIDs && expiresAt == other.expiresAt && burnAfterPaste == other.burnAfterPaste
+            && note == other.note && tags == other.tags && recognizedImageDigest == other.recognizedImageDigest
+            && recognizedText == other.recognizedText && recognizedLines?.count == other.recognizedLines?.count
+    }
+
     /// True once `expiresAt` has passed.
     public func hasExpired(at now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }
 

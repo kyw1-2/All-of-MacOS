@@ -204,6 +204,7 @@
 - Saving the clipboard history after a copy asks the disk less: files it knows are there aren’t looked up again, and leftovers are looked for when something left. A large copy is no longer hashed a second time on the main thread.
 - A card with a long text counts its characters without having its whole preview made, and the preview of a picture no longer reads the picture’s file with every drawing.
 - The pictures of link cards take 20 MB at most, and go when memory runs short.
+- A new copy draws its own card in the open shelf. All cards on screen, their menus included, were drawn again with every copy, paste and recognized picture.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
