@@ -154,7 +154,6 @@ struct FilesPathInfo: Equatable {
     let abbreviated: String
     let exists: Bool
 
-    @MainActor
     init(_ path: String) {
         name = FilesPath.displayName(path)
         abbreviated = FilesPath.abbreviated(path)

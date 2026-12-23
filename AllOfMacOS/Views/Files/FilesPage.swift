@@ -21,6 +21,9 @@ struct FilesPage: View {
     /// Favorite folders' names and existence, read off the row bodies.
     @State private var favoriteInfo: [String: FilesPathInfo] = [:]
     @State private var favoriteInfoClock = AOMRefreshClock()
+    @State private var favoriteInfoRead: Task<Void, Never>?
+    /// What Restore Defaults would give; nil until it was read.
+    @State private var defaultFavorites: [String]?
     /// Selecting the page again within this keeps the names already read.
     private static let favoriteInfoInterval: TimeInterval = 30
     /// Read in actions, not observed: a page change never re-renders this view.
@@ -265,15 +268,24 @@ struct FilesPage: View {
     }
 
     /// `ifStale`: skipped while the favorites are the ones last read and the
-    /// read is less than 30 s old.
+    /// read is less than 30 s old. 9.2 (re-review 10-39): in the background; a
+    /// favorite on a sleeping disk or a lost server held the page.
     private func refreshFavoriteInfo(ifStale: Bool = false) {
         guard !FilesPageSamples.enabled else { return }
-        if ifStale, Set(favoriteInfo.keys) == Set(settings.favorites),
+        let paths = Set(settings.favorites)
+        if ifStale, Set(favoriteInfo.keys) == paths,
            favoriteInfoClock.remaining(of: Self.favoriteInfoInterval) > 0 { return }
         favoriteInfoClock.mark()
-        var info: [String: FilesPathInfo] = [:]
-        for path in settings.favorites { info[path] = FilesPathInfo(path) }
-        if info != favoriteInfo { favoriteInfo = info }
+        favoriteInfoRead?.cancel()
+        favoriteInfoRead = Task {
+            let read = await Task.detached(priority: .userInitiated) {
+                (info: Dictionary(uniqueKeysWithValues: paths.map { ($0, FilesPathInfo($0)) }),
+                 defaults: FilesPath.defaultFavorites())
+            }.value
+            guard !Task.isCancelled else { return }
+            if read.info != favoriteInfo { favoriteInfo = read.info }
+            if read.defaults != defaultFavorites { defaultFavorites = read.defaults }
+        }
     }
 
     private var shortcutHelp: String {
@@ -453,7 +465,7 @@ struct FilesPage: View {
                         if let undoManager, undoManager.canUndo { undoManager.undo() } else { settings.favorites = previous }
                     })
                 }
-                .disabled(FilesPageSamples.enabled || settings.favorites == FilesPath.defaultFavorites())
+                .disabled(FilesPageSamples.enabled || defaultFavorites.map { $0 == settings.favorites } ?? true)
             }
             .padding(.horizontal, AOMSpace.rowInset)
             .padding(.vertical, AOMSpace.x2)
@@ -519,7 +531,7 @@ struct FilesPage: View {
                         AOMUndo.perform("Remove Excluded App", undoManager: undoManager,
                                         perform: { settings.excludedApps.removeAll { $0 == bundleID } },
                                         revert: { settings.exclude(bundleID) })
-                        toast.show("\(FilesAppRow.name(for: bundleID)) is no longer excluded", undoRegistered: true,
+                        toast.show("\(AOMAppDisplayName.name(bundleID)) is no longer excluded", undoRegistered: true,
                                    action: { [undoManager] in
                                        if let undoManager, undoManager.canUndo { undoManager.undo() } else { settings.exclude(bundleID) }
                                    })
@@ -557,14 +569,8 @@ struct FilesAppRow: View {
     var showsDivider = true
     let remove: () -> Void
 
-    static func name(for bundleID: String) -> String {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-        }
-        return bundleID
-    }
-
     var body: some View {
+        let name = AOMAppDisplayName.name(bundleID)
         HStack(spacing: AOMSpace.x2) {
             Group {
                 if let icon = AppMetadataCache.shared.icon(for: bundleID) {
@@ -576,11 +582,11 @@ struct FilesAppRow: View {
             .frame(width: AOMIcon.row + AOMSpace.x1, height: AOMIcon.row + AOMSpace.x1)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(Self.name(for: bundleID)).font(AOMFont.body).foregroundStyle(AOMColor.text).lineLimit(1)
+                Text(name).font(AOMFont.body).foregroundStyle(AOMColor.text).lineLimit(1)
                 Text(bundleID).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: AOMSpace.x2)
-            AOMIconButton("minus.circle", label: "Stop excluding \(Self.name(for: bundleID))", action: remove)
+            AOMIconButton("minus.circle", label: "Stop excluding \(name)", action: remove)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x1)

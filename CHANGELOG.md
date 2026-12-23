@@ -149,6 +149,7 @@
 - Batch Rename works its new names out in the background, so typing stays quick with thousands of files.
 - The Open and Save dialog helper asks the disk for each folder's name once and no longer follows every favorite's links for each row.
 - The two-pane browser reads your saved workspaces once, when it opens.
+- The Files page looks up your favorite folders in the background, so one on a sleeping disk or a lost server no longer holds it, and names an excluded app once.
 
 **Lighter**
 
