@@ -475,8 +475,12 @@ final class ClipboardPanelState: ObservableObject {
             .filter { visible.isEmpty || visible.contains($0) }.prefix(9))
     }
 
+    /// The selected items, in the order they are shown.
     func selectedIDs(in store: ClipboardStore) -> [UUID] {
-        displayedResults(in: store).filter { selected.contains($0.id) }.map(\.id)
+        guard !selected.isEmpty, let page = displayedSnapshot(in: store) else { return [] }
+        // 9.2: one is looked up; the whole history was gone through for each key.
+        if selected.count == 1, let only = selected.first { return page.index(of: only) == nil ? [] : [only] }
+        return page.ids.filter { selected.contains($0) }
     }
 
     /// Keep pinboard tab changes atomic, without leaving stale selection

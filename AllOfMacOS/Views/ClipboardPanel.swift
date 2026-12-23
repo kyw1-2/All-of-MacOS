@@ -920,10 +920,12 @@ final class ClipboardPanelController {
             return true
         }
         let entries = state.displayedResults(in: store)
-        let quickIDs = state.quickPasteIDs(in: store)
         if ClipboardPreferences.shared.isQuick(event.modifierFlags), let text = event.charactersIgnoringModifiers, let number = Int(text),
-           (1...9).contains(number), quickIDs.indices.contains(number - 1) {
-            paste(ids: [quickIDs[number - 1]], plainText: plain, dismissAfterCopy: true); return true
+           (1...9).contains(number) {
+            let quickIDs = state.quickPasteIDs(in: store)
+            if quickIDs.indices.contains(number - 1) {
+                paste(ids: [quickIDs[number - 1]], plainText: plain, dismissAfterCopy: true); return true
+            }
         }
         if event.keyCode == 36 || event.keyCode == 76 { pasteSelected(plainText: plain); return true }
         let editingText = (panel?.firstResponder as? NSTextView)?.isEditable == true
