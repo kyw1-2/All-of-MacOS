@@ -166,7 +166,7 @@ struct AddTriggerSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: AOMSpace.x2)
-                Button("Cancel") { keyboardMonitor.stopRecording(); dismiss() }
+                Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Add Automation") { addTrigger() }
                     .keyboardShortcut(.defaultAction).aomPrimaryButton()
@@ -177,6 +177,9 @@ struct AddTriggerSheet: View {
             .aomPageGround()
         }
         .frame(width: (category == .drawings ? AOMEditorSize.drawingSheet : AOMEditorSize.triggerSheet) + 200)
+        // 9.2: however the sheet closes. Add left a recording running: no
+        // automation or shortcut worked, and the next key was swallowed.
+        .onDisappear { keyboardMonitor.stopRecording() }
     }
 
     /// The input kinds, one row each: mark, name, what it listens to.

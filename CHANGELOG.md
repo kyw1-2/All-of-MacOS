@@ -24,6 +24,7 @@
 - Running a numbered launcher row is ⌥1–⌥9 (hold ⌥ to see the numbers), and choosing Class, Build or Everyday in the main window is ⌃⌥1–⌃⌥3. Both used ⌃1–⌃9, which macOS keeps for "Switch to Desktop"; with those on, they never reached AOM.
 - Drawing gestures recognize every shape again. The screen counts up and the shapes count down, so drawing up ran Down, and L, Z, M, Check, Circle and Rectangle were never recognized.
 - A changed long press time, drag distance or double-click time for mouse buttons counts from the next click, not after AOM is started again.
+- Adding an automation while its keys were still being recorded ends the recording. All shortcuts were off after it, and the next key pressed in any app was lost.
 
 **Captures**
 
