@@ -347,4 +347,67 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(file.path.map(\.name), [folder.lastPathComponent, "in", "deep", "file.bin"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.url.path))
     }
+
+    // MARK: Permissions and links in archives
+
+    func testAProgramAndALinkStayWhatTheyAre() throws {
+        let root = try folder(), files = FileManager.default
+        let tool = root.appendingPathComponent("Tool", isDirectory: true)
+        try files.createDirectory(at: tool.appendingPathComponent("Versions/A"), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: tool.appendingPathComponent("Versions/A/run"))
+        try Data("x".utf8).write(to: tool.appendingPathComponent("note.txt"))
+        XCTAssertEqual(chmod(tool.appendingPathComponent("Versions/A/run").path, 0o4755), 0)
+        XCTAssertEqual(chmod(tool.appendingPathComponent("note.txt").path, 0o644), 0)
+        XCTAssertEqual(mkfifo(tool.appendingPathComponent("pipe").path, 0o600), 0)
+        let kept = ["Current": "Versions/A", "메모": "note.txt", "Versions/up": "../note.txt", "gone": "nowhere"]
+        for (name, target) in kept.merging(["out": "../../secret", "root": "/etc/hosts"], uniquingKeysWith: { first, _ in first }) {
+            try files.createSymbolicLink(atPath: tool.appendingPathComponent(name).path, withDestinationPath: target)
+        }
+        func mode(_ url: URL) throws -> Int { try XCTUnwrap(files.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) }
+        for format in AOMArchive.Format.allCases {
+            let archive = root.appendingPathComponent("tool." + format.pathExtension)
+            XCTAssertEqual(try AOMArchive.create([tool], format: format, to: archive), ["Tool/pipe: not a file, folder or link"], format.title)
+            XCTAssertEqual(try AOMArchive.list(archive).filter(\.isLink).count, 6, format.title)
+            let out = root.appendingPathComponent("out-" + format.rawValue, isDirectory: true)
+            let result = try AOMArchive.extract(archive, to: out)
+            XCTAssertEqual(result.skipped.sorted(), ["Tool/out: a link that leads outside the folder", "Tool/root: a link that leads outside the folder"], format.title)
+            for (name, target) in kept {
+                XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: out.appendingPathComponent("Tool/" + name).path), target, format.title)
+            }
+            let run = out.appendingPathComponent("Tool/Versions/A/run")
+            XCTAssertEqual(try mode(run) & 0o7777, 0o755, "\(format.title): it runs, without setuid")
+            XCTAssertEqual(try mode(out.appendingPathComponent("Tool/note.txt")), 0o644, format.title)
+            XCTAssertEqual(try Data(contentsOf: out.appendingPathComponent("Tool/Current/run")), try Data(contentsOf: run), format.title)
+        }
+    }
+
+    func testOnlyALinkThatStaysInsideComesOut() {
+        XCTAssertTrue(AOMArchive.linkStaysInside("Versions/A", from: []))
+        XCTAssertTrue(AOMArchive.linkStaysInside("./../note.txt", from: ["Tool"]))
+        XCTAssertFalse(AOMArchive.linkStaysInside("../note.txt", from: []))
+        XCTAssertFalse(AOMArchive.linkStaysInside("../../x", from: ["Tool"]))
+        XCTAssertFalse(AOMArchive.linkStaysInside("a/../../x", from: ["Tool"]), "up from wherever a leads")
+        for target in ["/etc/hosts", "", "a\u{0}b"] { XCTAssertFalse(AOMArchive.linkStaysInside(target, from: ["Tool"]), target) }
+        XCTAssertEqual(AOMArchive.permissions(stored: 0o6777, encrypted: false), 0o755)
+        XCTAssertEqual(AOMArchive.permissions(stored: 0o600, encrypted: false), 0o600, "a private file stays private")
+        XCTAssertEqual(AOMArchive.permissions(stored: 0, encrypted: false), 0o600)
+        XCTAssertEqual(AOMArchive.permissions(stored: 0o755, encrypted: true), 0o700)
+    }
+
+    func testTheZipSheetKeepsAProgramAProgram() throws {
+        let root = try folder()
+        let source = root.appendingPathComponent("Tool", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        for (name, mode) in [("run", mode_t(0o755)), ("note.txt", 0o644)] {
+            try Data(name.utf8).write(to: source.appendingPathComponent(name))
+            XCTAssertEqual(chmod(source.appendingPathComponent(name).path, mode), 0)
+        }
+        let zip = root.appendingPathComponent("tool.zip")
+        try AOMArchive.create([source], format: .zip, to: zip)
+        let out = root.appendingPathComponent("out", isDirectory: true)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        XCTAssertEqual(ZipArchive.extract(try ZipArchive.entries(of: zip), from: zip, into: out).failures, [])
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: out.appendingPathComponent("Tool/run").path))
+        XCTAssertFalse(FileManager.default.isExecutableFile(atPath: out.appendingPathComponent("Tool/note.txt").path))
+    }
 }

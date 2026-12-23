@@ -32,6 +32,8 @@ public enum ZipArchive {
         public let modified: Date?
         /// Why it can't be extracted; nil when it can.
         public let unsupported: String?
+        /// A program or a script (9.2): it stays one when it's extracted.
+        public var executable = false
 
         public var name: String { components?.last ?? path.split(separator: "/").last.map(String.init) ?? path }
         /// The folder inside the archive ("" at the top).
@@ -140,17 +142,17 @@ public enum ZipArchive {
             if normalized.hasPrefix("__MACOSX/") { continue }
             let isDirectory = normalized.hasSuffix("/")
             let host = madeBy >> 8
-            let mode = (external >> 16) & 0xF000
+            // Unix (3) and OS X (19) keep the file type and permissions in the high bits.
+            let mode = host == 3 || host == 19 ? external >> 16 : 0
             let components = safeComponents(normalized)
             var problem: String?
             if components == nil { problem = "Points outside the folder it would go in" }
             else if flags & 0x0001 != 0 || method == 99 { problem = "Password-protected; AOM doesn't open encrypted entries" }
-            // Unix (3) and OS X (19) keep the file type in the high bits.
-            else if host == 3 || host == 19, mode == 0xA000 { problem = "A symbolic link; links aren't extracted" }
+            else if mode & 0xF000 == 0xA000 { problem = "A symbolic link; Archives unpacks it with the rest" }
             else if !isDirectory, method != 0, method != 8 { problem = "Compressed with method \(method), which AOM can't read; Archive Utility may" }
             entries.append(Entry(id: index, path: normalized, components: components, size: size, compressedSize: compressed,
                                  method: method, crc: crc, localHeaderOffset: offset, isDirectory: isDirectory,
-                                 modified: dosDate(date: date, time: time), unsupported: problem))
+                                 modified: dosDate(date: date, time: time), unsupported: problem, executable: mode & 0o111 != 0))
         }
         // AppleDouble files ("._report.pdf" beside "report.pdf") hold Finder
         // metadata, not something to pick.
@@ -344,6 +346,11 @@ public enum ZipArchive {
         guard UInt32(crc) == entry.crc else { throw Failure.damaged("\(entry.name)'s checksum doesn't match") }
         // 7.27: no fsync per file (it made unpacking thousands of small files
         // crawl); the commit is still an exclusive rename of a complete file.
+        var status = stat()
+        if entry.executable, fstat(output.fileDescriptor, &status) == 0 {
+            // For everyone who may read it.
+            fchmod(output.fileDescriptor, status.st_mode & 0o777 | (status.st_mode & 0o444) >> 2)
+        }
         try output.close()
         if let modified = entry.modified {
             try? FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: temporary.path)

@@ -105,7 +105,7 @@ final class ArchiveToolModel: ObservableObject {
                 self.busy = false
                 switch result {
                 case .success(let done):
-                    self.message = "Extracted \(done.written.count) files" + (done.skipped.isEmpty ? "." : "; left out \(done.skipped.count): \(done.skipped.prefix(3).joined(separator: ", "))")
+                    self.message = "Extracted \(done.written.count) files" + Self.leftOut(done.skipped)
                     if let first = done.written.first { NSWorkspace.shared.activateFileViewerSelecting([first]) }
                 case .failure(let error):
                     self.needsPassword = (error as? AOMArchive.Failure) == .needsPassword
@@ -133,11 +133,18 @@ final class ArchiveToolModel: ObservableObject {
             await MainActor.run {
                 self.busy = false
                 switch result {
-                case .success: self.message = "Made \(destination.lastPathComponent)."; NSWorkspace.shared.activateFileViewerSelecting([destination])
+                case .success(let skipped):
+                    self.message = "Made \(destination.lastPathComponent)" + Self.leftOut(skipped)
+                    NSWorkspace.shared.activateFileViewerSelecting([destination])
                 case .failure(let error): self.message = error.localizedDescription
                 }
             }
         }
+    }
+
+    /// Pure: the end of the line that says what was done.
+    nonisolated static func leftOut(_ skipped: [String]) -> String {
+        skipped.isEmpty ? "." : "; left out \(skipped.count): \(skipped.prefix(3).joined(separator: ", "))"
     }
 
     func stop() { cancel.set() }
@@ -154,7 +161,7 @@ struct ArchiveToolView: View {
     var body: some View {
         AOMToolScaffold(focus: focus, detail: focusDetail,
                         help: tab == 0
-                            ? "Files keep the archive's download mark, so Gatekeeper still checks them. Entries that would land outside the folder, and links, are left out and named."
+                            ? "Files keep the archive's download mark, so Gatekeeper still checks them. Entries that would land outside the folder, and links that lead out of it, are left out and named."
                             : "ZIP can carry an AES-256 password; 7z and tar.xz have none here. The archive is readable by you alone when it has a password.",
                         helpTopic: "Archives", showsStatus: model.busy || model.message != nil) {
             AOMSegmented("Mode", selection: $tab) {
@@ -227,13 +234,13 @@ struct ArchiveToolView: View {
             AOMToolListCard("Contents", detail: model.entries.isEmpty ? nil : model.entries.count.formatted(), isEmpty: model.entries.isEmpty) {
                 List(model.entries, selection: $model.selection) { entry in
                     HStack(spacing: AOMSpace.x2) {
-                        Image(systemName: entry.isDirectory ? "folder" : (entry.encrypted ? "lock.doc" : "doc"))
+                        Image(systemName: entry.isDirectory ? "folder" : entry.isLink ? "link" : entry.encrypted ? "lock.doc" : "doc")
                             .foregroundStyle(AOMColor.textSecondary)
                             .frame(width: AOMIcon.row)
                         Text(entry.path).font(AOMFont.body).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: AOMSpace.x2)
                         if !entry.isDirectory {
-                            Text(ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
+                            Text(entry.isLink ? "Link" : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
                                 .font(AOMFont.metric).foregroundStyle(AOMColor.textGuide)
                         }
                     }

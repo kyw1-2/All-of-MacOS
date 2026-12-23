@@ -10,8 +10,10 @@ import Foundation
 /// when a password is given), 7z and tar.xz. Passwords go through the API,
 /// never a command line (where any process could read them).
 ///
-/// Extraction writes only regular files and folders, and only under the
-/// chosen folder: absolute paths, `..`, NUL and links are skipped and named.
+/// Extraction writes regular files, folders and links, and only under the
+/// chosen folder: absolute paths, `..`, NUL and links that lead out of it are
+/// skipped and named. A program stays one (9.2): a file's permissions go
+/// into an archive, and come out without setuid or others' right to write.
 ///
 /// 7.29 security review (docs/security-review-7.29.md, S1–S3): what comes
 /// out keeps the archive's download mark (`com.apple.quarantine`, so
@@ -53,6 +55,7 @@ public enum AOMArchive {
         public var size: Int64
         public var isDirectory: Bool
         public var encrypted: Bool
+        public var isLink = false
         public var id: String { path }
     }
 
@@ -81,7 +84,7 @@ public enum AOMArchive {
 
     public struct ExtractResult: Equatable {
         public var written: [URL] = []
-        /// "path: reason" for entries left out (unsafe paths, links).
+        /// "path: reason" for entries left out (unsafe paths, links that lead out).
         public var skipped: [String] = []
     }
 
@@ -94,6 +97,25 @@ public enum AOMArchive {
         let parts = path.split(separator: "/", omittingEmptySubsequences: true).filter { $0 != "." }
         guard !parts.isEmpty, !parts.contains("..") else { return nil }
         return parts.joined(separator: "/")
+    }
+
+    /// Pure: whether a link in the folder `parts` (under the chosen one) may
+    /// lead to `target`: a relative path that stays under the chosen folder.
+    /// `..` only at its start: after another link's name it would go up from
+    /// wherever that link leads, which the names alone don't show.
+    public static func linkStaysInside(_ target: String, from parts: [String]) -> Bool {
+        guard !target.isEmpty, !target.contains("\0"), !target.hasPrefix("/") else { return false }
+        let steps = target.split(separator: "/").filter { $0 != "." }
+        let up = steps.prefix { $0 == ".." }.count
+        return up <= parts.count && !steps.dropFirst(up).contains("..")
+    }
+
+    /// Pure: an extracted file's permissions: the stored ones without setuid
+    /// or others' right to write, always readable and writable by its owner.
+    /// A protected entry stays its owner's alone.
+    public static func permissions(stored: mode_t, encrypted: Bool) -> mode_t {
+        let kept = stored & 0o755 | 0o600
+        return encrypted ? kept & 0o700 : kept
     }
 
     /// Pure: how many bytes one extraction may write when `free` bytes are
@@ -175,7 +197,7 @@ public enum AOMArchive {
             let path = archive_entry_pathname_utf8(header).map { String(cString: $0) } ?? ""
             let type = Int32(archive_entry_filetype(header)) & 0o170000
             entries.append(Entry(path: path, size: archive_entry_size(header), isDirectory: type == AOM_AE_IFDIR,
-                                 encrypted: archive_entry_is_encrypted(header) != 0))
+                                 encrypted: archive_entry_is_encrypted(header) != 0, isLink: type == AOM_AE_IFLNK))
             archive_read_data_skip(reader)
         }
         return Listing(entries: entries)
@@ -198,6 +220,8 @@ public enum AOMArchive {
         var knownFolders = Set<String>()
         // Cleaned entry path → the file written for it, for hard links.
         var extracted: [String: URL] = [:]
+        // Made last, so nothing in the archive is ever written through one.
+        var links: [(path: String, target: URL, parts: [String], leadsTo: String)] = []
         var header: OpaquePointer?
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: 256 * 1024, alignment: 16)
         defer { buffer.deallocate() }
@@ -255,16 +279,24 @@ public enum AOMArchive {
                 }
                 continue
             }
+            if type == AOM_AE_IFLNK {
+                let leadsTo = archive_entry_symlink_utf8(header).map { String(cString: $0) } ?? ""
+                if linkStaysInside(leadsTo, from: parts.dropLast()) { links.append((path, target, parts, leadsTo)) } else {
+                    result.skipped.append("\(path): a link that leads outside the folder")
+                }
+                archive_read_data_skip(reader)
+                continue
+            }
             guard type == AOM_AE_IFREG else {
-                result.skipped.append("\(path): links and special files aren't extracted"); archive_read_data_skip(reader); continue
+                result.skipped.append("\(path): special files aren't extracted"); archive_read_data_skip(reader); continue
             }
             guard let unique = destination(for: target, parts: parts, root: root, mark: mark, known: &knownFolders,
                                            path: path, skipped: &result.skipped) else { archive_read_data_skip(reader); continue }
             // A new file or nothing: O_EXCL and O_NOFOLLOW refuse a file or a
             // link put at this name after the checks above. A protected
             // entry stays readable by the owner only (7.29.2; was 0644).
-            let permissions: mode_t = archive_entry_is_encrypted(header) != 0 ? 0o600 : 0o644
-            let descriptor = open(unique.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, permissions)
+            let mode = permissions(stored: archive_entry_perm(header), encrypted: archive_entry_is_encrypted(header) != 0)
+            let descriptor = open(unique.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode)
             // 7.29.2: one entry that can't be created (a name too long, a
             // character the volume refuses) is left out, not the whole rest.
             guard descriptor >= 0 else {
@@ -309,6 +341,13 @@ public enum AOMArchive {
             extracted[relative] = unique
             result.written.append(unique)
         }
+        for link in links {
+            guard let place = destination(for: link.target, parts: link.parts, root: root, mark: mark, known: &knownFolders,
+                                          path: link.path, skipped: &result.skipped) else { continue }
+            if symlink(link.leadsTo, place.path) == 0 { result.written.append(place) } else {
+                result.skipped.append("\(link.path): \(String(cString: strerror(errno)))")
+            }
+        }
         return result
     }
 
@@ -328,20 +367,24 @@ public enum AOMArchive {
 
     /// Pure: `file`'s path under `base`, by components (7.29.2: dropping
     /// `base.path.count + 1` characters cut "/Users" to "sers" when the base
-    /// was the disk's top "/"). Nil when `file` isn't under `base`.
+    /// was the disk's top "/"). Nil when `file` isn't under `base`. By the
+    /// folder it's in: a link that leads nowhere counts as no file, and
+    /// "/private/tmp" is made "/tmp" only for files that exist.
     public static func relativePath(of file: URL, under base: URL) -> String? {
         let baseParts = base.standardizedFileURL.pathComponents
-        let parts = file.standardizedFileURL.pathComponents
-        guard parts.count > baseParts.count, parts.starts(with: baseParts) else { return nil }
-        return parts.dropFirst(baseParts.count).joined(separator: "/")
+        let parts = file.deletingLastPathComponent().standardizedFileURL.pathComponents
+        guard parts.starts(with: baseParts) else { return nil }
+        return (parts.dropFirst(baseParts.count) + [file.lastPathComponent]).joined(separator: "/")
     }
 
     // MARK: Writing
 
     /// Makes an archive of `items` (files and folders, kept under their own
-    /// names) at `destination`. Blocking.
+    /// names, with their permissions; a link as a link) at `destination`.
+    /// Blocking. Returns "path: reason" for what can't be packed (a socket).
+    @discardableResult
     public static func create(_ items: [URL], format: Format, passphrase: String? = nil, to destination: URL,
-                       isCancelled: () -> Bool = { false }) throws {
+                       isCancelled: () -> Bool = { false }) throws -> [String] {
         let password = passphrase?.isEmpty == false ? passphrase : nil
         if password != nil, !format.supportsPassword { throw Failure.passwordNotSupported(format.title) }
         guard let writer = archive_write_new() else { throw Failure.write("no memory") }
@@ -366,7 +409,8 @@ public enum AOMArchive {
         if password != nil { chmod(partial.path, 0o600) }
         var completed = false
         defer { if !completed { try? FileManager.default.removeItem(at: partial) } }
-        let skipped: Set<String> = [destination.standardizedFileURL.path, partial.standardizedFileURL.path]
+        let own: Set<String> = [destination.standardizedFileURL.path, partial.standardizedFileURL.path]
+        var skipped: [String] = []
         for item in items {
             let base = item.deletingLastPathComponent()
             var files: [URL] = [item]
@@ -376,22 +420,31 @@ public enum AOMArchive {
             }
             for file in files {
                 if isCancelled() { throw Failure.cancelled }
-                let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey])
-                if values?.isSymbolicLink == true { continue }
                 // An archive saved inside a folder it packs would read itself while it grows.
-                if skipped.contains(file.standardizedFileURL.path) { continue }
+                if own.contains(file.standardizedFileURL.path) { continue }
                 guard let relative = relativePath(of: file, under: base) else { continue }
+                var status = stat()
+                guard lstat(file.path, &status) == 0 else { throw Failure.write("\(relative): \(String(cString: strerror(errno)))") }
                 guard let entry = archive_entry_new() else { throw Failure.write("no memory") }
                 defer { archive_entry_free(entry) }
                 archive_entry_set_pathname_utf8(entry, relative)
-                archive_entry_set_mtime(entry, time_t(values?.contentModificationDate?.timeIntervalSince1970 ?? 0), 0)
-                if values?.isDirectory == true {
-                    archive_entry_set_filetype(entry, UInt32(AOM_AE_IFDIR)); archive_entry_set_perm(entry, 0o755)
+                archive_entry_set_mtime(entry, status.st_mtimespec.tv_sec, 0)
+                archive_entry_set_perm(entry, status.st_mode & 0o777)
+                switch status.st_mode & S_IFMT {
+                case S_IFREG:
+                    archive_entry_set_filetype(entry, UInt32(AOM_AE_IFREG))
+                    archive_entry_set_size(entry, Int64(status.st_size))
+                case S_IFDIR, S_IFLNK:
+                    let isLink = status.st_mode & S_IFMT == S_IFLNK
+                    archive_entry_set_filetype(entry, UInt32(isLink ? AOM_AE_IFLNK : AOM_AE_IFDIR))
+                    if isLink { archive_entry_set_symlink_utf8(entry, try FileManager.default.destinationOfSymbolicLink(atPath: file.path)) }
                     guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
                     continue
+                default:
+                    // Reading a pipe would wait for whoever writes to it.
+                    skipped.append("\(relative): not a file, folder or link")
+                    continue
                 }
-                archive_entry_set_filetype(entry, UInt32(AOM_AE_IFREG)); archive_entry_set_perm(entry, 0o644)
-                archive_entry_set_size(entry, Int64(values?.fileSize ?? 0))
                 guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
                 let handle = try FileHandle(forReadingFrom: file)
                 defer { try? handle.close() }
@@ -409,5 +462,6 @@ public enum AOMArchive {
         guard archive_write_close(writer) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
         guard rename(partial.path, destination.path) == 0 else { throw Failure.write(String(cString: strerror(errno))) }
         completed = true
+        return skipped
     }
 }

@@ -18,6 +18,7 @@ struct archive_entry;
 #define AOM_ARCHIVE_WARN (-20)
 #define AOM_AE_IFREG 0100000
 #define AOM_AE_IFDIR 0040000
+#define AOM_AE_IFLNK 0120000
 
 struct archive *archive_read_new(void);
 int archive_read_support_filter_all(struct archive *);
@@ -33,6 +34,8 @@ const char *archive_error_string(struct archive *);
 const char *archive_entry_pathname_utf8(struct archive_entry *);
 int64_t archive_entry_size(struct archive_entry *);
 mode_t archive_entry_filetype(struct archive_entry *);
+mode_t archive_entry_perm(struct archive_entry *);
+const char *archive_entry_symlink_utf8(struct archive_entry *);
 int archive_entry_is_encrypted(struct archive_entry *);
 const char *archive_entry_hardlink_utf8(struct archive_entry *);
 int archive_entry_size_is_set(struct archive_entry *);
@@ -42,6 +45,7 @@ void archive_entry_set_pathname_utf8(struct archive_entry *, const char *);
 void archive_entry_set_size(struct archive_entry *, int64_t);
 void archive_entry_set_filetype(struct archive_entry *, unsigned int);
 void archive_entry_set_perm(struct archive_entry *, mode_t);
+void archive_entry_set_symlink_utf8(struct archive_entry *, const char *);
 void archive_entry_set_mtime(struct archive_entry *, time_t, long);
 
 struct archive *archive_write_new(void);

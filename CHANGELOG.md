@@ -94,6 +94,7 @@
 - Automatic backups of your automations are at least 20 minutes apart, and the last one of each day is kept for a week. Every pause in editing made one, so five short pauses pushed out all the older ones.
 - Stop ends the reading of an archive’s list, and so does choosing another archive or closing the window. A large 7z or tar.xz was unpacked to its end all the same.
 - Compare Files reads Windows line endings as one. Every line had an empty one after it, and all of those counted as differences from the same text with Mac line endings.
+- **An app or script out of an archive opens.** Archives kept neither the right to run nor the links inside: every file came out as a plain document, and packing dropped both without a word. Both are kept now, in ZIP, 7z and tar.xz, and the ZIP sheet keeps the right to run. A link that leads outside the folder is still left out and named.
 
 **Lighter**
 
