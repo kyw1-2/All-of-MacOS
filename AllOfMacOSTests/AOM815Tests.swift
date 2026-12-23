@@ -41,6 +41,25 @@ final class AOM815Tests: XCTestCase {
         XCTAssertEqual(SmartPinboardEngine.verdict(rule([.init(.minLength, "2")]), clip("👩‍👩‍👧")), .noMatch, "one character")
     }
 
+    /// Re-review 04-30: File Matching Copies goes through the whole history and pins once.
+    func testRulesFileTheWholeHistory() async {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom815-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ClipboardStore(directory: folder)
+        let board = store.createBoard(name: "Invoices").id
+        for number in 0..<230 { store.createTextItem(number < 5 ? "Invoice \(number)" : "Something else \(number)") }
+        let count = store.entries.count
+        let found = await store.smartRuleMatches([rule([.init(.textContains, "invoice")], board: board)])
+        XCTAssertEqual(found.count, 5, "also the oldest of \(count)")
+        let before = store.revision
+        XCTAssertEqual(store.pin(entryIDs: found, boardID: board), 5)
+        XCTAssertEqual(store.revision, before &+ 1, "told once")
+        XCTAssertEqual(store.pin(entryIDs: found, boardID: board), 0)
+        XCTAssertEqual(store.entries.filter { $0.pinboardIDs.contains(board) }.count, 5)
+        let left = await store.smartRuleMatches([rule([.init(.textContains, "invoice")], board: board)])
+        XCTAssertTrue(left.isEmpty)
+    }
+
     func testLinkHostsCompareWholeLabels() {
         let github = rule([.init(.linkHost, "github.com", option: true)])
         XCTAssertEqual(SmartPinboardEngine.verdict(github, clip("see https://www.github.com/a")), .matched)

@@ -908,6 +908,23 @@ final class ClipboardStore: ObservableObject {
         movePin(entryID: entryID, from: nil, to: boardID)
     }
 
+    /// Several copies at once, told and saved once. How many went there.
+    @discardableResult
+    func pin(entryIDs: Set<UUID>, boardID: UUID) -> Int {
+        guard !entryIDs.isEmpty, boards.contains(where: { $0.id == boardID }) else { return 0 }
+        var updated = entries, count = 0
+        for index in updated.indices where entryIDs.contains(updated[index].id) {
+            let places: Set<UUID> = settings.onePinboardPerItem ? [boardID] : updated[index].pinboardIDs.union([boardID])
+            guard places != updated[index].pinboardIDs else { continue }
+            updated[index].pinboardIDs = places
+            count += 1
+        }
+        guard count > 0 else { return 0 }
+        entries = updated
+        scheduleSave()
+        return count
+    }
+
     /// Change the membership once, only if the destination still exists.
     func movePin(entryID: UUID, from source: UUID?, to destination: UUID) {
         guard boards.contains(where: { $0.id == destination }),

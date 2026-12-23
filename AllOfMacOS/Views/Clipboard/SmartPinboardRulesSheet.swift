@@ -13,6 +13,7 @@ struct SmartPinboardRulesSheet: View {
     @State private var draft: [SmartPinboardRule] = []
     @State private var loaded = false
     @State private var filedNote: String?
+    @State private var isFiling = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -150,7 +151,7 @@ struct SmartPinboardRulesSheet: View {
     private var footer: some View {
         HStack(spacing: AOMSpace.x2) {
             Button("File Matching Copies") { fileHistory() }
-                .disabled(draft.allSatisfy { !$0.isEnabled || SmartPinboardEngine.problem(in: $0) != nil })
+                .disabled(isFiling || draft.allSatisfy { !$0.isEnabled || SmartPinboardEngine.problem(in: $0) != nil })
                 .help("Pin the copies in History that these rules match")
             if let filedNote {
                 Text(filedNote).aomText(AOMFont.callout, AOMColor.textGuide)
@@ -172,10 +173,12 @@ struct SmartPinboardRulesSheet: View {
     private func fileHistory() {
         rules.setRules(draft, for: board.id)
         let live = draft.filter { $0.isEnabled && SmartPinboardEngine.problem(in: $0) == nil }
-        let matches = store.smartRuleMatches(live)
-        for id in matches { store.pin(entryID: id, boardID: board.id) }
-        filedNote = matches.isEmpty ? "No copies in History match"
-            : "Pinned \(matches.count) cop\(matches.count == 1 ? "y" : "ies")"
+        isFiling = true
+        Task {
+            let pinned = await store.pin(entryIDs: store.smartRuleMatches(live), boardID: board.id)
+            isFiling = false
+            filedNote = pinned == 0 ? "No copies in History match" : "Pinned \(pinned) cop\(pinned == 1 ? "y" : "ies")"
+        }
     }
 
     private func add(_ template: Template) {

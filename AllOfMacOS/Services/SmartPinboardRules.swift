@@ -43,10 +43,9 @@ final class SmartPinboardRuleStore: ObservableObject {
         if let data = try? JSONEncoder().encode(next) { defaults.set(data, forKey: Self.defaultsKey) }
     }
 
-    static func candidate(_ entry: ClipboardEntry) -> SmartPinboardCandidate {
+    static func candidate(_ entry: ClipboardEntry, isSecret: Bool) -> SmartPinboardCandidate {
         SmartPinboardCandidate(kind: entry.kind, text: entry.text, sourceName: entry.sourceName,
-                               sourceBundleID: entry.sourceBundleID,
-                               isSecret: ClipboardIntelligence.shared.itemClass(entry) == .secret)
+                               sourceBundleID: entry.sourceBundleID, isSecret: isSecret)
     }
 }
 
@@ -56,17 +55,29 @@ extension ClipboardStore {
         guard !rules.rules.isEmpty, let entry = entries.first(where: { $0.id == entryID }),
               entry.pinboardIDs.isEmpty else { return }
         let live = rules.rules.filter { rule in boards.contains { $0.id == rule.boardID } }
-        let targets = SmartPinboardEngine.boards(for: SmartPinboardRuleStore.candidate(entry), rules: live,
-                                                 firstMatchOnly: settings.onePinboardPerItem)
+        let candidate = SmartPinboardRuleStore.candidate(entry, isSecret: ClipboardIntelligence.shared.itemClass(entry) == .secret)
+        let targets = SmartPinboardEngine.boards(for: candidate, rules: live, firstMatchOnly: settings.onePinboardPerItem)
         for board in targets { pin(entryID: entryID, boardID: board) }
     }
 
     /// The history copies (on no pinboard) that a board's rules would file.
-    func smartRuleMatches(_ boardRules: [SmartPinboardRule], limit: Int = 200) -> [UUID] {
+    /// 9.2 (re-review 04-30): all of them, looked through off the main thread;
+    /// it stopped at the newest 200 and didn't say so.
+    func smartRuleMatches(_ boardRules: [SmartPinboardRule]) async -> Set<UUID> {
         guard !boardRules.isEmpty else { return [] }
-        return Array(entries.lazy.filter { $0.pinboardIDs.isEmpty }.prefix(limit)).compactMap { entry in
-            let candidate = SmartPinboardRuleStore.candidate(entry)
-            return boardRules.contains { SmartPinboardEngine.verdict($0, candidate) == .matched } ? entry.id : nil
+        let loose = entries.filter { $0.pinboardIDs.isEmpty }
+        let candidates = loose.map { (id: $0.id, copy: SmartPinboardRuleStore.candidate($0, isSecret: false)) }
+        let matched = await Task.detached(priority: .userInitiated) {
+            Set(candidates.filter { item in
+                boardRules.contains { SmartPinboardEngine.verdict($0, item.copy) == .matched }
+            }.map(\.id))
+        }.value
+        // Whether a copy is a secret is known here, and asked only of a match.
+        var found: Set<UUID> = []
+        for entry in loose where matched.contains(entry.id) {
+            if ClipboardIntelligence.shared.itemClass(entry) != .secret { found.insert(entry.id) }
+            if found.count % 50 == 49 { await Task.yield() }
         }
+        return found
     }
 }
