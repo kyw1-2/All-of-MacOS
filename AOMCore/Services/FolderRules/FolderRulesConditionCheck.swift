@@ -93,7 +93,8 @@ public struct FolderRuleConditionCheck: Equatable, Identifiable, Sendable {
         case .name: return info.baseName
         case .fileExtension: return info.fileExtension.isEmpty ? "no extension" : info.fileExtension
         case .kind:
-            let kinds = FolderRuleKind.allCases.filter { info.kinds.contains($0) }.map(\.title)
+            let own = info.kinds
+            let kinds = FolderRuleKind.allCases.filter(own.contains).map(\.title)
             return kinds.isEmpty ? "unknown kind" : kinds.joined(separator: ", ")
         case .dateAdded, .dateCreated, .dateModified, .dateLastOpened:
             guard let date = FolderRuleMatcher.date(of: attribute, info) else { return "no date" }

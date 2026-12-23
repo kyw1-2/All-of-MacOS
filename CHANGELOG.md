@@ -139,6 +139,7 @@
 - Stop in Compare Folders works inside a big folder that is on one side only; it waited for the end of it.
 - Copying in Compare Folders, and picking what to copy, stays quick with thousands of files: the lists and counts are worked out when they change, and only the bar follows the copying.
 - Compare Files keeps two photos as large as your screen shows them, not three of the camera's full size; that took some 290 MB while the window was open. They are still compared at full size.
+- Folder Rules with Kind conditions ask macOS about each type of file once, not for each rule and file.
 
 **Lighter**
 

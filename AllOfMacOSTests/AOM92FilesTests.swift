@@ -713,4 +713,19 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(small.changed), 0.25, accuracy: 0.01)
         XCTAssertEqual(try XCTUnwrap(FileCompareModel.imageResult(a, b, shownWithin: 4_000)).left.width, 400)
     }
+
+    /// 10-24: the kinds of a file type are worked out once and stay right.
+    func testKindsOfAFileTypeAreKept() {
+        func info(_ name: String, folder: Bool = false, capture: Bool = false) -> FolderRuleFileInfo {
+            FolderRuleFileInfo(url: URL(fileURLWithPath: "/tmp/\(name)"), isDirectory: folder, isScreenCapture: capture)
+        }
+        for _ in 0..<2 {
+            XCTAssertEqual(info("a.PNG").kinds, [.image])
+            XCTAssertEqual(info("a.png", capture: true).kinds, [.image, .screenshot])
+            XCTAssertEqual(info("a.pdf").kinds, [.pdf, .document])
+            XCTAssertEqual(info("a.hwp").kinds, [.document])
+            XCTAssertEqual(info("a.zip").primaryKind, .archive)
+            XCTAssertEqual(info("a.png", folder: true).kinds, [.folder])
+        }
+    }
 }

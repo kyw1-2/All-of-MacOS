@@ -105,9 +105,35 @@ public enum FolderRuleKinds {
     private static let audioExtensions: Set<String> = ["flac", "ogg", "opus", "wma", "ape"]
     private static let documentExtensions: Set<String> = ["hwp", "hwpx", "doc", "docx", "odt", "ods", "odp", "rtfd", "epub"]
 
+    /// What the kinds of an item follow from.
+    private struct Key: Hashable {
+        let contentType: String?
+        let fileExtension: String
+        let isDirectory: Bool, isPackage: Bool, isScreenCapture: Bool
+    }
+
+    /// The answers so far: a folder holds a handful of file types.
+    private static let known = AOMLocked<[Key: Set<FolderRuleKind>]>([:])
+
+    /// 9.2 (re-review 10-24): asked of macOS once for each type of file. Each
+    /// Kind condition of each rule had the type looked up and compared with a
+    /// dozen others again, for every file.
     public static func kinds(contentType: String?, fileExtension: String, isDirectory: Bool, isPackage: Bool,
                       isScreenCapture: Bool) -> Set<FolderRuleKind> {
-        let ext = fileExtension.lowercased()
+        let key = Key(contentType: contentType, fileExtension: fileExtension.lowercased(), isDirectory: isDirectory,
+                      isPackage: isPackage, isScreenCapture: isScreenCapture)
+        if let kinds = known.withValue({ $0[key] }) { return kinds }
+        let kinds = look(up: key)
+        known.withValue {
+            if $0.count >= 512 { $0.removeAll() }
+            $0[key] = kinds
+        }
+        return kinds
+    }
+
+    private static func look(up key: Key) -> Set<FolderRuleKind> {
+        let ext = key.fileExtension, contentType = key.contentType
+        let isDirectory = key.isDirectory, isPackage = key.isPackage, isScreenCapture = key.isScreenCapture
         let type = contentType.flatMap(UTType.init) ?? (ext.isEmpty ? nil : UTType(filenameExtension: ext))
         func conforms(_ other: UTType?) -> Bool {
             guard let type, let other else { return false }
