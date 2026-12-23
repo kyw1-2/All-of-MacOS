@@ -115,11 +115,11 @@ public class LiveTouchState: ObservableObject {
         if !trails.isEmpty && touches.isEmpty {
             // Need continuous fade — start timer if not running
             if fadeTimer == nil {
-                fadeTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-                    Task { @MainActor [weak self] in
-                        self?.tickFade()
-                    }
+                let timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.tickFade() }
                 }
+                timer.tolerance = 0.005
+                fadeTimer = timer
             }
         } else {
             fadeTimer?.invalidate()
