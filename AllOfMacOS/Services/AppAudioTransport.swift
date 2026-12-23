@@ -34,7 +34,6 @@ final class AppAudioTransport {
     private let softenedDropouts = AudioAtomicCounter()
     private let captureGeneration = AudioAtomicCounter()
     private var softenerGeneration: UInt64 = 0
-    private let softenerDelay = AudioAtomicCounter()
     private let rateBits: AudioAtomicCounter
     private let expectsStereo: AudioAtomicCounter
     private let remote: AudioAtomicCounter
@@ -72,8 +71,6 @@ final class AppAudioTransport {
     private let ownerRenderTick = AudioAtomicCounter()
     private let handovers = AudioAtomicCounter()
     private let handoverTakeovers = AudioAtomicCounter()
-    /// Frames the owner pulled through the queue and the DSP (every call).
-    private let pulledFrames = AudioAtomicCounter()
     /// Render-thread state (under `renderLock`): frames of the owner's
     /// fade-out still to render (-1: none), and of the new owner's fade-in.
     private var fadeOutRemaining = -1
@@ -288,7 +285,6 @@ final class AppAudioTransport {
             }
             offset += count
         }
-        softenerDelay.store(airPlay ? UInt64(softener.delayFrames) : 0)
         if softener.softened != softenedBefore { softenedDropouts.add(softener.softened - softenedBefore) }
         peakBits.store(UInt64(peak.bitPattern)); captureTick.store(now)
     }
@@ -359,7 +355,6 @@ final class AppAudioTransport {
     /// The owner's pull: queue, then the app's DSP, `frames` frames.
     private func renderStream(frames: Int, output: UnsafeMutablePointer<AudioBufferList>, mixer: MixerBox) {
         guard frames > 0 else { return }
-        pulledFrames.add(UInt64(frames))
         let rate = Double(bitPattern: rateBits.load())
         let airPlay = remote.load() == 1
         var trimFloor = Self.trimFloorFrames(rate: rate, airPlay: airPlay)

@@ -10,7 +10,7 @@ import Darwin
 /// uses the Mach time-constraint (realtime) policy, renders 10 ms blocks on a
 /// fixed host-clock schedule and, when it is late, catches up from the
 /// apps' own capture queues (see `AirPlayMixSchedule`) instead of dropping audio.
-/// It records its own start-up and every wake-up in `timeline`.
+/// `timeline` says how the scheduler treats it.
 final class AirPlayMixThread {
     static let blockFrames = 480
     static let periodNanoseconds: UInt64 = 10_000_000
@@ -31,9 +31,6 @@ final class AirPlayMixThread {
                            maximumBurst: maximumBurstBlocks)
     }
 
-    let delayedMixResets = AudioAtomicCounter()
-    let maximumMixDelay = AudioAtomicCounter()
-    let catchUpBlocks = AudioAtomicCounter()
     let timeline = AirPlayMixTimeline()
     private let running = AudioAtomicCounter(1)
     private let realtime = AudioAtomicCounter()
@@ -56,7 +53,6 @@ final class AirPlayMixThread {
     var isRealtime: Bool { realtime.load() == 1 }
 
     func start() {
-        timeline.startRequested.store(AirPlayMixTimeline.now())
         let thread = Thread { [self] in
             run()
             finished.signal()
@@ -101,7 +97,6 @@ final class AirPlayMixThread {
         let numer = UInt64(max(1, timebase.numer)), denom = UInt64(max(1, timebase.denom))
         func ticks(_ nanoseconds: UInt64) -> UInt64 { nanoseconds * denom / numer }
         func nanoseconds(_ ticks: UInt64) -> UInt64 { ticks * numer / denom }
-        timeline.threadRunning.store(AirPlayMixTimeline.now())
         if Self.promoteCurrentThreadToRealtime(period: Self.periodNanoseconds,
                                                computation: 2_000_000, constraint: 9_000_000) {
             realtime.store(1)
@@ -113,7 +108,6 @@ final class AirPlayMixThread {
         let burstPause = ticks(1_000_000)
         let lateWake = ticks(AirPlayMixTimeline.lateWakeNanoseconds)
         var schedule = Self.schedule(start: mach_absolute_time(), ticks: ticks)
-        var totalBlocks: UInt64 = 0
         var wakes: UInt64 = 0
         while running.load() == 1 {
             var now = mach_absolute_time()
@@ -140,10 +134,8 @@ final class AirPlayMixThread {
                 timeline.note(scheduling)
             }
             let runsRealtime = scheduling?.realtime ?? isRealtime
-            maximumMixDelay.raise(to: nanoseconds(wake.late))
             // After sleep the backlog is stale; the per-app queues trim their
             // own excess. Never clear audio the bridge still holds.
-            if wake.realigned { delayedMixResets.add() }
             let burstStart = now
             var rendered = 0
             while running.load() == 1 && schedule.shouldRender(now: now, burstStart: burstStart, rendered: rendered,
@@ -154,20 +146,9 @@ final class AirPlayMixThread {
                 bridge.push(scratch, frames: Self.blockFrames)
                 schedule.didRender()
                 rendered += 1
-                totalBlocks += 1
                 now = mach_absolute_time()
-                if totalBlocks == 1 { timeline.firstMix.store(nanoseconds(now)) }
             }
-            if rendered > 1 { catchUpBlocks.add(UInt64(rendered - 1)) }
-            // A burst cut short by stop() is not a supply sample.
-            guard running.load() == 1 else { break }
-            let behind = schedule.next <= now
-            if behind { timeline.budgetLimitedWakes.add() }
-            timeline.record(.init(at: nanoseconds(burstStart), late: nanoseconds(wake.late), rendered: rendered,
-                                  totalBlocks: totalBlocks, burst: nanoseconds(now - burstStart),
-                                  lagAfter: nanoseconds(schedule.lag(at: now)), realtime: runsRealtime,
-                                  realigned: wake.realigned))
-            if behind {
+            if running.load() == 1, schedule.next <= now {
                 // Still behind after the budget: yield briefly, then continue.
                 mach_wait_until(schedule.resume(after: now, pause: burstPause))
             }

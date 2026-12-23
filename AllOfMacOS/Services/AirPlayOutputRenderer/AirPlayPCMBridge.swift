@@ -25,10 +25,8 @@ final class AirPlayPCMBridge {
     private let queue: StereoPCMQueue
     private let outputRateBits = AudioAtomicCounter(Double(48000).bitPattern)
     private let targetValue = AudioAtomicCounter(UInt64(AirPlayPCMBridge.baseTargetFrames))
-    private let deviceFramesValue = AudioAtomicCounter(128)
     /// Nanoseconds; raised by the mix thread, taken by the HAL callback.
     private let producerLateness = AudioAtomicCounter()
-    private let effectiveTarget = AudioAtomicCounter(UInt64(AirPlayPCMBridge.baseTargetFrames))
     // HAL-callback-owned.
     private var latenessFrames: Double = 0
     private let callbackTick = AudioAtomicCounter()
@@ -63,7 +61,6 @@ final class AirPlayPCMBridge {
     /// Setup, or while the HAL callback is stopped.
     func configure(outputRate: Double, deviceFrames: Int) {
         outputRateBits.store(outputRate.bitPattern)
-        deviceFramesValue.store(UInt64(max(1, deviceFrames)))
         targetValue.store(UInt64(Self.target(outputRate: outputRate, deviceFrames: deviceFrames)))
     }
     /// A new device format while the HAL callback is stopped: the queued
@@ -74,7 +71,6 @@ final class AirPlayPCMBridge {
     }
     /// A buffer-size change only moves the target; safe while running.
     func updateDeviceFrames(_ frames: Int) {
-        deviceFramesValue.store(UInt64(max(1, frames)))
         targetValue.store(UInt64(Self.target(outputRate: Double(bitPattern: outputRateBits.load()), deviceFrames: frames)))
     }
     /// The mix thread woke this late (nanoseconds).
@@ -109,12 +105,6 @@ final class AirPlayPCMBridge {
     private var gapFadeIndex = 0
     private var gapFadeLength = 0
     private let gapFadeIns = AudioAtomicCounter()
-    /// 3.3.3 (A01): what the HAL callback costs, in host ticks: the worst
-    /// callback, the sum and the count (two clock reads and three atomic
-    /// updates per callback).
-    private let costMaxTicks = AudioAtomicCounter()
-    private let costTotalTicks = AudioAtomicCounter()
-    private let costCallbacks = AudioAtomicCounter()
 
     /// Monotonic counters for the event log's totals (any non-realtime thread).
     var eventCounters: [String: UInt64] {
@@ -208,7 +198,6 @@ final class AirPlayPCMBridge {
         latenessFrames = max(late, latenessFrames * decay)
         let target = Self.adaptiveTarget(base: Int(targetValue.load()), latenessFrames: latenessFrames,
                                          deviceFrames: frames, outputRate: rate)
-        effectiveTarget.store(UInt64(target))
         let lastPush = pushTick.load()
         let bias = Self.levelBias(blockFrames: Double(pushFrames.load()),
                                   secondsSinceBlock: lastPush == 0 ? nil : Double(now &- min(now, lastPush)) * secondsPerTick)
@@ -233,9 +222,5 @@ final class AirPlayPCMBridge {
         }
         if gapFadeIndex < gapFadeLength { applyGapFade(data, frames: frames) }
         if produced > 0 { audioTick.store(mach_absolute_time()) }
-        let cost = mach_absolute_time() &- entered
-        costMaxTicks.raise(to: cost)
-        costTotalTicks.add(cost)
-        costCallbacks.add()
     }
 }

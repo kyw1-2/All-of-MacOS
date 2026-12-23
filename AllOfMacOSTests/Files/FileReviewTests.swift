@@ -305,10 +305,6 @@ final class AOM76Tests: XCTestCase {
         XCTAssertEqual(AirPlayGapCause.classify(intervalTicks: 1_000, periodTicks: period, inputFrames: 60, frames: 128), .inputShort)
         XCTAssertEqual(AirPlayGapCause.classify(intervalTicks: 1_000, periodTicks: period, inputFrames: 128, frames: 128), .clockJump)
         XCTAssertEqual(AirPlayGapCause.classify(intervalTicks: 0, periodTicks: period, inputFrames: 128, frames: 128), .clockJump, "no previous callback")
-        XCTAssertEqual(AirPlayGapCause.bin(intervalTicks: 1_000, periodTicks: period), 0)
-        XCTAssertEqual(AirPlayGapCause.bin(intervalTicks: 1_400, periodTicks: period), 2)
-        XCTAssertEqual(AirPlayGapCause.bin(intervalTicks: 7_500, periodTicks: period), 6, "the 960-frame gap at 128 frames: 7.5 cycles")
-        XCTAssertEqual(AirPlayGapCause.bin(intervalTicks: 50_000, periodTicks: period), 7)
     }
 
     // MARK: Gemini 7.6 review, checked against the code

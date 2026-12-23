@@ -216,24 +216,6 @@ enum AirPlayGapCause: UInt64, Equatable {
         if inputFrames < frames { return .inputShort }
         return .clockJump
     }
-
-    /// Pure: which of the eight entry-interval bins (× the cycle: ≤1.1, ≤1.25,
-    /// ≤1.5, ≤2, ≤3, ≤5, ≤10, more) an interval falls in.
-    /// Literal comparisons: no static array touched on the IO thread (its
-    /// first read would take a lock and allocate; Gemini 7.6 review).
-    static func bin(intervalTicks: UInt64, periodTicks: UInt64) -> Int {
-        guard periodTicks > 0 else { return 0 }
-        let ratio = Double(intervalTicks) / Double(periodTicks)
-        if ratio <= 1.1 { return 0 }
-        if ratio <= 1.25 { return 1 }
-        if ratio <= 1.5 { return 2 }
-        if ratio <= 2 { return 3 }
-        if ratio <= 3 { return 4 }
-        if ratio <= 5 { return 5 }
-        if ratio <= 10 { return 6 }
-        return 7
-    }
-
 }
 
 /// One app on an AirPlay receiver through a single clock: its muted process
@@ -307,26 +289,12 @@ final class AirPlayDirectStream: AppAudioActivitySource {
     private let ioGaps = AudioAtomicCounter()
     private let ioGapFrames = AudioAtomicCounter()
     private let overloads = AudioAtomicCounter()
-    private let costTicks = AudioAtomicCounter()
-    private let costMaxTicks = AudioAtomicCounter()
-    private let costCycles = AudioAtomicCounter()
-    private let bufferFrames = AudioAtomicCounter()
-    private let oversizedCycles = AudioAtomicCounter()
     private let peakBits = AudioAtomicCounter()
     private let stopRequested = AudioAtomicCounter()
     private let fadedOut = AudioAtomicCounter()
     private let reconfigured = AudioAtomicCounter()
-    /// 7.6 (Codex AUD-01): entry timing and input completeness, atomics only.
+    /// 7.6 (Codex AUD-01): when the callback came last.
     private let lastEntryTick = AudioAtomicCounter()
-    private let lateEntries = AudioAtomicCounter()
-    private let slowCycles = AudioAtomicCounter()
-    private let inputShortCycles = AudioAtomicCounter()
-    private let inputMissingCycles = AudioAtomicCounter()
-    private let gapsLateEntry = AudioAtomicCounter()
-    private let gapsInputShort = AudioAtomicCounter()
-    private let gapsClockJump = AudioAtomicCounter()
-    private let entryMaxTicks = AudioAtomicCounter()
-    private let entryBins: [AudioAtomicCounter] = (0..<8).map { _ in AudioAtomicCounter() }
     /// Ticks per output frame (set at init; the cycle length is frames × this).
     private let ticksPerFrame: Double
     private let secondsPerTick: Double
@@ -521,20 +489,13 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             peakBits.store(0)
             return
         }
-        bufferFrames.store(UInt64(frames))
         // 7.6 (Codex AUD-01): when this callback came, against the one before.
         let previousEntry = lastEntryTick.load()
         lastEntryTick.store(start)
         let interval = previousEntry > 0 && start > previousEntry ? start - previousEntry : 0
         let periodTicks = UInt64(Double(frames) * ticksPerFrame)
-        if interval > 0, periodTicks > 0 {
-            entryBins[AirPlayGapCause.bin(intervalTicks: interval, periodTicks: periodTicks)].add()
-            entryMaxTicks.raise(to: interval)
-            if interval * 2 > periodTicks * 3 { lateEntries.add() }
-        }
         let tap = AudioTapInput(input, offset: inputBufferOffset, requiresPlanarPair: requiresPlanarPair)
         let inputFrames = tap?.frames ?? 0
-        if inputFrames == 0 { inputMissingCycles.add() } else if inputFrames < frames { inputShortCycles.add() }
         let stamp = outputTime.pointee
         let missing = gapDetector.observe(sampleTime: stamp.mSampleTime,
                                           valid: stamp.mFlags.contains(.sampleTimeValid), frames: frames)
@@ -542,11 +503,6 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             ioGaps.add()
             ioGapFrames.add(UInt64(missing))
             let cause = AirPlayGapCause.classify(intervalTicks: interval, periodTicks: periodTicks, inputFrames: inputFrames, frames: frames)
-            switch cause {
-            case .lateEntry: gapsLateEntry.add()
-            case .inputShort: gapsInputShort.add()
-            case .clockJump: gapsClockJump.add()
-            }
             let intervalMicros = microseconds(interval)
             events.push(.gapCause, value: cause.rawValue, extra: intervalMicros, host: start)
             // The real output sample time, or "unknown" (the event used to
@@ -571,7 +527,6 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         }
         if stopRequested.load() != 0 { fade.stop() }
         guard frames <= Self.capacity, !fade.finished else {
-            if frames > Self.capacity { oversizedCycles.add() }
             if fade.finished { fadedOut.store(1) }
             Self.silence(outputs)
             finishCycle(start: start, frames: 0)
@@ -622,11 +577,6 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         let end = mach_absolute_time()
         lastCallbackTick.store(end)
         let cost = end &- start
-        costTicks.add(cost)
-        costCycles.add()
-        costMaxTicks.raise(to: cost)
-        // The work itself took longer than the cycle (AUD-01: "after entry").
-        if frames > 0, ticksPerFrame > 0, Double(cost) > Double(frames) * ticksPerFrame { slowCycles.add() }
         // 7.38 (HomePod report, phase 1): the gap this cycle found, with this
         // cycle's own render time: one record, numbers only.
         if gapPending {

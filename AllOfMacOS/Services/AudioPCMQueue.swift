@@ -286,7 +286,6 @@ final class StereoPCMQueue {
     /// Where the consumer reports trims, underruns and clears with their host
     /// time (3.3.3, A03). The consumer is its only producer.
     private let events: AudioEventRing?
-    private let correctionBits = AudioAtomicCounter(Double(0).bitPattern)
     private let targetValue = AudioAtomicCounter()
 
     // Consumer-owned state.
@@ -475,7 +474,6 @@ final class StereoPCMQueue {
             controller.zero()
         }
         let step = exact ? 1 : ratio * (1 + controller.correction)
-        correctionBits.store(controller.correction.bitPattern)
         let margin = exact ? 0 : Int(step.rounded(.up)) + 2
         func needed(_ count: Int) -> Int {
             guard !exact else { return count }
