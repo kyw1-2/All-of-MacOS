@@ -94,6 +94,14 @@ extension Sequence where Element == UInt8 {
     }
 }
 
+extension String {
+    /// Whether there are more characters than that, counted no further than
+    /// it takes: `count` goes to the end of a long text (9.2).
+    public func isLonger(than limit: Int) -> Bool {
+        index(startIndex, offsetBy: limit, limitedBy: endIndex).map { $0 < endIndex } ?? false
+    }
+}
+
 extension Data {
     /// Lower-case hex SHA-256.
     public var sha256Hex: String { SHA256.hash(data: self).hex }

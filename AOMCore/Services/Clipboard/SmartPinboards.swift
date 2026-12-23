@@ -177,19 +177,11 @@ public enum SmartPinboardEngine {
             return result(hosts.contains { current == $0 || (condition.option && current.hasSuffix("." + $0)) })
         case .minLength:
             guard let count = Int(value) else { return .noMatch }
-            return result(has(candidate.text, atLeast: count))
+            return result(count <= 0 || candidate.text?.isLonger(than: count - 1) == true)
         case .maxLength:
             guard let count = Int(value) else { return .noMatch }
-            return result(count == .max || !has(candidate.text, atLeast: max(0, count) + 1))
+            return result(candidate.text?.isLonger(than: max(0, count)) != true)
         }
-    }
-
-    /// Counts no further than it has to. 9.2 (re-review 04-29): "at least 800
-    /// characters" counted every copy to its end.
-    private static func has(_ text: String?, atLeast count: Int) -> Bool {
-        guard count > 0 else { return true }
-        guard let text else { return false }
-        return text.index(text.startIndex, offsetBy: count, limitedBy: text.endIndex) != nil
     }
 
     private static func list(_ value: String) -> [String] {

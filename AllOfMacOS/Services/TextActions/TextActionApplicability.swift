@@ -41,20 +41,20 @@ enum TextActionApplicability {
         case .paste:
             return context.editability == .editable && context.clipboardHasContent
         case .search, .githubSearch:
-            return traits.text.count <= searchLimit
+            return !traits.text.isLonger(than: searchLimit)
         case .openLink:
             return traits.link != nil
         case .newEmail:
             return traits.email != nil
         case .lookUp:
-            return !traits.isMultiline && traits.text.count <= lookUpLimit && traits.hasLetters
+            return !traits.isMultiline && !traits.text.isLonger(than: lookUpLimit) && traits.hasLetters
                 && traits.link == nil && traits.email == nil && !traits.isJSON
         case .translate:
             return traits.hasLetters && traits.link == nil && traits.email == nil && !traits.isJSON
         case .calculate:
             return calculation(context.calculation, for: traits) != nil
         case .speak:
-            return traits.text.count <= speakLimit && (traits.hasLetters || traits.text.contains(where: \.isNumber))
+            return !traits.text.isLonger(than: speakLimit) && (traits.hasLetters || traits.text.contains(where: \.isNumber))
         case .askChatGPT:
             return context.chatGPTInstalled
         case .changeCase:

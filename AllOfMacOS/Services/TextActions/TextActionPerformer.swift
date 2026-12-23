@@ -140,16 +140,21 @@ enum TextActionPerformer {
                 return
             }
             let clipboardURL = variant == .markdown(.link) ? TextActionPasteboard.clipboardURL() : nil
-            guard let result = TextActionTransforms.apply(variant, to: text, clipboardURL: clipboardURL) else {
-                completion(.failed(title: "Could Not Change the Text", detail: variant == .formatJSON
-                                   ? "The selection is not valid JSON." : "The selection cannot be changed this way."))
-                return
-            }
-            if alternate || selection.editability == .readOnly {
-                completion(TextActionPasteboard.copy(result) ? .confirmed("Copied")
-                           : .failed(title: "Could Not Copy", detail: "The clipboard did not accept the result."))
-            } else {
-                replace(result, in: selection, app: app, completion: completion)
+            Task {
+                // Up to a megabyte of JSON is indented.
+                guard let changed = await Task.detached(priority: .userInitiated, operation: {
+                    TextActionTransforms.apply(variant, to: text, clipboardURL: clipboardURL)
+                }).value else {
+                    completion(.failed(title: "Could Not Change the Text", detail: variant == .formatJSON
+                                       ? "The selection is not valid JSON." : "The selection cannot be changed this way."))
+                    return
+                }
+                if alternate || selection.editability == .readOnly {
+                    completion(TextActionPasteboard.copy(changed) ? .confirmed("Copied")
+                               : .failed(title: "Could Not Copy", detail: "The clipboard did not accept the result."))
+                } else {
+                    replace(changed, in: selection, app: app, completion: completion)
+                }
             }
         }
     }

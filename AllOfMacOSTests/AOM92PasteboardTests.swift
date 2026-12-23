@@ -97,4 +97,14 @@ final class AOM92PasteboardTests: XCTestCase {
         preferences.reload()
         XCTAssertEqual(preferences.settings, TextActionsSettings(), "Reset Preferences")
     }
+
+    /// 14-19: a limit is looked at, not the whole text.
+    func testATextIsCountedNoFurtherThanItsLimit() {
+        XCTAssertFalse("".isLonger(than: 0))
+        XCTAssertTrue("a".isLonger(than: 0))
+        XCTAssertFalse("four".isLonger(than: 4))
+        XCTAssertTrue("four".isLonger(than: 3))
+        XCTAssertFalse("👩‍👩‍👧".isLonger(than: 1), "one character")
+        XCTAssertFalse("four".isLonger(than: .max))
+    }
 }
