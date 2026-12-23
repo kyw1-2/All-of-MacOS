@@ -371,8 +371,10 @@ final class ScreenCaptureService {
         config.width = max(1, Int((rect.width * scale).rounded()))
         config.height = max(1, Int((rect.height * scale).rounded()))
         config.showsCursor = showsCursor
-        config.captureResolution = .best
-        config.scalesToFit = false
+        // Smaller than one pixel a point: macOS scales it down on its way
+        // (`widest` in `captureArea`).
+        config.captureResolution = scale < 1 ? .nominal : .best
+        config.scalesToFit = scale < 1
         // Only meaningful for a single-window filter; a display capture ignores it.
         config.ignoreShadowsSingleWindow = hidesShadow
         return config
@@ -438,16 +440,19 @@ final class ScreenCaptureService {
     // MARK: - Area
 
     /// Composes every display intersecting the selection at the highest backing
-    /// scale. Gaps between physical displays remain transparent.
+    /// scale. Gaps between physical displays remain transparent. `widest` asks
+    /// for a small picture, at most that many pixels wide, to compare rather
+    /// than to read or to keep.
     func captureArea(_ globalRect: CGRect, showsCursor: Bool = CaptureSettings.showsCursor,
                      pixelSnap: Bool = CaptureSettings.pixelSnap,
-                     excludingWindowIDs: Set<CGWindowID> = []) async throws -> CaptureResult {
+                     excludingWindowIDs: Set<CGWindowID> = [], widest: CGFloat = .infinity) async throws -> CaptureResult {
         guard globalRect.width >= 1, globalRect.height >= 1 else { throw CaptureError.areaTooSmall }
+        let most = widest / globalRect.width
         return try await Self.withPrivacyDeadline(seconds: 20) { [self] passiveHUDs in
             let content = try await displayContent(leavingOut: excludingWindowIDs.union(passiveHUDs))
             let displays = content.displays.filter { !$0.frame.intersection(globalRect).isEmpty }
             guard !displays.isEmpty else { throw CaptureError.noDisplays }
-            let scale = displays.map { backingScale(for: $0) }.max() ?? 1
+            let scale = min(most, displays.map { backingScale(for: $0) }.max() ?? 1)
             let width = Int((globalRect.width * scale).rounded())
             let height = Int((globalRect.height * scale).rounded())
             guard width > 0, height > 0, Int64(width) * Int64(height) <= 150_000_000 else {
@@ -459,7 +464,7 @@ final class ScreenCaptureService {
                 let intersection = globalRect.intersection(display.frame)
                 let local = intersection.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
                 let filter = SCContentFilter(display: display, excludingWindows: excluded)
-                let config = configuration(sourceRect: local, scale: backingScale(for: display),
+                let config = configuration(sourceRect: local, scale: min(most, backingScale(for: display)),
                     showsCursor: showsCursor, pixelSnap: pixelSnap, hidesShadow: true)
                 parts.append((try await capture(filter: filter, config: config), intersection))
             }

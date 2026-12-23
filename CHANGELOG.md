@@ -294,6 +294,7 @@
 - The input source rows list the running apps when Add App opens, not at every draw.
 - A gesture's preview redraws for its gesture and the highlight color only, not for every change in AOM.
 - Trackpad frames no longer pile up while AOM is busy: those that wait are taken in one go, and the ones in between are left out.
+- An automation that waits for text on the screen compares a small picture first. It captured the whole screen at full size every few seconds, also while nobody was at the Mac.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

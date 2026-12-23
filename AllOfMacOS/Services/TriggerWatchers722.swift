@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import Carbon
+import Combine
 import CoreAudio
 import Vision
 
@@ -135,19 +136,25 @@ struct ScreenTextWatchSet {
     var hasBaseline: Bool { present != nil }
 }
 
-/// Captures the display under the pointer every `interval` seconds and runs
+/// Looks at the display under the pointer every `interval` seconds and runs
 /// fast on-device text recognition — only when the screen changed since the
 /// last check (a 32×18 grey thumbnail is compared first), so a static screen
-/// costs one small capture per interval. Without Screen Recording permission
-/// it does nothing (and never prompts).
+/// costs one small capture per interval. 9.2 (re-review 08-13): that capture
+/// is small on its way already; it was the whole screen at full size, some
+/// 60 MB on a 5K display every two seconds. It rests while nobody can be at
+/// the screen. Without Screen Recording permission it does nothing (and
+/// never prompts).
 final class ScreenTextWatcher {
     private var watch: ScreenTextWatchSet
     private let interval: TimeInterval
     private let area: ScreenTextArea
     private let onAppear: (String) -> Void
     private var timer: Timer?
+    private var screenUse: AnyCancellable?
     private var busy = false
     private var lastThumbnail: [UInt8] = []
+    /// Pixels across the picture that tells whether anything changed.
+    private static let lookWidth: CGFloat = 480
 
     init(texts: Set<String>, interval: TimeInterval, area: ScreenTextArea = .display, onAppear: @escaping (String) -> Void) {
         watch = ScreenTextWatchSet(texts: texts)
@@ -158,6 +165,15 @@ final class ScreenTextWatcher {
 
     func start() {
         stop()
+        MainActor.assumeIsolated {
+            screenUse = AOMScreenUse.shared.$isInUse.removeDuplicates().sink { [weak self] in self?.screen(isInUse: $0) }
+        }
+    }
+
+    private func screen(isInUse: Bool) {
+        timer?.invalidate()
+        timer = nil
+        guard isInUse else { return }
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.tick() }
         timer.tolerance = interval * 0.25
         RunLoop.main.add(timer, forMode: .common)
@@ -165,7 +181,11 @@ final class ScreenTextWatcher {
         tick()
     }
 
-    func stop() { timer?.invalidate(); timer = nil }
+    func stop() {
+        screenUse = nil
+        timer?.invalidate()
+        timer = nil
+    }
 
     deinit { stop() }
 
@@ -174,17 +194,17 @@ final class ScreenTextWatcher {
         // or AOM's automation is off or paused.
         guard !busy, ScreenCaptureService.hasPermission, !PresetManager.isRunningTests,
               AutomationGate.isOn, !TriggerSuppression.shared.isPaused,
-              !ScreenLock.isLocked, !IsSecureEventInputEnabled() else { return }
+              !ScreenLock.isLockedForPolling, !IsSecureEventInputEnabled() else { return }
         busy = true
         guard let bounds = Self.bounds(for: area) else { busy = false; return }
         Task { @MainActor [weak self] in
             defer { self?.busy = false }
-            guard let capture = try? await ScreenCaptureService.shared.captureArea(bounds, showsCursor: false, pixelSnap: true) else { return }
-            // 7.31 (efficiency audit #8): the full-display downsample runs off the main thread.
-            let image = capture.image
-            let thumbnail = await Task.detached(priority: .utility) { Self.thumbnail(image) }.value
+            let service = ScreenCaptureService.shared
+            guard let look = try? await service.captureArea(bounds, showsCursor: false, pixelSnap: true, widest: Self.lookWidth) else { return }
+            let thumbnail = Self.thumbnail(look.image)
             guard let self else { return }
             if self.watch.hasBaseline, thumbnail == self.lastThumbnail { return }
+            guard let capture = try? await service.captureArea(bounds, showsCursor: false, pixelSnap: true) else { return }
             self.lastThumbnail = thumbnail
             let text = await ClipboardScreenContextOCR.recognize(capture.image)
             for appeared in self.watch.appeared(in: text) { self.onAppear(appeared) }
