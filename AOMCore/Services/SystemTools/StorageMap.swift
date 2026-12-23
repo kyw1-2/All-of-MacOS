@@ -31,6 +31,8 @@ public final class StorageNode: Identifiable, @unchecked Sendable {
     }
     public private(set) var size: Int64
     public private(set) var fileCount: Int
+    /// When a file was last changed, as the scan read it.
+    public let modified: Date?
     /// Largest first.
     public private(set) var children: [StorageNode] = []
     /// This folder couldn't be listed.
@@ -42,20 +44,22 @@ public final class StorageNode: Identifiable, @unchecked Sendable {
     public private(set) var unreadableItems = 0
     public weak private(set) var parent: StorageNode?
 
-    public init(name: String, url: URL, kind: Kind, size: Int64 = 0, fileCount: Int = 0) {
+    public init(name: String, url: URL, kind: Kind, size: Int64 = 0, fileCount: Int = 0, modified: Date? = nil) {
         self.name = name
         place = .url(url)
         self.kind = kind
         self.size = size
         self.fileCount = fileCount
+        self.modified = modified
     }
 
-    fileprivate init(name: String, inside folder: String, kind: Kind, size: Int64 = 0, fileCount: Int = 0) {
+    fileprivate init(name: String, inside folder: String, kind: Kind, size: Int64 = 0, fileCount: Int = 0, modified: Date? = nil) {
         self.name = name
         place = .inside(folder)
         self.kind = kind
         self.size = size
         self.fileCount = fileCount
+        self.modified = modified
     }
 
     public var isFolder: Bool { kind == .folder }
@@ -200,7 +204,7 @@ public enum StorageMap {
                      progress: @escaping (Progress) -> Void = { _ in }) -> Scan? {
         let started = Date()
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey,
-                                      .linkCountKey, .volumeIdentifierKey]
+                                      .linkCountKey, .volumeIdentifierKey, .contentModificationDateKey]
         let rootVolume = (try? root.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
         // 7.27: (device, inode) pairs, not "dev:ino" strings (no allocation
         // per hard link), and the key set built once, not once per item.
@@ -265,7 +269,7 @@ public enum StorageMap {
                     }
                     counter.bytes += size
                     found.addFile(size: size, under: counter.bytes / smallest) {
-                        StorageNode(name: name, inside: path, kind: .file, size: size, fileCount: 1)
+                        StorageNode(name: name, inside: path, kind: .file, size: size, fileCount: 1, modified: values.contentModificationDate)
                     }
                 }
             }

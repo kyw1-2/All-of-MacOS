@@ -150,4 +150,17 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertEqual(folders[0].children.last?.size, 52)
         XCTAssertEqual(folders[0].fileCount, 18)
     }
+
+    /// 12-29: the scan reads when each file was changed, so By Age asks the disk nothing while it draws.
+    func testTheStorageMapKnowsWhenItsFilesWereChanged() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM92-map-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let old = folder.appendingPathComponent("old.bin"), changed = Date(timeIntervalSince1970: 1_000_000)
+        try Data(count: 20_000).write(to: old)
+        try FileManager.default.setAttributes([.modificationDate: changed], ofItemAtPath: old.path)
+        let scan = try XCTUnwrap(StorageMap.scan(folder))
+        XCTAssertEqual(scan.root.children.first?.modified, changed)
+        XCTAssertEqual(StorageColoring.age(of: scan.root.children.first?.modified), .older)
+    }
 }

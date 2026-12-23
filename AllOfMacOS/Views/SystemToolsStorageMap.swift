@@ -24,6 +24,7 @@ final class StorageMapModel: ObservableObject, Identifiable {
         didSet { UserDefaults.standard.set(coloring.rawValue, forKey: "AOMStorageMapColoring") }
     }
     private var stop: AOMCancelFlag?
+    private var ringsShown: (node: StorageNode, segments: [StorageSunburstLayout.Segment])?
     /// 8.17 (U11): the Collector — gathered for one review, nothing moves until Move to Trash.
     @Published private(set) var collected: [CleanupCandidate] = []
     @Published var collectorNote: String?
@@ -73,6 +74,7 @@ final class StorageMapModel: ObservableObject, Identifiable {
         stopped = false
         scan = nil
         current = nil
+        ringsShown = nil
         let flag = AOMCancelFlag()
         stop = flag
         let root = root
@@ -94,6 +96,15 @@ final class StorageMapModel: ObservableObject, Identifiable {
     func cancel() { stop?.set() }
 
     var selected: StorageNode? { current?.children.first { $0.id == selection } }
+
+    /// The rings of the folder on show, worked out once for it. 9.2 (re-review
+    /// 12-29): each segment the pointer went over had them worked out again.
+    func rings(of node: StorageNode) -> [StorageSunburstLayout.Segment] {
+        if let ringsShown, ringsShown.node === node { return ringsShown.segments }
+        let segments = StorageSunburstLayout.segments(node)
+        ringsShown = (node, segments)
+        return segments
+    }
 
     func open(_ node: StorageNode) {
         guard node.canOpen else { selection = node.id; return }
@@ -136,7 +147,7 @@ struct StorageMapView: View {
                     list(current).frame(width: 280)
                     Group {
                         if model.showsRings {
-                            StorageSunburst(node: current, selection: model.selection, tapped: { node in
+                            StorageSunburst(node: current, segments: model.rings(of: current), selection: model.selection, tapped: { node in
                                 if node.canOpen { model.open(node) } else { model.selection = node.id }
                             }, coloring: model.coloring)
                         } else {
@@ -363,7 +374,7 @@ struct StorageTreemap: View {
             return StorageColoring.kindColor(StorageColoring.kind(of: node.name))
         case .age:
             guard node.kind == .file else { return Color(white: 0.6) }
-            return StorageColoring.ageColor(StorageColoring.age(of: node.url))
+            return StorageColoring.ageColor(StorageColoring.age(of: node.modified))
         }
     }
 
@@ -427,6 +438,7 @@ enum StorageSunburstLayout {
 
 struct StorageSunburst: View {
     let node: StorageNode
+    let segments: [StorageSunburstLayout.Segment]
     let selection: StorageNode.ID?
     let tapped: (StorageNode) -> Void
     var coloring: StorageColoring = .folders
@@ -434,7 +446,6 @@ struct StorageSunburst: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let segments = StorageSunburstLayout.segments(node)
             let side = min(proxy.size.width, proxy.size.height)
             let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
             let hole = side * 0.16
@@ -489,7 +500,7 @@ struct StorageSunburst: View {
 }
 
 /// 7.23: how the map is coloured. Kind is read from the name; age from the
-/// file's modification date, read once per file and kept for the session.
+/// file's modification date, which the scan reads with its size.
 enum StorageColoring: String, CaseIterable, Identifiable {
     case folders, kind, age
     var title: String {
@@ -526,18 +537,6 @@ enum StorageColoring: String, CaseIterable, Identifiable {
         if days < 31 { return .month }
         if days < 365 { return .year }
         return .older
-    }
-
-    private static let lock = NSLock()
-    private static var ages: [URL: Date] = [:]
-
-    static func age(of url: URL) -> Age {
-        lock.lock()
-        if let cached = ages[url] { lock.unlock(); return age(of: cached) }
-        lock.unlock()
-        let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        if let date { lock.lock(); if ages.count > 50_000 { ages.removeAll() }; ages[url] = date; lock.unlock() }
-        return age(of: date)
     }
 
     static func kindColor(_ kind: FileKind) -> Color {
