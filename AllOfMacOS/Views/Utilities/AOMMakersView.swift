@@ -6,9 +6,12 @@ import SwiftUI
 /// 9.0: what the launcher makes — a QR code and a password.
 @MainActor
 enum AOMMakers {
+    /// One for every code: making it takes longer than the code does.
+    private nonisolated static let context = CIContext()
+
     /// The code, black on white with its quiet zone, at `side` pixels or a
     /// little more (whole modules, so it stays sharp).
-    static func qr(_ text: String, side: CGFloat) -> NSImage? {
+    nonisolated static func qr(_ text: String, side: CGFloat) -> NSImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
         filter.correctionLevel = "M"
@@ -19,7 +22,7 @@ enum AOMMakers {
         let framed = code.transformed(by: CGAffineTransform(translationX: quiet, y: quiet))
             .composited(over: CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: modules, height: modules)))
             .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        guard let image = CIContext().createCGImage(framed, from: framed.extent) else { return nil }
+        guard let image = context.createCGImage(framed, from: framed.extent) else { return nil }
         return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 
@@ -49,14 +52,17 @@ enum AOMMakers {
 
 struct AOMQRCodeView: View {
     let text: String
+    /// Made once, not at each redraw (9.2).
+    @State private var code: NSImage?
+    @State private var isTooLong = false
 
     var body: some View {
         VStack(spacing: AOMSpace.x4) {
-            Group {
-                if let image = AOMMakers.qr(text, side: AOMSize.qrCode * 2) {
-                    Image(nsImage: image).resizable().interpolation(.none).scaledToFit()
+            ZStack {
+                if let code {
+                    Image(nsImage: code).resizable().interpolation(.none).scaledToFit()
                         .accessibilityLabel("QR code for \(text)")
-                } else {
+                } else if isTooLong {
                     Text("This text is too long for a QR code").aomText(AOMFont.body, AOMColor.textGuide)
                 }
             }
@@ -76,6 +82,12 @@ struct AOMQRCodeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AOMColor.canvas)
         .aomButtonDefaults()
+        .task(id: text) {
+            let text = text
+            let made = await Task.detached(priority: .userInitiated) { AOMMakers.qr(text, side: AOMSize.qrCode * 2) }.value
+            code = made
+            isTooLong = made == nil
+        }
     }
 
     private func save() {

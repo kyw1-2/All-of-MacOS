@@ -419,6 +419,7 @@
 - Text Actions reads its settings again only when they changed, asks for the drag clipboard only after a drag and looks up the names of the apps left out once.
 - A long selection is measured only as far as each action's limit, and JSON is tidied in the background.
 - With a module turned off, the launcher tells which rows belong to it at a glance instead of making six names for each of a thousand rows.
+- The QR code window makes its code once, in the background, and not again each time it is redrawn.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
