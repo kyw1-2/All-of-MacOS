@@ -57,18 +57,36 @@ struct BackupSet: Codable, Identifiable, Equatable {
     var failuresInARow: Int?
     var waitsUntil: Date?
 
+    /// Why the sets are looked at.
+    enum Occasion: Equatable {
+        case launch, timer
+        /// This volume was connected.
+        case mounted(String)
+    }
+
     /// Pure: whether a scheduled set should run now. The disk is asked for
-    /// only when the time has come.
-    func isDue(now: Date, destinationAvailable: @autoclosure () -> Bool) -> Bool {
+    /// only when the time has come. 9.2: one that runs when its disk connects
+    /// is due when it connects, and once after AOM starts; the timer ran it
+    /// again every hour for as long as the disk was there.
+    func isDue(now: Date, because occasion: Occasion = .timer, destinationAvailable: @autoclosure () -> Bool) -> Bool {
         if let waitsUntil, now < waitsUntil { return false }
         switch schedule {
         case .manual: return false
-        case .onConnect: guard lastRun.map({ now.timeIntervalSince($0) > 3600 }) ?? true else { return false }
+        case .onConnect:
+            switch occasion {
+            case .timer: return false
+            case .launch: break
+            case .mounted(let volume): guard [source, destination].contains(where: { Self.isOn(volume, $0) }) else { return false }
+            }
+            // The same disk, pulled out and put back within the hour.
+            guard lastRun.map({ now.timeIntervalSince($0) > 3600 }) ?? true else { return false }
         case .daily, .weekly:
             guard let interval = schedule.interval, lastRun.map({ now.timeIntervalSince($0) >= interval }) ?? true else { return false }
         }
         return destinationAvailable()
     }
+
+    static func isOn(_ volume: String, _ path: String) -> Bool { path == volume || path.hasPrefix(volume + "/") }
 
     enum End { case finished, stopped, failed }
 
@@ -86,11 +104,13 @@ struct BackupSet: Codable, Identifiable, Equatable {
             failuresInARow = nil
             waitsUntil = nil
         case .stopped:
-            waitsUntil = now.addingTimeInterval(schedule.interval ?? 3_600)
+            waitsUntil = schedule.interval.map(now.addingTimeInterval)
         case .failed:
             let failures = (failuresInARow ?? 0) + 1
             failuresInARow = failures
-            waitsUntil = now.addingTimeInterval(Self.retries[min(failures, Self.retries.count) - 1])
+            // One that waits for its disk has no timer to be held back from.
+            waitsUntil = schedule.interval == nil ? nil
+                : now.addingTimeInterval(Self.retries[min(failures, Self.retries.count) - 1])
         }
     }
 }
@@ -538,8 +558,8 @@ final class BackupModel: ObservableObject {
 
     func present() { isPresented = true }
 
-    /// Checks due sets every 15 minutes and when a disk connects. Only runs
-    /// when a set is scheduled.
+    /// Checks due sets every 15 minutes, for those with a time, and when a
+    /// disk connects. Only runs when a set is scheduled.
     func startScheduler() {
         guard sets.contains(where: { $0.schedule != .manual }) else {
             // Nothing scheduled: no timer, no mount observer.
@@ -548,30 +568,37 @@ final class BackupModel: ObservableObject {
             mountObserver = nil
             return
         }
-        if timer == nil {
-            let timer = Timer(timeInterval: 900, repeats: true) { _ in MainActor.assumeIsolated { BackupModel.shared.runDue() } }
+        if !sets.contains(where: { $0.schedule.interval != nil }) {
+            timer?.invalidate(); timer = nil
+        } else if timer == nil {
+            let timer = Timer(timeInterval: 900, repeats: true) { _ in MainActor.assumeIsolated { BackupModel.shared.runDue(because: .timer) } }
             timer.tolerance = 60
             RunLoop.main.add(timer, forMode: .common)
             self.timer = timer
         }
         if mountObserver == nil {
             mountObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification,
-                                                                              object: nil, queue: .main) { _ in
+                                                                              object: nil, queue: .main) { note in
+                guard let volume = (note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL)?.path else { return }
                 // The volume needs a moment before its folders answer.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { MainActor.assumeIsolated { BackupModel.shared.runDue() } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                    MainActor.assumeIsolated { BackupModel.shared.runDue(because: .mounted(volume)) }
+                }
             }
         }
         // After sleep or a restart: whatever fell due meanwhile. 7.27: once
         // per launch; every save() used to queue another check.
         guard !didScheduleInitialCheck else { return }
         didScheduleInitialCheck = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { MainActor.assumeIsolated { BackupModel.shared.runDue() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { MainActor.assumeIsolated { BackupModel.shared.runDue(because: .launch) } }
     }
     private var didScheduleInitialCheck = false
 
-    func runDue(now: Date = Date()) {
+    func runDue(because occasion: BackupSet.Occasion, now: Date = Date()) {
         guard running == nil else { return }
-        if let due = sets.first(where: { $0.isDue(now: now, destinationAvailable: BackupPlanner.isConnected($0.destination)) }) {
+        if let due = sets.first(where: { set in
+            set.isDue(now: now, because: occasion, destinationAvailable: BackupPlanner.isConnected(set.destination))
+        }) {
             run(due.id)
         }
     }

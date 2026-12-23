@@ -51,4 +51,18 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertFalse(connected("/Volumes/Away"))
         XCTAssertFalse(connected("/Volumes/Away/Mac"))
     }
+
+    func testABackupOnConnectionRunsWhenItsDiskConnects() {
+        var set = backup(.onConnect)
+        set.destination = "/Volumes/Disk/Mac"
+        let now = Date()
+        XCTAssertFalse(set.isDue(now: now, because: .timer, destinationAvailable: true))
+        XCTAssertTrue(set.isDue(now: now, because: .launch, destinationAvailable: true))
+        XCTAssertTrue(set.isDue(now: now, because: .mounted("/Volumes/Disk"), destinationAvailable: true))
+        XCTAssertFalse(set.isDue(now: now, because: .mounted("/Volumes/Disk 2"), destinationAvailable: true))
+        XCTAssertFalse(set.isDue(now: now, because: .mounted("/Volumes/Disk"), destinationAvailable: false))
+        set.ended(.finished, at: now)
+        XCTAssertFalse(set.isDue(now: now.addingTimeInterval(60), because: .mounted("/Volumes/Disk"), destinationAvailable: true))
+        XCTAssertTrue(set.isDue(now: now.addingTimeInterval(3_601), because: .mounted("/Volumes/Disk"), destinationAvailable: true))
+    }
 }
