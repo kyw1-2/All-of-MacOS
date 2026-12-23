@@ -620,25 +620,75 @@ struct BatchRenameSheet: View {
     @State private var start = 1
     /// The files and the names around them; nil while they are being read.
     @State private var disk: BatchRename.Disk?
+    @State private var readings = 0
+    @State private var preview = Preview()
+    /// What `preview` was made from.
+    @State private var previewed: Wish?
     @FocusState private var focus: Field?
     private enum Field { case find, template }
 
-    private var rows: [BatchRename.Row] {
-        BatchRename.plan(urls, find: find, template: template, startingNumber: start,
-                         identity: { disk?.identity(of: $0) }, exists: { disk?.holds($0) == true })
+    private struct Wish: Equatable {
+        var find: String
+        var template: String
+        var start: Int
+        /// Which reading of the disk.
+        var reading: Int
     }
+
+    /// Every new name, and how many change or are a problem.
+    struct Preview {
+        var rows: [BatchRename.Row] = []
+        var problems = 0
+        var changing = 0
+
+        init(_ rows: [BatchRename.Row] = []) {
+            self.rows = rows
+            for row in rows {
+                if row.problem != nil { problems += 1 }
+                if row.changes { changing += 1 }
+            }
+        }
+    }
+
+    private var wish: Wish { Wish(find: find, template: template, start: start, reading: readings) }
 
     /// In the background: a folder can hold thousands of files, or be on a
     /// server.
     private func readDisk() async {
         let urls = urls
         disk = await Task.detached(priority: .userInitiated) { BatchRename.Disk(urls) }.value
+        readings += 1
+    }
+
+    private nonisolated static func names(_ wish: Wish, _ urls: [URL], _ disk: BatchRename.Disk?) -> Preview {
+        Preview(BatchRename.plan(urls, find: wish.find, template: wish.template, startingNumber: wish.start,
+                                 identity: { disk?.identity(of: $0) }, exists: { disk?.holds($0) == true }))
+    }
+
+    /// 9.2 (re-review 10-21): in the background. Thousands of names were worked
+    /// out before each letter showed. So many wait for a rest in typing.
+    private func makePreview() async {
+        let wish = wish, urls = urls, disk = disk
+        if urls.count > 500, previewed != nil { try? await Task.sleep(nanoseconds: 100_000_000) }
+        guard !Task.isCancelled else { return }
+        let made = await Task.detached(priority: .userInitiated) { Self.names(wish, urls, disk) }.value
+        guard !Task.isCancelled else { return }
+        preview = made
+        previewed = wish
+    }
+
+    private func rename() {
+        // Return can come before the last letter's names: a problem among them
+        // is shown, not renamed.
+        let wish = wish
+        let names = previewed == wish ? preview : Self.names(wish, urls, disk)
+        (preview, previewed) = (names, wish)
+        guard names.problems == 0, names.changing > 0 else { return }
+        onRename(names.rows)
     }
 
     var body: some View {
-        let rows = self.rows
-        let problems = rows.filter { $0.problem != nil }.count
-        let changing = rows.filter(\.changes).count
+        let problems = preview.problems, changing = preview.changing
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             HStack {
                 Text("Rename \(urls.count) File\(urls.count == 1 ? "" : "s")").font(AOMFont.title)
@@ -670,7 +720,7 @@ struct BatchRenameSheet: View {
             }
             AOMFootnote("{name} {n} {nn} {date}; extensions stay", detail: "{name} is the old name, {n} counts 1, 2, 3, {nn} counts 01, 02 and {date} is today. Extensions stay.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-            List(rows) { row in
+            List(preview.rows) { row in
                 HStack(spacing: AOMSpace.x2) {
                     Text(row.source.lastPathComponent)
                         .foregroundStyle(AOMColor.textGuide)
@@ -696,11 +746,11 @@ struct BatchRenameSheet: View {
             HStack {
                 Text(disk == nil ? "Reading the names already there…"
                      : problems > 0 ? "\(problems) name\(problems == 1 ? " needs" : "s need") a change; nothing is renamed until all are fine."
-                     : "\(changing) of \(rows.count) change. Undo puts them back.")
+                     : "\(changing) of \(urls.count) change. Undo puts them back.")
                     .aomText(AOMFont.caption, problems > 0 ? AOMColor.dangerText : AOMColor.textGuide)
                 Spacer()
                 Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
-                Button("Rename") { onRename(rows) }
+                Button("Rename") { rename() }
                     .keyboardShortcut(.defaultAction)
                     .aomPrimaryButton()
                     .disabled(disk == nil || problems > 0 || changing == 0)
@@ -710,6 +760,7 @@ struct BatchRenameSheet: View {
         .frame(width: 620, height: 480)
         .onAppear { focus = .find }
         .task { await readDisk() }
+        .task(id: wish) { await makePreview() }
         // A file may have been moved in Finder meanwhile.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await readDisk() }

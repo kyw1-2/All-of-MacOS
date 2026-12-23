@@ -871,4 +871,17 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertFalse(model.needsPassword)
         XCTAssertTrue(model.showsPassword, "the field stays")
     }
+
+    /// 10-21: the counts under Batch Rename's list are those of its rows.
+    func testBatchRenamesPreviewCountsItsRows() {
+        let urls = ["a 1.txt", "a 2.txt", "b.txt"].map { URL(fileURLWithPath: "/tmp/\($0)") }
+        func preview(_ find: String, _ template: String) -> BatchRenameSheet.Preview {
+            .init(BatchRename.plan(urls, find: find, template: template, identity: { _ in nil }, exists: { _ in false }))
+        }
+        let dashes = preview(" ", "-")
+        XCTAssertEqual([dashes.rows.count, dashes.changing, dashes.problems], [3, 2, 0])
+        let same = preview("", "x")
+        XCTAssertEqual([same.changing, same.problems], [3, 2], "one name can be given once")
+        XCTAssertEqual(BatchRenameSheet.Preview().rows.count, 0)
+    }
 }
