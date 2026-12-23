@@ -9,6 +9,7 @@
 - Every event under Now and Next opens: its call from two hours before until it is over, the event in Calendar at any other time. Only the next one did anything.
 - A day whose events are over says "Nothing more today", not "Nothing planned today", on Today and in the menu bar panel.
 - White words keep their contrast on the whole of the day's sky: its light was a little too strong low in a short card.
+- The Class context turns on ten minutes before a class also when Meeting Alerts is off, and stays on until the class is over. A context you chose yourself no longer has AOM look at the front app and the calendar for it.
 
 **Menu bar panel**
 

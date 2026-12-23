@@ -283,6 +283,18 @@ public struct AOMContextState: Equatable, Codable, Sendable {
         return .everyday
     }
 
+    /// A class counts from ten minutes before it begins until it is over.
+    public static let classLead: TimeInterval = 600
+
+    public static func isClassSoon(_ events: [AOMDayEvent], now: Date) -> Bool {
+        events.contains { $0.isClass && !$0.allDay && $0.end > now && $0.start.timeIntervalSince(now) <= classLead }
+    }
+
+    /// When the answer to that changes next.
+    public static func nextClassChange(_ events: [AOMDayEvent], now: Date) -> Date? {
+        events.filter { $0.isClass && !$0.allDay }.flatMap { [$0.start.addingTimeInterval(-classLead), $0.end] }.filter { $0 > now }.min()
+    }
+
     /// Bundle identifiers that count as developer tools for the auto guess.
     public static let developerTools: Set<String> = [
         "com.apple.dt.Xcode", "com.microsoft.VSCode", "com.apple.Terminal", "com.googlecode.iterm2",

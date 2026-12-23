@@ -25,7 +25,7 @@ struct AOMContextSwitcher: View {
             } else {
                 Menu {
                     Section("Context") {
-                        Toggle("Auto (\(store.state.auto.title))", isOn: Binding(get: { store.state.isAuto }, set: { on in
+                        Toggle(store.state.isAuto ? "Auto (\(store.state.auto.title))" : "Auto", isOn: Binding(get: { store.state.isAuto }, set: { on in
                             if on, let manual = store.state.manual { store.choose(manual) }
                         }))
                         ForEach(AOMContextKind.allCases) { kind in

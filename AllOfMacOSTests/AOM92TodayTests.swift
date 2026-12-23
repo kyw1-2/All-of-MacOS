@@ -83,4 +83,18 @@ final class AOM92TodayTests: XCTestCase {
         XCTAssertEqual(AOMDayRibbon.summary(day, nowHour: 20), "Today's 2 events and 1 Focus round, all over")
         XCTAssertNil(AOMDayRibbon.summary([], nowHour: 8))
     }
+
+    /// 13-35: a class turns the Class context on without Meeting Alerts.
+    func testAClassCountsFromTenMinutesBeforeUntilItEnds() {
+        let noon = Date(timeIntervalSince1970: 1_800_000_000)
+        func at(_ minutes: Double) -> Date { noon.addingTimeInterval(minutes * 60) }
+        let events = [AOMDayEvent(id: "a", title: "Dentist", start: at(5), end: at(30)),
+                      AOMDayEvent(id: "b", title: "영어 수업", start: at(60), end: at(110)),
+                      AOMDayEvent(id: "c", title: "Class trip", start: at(0), end: at(600), allDay: true)]
+        func isSoon(_ minutes: Double) -> Bool { AOMContextState.isClassSoon(events, now: at(minutes)) }
+        XCTAssertEqual([0, 49, 50, 80, 110].map(isSoon), [false, false, true, true, false])
+        XCTAssertEqual(AOMContextState.nextClassChange(events, now: at(0)), at(50))
+        XCTAssertEqual(AOMContextState.nextClassChange(events, now: at(50)), at(110))
+        XCTAssertNil(AOMContextState.nextClassChange(events, now: at(110)))
+    }
 }

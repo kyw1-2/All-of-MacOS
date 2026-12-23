@@ -151,7 +151,7 @@ extension AOMContextKind {
     /// What turns this context on by itself (the auto guess).
     var trigger: String {
         switch self {
-        case .classwork: "A calendar event starts within 10 minutes"
+        case .classwork: "A class, or a meeting AOM alerts you to, within 10 minutes"
         case .build: "Xcode, a terminal or a code editor is in front"
         case .everyday: "Any other time"
         }
