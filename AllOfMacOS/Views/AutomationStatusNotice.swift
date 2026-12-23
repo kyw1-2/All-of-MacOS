@@ -6,8 +6,11 @@ import SwiftUI
 /// at the top of the affected section, one sentence, one verb button). Shows
 /// nothing while everything can run. The existing visible-only permission
 /// refresh also picks up pause changes made by other windows.
+///
+/// 9.2: of AOM's state it hears only whether AOM is paused, not every change.
 struct AutomationStatusNotice: View {
-    @EnvironmentObject private var appState: AppState
+    @ObservedObject var shell: AOMShellModel
+    let toggleEngine: () -> Void
     @State private var blocking: AOMPermission?
     @State private var automationPause: TriggerSuppression.GlobalPause?
 
@@ -22,17 +25,17 @@ struct AutomationStatusNotice: View {
                 AOMStatusStrip(tone: .warning,
                                text: cut.map { String(sentence[..<$0.lowerBound]) } ?? sentence,
                                detail: permission.attentionDetail, actionTitle: "Allow…") { _ = permission.openSettings() }
-            } else if !appState.globalEnabled {
+            } else if !shell.engineOn {
                 AOMStatusStrip(tone: .neutral, text: "AOM is paused",
                                detail: automationPause != nil ? "Automations have a separate pause." : nil,
                                actionTitle: "Resume AOM") {
-                    if !appState.globalEnabled { appState.toggleGlobalEnabled() }
+                    if !shell.engineOn { toggleEngine() }
                 }
             } else if let pause = automationPause {
                 AOMStatusStrip(tone: .neutral,
                                text: pause.recordingMacro ? "Automations paused for macro recording" : "Automations are paused",
                                detail: pause.detail, actionTitle: pause.recordingMacro ? nil : "Resume Automations") {
-                    guard appState.globalEnabled, !pause.recordingMacro else { return }
+                    guard shell.engineOn, !pause.recordingMacro else { return }
                     TriggerSuppression.shared.resumeGlobalPause(matching: pause)
                     refresh()
                 }

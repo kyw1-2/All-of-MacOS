@@ -361,10 +361,10 @@ struct ModernGesturesWorkspace: View {
             ActivationGroupsEditor().environmentObject(appState)
         }
         .aomPageSheet(isPresented: $appState.showingAddAction) {
-            BrowseActionsSheet(parentID: parentID, toElse: toElse, replaceActionID: replaceActionID)
+            BrowseActionsSheet(appState: appState, parentID: parentID, toElse: toElse, replaceActionID: replaceActionID)
         }
         .aomSheet(isPresented: $showingBrowseActions) {
-            BrowseActionsSheet()
+            BrowseActionsSheet(appState: appState)
         }
         .aomToast(toast)
         // Automations can change while the page is hidden.
@@ -758,7 +758,7 @@ struct ModernGesturesWorkspace: View {
     private func listPane(_ page: Presentation) -> some View {
         let current = page.ordered
         return VStack(spacing: 0) {
-            AutomationStatusNotice()
+            AutomationStatusNotice(shell: appState.shell) { appState.toggleGlobalEnabled() }
             listControls(page)
             if current.isEmpty {
                 if arrangement == .drillIn {

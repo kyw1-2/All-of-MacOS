@@ -9,8 +9,11 @@ import SwiftUI
 /// Configuration creates a disabled draft when no automation is selected, so
 /// opening a feature never executes a destructive or input-producing action in
 /// the currently focused app.
+///
+/// 9.2: it looks into the automations when it adds something, and doesn't
+/// follow them: every change anywhere in them drew the whole list again.
 struct BrowseActionsSheet: View {
-    @EnvironmentObject var appState: AppState
+    let appState: AppState
     @Environment(\.dismiss) private var dismiss
     var parentID: UUID? = nil
     var toElse = false
@@ -22,7 +25,10 @@ struct BrowseActionsSheet: View {
         case category(ActionCategory)
     }
 
-    private let store = ActionPickerStore()
+    private let store: ActionPickerStore
+    /// As the store has them; a change shows at once.
+    @State private var favorites: [ActionType]
+    private let recents: [ActionType]
     @State private var section: Section
     @State private var query = ""
     /// Search every category while typing (on by default, 6.1).
@@ -31,13 +37,16 @@ struct BrowseActionsSheet: View {
 
     private static let hidden: Set<ActionType> = [.toggleDoNotDisturb]
 
-    init(parentID: UUID? = nil, toElse: Bool = false, replaceActionID: UUID? = nil) {
+    init(appState: AppState, parentID: UUID? = nil, toElse: Bool = false, replaceActionID: UUID? = nil) {
+        self.appState = appState
         self.parentID = parentID
         self.toElse = toElse
         self.replaceActionID = replaceActionID
-        let store = ActionPickerStore()
-        let hasQuick = !store.favorites.isEmpty || !store.recents.isEmpty
-        _section = State(initialValue: hasQuick ? .quick : .category(.windowManagement))
+        store = ActionPickerStore()
+        let favorites = store.favorites
+        recents = store.recents
+        _favorites = State(initialValue: favorites)
+        _section = State(initialValue: favorites.isEmpty && recents.isEmpty ? .category(.windowManagement) : .quick)
     }
 
     private var title: String {
@@ -55,7 +64,7 @@ struct BrowseActionsSheet: View {
         switch section {
         case .quick:
             if !words.isEmpty { return ActionSearch.results(for: query, in: ActionType.allCases.filter { !Self.hidden.contains($0) }) }
-            return store.favorites + store.recents.filter { !store.favorites.contains($0) }
+            return favorites + recents.filter { !favorites.contains($0) }
         case .category(let category):
             let types = ActionType.actionsForCategory(category).filter { !Self.hidden.contains($0) }
             if words.isEmpty || !searchAll { return words.isEmpty ? types : types.filter(matches) }
@@ -67,12 +76,19 @@ struct BrowseActionsSheet: View {
         }
     }
 
+    private func toggleFavorite(_ type: ActionType) {
+        store.toggleFavorite(type)
+        favorites = store.favorites
+        let shown = visible
+        if let selection, !shown.contains(selection) { self.selection = shown.first }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
             HSplitView {
                 sidebar
-                actionList
+                actionList(visible)
             }
             .frame(height: AOMEditorSize.actionPicker.height)
             AOMDivider()
@@ -143,7 +159,7 @@ struct BrowseActionsSheet: View {
         .frame(width: AOMEditorSize.actionPickerSidebar)
     }
 
-    private var actionList: some View {
+    private func actionList(_ visible: [ActionType]) -> some View {
         Group {
             if visible.isEmpty {
                 AOMEmptyState(query.isEmpty ? "No Actions" : "No Matches", systemImage: "magnifyingglass", message: "")
@@ -169,9 +185,7 @@ struct BrowseActionsSheet: View {
                             .listRowSeparator(.hidden)
                             .aomRowPlate(selection == type)
                             .contextMenu {
-                                Button(store.isFavorite(type) ? "Remove from Favorites" : "Add to Favorites") {
-                                    store.toggleFavorite(type)
-                                }
+                                Button(favorites.contains(type) ? "Remove from Favorites" : "Add to Favorites") { toggleFavorite(type) }
                             }
                     }
                 }

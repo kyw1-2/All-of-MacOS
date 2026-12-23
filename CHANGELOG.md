@@ -133,6 +133,7 @@
 - Choosing a menu item, showing a context menu, activating a window by its title and minimizing an app's windows ask the other app in the background and with a limit. One that hung, or answered only when its menu or dialog was closed, held AOM until then.
 - While you edit an automation, its triggers are registered once, a moment after the last change. Each letter and each step of a slider had all automations sorted, copied and compared six times.
 - Save Clipboard Contents and the steps that read a selection by pressing ⌘C copy the clipboard in the background, so a large picture on it, or an app that makes its data late, no longer holds AOM. A copy over 16 MB is let go once it was restored.
+- Adding an action to the favorites, or removing it, shows in Browse Actions at once.
 
 **Files**
 
@@ -399,6 +400,7 @@
 - The main window looks for new scroll views after a click or a key, not every second while the pointer moves over it.
 - The steps of an automation are checked once for each run, and a window title pattern is compiled once, not twice for every run and every repeat while a key is held.
 - An automation row that no page showed any more is gone.
+- Browse Actions and the notice above the list of automations are drawn again when something they show changed, not for every change in the automations.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 
