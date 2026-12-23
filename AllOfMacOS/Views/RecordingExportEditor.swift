@@ -18,6 +18,22 @@ struct RecordingExportEditor: View {
 
     /// The camera's own movie, open while it is shown.
     @State private var camera: AOMStudioCameraFrames?
+    @State private var savingSoon: Task<Void, Never>?
+    @State private var pointer = SmoothedPointer()
+
+    /// The pointer's path as it was smoothed last. 9.2: up to 60,000 points
+    /// went through the filter with every drawing of the editor.
+    private final class SmoothedPointer {
+        private var made: (count: Int, smoothing: Double, points: [AOMCursorPoint])?
+
+        func points(of track: AOMCursorTrack?, smoothing: Double) -> [AOMCursorPoint] {
+            let points = track?.points ?? []
+            if let made, made.count == points.count, made.smoothing == smoothing { return made.points }
+            let smooth = AOMOneEuroFilter.filter(points, smoothing: smoothing)
+            made = (points.count, smoothing, smooth)
+            return smooth
+        }
+    }
     @State private var duration = 0.0
     @State private var start = 0.0
     @State private var end = 0.0
@@ -158,12 +174,12 @@ struct RecordingExportEditor: View {
                minHeight: AOMFeatureSize.recordingEditorHeight.lowerBound, idealHeight: Self.preferredHeight)
         .onChange(of: start) { _, value in
             restoreSourcePreview()
-            saveProject()
+            saveSoon()
             previewPlayer?.seek(to: CMTime(seconds: value, preferredTimescale: 600),
                                 toleranceBefore: .zero, toleranceAfter: .zero)
         }
         .onChange(of: end) { _, value in
-            saveProject()
+            saveSoon()
             previewPlayer?.currentItem?.forwardPlaybackEndTime = CMTime(seconds: value, preferredTimescale: 600)
         }
         .onChange(of: muteAudio) { _, value in previewPlayer?.isMuted = value; saveProject() }
@@ -173,7 +189,7 @@ struct RecordingExportEditor: View {
             updatePreview()
             saveProject()
         }
-        .onDisappear { previewPlayer?.pause(); saveProject(); AOMStudioRenderer.forgetPlates() }
+        .onDisappear { previewPlayer?.pause(); savingSoon?.cancel(); saveProject(); AOMStudioRenderer.forgetPlates() }
         .task {
             do {
                 previewPlayer = AVPlayer(url: source)
@@ -574,7 +590,7 @@ struct RecordingExportEditor: View {
         AOMStudioSettings(keyframes: zoomKeyframes, backdrop: .none,
                           paddingFraction: 0, motionBlurRadius: motionBlurRadius,
                           cursorPoints: embeddedTrack?.points ?? (includeSmoothedCursor
-                              ? AOMOneEuroFilter.filter(editableCursorTrack?.points ?? [], smoothing: cursorSmoothing) : []),
+                              ? pointer.points(of: editableCursorTrack, smoothing: cursorSmoothing) : []),
                           cursorOverlaySize: cursorSize, clicks: embeddedTrack?.clicks ?? editableCursorTrack?.clicks ?? [],
                           showClickRipples: showRipples, cursorStyle: cursorStyle,
                           keystrokes: keyEvents.filter { $0.isValid }.sorted { $0.time < $1.time }, showKeystrokes: showKeys,
@@ -975,6 +991,16 @@ struct RecordingExportEditor: View {
         let ranges = clips.isEmpty ? [AOMStudioClip(id: draftClipID, start: start, end: end)] : clips
         return AOMStudioProject(sourceName: source.lastPathComponent, sourceBytes: bytes, sourceDuration: duration,
                                 clips: ranges, settings: studioSettings, muteAudio: muteAudio)
+    }
+
+    /// After a drag, not with each of its steps: a save writes the whole
+    /// project, the pointer's path included.
+    private func saveSoon() {
+        savingSoon?.cancel()
+        savingSoon = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+            saveProject()
+        }
     }
 
     private func saveProject(explicit: Bool = false, copy: URL? = nil) {
